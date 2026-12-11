@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { HEAD_SHA, commits, mockGitHubRepo } from "./github-repo-fixture"
 import { risen } from "./risen"
 
@@ -582,80 +582,6 @@ test.describe("the views", () => {
     )
   })
 
-  test("Pull requests: chips, cards of one height, a request opened in place and merged with the sha shown", async ({
-    page,
-  }) => {
-    const mock = await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=pulls`)
-    const list = page.locator("[data-slot=github-pulls]")
-    await expect(list.getByRole("listitem")).toHaveCount(2)
-    await oneHeight(list.locator("[data-slot=choice-row]"))
-    await page.getByRole("button", { name: "Merged", exact: true }).click()
-    await expect(list.getByRole("listitem")).toHaveCount(1)
-    await expect(list).toContainText("Move to Go 1.26")
-    await page.getByRole("button", { name: "Open", exact: true }).click()
-
-    await list.getByRole("button", { name: "Open pull request #42" }).click()
-    await expect(page).toHaveURL(/tab=pulls&pull=42$/)
-    const detail = page.locator("[data-slot=github-pull]")
-    await expect(detail.getByText("Invoices go out as")).toBeVisible()
-    await expect(detail.locator("[data-slot=github-checks]").getByRole("listitem")).toHaveCount(2)
-    await expect(detail.locator("[data-slot=github-reviews]")).toContainText("approved")
-
-    await detail.getByRole("button", { name: "Merge" }).click()
-    const dialog = page.getByRole("dialog", { name: "Merge #42" })
-    await dialog.getByRole("button", { name: "Merge", exact: true }).click()
-    await expect(dialog).toBeHidden()
-    expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
-      method: "squash",
-      sha: HEAD_SHA,
-    })
-
-    await detail.getByRole("button", { name: "Pull requests" }).click()
-    await expect(page).toHaveURL(/tab=pulls$/)
-  })
-
-  test("Issues: by state and label, opened in place, closed as not planned", async ({ page }) => {
-    const mock = await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=issues`)
-    const list = page.locator("[data-slot=github-issues]")
-    await expect(list.getByRole("listitem")).toHaveCount(2)
-    await oneHeight(list.locator("[data-slot=choice-row]"))
-    await page.getByRole("combobox", { name: "Label" }).click()
-    await page.getByRole("option", { name: "bug" }).click()
-    await expect(list.getByRole("listitem")).toHaveCount(1)
-
-    await list.getByRole("button", { name: "Open issue #51" }).click()
-    const detail = page.locator("[data-slot=github-issue]")
-    await expect(detail.getByText("for a GBP refund")).toBeVisible()
-    await detail.getByRole("button", { name: "Close", exact: true }).click()
-    await page.getByRole("menuitem", { name: "As not planned" }).click()
-    await expect
-      .poll(() => mock.calls.find((c) => c.method === "PATCH")?.body)
-      .toEqual({
-        state: "closed",
-        stateReason: "not_planned",
-      })
-  })
-
-  test("a new issue sends its title, body and labels", async ({ page }) => {
-    const mock = await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=issues`)
-    await page.getByRole("button", { name: "New issue" }).click()
-    const dialog = page.getByRole("dialog", { name: "New issue" })
-    await dialog.getByLabel("Title").fill("Totals round down")
-    await dialog.getByLabel("Description").fill("By a cent.")
-    await dialog.getByText("billing", { exact: true }).click()
-    await dialog.getByRole("button", { name: "Open", exact: true }).click()
-    await expect(dialog).toBeHidden()
-    expect(mock.calls.find((c) => c.path === "/issues")?.body).toEqual({
-      title: "Totals round down",
-      body: "By a cent.",
-      labels: ["billing"],
-    })
-    await expect(page).toHaveURL(/issue=60$/)
-  })
-
   test("Actions: the workflows beside their runs, held to the window, rows of one height", async ({
     page,
   }) => {
@@ -850,6 +776,279 @@ test.describe("the views", () => {
   })
 })
 
+test.describe("Pull requests and Issues", () => {
+  /** Nothing above the workbench scrolls: the window, the page and every box round it. */
+  async function heldToTheWindow(page: Page, slot: string) {
+    const scrolled = await page.locator(`[data-slot=${slot}]`).evaluate((node) => {
+      const out: string[] = []
+      for (let at = node.parentElement; at; at = at.parentElement) {
+        if (at.scrollHeight > at.clientHeight + 1 && getComputedStyle(at).overflowY !== "visible") {
+          out.push(`${at.tagName}.${at.className}`.slice(0, 80))
+        }
+      }
+      const html = document.documentElement
+      if (html.scrollHeight > html.clientHeight + 1) out.push("the window")
+      return out
+    })
+    expect(scrolled, "boxes round the workbench that scroll").toEqual([])
+  }
+
+  test("Pull requests: the list beside the one read, the first on a desk until one is pressed", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    const rows = list.locator("[data-slot=github-list-row]")
+    await expect(rows).toHaveCount(2)
+    await oneHeight(rows)
+    const detail = page.locator("[data-slot=github-detail-pane]")
+    // Nothing in the address: the first is read beside the list, and the address is left alone.
+    await expect(detail.getByRole("heading", { name: "#42 Send invoices as PDF" })).toBeVisible()
+    await expect(page).toHaveURL(/tab=pulls$/)
+    const first = list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / })
+    await expect(first).toHaveAttribute("aria-current", "true")
+    await expect(first).toHaveClass(/\bbg-accent\b/)
+
+    // Side by side, the detail right of the list, and the shell holds still.
+    const left = (await list.boundingBox())!
+    const right = (await detail.boundingBox())!
+    expect(right.x).toBeGreaterThanOrEqual(left.x + left.width - 1)
+    expect(Math.abs(right.y - left.y)).toBeLessThan(1)
+    const heads = page.locator("[data-slot=github-pulls] [data-slot=pane-header]")
+    const [a, b] = await heads.evaluateAll((all) =>
+      all.map((each) => Math.round(each.getBoundingClientRect().height)),
+    )
+    expect(a, "the two head strips are one height").toBe(b)
+    await heldToTheWindow(page, "github-pulls")
+
+    // Another row moves the address, its row takes the fill, Back returns.
+    await list.getByRole("button", { name: /^Pull request [a-z ]+ #41 / }).click()
+    await expect(page).toHaveURL(/tab=pulls&pull=41$/)
+    await expect(detail.getByRole("heading", { name: "#41 Draft: new tax tables" })).toBeVisible()
+    await expect(list.getByRole("button", { name: /^Pull request [a-z ]+ #41 / })).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
+    await expect(first).not.toHaveAttribute("aria-current", "true")
+    await oneHeight(rows)
+    // A draft holds Merge with the reason.
+    await expect(
+      detail.locator("[data-slot=blocked]").filter({ hasText: "Merge" }),
+    ).toHaveAttribute("aria-label", /A draft cannot be merged/)
+    await page.goBack()
+    await expect(page).toHaveURL(/tab=pulls$/)
+    await expect(detail.getByRole("heading", { name: "#42 Send invoices as PDF" })).toBeVisible()
+
+    // The filter reads another list; the row heights hold.
+    await page.getByRole("radio", { name: "Merged" }).click()
+    await expect(rows).toHaveCount(1)
+    await expect(list).toContainText("Move to Go 1.26")
+    await expect(detail.getByRole("heading", { name: "#37 Move to Go 1.26" })).toBeVisible()
+  })
+
+  test("a request opened by its address is read with its checks and reviews, and merged with the sha shown", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    const detail = page.locator("[data-slot=github-pull]")
+    await expect(detail.getByText("Invoices go out as")).toBeVisible()
+    await expect(detail.locator("[data-slot=github-pull-facts]")).toContainText(
+      "sam-k wants feature/invoices into main",
+    )
+    await expect(detail.locator("[data-slot=github-pull-facts]")).toContainText("merges cleanly")
+    await expect(detail.locator("[data-slot=github-checks]").getByRole("listitem")).toHaveCount(2)
+    await oneHeight(detail.locator("[data-slot=github-checks]").getByRole("listitem"))
+    await expect(detail.locator("[data-slot=github-reviews]")).toContainText("approved")
+
+    // No ↗ and no new tab: GitHub is a word in the ⋯, in the same tab.
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(pane.locator("a[target=_blank]")).toHaveCount(0)
+    await pane.getByRole("button", { name: "More for #42" }).click()
+    const github = page.getByRole("menuitem", { name: "Open on GitHub" })
+    await expect(github).toHaveAttribute("href", "https://github.com/northwind/api/pull/42")
+    await expect(github).not.toHaveAttribute("target", "_blank")
+    await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    await pane.getByRole("button", { name: "Merge", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Merge #42" })
+    await expect(dialog).toContainText(HEAD_SHA.slice(0, 7))
+    await dialog.getByRole("button", { name: "Merge", exact: true }).click()
+    await expect(dialog).toBeHidden()
+    expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
+      method: "squash",
+      sha: HEAD_SHA,
+    })
+  })
+
+  test("an address to a merged or closed request opens it while the list shows the open ones", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls&pull=37`)
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(pane.getByRole("heading", { name: "#37 Move to Go 1.26" })).toBeVisible()
+    await expect(pane.getByText("merged", { exact: true })).toBeVisible()
+    // A merged request has nothing to merge, close or reopen.
+    await expect(pane.getByRole("button", { name: "Merge", exact: true })).toHaveCount(0)
+    await expect(pane.getByRole("button", { name: "Reopen" })).toHaveCount(0)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    await expect(list.locator("[data-slot=github-list-row]")).toHaveCount(2)
+    await expect(list.locator("[aria-current=true]")).toHaveCount(0)
+
+    await page.goto(`${API}&tab=pulls&pull=38`)
+    await pane.getByRole("button", { name: "Reopen" }).click()
+    await page
+      .getByRole("dialog", { name: "Reopen #38" })
+      .getByRole("button", { name: "Reopen" })
+      .click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.path === "/pulls/38/state")?.body)
+      .toEqual({ state: "open" })
+
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    await pane.getByRole("button", { name: "Close", exact: true }).click()
+    await page
+      .getByRole("dialog", { name: "Close #42" })
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+      .click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.path === "/pulls/42/state")?.body)
+      .toEqual({ state: "closed" })
+  })
+
+  test("Issues: by state and label, one read beside the list, closed as not planned", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=issues`)
+    const list = page.getByRole("region", { name: "Issues", exact: true })
+    const rows = list.locator("[data-slot=github-list-row]")
+    await expect(rows).toHaveCount(2)
+    await oneHeight(rows)
+    await heldToTheWindow(page, "github-issues")
+    await page.getByRole("combobox", { name: "Label" }).click()
+    await page.getByRole("option", { name: "billing" }).click()
+    await expect(rows).toHaveCount(1)
+    await expect(list).toContainText("Export invoices as CSV")
+    await page.getByRole("combobox", { name: "Label" }).click()
+    await page.getByRole("option", { name: "Any label" }).click()
+    await expect(rows).toHaveCount(2)
+
+    await list.getByRole("button", { name: /^Issue [a-z ]+ #51 / }).click()
+    await expect(page).toHaveURL(/tab=issues&issue=51$/)
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(
+      pane.getByRole("heading", { name: "#51 Refunds show the wrong currency" }),
+    ).toBeVisible()
+    await expect(pane.getByText("for a GBP refund")).toBeVisible()
+    await expect(list.getByRole("button", { name: /^Issue [a-z ]+ #51 / })).toHaveClass(
+      /\bbg-accent\b/,
+    )
+    await pane.getByRole("button", { name: "Close", exact: true }).click()
+    await page.getByRole("menuitem", { name: "As not planned" }).click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.method === "PATCH")?.body)
+      .toEqual({ state: "closed", stateReason: "not_planned" })
+  })
+
+  test("a new issue sends its title, body and labels, and opens it", async ({ page }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=issues`)
+    await page.getByRole("button", { name: "New issue" }).click()
+    const dialog = page.getByRole("dialog", { name: "New issue" })
+    await dialog.getByLabel("Title").fill("Totals round down")
+    await dialog.getByLabel("Description").fill("By a cent.")
+    await dialog.getByText("billing", { exact: true }).click()
+    await dialog.getByRole("button", { name: "Open", exact: true }).click()
+    await expect(dialog).toBeHidden()
+    expect(mock.calls.find((c) => c.path === "/issues")?.body).toEqual({
+      title: "Totals round down",
+      body: "By a cent.",
+      labels: ["billing"],
+    })
+    await expect(page).toHaveURL(/issue=60$/)
+  })
+
+  test("the list's width follows its handle and is kept", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    await expect(list.locator("[data-slot=github-list-row]")).toHaveCount(2)
+    const before = (await list.boundingBox())!.width
+    const handle = page.getByRole("separator", { name: "Pull requests width" })
+    await handle.focus()
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight")
+    await expect.poll(async () => (await list.boundingBox())!.width).toBeGreaterThan(before + 20)
+    const wider = (await list.boundingBox())!.width
+    await page.reload()
+    await expect(list.locator("[data-slot=github-list-row]")).toHaveCount(2)
+    await expect
+      .poll(async () => Math.round((await list.boundingBox())!.width))
+      .toBe(Math.round(wider))
+  })
+
+  test("on a phone one pane at a time: a row opens the request, its back arrow returns", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(list.locator("[data-slot=github-list-row]")).toHaveCount(2)
+    await expect(pane).toBeHidden()
+    // Nothing is read beside a list that has no side.
+    await expect(list.locator("[aria-current=true]")).toHaveCount(0)
+
+    await list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / }).click()
+    await expect(page).toHaveURL(/pull=42$/)
+    await expect(list).toBeHidden()
+    await expect(pane.getByText("Invoices go out as")).toBeVisible()
+    // Merge stays a word on the head; Close moves to the ⋯.
+    await expect(pane.getByRole("button", { name: "Merge", exact: true })).toBeVisible()
+    await expect(pane.getByRole("button", { name: "Close", exact: true })).toHaveCount(0)
+    await pane.getByRole("button", { name: "More for #42" }).click()
+    await expect(page.getByRole("menuitem", { name: "Close" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    )
+    expect(sideways).toBe(false)
+
+    await pane.getByRole("button", { name: "Back to the pull requests" }).click()
+    await expect(page).toHaveURL(/tab=pulls$/)
+    await expect(list).toBeVisible()
+    await expect(pane).toBeHidden()
+
+    // An address to one opens it, and its back arrow lands on the list.
+    await page.goto(`${API}&tab=issues&issue=51`)
+    const issues = page.getByRole("region", { name: "Issues", exact: true })
+    await expect(pane.getByText("for a GBP refund")).toBeVisible()
+    await expect(issues).toBeHidden()
+    await pane.getByRole("button", { name: "Back to the issues" }).click()
+    await expect(page).toHaveURL(/tab=issues$/)
+    await expect(issues).toBeVisible()
+  })
+
+  test("issues switched off say so, with the way to Settings", async ({ page }) => {
+    await mockGitHubRepo(page, { issuesOff: true })
+    await page.goto(`${API}&tab=issues`)
+    await expect(page.getByText("Issues are switched off")).toBeVisible()
+    await expect(page.getByRole("region", { name: "Issues", exact: true })).toHaveCount(0)
+    await page.getByRole("button", { name: "Settings", exact: true }).click()
+    await expect(page).toHaveURL(/tab=settings$/)
+  })
+})
+
 test.describe("abilities", () => {
   test("a read-only role sees every control off with its reason", async ({ page }) => {
     await mockGitHubRepo(page)
@@ -886,6 +1085,33 @@ test.describe("abilities", () => {
     await expect(form).toContainText("this needs admin")
     // GitHub states the merge settings only to people who may change them.
     await expect(form.getByText("Squash merging")).toHaveCount(0)
+  })
+
+  test("a read-only role sees Merge, Close and an issue's Close held with their reasons", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto("/github/acme-labs/design-system?account=1&tab=pulls&pull=42")
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(pane.getByText("Invoices go out as")).toBeVisible()
+    await expect(pane.locator("[data-slot=blocked]").filter({ hasText: "Merge" })).toHaveAttribute(
+      "aria-label",
+      /Your role on acme-labs\/design-system is read; this needs write/,
+    )
+    await expect(pane.getByRole("button", { name: "Merge", exact: true })).toBeDisabled()
+    await expect(pane.locator("[data-slot=blocked]").filter({ hasText: "Close" })).toHaveAttribute(
+      "aria-label",
+      /this needs triage/,
+    )
+
+    await page.goto("/github/acme-labs/design-system?account=1&tab=issues&issue=51")
+    await expect(pane.getByText("for a GBP refund")).toBeVisible()
+    await expect(pane.locator("[data-slot=blocked]").filter({ hasText: "Close" })).toHaveAttribute(
+      "aria-label",
+      /this needs triage/,
+    )
+    await expect(pane.getByRole("button", { name: "Close", exact: true })).toBeDisabled()
   })
 
   test("an archived repository without the administration grant holds its danger verbs with the reason", async ({

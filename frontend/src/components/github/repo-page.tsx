@@ -12,7 +12,7 @@ import { RepoActionsWorkbench } from "@/components/github/repo/actions"
 import { RepoCollaborators } from "@/components/github/repo/collaborators"
 import { RepoCommitsWorkbench } from "@/components/github/repo/commits"
 import { RepoIdentity } from "@/components/github/repo/identity"
-import { RepoIssues } from "@/components/github/repo/issues"
+import { RepoIssuesWorkbench } from "@/components/github/repo/issues"
 import {
   REPO_TAB_ADDRESSES,
   REPO_TAB_LABEL,
@@ -23,7 +23,7 @@ import {
   type RepoTab,
 } from "@/components/github/repo/model"
 import { RepoOverview } from "@/components/github/repo/overview"
-import { RepoPulls } from "@/components/github/repo/pulls"
+import { RepoPullsWorkbench } from "@/components/github/repo/pulls"
 import { RepoSettings } from "@/components/github/repo/settings"
 import { REPO_VIEW_PARAMS, RepoProvider, repoPathOf } from "@/components/github/repo/shared"
 import { IdentityHeader } from "@/components/identity-header"
@@ -356,18 +356,10 @@ function RepoLoaded({
           {tab === "commits" && <RepoCommitsWorkbench />}
         </TabsContent>
         <TabsContent value="pulls" className={pane("pulls")}>
-          {tab === "pulls" && (
-            <Interim>
-              <RepoPulls />
-            </Interim>
-          )}
+          {tab === "pulls" && <RepoPullsWorkbench />}
         </TabsContent>
         <TabsContent value="issues" className={pane("issues")}>
-          {tab === "issues" && (
-            <Interim>
-              <RepoIssues />
-            </Interim>
-          )}
+          {tab === "issues" && <RepoIssuesWorkbench />}
         </TabsContent>
         <TabsContent value="actions" className={pane("actions")}>
           {tab === "actions" && <RepoActionsWorkbench />}
@@ -401,15 +393,6 @@ function RepoLoaded({
       />
       {dialog}
     </RepoProvider>
-  )
-}
-
-/** Until a view is drawn as a workbench, it scrolls in the workbench's box with the gutter. */
-function Interim({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn("flex flex-col gap-8", READING)}>{children}</div>
-    </div>
   )
 }
 

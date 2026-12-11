@@ -284,6 +284,8 @@ export async function mockGitHubRepo(
     unreadableCollaborators?: boolean
     /** Workflows GitHub will not list to this account. */
     unreadableWorkflows?: boolean
+    /** The repository has its issues switched off. */
+    issuesOff?: boolean
   } = {},
 ): Promise<RepoMock> {
   const repos = repositories.map((repo) => ({ ...repo }))
@@ -315,6 +317,11 @@ export async function mockGitHubRepo(
     const page1 = (url.searchParams.get("page") ?? "1") === "1"
 
     if (rest === "") {
+      if (method === "GET" && options.issuesOff) {
+        const detail = repositoryDetail(repo)
+        await json(route, { ...detail, settings: { ...detail.settings, hasIssues: false } })
+        return true
+      }
       if (method === "GET") return false // the shared mock answers the detail
       if (method === "PATCH") {
         const next = { ...repo, ...body }

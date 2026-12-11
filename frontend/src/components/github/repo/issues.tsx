@@ -1,16 +1,16 @@
 "use client"
 
 import { useState } from "react"
-import { CheckCircle, Pencil, Plus } from "@/components/icons"
+import { CheckCircle, Copy, GitHubMark, Pencil } from "@/components/icons"
 import { IssueMark } from "@/components/git/glyphs"
-import { ChipStrip, FilterChip } from "@/components/chips"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { CommentCount } from "@/components/git/pull-state"
 import { Markdown } from "@/components/markdown"
+import { MissingThing } from "@/components/missing-thing"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote, ErrorState } from "@/components/state"
+import { Segments } from "@/components/segments"
+import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -29,22 +29,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { BackToList } from "@/components/github/repo/pulls"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
+import {
+  RepoDetailBody,
+  RepoDetailHead,
+  RepoListBody,
+  RepoListRow,
+  RepoListWorkbench,
+  RepoRowLabels,
+  useListPick,
+} from "@/components/github/repo/list-workbench"
 import {
   AbilityButton,
   Blocked,
   LabelTag,
-  OnGitHub,
-  ShowMore,
   useActReason,
-  useOpenParam,
   usePages,
   useRepo,
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, patch, post } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
+import { copyText } from "@/lib/clipboard"
 import { relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type {
   GitHubIssue,
   GitHubIssueCreate,
@@ -54,10 +63,10 @@ import type {
 } from "@/lib/github-types"
 
 type IssueFilter = "open" | "closed" | "all"
-const FILTERS: { key: IssueFilter; label: string }[] = [
-  { key: "open", label: "Open" },
-  { key: "closed", label: "Closed" },
-  { key: "all", label: "All" },
+const FILTERS: { value: IssueFilter; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "closed", label: "Closed" },
+  { value: "all", label: "All" },
 ]
 const ANY_LABEL = "\u0000any"
 
@@ -70,134 +79,139 @@ function useLabels() {
 }
 
 /**
- * The repository's issues, by state and by label, each a card that opens
- * the issue in place of the list (`&issue=<n>`). Pull requests, which
- * GitHub also calls issues, are left out by the server.
+ * The repository's issues by state and by label, the list beside the one
+ * read (`?issue=<n>`). Pull requests, which GitHub also calls issues, are
+ * left out by the server. Where issues are switched off the view says so,
+ * with the way to Settings, where they are switched on.
  */
-export function RepoIssues() {
-  const { repo } = useRepo()
-  const [open, setOpen] = useOpenParam("issue")
-  const number = open && /^\d+$/.test(open) ? Number(open) : null
+export function RepoIssuesWorkbench() {
+  const { repo, openView } = useRepo()
   if (!repo.settings.hasIssues) {
     return (
-      <EmptyNote>
-        Issues are switched off on {repo.fullName}. They can be switched on in Settings.
-      </EmptyNote>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-8 md:px-8">
+        <MissingThing
+          thing="github"
+          icon={GitHubMark}
+          title="Issues are switched off"
+          step={<Button onClick={() => openView("settings")}>Settings</Button>}
+        >
+          {repo.fullName} takes no issues. Switch them on in its settings.
+        </MissingThing>
+      </div>
     )
   }
-  if (number !== null) return <IssueDetail number={number} onBack={() => setOpen(null)} />
-  return <IssueList onOpen={(n) => setOpen(String(n))} />
+  return <IssuesWorkbench />
 }
 
-function IssueList({ onOpen }: { onOpen: (number: number) => void }) {
-  const { path } = useRepo()
+function IssuesWorkbench() {
+  const { path, round } = useRepo()
   const [filter, setFilter] = useState<IssueFilter>("open")
   const [label, setLabel] = useState(ANY_LABEL)
   const [creating, setCreating] = useState(false)
   const labels = useLabels()
+  const pick = useListPick("issue")
   const pages = usePages<GitHubIssue, GitHubIssuePage>(
     path("/issues"),
     { state: filter, labels: label === ANY_LABEL ? undefined : label },
     (p) => p.issues,
+    { round },
   )
+  const showing = pick.number ?? (pick.desk ? pages.items[0]?.number : undefined)
+  const which = FILTERS.find((f) => f.value === filter)!.label
+  const labelled = label === ANY_LABEL ? "" : ` labelled ${label}`
   return (
-    <Panel plain aria-label="Issues">
-      <PanelHeader
-        title="Issues"
-        actions={
-          <AbilityButton
-            ability="createIssues"
-            size="sm"
-            variant="outline"
-            onClick={() => setCreating(true)}
-          >
-            <Plus className="size-3.5" />
-            New issue
-          </AbilityButton>
+    <>
+      <RepoListWorkbench
+        name="Issues"
+        sideKey="github.repo.issues.list"
+        slot="github-issues"
+        shown={pick.number === null ? "list" : "detail"}
+        head={
+          <>
+            <Segments label="Which issues" value={filter} options={FILTERS} onChange={setFilter} />
+            {(labels.data?.length ?? 0) > 0 && (
+              <Select value={label} onValueChange={setLabel}>
+                <SelectTrigger aria-label="Label" size="sm" className="max-w-36 min-w-0 shrink">
+                  {label === ANY_LABEL ? (
+                    <span className="text-muted-foreground">Label</span>
+                  ) : (
+                    <SelectValue />
+                  )}
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY_LABEL}>Any label</SelectItem>
+                  {labels.data?.map((l) => (
+                    <SelectItem key={l.name} value={l.name}>
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <AbilityButton
+              ability="createIssues"
+              size="sm"
+              variant="outline"
+              className="ml-auto"
+              aria-label="New issue"
+              onClick={() => setCreating(true)}
+            >
+              New
+            </AbilityButton>
+          </>
         }
-      />
-      <PanelBody flush className="space-y-3">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <ChipStrip aria-label="Which issues">
-            {FILTERS.map((f) => (
-              <FilterChip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
-                {f.label}
-              </FilterChip>
-            ))}
-          </ChipStrip>
-          {(labels.data?.length ?? 0) > 0 && (
-            <Select value={label} onValueChange={setLabel}>
-              <SelectTrigger aria-label="Label" size="sm" className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY_LABEL}>Any label</SelectItem>
-                {labels.data?.map((l) => (
-                  <SelectItem key={l.name} value={l.name}>
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </div>
-        {pages.error && pages.items.length === 0 ? (
-          <ErrorState error={pages.error} onRetry={pages.reload} retryable />
-        ) : pages.loading && pages.items.length === 0 ? (
-          <ChoiceListSkeleton rows={4} />
-        ) : pages.items.length === 0 ? (
-          <EmptyNote>
-            {filter === "all"
-              ? "No issues yet."
-              : `No ${filter} issues${label === ANY_LABEL ? "" : ` labelled ${label}`}.`}
-          </EmptyNote>
-        ) : (
-          <ChoiceList data-slot="github-issues">
+        list={
+          <RepoListBody
+            pages={pages}
+            label={filter === "all" ? "Issues" : `${which} issues`}
+            empty={filter === "all" ? `No issues${labelled}.` : `No ${filter} issues${labelled}.`}
+          >
             {pages.items.map((issue) => (
-              <ChoiceRow
+              <RepoListRow
                 key={issue.number}
-                leading={<IssueState issue={issue} />}
-                verb={`Open issue #${issue.number}`}
-                title={
-                  <>
-                    <span className="numeric text-muted-foreground">#{issue.number}</span>{" "}
-                    {issue.title}
-                  </>
-                }
-                description={
-                  <>
-                    {issue.author} ·{" "}
-                    <span className="numeric">{relativeTime(issue.updatedAt)}</span>
-                  </>
-                }
+                current={issue.number === showing}
+                onOpen={() => pick.open(issue.number)}
+                kind="Issue"
+                mark={<IssueState issue={issue} />}
+                number={issue.number}
+                title={issue.title}
+                time={relativeTime(issue.updatedAt)}
+                meta={issue.author}
                 trailing={
-                  <span className="flex items-center gap-1.5">
-                    <span className="flex items-center gap-1.5 max-sm:hidden">
-                      {issue.labels.slice(0, 2).map((l) => (
-                        <LabelTag key={l.name} label={l} />
-                      ))}
-                    </span>
+                  <>
+                    <RepoRowLabels labels={issue.labels} />
                     <CommentCount count={issue.comments} />
-                  </span>
+                  </>
                 }
-                onSelect={() => onOpen(issue.number)}
               />
             ))}
-          </ChoiceList>
-        )}
-        <ShowMore pages={pages} />
-      </PanelBody>
+          </RepoListBody>
+        }
+        detail={
+          showing !== undefined && showing !== null ? (
+            <IssueDetail
+              key={showing}
+              number={showing}
+              round={round}
+              labels={labels.data ?? []}
+              onBack={pick.back}
+              onChanged={pages.reload}
+            />
+          ) : null
+        }
+      />
       {creating && (
         <IssueForm
           labels={labels.data ?? []}
           onClose={() => setCreating(false)}
           onSaved={(issue) => {
             setCreating(false)
-            onOpen(issue.number)
+            pages.reload()
+            pick.open(issue.number)
           }}
         />
       )}
-    </Panel>
+    </>
   )
 }
 
@@ -232,77 +246,184 @@ function IssueState({ issue }: { issue: Pick<GitHubIssue, "state" | "stateReason
   )
 }
 
-function IssueDetail({ number, onBack }: { number: number; onBack: () => void }) {
+/** The state as its mark and its word, for the detail's head. */
+function IssueStateWord({ issue }: { issue: GitHubIssue }) {
+  const open = issue.state === "open"
+  const planned = issue.stateReason !== "not_planned"
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 text-xs font-medium",
+        !open && !planned && "text-muted-foreground",
+      )}
+      style={open ? { color: "var(--pull-open)" } : planned ? { color: "var(--pull-merged)" } : {}}
+    >
+      <IssueState issue={issue} />
+      <span className="max-sm:sr-only">
+        {open ? "Open" : planned ? "Completed" : "Not planned"}
+      </span>
+    </span>
+  )
+}
+
+function IssueDetail({
+  number,
+  round,
+  labels,
+  onBack,
+  onChanged,
+}: {
+  number: number
+  round: number
+  labels: GitHubLabel[]
+  onBack: () => void
+  /** The issue changed, so its row in the list may have too. */
+  onChanged: () => void
+}) {
   const { repo, path, refresh } = useRepo()
   const read = usePoll(
     (signal) => get<GitHubIssue>(path(`/issues/${number}`), undefined, signal),
     0,
-    [repo.fullName, number],
+    [repo.fullName, number, round],
   )
-  const labels = useLabels()
   const [editing, setEditing] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const stateReason = useActReason("issues")
   const issue = read.data
+  const head = (verbs?: React.ReactNode) => (
+    <RepoDetailHead
+      back={onBack}
+      backLabel="Back to the issues"
+      state={issue ? <IssueStateWord issue={issue} /> : undefined}
+      number={number}
+      title={issue?.title}
+    >
+      {verbs}
+    </RepoDetailHead>
+  )
   if (!issue) {
     return (
-      <div className="space-y-4">
-        <BackToList label="Issues" onBack={onBack} />
-        {read.error ? (
-          <ErrorState error={read.error} onRetry={read.refresh} retryable />
-        ) : (
-          <LoadingRows />
-        )}
-      </div>
+      <>
+        {head()}
+        <RepoDetailBody label={`Issue #${number}`}>
+          {read.error ? (
+            <ErrorState error={read.error} onRetry={read.refresh} retryable />
+          ) : (
+            <LoadingRows rows={4} />
+          )}
+        </RepoDetailBody>
+      </>
     )
   }
+  return (
+    <>
+      {head(
+        <IssueVerbs
+          issue={issue}
+          onEdit={() => setEditing(true)}
+          onChanged={() => {
+            read.refresh()
+            onChanged()
+            refresh()
+          }}
+        />,
+      )}
+      <RepoDetailBody label={`Issue #${issue.number}`}>
+        <div className="flex min-w-0 flex-col gap-6" data-slot="github-issue">
+          <FactLine className="text-hint text-muted-foreground" data-slot="github-issue-facts">
+            <Fact>
+              opened by <span className="text-foreground">{issue.author}</span>
+            </Fact>
+            <Fact className="numeric" title={timestamp(issue.updatedAt)}>
+              updated {relativeTime(issue.updatedAt)}
+            </Fact>
+            {issue.labels.length > 0 && (
+              <Fact>
+                <span className="inline-flex items-center gap-1 align-middle">
+                  {issue.labels.map((l) => (
+                    <LabelTag key={l.name} label={l} />
+                  ))}
+                </span>
+              </Fact>
+            )}
+          </FactLine>
+          <div className="min-w-0">
+            {issue.body?.trim() ? (
+              <Markdown source={issue.body} repoUrl={repo.htmlUrl} />
+            ) : (
+              <p className="text-body text-muted-foreground">No description.</p>
+            )}
+          </div>
+        </div>
+      </RepoDetailBody>
+      {editing && (
+        <IssueForm
+          issue={issue}
+          labels={labels}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false)
+            read.refresh()
+            onChanged()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/**
+ * Close (as completed or as not planned, a menu of words) or Reopen, the
+ * command; Edit beside it on a desk and in the `⋯` on a phone; and the way
+ * to it on GitHub, in the same tab.
+ */
+function IssueVerbs({
+  issue,
+  onEdit,
+  onChanged,
+}: {
+  issue: GitHubIssue
+  onEdit: () => void
+  onChanged: () => void
+}) {
+  const { path } = useRepo()
+  const phone = useBelow("sm")
+  const stateReason = useActReason("issues")
+  const editReason = useActReason("createIssues")
+  const [busy, setBusy] = useState(false)
   const change = async (update: GitHubIssueUpdate, done: string) => {
     setBusy(true)
     try {
       await patch<GitHubIssue>(path(`/issues/${issue.number}`), update)
       notify.success(done)
-      read.refresh()
-      refresh()
+      onChanged()
     } catch (err) {
       notify.error("GitHub did not take that", err)
     } finally {
       setBusy(false)
     }
   }
-  const stateControl =
-    issue.state === "open" ? (
-      stateReason ? (
-        <Blocked reason={stateReason}>
-          <Button size="sm" variant="outline" disabled>
-            Close
-          </Button>
-        </Blocked>
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" pending={busy}>
-              Close
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onSelect={() =>
-                change({ state: "closed", stateReason: "completed" }, `Closed #${issue.number}`)
-              }
-            >
-              As completed
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                change({ state: "closed", stateReason: "not_planned" }, `Closed #${issue.number}`)
-              }
-            >
-              As not planned
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )
-    ) : (
+  const verbs: VerbSpec[] = [
+    ...(phone
+      ? [
+          {
+            key: "edit",
+            label: "Edit",
+            icon: Pencil,
+            run: onEdit,
+            disabled: Boolean(editReason),
+            reason: editReason,
+          },
+        ]
+      : []),
+    { key: "github", label: "Open on GitHub", icon: GitHubMark, href: issue.htmlUrl },
+    {
+      key: "copy",
+      label: "Copy link",
+      icon: Copy,
+      run: () => void copyText(issue.htmlUrl, "Link copied"),
+    },
+  ]
+  const state =
+    issue.state !== "open" ? (
       <AbilityButton
         ability="issues"
         size="sm"
@@ -312,70 +433,47 @@ function IssueDetail({ number, onBack }: { number: number; onBack: () => void })
       >
         Reopen
       </AbilityButton>
+    ) : stateReason ? (
+      <Blocked reason={stateReason}>
+        <Button size="sm" variant="outline" disabled>
+          Close
+        </Button>
+      </Blocked>
+    ) : (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="outline" pending={busy}>
+            Close
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onSelect={() =>
+              change({ state: "closed", stateReason: "completed" }, `Closed #${issue.number}`)
+            }
+          >
+            As completed
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() =>
+              change({ state: "closed", stateReason: "not_planned" }, `Closed #${issue.number}`)
+            }
+          >
+            As not planned
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     )
   return (
-    <div className="flex min-w-0 flex-col gap-6 pb-6" data-slot="github-issue">
-      <BackToList label="Issues" onBack={onBack} />
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-base font-semibold">
-            <span className="numeric text-muted-foreground">#{issue.number}</span> {issue.title}
-          </h2>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-hint text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <IssueState issue={issue} />
-              {issue.state === "open"
-                ? "open"
-                : issue.stateReason === "not_planned"
-                  ? "closed as not planned"
-                  : "closed as completed"}
-            </span>
-            <span>opened by {issue.author}</span>
-            <span className="numeric" title={timestamp(issue.updatedAt)}>
-              updated {relativeTime(issue.updatedAt)}
-            </span>
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <AbilityButton
-            ability="createIssues"
-            size="sm"
-            variant="outline"
-            onClick={() => setEditing(true)}
-          >
-            <Pencil className="size-3.5" />
-            Edit
-          </AbilityButton>
-          {stateControl}
-          <OnGitHub href={issue.htmlUrl} />
-        </div>
-      </div>
-      {issue.labels.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Labels">
-          {issue.labels.map((l) => (
-            <LabelTag key={l.name} label={l} />
-          ))}
-        </div>
+    <>
+      {!phone && (
+        <AbilityButton ability="createIssues" size="sm" variant="outline" onClick={onEdit}>
+          Edit
+        </AbilityButton>
       )}
-      <div className="min-w-0">
-        {issue.body?.trim() ? (
-          <Markdown source={issue.body} repoUrl={repo.htmlUrl} />
-        ) : (
-          <p className="text-body text-muted-foreground">No description.</p>
-        )}
-      </div>
-      {editing && (
-        <IssueForm
-          issue={issue}
-          labels={labels.data ?? []}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false)
-            read.refresh()
-          }}
-        />
-      )}
-    </div>
+      {state}
+      <VerbMenu verbs={verbs} label={`More for #${issue.number}`} />
+    </>
   )
 }
 
