@@ -717,7 +717,12 @@ is `internal/sockstat`, shared with the opt-in socket history; nothing here depe
 changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
 read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
 Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
-no connections, which would read every process as a measured zero. A socket bound to a device has the
+no connections, which would read every process as a measured zero. A fault in reading the output
+(`takeOrFault`, under `safego.Try`) ends that reading, not the dashboard: it is `unavailable` with the
+reason and answers every scan for fifty seconds (`netFaultPause`), since the same output would most
+likely stop the next read too, and the read after it starts the rates over. The fault is recorded
+under the task "process network reading", so `GET /dashboard/health` and the Overview warn of it for
+half an hour. A socket bound to a device has the
 device after the address, `[fe80::1]%eth0:22` for IPv6 (an IPv6 link-local connection, Tailscale's
 sockets, a VRF's) and `192.0.2.1%eth0:22` for IPv4; `sockstat.Endpoint` reads both, so such a
 connection is counted, and the socket history no longer calls it malformed.
@@ -777,13 +782,15 @@ connection is counted, and the socket history no longer calls it malformed.
   readings at most thirty seconds apart and never waits for one, so minutes-old bytes are never called
   "now"; the metrics recorder's table (`MeasureNetworkOver(WorkloadInterval)`) differences readings up
   to two minutes apart and waits for its own read (bounded by its two-second deadline), because its
-  question is what moved during the minute. Its interface baselines take the same bound.
-- **Cost.** One reading answers every reader for three seconds (`netReuse`), so the table's two-second
-  poll takes a new one every other poll; concurrent scans and an open sheet's detail share it. A scan
-  starts the read beside its `/proc` walk and collects it afterwards without waiting: a read still
-  running leaves the scan the last one if it is under ten seconds old, and otherwise network is not
-  measured. On the development host (≈480 processes, ≈100 connections) one reading costs ≈150 ms
-  wall and ≈180 ms CPU in `ss`, which walks every process's descriptors.
+  question is what moved during the minute; a faulted reading's pause ends before its next tick, so it
+  reads again each minute. Its interface baselines take the same bound.
+- **Cost.** One reading answers every reader for three seconds (`netReuse`; one a fault stopped,
+  fifty), so the table's two-second poll takes a new one every other poll; concurrent scans and an open
+  sheet's detail share it. A scan starts the read beside its `/proc` walk and collects it afterwards
+  without waiting: a read still running leaves the scan the last one if it is under ten seconds old
+  (a faulted one, under ten seconds past its pause), and otherwise network is not measured. On the
+  development host (≈480 processes, ≈100 connections) one reading costs ≈150 ms wall and ≈180 ms CPU
+  in `ss`, which walks every process's descriptors.
 - **Wire.** Rows carry `netRecvRate`, `netSendRate` (bytes per second, omitted unless measured),
   `netReady` and `netNamespace`; groups carry the same rates with `netReady` and `netSource`; the
   detail carries the row fields and its `history` points `netRecv`/`netSend`/`netReady`; the
