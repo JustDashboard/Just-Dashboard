@@ -82,6 +82,29 @@ func reading(t *testing.T, s *netSampler) *netReading {
 	return p.collect(context.Background())
 }
 
+// A fault in reading what ss printed costs that reading, not the dashboard:
+// the reading says so, and the next scan starts a reading of its own rather
+// than join one that never ends. That one starts the rates over, as after a
+// failed read, since the faulted one may have half replaced the baseline.
+func TestAFaultInASocketReadingEndsOnlyThatReading(t *testing.T) {
+	c := &clock{at: time.Unix(1_000_000, 0)}
+	src := &fakeSockets{ns: "4:1", out: ssLine("10.0.0.1:5000", "a1", 1200, 3400, owner("app", 10, 3))}
+	s := testSampler(src, c)
+	if r := reading(t, s); r == nil || r.status != netPending {
+		t.Fatalf("the first reading = %+v", r)
+	}
+	s.read = func(context.Context) (string, bool, string, error) { panic("an ss line nobody foresaw") }
+	c.at = c.at.Add(netReuse + time.Second)
+	if r := reading(t, s); r == nil || r.status != netUnavailable || !strings.Contains(r.reason, "fault in the dashboard") {
+		t.Fatalf("the faulted reading = %+v", r)
+	}
+	s.read = src.read
+	c.at = c.at.Add(netReuse + time.Second)
+	if r := reading(t, s); r == nil || r.status != netPending || r.sockets != 1 {
+		t.Fatalf("the reading after the fault = %+v, want the rates started over", r)
+	}
+}
+
 func TestParseSocketsReadsCountersHoldersAndIdentity(t *testing.T) {
 	out := ssLine("10.0.0.1:5000", "a1", 1200, 3400, owner("app", 10, 3), owner("app", 10, 7)) +
 		ssLine("10.0.0.1:5001", "a2", 0, 0, owner("app", 10, 4)) +

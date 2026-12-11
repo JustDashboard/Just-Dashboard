@@ -717,7 +717,9 @@ is `internal/sockstat`, shared with the opt-in socket history; nothing here depe
 changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
 read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
 Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
-no connections, which would read every process as a measured zero. A socket bound to a device has the
+no connections, which would read every process as a measured zero. A fault in reading the output
+(`takeOrFault`, under `safego.Try`) costs that reading alone: it is `unavailable` with the reason, the
+rates start over, and the next scan reads again rather than wait on a reading that never ends. A socket bound to a device has the
 device after the address, `[fe80::1]%eth0:22` for IPv6 (an IPv6 link-local connection, Tailscale's
 sockets, a VRF's) and `192.0.2.1%eth0:22` for IPv4; `sockstat.Endpoint` reads both, so such a
 connection is counted, and the socket history no longer calls it malformed.

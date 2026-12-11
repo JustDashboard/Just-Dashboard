@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/sockstat"
 )
 
@@ -191,7 +192,7 @@ func (s *netSampler) start() pendingNet {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), netReadTimeout)
 			defer cancel()
-			reading := s.take(ctx)
+			reading := s.takeOrFault(ctx)
 			s.mu.Lock()
 			s.last = reading
 			if s.flight == flight {
@@ -203,6 +204,27 @@ func (s *netSampler) start() pendingNet {
 		}()
 	}
 	return pendingNet{s: s, flight: s.flight, last: s.last}
+}
+
+// takeOrFault is take, with a fault in reading what ss printed (the host's
+// text, which no parser foresees all of) costing this reading only: a panic
+// on this goroutine would end the dashboard, and short of that the flight
+// would never end, so every later scan would join it for good. The baseline
+// the faulted reading may have half replaced is dropped, as a failed read
+// drops it.
+func (s *netSampler) takeOrFault(ctx context.Context) *netReading {
+	var reading *netReading
+	if err := safego.Try(nil, "process network reading", func() error {
+		reading = s.take(ctx)
+		return nil
+	}); err != nil {
+		s.mu.Lock()
+		s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
+		s.mu.Unlock()
+		reading = &netReading{at: s.now(), status: netUnavailable,
+			reason: "The socket read was stopped by a fault in the dashboard itself; the backend's log has the stack trace."}
+	}
+	return reading
 }
 
 // collect is the reading to report now. For the pages it never waits: a

@@ -22,6 +22,9 @@ var bareStarts = map[string]string{
 	"internal/deploy/rehearsal.go start":                 "one goroutine per rehearsal an operator asked for, not a loop",
 	"internal/deploy/certificate_prewarm.go start":       "one goroutine per build that names a new address, not a loop; its issuer runs under Try",
 	"internal/files/fetch.go Start":                      "one goroutine per link a person asked to fetch, not a loop; recovered by Recover",
+	"internal/api/hub_apps_restore.go startRestore":      "one goroutine per restore the hub asked for, not a loop; its work runs under Try, and a panic fails the job",
+	"internal/api/hub_backup_verify.go StartRestoreTest": "one goroutine per restore test the hub asked for, not a loop; the test runs under Try, and a panic fails the job",
+	"internal/procs/network.go start":                    "one goroutine per socket reading a scan asks for, not a loop; the reading runs under Try (takeOrFault) and its flight ends either way",
 }
 
 // A background loop is started from a function called Start in every package
