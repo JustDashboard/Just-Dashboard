@@ -59,7 +59,7 @@ type Breach struct {
 	Address  string    `json:"address"`
 	User     string    `json:"user"`
 	Method   string    `json:"method,omitempty"`
-	At       time.Time `json:"at"`
+	At       time.Time `json:"at,omitzero"`
 	Failures int       `json:"failures"`
 }
 
