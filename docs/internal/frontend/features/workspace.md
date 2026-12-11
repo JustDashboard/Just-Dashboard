@@ -619,7 +619,20 @@ Detached, Pull requests and Worktrees, with worktrees in a section of their own;
 its workspace (`repo-workspace.tsx`). Its middle column opens 424px wide, the width its four views
 (Changes, History, Branches, GitHub, with their counts) need whole on the shared strip; the strip
 holds only the views, the branch graph's toggle sits in the head beside the branch, and Alt+↑ and
-Alt+↓ walk the changed files
+Alt+↓ walk the changed files. Branches opens on a search box that narrows its local branches,
+remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
+in the place History's search stands, with the verbs under it, both drawn while the list is read
+(the box not for a checkout with no commits, which has nothing to search);
+it applies 200ms after the last key (at once on Enter), since each value redraws every row. A group
+with no match is left out, and nothing matching says so with **Clear the search**, which leaves the
+keyboard in the box. A branch or tag created or renamed to a name the search would hide clears the
+search. The box is remembered per checkout, so switching to the branch it found keeps it. The panel
+is keyed on the head and drawn again by a switch, a check out or a merge, so a verb says where the
+keyboard lands once the list is read again: the row it was about (the branch switched to, checked
+out, made, renamed or merged; the tag made, once the tags are read), else the search box (after a
+delete or a Match, or where the search hides the row). It lands only on a keyboard left on nothing,
+never while a dialog or menu is still up (its own hand-back goes first), and the reader's next key
+or press ends the wait. Cancel on a create row goes back to **New branch** or **New tag**.
 
 **Implementation:** `app/(dashboard)/git/page.tsx`, `components/git/`, `lib/git-repos.ts`; checked
 by `tests/browser/git-ui.spec.ts`, `git-panel.spec.ts` and `git-features.spec.ts`; backend contract
