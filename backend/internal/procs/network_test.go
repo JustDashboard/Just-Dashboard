@@ -78,28 +78,43 @@ func reading(t *testing.T, s *netSampler) *netReading {
 	if p.flight == nil {
 		t.Fatal("expected a new reading to start")
 	}
-	<-p.flight.done
+	select {
+	case <-p.flight.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reading never ended")
+	}
 	return p.collect(context.Background())
 }
 
 // A fault in reading what ss printed costs that reading, not the dashboard:
-// the reading says so, and the next scan starts a reading of its own rather
-// than join one that never ends. That one starts the rates over, as after a
-// failed read, since the faulted one may have half replaced the baseline.
+// the reading ends and says so. It answers every reader for a minute, since
+// the same output would most likely fault again, and the reading after it
+// starts the rates over, as after a failed read, since the faulted one may
+// already have replaced the baseline.
 func TestAFaultInASocketReadingEndsOnlyThatReading(t *testing.T) {
 	c := &clock{at: time.Unix(1_000_000, 0)}
 	src := &fakeSockets{ns: "4:1", out: ssLine("10.0.0.1:5000", "a1", 1200, 3400, owner("app", 10, 3))}
 	s := testSampler(src, c)
+	// As the recorder's, whose minute outlasts the pause: the baseline from
+	// before the fault would still be in range.
+	s.maxWindow = 5 * time.Minute
 	if r := reading(t, s); r == nil || r.status != netPending {
 		t.Fatalf("the first reading = %+v", r)
 	}
 	s.read = func(context.Context) (string, bool, string, error) { panic("an ss line nobody foresaw") }
 	c.at = c.at.Add(netReuse + time.Second)
-	if r := reading(t, s); r == nil || r.status != netUnavailable || !strings.Contains(r.reason, "fault in the dashboard") {
-		t.Fatalf("the faulted reading = %+v", r)
+	faulted := reading(t, s)
+	if faulted == nil || faulted.status != netUnavailable || !strings.Contains(faulted.reason, "fault in the dashboard") || !faulted.at.Equal(c.at) {
+		t.Fatalf("the faulted reading = %+v", faulted)
+	}
+	// Past netStale and inside the pause, a scan gets the faulted reading
+	// and starts no read.
+	c.at = c.at.Add(netStale + time.Second)
+	if p := s.start(); p.flight != nil || p.collect(context.Background()) != faulted {
+		t.Fatalf("a scan during the pause = %+v", p)
 	}
 	s.read = src.read
-	c.at = c.at.Add(netReuse + time.Second)
+	c.at = c.at.Add(netFaultPause)
 	if r := reading(t, s); r == nil || r.status != netPending || r.sockets != 1 {
 		t.Fatalf("the reading after the fault = %+v, want the rates started over", r)
 	}

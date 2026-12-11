@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// bareStarts are the functions named Start… that may still start a goroutine
-// with a bare `go`, each with why. Everything else a Start function launches
+// bareStarts are the functions whose name begins with start, in any case,
+// that may still start a goroutine with a bare `go`, each with why. Everything else a Start function launches
 // goes through Go or Once: that is how the work the dashboard begins at boot,
 // and keeps running while nobody is looking, survives a panic in itself.
 var bareStarts = map[string]string{

@@ -179,8 +179,8 @@ Every task is remembered by name (`safego.Tasks`); a name is a fixed phrase, nev
 says so as a warning, because a task that is restarted after every panic otherwise fails without a
 sound. Everything `Server.Start` and the modules' `Start` functions launch goes through `safego`, and
 `TestStartFunctionsStartSupervisedGoroutines` (`internal/safego/boot_test.go`) fails on a function
-named `Start…` (or `start…`) that starts a goroutine with a bare `go`, except the ones it lists, each
-with its reason. Among them are a hub restore and restore test, whose work runs
+whose name begins with `start`, in any case, that starts a goroutine with a bare `go`, except the
+ones it lists, each with its reason. Among them are a hub restore and restore test, whose work runs
 under `Try` and fails their job, and a process socket reading, which runs under `Try` and ends as
 `unavailable`. Other goroutines a request handler starts for itself (a log follower, a probe's
 fan-out, a terminal's reader) are not covered by that rule: a panic in one still ends the process.

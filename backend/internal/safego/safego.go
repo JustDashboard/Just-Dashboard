@@ -16,8 +16,8 @@
 // httpx.Recoverer does the same for request goroutines. What neither covers
 // is a goroutine started with a bare `go`. The background work the server
 // begins at boot is started from functions called Start, and
-// TestStartFunctionsStartSupervisedGoroutines fails on one that starts a
-// goroutine any other way; a goroutine a request handler starts for itself is
+// TestStartFunctionsStartSupervisedGoroutines fails on any function whose
+// name begins with start, in any case, that starts a goroutine any other way; a goroutine a request handler starts for itself is
 // still its author's to protect, with Recover where it matters. Jobs are the
 // exception already made: every job runs under Try (jobs.Manager.run).
 package safego

@@ -40,7 +40,8 @@ import (
 // One reading is shared by every concurrent reader and reused for netReuse,
 // so the table, an open sheet and a second tab cost one `ss` between them. A
 // reading that fails, is slow or is capped leaves network not measured; it
-// never delays or fails the process table.
+// never delays or fails the process table. One a fault stopped is kept for a
+// minute (netFaultPause).
 
 const (
 	// netReuse is how long one socket reading answers every reader. `ss -p`
@@ -59,6 +60,12 @@ const (
 	// bound (MeasureNetworkOver).
 	netMaxWindow   = 30 * time.Second
 	netReadTimeout = 2 * time.Second
+	// netFaultPause is how long a reading a fault stopped answers every
+	// reader, in place of netReuse and netStale: the same output would most
+	// likely stop the next read too, and each fault logs a stack trace, so
+	// the host is read again once a minute, as a supervised loop that panics
+	// is started again within one.
+	netFaultPause = time.Minute
 	// netMaxOutput keeps about nine thousand sockets. A host with more is
 	// reported unavailable rather than read in part, since a partial read
 	// would show every process it cut off as idle.
@@ -117,6 +124,8 @@ type netReading struct {
 	shared   []sharedSocket
 	unsure   map[int32]bool
 	overflow int
+	// faulted is a reading a fault in the dashboard stopped (takeOrFault).
+	faulted bool
 }
 
 // rate turns bytes over the window into bytes per second.
@@ -183,7 +192,7 @@ type pendingNet struct {
 func (s *netSampler) start() pendingNet {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.last != nil && s.now().Sub(s.last.at) < netReuse {
+	if s.last != nil && s.now().Sub(s.last.at) < s.last.reuse() {
 		return pendingNet{s: s, last: s.last}
 	}
 	if s.flight == nil {
@@ -207,24 +216,44 @@ func (s *netSampler) start() pendingNet {
 }
 
 // takeOrFault is take, with a fault in reading what ss printed (the host's
-// text, which no parser foresees all of) costing this reading only: a panic
-// on this goroutine would end the dashboard, and short of that the flight
-// would never end, so every later scan would join it for good. The baseline
-// the faulted reading may have half replaced is dropped, as a failed read
-// drops it.
+// text, which no parser foresees all of) costing this reading only.
+// Unrecovered, a panic here would end the dashboard; recovered without a
+// reading, the flight would never close and every later scan would join a
+// reading that never ends. The baseline is dropped, as a failed read drops
+// it: the faulted reading may already have replaced it.
 func (s *netSampler) takeOrFault(ctx context.Context) *netReading {
 	var reading *netReading
 	if err := safego.Try(nil, "process network reading", func() error {
 		reading = s.take(ctx)
 		return nil
 	}); err != nil {
-		s.mu.Lock()
-		s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
-		s.mu.Unlock()
-		reading = &netReading{at: s.now(), status: netUnavailable,
+		s.dropBaseline()
+		reading = &netReading{at: s.now(), status: netUnavailable, faulted: true,
 			reason: "The socket read was stopped by a fault in the dashboard itself; the backend's log has the stack trace."}
 	}
 	return reading
+}
+
+// dropBaseline forgets the counters the next reading would be differenced
+// against. The lock is let go by defer, here and in swapBaseline, so that a
+// fault while it is held cannot leave takeOrFault, and every scan after it,
+// waiting on it.
+func (s *netSampler) dropBaseline() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
+}
+
+// swapBaseline keeps sockets as the baseline and answers the one before.
+func (s *netSampler) swapBaseline(sockets []socketSample, at time.Time, ns string) (map[string]socketBase, time.Time, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev, prevAt, prevNS := s.prev, s.prevAt, s.prevNS
+	s.prev, s.prevAt, s.prevNS = make(map[string]socketBase, len(sockets)), at, ns
+	for _, sk := range sockets {
+		s.prev[sk.id] = sk.base
+	}
+	return prev, prevAt, prevNS
 }
 
 // collect is the reading to report now. For the pages it never waits: a
@@ -247,10 +276,27 @@ func (p pendingNet) collect(ctx context.Context) *netReading {
 		default:
 		}
 	}
-	if p.last != nil && p.s.now().Sub(p.last.at) <= netStale {
+	if p.last != nil && p.s.now().Sub(p.last.at) <= p.last.stale() {
 		return p.last
 	}
 	return nil
+}
+
+// reuse is how long the reading answers every reader before a new read.
+func (r *netReading) reuse() time.Duration {
+	if r.faulted {
+		return netFaultPause
+	}
+	return netReuse
+}
+
+// stale is how old the reading may be and still answer a reader whose own
+// read has not finished.
+func (r *netReading) stale() time.Duration {
+	if r.faulted {
+		return netFaultPause
+	}
+	return netStale
 }
 
 // take reads the sockets and measures them against the previous reading.
@@ -268,26 +314,16 @@ func (s *netSampler) take(ctx context.Context) *netReading {
 		r.reason = "The host's network namespace could not be identified."
 	}
 	if r.reason != "" {
-		s.mu.Lock()
-		s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
-		s.mu.Unlock()
+		s.dropBaseline()
 		return r
 	}
 	sockets, unread := parseSockets(out, ns)
 	if unread != "" {
 		r.reason = unread
-		s.mu.Lock()
-		s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
-		s.mu.Unlock()
+		s.dropBaseline()
 		return r
 	}
-	s.mu.Lock()
-	prev, prevAt, prevNS := s.prev, s.prevAt, s.prevNS
-	s.prev, s.prevAt, s.prevNS = make(map[string]socketBase, len(sockets)), at, ns
-	for _, sk := range sockets {
-		s.prev[sk.id] = sk.base
-	}
-	s.mu.Unlock()
+	prev, prevAt, prevNS := s.swapBaseline(sockets, at, ns)
 	r.sockets = len(sockets)
 	window := at.Sub(prevAt)
 	if prev == nil || prevNS != ns || window < minRateWindow || window > s.maxWindow {
