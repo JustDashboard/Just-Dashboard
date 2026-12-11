@@ -63,6 +63,8 @@ func (s *Server) mountNetSecRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/history", s.handle(s.handleBanHistory))
 		r.Method(http.MethodGet, "/offenders", s.handle(s.handleBanOffenders))
 		r.Method(http.MethodGet, "/{jail}/config", s.handle(s.handleJailConfig))
+		// The jail's bans with when each began and ends, for its page.
+		r.Method(http.MethodGet, "/{jail}/bans", s.handle(s.handleJailBans))
 		// What the jail's numbers and actions mean together, and whether its
 		// ban lands on the port the service listens on. Read like the config.
 		r.Method(http.MethodGet, "/{jail}/policy", s.handle(s.handleJailPolicy))

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // fail2ban, CrowdSec and the firewall each keep their own list of refused
@@ -24,8 +25,13 @@ type BlockSource struct {
 	Ref    string `json:"ref"`
 	Detail string `json:"detail,omitempty"`
 	// Origin is CrowdSec's: crowdsec, cscli, CAPI or lists.
-	Origin    string `json:"origin,omitempty"`
+	Origin string `json:"origin,omitempty"`
+	// Since is when a fail2ban ban began; Until when a ban or decision
+	// ends, RFC 3339 in UTC. A permanent fail2ban ban has neither an end nor
+	// an Until, and says so in Permanent.
+	Since     string `json:"since,omitempty"`
 	Until     string `json:"until,omitempty"`
+	Permanent bool   `json:"permanent,omitempty"`
 	Community bool   `json:"community,omitempty"`
 }
 
@@ -48,6 +54,30 @@ type EngineRead struct {
 	Read   bool   `json:"read"`
 	Count  int    `json:"count"`
 	Note   string `json:"note,omitempty"`
+}
+
+// AddBanTimes puts each fail2ban ban's start and end on its source, from
+// the jails' `banip --with-time`, keyed by jail then by address.
+func (v *BlocksView) AddBanTimes(times map[string]map[string]JailBan) {
+	for i := range v.Entries {
+		for j := range v.Entries[i].Sources {
+			src := &v.Entries[i].Sources[j]
+			if src.Engine != "fail2ban" {
+				continue
+			}
+			ban, ok := times[src.Ref][v.Entries[i].Value]
+			if !ok {
+				continue
+			}
+			if !ban.Since.IsZero() {
+				src.Since = ban.Since.UTC().Format(time.RFC3339)
+			}
+			if !ban.Until.IsZero() {
+				src.Until = ban.Until.UTC().Format(time.RFC3339)
+			}
+			src.Permanent = ban.Permanent
+		}
+	}
 }
 
 // BlocksView is the merged list.

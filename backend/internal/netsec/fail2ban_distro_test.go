@@ -535,3 +535,66 @@ func TestReadJournalWritesTheBackendAndStartsWhatCouldNotStart(t *testing.T) {
 		t.Error("a path as a jail")
 	}
 }
+
+// banip --with-time was captured on 0.11.2 (Ubuntu 22.04), 1.0.2 (Debian 12)
+// and 1.1.0 (Debian 13), with permanent bans; the timed line is the shape the
+// same releases print for a bantime of 600.
+func TestBansWithTimeReadEveryRelease(t *testing.T) {
+	for _, distro := range []string{"debian-12", "ubuntu-22.04", "debian-13"} {
+		t.Run(distro, func(t *testing.T) {
+			bans, capped := parseBansWithTime(distroFixture(t, distro, "banip-with-time"), 100, time.UTC)
+			if capped || len(bans) != 3 {
+				t.Fatalf("bans = %+v capped %v", bans, capped)
+			}
+			for _, b := range bans {
+				if !b.Permanent || !b.Until.IsZero() || b.Since.Year() != 2026 {
+					t.Errorf("permanent ban read as %+v", b)
+				}
+			}
+			if bans[1].IP != "2001:db8::7" || bans[2].IP != "198.51.100.0/24" {
+				t.Errorf("addresses = %+v", bans)
+			}
+		})
+	}
+	timed := "203.0.113.9 \t2026-12-11 12:46:38 + 600 = 2026-12-11 12:56:38\n" +
+		"garbage line\n" +
+		"198.51.100.4 \tnot a time\n"
+	bans, _ := parseBansWithTime(timed, 100, time.UTC)
+	if len(bans) != 2 {
+		t.Fatalf("bans = %+v", bans)
+	}
+	if bans[0].Permanent || bans[0].Until.Sub(bans[0].Since) != 600*time.Second {
+		t.Errorf("timed ban = %+v", bans[0])
+	}
+	// A line it cannot read keeps the address, so the count stays true.
+	if bans[1].IP != "198.51.100.4" || !bans[1].Since.IsZero() {
+		t.Errorf("unreadable times = %+v", bans[1])
+	}
+	var many strings.Builder
+	for i := range 3000 {
+		many.WriteString("203.0.113." + strconv.Itoa(i%250) + " \t2026-12-11 12:46:38 + 600 = 2026-12-11 12:56:38\n")
+	}
+	if bans, capped := parseBansWithTime(many.String(), maxBannedListed, time.UTC); !capped || len(bans) != maxBannedListed {
+		t.Errorf("capped list = %d %v", len(bans), capped)
+	}
+}
+
+func TestJailBansAsksTheRunningJail(t *testing.T) {
+	var got []string
+	prevRun := run
+	t.Cleanup(func() { run = prevRun })
+	run = func(_ context.Context, name string, args ...string) (string, error) {
+		got = append([]string{name}, args...)
+		return "203.0.113.9 \t2026-12-11 12:46:38 + 600 = 2026-12-11 12:56:38\n", nil
+	}
+	if _, err := (&Service{}).JailBans(context.Background(), "bad name"); err == nil {
+		t.Fatal("a bad jail name reached the client")
+	}
+	b, err := (&Service{}).JailBans(context.Background(), "sshd")
+	if err != nil || len(b.Bans) != 1 {
+		t.Fatalf("bans = %+v, %v", b, err)
+	}
+	if strings.Join(got, " ") != "fail2ban-client get sshd banip --with-time" {
+		t.Errorf("ran %v", got)
+	}
+}

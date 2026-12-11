@@ -399,6 +399,17 @@ func (s *Server) handleJailConfig(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+func (s *Server) handleJailBans(w http.ResponseWriter, r *http.Request) error {
+	ctx, cancel := timeoutCtx(r, 30*time.Second)
+	defer cancel()
+	bans, err := s.modules.netsec.JailBans(ctx, chi.URLParam(r, "jail"))
+	if err != nil {
+		return httpx.Refused(err)
+	}
+	httpx.JSON(w, http.StatusOK, bans)
+	return nil
+}
+
 func (s *Server) handleJailPolicy(w http.ResponseWriter, r *http.Request) error {
 	jail := chi.URLParam(r, "jail")
 	ctx, cancel := timeoutCtx(r, 30*time.Second)

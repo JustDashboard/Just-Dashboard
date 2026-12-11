@@ -88,7 +88,17 @@ func (s *Server) handleSecurityBlocks(w http.ResponseWriter, r *http.Request) er
 		decisions, csRead = list, installed && err == nil
 	}()
 	wg.Wait()
-	httpx.JSON(w, http.StatusOK, netsec.MergeBlocks(f2b, decisions, csRead, fw))
+	view := netsec.MergeBlocks(f2b, decisions, csRead, fw)
+	if f2b != nil && f2b.Running && len(f2b.Jails) > 0 {
+		names := make([]string, 0, len(f2b.Jails))
+		for _, j := range f2b.Jails {
+			if j.CurrentlyBan > 0 {
+				names = append(names, j.Name)
+			}
+		}
+		view.AddBanTimes(s.modules.netsec.Fail2banBanTimes(ctx, names))
+	}
+	httpx.JSON(w, http.StatusOK, view)
 	return nil
 }
 

@@ -88,6 +88,10 @@ type fail2banState struct {
 	version  string
 	versAt   time.Time
 	numbers  map[string]jailNumbers
+	// times is every jail's bans with their start and end, for the merged
+	// list, which polls it.
+	times   map[string]map[string]JailBan
+	timesAt time.Time
 }
 
 type jailNumbers struct {
@@ -110,6 +114,7 @@ func (s *Service) forgetFail2ban(jail string) {
 	s.f2b.mu.Lock()
 	defer s.f2b.mu.Unlock()
 	s.f2b.status = nil
+	s.f2b.times = nil
 	if jail != "" && s.f2b.numbers != nil {
 		delete(s.f2b.numbers, jail)
 	}
