@@ -71,42 +71,67 @@ const ATTRIBUTE = /[\s/]*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>
 /**
  * A tag's attribute, read one attribute at a time from its name on, as HTML
  * reads it: `data-src` is not `src`, and an `alt` holding the words ` src=`
- * is the alt's. An empty value is none.
+ * is the alt's. One written bare (`<details open>`) or empty is `""`; one the
+ * tag does not have is undefined.
  */
-function attribute(tag: string, name: string): string | undefined {
+function attributeOf(tag: string, name: string): string | undefined {
   ATTRIBUTE.lastIndex = /^<[^\s/>]*/.exec(tag)?.[0].length ?? 0
   for (let read = ATTRIBUTE.exec(tag); read; read = ATTRIBUTE.exec(tag)) {
-    if (read[1].toLowerCase() === name) return read[2] || read[3] || read[4] || undefined
+    if (read[1].toLowerCase() === name) return read[2] ?? read[3] ?? read[4] ?? ""
   }
   return undefined
 }
 
+/** A tag's attribute with a value, or none. */
+const attribute = (tag: string, name: string) => attributeOf(tag, name) || undefined
+
 /**
  * The HTML people write in a description, as the Markdown it means, or gone
  * if it is layout. A tag's name ends at a space, `/` or `>`, so `<img-card>`
- * and `<a-b>` are other elements, left as words.
+ * and `<a-b>` are other elements, left as words; a tag the reader ends at the
+ * next `<` is read once, never again from each start.
  */
 function readHtml(text: string): string {
-  return text
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<(img|video)(?=[\s/>])[^>]*>(?:\s*<\/video>)?/gi, (tag) => {
-      const src = attribute(tag, "src")
-      return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
-    })
-    .replace(/<code>([^<\n]*)<\/code>/gi, "`$1`")
-    .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
-    .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
-    .replace(/<a(?=[\s/>])[^>]*>([^<\n]*)<\/a>/gi, (tag, label: string) => {
-      const href = attribute(tag, "href")
-      return href ? `[${label}](${href})` : label
-    })
-    .replace(/<\/?(p|div|sub|sup|kbd|picture|source|center)(?=[\s/>])[^>]*>/gi, "")
-    .replace(/<details(?=[\s/>])([^>]*)>/gi, (_, attrs: string) =>
-      /\bopen\b/i.test(attrs) ? "\n<details open>\n" : "\n<details>\n",
-    )
-    .replace(/<\/details\s*>/gi, "\n</details>\n")
-    .replace(/<summary(?=[\s/>])[^>]*>\s*/gi, "\n<summary>")
-    .replace(/\s*<\/summary\s*>/gi, "</summary>\n")
+  return (
+    text
+      .replace(/<br(?=[\s/>])[^<>]*>/gi, "\n")
+      .replace(/<(img|video)(?=[\s/>])[^<>]*>(?:\s*<\/video>)?/gi, (tag) => {
+        const src = attribute(tag, "src")
+        return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
+      })
+      .replace(/<code(?=[\s/>])[^<>]*>([^<\n]*)<\/code>/gi, "`$1`")
+      .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
+      .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
+      .replace(/<a(?=[\s/>])[^<>]*>([^<\n]*)<\/a>/gi, (tag, label: string) => {
+        const href = attribute(tag, "href")
+        return href ? `[${label}](${href})` : label
+      })
+      // Layout goes, and so does an element named after it (`<p-x>`), as GitHub drops one.
+      .replace(/<\/?(p|div|sub|sup|kbd|picture|source|center)\b[^<>]*>/gi, "")
+      .replace(/<details(?=[\s/>])[^<>]*>/gi, (tag) =>
+        attributeOf(tag, "open") === undefined ? "\n<details>\n" : "\n<details open>\n",
+      )
+      .replace(/<\/details\s*>/gi, "\n</details>\n")
+      .replace(/<summary(?=[\s/>])[^<>]*>\s*/gi, "\n<summary>")
+      .replace(/\s*<\/summary\s*>/gi, "</summary>\n")
+  )
+}
+
+/**
+ * The text with each `<!-- … -->` taken out, and one never closed left as it
+ * is. Looked for with `indexOf`, so a run of openings that never close is
+ * read once rather than once from each.
+ */
+function withoutComments(text: string): string {
+  let out = ""
+  let from = 0
+  for (;;) {
+    const open = text.indexOf("<!--", from)
+    const close = open < 0 ? -1 : text.indexOf("-->", open + 4)
+    if (close < 0) return out + text.slice(from)
+    out += text.slice(from, open)
+    from = close + 3
+  }
 }
 
 /**
@@ -118,7 +143,7 @@ function stripHtml(source: string): string {
   let prose: string[] = []
   let fence = ""
   const flush = () => {
-    const text = prose.join("\n").replace(/<!--[\s\S]*?-->/g, "")
+    const text = withoutComments(prose.join("\n"))
     out.push(
       text
         .split(/(`[^`\n]*`)/)

@@ -180,6 +180,16 @@ describe("the HTML a description is written in", () => {
       '"t":"link"',
     )
     expect(parseMarkdown("<details-x>\nin\n</details>")[0].t).toBe("paragraph")
+    // A fold opens on its own `open`, bare or with a value, not on the word in another one.
+    expect(parseMarkdown('<details open="">\nx\n</details>')[0].open).toBe(true)
+    expect(parseMarkdown('<details data-open title="open">\nx\n</details>')[0].open).toBe(false)
+    // A break and a code span with attributes are what they mean; `<p-x>` goes, as on GitHub.
+    expect(parseMarkdown('a<br clear="all">b <code class="x">c</code><p-x>')[0].c).toEqual([
+      { t: "text", v: "a" },
+      { t: "br" },
+      { t: "text", v: "b " },
+      { t: "code", v: "c" },
+    ])
     expect(parseMarkdown('<a aria-href="https://x.test/no" HREF="https://x.test/f">f</a>')).toEqual(
       [
         {
@@ -188,6 +198,17 @@ describe("the HTML a description is written in", () => {
         },
       ],
     )
+  })
+
+  test("a comment goes, one never closed stays, and a run of them is read once", () => {
+    const words = (source) => JSON.stringify(parseMarkdown(source))
+    expect(parseMarkdown("a<!-- b -->c<!--\nd\n-->e")[0].c).toEqual([{ t: "text", v: "ace" }])
+    expect(words("a <!-- b")).toContain("a <!-- b")
+    expect(words("<!---->x<!-- -- -->y")).toContain('"xy"')
+    const started = performance.now()
+    parseMarkdown("<!--".repeat(50_000))
+    parseMarkdown("<details x <br <img <a ".repeat(10_000))
+    expect(performance.now() - started).toBeLessThan(2000)
   })
 
   test("what is inside code stays the words the author typed", () => {
@@ -261,6 +282,12 @@ describe("a reference made whole as it is read", () => {
       { t: "image", src: "https://x.test/image/logo.png?v=2", alt: "" },
       { t: "link", href: "https://x.test/link/a.md", c: [{ t: "text", v: "a" }] },
     ])
+  })
+  test("a quote left open is no address, whatever the resolver would make of it", () => {
+    for (const source of ['<img src="logo.png>', '<a href="docs/a.md>x</a>']) {
+      const runs = parseMarkdown(source, { resolve })[0]?.c ?? []
+      expect(runs.filter((run) => run.t === "image" || run.t === "link")).toEqual([])
+    }
   })
   test("a resolver that reads Markdown itself leaves the parse it runs in as it was", () => {
     const reading = (ref, kind) => {
