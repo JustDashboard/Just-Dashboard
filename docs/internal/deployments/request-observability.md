@@ -447,7 +447,11 @@ own: `file:<the path the site's access_log names>`, resolved from the site's fil
 held to `JD_LOG_ROOTS` — generations included, before each open — or, for a deployment's own site and a
 Docker Caddy route, the deployment's route itself, so one record is never held twice. Rotated files are
 the names logrotate gives (`logsx.Archives`: `.N` and dated) for sites and deployments alike, compressed
-ones skipped. The contract is in [the proxy's](../backend/proxy.md#proxy).
+ones skipped. `GET /proxy/requests` answers one filter over every site's record and every ingress
+route's as one window — the readings over all of them, the newest rows across them each stamped with
+its `site`, and a `sites` list saying which keep a readable record — through the same store, each
+record read as a single read reads it (`Store.Merged`). The contract is in
+[the proxy's](../backend/proxy.md#proxy).
 
 ## Traffic alerts
 
