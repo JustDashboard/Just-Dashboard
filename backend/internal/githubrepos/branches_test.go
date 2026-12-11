@@ -2,6 +2,7 @@ package githubrepos
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -73,6 +74,70 @@ func TestBranchesFirstPageCarriesADefaultListedLater(t *testing.T) {
 	fake.json("GET /repos/octo-org/widgets/branches/main", 404, `{"message":"Branch not found"}`)
 	if page, err := testAccess(t, fake).Branches(context.Background(), 1); err != nil || len(page.Branches) != 1 || page.Branches[0].Name != "alpha" {
 		t.Fatalf("unanswered: page = %+v, err = %v", page, err)
+	}
+}
+
+// The extra read of the default is only a nicety: any failure of it leaves
+// the page GitHub listed, it is asked for by an escaped path, only for the
+// first page, and an answer naming another branch (a renamed one GitHub
+// redirects to) is not taken for it.
+func TestBranchesFirstPageDefaultReadEscapesAndNeverFailsThePage(t *testing.T) {
+	next := `<https://api.github.com/repos/octo-org/widgets/branches?page=2&per_page=100>; rel="next"`
+	listed := func(fake *fakeGitHub, page int) {
+		fake.on(fmt.Sprintf("GET /repos/octo-org/widgets/branches?page=%d&per_page=100", page), func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Link", next)
+			_, _ = w.Write([]byte(`[{"name":"alpha","commit":{"sha":"` + sha40 + `"},"protected":false}]`))
+		})
+	}
+
+	// A default whose name holds a slash, a # and a % is asked for as a path, each part escaped.
+	fake := newFake(t)
+	listed(fake, 1)
+	fake.json("GET /repos/octo-org/widgets/branches/release/v%231%25", 200, `{"name":"release/v#1%","commit":{"sha":"`+sha40+`"},"protected":false}`)
+	access := testAccess(t, fake)
+	access.Repository.DefaultBranch = "release/v#1%"
+	page, err := access.Branches(context.Background(), 1)
+	if err != nil || len(page.Branches) != 2 || page.Branches[0].Name != "release/v#1%" || !page.Branches[0].Default {
+		t.Fatalf("escaped: page = %+v, err = %v", page, err)
+	}
+
+	failures := map[string]func(w http.ResponseWriter, r *http.Request){
+		"server error": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+		},
+		"rate limited": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.Header().Set("X-RateLimit-Limit", "5000")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+		},
+		"forbidden": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by integration"}`))
+		},
+		"not JSON": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`<html>`))
+		},
+		"another branch": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"name":"trunk","commit":{"sha":"` + sha40 + `"},"protected":false}`))
+		},
+	}
+	for name, answer := range failures {
+		fake := newFake(t)
+		listed(fake, 1)
+		fake.on("GET /repos/octo-org/widgets/branches/main", answer)
+		page, err := testAccess(t, fake).Branches(context.Background(), 1)
+		if err != nil || len(page.Branches) != 1 || page.Branches[0].Name != "alpha" || !page.HasMore || fake.callCount() != 2 {
+			t.Fatalf("%s: page = %+v, err = %v, calls = %d", name, page, err, fake.callCount())
+		}
+	}
+
+	// A later page is answered as listed, without the default read for it.
+	fake = newFake(t)
+	listed(fake, 2)
+	if page, err := testAccess(t, fake).Branches(context.Background(), 2); err != nil || len(page.Branches) != 1 || fake.callCount() != 1 {
+		t.Fatalf("page 2: page = %+v, err = %v, calls = %d", page, err, fake.callCount())
 	}
 }
 
