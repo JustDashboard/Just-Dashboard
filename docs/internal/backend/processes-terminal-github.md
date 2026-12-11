@@ -782,9 +782,8 @@ connection is counted, and the socket history no longer calls it malformed.
   readings at most thirty seconds apart and never waits for one, so minutes-old bytes are never called
   "now"; the metrics recorder's table (`MeasureNetworkOver(WorkloadInterval)`) differences readings up
   to two minutes apart and waits for its own read (bounded by its two-second deadline), because its
-  question is what moved during the minute; after a faulted reading it takes that one, without a read,
-  until the pause has passed, which its next minute's tick is. Its interface baselines take the same
-  bound.
+  question is what moved during the minute; a faulted reading's pause ends before its next tick, so it
+  reads again each minute. Its interface baselines take the same bound.
 - **Cost.** One reading answers every reader for three seconds (`netReuse`; one a fault stopped,
   fifty), so the table's two-second poll takes a new one every other poll; concurrent scans and an open
   sheet's detail share it. A scan starts the read beside its `/proc` walk and collects it afterwards

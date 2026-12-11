@@ -134,6 +134,15 @@ func TestAFaultInASocketReadingEndsOnlyThatReading(t *testing.T) {
 	}
 }
 
+// The pause after a fault ends before the recorder's next minute
+// (metrics.WorkloadInterval, which procs cannot import), with room for a
+// scan that began late, so the recorder reads again at every tick.
+func TestTheFaultPauseEndsBeforeTheRecordersNextMinute(t *testing.T) {
+	if netFaultPause > time.Minute-netStale {
+		t.Fatalf("netFaultPause is %s: the recorder, which reads once a minute, would skip the minute after a fault", netFaultPause)
+	}
+}
+
 // A fault while the baseline is swapped under the lock still lets the lock
 // go: the reading ends as faulted, and the next scan is not left waiting.
 func TestAFaultUnderTheSamplersLockLetsItGo(t *testing.T) {

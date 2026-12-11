@@ -297,8 +297,8 @@ func (r *netReading) reuse() time.Duration {
 }
 
 // stale is how old the reading may be and still answer a reader whose own
-// read has not finished: past its reuse, by as much for a faulted one as for
-// any, so the scan that starts the next read still has it.
+// read has not finished: for a faulted one, netStale past its pause, so the
+// scan that starts the next read still has it.
 func (r *netReading) stale() time.Duration {
 	if r.faulted {
 		return netFaultPause + netStale
