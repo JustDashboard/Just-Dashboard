@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -86,9 +87,9 @@ func TestEdgeRequestsReadEverySiteAsOne(t *testing.T) {
 		requests int
 		reason   string
 	}{
-		"shop":   {"available", 2, ""},
-		"blog":   {"available", 2, ""},
-		"quiet":  {"unavailable", 0, "keeps no access log of its own"},
+		"shop":        {"available", 2, ""},
+		"blog":        {"available", 2, ""},
+		"quiet":       {"unavailable", 0, "keeps no access log of its own"},
 		"shop-mirror": {"available", 0, "same access log as shop"},
 	} {
 		s := sites[name]
@@ -169,6 +170,20 @@ func TestMergeEdgeAnswers(t *testing.T) {
 	if sites[0].Requests != 3 || sites[1].Requests != 5 || sites[0].Status != "available" ||
 		sites[2].Status != "unavailable" || sites[2].err == nil {
 		t.Fatalf("sites %+v", sites)
+	}
+
+	// A record the answer's time ran out inside keeps its line honest: read,
+	// its requests in the window, and its count said to be partial.
+	out = deploy.RequestWindow{}
+	cut := []edgeRequestSite{{Site: "shop", route: "file:/shop", Status: "unavailable"}}
+	mergeEdgeAnswers(&out, cut, readers, []accesslog.SourceAnswer{
+		{Source: accesslog.Source{Route: "file:/shop"}, Matched: 2, Err: context.DeadlineExceeded},
+	})
+	if out.Status != "available" || out.Complete || out.Coverage.Complete {
+		t.Fatalf("cut: status %q complete %v/%v", out.Status, out.Complete, out.Coverage.Complete)
+	}
+	if cut[0].Status != "available" || cut[0].Requests != 2 || cut[0].err != nil || !strings.Contains(cut[0].Reason, "partial") {
+		t.Fatalf("cut site %+v", cut[0])
 	}
 
 	// Every record whole, and one driver: the answer is whole and names it.

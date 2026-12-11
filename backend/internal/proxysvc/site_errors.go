@@ -29,7 +29,16 @@ const errorTailBytes = 8 << 20
 
 // maxErrorGroups bounds the answer: past this many distinct failures the rest
 // are the long tail, and the report says how many lines it did not group.
+// Which sixty is decided once every line is read — the worst, and among
+// equally bad the most frequent — so sixty kinds of warning early in one log
+// cannot push a later log's errors out of sight.
 const maxErrorGroups = 60
+
+// maxCollectedGroups bounds what is held while the lines are read, before the
+// sixty are chosen; past it a new kind of line is counted ungrouped as it
+// arrives. The bytes read already bound the lines, so this only keeps a log
+// of nothing but distinct lines from becoming a map of millions.
+const maxCollectedGroups = 4096
 
 // ErrorGroup is one kind of failure over the window.
 type ErrorGroup struct {
@@ -150,7 +159,8 @@ func (s *Service) SiteErrors(ctx context.Context, site string, since time.Time) 
 }
 
 // errorGrouper folds error-log lines into the report's groups, across one
-// file or several: the cap on groups is the report's, not a file's.
+// file or several: the cap on groups is the report's, not a file's, and is
+// applied once every file is read (finish).
 type errorGrouper struct {
 	report  *ErrorReport
 	since   time.Time
@@ -192,7 +202,7 @@ func (e *errorGrouper) add(lines []string, place func(errorLine) (site, bodyLimi
 		key := site + "\x00" + line.level + "\x00" + line.pattern + "\x00" + line.upstream
 		g := e.groups[key]
 		if g == nil {
-			if len(e.groups) >= maxErrorGroups {
+			if len(e.groups) >= maxCollectedGroups {
 				e.report.Ungrouped++
 				continue
 			}
@@ -216,18 +226,20 @@ func (e *errorGrouper) add(lines []string, place func(errorLine) (site, bodyLimi
 	return counted, sawBefore
 }
 
-// finish puts the groups in the report, worst first.
+// finish puts the groups in the report, worst first, and the worst
+// maxErrorGroups of them only: the lines of the rest are counted ungrouped.
 func (e *errorGrouper) finish() {
+	groups := make([]ErrorGroup, 0, len(e.groups))
 	for key, g := range e.groups {
 		// The advice for a body that was too large names a size, and the
 		// size to name is the largest refused, not the first.
 		if size := e.largest[key]; size > 0 {
 			g.Advice = bodyAdvice(size, e.limits[key])
 		}
-		e.report.Groups = append(e.report.Groups, *g)
+		groups = append(groups, *g)
 	}
-	sort.Slice(e.report.Groups, func(i, j int) bool {
-		a, b := e.report.Groups[i], e.report.Groups[j]
+	sort.Slice(groups, func(i, j int) bool {
+		a, b := groups[i], groups[j]
 		if rank(a.Level) != rank(b.Level) {
 			return rank(a.Level) < rank(b.Level)
 		}
@@ -237,8 +249,23 @@ func (e *errorGrouper) finish() {
 		if !a.Last.Equal(b.Last) {
 			return a.Last.After(b.Last)
 		}
-		return a.Site < b.Site
+		if a.Site != b.Site {
+			return a.Site < b.Site
+		}
+		// A full order, so which group is the sixtieth never depends on
+		// the map's.
+		if a.Pattern != b.Pattern {
+			return a.Pattern < b.Pattern
+		}
+		return a.Upstream < b.Upstream
 	})
+	if len(groups) > maxErrorGroups {
+		for _, g := range groups[maxErrorGroups:] {
+			e.report.Ungrouped += g.Count
+		}
+		groups = groups[:maxErrorGroups]
+	}
+	e.report.Groups = append(e.report.Groups, groups...)
 }
 
 // mainErrorLog is the error log nginx's own configuration names: the http

@@ -299,6 +299,11 @@ type feeding struct {
 	into  *Collector
 	site  string
 	alone bool
+	// merged is the routes of the merged answer this record is read for,
+	// whose cap Merged settles once each record is read (settleMerged);
+	// nil for a record answered on its own, which enforceCap keeps to the
+	// cap as it always has.
+	merged map[string]bool
 }
 
 // fedRecord is what reading one record into a collector found.
@@ -315,7 +320,9 @@ func (s *Store) feed(ctx context.Context, route string, filter Filter, now time.
 	if err != nil {
 		return fedRecord{}, err
 	}
-	s.enforceCap(route)
+	if to.merged == nil {
+		s.enforceCap(route)
+	}
 	p := s.plan(ctx, route, filter, snap.span())
 	c := to.into
 	if p.archive {
@@ -728,6 +735,25 @@ func (r *record) vanish() {
 	r.cursor = fileCursor{}
 	r.seeded, r.complete, r.exists = false, false, false
 	r.held.Store(0)
+}
+
+// shrink drops the oldest requests past limit, for a merged answer's share of
+// the store (settleMerged). Like trim, it copies, and the record no longer
+// reaches the start of what is retained.
+func (r *record) shrink(limit int) {
+	drop := len(r.entries) - limit
+	if drop <= 0 {
+		return
+	}
+	if drop >= len(r.entries) {
+		r.entries, r.ceil = nil, nil
+	} else {
+		r.entries = append([]Entry(nil), r.entries[drop:]...)
+		r.ceil = append([]int64(nil), r.ceil[drop:]...)
+	}
+	r.seqBase += uint64(drop)
+	r.complete = false
+	r.held.Store(int64(len(r.entries)))
 }
 
 // feed parses one line into the record.
