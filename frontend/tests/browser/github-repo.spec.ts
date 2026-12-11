@@ -36,15 +36,44 @@ async function holdClock(page: Page) {
 }
 
 /**
- * Waits for the page to have read the runs `count` times and for the last
- * answer to have landed, so the re-read it arms is armed before the test
- * moves the held clock past it. Nothing on the page says a timer is armed,
- * so it waits a real second (the page's clock is held), room for a loaded
- * machine.
+ * Waits for the page to have read the runs `count` times and drawn that
+ * answer (the spec's routes title each answer's first run `<titled> <n>`),
+ * then for React to have run that drawing's effects, so the re-read it arms
+ * is armed before the test moves the held clock past it. A real second's
+ * wait stood here, which a loaded machine could outrun.
  */
-async function readTimes(reads: () => number, count: number, page: Page) {
+async function readTimes(reads: () => number, count: number, page: Page, titled = "Read") {
   await expect.poll(reads).toBe(count)
-  await page.waitForTimeout(1_000)
+  await expect(
+    page
+      .locator("[data-slot=github-runs]")
+      .getByRole("link", { name: `${titled} ${count}`, exact: true }),
+  ).toBeVisible()
+  await settle(page)
+}
+
+/**
+ * Lets the page's scheduled work run: React runs a drawing's effects in a
+ * task it posts through a MessageChannel, which the held clock does not hold,
+ * and a message posted after it lands after it. Twice, for an effect's own
+ * drawing.
+ */
+async function settle(page: Page) {
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => done()
+          channel.port2.postMessage(null)
+        }),
+    )
+  }
+}
+
+/** The fixture's runs as the `n`th read answers them, its first run titled `<titled> <n>`. */
+function runsRead(n: number, shown = fixtureRuns, titled = "Read") {
+  return shown.map((run, i) => (i === 0 ? { ...run, title: `${titled} ${n}` } : run))
 }
 
 async function oneHeight(rows: Locator) {
@@ -1094,7 +1123,11 @@ test.describe("the views", () => {
     await list.getByRole("button", { name: "More for release/2.4" }).click()
     const held = page.getByRole("menuitem", { name: "Delete" })
     await expect(held).toHaveAttribute("aria-disabled", "true")
-    await expect(held).toHaveAttribute("aria-description", /protected/)
+    // Not "lift its protection": one that allows deletions is deleted there as it stands.
+    await expect(held).toHaveAttribute(
+      "aria-description",
+      "It is protected. Delete it on GitHub if its rules allow that.",
+    )
     await page.keyboard.press("Escape")
     await expect(page.getByRole("menu")).toHaveCount(0)
 
@@ -1193,6 +1226,38 @@ test.describe("the views", () => {
     ).toHaveAttribute("aria-label", "The repository has no commits yet.")
     // Held, it stays at the head's edge rather than moving in beside the title.
     expect(Math.abs((await edge()) - live)).toBeLessThan(1)
+  })
+
+  test("branches kept wide give way on a narrow desk, so the history keeps its room", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.branches": 480 })),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto(`${API}&tab=commits`)
+    const side = page.locator("[data-slot=pane][aria-label=Branches]")
+    const history = page.locator("[data-slot=pane][aria-label=Commits]")
+    await expect(history.locator("[data-slot=github-commits] > li")).toHaveCount(2)
+    await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+    await risen(page)
+    // A kept 480 left the history 286px beside the sidebar.
+    expect((await history.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+    expect((await side.boundingBox())!.width).toBeLessThan(480)
+    await expect(history.getByRole("button", { name: "More for main's history" })).toBeInViewport({
+      ratio: 1,
+    })
+    // The handle goes no further than the history allows here.
+    const handle = page.getByRole("separator", { name: "Branches width" })
+    expect(Number(await handle.getAttribute("aria-valuemax"))).toBeLessThan(480)
+    // On wider desks the width asked for comes back.
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(480)
+      expect((await history.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+      await expect(handle).toHaveAttribute("aria-valuemax", "480")
+    }
   })
 
   test("Actions: the workflows beside their runs, held to the window, rows of one height", async ({
@@ -1371,6 +1436,61 @@ test.describe("the views", () => {
     expect(wide).toBeLessThanOrEqual(0)
   })
 
+  test("Actions: workflows kept wide give way on a narrow desk, so the runs keep their room", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "jd.panel.sizes",
+        JSON.stringify({ "github.repo.actions.workflows": 440 }),
+      ),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto(`${API}&tab=actions&workflow=701`)
+    const side = page.locator("[data-slot=pane][aria-label=Workflows]")
+    const runs = page.locator("[data-slot=pane][aria-label=Runs]")
+    await expect(runs.locator("[data-slot=github-runs] > li")).toHaveCount(2)
+    await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+    await risen(page)
+    // A kept 440 left the runs 326px beside the sidebar.
+    expect((await runs.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+    expect((await side.boundingBox())!.width).toBeLessThan(440)
+    await expect(runs.getByRole("button", { name: "Run Deploy" })).toBeInViewport({ ratio: 1 })
+    const handle = page.getByRole("separator", { name: "Workflows width" })
+    expect(Number(await handle.getAttribute("aria-valuemax"))).toBeLessThan(440)
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(440)
+      expect((await runs.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+      await expect(handle).toHaveAttribute("aria-valuemax", "440")
+    }
+  })
+
+  test("Actions: Refresh reads the workflows again with the list and the runs' head kept up", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions&workflow=701`)
+    const listed = page.locator("[data-slot=github-workflows] > li[data-workflow]")
+    const head = page.locator("[data-slot=pane][aria-label=Runs] [data-slot=pane-header]")
+    await expect(listed).toHaveCount(4)
+    await expect(head.getByRole("button", { name: "Run Deploy" })).toBeVisible()
+    // The workflows' read held from here: a Refresh that dropped them would draw ghosts.
+    let asked = 0
+    await page.route(/\/repos\/northwind\/api\/actions\/workflows(\?|$)/, async () => {
+      asked++
+      await new Promise<void>(() => {})
+    })
+    await page.keyboard.press("F5")
+    await expect.poll(() => asked).toBe(1)
+    await expect(listed).toHaveCount(4)
+    await expect(head.getByRole("heading", { name: "Deploy" })).toBeVisible()
+    await expect(head.getByRole("button", { name: "Run Deploy" })).toBeVisible()
+    await expect(page.locator("[data-slot=github-workflows] > li[aria-hidden]")).toHaveCount(0)
+  })
+
   test("Actions: a switched-off workflow says so, one GitHub does not list says so, and none at all is one line", async ({
     page,
   }) => {
@@ -1418,13 +1538,19 @@ test.describe("the views", () => {
     await dialog.getByLabel("replicas").fill("three")
     await expect(dialog).toContainText("A number.")
     await expect(run).toBeDisabled()
-    await dialog.getByLabel("replicas").fill("")
+    // A number the backend's ParseFloat refuses is said here too, not after Run.
+    await dialog.getByLabel("replicas").fill("0x10")
+    await expect(dialog).toContainText("A number.")
+    await expect(run).toBeDisabled()
+    await dialog.getByLabel("replicas").fill(" 3 ")
+    await expect(dialog).not.toContainText("A number.")
     await run.click()
     await expect(dialog).toBeHidden()
-    // The blank ones are left to their defaults; "" for a number was refused by the backend.
+    // The blank ones are left to their defaults ("" for a number was refused
+    // by the backend), and a number goes without the spaces it refuses.
     expect(mock.calls.find((c) => c.path === "/actions/workflows/701/dispatch")?.body).toEqual({
       ref: "main",
-      inputs: { environment: "staging", dry_run: "true" },
+      inputs: { environment: "staging", dry_run: "true", replicas: "3" },
     })
   })
 
@@ -1487,12 +1613,12 @@ test.describe("the views", () => {
       const url = new URL(route.request().url())
       if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
         return route.fallback()
-      reads++
+      const n = ++reads
       if (slow) await slow
       const shown = live
         ? fixtureRuns
         : fixtureRuns.map((r) => ({ ...r, status: "completed", conclusion: "success" }))
-      await json(route, { runs: shown, hasMore: false })
+      await json(route, { runs: runsRead(n, shown), hasMore: false })
     })
     await page.clock.install()
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -1518,7 +1644,7 @@ test.describe("the views", () => {
     expect(reads).toBe(4)
     slow = undefined
     answer()
-    await page.waitForTimeout(1_000)
+    await readTimes(() => reads, 4, page)
 
     // A hidden tab is not read for; its return reads at once.
     const seen = (state: string) =>
@@ -1562,11 +1688,9 @@ test.describe("the views", () => {
       const url = new URL(route.request().url())
       if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
         return route.fallback()
-      if (url.searchParams.get("page") === "1") reads++
-      await json(route, {
-        runs: url.searchParams.get("page") === "1" ? fixtureRuns : [],
-        hasMore: url.searchParams.get("page") === "1",
-      })
+      const first = url.searchParams.get("page") === "1"
+      if (first) reads++
+      await json(route, { runs: first ? runsRead(reads) : [], hasMore: first })
     })
     await page.clock.install()
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -1588,13 +1712,14 @@ test.describe("the views", () => {
     // Deploy's runs are all finished; a run started here is looked for a few
     // times soon after, as GitHub makes it a moment after it answers.
     let deployReads = 0
-    page.on("request", (request) => {
-      const url = new URL(request.url())
-      if (url.pathname.endsWith("/actions/runs") && url.searchParams.get("workflow") === "701")
-        deployReads++
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("workflow") !== "701")
+        return route.fallback()
+      const deploys = fixtureRuns.filter((run) => run.workflowId === 701)
+      await json(route, { runs: runsRead(++deployReads, deploys, "Deploy read"), hasMore: false })
     })
     await page.getByRole("button", { name: /^Deploy/ }).click()
-    await readTimes(() => deployReads, 1, page)
+    await readTimes(() => deployReads, 1, page, "Deploy read")
     await page.clock.runFor(30_000)
     expect(deployReads).toBe(1)
     await page.getByRole("button", { name: "Run Deploy" }).click()
@@ -1605,14 +1730,52 @@ test.describe("the views", () => {
     await expect
       .poll(() => mock.calls.some((c) => c.path === "/actions/workflows/701/dispatch"))
       .toBe(true)
-    await readTimes(() => deployReads, 2, page)
+    await readTimes(() => deployReads, 2, page, "Deploy read")
     // Three more, 5 s apart, each once the last answer is in; then it rests.
     for (const read of [3, 4, 5]) {
       await page.clock.runFor(5_500)
-      await readTimes(() => deployReads, read, page)
+      await readTimes(() => deployReads, read, page, "Deploy read")
     }
     await page.clock.runFor(30_000)
     expect(deployReads).toBe(5)
+  })
+
+  test("Actions: after Cancel beside a live run the runs are read again 5 s on, not at the live run's 15 s", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    let reads = 0
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
+        return route.fallback()
+      await json(route, { runs: runsRead(++reads), hasMore: false })
+    })
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    await readTimes(() => reads, 1, page)
+    await holdClock(page)
+    const runs = page.locator("[data-slot=github-runs]")
+    await runs.getByRole("button", { name: "Cancel run 103" }).click()
+    await page
+      .getByRole("dialog", { name: "Cancel run 103" })
+      .getByRole("button", { name: "Cancel run" })
+      .click()
+    await expect
+      .poll(() => mock.calls.some((c) => c.path === "/actions/runs/9103/cancel"))
+      .toBe(true)
+    await readTimes(() => reads, 2, page)
+    // The three reads owed come 5 s apart, though a run is still live...
+    for (const read of [3, 4, 5]) {
+      await page.clock.runFor(5_500)
+      await readTimes(() => reads, read, page)
+    }
+    // ...and then at the live run's own pace.
+    await page.clock.runFor(10_000)
+    expect(reads).toBe(5)
+    await page.clock.runFor(5_500)
+    await readTimes(() => reads, 6, page)
   })
 })
 

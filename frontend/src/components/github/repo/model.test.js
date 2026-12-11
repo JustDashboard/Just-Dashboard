@@ -12,6 +12,7 @@ import {
   collaboratorRoleWord,
   countSoFar,
   dispatchInputProblem,
+  dispatchStart,
   dispatchValues,
   draftOf,
   grantWords,
@@ -178,6 +179,13 @@ describe("validation", () => {
       expect(branchProblem(name), name).toBeUndefined()
     }
   })
+
+  test("a surrogate left alone is refused, as the backend reads it as U+FFFD", () => {
+    expect(branchProblem("fix/\ud83d")).toBe("No control characters.")
+    expect(branchProblem("fix/\ude00x")).toBe("No control characters.")
+    // A whole emoji is a letter like any other, to git and to the backend.
+    expect(branchProblem("fix/\ud83d\ude00")).toBeUndefined()
+  })
 })
 
 describe("runs", () => {
@@ -228,6 +236,68 @@ describe("runs", () => {
     expect(dispatchInputProblem({ required: false, type: "number" }, "3.5")).toBeUndefined()
     expect(dispatchInputProblem({ required: false, type: "number" }, "three")).toBe("A number.")
     expect(dispatchInputProblem({ required: false, type: "string" }, "three")).toBeUndefined()
+  })
+
+  test("a dispatch input is held to the backend's checkInputs, rule for rule", () => {
+    const number = { required: false, type: "number" }
+    // strconv.ParseFloat takes these, and so does the dialog.
+    for (const value of ["1e3", "-1", "+3", ".5", "5.", "-.5e-3", "00012", " 3 ", "1E3"]) {
+      expect(dispatchInputProblem(number, value), value).toBeUndefined()
+    }
+    // `Number` took these; the backend refuses them, or reads them as no finite number.
+    for (const value of ["0x10", "0b101", "0o17", "1e999", "Infinity", "NaN", "1,5", "1 000"]) {
+      expect(dispatchInputProblem(number, value), value).toBe("A number.")
+    }
+    // A long run of digits that is not a number is answered at once (linear).
+    const started = performance.now()
+    expect(dispatchInputProblem(number, `${"1".repeat(50_000)}x`)).toBe("A number.")
+    expect(performance.now() - started).toBeLessThan(500)
+
+    // A required input with a default may be left blank: GitHub applies the default.
+    expect(dispatchInputProblem({ required: true, type: "string", default: "eu" }, "")).toBe(
+      undefined,
+    )
+    expect(dispatchInputProblem({ required: true, type: "string", default: "" }, "")).toBe(
+      "Required.",
+    )
+    // A choice is one of its options, exactly as written.
+    const choice = { required: false, type: "choice", options: ["staging", "production"] }
+    expect(dispatchInputProblem(choice, "staging")).toBeUndefined()
+    expect(dispatchInputProblem(choice, "qa")).toBe("Not one of its options.")
+    expect(dispatchInputProblem({ ...choice, options: undefined }, "qa")).toBe(
+      "Not one of its options.",
+    )
+    expect(dispatchInputProblem(choice, "")).toBeUndefined()
+
+    // A number is sent without the spaces around it; a string as typed.
+    expect(
+      dispatchValues({ replicas: " 3 ", note: " hi " }, [
+        { name: "replicas", type: "number" },
+        { name: "note", type: "string" },
+      ]),
+    ).toEqual({ replicas: "3", note: " hi " })
+  })
+
+  test("the Run dialog opens on each input's default, a boolean's in any case", () => {
+    expect(
+      dispatchStart([
+        { name: "dry_run", type: "boolean", required: false, default: "True" },
+        { name: "verbose", type: "boolean", required: false, default: "FALSE" },
+        { name: "trace", type: "boolean", required: false },
+        { name: "environment", type: "choice", required: true, options: ["staging", "prod"] },
+        { name: "region", type: "choice", required: false, default: "eu", options: ["us", "eu"] },
+        { name: "replicas", type: "number", required: false },
+        { name: "note", type: "string", required: false, default: "hello" },
+      ]),
+    ).toEqual({
+      dry_run: "true",
+      verbose: "false",
+      trace: "false",
+      environment: "staging",
+      region: "eu",
+      replicas: "",
+      note: "hello",
+    })
   })
 
   test("the default branch first, and each branch once when its own page lists it again", () => {

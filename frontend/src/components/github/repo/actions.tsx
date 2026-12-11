@@ -12,15 +12,17 @@ import { VerbMenu } from "@/components/verbs"
 import { ActionsDispatchDialog } from "@/components/github/repo/actions-dispatch"
 import { ActionsRuns } from "@/components/github/repo/actions-runs"
 import { actionsWorkflowState, workflowNoRun } from "@/components/github/repo/model"
-import { AbilityButton, useOpenParam, useRepo } from "@/components/github/repo/shared"
+import { AbilityButton, useOpenParam, useReadAgain, useRepo } from "@/components/github/repo/shared"
+import { useSideColumn } from "@/components/github/repo/side-column"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
-import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import type { GitHubWorkflow, GitHubWorkflowList } from "@/lib/github-types"
 
 type Stop = "workflows" | "runs"
 const SIDE = { base: 300, min: 220, max: 440 }
+/** What the runs are never squeezed below by workflows dragged wide, as a list workbench's read. */
+const RUNS_MIN = 360
 
 /**
  * The repository's Actions as GitHub's own page reads them: its workflows
@@ -41,14 +43,21 @@ export function RepoActionsWorkbench() {
   const workflows = usePoll(
     (signal) => get<GitHubWorkflowList>(path("/actions/workflows"), undefined, signal),
     0,
-    [repo.fullName, round],
+    [repo.fullName],
   )
+  // The page's Refresh reads them again with the list kept up: with `round`
+  // among the read's deps the list went to ghosts, and the runs' head lost its
+  // name and its Run, until the answer landed.
+  useReadAgain(round, workflows.refresh)
   const [param, setParam] = useOpenParam("workflow")
   const [shown, setShown] = useState<Stop>("runs")
   const [dispatching, setDispatching] = useState<GitHubWorkflow>()
   const [started, setStarted] = useState(0)
-  const [width, setWidth, resetWidth] = usePanelSize("github.repo.actions.workflows", SIDE.base)
-  const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
+  const { rowRef, side, most, resize, resetWidth } = useSideColumn(
+    "github.repo.actions.workflows",
+    SIDE,
+    RUNS_MIN,
+  )
 
   const list = workflows.data
   const picked = param ? list?.workflows.find((w) => String(w.id) === param) : undefined
@@ -72,7 +81,7 @@ export function RepoActionsWorkbench() {
 
   return (
     <>
-      <div className="flex min-h-0 flex-1" data-slot="github-actions">
+      <div ref={rowRef} className="flex min-h-0 flex-1" data-slot="github-actions">
         <Pane
           flush
           aria-label="Workflows"
@@ -102,8 +111,8 @@ export function RepoActionsWorkbench() {
             label="Workflows width"
             value={side}
             min={SIDE.min}
-            max={SIDE.max}
-            onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
+            max={most}
+            onChange={resize}
             onReset={resetWidth}
             className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
           />
@@ -211,11 +220,6 @@ function WorkflowList({
       {list && !list.readable && (
         <EmptyNote dense data-slot="github-workflows-unreadable" className="text-left">
           {list.message ?? "GitHub would not list the workflows."}
-        </EmptyNote>
-      )}
-      {list?.readable && list.workflows.length === 0 && (
-        <EmptyNote dense className="text-left">
-          No workflows on the default branch.
         </EmptyNote>
       )}
     </div>

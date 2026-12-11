@@ -85,7 +85,9 @@ export function ActionsRuns({
   // again would put the reader back at the top. Another workflow, or this one
   // again, starts at its first page and is watched again.
   const due = runs.page === 1 && !runs.loading && !runs.error && (live || owed > 0)
-  const delay = live ? LIVE_EVERY : SOON
+  // The reads owed after an act come soon even beside a live run: Cancel acts
+  // on one, and a run started beside another waited the live run's 15 s.
+  const delay = owed > 0 ? SOON : LIVE_EVERY
   const reload = useRef(runs.reload)
   useEffect(() => {
     reload.current = runs.reload

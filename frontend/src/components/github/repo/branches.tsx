@@ -71,6 +71,9 @@ export function CommitsRowsSkeleton({ rows, rowClass }: { rows: number; rowClass
  * name, Open on GitHub, Delete) are words behind its `⋯`. The default
  * branch is never offered for deletion, nor is a protected one: GitHub
  * refuses both, and a protected one was refused only after its confirm.
+ * A protection that allows deletions is the rare exception, and only an
+ * admin may read it, so a protected one is sent to GitHub rather than asked
+ * about first; the reason does not say its protection must go.
  */
 export function RepoBranchesPane({
   picked,
@@ -127,7 +130,9 @@ export function RepoBranchesPane({
     const reason = branch.default
       ? "The default branch cannot be deleted. Choose another in Settings first."
       : (pushReason ??
-        (branch.protected ? "It is protected. Lift its protection on GitHub first." : undefined))
+        (branch.protected
+          ? "It is protected. Delete it on GitHub if its rules allow that."
+          : undefined))
     return [
       {
         key: "copy",
