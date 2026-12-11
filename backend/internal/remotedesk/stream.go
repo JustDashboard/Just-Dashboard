@@ -220,7 +220,7 @@ func (s *Service) UpgradeBridge(ctx context.Context, progress func(string)) erro
 // paired again after the next install.
 func (s *Service) RemoveBridge(ctx context.Context) error {
 	if n := s.streamsOpen(); n > 0 {
-		return &BusyError{Live: n}
+		return &BusyError{Live: n, Of: "the stream bridge"}
 	}
 	s.ForgetBridgeAddress()
 	if err := s.bridge.Remove(ctx); err != nil {

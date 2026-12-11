@@ -366,3 +366,105 @@ func TestMovingAComputerUnpairsIt(t *testing.T) {
 		t.Fatalf("a move kept the pairing: %+v %v", moved, err)
 	}
 }
+
+// pairedInOverview is the computer's pairing as the overview reads it.
+func pairedInOverview(t *testing.T, s *Service, id string) ComputerView {
+	t.Helper()
+	o, err := s.Overview(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range o.Computers {
+		if c.ID == id {
+			return c
+		}
+	}
+	t.Fatalf("%s is not in the overview", id)
+	return ComputerView{}
+}
+
+// The bridge's id is saved as pairing starts, so the overview reads whether
+// the pairing finished off the bridge: a PIN still waiting is not paired.
+func TestTheOverviewSaysPairedOnlyOnceSunshineTookThePin(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	ctx := t.Context()
+	c, _ := s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	if v := pairedInOverview(t, s, c.ID); v.StreamPaired || v.StreamHostID != 0 {
+		t.Fatalf("before pairing: %+v", v)
+	}
+	if _, err := s.Pair(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := pairedInOverview(t, s, c.ID); v.StreamPaired || v.StreamHostID != 41 {
+		t.Fatalf("with the PIN waiting: %+v", v)
+	}
+	b.accepts <- true
+	deadline := time.Now().Add(3 * time.Second)
+	for !pairedInOverview(t, s, c.ID).StreamPaired {
+		if time.Now().After(deadline) {
+			t.Fatal("the overview never read the pairing")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// A stopped bridge pairs nothing, whatever the record holds.
+	s.bridge = &fakeEngine{status: EngineStatus{State: EngineStopped}}
+	if v := pairedInOverview(t, s, c.ID); v.StreamPaired {
+		t.Fatalf("paired through a stopped bridge: %+v", v)
+	}
+}
+
+// Removing a computer takes its host off the bridge with the pairing, and
+// moving one to another address forgets the host it had there.
+func TestRemovingOrMovingAComputerForgetsItsHostOnTheBridge(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	ctx := t.Context()
+	pair := func(id string) {
+		t.Helper()
+		if _, err := s.Pair(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		b.accepts <- true
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if v, _ := s.Stream(ctx, id); v.Paired {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("never paired")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	hosted := func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		_, ok := b.hosts[41]
+		return ok
+	}
+
+	c, _ := s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	pair(c.ID)
+	if err := s.Delete(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if hosted() {
+		t.Fatal("the bridge kept the removed computer's host")
+	}
+
+	c, _ = s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	pair(c.ID)
+	if _, err := s.Update(ctx, c.ID, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "100.64.0.9"}); err != nil {
+		t.Fatal(err)
+	}
+	if hosted() {
+		t.Fatal("the bridge kept the host at the old address")
+	}
+	s.mu.Lock()
+	waiting := len(s.pairs)
+	s.mu.Unlock()
+	if waiting != 0 {
+		t.Fatalf("pairings left behind: %d", waiting)
+	}
+}

@@ -32,9 +32,12 @@ type Peer struct {
 	LastSeen int64  `json:"lastSeen"`
 }
 
-// Tailnet is this server's view of its tailnet.
+// Tailnet is this server's view of its tailnet. Running is whether
+// tailscaled is up and logged in: installed and stopped, it knows no device
+// and reaches none, which the page says rather than "over Tailscale".
 type Tailnet struct {
 	Installed bool   `json:"installed"`
+	Running   bool   `json:"running"`
 	Self      *Peer  `json:"self,omitempty"`
 	Peers     []Peer `json:"peers"`
 	Error     string `json:"error,omitempty"`
@@ -171,19 +174,28 @@ func (s *Service) UpgradeEngine(ctx context.Context, progress func(string)) erro
 
 func (s *Service) RemoveEngine(ctx context.Context) error {
 	if n := s.liveTotal(); n > 0 {
-		return &BusyError{Live: n}
+		return &BusyError{Live: n, Of: "the engine"}
 	}
 	return s.engine.Remove(ctx)
 }
 
-// BusyError refuses to pull the engine out from under open sessions.
-type BusyError struct{ Live int }
+// BusyError refuses to pull something out from under open sessions: the
+// engine, the stream bridge, or the computer they are open to. Of names it
+// as the end of the sentence, "the engine" unless said.
+type BusyError struct {
+	Live int
+	Of   string
+}
 
 func (e *BusyError) Error() string {
-	if e.Live == 1 {
-		return "a remote session is open; end it before removing the engine"
+	of := e.Of
+	if of == "" {
+		of = "the engine"
 	}
-	return strconv.Itoa(e.Live) + " remote sessions are open; end them before removing the engine"
+	if e.Live == 1 {
+		return "a remote session is open; end it before removing " + of
+	}
+	return strconv.Itoa(e.Live) + " remote sessions are open; end them before removing " + of
 }
 
 // Reach is whether the computer's remote desktop port answered just now.
@@ -236,11 +248,17 @@ func reachError(err error) string {
 }
 
 // ComputerView is a saved computer with what is known about it right now.
+//
+// StreamPaired is whether the stream bridge holds a finished pairing with
+// the computer's Sunshine. StreamHostID alone does not say it: the bridge's
+// id is saved when pairing starts, so a PIN never typed, or refused, left a
+// computer that offered Stream and opened on the pairing step.
 type ComputerView struct {
 	Computer
-	Peer  *Peer `json:"peer,omitempty"`
-	Reach Reach `json:"reach"`
-	Live  int   `json:"live"`
+	Peer         *Peer `json:"peer,omitempty"`
+	Reach        Reach `json:"reach"`
+	Live         int   `json:"live"`
+	StreamPaired bool  `json:"streamPaired"`
 }
 
 type Overview struct {
@@ -276,7 +294,7 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 		o.Tailnet = s.readTailnet(ctx)
 	}()
 	wg.Wait()
-	o.Computers = s.views(ctx, computers, o.Tailnet)
+	o.Computers = s.pairedViews(ctx, computers, o.Tailnet, o.Stream)
 	if o.Sessions, err = s.store.sessions(ctx, s.now().Add(-historyWindow).Unix(), 200); err != nil {
 		return Overview{}, err
 	}
@@ -311,6 +329,51 @@ func (s *Service) views(ctx context.Context, computers []Computer, t Tailnet) []
 	}
 	wg.Wait()
 	return out
+}
+
+// pairedViews is views with each computer's pairing read off the bridge, in
+// one request beside the probes rather than one per computer.
+func (s *Service) pairedViews(ctx context.Context, computers []Computer, t Tailnet, bridge EngineStatus) []ComputerView {
+	var paired map[int]bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		paired = s.streamPairings(ctx, bridge, computers)
+	}()
+	out := s.views(ctx, computers, t)
+	<-done
+	for i := range out {
+		out[i].StreamPaired = out[i].StreamHostID > 0 && paired[out[i].StreamHostID]
+	}
+	return out
+}
+
+// pairingsWait is how long a read of the computers waits on the bridge's
+// list of hosts: it is on loopback, and a bridge that does not answer in
+// that long is not one a stream would get through either.
+const pairingsWait = 2 * time.Second
+
+// streamPairings is which of the bridge's hosts are paired. The bridge is
+// asked only when it runs and a computer has a host on it; a bridge that
+// does not answer pairs nothing, which is what a stream would meet.
+func (s *Service) streamPairings(ctx context.Context, bridge EngineStatus, computers []Computer) map[int]bool {
+	if s.bridge == nil || bridge.State != EngineRunning || bridge.Address == "" {
+		return nil
+	}
+	hosted := false
+	for _, c := range computers {
+		hosted = hosted || c.StreamHostID > 0
+	}
+	if !hosted {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, pairingsWait)
+	defer cancel()
+	hosts, err := s.bridgeAPI(bridge.Address).hosts(ctx)
+	if err != nil {
+		return nil
+	}
+	return hosts
 }
 
 func matchPeer(c Computer, peers []Peer) *Peer {
@@ -356,7 +419,7 @@ func (s *Service) View(ctx context.Context, id string) (ComputerView, error) {
 	if err != nil {
 		return ComputerView{}, err
 	}
-	views := s.views(ctx, []Computer{c}, s.readTailnet(ctx))
+	views := s.pairedViews(ctx, []Computer{c}, s.readTailnet(ctx), s.bridge.Status(ctx))
 	s.warmPath(ctx, views[0])
 	return views[0], nil
 }
@@ -365,15 +428,58 @@ func (s *Service) Add(ctx context.Context, in ComputerInput) (Computer, error) {
 	return s.store.create(ctx, in)
 }
 
+// Update saves the computer. One moved to another address is paired with
+// Sunshine again from the start (the store clears its host), so the bridge
+// is told to forget the host it had, and a PIN still waiting for the old
+// address is dropped.
 func (s *Service) Update(ctx context.Context, id string, in ComputerInput) (Computer, error) {
-	return s.store.update(ctx, id, in)
+	before, err := s.store.get(ctx, id)
+	if err != nil {
+		return Computer{}, err
+	}
+	after, err := s.store.update(ctx, id, in)
+	if err != nil {
+		return Computer{}, err
+	}
+	if before.StreamHostID > 0 && after.StreamHostID == 0 {
+		s.forgetStream(ctx, id, before.StreamHostID)
+	}
+	return after, nil
 }
 
+// Delete forgets the computer, its sign-in and its history, and the host
+// the stream bridge keeps for it with its pairing: left there, the bridge
+// went on holding a client certificate the computer trusts for a computer
+// the dashboard no longer has.
 func (s *Service) Delete(ctx context.Context, id string) error {
-	if s.liveFor(id) > 0 {
-		return &BusyError{Live: s.liveFor(id)}
+	if n := s.liveFor(id); n > 0 {
+		return &BusyError{Live: n, Of: "this computer"}
 	}
-	return s.store.delete(ctx, id)
+	c, err := s.store.get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.store.delete(ctx, id); err != nil {
+		return err
+	}
+	s.forgetStream(ctx, id, c.StreamHostID)
+	return nil
+}
+
+// forgetStream drops a computer's waiting pairing and asks the bridge to
+// forget its host. It is a tidy-up after the record has changed, not a
+// condition of it: a bridge that is stopped, or does not answer, keeps the
+// host, which no computer here names any more.
+func (s *Service) forgetStream(ctx context.Context, id string, hostID int) {
+	s.mu.Lock()
+	delete(s.pairs, id)
+	s.mu.Unlock()
+	if hostID == 0 || s.bridge == nil {
+		return
+	}
+	if st := s.bridge.Status(ctx); st.State == EngineRunning && st.Address != "" {
+		_ = s.bridgeAPI(st.Address).deleteHost(ctx, hostID)
+	}
 }
 
 // Connect opens a session through guacd. The returned session is already
