@@ -532,6 +532,15 @@ The private server uses an empty config and stays alive until package cleanup, a
 last-session exit racing the next test's connection.
 Startup-timeout failures include bounded PTY output to distinguish launch failures from slow discovery.
 
+A legacy tmux session's options (its title, folder, favourite and colour, and the display options)
+are written in order (`optionWrites`, `manager.go`). `Create` and `Reattach` write theirs in the
+background and retry for about two seconds while tmux starts; `SetMeta` writes a change, and retries
+it the same way for a session this process holds. Every write and every retry sets the value last
+asked for, and holds the session's lock across the `tmux set-option`. A retry still waiting, or a
+first write slow to reach tmux, therefore cannot put an older title back over a rename. tmux is what
+a restart reads, so the old name would otherwise have come back.
+`TestAWaitingRetryWritesTheLatestValue` and `TestASlowWriteCannotLandAfterANewerOne` hold it.
+
 **A line can be run to its end, with nobody at the keyboard.** The assistant's `run_command`
 (`term.Manager.RunCommand`, `command.go`) is the terminal's way of running one line rather than a window: the
 same account and shell (`JD_TERMINAL_USER`, `JD_TERMINAL_SHELL` or the account's), `<shell> -l -c <line>`, through

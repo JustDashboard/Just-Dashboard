@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -107,6 +108,107 @@ func TestSetMetaIsVisibleImmediatelyAndPersisted(t *testing.T) {
 		return
 	}
 	t.Fatal("the session was not in the tmux listing")
+}
+
+// A write still waiting to be retried writes the value last asked for, not the
+// one it was handed. Create's retry of the title, waiting while tmux started,
+// used to land after a rename made a moment later: the listing showed the new
+// name, and tmux, which is what the next restart reads, kept the old one.
+func TestAWaitingRetryWritesTheLatestValue(t *testing.T) {
+	m := newTmuxManager(t)
+	sess := newSession(t, m, CreateOptions{Title: "before"})
+	waitForTmuxSession(t, m, sess.TmuxName)
+	waitForOptionWrites(t, m, sess.TmuxName)
+
+	// Under another name the session refuses the first write, which then waits
+	// a quarter of a second to try again, as Create's does while tmux starts.
+	// The name must not begin with the old one: tmux takes a -t it cannot match
+	// exactly as a prefix, and would find the session anyway.
+	hidden := "hidden-" + sess.TmuxName
+	runTmux(t, "rename-session", "-t", sess.TmuxName, hidden)
+	t.Cleanup(func() { _ = exec.Command("tmux", "kill-session", "-t", hidden).Run() })
+	m.rememberOptions(sess.TmuxName, option{titleOption, "stale"})
+	time.Sleep(50 * time.Millisecond)
+	runTmux(t, "rename-session", "-t", hidden, sess.TmuxName)
+
+	if err := m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"}); err != nil {
+		t.Fatalf("SetMeta: %v", err)
+	}
+	waitForOptionWrites(t, m, sess.TmuxName)
+	if got := tmuxTitle(t, m, sess.TmuxName); got != "after" {
+		t.Fatalf("tmux title = %q once the retry ran, want the rename's %q", got, "after")
+	}
+}
+
+// A write slow to reach tmux cannot land after a newer one, because each waits
+// for the one before it to finish. Create's first write, slow to start on a
+// busy host, could otherwise put the old title back over a rename.
+func TestASlowWriteCannotLandAfterANewerOne(t *testing.T) {
+	m := newTmuxManager(t)
+	sess := newSession(t, m, CreateOptions{Title: "before"})
+	waitForTmuxSession(t, m, sess.TmuxName)
+	waitForOptionWrites(t, m, sess.TmuxName)
+
+	slowTmuxFor(t, "slow")
+	m.rememberOptions(sess.TmuxName, option{titleOption, "slow"})
+	time.Sleep(100 * time.Millisecond)
+	if err := m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"}); err != nil {
+		t.Fatalf("SetMeta: %v", err)
+	}
+	waitForOptionWrites(t, m, sess.TmuxName)
+	if got := tmuxTitle(t, m, sess.TmuxName); got != "after" {
+		t.Fatalf("tmux title = %q, want the newer write's %q", got, "after")
+	}
+}
+
+// waitForOptionWrites waits until no write of the session's options is held or
+// waiting, which is when tmux has every value it was asked for.
+func waitForOptionWrites(t *testing.T, m *Manager, name string) {
+	t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+		m.optionsMu.Lock()
+		_, busy := m.options[name]
+		m.optionsMu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("the writes of %s's options never finished", name)
+}
+
+func tmuxTitle(t *testing.T, m *Manager, name string) string {
+	t.Helper()
+	for _, s := range m.TmuxSessions(context.Background()) {
+		if s.Name == name {
+			return s.Title
+		}
+	}
+	t.Fatalf("%s is not in the tmux listing", name)
+	return ""
+}
+
+func runTmux(t *testing.T, args ...string) {
+	t.Helper()
+	if out, err := exec.Command("tmux", args...).CombinedOutput(); err != nil {
+		t.Fatalf("tmux %v: %v: %s", args, err, out)
+	}
+}
+
+// slowTmuxFor puts a tmux in front of the real one that takes half a second
+// over any command naming value, for the rest of the test.
+func slowTmuxFor(t *testing.T, value string) {
+	t.Helper()
+	real, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Fatalf("tmux: %v", err)
+	}
+	dir := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = \"" + value + "\" ] && sleep 0.5; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // An unrecognised colour is dropped rather than stored: it is written into a

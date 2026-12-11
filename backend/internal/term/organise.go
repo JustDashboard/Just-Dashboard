@@ -135,13 +135,17 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 		{favouriteOption, favourite},
 		{colourOption, clean.Colour},
 	}
-	var failed []option
+	// Held, so that a write of these still waiting from Create, or from an
+	// earlier change, writes this change rather than landing after it.
+	w := m.holdOptions(tmuxName, opts)
+	var failed []string
 	for _, o := range opts {
-		if err := hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, o.name, o.value).Run(); err != nil {
-			failed = append(failed, o)
+		if err := w.write(ctx, tmuxName, o.name); err != nil {
+			failed = append(failed, o.name)
 		}
 	}
 	if len(failed) == 0 {
+		m.releaseOptions(tmuxName, w)
 		return nil
 	}
 	// A session created moments ago may not exist in tmux yet — `new-session`
@@ -152,9 +156,13 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	// is, and the only thing at stake is whether the setting survives the next
 	// restart.
 	if live {
-		m.rememberOptions(tmuxName, failed...)
+		// The retry takes over the hold, and with it the values recorded
+		// above: recording them again here could put this change back over a
+		// newer one made while these writes were failing.
+		m.retryOptions(tmuxName, w, failed)
 		return nil
 	}
+	m.releaseOptions(tmuxName, w)
 	return errors.New("could not store that on the tmux session")
 }
 

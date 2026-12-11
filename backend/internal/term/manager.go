@@ -43,6 +43,9 @@ type Manager struct {
 	holders    string
 	launch     func(ctx context.Context, id, socket string) error
 	holdingErr error
+	// options orders each tmux session's option writes; see optionWrites.
+	optionsMu sync.Mutex
+	options   map[string]*optionWrites
 }
 
 // reserve takes one of the session slots, or reports that none are free. The
@@ -783,6 +786,62 @@ func (m *Manager) tmuxNames(ctx context.Context) []string {
 // option is one tmux setting to write onto a session.
 type option struct{ name, value string }
 
+// optionWrites orders one tmux session's option writes.
+//
+// Each write, and each retry of one, sets the value last asked for, read and
+// written under mu. A retry used to carry the value it was handed, so one still
+// waiting from Create could land after a rename made a moment later and put the
+// old title back: the listing showed the new name, and tmux, which is what the
+// next restart reads, kept the old one. A first write slow to reach tmux did
+// the same, which is why mu is held across the command and not only the read.
+type optionWrites struct {
+	mu     sync.Mutex
+	values map[string]string
+	// users counts the writers holding this record, under the manager's
+	// optionsMu. The record goes when none is left, as tmux then has the lot.
+	users int
+}
+
+// holdOptions records opts as the values last asked for on the session, so a
+// write of any of them still waiting writes these instead, and returns the
+// session's record held for the caller, who lets go with releaseOptions.
+func (m *Manager) holdOptions(tmuxName string, opts []option) *optionWrites {
+	m.optionsMu.Lock()
+	if m.options == nil {
+		m.options = map[string]*optionWrites{}
+	}
+	w := m.options[tmuxName]
+	if w == nil {
+		w = &optionWrites{values: map[string]string{}}
+		m.options[tmuxName] = w
+	}
+	w.users++
+	m.optionsMu.Unlock()
+
+	w.mu.Lock()
+	for _, o := range opts {
+		w.values[o.name] = o.value
+	}
+	w.mu.Unlock()
+	return w
+}
+
+func (m *Manager) releaseOptions(tmuxName string, w *optionWrites) {
+	m.optionsMu.Lock()
+	defer m.optionsMu.Unlock()
+	w.users--
+	if w.users == 0 && m.options[tmuxName] == w {
+		delete(m.options, tmuxName)
+	}
+}
+
+// write sets one option to the value last asked for.
+func (w *optionWrites) write(ctx context.Context, tmuxName, name string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, w.values[name]).Run()
+}
+
 // rememberOptions writes the session's settings onto tmux, retrying briefly.
 //
 // Retried, because the session may not exist yet: `tmux new-session` has only
@@ -795,14 +854,22 @@ type option struct{ name, value string }
 // Best effort throughout: a title that never sticks costs a recognisable name
 // after the next restart, not a working session.
 func (m *Manager) rememberOptions(tmuxName string, opts ...option) {
-	if tmuxName == "" {
+	if tmuxName == "" || len(opts) == 0 {
 		return
 	}
-	pending := append([]option(nil), opts...)
-	if len(pending) == 0 {
-		return
+	names := make([]string, 0, len(opts))
+	for _, o := range opts {
+		names = append(names, o.name)
 	}
+	m.retryOptions(tmuxName, m.holdOptions(tmuxName, opts), names)
+}
+
+// retryOptions writes the named options in the background until tmux takes
+// them or the tries run out, then lets go of w, which the caller hands over.
+func (m *Manager) retryOptions(tmuxName string, w *optionWrites, names []string) {
+	pending := append([]string(nil), names...)
 	go func() {
+		defer m.releaseOptions(tmuxName, w)
 		for attempt := 0; attempt < 8 && len(pending) > 0; attempt++ {
 			if attempt > 0 {
 				time.Sleep(250 * time.Millisecond)
@@ -816,12 +883,12 @@ func (m *Manager) rememberOptions(tmuxName string, opts ...option) {
 				return
 			}
 			left := pending[:0]
-			for _, o := range pending {
+			for _, name := range pending {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				err := hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, o.name, o.value).Run()
+				err := w.write(ctx, tmuxName, name)
 				cancel()
 				if err != nil {
-					left = append(left, o)
+					left = append(left, name)
 				}
 			}
 			pending = left
