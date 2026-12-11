@@ -137,8 +137,8 @@ above:
   fleet's in-progress rows carry the sweeping release path and the lit stage instead); the
   in-flight card on the Overview; a channel while its test is out and a
   credential while its probe runs; a candidate service during a release, a backup job taking a
-  backup (on /backups as well as on a deployment's pages, with the protection picture's wires
-  pulsing and its middle naming the job), a game command waiting on its reply; a webhook whose delivery's run is building, a
+  backup (on /backups as well as on a deployment's pages, and on the job's own page with its
+  picture's wires pulsing), a game command waiting on its reply; a webhook whose delivery's run is building, a
   schedule firing, a preview environment building; a variable being rotated, a linked database
   being tested, an engine being started from quick setup; and, on `/deploy/new`, a repository or
   an image being inspected. The shimmer lights the stage a release is at and the present

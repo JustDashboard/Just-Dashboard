@@ -216,13 +216,11 @@ taking a frame:
   `⋯`, the request's path, the restart record, and the settings as one centred column of
   `SettingSection`s, each head over its fields — the framed things on those two pages are the
   transcript console, which is a `Pane`, and the cards you pick; the Backups page —
-  a picture of where the server's data goes, on the page's own ground (what it
-  has by kind, wired through this server to every directory and bucket a job writes to), an
-  attention list of the jobs that failed or went quiet, the jobs as destination cards (a
+  an identity line, then the jobs as destination cards (a
   `ChoiceList`, each drawn as the products it covers, with its destination's mark and its last
   fourteen runs as a strip) and the coverage as lit cards under its filter chips and a meter of how
-  much is covered — every thing on it is taken, opening the job that covers it or the form written
-  for it — with a job's own page opening on an identity line and its own picture over its
+  much is covered — every thing on it is taken, opening the job that covers it or a new backup with
+  it picked — with a job's own page opening on an identity line and its own picture over its
   readings, and its runs one frame around a rail of the runs and an inspector of the picked one,
   the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over everything
   signed in as the account wired into its face and the roles as a ladder, Sessions' identity line over
@@ -296,7 +294,7 @@ lands. On a phone it does one of the two things the pictures did: `stack`, the c
 headings with every word and no lines, for a picture that is the only place its nodes are named (the
 Network overview, the gateway); or `marks`, a row of marks, the hub with its words under it, and a row of
 marks with the lines running down from under the words (a column with `href` keeps its heading as a
-link), for a picture a list under it names again (Notifications, Backups,
+link), for a picture a list under it names again (Notifications, a backup job's page,
 the proxy's alerts). The Network overview, the gateway and the firewall's inbound path draw through it
 since 0.8.7; a new picture of
 this shape uses it, and lays its nodes by hand only when it is not this shape (the routing decision's

@@ -29,6 +29,28 @@ size over the runs as the Holding figure's trend, and its runs as a rail beside 
 the newest until one is picked, its failing log line washed red, what the archive holds by its
 manifest — where a table of runs had the chosen one's log two screens below it.
 
+**The picture left the list page on 11 Dec 2026**, at the operator's request ("remove the
+visualization on top of the page"). It took the top half of the page to say what the jobs and the
+coverage under it say in words, and the jobs, which are what the page is for, started below the
+fold. The page is now the identity line, the jobs, the coverage, the key and the kept servers, in
+the order a person asks about them: coverage was last, under two blocks most installs never touch,
+and it is the page's list of things to do. The one thing only the picture said, that no copy
+leaves this server, is a fact on the identity line, said only when true. No card ends in an arrow
+(the operator again: "they have the arrow at the end of the card, remove that"): a job's card is
+its own link, and a thing nothing covers carries the face of a button, Back up. A job's own page
+keeps its picture for now.
+
+**New backup became a flow page and Edit a settings page the same day.** The dialog both opened
+held five sections and some thirty controls at once (two boxes of paths and globs, a select of
+destinations over a dozen fields, a schedule, SQLite files, every saved connection and every
+container as checkboxes, a recovery check), and the operator's words for it were "intimidating"
+and "confusing, might make a user not want to use it". A person has to answer three things, so
+`/backups/new` asks those three, one screen each, with a default that works on every one: pick a
+thing the server has, keep the folder on this server, run every night and keep seven. What was
+rare went behind a fold on the step it belongs to, and the destination's Test moved before the
+save, where a wrong key is cheap. Editing is the same three groups on `/backups/[job]/edit` under
+the save bar (D8), not the flow: a job that exists is a reading of its settings.
+
 0.8.7 gave the Backups page the opening every page takes now: an identity line (`HostIdentity`
 in a project's layout) with how the jobs stand as its state, the jobs, what they hold and the
 next backup as its facts, New backup as its one command and Import behind its `⋯`; both sat on

@@ -101,14 +101,45 @@ kind's boxes
 
 ## `/backups`
 
-Routes: `/backups`, `/backups/[job]`
+Routes: `/backups`, `/backups/new`, `/backups/[job]`, `/backups/[job]/edit`
 
 Backup coverage, jobs, destinations, schedules, next runs and recorded outcomes. The page opens on
 an identity line: how the jobs stand as its state (a job that failed, one being taken, every job
-backed up, with paused ones after), the jobs, what they hold and the next backup as its facts
-(`components/backups/readings.ts`, unit-tested), New backup as its command for an administrator and
-a `⋯` menu holding Import from a destination… and Refresh. Manual runs,
-restore, retention and job configuration keep their confirmed controls. A job may encrypt its
+backed up, with paused ones after), the jobs, what they hold, the next backup and, only when it is
+true, that no copy leaves this server as its facts (`components/backups/readings.ts`, unit-tested),
+New backup as its command for an administrator (a link to `/backups/new`) and a `⋯` menu holding
+Import from a destination… and Refresh. Under it, in this order: the jobs, the coverage (what on
+this server no job covers), the Backup key and the servers this one keeps copies for. No picture
+stands on the page (the wiring picture that opened it was removed on 11 Dec 2026 at the operator's
+request) and no card on it ends in an arrow: a job's card is its own link, a covered thing's card
+names the job it opens, and a thing nothing covers carries the face of a button, Back up, and opens
+`/backups/new?resource=<kind>:<id>` with it picked. A covering job that has never landed reads
+"no backup yet" in the warning ink, not green. `?source=` and `?database=`, which other pages
+linked until then, are passed on to `/backups/new`. Manual runs, restore, retention and job
+configuration keep their confirmed controls.
+
+**A new backup is three questions** (`/backups/new`, `components/backups/new-backup.tsx`, the flow
+register): what to back up, where the copies go, when it runs. Each is one screen of one focused
+surface with a default that works (`job-what.tsx`, `job-where.tsx`, `job-when.tsx`), the step in
+`?step=`, Continue held with the reason in the foot until the step is answered, and what the
+answers add up to in a column beside it from `xl`. *What* is the things the server has as pick
+cards (searchable, by kind), a folder typed by hand, and an Options fold for what is left out, the
+SQLite files and the containers to pause (the dashboard's own are not offered); a pick brings its
+paths, its native dump and the containers that write to it. *Where* is one choice: a place another
+job already writes to off this server (saved with that job's keys, `destinationFrom`), this server,
+S3, Backblaze B2, SFTP or a cloud drive, with that kind's fields, the encryption switch and Test,
+which tries the destination before anything is saved (`POST /backups/test`) and pins an SFTP
+server's host key. *When* is the schedule, how many to keep, the name, whether to take the first
+backup now, and the recovery check behind a fold. The draft is one value (`job-draft.ts`,
+unit-tested: what each step is missing, the body it saves) kept in memory for the tab, so the keys
+typed into it are never stored. It replaced a dialog of five sections and some thirty controls that
+the operator called intimidating.
+
+**A job's settings are a page** (`/backups/[job]/edit`, `components/backups/edit-backup.tsx`): the
+same three groups as sections of one settings column under the save bar, each head saying what the
+section is now. The job is saved whole with the revision it was opened at; a save the server
+refuses because somebody else saved first keeps the draft and compares the two setting by setting
+(`job-save-review.tsx`) before writing over or discarding. A job may encrypt its
 archives (on by default for S3 and B2): its card and identity line say so, an encrypted run carries
 a lock on the rail and an Encryption block in its inspector, and the Backup key panel under the jobs
 shows the server's key, what depends on it and whether a copy has been exported, with a confirmed
@@ -135,7 +166,7 @@ a tmpfs's, another mount's or another driver's volume (the report's `elsewhere`)
 the reader sees the server has it, but is never counted: its card has no action, says "not backed
 up here" (a tmpfs's "nothing to back up") in the notice ink with the reason on hover
 (`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the meter, the "N of M
-protected" count, the Not backed up filter, the picture's groups and the New backup picker
+protected" count, the Not backed up filter and the New backup picker
 (`tests/browser/backups-ui.spec.ts`). A job that takes only a volume's mountpoint (the report's
 `emptyBy`, what Back up… made of a bind volume before it read the folder) is named on the hover of
 the card's status, as on the volume's line and its row in Volumes: it is why a job made for the

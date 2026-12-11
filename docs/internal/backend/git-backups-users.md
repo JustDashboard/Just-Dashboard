@@ -199,8 +199,8 @@ an existing archive.
 
 `internal/backups` stores job definitions and run history in SQLite. A job has source paths, exclusion
 globs, a destination (a directory here, S3, Backblaze B2, an SFTP server or an rclone remote — see
-[SFTP and rclone destinations](#sftp-and-rclone-destinations)), a five-field cron schedule (validated by `Job.Validate`, so no
-caller can store an expression that never fires), an enabled flag, a retention count, a retention age in
+[SFTP and rclone destinations](#sftp-and-rclone-destinations)), a five-field cron schedule (parsed by `Job.Validate`; a save also
+refuses one the scheduler would never fire, such as `0 3 30 2 *`), an enabled flag, a retention count, a retention age in
 days (`retention_days`, additive), and the containers to pause for the archive step (`pause_containers`,
 additive; names are trimmed and refused when option-shaped). `POST /backups/{id}/enabled` pauses or
 resumes the schedule alone — audited as `backup.job.pause`/`backup.job.resume`, and never re-sending the
@@ -211,7 +211,54 @@ from access keys; credentials are sealed by
 `auth.Sealer` and never returned by the API. A job may also encrypt its archives (see
 [Archive encryption](#archive-encryption)). The target-test route checks local writability, object-store
 bucket access, an SFTP sign-in and a probe file, or an rclone remote's write access before the operator
-depends on a schedule.
+depends on a schedule. `POST /backups/test` (administrators, audited as `backup.target.test` with the kind,
+whether it worked and any host key fingerprint, never the keys or the error text) makes the same probe of a
+destination as the form holds it, before anything is saved: `{targetKind, target, secrets?, jobId?,
+forgetHostKey?}`. A local path gets the checks a save makes of a destination (a full path, through
+`files.Resolve`, shared with the server; `Store.CheckLocalDestination`). With no secrets and a `jobId` of the
+same kind that is not a partner job, that job's sealed keys are used. For SFTP, the same server as `jobId`'s
+job (`backups.SameSFTPServer`), with no `hostKey` typed and `forgetHostKey` false, is held to that job's
+pinned key, so a changed key is refused as its next run would refuse it; any other server is reached
+unpinned. Nothing is pinned or stored. The answer is `{ok, error?, hostKey?, hostKeyFingerprint?}`, 200 even
+when the destination cannot be reached; a malformed request is 400 and an unknown `jobId` 404.
+
+A create or edit may send `destinationFrom` (a job id) instead of a destination: the job then writes where
+that one does, taking its kind, its target with any pinned host key, and its sealed keys, which never leave
+the server; the request's own `targetKind`, `target` and `secrets` are ignored. A partner job's destination is
+refused (it belongs to its pairing in Just Hub), an unknown id is 404, and the audit entry carries
+`destinationFrom`.
+
+Some checks run only when a job is saved, never when it runs, so a job saved before one of them existed
+keeps running as it did and only its next edit has to satisfy them (`Store.validateForSave`,
+`save_checks.go`; a partner copy made by Just Hub takes its job as it is). A save refuses a relative source,
+SQLite path or local destination; a source or local destination that the backend's container does not share
+with the server (`Store.WithHostRoot`: the nearest existing folder of the path is compared, by device and
+inode, with the same path under `/host`, the `/:/host` mount in `docker-compose.yml`; skipped where there is
+no `/host`, as in development), whose archives would sit in the container's own layer and go when it is
+recreated; a local destination inside one of the job's sources that no exclusion leaves out, which would put
+every earlier archive into the next; a source holding the staging folder that no exclusion leaves out
+(`Store.WithStaging`; the run still refuses it too); an exclusion `filepath.Match` cannot read, or one with a
+slash that does not start with one (`cache/*`: a pattern is a full path or a bare name, and `*` stands for one
+name between slashes); a schedule that never comes round; and a dump of a connection that names no database
+(every engine but SQLite and Redis dumps one named database; `backups.DumpNeedsDatabase`), as does adding a
+dump with `POST /backups/{id}/database-dumps`. Exclusions are trimmed of a trailing slash on save, and the
+runner reads a stored trailing slash as the folder (`backups.Excluded`). A run passes over its own local
+destination when that lies inside a source, and its log says so once. The API create and edit handlers
+also refuse a name another of this server's own jobs (not imported, not a partner copy) has, compared
+trimmed and without case ("A backup called … already exists."), a name over 120 characters, and a job that
+pauses one of the dashboard's own containers (below).
+
+S3 and B2 keys are a pair: a save refuses one without the other. Backblaze B2, and S3 behind an endpoint,
+need keys when the job has none saved for the same kind; plain Amazon S3 with no endpoint may go without and
+sign in with the server's role. An edit that changes the destination's kind without sending keys never
+carries the old ones to the new kind: they are dropped (`hasCredentials` false) for a local destination or
+keyless Amazon S3, and the save is refused where the new kind needs keys.
+
+Forgetting a database connection (`forgetConnection`, every road that removes one) takes it off every job
+of this server that dumps it and keeps another source or dump, moving each one's revision on
+(`Store.DropDatabaseDump`); the audit entry names the jobs as `backupJobs`. A job that dumped only that
+connection keeps it, as `backupJobsKept`: its runs fail saying "this backup dumps database connection N,
+which has been removed; edit it and take the connection off", and an edit without it saves.
 
 `Scheduler` rebuilds its in-memory robfig/cron entries from enabled jobs at start and after edits. Manual
 and scheduled runs share `Runner.Execute`; a per-job running set prevents overlap. Execution records a run,
@@ -232,9 +279,17 @@ cache and is archived. Database dumps are taken first, while the engines can
 still answer; then the job's containers are paused through `ContainerPauser` (the Docker owner's
 `Lifecycle` pause/unpause, wired in `modules.go`) for exactly the filesystem walk, and resumed with a
 context that cannot be cancelled, whatever the walk did. A stopped container needs no pause and is
-logged as skipped; one already paused is left paused; any other refusal fails the run before a byte is
-archived, and a job naming containers with no Docker owner fails with `ErrPauseUnavailable` rather than
-archiving a volume it promised would be quiet. The manifest records `pausedContainers`. B2 uses the same client with its endpoint and path-style addressing. Run logs are
+logged as skipped; one already paused is left paused; a container Docker no longer has ("No such
+container", after a project is renamed) is left out with a line in the log; any other refusal fails the run
+before a byte is archived, and a job naming containers with no Docker owner fails with `ErrPauseUnavailable`
+rather than archiving a volume it promised would be quiet. The dashboard's own containers are never paused:
+the backend could not resume them or itself, and a paused proxy takes the dashboard offline. "Own" is what
+the stack routes call the dashboard's (`dashboardsOwnProjects`) plus the container mounting the data
+directory (`Server.dashboardsOwnContainers`, resolving a name or id as Docker does). A create or edit that
+names one is refused ("… is one of the dashboard's own containers; pausing it would stop the dashboard that
+has to resume it."), asking Docker only when the job pauses anything, so a job that pauses nothing saves
+while Docker is down and one that does is refused then. A run of a job saved before that leaves the
+container running and says so (`backups.ErrOwnContainer`). The manifest records `pausedContainers`. B2 uses the same client with its endpoint and path-style addressing. Run logs are
 bounded before persistence.
 
 New runs persist an immutable manifest of resolved sources, exclusions, destination and SHA-256 artifact
@@ -254,7 +309,8 @@ database connections (`database_dumps`): each run asks the Databases owner for a
 one (`dbx.Dump`: pg_dump, mysqldump, mongodump, or the built-in driver dump, which for Redis is gzipped
 JSON Lines of each key's `DUMP` payload and not an RDB file) into `database-NNNN/`
 inside the archive and records connection, engine, method, file, digest and size in the manifest; a
-failed dump fails the run. The Databases fleet and a connection's summary read those manifests back
+failed dump fails the run, naming the connection and its id. A SQLite file that has gone fails the run
+naming its path. The Databases fleet and a connection's summary read those manifests back
 (`Store.LastDatabaseDumps`): the start of the newest successful run whose manifest covers a
 connection's dump is when a job last backed it up. `POST /backups/runs/{runID}/restore-database`
 (destructive, ordinary confirmation) extracts one recorded dump bounded by its manifest size,
@@ -274,6 +330,8 @@ destination restores retain destructive capability and ordinary confirmation. Se
 and supported consistency protocols.
 
 Retention deletes the artifacts beyond the keep count or older than the keep age (`pruneCandidates`),
+and an older archive it could not remove is a line in that run's log ("could not remove the older backup
+…"), the run still a success,
 the manifests beside them and their run rows, but never an imported job's or run's, and never the newest
 successful artifact — a job whose schedule quietly stopped
 firing must not age its last good backup away — and skips an artifact while archive listing or restore
@@ -328,8 +386,10 @@ containers mounting them, compose stacks by working directory with their running
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
 file). Each carries the job it suggests (name, sources, excludes, SQLite paths, native dumps, containers
 to pause) and the jobs that already cover it: a file resource is covered when every path sits under a
-job source, a database when a job dumps it or, for SQLite, snapshots its file; only an enabled covering
-job counts as protection. A volume is read where its files always are (`dataPath`, from
+job source and none of the job's exclusions leaves it out (`backups.Covers`, the runner's own matching), a
+database when a job dumps it or, for SQLite, snapshots its file; only an enabled covering job counts as
+protection. A connection to a server rather than one database is not listed, since a dump has nothing to
+take from it, and no suggestion pauses one of the dashboard's own containers. A volume is read where its files always are (`dataPath`, from
 `dockerx.VolumeFolder`): a plain local volume's mountpoint, which a job archives as a Docker volume
 and a restore makes again as one, and a bind volume's bound folder, which is a host path, so a job
 whose source is that folder or a parent covers it and a restore puts it back as a folder
@@ -367,7 +427,7 @@ line, and `hostKeyFingerprint`, SHA256) lives in `target`; the client asks for t
 uses known_hosts. A server presenting another key is refused before any credential is sent, and the run
 log names both fingerprints. An edit of the same host and port keeps the pin; another server is pinned
 afresh; `forgetHostKey: true` on `PUT /backups/{id}` drops it for a reinstalled server. The test response
-carries `hostKeyFingerprint` and, the first time, `hostKeyPinned`, audited as `backup.target.pin`, so the
+carries `hostKey` and `hostKeyFingerprint` and, the first time, `hostKeyPinned`, audited as `backup.target.pin`, so the
 page can show the fingerprint to compare with the server's own. The run that pins writes the key into its
 own manifest, and a restore or prune of an archive whose server the job no longer names, never pinned, is
 refused rather than trusted.
@@ -481,7 +541,7 @@ export exists for: its job's archive holds the database that holds the sealed ke
 holding `JD_MASTER_KEY` is excluded from it, so an exported key is the one way to open it once the
 server is gone.
 
-The Backups page shows the key as a panel under the jobs once a job encrypts or a key exists — its
+The Backups page shows the key as a panel under the jobs and the coverage once a job encrypts or a key exists — its
 public key, what depends on it, and *not exported yet* in amber with a notice until a copy has left —
 with **Export key…** for an administrator. A job's card and identity line say *encrypted*; a run's rail
 row carries a lock and its inspector an Encryption block with the public key and the inside digest, and
@@ -753,13 +813,14 @@ otherwise it returns `409 backup_job_conflict` without changing the definition o
 Validation and sealing happen before one SQL statement publishes both halves and advances the
 revision. Omitting `secrets` keeps the sealed keys. Legacy callers omitting `expectedRevision` (or
 sending zero) retain their unconditional-save contract, and their saves still advance the revision.
-Dashboard editors always send the revision captured with their held draft; polling and navigation
-never silently adopt a newer one. A conflict keeps fields and entered keys in memory and offers
-**Review current job**, a comparison of saved settings and draft, and an explicit
-**Save draft over reviewed job** or **Discard draft and close**. A second edit after review conflicts
-again. New keys and expected recovery output are called out before an explicit replacement. Successful
-save, explicit close/discard and working-state clearing remove the held draft and keys; nothing is
-persisted in browser storage. Pausing/resuming changes only `enabled` and advances the revision, so
+The dashboard's editor (`/backups/[job]/edit`, `components/backups/edit-backup.tsx`) always sends
+the revision captured with its held draft; a draft somebody has typed into never adopts a newer one,
+and one nobody has typed into is started again from the job as it now is. A conflict keeps fields and
+entered keys in memory and offers **Compare with the saved job**, a comparison of saved settings and
+draft, and an explicit **Save my draft over it** or **Discard my draft**. A second edit after review
+conflicts again. A successful save, a discard and working-state clearing remove the held draft and
+keys; nothing is persisted in browser storage. A new job is made on `/backups/new`
+(`components/backups/new-backup.tsx`), whose draft is held the same way. Pausing/resuming changes only `enabled` and advances the revision, so
 an older full-definition save cannot silently undo the pause.
 
 `POST /backups/{id}/database-dumps` accepts only `connectionId` and requires `system.admin`.

@@ -114,7 +114,7 @@ still under reduced motion, while the tab is hidden and while the reader has pau
   are named (the Network overview, the link picture).
 - `marks`: `WireMarks` (below), a row of the start column's marks, the hub with its words under it, and a row of the end
   column's marks, the lines running down between them, for a picture whose nodes a list under it
-  names again (Notifications, Backups, the proxy's alerts, routes and streams, Remote Desktop, the
+  names again (Notifications, a backup job's page, the proxy's alerts, routes and streams, Remote Desktop, the
   account). The lines to the end row
   leave from under the hub's words, so none runs through them. Until 0.9.0 the words were printed
   over the first row, which named that row (the not-found page's "?" read "This server"), and the
