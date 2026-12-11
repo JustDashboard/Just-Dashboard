@@ -3161,6 +3161,58 @@ test.describe("settings and the danger zone", () => {
     await expect(heads.filter({ hasText: "General" })).toContainText("Not saved")
   })
 
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    test(`a refused save's words leave Save clear to press again at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await mockGitHubRepo(page)
+      let refused = 0
+      await page.route("**/repos/northwind/api", (route) => {
+        if (route.request().method() !== "PATCH") return route.fallback()
+        refused++
+        return route.fulfill({
+          status: 422,
+          json: {
+            error: { code: "github_validation", message: "name already exists on this account" },
+          },
+        })
+      })
+      await page.goto(`${API}&tab=settings`)
+      await page
+        .getByRole("form", { name: "Repository settings" })
+        .getByLabel("Name")
+        .fill("storefront")
+      const save = page.getByRole("button", { name: "Save", exact: true })
+      await save.click()
+      const toast = page.locator("[data-sonner-toast]")
+      await expect(toast).toContainText("GitHub did not save the settings")
+      await expect(toast).toHaveAttribute("data-mounted", "true")
+      // Read where both rest, after the toast's slide and the bar's rise.
+      await risen(page)
+      await toast.evaluate((el) =>
+        Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+      )
+      const [words, button] = [await toast.boundingBox(), await save.boundingBox()]
+      expect(words && button).toBeTruthy()
+      // The toast stands above the bar, whole on the screen, and covers none of Save.
+      expect(words!.y + words!.height).toBeLessThanOrEqual(button!.y)
+      expect(words!.y).toBeGreaterThanOrEqual(0)
+      expect(
+        await save.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          return el.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          )
+        }),
+      ).toBe(true)
+      // And Save is pressed again without dismissing anything first.
+      await save.click({ timeout: 10_000 })
+      await expect.poll(() => refused).toBe(2)
+    })
+  }
+
   test("an edit left for another view is kept, and the Settings view says it waits", async ({
     page,
   }) => {
