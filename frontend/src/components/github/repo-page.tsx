@@ -8,8 +8,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { useDetailTab } from "@/components/detail-page"
 import { ForgeFace } from "@/components/git/marks"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
+import { RepoAccess } from "@/components/github/repo/access"
 import { RepoActionsWorkbench } from "@/components/github/repo/actions"
-import { RepoCollaborators } from "@/components/github/repo/collaborators"
 import { RepoCommitsWorkbench } from "@/components/github/repo/commits"
 import { RepoIdentity } from "@/components/github/repo/identity"
 import { RepoIssuesWorkbench } from "@/components/github/repo/issues"
@@ -367,7 +367,7 @@ function RepoLoaded({
         <TabsContent value="access" className={pane("access")}>
           {tab === "access" && (
             <div className={READING}>
-              <RepoCollaborators />
+              <RepoAccess />
             </div>
           )}
         </TabsContent>

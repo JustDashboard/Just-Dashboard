@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api"
 import {
   actionsWorkflowState,
   abilityList,
+  accessSummary,
   branchProblem,
   changeCount,
   draftOf,
@@ -170,6 +171,43 @@ describe("abilities", () => {
     const list = abilityList(can)
     expect(list[0].allowed).toBe(true)
     expect(list.at(-1).allowed).toBe(false)
+  })
+
+  test("Access says what you have in one sentence and lists only what is held", () => {
+    const summary = accessSummary(can)
+    expect(summary.sentence).toBe(
+      "You can push branches, merge, close pull requests, label issues and open issues.",
+    )
+    expect(summary.held.map((item) => item.key)).toEqual(["administer", "delete", "actions"])
+    expect(summary.held[0].reason).toBe("Your role is write; this needs admin.")
+    expect(summary.held[2].reason).toBe("GitHub does not allow this here.")
+  })
+
+  test("everything allowed is one line, and the dashboard's own rights hold first", () => {
+    const all = Object.fromEntries(
+      Object.keys(can)
+        .filter((k) => k !== "reasons")
+        .map((k) => [k, true]),
+    )
+    expect(accessSummary(all)).toEqual({ sentence: "You can do everything here.", held: [] })
+    const viewer = accessSummary(all, { controlReason: "Read only." })
+    expect(viewer.sentence).toBe("You can only read here.")
+    expect(viewer.held).toEqual([{ key: "control", words: "Every change", reason: "Read only." }])
+    const careful = accessSummary(all, { destructiveReason: "No destructive acts." })
+    expect(careful.held).toEqual([
+      { key: "delete", words: "Delete the repository", reason: "No destructive acts." },
+    ])
+    expect(careful.sentence).not.toContain("delete")
+  })
+
+  test("nothing allowed reads as reading only", () => {
+    const none = Object.fromEntries(
+      Object.keys(can)
+        .filter((k) => k !== "reasons")
+        .map((k) => [k, false]),
+    )
+    expect(accessSummary(none).sentence).toBe("You can only read here.")
+    expect(accessSummary(none).held).toHaveLength(8)
   })
 
   test("the grant in words, metadata left out", () => {

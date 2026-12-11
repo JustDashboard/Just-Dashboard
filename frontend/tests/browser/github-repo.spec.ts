@@ -752,27 +752,164 @@ test.describe("the views", () => {
     )
     expect(wide).toBeLessThanOrEqual(0)
   })
+})
 
-  test("Collaborators: roles, invitations, and the unreadable state", async ({ page }) => {
+test.describe("access", () => {
+  const ACCESS = `${API}&tab=access`
+
+  test("an admin with everything allowed reads as one line, then the people and invitations", async ({
+    page,
+  }) => {
     const mock = await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=collaborators`)
+    await page.goto(ACCESS)
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=panel-header]")).toContainText("admin")
+    await expect(you.locator("[data-slot=github-access-allowed]")).toHaveText(
+      "You can do everything here.",
+    )
+    await expect(you.locator("[data-slot=github-abilities]")).toHaveCount(0)
+    await expect(you).toContainText("for selected repositories only")
+    const change = you.getByRole("link", { name: "Change what the App reaches on GitHub" })
+    await expect(change).toHaveAttribute(
+      "href",
+      "https://github.com/organizations/northwind/settings/installations/12",
+    )
+    await expect(change).not.toHaveAttribute("target", /.+/)
+
     const people = page.locator("[data-slot=github-collaborators]")
     await expect(people.getByRole("listitem")).toHaveCount(2)
-    await expect(page.locator("[data-slot=github-invitations]")).toContainText("lee-ops")
+    await oneHeight(people.locator("[data-slot=row] > div"))
+    await expect(page.getByRole("region", { name: "Collaborators" })).toContainText("2 people")
+    // Side by side on a desk, the two heads' hairlines meet though only one carries a verb.
+    const youHead = await you.locator("[data-slot=panel-header]").boundingBox()
+    const peopleHead = await page
+      .getByRole("region", { name: "Collaborators" })
+      .locator("[data-slot=panel-header]")
+      .boundingBox()
+    expect(peopleHead!.x).toBeGreaterThan(youHead!.x + youHead!.width)
+    const apart = peopleHead!.y + peopleHead!.height - (youHead!.y + youHead!.height)
+    expect(Math.abs(apart)).toBeLessThanOrEqual(1)
     await people.getByRole("combobox", { name: "Role of sam-k" }).click()
     await page.getByRole("option", { name: "Maintain" }).click()
     await expect
       .poll(() => mock.calls.find((c) => c.method === "PUT"))
-      .toMatchObject({
-        path: "/collaborators/sam-k",
-        body: { role: "maintain" },
-      })
+      .toMatchObject({ path: "/collaborators/sam-k", body: { role: "maintain" } })
 
-    await page.goto("/github/acme-labs/design-system?account=1&tab=collaborators")
+    await people.getByRole("button", { name: "More actions for sam-k" }).click()
+    await expect(page.getByRole("menuitem", { name: "Open on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/sam-k",
+    )
+    await page.getByRole("menuitem", { name: "Remove" }).click()
+    await page
+      .getByRole("dialog", { name: "Remove sam-k" })
+      .getByRole("button", { name: "Remove" })
+      .click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.method === "DELETE")?.path)
+      .toBe("/collaborators/sam-k")
+
+    const invitations = page.locator("[data-slot=github-invitations]")
+    await expect(invitations).toContainText("lee-ops")
+    await expect(invitations).toContainText("Read · by mira-dev")
+    await invitations.getByRole("button", { name: "Cancel the invitation to lee-ops" }).click()
+    await page
+      .getByRole("dialog", { name: "Cancel the invitation to lee-ops" })
+      .getByRole("button", { name: "Cancel invitation" })
+      .click()
+    await expect
+      .poll(() => mock.calls.some((c) => c.method === "DELETE" && c.path === "/invitations/301"))
+      .toBe(true)
+  })
+
+  test("a new collaborator is invited with a role", async ({ page }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.goto(ACCESS)
+    await page.getByRole("button", { name: "Invite" }).click()
+    const dialog = page.getByRole("dialog", { name: "Invite to api" })
+    await dialog.getByLabel("GitHub username").fill("@lee-new")
+    await dialog.getByRole("button", { name: "Invite" }).click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.method === "PUT"))
+      .toMatchObject({ path: "/collaborators/lee-new", body: { role: "write" } })
+    await expect(dialog).toHaveCount(0)
+  })
+
+  test("a read-only role sees what is held with each reason, and GitHub's word on the people", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto("/github/acme-labs/design-system?account=1&tab=access")
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=panel-header]")).toContainText("read only")
+    await expect(you.locator("[data-slot=github-access-allowed]")).toHaveText(
+      "You can open issues.",
+    )
+    const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
+    await expect(held).toHaveCount(7)
+    await oneHeight(held.locator("> div"))
+    await expect(
+      held.filter({ hasText: "Change settings, visibility and collaborators" }),
+    ).toContainText("Your role on acme-labs/design-system is read; this needs admin.")
+    await expect(you).toContainText("The App may change code, issues")
+
     await expect(page.locator("[data-slot=github-collaborators-unreadable]")).toContainText(
       "push access or more",
     )
     await expect(page.getByRole("button", { name: "Invite" })).toHaveCount(0)
+    await expect(page.locator("[data-slot=github-invitations]")).toHaveCount(0)
+  })
+
+  test("an archived repository without the administration grant holds every act with its reason", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto("/github/acme-labs/legacy-portal?account=1&tab=access")
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=github-access-allowed]")).toHaveText(
+      "You can only read here.",
+    )
+    const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
+    await expect(held.filter({ hasText: "Delete the repository" })).toContainText(
+      "not granted administration",
+    )
+    await expect(held.filter({ hasText: "Create and delete branches" })).toContainText(
+      "is archived",
+    )
+    // The people are listed, their roles as words: nothing here may change them.
+    const people = page.locator("[data-slot=github-collaborators]")
+    await expect(people.getByRole("listitem")).toHaveCount(2)
+    await expect(people.getByRole("combobox")).toHaveCount(0)
+    await expect(people.locator("[data-login=sam-k]")).toContainText("Write")
+    await expect(page.getByRole("button", { name: "Invite" })).toBeDisabled()
+    await expect(page.locator("[data-slot=github-invitations]").getByRole("button")).toHaveCount(0)
+  })
+
+  test("a dashboard account that may only read is told so once", async ({ page }) => {
+    await mockGitHubRepo(page, { capabilities: ["read"] })
+    await page.goto(ACCESS)
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=github-access-allowed]")).toHaveText(
+      "You can only read here.",
+    )
+    const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
+    await expect(held).toHaveCount(1)
+    await expect(held).toContainText("service control right")
+  })
+
+  test("on a phone Access is one column and nothing scrolls sideways", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(ACCESS)
+    await expect(
+      page.locator("[data-slot=github-collaborators]").getByRole("listitem"),
+    ).toHaveCount(2)
+    const you = await page.getByRole("region", { name: "You" }).boundingBox()
+    const people = await page.getByRole("region", { name: "Collaborators" }).boundingBox()
+    expect(people!.y).toBeGreaterThan(you!.y + you!.height - 1)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
   })
 })
 
@@ -1147,6 +1284,25 @@ test.describe("settings and the danger zone", () => {
         description: "Orders, billing and refunds",
         hasWiki: true,
       })
+  })
+
+  test("on a phone the column fits and the save bar stands over the foot", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${API}&tab=settings`)
+    const form = page.getByRole("form", { name: "Repository settings" })
+    await form.getByLabel("Description").fill("Orders and refunds")
+    const save = page.getByRole("button", { name: "Save", exact: true })
+    await expect(save).toBeInViewport()
+    const box = (await save.boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(844)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+    // The danger zone is still reached past the bar.
+    const remove = page.getByRole("button", { name: "Delete", exact: true })
+    await remove.scrollIntoViewIfNeeded()
+    await expect(remove).toBeInViewport()
   })
 
   test("a rename lands on the new address", async ({ page }) => {

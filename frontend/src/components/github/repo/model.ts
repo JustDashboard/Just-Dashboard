@@ -105,6 +105,53 @@ export function abilityList(
     .sort((a, b) => Number(b.allowed) - Number(a.allowed))
 }
 
+/** Each ability as the few words a sentence of them takes: "You can merge, …". */
+const ABILITY_SHORT: Record<GitHubAbility, string> = {
+  administer: "change settings",
+  delete: "delete it",
+  push: "push branches",
+  merge: "merge",
+  pulls: "close pull requests",
+  issues: "label issues",
+  createIssues: "open issues",
+  actions: "run workflows",
+}
+
+/**
+ * What the Access view says you may do: the acts you have as one sentence,
+ * and only the held ones as rows, each with its reason. This dashboard
+ * account's own rights hold before GitHub's: without `service.control`
+ * every act is held for that one reason, so it is one row rather than eight
+ * rows of the same words; without `destructive`, so is deleting.
+ */
+export function accessSummary(
+  can: GitHubAbilities,
+  { controlReason, destructiveReason }: { controlReason?: string; destructiveReason?: string } = {},
+): { sentence: string; held: { key: string; words: string; reason: string }[] } {
+  if (controlReason) {
+    return {
+      sentence: "You can only read here.",
+      held: [{ key: "control", words: "Every change", reason: controlReason }],
+    }
+  }
+  const list = abilityList(can).map((item) =>
+    item.key === "delete" && item.allowed && destructiveReason
+      ? { ...item, allowed: false, reason: destructiveReason }
+      : item,
+  )
+  const allowed = list.filter((item) => item.allowed)
+  const held = list
+    .filter((item) => !item.allowed)
+    .map((item) => ({ key: item.key, words: item.words, reason: item.reason ?? "" }))
+  const sentence =
+    held.length === 0
+      ? "You can do everything here."
+      : allowed.length === 0
+        ? "You can only read here."
+        : `You can ${joinWords(allowed.map((item) => ABILITY_SHORT[item.key]))}.`
+  return { sentence, held }
+}
+
 const ROLE_WORD: Record<GitHubRole, string> = {
   admin: "admin",
   maintain: "maintainer",
