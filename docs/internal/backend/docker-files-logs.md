@@ -6,6 +6,15 @@
 compose, the streaming compose runner, and `Build` — because the Engine API has no equivalent; all three
 build argv explicitly.
 
+Every request reaches the SDK's client through `Client.api`. On a client `New` made, it pings the
+Engine once, before the first request, and settles the client's API version from the answer
+(`settleAPIVersion`, at most five seconds). The SDK would otherwise settle the version on a request's first versioned call, under
+a lock. But `Events`, a filtered container, image, volume or network list and a few others read the
+version before that call and outside the lock, so the first requests on a fresh client raced each
+other's settling. The race gate caught it in 0.9.3, and
+`TestTheFirstRequestsOnAFreshClientDoNotRaceItsVersion` holds it under `-race`. An Engine that does
+not answer that ping is left to the SDK's own lazy settling.
+
 Container-table WebSockets share one two-second inventory/stats sampler while viewers are connected.
 Each cycle still reads Docker, including changes made outside the dashboard, and sends inventory before
 stats in the existing envelopes. **When a beating feed has gone quiet** is one rule on both sides of
@@ -306,11 +315,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
-  `health_status: unhealthy` justify the feature alone. Its stream has an Engine client of its own
-  (`newAPIClient`), not the one every request shares. The library's `Events` reads the client's API
-  version before its own request, outside the lock that settles the version on a client's first
-  request, so a stream opened on the shared client raced whichever request settled it first
-  (`TestTheEventStreamSettlesAVersionOfItsOwn`, under `-race`). `EventFilter{Kinds, Search, Container, Stack, Network}`
+  `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
   is the one question every reader asks of it, and `Find` applies it **while walking the ring** rather
   than to a slice of its newest entries — one container's events are a sliver of a busy host's, and a
   limit taken first answered a quiet container with two hundred of everyone else's. A container matches

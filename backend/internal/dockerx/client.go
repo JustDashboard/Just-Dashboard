@@ -42,6 +42,12 @@ type Client struct {
 	cli  *client.Client
 	host string
 	err  error
+	// negotiates is set by New, whose client settles its API version with
+	// the Engine; settle asks the Engine that version once, before the first
+	// request is handed the client (api, settleAPIVersion). A client given a
+	// fixed version, as tests build, has nothing to settle.
+	negotiates bool
+	settle     sync.Once
 
 	feedMu sync.Mutex
 	feed   *containerFeed
@@ -241,8 +247,11 @@ func (c *Client) WarmCaches() {
 // New never fails hard: a host without Docker should still serve the rest of
 // the dashboard. The connection error is retained and surfaced per request.
 func New(host string) *Client {
-	c := &Client{host: host}
-	cli, err := newAPIClient(host)
+	c := &Client{host: host, negotiates: true}
+	cli, err := client.NewClientWithOpts(
+		client.WithHost(host),
+		client.WithAPIVersionNegotiation(),
+	)
 	if err != nil {
 		c.err = err
 		return c
@@ -251,25 +260,41 @@ func New(host string) *Client {
 	return c
 }
 
-// newAPIClient is the Engine client every Client holds, and each event
-// stream's own (EventLog.follow).
-func newAPIClient(host string) (*client.Client, error) {
-	return client.NewClientWithOpts(
-		client.WithHost(host),
-		client.WithAPIVersionNegotiation(),
-	)
-}
-
 func (c *Client) api() (*client.Client, error) {
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.cli == nil {
-		if c.err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrUnavailable, c.err)
+	cli, err := c.cli, c.err
+	c.mu.RUnlock()
+	if cli == nil {
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
 		return nil, ErrUnavailable
 	}
-	return c.cli, nil
+	if c.negotiates {
+		c.settle.Do(func() { settleAPIVersion(cli) })
+	}
+	return cli, nil
+}
+
+// settleAPIVersionWithin bounds the one ping: an Engine that does not answer
+// leaves the version to the library, and every request waits for it once.
+const settleAPIVersionWithin = 5 * time.Second
+
+// settleAPIVersion asks the Engine its API version once, before any request
+// can use the client. The library settles the version lazily, on a request's
+// first versioned call and under a lock, but Events, a filtered container,
+// image, volume or network list and a few others read it before that call
+// and outside the lock, so the first requests on a fresh client raced each
+// other's settling (the race gate caught Events, then a filtered container
+// list, in 0.9.3). Settled here, the version is written before any request
+// reads it and never again. An Engine that cannot be pinged now is left to
+// the library's lazy settling, as before.
+func settleAPIVersion(cli *client.Client) {
+	ctx, cancel := context.WithTimeout(context.Background(), settleAPIVersionWithin)
+	defer cancel()
+	if ping, err := cli.Ping(ctx); err == nil {
+		cli.NegotiateAPIVersionPing(ping)
+	}
 }
 
 // Close tolerates a nil client so a host with no Docker can shut the dashboard
