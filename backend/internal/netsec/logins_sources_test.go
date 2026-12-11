@@ -138,7 +138,7 @@ func TestAuthLogAgreesWithTheJournal(t *testing.T) {
 					t.Errorf("event dated %v", ev.At)
 				}
 			})
-			lines, _, _ := readSyslogSSHD(bytes.NewReader(fixture(t, distro, "auth.log")), syslogClock{loc: time.UTC, ref: time.Date(2026, 12, 11, 23, 0, 0, 0, time.UTC)}, f)
+			lines, _, _ := readSyslogSSHD(bytes.NewReader(fixture(t, distro, "auth-log.txt")), syslogClock{loc: time.UTC, ref: time.Date(2026, 12, 11, 23, 0, 0, 0, time.UTC)}, f)
 			f.done()
 			if lines == 0 {
 				t.Fatal("read no sshd line")
