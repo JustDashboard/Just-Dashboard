@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -535,16 +536,65 @@ func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 	}
 }
 
+// A restore opens its project before its record names it, so in between the
+// project reads as nobody's restore. Asked then, as the push run of 0.9.3's
+// #705 merge asked under the race detector, the answer is that a restore
+// runs, as it is before and after that moment, not that the name is taken
+// and an earlier restore may have left it. A name another made is still
+// refused while that restore runs.
+func TestARestoreAskedWhileItOpensItsProjectIsBusy(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+
+	// The restore of shop, stopped where it has opened the project and its
+	// record does not name it yet.
+	c := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
+	if _, err := f.h.restore.jobs().StartJob(ctx, c, hublink.RestoreImporting, &hubRestoreResume{
+		Actor: c.Actor, Sender: restoreSender, Project: "shop", JobID: f.jobID, NotBefore: f.notBefore,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.h.setRestoreRecord(ctx, "shop", func(r *hubRestoreRecord) {
+		*r = hubRestoreRecord{Sender: restoreSender, Command: c.ID, JobID: f.jobID, NotBefore: f.notBefore}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"shop", "taken"} {
+		if _, err := f.h.DeployBlueprint(ctx, appsCommand(fmt.Sprintf("01JB0000000000000000000R%02d", i+2)),
+			hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: name, Inputs: map[string]string{"database": name}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ask := restoreCommand(3, hublink.KindProjectRestore, restoreTarget)
+	wantReason(t, f.h.StartRestore(ctx, ask, f.args()), accountlink.ReasonBusy)
+	taken := f.args()
+	taken.Name = "taken"
+	wantReason(t, f.h.StartRestore(ctx, ask, taken), accountlink.ReasonInvalid)
+}
+
 func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
 	f.seal(t)
+	// The restore is held at its deployment until the second ask is
+	// answered, so that ask finds it running however the two are scheduled.
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	defer release()
+	waitRun := f.h.restore.waitRun
+	f.h.restore.waitRun = func(ctx context.Context, id int64) (deploy.RunState, error) {
+		<-hold
+		return waitRun(ctx, id)
+	}
 	c := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
 	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	// A second restore while one runs is busy.
 	wantReason(t, f.h.StartRestore(ctx, restoreCommand(3, hublink.KindProjectRestore, restoreTarget), f.args()), accountlink.ReasonBusy)
+	release()
 	f.wait(t)
 	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
 	var projectID int64

@@ -739,6 +739,13 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 		return err
 	}
 	if projectID != 0 && !holds {
+		// A restore of this name that runs opens its project before its
+		// record names it, so between the two the project reads as nobody's
+		// restore. Asked then, the honest answer is that one runs, not that
+		// the name is taken and an earlier restore may have left it.
+		if j, ok := d.jobs().RunningJob(ctx, c.Kind); ok && restoringName(j, a.Name) {
+			return restoreBusy(j)
+		}
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"a project named %s is already on this server and no restore from %s is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished",
 			a.Name, a.Sender)
@@ -858,6 +865,14 @@ func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.Comman
 		}
 	}
 	return jobs.StartJob(ctx, c, phase, state)
+}
+
+// restoringName says whether the running restore j is restoring a project
+// named name.
+func restoringName(j *hublink.Job, name string) bool {
+	var st hubRestoreResume
+	ok, err := j.ResumeState(&st)
+	return err == nil && ok && st.Project == name
 }
 
 func restoreBusy(j *hublink.Job) error {
