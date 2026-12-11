@@ -251,12 +251,14 @@ func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
 
 // On a session this process does not hold, a change whose writes give up
 // behind an older change's is still landed whole, by the one try the retry
-// makes in the background. Otherwise tmux would end on parts of both: the
-// older change's values up to and including the write the newer change
-// arrived during, and the newer change's after it. The test runs for the
-// title and the folder write, with every value differing between the two.
+// makes in the background. Otherwise tmux would keep the older change's
+// values up to and including the write the newer change arrived during, and
+// take the newer change's only after it. The test runs for the title, the
+// folder and the last, the colour, with every value differing between the
+// two changes: arriving during the colour write, the newer change would
+// otherwise be lost whole.
 func TestAChangeThatGaveUpIsLandedWhole(t *testing.T) {
-	for _, during := range []string{"one", "f1"} {
+	for _, during := range []string{"one", "f1", "red"} {
 		t.Run("during "+during, func(t *testing.T) {
 			m := newTmuxManager(t)
 			name := sessionPrefix + randomID()
@@ -410,10 +412,10 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 	// A test that fails with the gate shut leaves its held writes waiting on
 	// it: opening it lets them end. The script also gives up once the gate's
 	// folder is gone, which t.TempDir removes straight after, since a check
-	// every few hundredths of a second can miss the gate opening in between; and
-	// after a minute by the clock in any case, past every test's own deadline,
-	// for a test binary that dies before its cleanups run. A script left
-	// waiting would outlive the binary.
+	// every few hundredths of a second can miss the gate opening in between;
+	// and after a minute by the clock in any case, past every test's own
+	// deadline, for a test binary that dies before its cleanups run. A script
+	// left waiting would outlive the binary.
 	t.Cleanup(func() { _ = os.WriteFile(g.path("open"), nil, 0o644) })
 	t.Setenv("PATH", g.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return g
