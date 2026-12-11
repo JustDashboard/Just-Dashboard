@@ -9,9 +9,8 @@ import { useDetailTab } from "@/components/detail-page"
 import { ForgeFace } from "@/components/git/marks"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
 import { RepoActions } from "@/components/github/repo/actions"
-import { RepoBranches } from "@/components/github/repo/branches"
 import { RepoCollaborators } from "@/components/github/repo/collaborators"
-import { RepoCommits } from "@/components/github/repo/commits"
+import { RepoCommitsWorkbench } from "@/components/github/repo/commits"
 import { RepoIdentity } from "@/components/github/repo/identity"
 import { RepoIssues } from "@/components/github/repo/issues"
 import {
@@ -354,12 +353,7 @@ function RepoLoaded({
           )}
         </TabsContent>
         <TabsContent value="commits" className={pane("commits")}>
-          {tab === "commits" && (
-            <Interim>
-              <RepoBranches />
-              <RepoCommits />
-            </Interim>
-          )}
+          {tab === "commits" && <RepoCommitsWorkbench />}
         </TabsContent>
         <TabsContent value="pulls" className={pane("pulls")}>
           {tab === "pulls" && (

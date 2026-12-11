@@ -1,13 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { BranchPlus, GitBranch, ShieldCheck, Trash } from "@/components/icons"
+import { BranchPlus, Copy, GitBranch, ShieldCheck, Trash } from "@/components/icons"
 import { Field } from "@/components/form"
-import { DimActions, IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Row, RowList } from "@/components/row-list"
+import { PaneHeader } from "@/components/panel"
+import { RowActions } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -19,11 +19,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { branchProblem } from "@/components/github/repo/model"
 import {
   AbilityButton,
-  Blocked,
-  ListBody,
   ShowMore,
   useActReason,
   usePages,
@@ -31,24 +31,63 @@ import {
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, post } from "@/lib/api"
-import { plural } from "@/lib/format"
+import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { GitHubBranch, GitHubBranchPage, GitHubBranchProtection } from "@/lib/github-types"
+
+/** A branch row's height: one line, a finger's height under a finger. */
+const BRANCH_ROW = "h-9 pointer-coarse:h-11"
+
+/** The two panes' head strips, one height so their hairlines meet as one rule. */
+export const COMMITS_HEAD = "h-11 min-h-11 gap-2 px-3"
 
 /** The default first, then the rest as GitHub lists them. */
 function ordered(branches: GitHubBranch[]) {
   return [...branches].sort((a, b) => Number(b.default) - Number(a.default))
 }
 
+/** A branch's page on GitHub: its tree, or (`commits`) its history. */
+export function branchHref(htmlUrl: string, branch: string, kind: "tree" | "commits" = "tree") {
+  return `${htmlUrl}/${kind}/${branch.split("/").map(encodeURIComponent).join("/")}`
+}
+
 /**
- * The repository's branches: the default and the protected ones marked, a
- * branch's protection and rules in a popover off its row, **New branch**
- * and a delete per row where the repository allows pushing. The default
+ * Rows standing where a list's rows will land, at the rows' own height, so
+ * the pane holds still while its first page is read (D11).
+ */
+export function CommitsRowsSkeleton({ rows, rowClass }: { rows: number; rowClass: string }) {
+  return (
+    <ul aria-hidden data-slot="rows-skeleton" className="min-w-0">
+      {Array.from({ length: rows }, (_, index) => (
+        <li key={index} className={cn("flex items-center gap-3 px-3", rowClass)}>
+          <Skeleton className="h-3 w-2/3" />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * The repository's branches as the workbench's side column: the default
+ * first, the protected ones with their shield (the rules in a popover, read
+ * when it opens), the head's sha where there is room, and **New branch**.
+ * The picked branch is the accent fill; the rest of a row's verbs (Copy
+ * name, Open on GitHub, Delete) are words behind its `⋯`. The default
  * branch is never offered for deletion; GitHub refuses it too.
  */
-export function RepoBranches() {
-  const { repo, path, confirm } = useRepo()
-  const pages = usePages<GitHubBranch, GitHubBranchPage>(path("/branches"), {}, (p) => p.branches)
+export function RepoBranchesPane({
+  picked,
+  onPick,
+}: {
+  picked: string
+  /** A press on a branch, or a branch just made. */
+  onPick: (branch: string) => void
+}) {
+  const { repo, path, confirm, round } = useRepo()
+  const pages = usePages<GitHubBranch, GitHubBranchPage>(path("/branches"), {}, (p) => p.branches, {
+    round,
+  })
   const [creating, setCreating] = useState(false)
   const pushReason = useActReason("push", { destructive: true })
   const branches = ordered(pages.items)
@@ -57,99 +96,155 @@ export function RepoBranches() {
     confirm({
       title: `Delete ${branch.name}`,
       confirmLabel: "Delete",
-      description: (
-        <p>
-          Deletes the branch on GitHub. Its commits stay reachable from any branch or pull request
-          that holds them; an open pull request from it is closed.
-        </p>
-      ),
+      description: <p>Deletes it on GitHub. An open pull request from it closes.</p>,
       action: async () => {
         await del(path("/branches"), { query: { name: branch.name } })
+        if (branch.name === picked) onPick(repo.defaultBranch)
         pages.reload()
       },
     })
 
+  const verbsOf = (branch: GitHubBranch): VerbSpec[] => {
+    const reason = branch.default
+      ? "The default branch cannot be deleted. Choose another in Settings first."
+      : pushReason
+    return [
+      {
+        key: "copy",
+        label: "Copy name",
+        icon: Copy,
+        run: () => void copyText(branch.name, "Branch name copied"),
+      },
+      {
+        key: "github",
+        label: "Open on GitHub",
+        icon: GitBranch,
+        href: branchHref(repo.htmlUrl, branch.name),
+      },
+      {
+        key: "delete",
+        label: "Delete",
+        icon: Trash,
+        danger: true,
+        disabled: Boolean(reason),
+        reason,
+        run: () => remove(branch),
+      },
+    ]
+  }
+
   return (
-    <Panel plain aria-label="Branches">
-      <PanelHeader
-        title="Branches"
-        count={
-          pages.items.length > 0 ? plural(pages.items.length, "branch", "branches") : undefined
-        }
-        actions={
-          <AbilityButton
-            ability="push"
-            size="sm"
-            variant="outline"
-            onClick={() => setCreating(true)}
+    <>
+      <PaneHeader className={COMMITS_HEAD}>
+        <h2 className="text-body font-semibold">Branches</h2>
+        {pages.items.length > 0 && (
+          <span className="numeric text-hint text-muted-foreground">{pages.items.length}</span>
+        )}
+        <AbilityButton
+          ability="push"
+          size="xs"
+          variant="outline"
+          className="ml-auto"
+          onClick={() => setCreating(true)}
+        >
+          <BranchPlus />
+          New branch
+        </AbilityButton>
+      </PaneHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {pages.error && pages.items.length === 0 ? (
+          <ErrorState error={pages.error} onRetry={pages.reload} retryable className="m-3" />
+        ) : pages.loading && pages.items.length === 0 ? (
+          <div className="p-1.5">
+            <CommitsRowsSkeleton rows={6} rowClass={BRANCH_ROW} />
+          </div>
+        ) : branches.length === 0 ? (
+          <EmptyNote dense>No branches yet.</EmptyNote>
+        ) : (
+          <ul
+            aria-label="Branches"
+            data-slot="github-branches"
+            className="@container min-w-0 space-y-0.5 p-1.5"
           >
-            <BranchPlus className="size-3.5" />
-            New branch
-          </AbilityButton>
-        }
-      />
-      <PanelBody flush>
-        <ListBody pages={pages} empty="This repository has no branches yet.">
-          <RowList data-slot="github-branches">
-            {branches.map((branch) => {
-              const reason = branch.default
-                ? "The default branch cannot be deleted. Choose another default in Settings first."
-                : pushReason
-              return (
-                <Row
-                  key={branch.name}
-                  data-branch={branch.name}
-                  leading={<GitBranch aria-hidden className="size-4 text-muted-foreground" />}
-                  title={<span className="font-mono">{branch.name}</span>}
-                  trailing={
-                    <>
-                      {branch.default && <Tag className="text-brand">default</Tag>}
-                      {branch.protected && <Protection branch={branch.name} />}
-                      <span className="font-mono text-micro text-muted-foreground max-sm:hidden">
-                        {branch.sha.slice(0, 7)}
-                      </span>
-                      <DimActions>
-                        {reason ? (
-                          <Blocked reason={reason}>
-                            <IconAction label={`Delete ${branch.name}`} disabled>
-                              <Trash />
-                            </IconAction>
-                          </Blocked>
-                        ) : (
-                          <IconAction
-                            label={`Delete ${branch.name}`}
-                            onClick={() => remove(branch)}
-                          >
-                            <Trash />
-                          </IconAction>
-                        )}
-                      </DimActions>
-                    </>
-                  }
-                />
-              )
-            })}
-          </RowList>
-        </ListBody>
-        <ShowMore pages={pages} />
-      </PanelBody>
+            {branches.map((branch) => (
+              <BranchRow
+                key={branch.name}
+                branch={branch}
+                here={branch.name === picked}
+                verbs={verbsOf(branch)}
+                onPick={() => onPick(branch.name)}
+              />
+            ))}
+          </ul>
+        )}
+        <div className="pb-3">
+          <ShowMore pages={pages} />
+        </div>
+      </div>
       {creating && (
         <NewBranch
           branches={branches}
-          defaultBranch={repo.defaultBranch}
+          from={picked}
           onClose={() => setCreating(false)}
-          onCreated={() => {
+          onCreated={(name) => {
             setCreating(false)
             pages.reload()
+            onPick(name)
           }}
         />
       )}
-    </Panel>
+    </>
+  )
+}
+
+function BranchRow({
+  branch,
+  here,
+  verbs,
+  onPick,
+}: {
+  branch: GitHubBranch
+  here: boolean
+  verbs: VerbSpec[]
+  onPick: () => void
+}) {
+  return (
+    <li
+      data-branch={branch.name}
+      data-current={here || undefined}
+      className={cn(
+        "group flex min-w-0 items-center gap-1.5 rounded-md pr-1 transition-colors",
+        BRANCH_ROW,
+        here ? "bg-accent" : "hover:bg-row-hover",
+      )}
+    >
+      <button
+        type="button"
+        aria-current={here || undefined}
+        onClick={onPick}
+        className={cn(
+          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 text-left focus-ring-inset",
+          here ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <span className="min-w-0 truncate font-mono text-body" title={branch.name}>
+          {branch.name}
+        </span>
+        {branch.default && <Tag className="shrink-0 text-brand">default</Tag>}
+        <span className="ml-auto hidden shrink-0 font-mono text-micro text-faint @md:inline">
+          {branch.sha.slice(0, 7)}
+        </span>
+      </button>
+      {branch.protected && <Protection branch={branch.name} />}
+      <RowActions>
+        <VerbMenu verbs={verbs} label={`More for ${branch.name}`} />
+      </RowActions>
+    </li>
   )
 }
 
 /**
- * A protected branch's rules, read when its tag is pressed: classic
+ * A protected branch's rules, read when its shield is pressed: classic
  * protection (which GitHub states only to admins; otherwise it says why)
  * and the rulesets that apply to it.
  */
@@ -161,13 +256,13 @@ function Protection({ branch }: { branch: string }) {
         <button
           type="button"
           aria-label={`Protection of ${branch}`}
-          className="inline-flex items-center gap-1 rounded-sm text-micro font-medium text-success focus-ring hover:underline"
+          title="Protected"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-success focus-ring pointer-coarse:size-9"
         >
           <ShieldCheck aria-hidden className="size-3.5" />
-          <span className="caps">protected</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent align="start" className="w-80">
         {open && <ProtectionBody branch={branch} />}
       </PopoverContent>
     </Popover>
@@ -187,7 +282,7 @@ function ProtectionBody({ branch }: { branch: string }) {
       <p className="text-body text-destructive">{errorMessage(read.error)}</p>
     ) : (
       <div className="flex items-center gap-2 text-body text-muted-foreground">
-        <Spinner /> Reading the rules for {branch}…
+        <Spinner /> Reading the rules…
       </div>
     )
   }
@@ -195,29 +290,27 @@ function ProtectionBody({ branch }: { branch: string }) {
   const lines = p
     ? [
         p.requiredReviews !== undefined &&
-          `${plural(p.requiredReviews, "approving review")} before merging`,
+          `${p.requiredReviews} approving ${p.requiredReviews === 1 ? "review" : "reviews"} before merging`,
         p.requireCodeOwnerReviews && "Code owners must review",
         p.dismissStaleReviews && "New pushes dismiss approvals",
         p.requiredChecks.length > 0 && `Checks must pass: ${p.requiredChecks.join(", ")}`,
-        p.strictChecks && "The branch must be up to date before merging",
-        p.conversationResolution && "Conversations must be resolved",
-        p.linearHistory && "History stays linear",
-        p.enforceAdmins && "Administrators are held to it too",
+        p.strictChecks && "Up to date before merging",
+        p.conversationResolution && "Conversations resolved",
+        p.linearHistory && "Linear history",
+        p.enforceAdmins && "Administrators too",
         p.allowForcePushes && "Force pushes allowed",
         p.allowDeletions && "Deletion allowed",
       ].filter(Boolean)
     : []
   return (
     <div className="space-y-3 text-body" data-slot="github-protection">
-      <p className="font-medium">
-        <span className="font-mono">{data.branch}</span>
-      </p>
+      <p className="truncate font-mono font-medium">{data.branch}</p>
       <section className="space-y-1">
         <h3 className="text-hint font-medium text-muted-foreground">Protection</h3>
         {!data.protectionReadable ? (
           <p className="text-muted-foreground">{data.protectionMessage}</p>
         ) : lines.length === 0 ? (
-          <p className="text-muted-foreground">No classic protection rules.</p>
+          <p className="text-muted-foreground">None</p>
         ) : (
           <ul className="list-disc space-y-0.5 pl-4">
             {lines.map((line) => (
@@ -231,7 +324,7 @@ function ProtectionBody({ branch }: { branch: string }) {
         {!data.rulesReadable ? (
           <p className="text-muted-foreground">{data.rulesMessage}</p>
         ) : data.rules.length === 0 ? (
-          <p className="text-muted-foreground">No ruleset applies.</p>
+          <p className="text-muted-foreground">None</p>
         ) : (
           <ul className="space-y-0.5">
             {data.rules.map((rule, index) => (
@@ -249,37 +342,39 @@ function ProtectionBody({ branch }: { branch: string }) {
   )
 }
 
+/** **New branch**: a name, and the branch it starts from (the one picked, unless changed). */
 function NewBranch({
   branches,
-  defaultBranch,
+  from: initial,
   onClose,
   onCreated,
 }: {
   branches: GitHubBranch[]
-  defaultBranch: string
+  from: string
   onClose: () => void
-  onCreated: () => void
+  onCreated: (name: string) => void
 }) {
   const { path } = useRepo()
   const [name, setName] = useState("")
-  const [from, setFrom] = useState(defaultBranch)
+  const [from, setFrom] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
+  const trimmed = name.trim()
   const problem = name ? branchProblem(name) : undefined
-  const taken = branches.some((b) => b.name === name.trim())
-  const error = problem ?? (taken ? "A branch with this name exists." : undefined)
-  const names = branches.some((b) => b.name === defaultBranch)
+  const taken = branches.some((b) => b.name === trimmed)
+  const error = problem ?? (taken ? "That name is taken." : undefined)
+  const names = branches.some((b) => b.name === initial)
     ? branches.map((b) => b.name)
-    : [defaultBranch, ...branches.map((b) => b.name)]
+    : [initial, ...branches.map((b) => b.name)]
 
   const create = async () => {
-    if (!name.trim() || error || busy) return
+    if (!trimmed || error || busy) return
     setBusy(true)
     setRefused(undefined)
     try {
-      await post<GitHubBranch>(path("/branches"), { name: name.trim(), from })
-      notify.success(`Created ${name.trim()}`)
-      onCreated()
+      await post<GitHubBranch>(path("/branches"), { name: trimmed, from })
+      notify.success(`Created ${trimmed}`)
+      onCreated(trimmed)
     } catch (err) {
       setRefused(errorMessage(err))
     } finally {
@@ -298,7 +393,7 @@ function NewBranch({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={create} disabled={!name.trim() || Boolean(error)} pending={busy}>
+          <Button onClick={create} disabled={!trimmed || Boolean(error)} pending={busy}>
             Create
           </Button>
         </>
