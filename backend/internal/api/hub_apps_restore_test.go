@@ -627,12 +627,14 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 	f.seal(t)
 	hold := make(chan struct{})
 	release := sync.OnceFunc(func() { close(hold) })
-	resumed := false
+	// out is the run a failing test waits for before the fixture's folders
+	// are removed: the first until it is cut, then the resumed one.
+	var out <-chan struct{}
 	t.Cleanup(func() {
 		release()
-		if resumed {
+		if out != nil {
 			select {
-			case <-f.done:
+			case <-out:
 			case <-time.After(60 * time.Second):
 			}
 		}
@@ -657,6 +659,8 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 	// committed, the record not naming it, the job still running. The
 	// resumed run waits there until the ask has found the name held.
 	cut, proceed := make(chan struct{}), make(chan struct{})
+	ended := make(chan struct{})
+	f.h.restore.done = func() { close(ended) }
 	first := true
 	f.h.restore.opened = func() {
 		if first {
@@ -669,11 +673,15 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 	if err := f.h.StartRestore(ctx, restoreCommand(2, hublink.KindProjectRestore, restoreTarget), f.args()); err != nil {
 		t.Fatal(err)
 	}
+	out = cut
 	select {
 	case <-cut:
+	case <-ended:
+		t.Fatal("the restore ended before it committed its project")
 	case <-time.After(60 * time.Second):
 		t.Fatal("the restore never committed its project")
 	}
+	out = nil
 	j, ok := f.h.restore.jobs().RunningJob(ctx, hublink.KindProjectRestore)
 	if !ok {
 		t.Fatal("the cut restore is not running")
@@ -681,7 +689,13 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 	if err := f.h.ResumeRestore(ctx, j); err != nil {
 		t.Fatal(err)
 	}
-	resumed = true
+	out = ended
+	// ResumeRestore may itself have waited for the cut run to let the name
+	// go: only the ask's wait counts.
+	select {
+	case <-waits:
+	default:
+	}
 	answer := make(chan error, 1)
 	go func() {
 		answer <- f.h.StartRestore(ctx, restoreCommand(95, hublink.KindProjectRestore, restoreTarget), f.args())
@@ -699,10 +713,134 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 		t.Fatal("the ask was never answered")
 	}
 	release()
-	f.wait(t)
-	resumed = false
+	select {
+	case <-ended:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the resumed restore never ended")
+	}
+	out = nil
 	if records, _ := f.h.restoreRecords(ctx); records["shop"].ProjectID == 0 {
 		t.Fatalf("the resumed restore did not name its project: %+v", records["shop"])
+	}
+}
+
+// observing is a preflight observer that says when the preflight looks.
+type observing struct {
+	deploy.PreflightObserver
+	looked func()
+}
+
+func (o observing) Observe(ctx context.Context, r deploy.ObservationRequest) (deploy.HostObservation, error) {
+	o.looked()
+	return o.PreflightObserver.Observe(ctx, r)
+}
+
+// nameFree says whether nobody holds the name.
+func nameFree(h *hubApps) bool {
+	release, err := h.holdRestoreNaming(canceled())
+	if err != nil {
+		return false
+	}
+	release()
+	return true
+}
+
+func canceled() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
+
+// A restart that cut a restore short before its commit leaves nothing of
+// the name open. The resumed restore lets the name go as soon as it has
+// looked, rather than hold it through openApp; a commit would take it again.
+// Here openApp finds the draft the cut run left and hands it to a person.
+func TestARestoreCutShortBeforeItsCommitLetsTheNameGoWhenItResumes(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	ended := make(chan struct{}, 2)
+	f.h.restore.done = func() { ended <- struct{}{} }
+	var out <-chan struct{}
+	t.Cleanup(func() {
+		if out != nil {
+			select {
+			case <-out:
+			case <-time.After(60 * time.Second):
+			}
+		}
+	})
+	// The first run stops dead in its preflight, before the commit; the
+	// resumed run says, once openApp has answered, whether the name is held.
+	cut := make(chan struct{})
+	looks, opened, freeInResumed := 0, 0, false
+	f.h.observer = observing{PreflightObserver: f.h.observer, looked: func() {
+		if looks++; looks == 1 {
+			close(cut)
+			runtime.Goexit()
+		}
+	}}
+	f.h.restore.opened = func() {
+		opened++
+		freeInResumed = nameFree(f.h)
+	}
+	if err := f.h.StartRestore(ctx, restoreCommand(2, hublink.KindProjectRestore, restoreTarget), f.args()); err != nil {
+		t.Fatal(err)
+	}
+	out = cut
+	select {
+	case <-cut:
+	case <-ended:
+		t.Fatal("the restore ended before its preflight")
+	case <-time.After(60 * time.Second):
+		t.Fatal("the restore never reached its preflight")
+	}
+	out = nil
+	if id, err := f.h.liveProject(ctx, "shop"); err != nil || id != 0 {
+		t.Fatalf("a project of the name is open before the commit: %d, %v", id, err)
+	}
+	j, ok := f.h.restore.jobs().RunningJob(ctx, hublink.KindProjectRestore)
+	if !ok {
+		t.Fatal("the cut restore is not running")
+	}
+	if err := f.h.ResumeRestore(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	out = ended
+	select {
+	case <-ended:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the resumed restore never ended")
+	}
+	out = nil
+	if opened != 1 || !freeInResumed {
+		t.Fatalf("the resumed restore held the name through openApp (opened %d, free %v)", opened, freeInResumed)
+	}
+	if state, errText, data := jobRow(t, f.target.Store.DB, j.ID); state != hublink.JobSucceeded || data["state"] != "draft" {
+		t.Fatalf("the resumed restore = %s %q %v", state, errText, data)
+	}
+	if !nameFree(f.h) {
+		t.Fatal("the name is still held")
+	}
+}
+
+// A restore that fails between its commit and its record naming the project
+// lets the name go: asks are not held up by a restore that has ended.
+func TestARestoreThatFailsWhileNamingLetsTheNameGo(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	f.h.restore.opened = func() { panic("a fault while naming") }
+	c := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, _ := jobRow(t, f.target.Store.DB, c.ID); state != hublink.JobFailed {
+		t.Fatalf("the restore = %s %q", state, errText)
+	}
+	if !nameFree(f.h) {
+		t.Fatal("the failed restore still holds the name")
 	}
 }
 
@@ -738,6 +876,32 @@ func TestARestoreThatEndsWhileAskedIsReadAgain(t *testing.T) {
 	})
 	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "already on this server") {
 		t.Fatalf("an ask as the restore ended = %v, want the name read again and taken", err)
+	}
+}
+
+// A restore that begins and ends while the ask reads, which only another
+// link's command could start, sends the ask back to read again too: nothing
+// ran when it first looked, so only the count of restores begun shows it.
+// This one failed once it had opened its project, and the name is taken.
+func TestARestoreThatBeginsAndEndsWhileAskedIsReadAgain(t *testing.T) {
+	f := newRestoreFixture(t)
+	f.seal(t)
+	jobs := f.h.restore.jobs()
+	err := askAsRestoresEnd(t, f, func(n int) {
+		if n != 2 {
+			return
+		}
+		c := restoreCommand(3, hublink.KindProjectRestore, restoreTarget)
+		j, err := f.h.startRestoreJob(t.Context(), jobs, c, nil, hublink.RestoreImporting, &hubRestoreResume{
+			Actor: c.Actor, Sender: restoreSender, Project: "shop", JobID: f.jobID, NotBefore: f.notBefore,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		failAfterOpening(t, f, j)
+	})
+	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "already on this server") {
+		t.Fatalf("an ask as a restore began and ended = %v, want the name read again and taken", err)
 	}
 }
 
@@ -823,12 +987,15 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 	hold := make(chan struct{})
 	release := sync.OnceFunc(func() { close(hold) })
 	started, ended := false, false
+	asked := make(chan struct{})
 	t.Cleanup(func() {
 		release()
 		if started && !ended {
-			select {
-			case <-f.done:
-			case <-time.After(60 * time.Second):
+			for _, end := range []<-chan struct{}{f.done, asked} {
+				select {
+				case <-end:
+				case <-time.After(60 * time.Second):
+				}
 			}
 		}
 	})
@@ -861,6 +1028,7 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 	}
 	f.h.restore.opened = func() {
 		go func() {
+			defer close(asked)
 			for i, a := range asks {
 				answers <- f.h.StartRestore(ctx, restoreCommand(90+i, hublink.KindProjectRestore, restoreTarget), a)
 			}
@@ -894,7 +1062,7 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 				t.Fatalf("a template that cannot be restored = %v, want the template's refusal", err)
 			}
 		case 2:
-			if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "restored here from another server") ||
+			if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "opened by a restore from another sender") ||
 				strings.Contains(err.Error(), "delete") {
 				t.Fatalf("another sender's ask = %v, want the name another server's restore took, and nothing to delete", err)
 			}

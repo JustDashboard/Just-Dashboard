@@ -2488,7 +2488,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
 | `sender` is this server | `unsafe` |
 | This server keeps no backups for `sender` | `not_found` |
-| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished"; one another sender's restore made: "restored here from another server; choose another name" | `invalid` |
+| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished"; one another sender's restore made: "opened by a restore from another sender; choose another name" | `invalid` |
 | `template` is refused as 7.10.2 refuses one, is a Compose template, uses a database of the sender's Databases page (`${{database.…}}`), or names as a volume's `from` a volume whose name does not begin with the moved project's slug and a dash | `invalid` |
 | No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
@@ -2526,8 +2526,8 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
   own; the name is read only before the one or after the other, after a restart too, so the project a running
   restore opened is never answered to its sender as a name another took. When the restore that ran as the command
   arrived ends before the job would start, everything is read again, once, and the answer is the one to what it
-  left. Should another restore begin and end during that reading, which only overlapping commands of a relink can
-  do, the answer is `busy`, "ask again".
+  left; so is it when a restore begins and ends while the command is read. Should either happen again during the
+  second reading, which only overlapping commands of a relink can do, the answer is `busy`, "ask again".
 
 Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
 hub's words, in order:

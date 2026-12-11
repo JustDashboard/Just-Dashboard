@@ -395,16 +395,19 @@ which calls what the deployment and backup pages call.
   the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
   sender owns each restored project name, by the project's id, is in `hub.apps.restores`. `StartRestore` refuses
   a live project of the asked name that no record of this sender holds as `invalid`; one another sender's record
-  holds is "restored here from another server", with nothing to delete. `restoreDefine` commits the project before
-  its record names it, so it holds `restoreNaming` from the commit (`appRequest.Naming`, taken in `openApp` just
-  before `Commit`) until the record names the project, and `StartRestore` reads the name under the same lock
-  (`restoreName`): an ask never reads that project as nobody's restore, and waits at most for the commit and the
-  record's write, never for the preflight. A restart that cut `restoreDefine` short in between leaves the project
-  unnamed, so `ResumeRestore` takes the lock before the link takes a command and hands it to `restoreDefine`, which
-  lets it go at once when nothing of the name is open and otherwise once the record names the project. The running
-  restore is read before the name; if it has ended by the time the ask would start a job or answer a finished one
-  (`settled`), the ask reads everything again, once. A second restore ending during that reading, which only an
-  overlapping relink's command could have started, makes the ask `busy` with "ask again".
+  holds is "opened by a restore from another sender", with nothing to delete. `restoreDefine` commits the project
+  before its record names it, so it holds the name (`hubApps.naming`, a lock a waiter gives up on with its context)
+  from the commit (`appRequest.Naming`, taken in `openApp` just before `Commit`) until the record names the project,
+  and `StartRestore` reads the name under the same lock (`restoreName`): an ask never reads that project as nobody's
+  restore. On a fresh run an ask waits for the commit and what follows it up to the record's write, not for the
+  preflight. A restart that cut `restoreDefine` short in between leaves the project unnamed, so `ResumeRestore`
+  takes the lock before the link takes a command and hands it to `restoreDefine`, which lets it go once it has
+  looked when nothing of the name is open, and otherwise once the record names the project (if a person archived
+  the project in that instant, the lock is held through `openApp`). The running restore, and the count of restores
+  begun (`restoresBegun`, counted in `startRestoreJob`), are read before the name; if a restore that ran, or began,
+  while the ask read has ended by the time it would start a job or answer a finished one (`settled`), the ask reads
+  everything again, once. That happening again during the second reading, which only an overlapping relink's
+  commands could do, makes the ask `busy` with "ask again".
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
   (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
