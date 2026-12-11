@@ -59,8 +59,24 @@ const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 const DETAILS = /^\s*<\/?details(?: open)?>\s*$/
 const SUMMARY = /^\s*<summary>(.*?)(?:<\/summary>)?\s*$/
 
-const attribute = (tag: string, name: string) =>
-  new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag)?.slice(1).find(Boolean)
+/**
+ * One attribute and its value, quoted or not, read where the last one ended;
+ * a `/` parts them as a space does.
+ */
+const ATTRIBUTE = /[\s/]+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+)))?/y
+
+/**
+ * A tag's attribute, read one attribute at a time from its name on, as HTML
+ * reads it: `data-src` is not `src`, and an `alt` holding the words ` src=`
+ * is the alt's. An empty value is none.
+ */
+function attribute(tag: string, name: string): string | undefined {
+  ATTRIBUTE.lastIndex = /^<[a-z0-9]*/i.exec(tag)?.[0].length ?? 0
+  for (let read = ATTRIBUTE.exec(tag); read; read = ATTRIBUTE.exec(tag)) {
+    if (read[1].toLowerCase() === name) return read[2] || read[3] || read[4] || undefined
+  }
+  return undefined
+}
 
 /** The HTML people write in a description, as the Markdown it means, or gone if it is layout. */
 function readHtml(text: string): string {
@@ -129,13 +145,30 @@ function stripHtml(source: string): string {
  */
 let keepRelative = false
 
-export function parseMarkdown(source: string, options: { relative?: boolean } = {}): Block[] {
+/**
+ * A reference with no scheme made a whole address, by what it is read as: a
+ * README on GitHub, whose `docs/setup.md` and `./shot.png` name files beside
+ * it there. Asked only for what the parse reads as a link or a picture, so
+ * code stays the words typed; nothing answered, or an answer `safeHref`
+ * refuses, leaves the reference as words.
+ */
+export type MarkdownResolve = (ref: string, kind: "link" | "image") => string | undefined
+
+/** The `resolve` of the `parseMarkdown` running, for its length only. */
+let resolveRef: MarkdownResolve | undefined
+
+export function parseMarkdown(
+  source: string,
+  options: { relative?: boolean; resolve?: MarkdownResolve } = {},
+): Block[] {
   const lines = stripHtml(source.replace(/\r\n?/g, "\n")).split("\n")
   keepRelative = options.relative === true
+  resolveRef = options.resolve
   try {
     return parseBlocks(lines)
   } finally {
     keepRelative = false
+    resolveRef = undefined
   }
 }
 
@@ -363,7 +396,17 @@ export function relativeRef(ref: string): string | undefined {
   return value
 }
 
-const linkable = (href: string) => safeHref(href) ?? (keepRelative ? relativeRef(href) : undefined)
+function linkable(href: string, kind: "link" | "image"): string | undefined {
+  const whole = safeHref(href)
+  if (whole) return whole
+  const ref = relativeRef(href)
+  if (!ref) return undefined
+  if (resolveRef) {
+    const made = resolveRef(ref, kind)
+    return made === undefined ? undefined : safeHref(made)
+  }
+  return keepRelative ? ref : undefined
+}
 
 /**
  * Whether the server will read this address for the page. The same rule as
@@ -435,7 +478,7 @@ export function parseInline(text: string): Inline[] {
     // A picture that is also a link, which is how a badge is written. The
     // picture is what the reader came for, and the lightbox links onwards.
     const linked = /^\[!\[([^\]]*)\]\(\s*<?([^()\s>]+)>?(?:\s+"[^"]*")?\s*\)\]\([^)]*\)/.exec(rest)
-    const linkedSrc = linked && linkable(linked[2])
+    const linkedSrc = linked && linkable(linked[2], "image")
     if (linked && linkedSrc) {
       flush()
       out.push({ t: "image", src: linkedSrc, alt: linked[1] })
@@ -449,7 +492,7 @@ export function parseInline(text: string): Inline[] {
         rest,
       )
     if (link) {
-      const href = linkable(link[3])
+      const href = linkable(link[3], link[1] ? "image" : "link")
       flush()
       const label = link[2] || (link[1] ? "image" : link[3])
       if (href && link[1]) out.push({ t: "image", src: href, alt: link[2] })

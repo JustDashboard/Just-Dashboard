@@ -146,6 +146,26 @@ describe("the HTML a description is written in", () => {
     ])
   })
 
+  test("an attribute is read where it starts, quoted or not", () => {
+    const images = (source) =>
+      (parseMarkdown(source)[0]?.c ?? []).filter((run) => run.t === "image").map((run) => run.src)
+    // `data-src` is not `src`, and an alt holding the words ` src=` is the alt's.
+    expect(images('<img data-src="https://x.test/a.png">')).toEqual([])
+    expect(images(`<img alt="see src='https://x.test/b.png'" src="https://x.test/c.png">`)).toEqual(
+      ["https://x.test/c.png"],
+    )
+    expect(images("<img src=https://x.test/d.png width=10>")).toEqual(["https://x.test/d.png"])
+    expect(images('<img/src="https://x.test/e.png"/>')).toEqual(["https://x.test/e.png"])
+    expect(parseMarkdown('<a aria-href="https://x.test/no" HREF="https://x.test/f">f</a>')).toEqual(
+      [
+        {
+          t: "paragraph",
+          c: [{ t: "link", href: "https://x.test/f", c: [{ t: "text", v: "f" }] }],
+        },
+      ],
+    )
+  })
+
   test("what is inside code stays the words the author typed", () => {
     expect(parseMarkdown('```html\n<img src="https://x.test/a.png">\n```')).toEqual([
       { t: "code", lang: "html", v: '<img src="https://x.test/a.png">' },
@@ -180,6 +200,33 @@ describe("media", () => {
       true,
     )
     expect(onlyMedia(parseInline("see ![a](https://x.test/a.png)"))).toBe(false)
+  })
+})
+
+describe("a reference made whole as it is read", () => {
+  const resolve = (ref, kind) =>
+    ref === "skip.md" ? undefined : ref === "bad" ? "javascript:x" : `https://x.test/${kind}/${ref}`
+  test("only what is drawn as a link or a picture is asked about, by what it is", () => {
+    const [paragraph] = parseMarkdown(
+      "[a](a.md) ![b](b.png) [![c](c.svg)](c.md) `[d](d.md)` [e](skip.md) [f](bad) [g](#top)",
+      { resolve },
+    )
+    expect(paragraph.c.filter((run) => run.t !== "text")).toEqual([
+      { t: "link", href: "https://x.test/link/a.md", c: [{ t: "text", v: "a" }] },
+      { t: "image", src: "https://x.test/image/b.png", alt: "b" },
+      { t: "image", src: "https://x.test/image/c.svg", alt: "c" },
+      { t: "code", v: "[d](d.md)" },
+    ])
+  })
+  test("the HTML's pictures and links too, and the next parse without it is a description again", () => {
+    const [paragraph] = parseMarkdown('<img src="logo.png"> <a href="docs/a.md">docs</a>', {
+      resolve,
+    })
+    expect(paragraph.c.filter((run) => run.t !== "text")).toEqual([
+      { t: "image", src: "https://x.test/image/logo.png", alt: "" },
+      { t: "link", href: "https://x.test/link/docs/a.md", c: [{ t: "text", v: "docs" }] },
+    ])
+    expect(parseMarkdown("[a](a.md)")[0].c).toEqual([{ t: "text", v: "a" }])
   })
 })
 

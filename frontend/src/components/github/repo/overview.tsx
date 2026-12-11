@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useMemo } from "react"
 import { ShieldCheck } from "@/components/icons"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { ForgeFace, ShortSha } from "@/components/git/marks"
@@ -13,7 +14,7 @@ import { Tag } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
 import { OverviewFailed, RepoAbout, useViewHref } from "@/components/github/repo/overview-about"
 import type { RunTone } from "@/components/github/repo/model"
-import { absoluteReadme, commitChecks } from "@/components/github/repo/readme-model"
+import { commitChecks, readmeAddresses } from "@/components/github/repo/readme-model"
 import { useReadAgain, useRepo } from "@/components/github/repo/shared"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
@@ -341,16 +342,20 @@ const README_WAITING = "min-h-64"
 
 /**
  * The README, headed by its file's name and drawn on this product's ladder.
- * Its pictures and links beside it are made whole first (`absoluteReadme`),
- * so a screenshot in the repository is drawn and a link to `docs/` goes to
- * GitHub, and its links open in this tab as the page's others do. Every
- * state that is not a README is one line; one too long to read here says so
- * with the way to it on GitHub.
+ * Its pictures and links beside it are made whole as the renderer reads them
+ * (`readmeAddresses`), so a screenshot in the repository is drawn and a link
+ * to `docs/` goes to GitHub, and its links open in this tab as the page's
+ * others do. Every state that is not a README is one line; one too long to
+ * read here says so with the way to it on GitHub.
  */
 function Readme({ read }: { read: PollState<GitHubReadme> }) {
   const { repo } = useRepo()
   const data = read.data
   const name = data?.found ? (data.path ?? "README") : "README"
+  const resolve = useMemo(
+    () => readmeAddresses(repo.fullName, repo.defaultBranch, data?.path),
+    [repo.fullName, repo.defaultBranch, data?.path],
+  )
   const onGitHub = data?.htmlUrl ? (
     <a
       href={data.htmlUrl}
@@ -371,11 +376,7 @@ function Readme({ read }: { read: PollState<GitHubReadme> }) {
       >
         {data?.found && data.content ? (
           <>
-            <Markdown
-              source={absoluteReadme(data.content, repo.fullName, repo.defaultBranch, data.path)}
-              repoUrl={repo.htmlUrl}
-              sameTab
-            />
+            <Markdown source={data.content} resolve={resolve} repoUrl={repo.htmlUrl} sameTab />
             {data.truncated && (
               <p className="pt-4 text-body text-muted-foreground">The rest is {onGitHub}.</p>
             )}

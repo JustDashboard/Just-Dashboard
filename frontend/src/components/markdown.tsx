@@ -9,6 +9,7 @@ import {
   safeHref,
   type Block,
   type Inline,
+  type MarkdownResolve,
 } from "@/lib/markdown"
 import { cn } from "@/lib/utils"
 import { MediaGrid, MediaImage, MediaLightbox } from "@/components/markdown-media"
@@ -35,6 +36,7 @@ export function Markdown({
   repoUrl,
   code,
   files,
+  resolve,
   sameTab = false,
   className,
 }: {
@@ -53,6 +55,13 @@ export function Markdown({
    */
   files?: MarkdownFiles
   /**
+   * Makes a reference with no scheme a whole address as the text is read (a
+   * README's `docs/setup.md` to its page on GitHub), so only what is drawn
+   * as a link or a picture is asked about, never code. Kept stable by the
+   * caller, as the text is read again when it changes.
+   */
+  resolve?: MarkdownResolve
+  /**
    * Links, references and mentions open in this tab (`rel="noopener
    * noreferrer"`, no arrow), as a plain link does; without it they open a new
    * one, as they did everywhere before the operator's rule.
@@ -61,7 +70,10 @@ export function Markdown({
   className?: string
 }) {
   const relative = files !== undefined
-  const blocks = useMemo(() => parseMarkdown(source, { relative }), [source, relative])
+  const blocks = useMemo(
+    () => parseMarkdown(source, { relative, resolve }),
+    [source, relative, resolve],
+  )
   const media = useMemo(() => (relative ? [] : markdownMedia(blocks)), [blocks, relative])
   const forge = repoUrl ? new URL(repoUrl).origin : undefined
   return (

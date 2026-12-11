@@ -1,220 +1,136 @@
 import { describe, expect, test } from "bun:test"
-import { absoluteReadme, commitChecks, languageShares, overviewCheckout } from "./readme-model"
+import { parseMarkdown } from "@/lib/markdown"
+import { commitChecks, languageShares, overviewCheckout, readmeAddresses } from "./readme-model"
 
-describe("absoluteReadme", () => {
-  const at = (source, path) => absoluteReadme(source, "northwind/api", "main", path)
+describe("readmeAddresses", () => {
+  const G = "https://github.com/northwind/api"
+  // Every link, picture and code span the renderer draws from a README, in order.
+  const at = (source, path, ref = "main", fullName = "northwind/api") => {
+    const out = []
+    const runs = (list) => {
+      for (const run of list) {
+        if (run.t === "link") {
+          out.push(["link", run.href])
+          runs(run.c)
+        } else if (run.t === "image") out.push(["image", run.src])
+        else if (run.t === "code") out.push(["code", run.v])
+        else if ("c" in run) runs(run.c)
+      }
+    }
+    const blocks = (list) => {
+      for (const block of list) {
+        if (block.t === "heading" || block.t === "paragraph") runs(block.c)
+        else if (block.t === "code") out.push(["code", block.v])
+        else if (block.t === "quote") blocks(block.c)
+        else if (block.t === "list") block.items.forEach((item) => blocks(item.c))
+        else if (block.t === "details") {
+          runs(block.summary)
+          blocks(block.c)
+        } else if (block.t === "table") {
+          block.head.forEach(runs)
+          block.rows.forEach((row) => row.forEach(runs))
+        }
+      }
+    }
+    blocks(parseMarkdown(source, { resolve: readmeAddresses(fullName, ref, path) }))
+    return out
+  }
   test("a picture beside the README is GitHub's raw file, a link its page", () => {
-    expect(at("![Shot](docs/shot.png)")).toBe(
-      "![Shot](https://github.com/northwind/api/raw/main/docs/shot.png)",
-    )
-    expect(at("See [setup](./docs/setup.md#run).")).toBe(
-      "See [setup](https://github.com/northwind/api/blob/main/docs/setup.md#run).",
-    )
+    expect(at("![Shot](docs/shot.png)")).toEqual([["image", `${G}/raw/main/docs/shot.png`]])
+    expect(at("See [setup](./docs/setup.md#run).")).toEqual([
+      ["link", `${G}/blob/main/docs/setup.md#run`],
+    ])
   })
   test("resolved against the README's own folder, a leading slash from the root", () => {
-    expect(at("[up](../LICENSE) [root](/Makefile)", "docs/README.md")).toBe(
-      "[up](https://github.com/northwind/api/blob/main/LICENSE) [root](https://github.com/northwind/api/blob/main/Makefile)",
-    )
-    expect(at("![x](img/a.png)", "docs/README.md")).toBe(
-      "![x](https://github.com/northwind/api/raw/main/docs/img/a.png)",
-    )
+    expect(at("[up](../LICENSE) [root](/Makefile) ![x](img/a.png)", "docs/README.md")).toEqual([
+      ["link", `${G}/blob/main/LICENSE`],
+      ["link", `${G}/blob/main/Makefile`],
+      ["image", `${G}/raw/main/docs/img/a.png`],
+    ])
   })
-  test("absolute addresses, fragments and climbing out of the repository are left alone", () => {
-    const kept = [
-      "[site](https://example.net)",
-      "[mail](mailto:a@b.c)",
+  test("absolute addresses are kept; fragments, other schemes and climbing out stay words", () => {
+    expect(at("[site](https://example.net) [mail](mailto:a@b.c)")).toEqual([
+      ["link", "https://example.net"],
+      ["link", "mailto:a@b.c"],
+    ])
+    for (const source of [
       "[top](#install)",
       "[x](javascript:alert(1))",
       "[far](../../etc/passwd)",
+      "[up](%2E%2E/x.md)",
       "[net](//evil.example)",
-    ]
-    for (const source of kept) expect(at(source)).toBe(source)
+      "![far](../../x.png)",
+    ]) {
+      expect(at(source)).toEqual([])
+    }
   })
-  test("a title survives and a branch with a slash is escaped", () => {
-    expect(absoluteReadme('[a](b.md "B")', "o/r", "release/1.0")).toBe(
-      '[a](https://github.com/o/r/blob/release%2F1.0/b.md "B")',
-    )
+  test("a branch with a slash is escaped, and a title is the renderer's to drop", () => {
+    expect(at('[a](b.md "B")', undefined, "release/1.0", "o/r")).toEqual([
+      ["link", "https://github.com/o/r/blob/release%2F1.0/b.md"],
+    ])
+  })
+  test("a name written escaped is escaped once, and an address may hold one pair of parentheses", () => {
+    expect(at("[notes](docs/My%20Notes.md) [odd](%zz.md) [spec](docs/rfc(draft).md)")).toEqual([
+      ["link", `${G}/blob/main/docs/My%20Notes.md`],
+      ["link", `${G}/blob/main/%25zz.md`],
+      ["link", `${G}/blob/main/docs/rfc(draft).md`],
+    ])
   })
   test("links side by side are each made whole", () => {
-    expect(at("[a](a.md)[b](b.md), ![c](c.png)![d](d.png)")).toBe(
-      "[a](https://github.com/northwind/api/blob/main/a.md)" +
-        "[b](https://github.com/northwind/api/blob/main/b.md), " +
-        "![c](https://github.com/northwind/api/raw/main/c.png)" +
-        "![d](https://github.com/northwind/api/raw/main/d.png)",
-    )
+    expect(at("[a](a.md)[b](b.md), ![c](c.png)![d](d.png)")).toEqual([
+      ["link", `${G}/blob/main/a.md`],
+      ["link", `${G}/blob/main/b.md`],
+      ["image", `${G}/raw/main/c.png`],
+      ["image", `${G}/raw/main/d.png`],
+    ])
   })
-  test("a badge's picture is a raw file and its link a page, never the other way", () => {
-    expect(at("[![CI](docs/ci.svg)](docs/ci.md)")).toBe(
-      "[![CI](https://github.com/northwind/api/raw/main/docs/ci.svg)]" +
-        "(https://github.com/northwind/api/blob/main/docs/ci.md)",
-    )
+  test("a badge is drawn as its picture, a raw file, under a link or an address", () => {
+    expect(at("[![CI](docs/ci.svg)](docs/ci.md)")).toEqual([["image", `${G}/raw/main/docs/ci.svg`]])
+    expect(at("[![CI](ci.svg)](https://ci.example.net/northwind)")).toEqual([
+      ["image", `${G}/raw/main/ci.svg`],
+    ])
+    expect(at('[<img src="logo.png">](docs/a.md)')).toEqual([["image", `${G}/raw/main/logo.png`]])
   })
   test("the HTML a README is laid out in is made whole too", () => {
-    expect(at('<p align="center"><img width="200" src="docs/logo.png" alt="Logo"></p>')).toBe(
-      '<p align="center"><img width="200" src="https://github.com/northwind/api/raw/main/docs/logo.png" alt="Logo"></p>',
-    )
-    expect(at("<a href='CONTRIBUTING.md'>Contributing</a> <video src=\"demo.mp4\"></video>")).toBe(
-      "<a href='https://github.com/northwind/api/blob/main/CONTRIBUTING.md'>Contributing</a> " +
-        '<video src="https://github.com/northwind/api/raw/main/demo.mp4"></video>',
-    )
-    // An absolute address, a data- attribute and srcset are left as written.
-    const kept =
-      '<img src="https://example.net/a.png"><img data-src="a.png"><img srcset="a.png 2x">'
-    expect(at(kept)).toBe(kept)
+    expect(at('<p align="center"><img width="200" src="docs/logo.png" alt="Logo"></p>')).toEqual([
+      ["image", `${G}/raw/main/docs/logo.png`],
+    ])
+    expect(
+      at("<a href='CONTRIBUTING.md'>Contributing</a> <video src=\"demo.mp4\"></video>"),
+    ).toEqual([
+      ["link", `${G}/blob/main/CONTRIBUTING.md`],
+      ["image", `${G}/raw/main/demo.mp4`],
+    ])
+    expect(at('<img src="https://example.net/a.png"><img data-src="a.png">')).toEqual([
+      ["image", "https://example.net/a.png"],
+    ])
   })
-  test("code is what the author typed: fences and backticked spans are left alone", () => {
-    const source = [
-      "Run `[x](docs/x.md)` like this:",
-      "```md",
-      "![shot](docs/shot.png)",
-      "```",
-      "~~~",
-      '<img src="a.png">',
-      "~~~",
-      "Then [read](docs/x.md).",
-    ].join("\n")
-    expect(at(source)).toBe(
-      source.replace(
-        "[read](docs/x.md)",
-        "[read](https://github.com/northwind/api/blob/main/docs/x.md)",
-      ),
-    )
-  })
-  test("a link whose words are code is still a link, and a link inside a span stays words", () => {
-    expect(at("See [`CONTRIBUTING.md`](CONTRIBUTING.md) and ![`shot`](shot.png).")).toBe(
-      "See [`CONTRIBUTING.md`](https://github.com/northwind/api/blob/main/CONTRIBUTING.md) " +
-        "and ![`shot`](https://github.com/northwind/api/raw/main/shot.png).",
-    )
-    // A span opened by two backticks holds one, and its link is the words typed; an
-    // unclosed backtick is a word, and what follows it is read.
-    expect(at("``a `[x](x.md)` b`` then [y](y.md), and ` alone [z](z.md)")).toBe(
-      "``a `[x](x.md)` b`` then [y](https://github.com/northwind/api/blob/main/y.md), " +
-        "and ` alone [z](https://github.com/northwind/api/blob/main/z.md)",
-    )
-    // A span ends with its paragraph.
-    expect(at("`a\n\nb` [x](x.md)")).toBe(
-      "`a\n\nb` [x](https://github.com/northwind/api/blob/main/x.md)",
-    )
-    // An escaped bracket or backtick is a character, not the start of anything.
-    expect(at("\\[x](x.md) \\`[y](y.md)\\`")).toBe(
-      "\\[x](x.md) \\`[y](https://github.com/northwind/api/blob/main/y.md)\\`",
-    )
-  })
-  test("a stray backtick reaches no further than the words the renderer reads as one", () => {
-    const made = "[docs](https://github.com/northwind/api/blob/main/docs/a.md)"
-    // Each `\`` below is never closed where the renderer reads it, and the link after it is
-    // in a paragraph, an item, a cell of its own: a span reaching the later backtick took it.
-    for (const source of [
-      "Use the ` key.\r\n\r\nSee [docs](docs/a.md) and `x`.\r\n",
-      "Use the ` key.\n  \t\nSee [docs](docs/a.md) and `x`.",
-      "# Install `foo\nSee [docs](docs/a.md) and `x`.",
-      "- use `x\n- see [docs](docs/a.md) `y`",
-      "1. Clone:\n\n    ```sh\n    git clone x\n\n    make\n    ```\n2. See [docs](docs/a.md) and `make`.",
-      "> a `b\n\nSee [docs](docs/a.md) `c`",
-      "| a | b |\n| - | - |\n| `x | [docs](docs/a.md) `y` |",
-      "```\nx\n```\n| a | b |\n| - | - |\n| `x | [docs](docs/a.md) `y` |",
-    ]) {
-      expect(at(source)).toContain(made)
-    }
-    // A span the renderer reads across a line, in a paragraph or an item, is still one.
-    expect(at("Run `npm\ninstall` then see [docs](docs/a.md) and `x`.")).toContain(made)
-    expect(at("- a `b\n  c` [docs](docs/a.md) `y`")).toContain(made)
-    expect(at("Run `a\n[docs](docs/a.md)` now")).toBe("Run `a\n[docs](docs/a.md)` now")
-    // In a quote the words go on only under as many marks: a quote's line after another is
-    // the same paragraph, a line under fewer marks or none, an empty mark or a block is not.
-    for (const source of [
-      "> Run `a\n> [docs](docs/a.md)` now",
-      "> > Run `a\n> > [docs](docs/a.md)` now",
-      ">Run `a\r\n>  [docs](docs/a.md)` now",
-      "> - a `b\n>   [docs](docs/a.md)` now",
-    ]) {
-      expect(at(source)).toBe(source)
-    }
-    for (const source of [
-      "> a `b\nSee [docs](docs/a.md) `c`",
-      "> > a `b\n> See [docs](docs/a.md) `c`",
-      "> a `b\n>\n> See [docs](docs/a.md) `c`",
-      "> a `b\n> \r\n> See [docs](docs/a.md) `c`",
-      "> a `b\n> - see [docs](docs/a.md) `c`",
-      "> a `b\n> > see [docs](docs/a.md) `c`",
-      "> # Install `foo\n> See [docs](docs/a.md) and `x`.",
-    ]) {
-      expect(at(source)).toContain(made)
-    }
-    // A `|` in a paragraph, and a rule under one that a paragraph holds, are no table.
-    expect(at("Use `a | b` and [docs](docs/a.md).")).toContain(made)
-    expect(at("text a | b\n---\nrun `[docs](docs/a.md)`")).toBe(
-      "text a | b\n---\nrun `[docs](docs/a.md)`",
-    )
-  })
-  test("a badge's picture is made whole where its link is an address already", () => {
-    expect(at("[![CI](ci.svg)](https://ci.example.net/northwind)")).toBe(
-      "[![CI](https://github.com/northwind/api/raw/main/ci.svg)](https://ci.example.net/northwind)",
-    )
-    expect(at('[<img src="logo.png">](docs/a.md)')).toBe(
-      '[<img src="https://github.com/northwind/api/raw/main/logo.png">]' +
-        "(https://github.com/northwind/api/blob/main/docs/a.md)",
-    )
-  })
-  test("a name written escaped is escaped once, and an escaped climb is still a climb", () => {
-    expect(at("[notes](docs/My%20Notes.md) [odd](%zz.md)")).toBe(
-      "[notes](https://github.com/northwind/api/blob/main/docs/My%20Notes.md) " +
-        "[odd](https://github.com/northwind/api/blob/main/%25zz.md)",
-    )
-    expect(at("[up](%2E%2E/x.md)")).toBe("[up](%2E%2E/x.md)")
-  })
-  test("an address may hold one pair of parentheses, as the renderer reads it", () => {
-    expect(at("[spec](docs/rfc(draft).md)")).toBe(
-      "[spec](https://github.com/northwind/api/blob/main/docs/rfc(draft).md)",
-    )
-  })
-  // A hundred thousand open brackets took the old patterns minutes; read in one pass, a
-  // fraction of a second, with room for a loaded machine. Backticks too: a span is looked
-  // for once per run, never once per backtick.
-  test("a hundred thousand brackets are read in one pass", () => {
-    let falling = ""
-    for (let ticks = 60; ticks > 0; ticks--) falling += "`".repeat(ticks) + "a"
-    const started = performance.now()
-    for (const filler of [
-      "[",
-      "![",
-      "[a",
-      "<img ",
-      "[![a](b)",
-      "[a](" + "b".repeat(3000),
-      "[`",
-      "`[",
-      "![`",
-      "[a`](",
-      falling,
-      // Lines a span is looked across, each tried as a block's start.
-      "`a\n",
-      "`\r\n \r\n",
-      "# `a\nb ",
-      "| `a | b |\n",
-      "`a\n_ _ _ _ _ _ _ _ x\n",
-      // Quote marks a span is looked under, line after line.
-      "> `a\n",
-      "> > > `a\n> > ",
-      "> ".repeat(300) + falling + "\n",
-      falling + "\n" + "- ".repeat(50) + "x\n",
-    ]) {
-      at(filler.repeat(Math.ceil(100_000 / filler.length)))
-    }
-    expect(performance.now() - started).toBeLessThan(2000)
-  })
-  // The line under a row is tried as a table's rule; a hundred thousand spaces on it took
-  // the renderer's pattern, with two runs of spaces side by side, seconds per split.
-  test("a long line of spaces under a row is read in one pass", () => {
-    const started = performance.now()
-    for (const under of [" ", "|-", "| :--", "|---|"]) {
-      at(`a | [b](docs/b.md)\n${under}${" ".repeat(100_000)}x\n[c](docs/c.md)`)
-    }
-    expect(performance.now() - started).toBeLessThan(2000)
-    // And a rule is still a rule, a table's cells still read one at a time.
-    expect(at("a | `b\n --- | :-: \n[c](c.md) | `d")).toBe(
-      "a | `b\n --- | :-: \n[c](https://github.com/northwind/api/blob/main/c.md) | `d",
-    )
+  // Code is whatever the renderer draws as code, so there is no second reading of the text
+  // to disagree with it: fences, spans across lines, in quotes, lists and tables alike.
+  test("code is what the author typed, read by the renderer that draws it", () => {
+    const fenced = ["Run `[x](docs/x.md)`:", "```md", "![shot](docs/shot.png)", "```", "[y](y.md)"]
+    expect(at(fenced.join("\n"))).toEqual([
+      ["code", "[x](docs/x.md)"],
+      ["code", "![shot](docs/shot.png)"],
+      ["link", `${G}/blob/main/y.md`],
+    ])
+    expect(at("See [`make`](docs/make.md).")).toEqual([
+      ["link", `${G}/blob/main/docs/make.md`],
+      ["code", "make"],
+    ])
+    expect(at("> Run `a\n> [docs](docs/a.md)` now")).toEqual([["code", "a\n[docs](docs/a.md)"]])
+    expect(
+      at("> [!NOTE]\n> ```sh\n> make\n> ```\n> Use `a`, see [docs](docs/a.md) and `b`."),
+    ).toEqual([
+      ["code", "make"],
+      ["code", "a"],
+      ["link", `${G}/blob/main/docs/a.md`],
+      ["code", "b"],
+    ])
+    expect(at("> | a | b |\n> | - | - |\n> | `x | y |\n> | [d](d.md) | `z |")).toEqual([
+      ["link", `${G}/blob/main/d.md`],
+    ])
+    expect(at("1. step\n   > note `a\n> [x](x.md) `")).toEqual([["link", `${G}/blob/main/x.md`]])
   })
 })
 
