@@ -107,6 +107,20 @@ address; the login record is the page's one framed table, a line to a row, and a
 below `sm`. Empty, each list says so on one line at a row's height; a host without `last` or
 `lastb` says which package is missing and links Packages.
 
+**Since 0.9.3 the overview is findings and a table, with no picture.** The operator asked for no
+illustrations anywhere, and the picture was the overview's whole reading: a layer's state was a
+line's colour and its facts were small words on a node, which a reader had to trace rather than
+read. The page is now the identity line, *Needs attention*, the **Protection** table and the access
+boundary. The findings come back in a narrower form than the posture strip 0.7.5 removed: no score,
+no count of passed checks and nothing about what the reader cannot change. A finding is shown only
+when the page's own reads prove it, names one control that fixes it, and the list waits until every
+read has landed, so a slow read never shows a partial verdict. They are computed in the browser from
+reads the page makes anyway rather than by a revived `/security/posture`, which keeps that route
+retired. The grade is said twice on purpose — as the line's title and as the Dashboard access row's
+state — because the line answers "how is this reached" and the row sits among the other layers to
+compare. A "Recent" list of the last bans and sign-ins was considered and left out: Logins and
+Intrusion each open on it, and on the overview it was a second record of the same events.
+
 ## The proxy draws routes, engines and authorities (from §14)
 
 **The proxy section draws routes, engines and authorities.** All seven pages stay in the reading

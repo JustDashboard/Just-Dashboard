@@ -1,0 +1,548 @@
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import { risen } from "./risen"
+import { PENDING, failure, firewall, mockLogins, sshd, viewer } from "./security-logins-fixture"
+
+/**
+ * The Security overview (`/security`) against the fixtures the Logins page
+ * shares: the identity line, what needs attention with the control that fixes
+ * each, the Protection table and the access boundary. No picture of the ways
+ * in: the operator had it taken out on 11 Dec 2026, and every figure its
+ * nodes carried is a cell, a fact or a finding here.
+ *
+ * Addresses are documentation ranges and made-up tailnet ones.
+ */
+
+const unreadable = failure(503, "unavailable", "the host could not be read")
+
+/** An unprotected server: the panel open, ufw off, passwords on, nothing banning. */
+const UNPROTECTED = {
+  "/exposure": {
+    grade: "open",
+    summary: "The allowlist admits every address on the internet.",
+    allowlist: ["0.0.0.0/0"],
+    interfaces: [],
+    client: "203.0.113.77",
+  },
+  "/firewall/": { ...firewall, enabled: false },
+  "/fail2ban/": { available: false, running: false, jails: [] },
+  "/ssh-sessions": [],
+  "/logins/attackers": { attempts: 0, addresses: 0, windowHours: 24, capped: false, attackers: [] },
+}
+
+/** A calm server: keys only, nothing broken, a quiet day. */
+const HEALTHY = {
+  "/ssh/config": {
+    ...sshd,
+    settings: sshd.settings.map((setting) =>
+      setting.key === "passwordauthentication" ? { ...setting, value: "no" } : setting,
+    ),
+  },
+  "/logins/attackers": { attempts: 3, addresses: 1, windowHours: 24, capped: false, attackers: [] },
+  "/security/boundary": {
+    checkedAt: new Date().toISOString(),
+    allowlist: ["127.0.0.1/32", "100.64.0.0/10"],
+    client: "100.110.34.9",
+    caddyPort: 8443,
+    sshPorts: ["22"],
+    tailnetIp: "100.110.34.31",
+    previewMin: 21000,
+    previewMax: 21999,
+    checks: ["ingress", "allowlist", "tailnet", "ssh", "previews"].map((id) => ({
+      id,
+      state: "held",
+      title: `${id} holds`,
+      detail: `${id} evidence.`,
+    })),
+  },
+}
+
+const layer = (page: Page, id: string) =>
+  page.locator(`[data-section=overview-protection] [data-layer="${id}"]:visible`)
+
+const findings = (page: Page) => page.locator("[data-slot=overview-findings] [data-finding]")
+
+async function settledPage(page: Page) {
+  await page.waitForSelector("[data-slot=page]")
+  await page.waitForFunction(() => !document.querySelector("[data-slot=page] [data-slot=skeleton]"))
+  await risen(page)
+}
+
+async function overflow(page: Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+}
+
+/** The tops of these landmarks, rounded. */
+async function tops(locators: Locator[]) {
+  return Promise.all(locators.map(async (locator) => Math.round((await locator.boundingBox())!.y)))
+}
+
+test("the overview has no picture: identity, findings, the protection table and the boundary", async ({
+  page,
+}) => {
+  await mockLogins(page)
+  await page.goto("/security")
+  await settledPage(page)
+
+  const main = page.locator("[data-slot=page]")
+  await expect(main.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(main.locator("[data-slot=animated-beam], svg path[stroke-dasharray]")).toHaveCount(0)
+  await expect(main.getByRole("list", { name: "The ways onto this machine" })).toHaveCount(0)
+  await expect(main.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
+
+  const order = await page.evaluate(() =>
+    Array.from(document.querySelector("[data-slot=page]")!.children)
+      .filter((el) => el.getBoundingClientRect().height > 1)
+      .map(
+        (el) =>
+          el.getAttribute("data-section") ??
+          el.getAttribute("data-slot") ??
+          el.querySelector("[data-slot=overview-findings]")?.getAttribute("data-slot") ??
+          el.tagName.toLowerCase(),
+      ),
+  )
+  expect(order).toEqual([
+    "host-identity",
+    "overview-findings",
+    "overview-protection",
+    "access-boundary",
+  ])
+
+  // The line: the grade, you and this host; the ranges are the table's.
+  const line = main.locator("[data-slot=host-identity]")
+  await expect(line).toContainText("Tailscale only")
+  await expect(line).toContainText("100.110.34.9")
+  await expect(line).toContainText("100.110.34.31")
+  await expect(line).not.toContainText("100.64.0.0/10")
+})
+
+test("every layer is a row with its state, its facts and the way to its page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await mockLogins(page)
+  await page.goto("/security")
+  await settledPage(page)
+
+  for (const [id, name, href, state, facts] of [
+    [
+      "firewall",
+      "Firewall",
+      "/network/firewall",
+      "enforcing",
+      ["ufw", "3 rules", "deny inbound", ":22", ":443"],
+    ],
+    [
+      "intrusion",
+      "Intrusion prevention",
+      "/security/intrusion",
+      "watching",
+      ["fail2ban", "2 jails", "2 banned now"],
+    ],
+    ["ssh", "SSH", "/security/ssh", "passwords allowed", ["sshd", "2 keys · 1 account", ":22"]],
+    [
+      "access",
+      "Dashboard access",
+      "/dashboard/configuration",
+      "allowlisted",
+      ["Caddy", ":8443", "100.64.0.0/10"],
+    ],
+    [
+      "signed-in",
+      "Signed in",
+      "/security/logins",
+      "1 session",
+      ["ubuntu", "1 over ssh", "100.110.34.9"],
+    ],
+    [
+      "connections",
+      "Connections",
+      "/network/connections",
+      "1 from the internet",
+      ["caddy", "2 addresses · 14 sockets", "203.0.113.50"],
+    ],
+  ] as const) {
+    const row = layer(page, id)
+    await expect(row).toHaveCount(1)
+    await expect(row.getByRole("link", { name, exact: true })).toHaveAttribute("href", href)
+    await expect(row.locator("[data-slot=status]")).toContainText(state)
+    for (const fact of facts) await expect(row).toContainText(fact)
+  }
+  // Passwords are the amber one; the port is in the port hue.
+  await expect(layer(page, "ssh").getByText("passwords allowed", { exact: true })).toHaveClass(
+    /text-warning/,
+  )
+  await expect(layer(page, "firewall").getByText("22", { exact: true })).toHaveClass(
+    /text-tag-pink/,
+  )
+  // The products are their own marks, small, beside their names.
+  await expect(layer(page, "intrusion").locator('img[src="/logos/fail2ban.webp"]')).toHaveCount(1)
+  await expect(layer(page, "connections").locator('img[src="/logos/caddy.svg"]')).toHaveCount(1)
+  await expect(layer(page, "signed-in").locator('img[src="/logos/tailscale.svg"]')).toHaveCount(1)
+
+  // Rows read across: every row is one line, the same height.
+  const heights = await page
+    .locator("[data-section=overview-protection] tbody tr")
+    .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)))
+  expect(new Set(heights).size).toBe(1)
+
+  await layer(page, "signed-in").getByRole("link", { name: "Signed in" }).click()
+  await expect(page).toHaveURL(/\/security\/logins$/)
+})
+
+test("an unprotected server leads with what to do, each button going to its control", async ({
+  page,
+}) => {
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  await page.goto("/security")
+  await settledPage(page)
+
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible()
+  const rows = findings(page)
+  // The fixture's boundary leaves one preview port outside it, the last word.
+  await expect(rows).toHaveCount(4)
+  const expected = [
+    ["exposure.open", "Critical", "Restrict", "/dashboard/configuration#allowlist"],
+    ["firewall.off", "Critical", "Enable", "/network/firewall"],
+    [
+      "ssh.passwords-unguarded",
+      "Warning",
+      "Change",
+      "/security/ssh?tab=settings&setting=passwordauthentication",
+    ],
+    ["boundary.previews", "Warning", "Review", "/network/vpn"],
+  ] as const
+  for (const [index, [id, level, label, href]] of expected.entries()) {
+    const row = rows.nth(index)
+    await expect(row).toHaveAttribute("data-finding", id)
+    await expect(row).toContainText(level)
+    const button = row.getByRole("link", { name: new RegExp(`^${label}:`) })
+    await expect(button).toHaveText(label)
+    await expect(button).toHaveAttribute("href", href)
+  }
+  await expect(layer(page, "firewall").locator("[data-slot=status]")).toContainText("not enforcing")
+  await expect(layer(page, "intrusion").locator("[data-slot=status]")).toContainText(
+    "none installed",
+  )
+  await expect(layer(page, "access").locator("[data-slot=status]")).toContainText("anyone")
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("Open to the internet")
+
+  // The button lands on the control.
+  await rows.nth(1).getByRole("link").click()
+  await expect(page).toHaveURL(/\/network\/firewall$/)
+})
+
+test("a calm server says nothing needs attention in one quiet line", async ({ page }) => {
+  await mockLogins(page, [], { overrides: HEALTHY })
+  await page.goto("/security")
+  await settledPage(page)
+  const quiet = page.locator("[data-slot=overview-findings]")
+  await expect(quiet).toHaveText("Nothing needs attention")
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toHaveCount(0)
+  await expect(findings(page)).toHaveCount(0)
+  await expect(page.locator("[data-section=access-boundary]")).toContainText("5 of 5 held")
+})
+
+test("the boundary counts what holds and names the broken part, which is also a finding", async ({
+  page,
+}) => {
+  await mockLogins(page)
+  await page.goto("/security")
+  await settledPage(page)
+  const boundary = page.locator("[data-section=access-boundary]")
+  await expect(boundary).toContainText("4 of 5 held")
+  await expect(boundary.locator("[data-check=ingress]")).toContainText(
+    "Caddy is the only routable listener",
+  )
+  const previews = boundary.locator("[data-check=previews]")
+  await expect(previews).toHaveAttribute("data-state", "broken")
+  await expect(previews).toContainText("broken")
+  await expect(previews).toContainText("21001 is funnelled")
+  const finding = page.locator("[data-finding='boundary.previews']")
+  await expect(finding).toContainText("21001 is funnelled")
+  await expect(finding.getByRole("link")).toHaveAttribute("href", "/network/vpn")
+  // A day of guessing at a password prompt is the other one here.
+  await expect(page.locator("[data-finding='logins.failed-day']")).toContainText(
+    "failed sign-ins in the last day",
+  )
+})
+
+test("a read that failed is unreadable on its row with Retry, at the row's height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockLogins(page)
+  await page.goto("/security")
+  await settledPage(page)
+  const rows = page.locator("[data-section=overview-protection] tbody tr")
+  const before = await rows.evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockLogins(page, [], {
+    overrides: {
+      "/fail2ban/": unreadable,
+      "/security/crowdsec/": unreadable,
+      "/connections": unreadable,
+      "/ssh-sessions": unreadable,
+      "/ssh/config": unreadable,
+    },
+  })
+  await page.goto("/security")
+  await settledPage(page)
+  for (const id of ["intrusion", "ssh", "signed-in", "connections"]) {
+    const row = layer(page, id)
+    await expect(row).toHaveAttribute("data-state", "failed")
+    await expect(row.locator("[data-slot=status]")).toContainText("unreadable")
+    await expect(row.getByRole("button", { name: /^Retry/ })).toBeVisible()
+    await expect(row).not.toContainText("not installed")
+    await expect(row).not.toContainText("nobody")
+  }
+  const after = await rows.evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+  expect(after).toEqual(before)
+
+  // Retry asks again, and the row reads once it answers.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockLogins(page)
+  await layer(page, "signed-in").getByRole("button", { name: "Retry Signed in" }).click()
+  await expect(layer(page, "signed-in").locator("[data-slot=status]")).toContainText("1 session")
+})
+
+test("while the reads are out every row holds its place, and nothing moves as they land", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockLogins(page, [], {
+    overrides: {
+      "/firewall/": PENDING,
+      "/fail2ban/": PENDING,
+      "/connections": PENDING,
+      "/ssh-sessions": PENDING,
+      "/ssh/config": PENDING,
+    },
+  })
+  await page.goto("/security")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "reading")
+  await expect(layer(page, "firewall")).not.toContainText("none")
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "reading")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await risen(page)
+  const table = page.locator("[data-section=overview-protection]")
+  const rows = table.locator("tbody tr")
+  const waiting = await rows.evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockLogins(page, [], { overrides: HEALTHY })
+  await page.goto("/security")
+  await settledPage(page)
+  const landed = await rows.evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+  expect(landed).toEqual(waiting)
+  // With nothing to say, the quiet line stands where the waiting one stood.
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveText("Nothing needs attention")
+})
+
+test("the table and the boundary stand still while the findings' reads land", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockLogins(page, [], { overrides: { ...HEALTHY, "/fail2ban/": PENDING } })
+  await page.goto("/security")
+  const table = page.locator("[data-section=overview-protection]")
+  const boundary = page.locator("[data-section=access-boundary]")
+  await expect(boundary).toContainText("5 of 5 held")
+  await risen(page)
+  const before = await tops([table, boundary])
+
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockLogins(page, [], { overrides: HEALTHY })
+  await page.goto("/security")
+  await settledPage(page)
+  expect(await tops([table, boundary])).toEqual(before)
+})
+
+test("a reader without system.admin is told who may read sshd, and no admin read is made", async ({
+  page,
+}) => {
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (/\/api\/v1\/(ssh\/config|security\/suricata\/|logins\/attackers)/.test(path))
+      asked.push(path)
+  })
+  await mockLogins(page, [], { session: viewer })
+  await page.goto("/security")
+  await settledPage(page)
+  await expect(layer(page, "ssh").locator("[data-slot=status]")).toContainText(
+    "administrators only",
+  )
+  await expect(layer(page, "ssh")).toHaveAttribute("data-state", "closed")
+  // The other layers read as they do for an administrator.
+  await expect(layer(page, "firewall").locator("[data-slot=status]")).toContainText("enforcing")
+  // Findings that need sshd are not guessed at: the boundary's is still there.
+  await expect(page.locator("[data-finding='boundary.previews']")).toHaveCount(1)
+  await expect(page.locator("[data-finding^='ssh.']")).toHaveCount(0)
+  expect(asked).toEqual([])
+})
+
+for (const available of [false, true]) {
+  test(`fail2ban ${available ? "stopped" : "absent"} is said on its row and as a finding`, async ({
+    page,
+  }) => {
+    await mockLogins(page, [], {
+      overrides: { ...HEALTHY, "/fail2ban/": { available, running: false, jails: [] } },
+    })
+    await page.goto("/security")
+    await settledPage(page)
+    const state = layer(page, "intrusion").locator("[data-slot=status]")
+    await expect(state).toContainText(available ? "fail2ban not running" : "none installed")
+    const finding = page.locator(
+      available ? "[data-finding='intrusion.stopped.fail2ban']" : "[data-finding='intrusion.none']",
+    )
+    await expect(finding).toHaveCount(1)
+    await expect(finding.getByRole("link")).toHaveAttribute(
+      "href",
+      available ? "/security/intrusion?tab=fail2ban" : "/security/intrusion",
+    )
+  })
+}
+
+test("on a phone each layer is a card, nothing is cut and nothing scrolls sideways", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  await page.goto("/security")
+  await settledPage(page)
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await expect(page.locator("[data-section=overview-protection] table")).toBeHidden()
+  const cards = page.locator("[data-section=overview-protection] li[data-layer]")
+  await expect(cards).toHaveCount(6)
+  await expect(layer(page, "firewall")).toContainText("every port")
+  await expect(layer(page, "connections")).toContainText("2 addresses · 14 sockets")
+  // Every word in a card is inside the card.
+  const cut = await cards.evaluateAll((all) =>
+    all.flatMap((card) => {
+      const edge = card.getBoundingClientRect()
+      return [...card.querySelectorAll("span, dd, dt, a")]
+        .filter((el) => {
+          const box = el.getBoundingClientRect()
+          return box.width > 0 && (box.right > edge.right + 0.5 || box.left < edge.left - 0.5)
+        })
+        .map((el) => el.textContent)
+    }),
+  )
+  expect(cut).toEqual([])
+  // The findings' buttons stay in the window.
+  for (const button of await findings(page).getByRole("link").all()) {
+    const box = (await button.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+  }
+})
+
+test("one width: every block shares the page's left edge and width at 2000px", async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1000 })
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  await page.goto("/security")
+  await settledPage(page)
+  const boxes = await page.evaluate(() =>
+    [
+      "[data-slot=host-identity]",
+      "[data-section=overview-protection]",
+      "[data-section=access-boundary]",
+    ]
+      .map((selector) => document.querySelector(selector)!.getBoundingClientRect())
+      .concat(
+        document
+          .querySelector("[data-slot=overview-findings]")!
+          .closest("section")!
+          .getBoundingClientRect(),
+      )
+      .map((box) => ({ left: Math.round(box.left), width: Math.round(box.width) })),
+  )
+  expect(new Set(boxes.map((box) => box.left)).size).toBe(1)
+  expect(new Set(boxes.map((box) => box.width)).size).toBe(1)
+  expect(boxes[0].width).toBeLessThanOrEqual(1440)
+})
+
+test("a failed exposure read says so on the line, with Retry", async ({ page }) => {
+  await mockLogins(page, [], { overrides: { "/exposure": unreadable } })
+  await page.goto("/security")
+  const line = page.locator("[data-slot=host-identity]")
+  await expect(line).toContainText("Unreadable")
+  await expect(line.getByRole("button", { name: "Retry" })).toBeVisible()
+  await expect(layer(page, "access")).toHaveAttribute("data-state", "failed")
+})
+
+/**
+ * Captures of every state at a desk's widths and a phone's, for looking at
+ * rather than asserting on. Run only when `JD_OVERVIEW_SHOTS` names a folder.
+ */
+const SHOTS = process.env.JD_OVERVIEW_SHOTS
+const STATES: {
+  name: string
+  session?: typeof viewer
+  overrides?: Record<string, unknown>
+  waiting?: boolean
+}[] = [
+  { name: "full" },
+  { name: "healthy", overrides: HEALTHY },
+  { name: "unprotected", overrides: UNPROTECTED },
+  {
+    name: "failed",
+    overrides: {
+      "/fail2ban/": unreadable,
+      "/security/crowdsec/": unreadable,
+      "/connections": unreadable,
+      "/ssh-sessions": unreadable,
+      "/ssh/config": unreadable,
+    },
+  },
+  {
+    name: "loading",
+    waiting: true,
+    overrides: {
+      "/exposure": PENDING,
+      "/firewall/": PENDING,
+      "/fail2ban/": PENDING,
+      "/connections": PENDING,
+      "/ssh-sessions": PENDING,
+      "/ssh/config": PENDING,
+      "/security/boundary": PENDING,
+    },
+  },
+  { name: "readonly", session: viewer },
+]
+
+test.describe("captures", () => {
+  test.skip(!SHOTS, "set JD_OVERVIEW_SHOTS to a folder to take the captures")
+  for (const [width, height] of [
+    [1720, 1000],
+    [1280, 900],
+    [390, 844],
+    [2000, 1000],
+  ] as const) {
+    for (const state of STATES) {
+      if (width === 2000 && state.name !== "unprotected") continue
+      test(`${state.name} at ${width}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        await mockLogins(page, [], { session: state.session, overrides: state.overrides })
+        await page.goto("/security")
+        if (state.waiting) await page.waitForSelector("[data-slot=page]")
+        else await settledPage(page)
+        await page.waitForTimeout(600)
+        await page.screenshot({ path: `${SHOTS}/overview-${state.name}-${width}.png` })
+        const full = await page.evaluate(() => {
+          const scroller = document.querySelector("[data-workspace-shell-scroll]")
+          return scroller ? scroller.scrollHeight - scroller.clientHeight + window.innerHeight : 0
+        })
+        if (full > height) {
+          await page.setViewportSize({ width, height: Math.min(full, 6000) })
+          await page.waitForTimeout(300)
+          await page.screenshot({ path: `${SHOTS}/overview-${state.name}-${width}-full.png` })
+        }
+      })
+    }
+  }
+})

@@ -1497,45 +1497,42 @@ test("the overview reads the access boundary and names the part that broke", asy
   await expect(boundary).toContainText("21001 is funnelled")
 })
 
-/** A node of the overview's picture, by the page its mark goes to. */
-function way(page: Page, name: "connections" | "firewall" | "intrusion" | "ssh" | "logins") {
-  return page
-    .getByRole("list", { name: "The ways onto this machine" })
-    .locator(`[data-node=${name}]`)
+/** A layer's row in the overview's Protection table, as drawn at this width. */
+function layerRow(page: Page, id: "firewall" | "intrusion" | "ssh" | "access" | "signed-in") {
+  return page.locator(`[data-section=overview-protection] [data-layer="${id}"]:visible`)
 }
 
-// sshd's node is a reading like the nodes beside it: the riskiest fact about
-// how a login gets in, in its tone, with where sshd listens. The readings were
-// a row of tiles over the picture; the picture keeps one height whichever
-// reading each node holds.
-test("the overview's sshd node says how a login gets in, and the firewall's has no bare dash", async ({
+// The SSH row is a reading like the rows beside it: the riskiest fact about
+// how a login gets in, in its tone, with where sshd listens. The row keeps
+// one height whichever reading it holds.
+test("the overview's SSH row says how a login gets in, and the firewall's has no bare dash", async ({
   page,
 }) => {
   const height = async () => {
     await risen(page)
-    const box = await page.getByRole("list", { name: "The ways onto this machine" }).boundingBox()
+    const box = await layerRow(page, "ssh").boundingBox()
     return Math.round(box!.height)
   }
 
   await mockSecurity(page)
   await page.goto("/security")
   await expect(page.getByRole("main").locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(way(page, "ssh")).toContainText("Passwords allowed")
-  await expect(way(page, "ssh")).toContainText("port 22")
-  await expect(way(page, "ssh").getByRole("link", { name: "SSH", exact: true })).toHaveAttribute(
-    "href",
-    "/security/ssh",
-  )
-  await expect(way(page, "ssh").getByText("Passwords allowed", { exact: true })).toHaveClass(
+  await expect(layerRow(page, "ssh")).toContainText("passwords allowed")
+  await expect(layerRow(page, "ssh")).toContainText(":22")
+  await expect(
+    layerRow(page, "ssh").getByRole("link", { name: "SSH", exact: true }),
+  ).toHaveAttribute("href", "/security/ssh")
+  await expect(layerRow(page, "ssh").getByText("passwords allowed", { exact: true })).toHaveClass(
     /text-warning/,
   )
   const passwords = await height()
 
   // Keys only is the expected answer and is plain; an unknown inbound policy
-  // is said in words rather than as a dash.
+  // is left unsaid rather than drawn as a dash.
   const keysOnly = {
     ...sshd,
     ports: ["22", "2222"],
+    socket: undefined,
     settings: sshd.settings.map((setting) =>
       setting.key === "passwordauthentication" ? { ...setting, value: "no" } : setting,
     ),
@@ -1547,14 +1544,18 @@ test("the overview's sshd node says how a login gets in, and the firewall's has 
     },
   })
   await page.goto("/security")
-  await expect(way(page, "ssh")).toContainText("Keys only")
-  await expect(way(page, "ssh")).toContainText("ports 22, 2222")
-  await expect(way(page, "ssh").locator("span.text-warning, span.text-destructive")).toHaveCount(0)
-  await expect(way(page, "firewall")).toContainText("inbound policy unknown")
-  await expect(way(page, "firewall")).not.toContainText("—")
+  await expect(layerRow(page, "ssh")).toContainText("keys only")
+  await expect(layerRow(page, "ssh")).toContainText(":22")
+  await expect(layerRow(page, "ssh")).toContainText(":2222")
+  await expect(
+    layerRow(page, "ssh").locator("span.text-warning, span.text-destructive"),
+  ).toHaveCount(0)
+  await expect(layerRow(page, "firewall")).toContainText("3 rules")
+  await expect(layerRow(page, "firewall")).not.toContainText("inbound")
+  await expect(layerRow(page, "firewall")).not.toContainText("—")
   expect(await height()).toEqual(passwords)
 
-  // Root by password is the red one.
+  // Root by password is the red one, and a finding with the directive's control.
   await mockSecurity(page, [], {
     overrides: {
       "/ssh/config": {
@@ -1566,21 +1567,24 @@ test("the overview's sshd node says how a login gets in, and the firewall's has 
     },
   })
   await page.goto("/security")
-  await expect(way(page, "ssh")).toContainText("Root can sign in")
-  await expect(way(page, "ssh").getByText("Root can sign in", { exact: true })).toHaveClass(
+  await expect(layerRow(page, "ssh")).toContainText("root can sign in")
+  await expect(layerRow(page, "ssh").getByText("root can sign in", { exact: true })).toHaveClass(
     /text-destructive/,
   )
+  await expect(
+    page.locator("[data-finding='ssh.root-password']").getByRole("link"),
+  ).toHaveAttribute("href", "/security/ssh?tab=settings&setting=permitrootlogin")
   expect(await height()).toEqual(passwords)
 })
 
-test("a reader who may not open sshd's settings is told so on sshd's node", async ({ page }) => {
+test("a reader who may not open sshd's settings is told so on the SSH row", async ({ page }) => {
   let asked = false
   await mockSecurity(page, [], { session: readonly })
   page.on("request", (request) => {
     if (request.url().endsWith("/api/v1/ssh/config")) asked = true
   })
   await page.goto("/security")
-  await expect(way(page, "ssh")).toContainText("Administrators only")
+  await expect(layerRow(page, "ssh")).toContainText("administrators only")
   expect(asked).toBe(false)
 })
 
@@ -1592,9 +1596,8 @@ for (const available of [false, true]) {
       overrides: { "/fail2ban/": { available, running: false, jails: [] } },
     })
     await page.goto("/security")
-    const reading = way(page, "intrusion")
-    await expect(reading).toContainText("fail2ban")
-    await expect(reading).toContainText(available ? "not running" : "not installed")
+    const reading = layerRow(page, "intrusion")
+    await expect(reading).toContainText(available ? "fail2ban not running" : "none installed")
     await expect(reading).not.toContainText("nothing is blocking")
   })
 }
@@ -1609,11 +1612,12 @@ test("an unreadable fail2ban status is unknown rather than absent protection", a
     }),
   )
   await page.goto("/security")
-  const reading = way(page, "intrusion")
+  const reading = layerRow(page, "intrusion")
   await expect(reading).toContainText("unreadable")
-  await expect(reading).toContainText("its status could not be read")
+  await expect(reading.getByRole("button", { name: "Retry Intrusion prevention" })).toBeVisible()
   await expect(reading).not.toContainText("nothing is blocking")
   await expect(reading).not.toContainText("not installed")
+  await expect(page.locator("[data-finding^='intrusion.']")).toHaveCount(0)
 })
 
 test("firewall and SSH changes use ordinary confirmation", async ({ page }) => {

@@ -457,7 +457,14 @@ sends that process `SIGHUP`, and only when the PID is on the list just built: an
 refused, so the route cannot signal an arbitrary process.
 
 `netsec.Exposure` grades who can reach this panel (`tailscale`, `tunnel`, `private`, `public`, `open`)
-from the allowlist and the host's interfaces. The setting lives in an env file nobody re-reads after
+from the allowlist and the host's interfaces. Each entry is graded by the whole range it holds, not
+its first address: `100.0.0.0/8` holds addresses outside the tailnet and is `public`, an IPv4-mapped
+entry (`::ffff:100.64.0.0/106`) is graded as the IPv4 range it is, and entries that together cover
+one family's whole space (`0.0.0.0/1` with `128.0.0.0/1`) are `open` as `0.0.0.0/0` is. The tailnet
+is `100.64.0.0/10` and Tailscale's IPv6 `fd7a:115c:a1e0::/48`; link-local ranges count as private.
+Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`) or by the kernel's
+`DEVTYPE=wireguard` in `/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is
+still found; `TailnetInterface` names the Tailscale device that is up, for the boundary. The setting lives in an env file nobody re-reads after
 install day, which is exactly why it belongs on screen. The handler adds `Client`, the address the
 request arrived from — `DescribeExposure` stays pure — because every lockout guard on the Security
 pages compares against that address and the pages should say what it is; the jail tuning offers it to
@@ -867,8 +874,11 @@ own traffic included if it is queued.
 from evidence the API gathers concurrently: **ingress** (Caddy holds the configured port and no
 other dashboard socket answers on a routable address — the listener walk with owners), **allowlist**
 (this request's address is inside the running allowlist; a loopback request names the SSH session
-carrying it), **tailnet** (an allowlist that admits 100.64/10 has a tailscale interface up),
-**ssh** (a socket listens on sshd's port, for a tunnel) and **previews** (every served port in
+carrying it), **tailnet** (an allowlist with an entry inside the tailnet has a tailscale interface up; an entry
+wider than the tailnet, such as `0.0.0.0/0`, does not make a host without Tailscale broken, and the
+sentence names the real device), **ssh** (a socket listens on sshd's port, or sshd itself listens on
+a port of its own from a `ListenAddress host:port` line, for a tunnel; a host with no SSH server is
+`unknown` and says so rather than calling its ports unread) and **previews** (every served port in
 21000–21999, and in the tailnet shares' 22000–22999, maps to a loopback upstream and is not funnelled,
 from `ServedTailnetPorts`; shared ports are counted apart in its sentence). Each is
 `held`, `broken` or `unknown` — unread evidence is never held.

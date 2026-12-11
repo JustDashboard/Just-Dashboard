@@ -220,12 +220,25 @@ protocol row.
 
 The security section has four reading pages (§15–16): the overview, SSH, Intrusion and Logins.
 The firewall, connections, interfaces and tools moved to the Network section in 0.7.1 and are
-described with it below; the overview's Firewall and Connections nodes open them there. The overview
-opens on the observed access identity line and then the ways onto the machine as a
-wiring picture whose nodes carry the area readings (`perimeter.tsx`: internet through firewall, fail2ban and sshd, and this browser
-through the allowlist). The **Access boundary** lists Caddy-only ingress, allowlist, tailnet, SSH
-tunnels and preview boundaries as held, broken or unknown. Automatic posture findings and their
-strip were removed in 0.7.5.
+described with it below; the overview's Firewall and Connections rows open them there. The overview
+(0.9.3, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
+(`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
+every address, and only *you* and *this host*'s tailnet address as facts; a failed read says
+"Unreadable" with Retry on the line. **Needs attention** lists what to fix, worst first: a tone dot
+and Critical, Warning or Notice, one sentence, and one button to the control that fixes it (a
+setting on SSH's page by `?setting=`, Firewall, Intrusion's engine tab, the allowlist in
+Configuration). The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
+`overview-model.test.js`) from the reads the page already makes, wait until every one of them has
+landed, and are one quiet "Nothing needs attention" line when none applies. **Protection**
+(`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
+SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
+word, then *through*, *now* and *open to*. A row whose read is out holds its height with bones, a
+failed one says "unreadable" with Retry, and one the reader may not read says "administrators only"
+and is never asked for; on a phone each layer is a card. The **Access boundary** (`BoundaryPanel`)
+lists Caddy-only ingress, allowlist, tailnet, SSH tunnels and preview boundaries as held, broken or
+unknown, with "4 of 5 held" in its head; a broken one is also a finding. Automatic posture findings
+and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.3 findings are not
+that route returning (see the decisions page).
 
 - **SSH:** the page opens on sshd's doors as a picture (`ssh-picture.tsx`) — the port, public keys
   with the keyed accounts' faces, passwords and root — drawn from the draft, so a staged change
