@@ -868,12 +868,6 @@ func (m *Manager) releaseOptions(tmuxName string, w *optionWrites) {
 
 // write sets one option to the value last asked for, once it is this write's
 // turn. A caller whose context ends while it waits gives up without writing.
-//
-// A value recorded while the command ran is written too, before the turn is
-// let go: the change that recorded it may give up waiting for the turn, and on
-// a session this process does not hold nothing retries it, so tmux would keep
-// this value for the option and that change's for the rest. Bounded, because
-// a change that does not give up writes its own value after this anyway.
 func (w *optionWrites) write(ctx context.Context, tmuxName, name string) error {
 	select {
 	case w.turn <- struct{}{}:
@@ -881,20 +875,10 @@ func (w *optionWrites) write(ctx context.Context, tmuxName, name string) error {
 		return ctx.Err()
 	}
 	defer func() { <-w.turn }()
-	written, wrote := "", false
-	for range 3 {
-		w.mu.Lock()
-		value := w.values[name]
-		w.mu.Unlock()
-		if wrote && value == written {
-			return nil
-		}
-		if err := hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, value).Run(); err != nil {
-			return err
-		}
-		written, wrote = value, true
-	}
-	return nil
+	w.mu.Lock()
+	value := w.values[name]
+	w.mu.Unlock()
+	return hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, value).Run()
 }
 
 // rememberOptions writes the session's settings onto tmux, retrying briefly.
@@ -920,7 +904,8 @@ func (m *Manager) rememberOptions(tmuxName string, opts ...option) {
 }
 
 // retryOptions writes the named options in the background until tmux takes
-// them or the tries run out, then lets go of w, which the caller hands over.
+// them, the tries run out, or, from the second try on, this process no longer
+// holds the session; then it lets go of w, which the caller hands over.
 func (m *Manager) retryOptions(tmuxName string, w *optionWrites, names []string) {
 	pending := append([]string(nil), names...)
 	go func() {

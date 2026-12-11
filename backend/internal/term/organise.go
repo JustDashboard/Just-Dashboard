@@ -167,12 +167,18 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	// correct, so the write is retried in the background exactly as Create's
 	// is, and the only thing at stake is whether the setting survives the next
 	// restart.
+	//
+	// The retry takes over the hold, and with it the values recorded above:
+	// recording them again here could put this change back over a newer one
+	// made while these writes were failing. A session this process does not
+	// hold gets the retry's first try only, with a context of its own, and
+	// this change still answers that it could not be stored. That try is what
+	// lands it whole when its writes gave up behind an older change's: the
+	// older change, part written, could otherwise leave tmux with its own
+	// title and this change's folder.
+	handed = true
+	m.retryOptions(tmuxName, w, failed)
 	if len(live) > 0 {
-		// The retry takes over the hold, and with it the values recorded
-		// above: recording them again here could put this change back over a
-		// newer one made while these writes were failing.
-		handed = true
-		m.retryOptions(tmuxName, w, failed)
 		return nil
 	}
 	return errors.New("could not store that on the tmux session")

@@ -138,7 +138,8 @@ func TestAWaitingRetryWritesTheLatestValue(t *testing.T) {
 	}
 	runTmux(t, "rename-session", "-t", hidden, sess.TmuxName)
 
-	if err := m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"}); err != nil {
+	err := m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"})
+	if err != nil {
 		t.Fatalf("SetMeta: %v", err)
 	}
 	waitForOptionWrites(t, m, sess.TmuxName)
@@ -248,44 +249,56 @@ func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
 	}
 }
 
-// On a session this process does not hold, a change whose writes give up is
-// still landed, by the write ahead of it, which also writes any value recorded
-// while its command ran. Nothing else would land it: no retry covers such a
-// session, and tmux would keep the older change's title with the newer one's
-// folder, a pair nobody asked for.
-func TestAChangeThatGaveUpIsLandedByTheWriteAheadOfIt(t *testing.T) {
-	m := newTmuxManager(t)
-	name := sessionPrefix + randomID()
-	runTmux(t, "new-session", "-d", "-s", name)
-	t.Cleanup(func() { _ = exec.Command("tmux", "kill-session", "-t", name).Run() })
+// On a session this process does not hold, a change whose writes give up
+// behind an older change's is still landed whole, by the one try the retry
+// makes in the background. Otherwise the older change, part written, would
+// leave tmux with its own title and the newer change's folder, a pair nobody
+// asked for, whichever of its writes the newer change arrived during.
+func TestAChangeThatGaveUpIsLandedWhole(t *testing.T) {
+	for _, during := range []string{"one", "f1"} {
+		t.Run("during "+during, func(t *testing.T) {
+			m := newTmuxManager(t)
+			name := sessionPrefix + randomID()
+			runTmux(t, "new-session", "-d", "-s", name)
+			t.Cleanup(func() { _ = exec.Command("tmux", "kill-session", "-t", name).Run() })
 
-	gate := gateTmux(t, "one", false)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	first := make(chan error, 1)
-	go func() { first <- m.SetMeta(ctx, name, SessionMeta{Title: "one", Folder: "f1"}) }()
-	gate.waitReached(t)
-	short, cancelShort := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancelShort()
-	if err := m.SetMeta(short, name, SessionMeta{Title: "two", Folder: "f2"}); err == nil {
-		t.Fatal("a change whose writes all gave up said it was stored")
-	}
-	gate.open(t)
-	if err := <-first; err != nil {
-		t.Fatalf("SetMeta: %v", err)
-	}
+			gate := gateTmux(t, during, false)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			first := make(chan error, 1)
+			go func() { first <- m.SetMeta(ctx, name, SessionMeta{Title: "one", Folder: "f1"}) }()
+			gate.waitReached(t)
+			// Given up once recorded, rather than on a clock, so that a slow
+			// listing in the ownership check cannot end it before it records.
+			newer, giveUp := context.WithCancel(ctx)
+			second := make(chan error, 1)
+			go func() {
+				second <- m.SetMeta(newer, name, SessionMeta{Title: "two", Folder: "f2"})
+			}()
+			waitForRecorded(t, m, name, folderOption, "f2")
+			giveUp()
+			if err := <-second; err == nil {
+				t.Fatal("a change whose writes all gave up said it was stored")
+			}
+			gate.open(t)
+			if err := <-first; err != nil {
+				t.Fatalf("SetMeta: %v", err)
+			}
 
-	waitForOptionWrites(t, m, name)
-	for _, s := range m.TmuxSessions(context.Background()) {
-		if s.Name != name {
-			continue
-		}
-		if s.Title != "two" || s.Folder != "f2" {
-			t.Fatalf("tmux holds title %q and folder %q, want the newer change whole: %q and %q", s.Title, s.Folder, "two", "f2")
-		}
-		return
+			waitForOptionWrites(t, m, name)
+			for _, s := range m.TmuxSessions(context.Background()) {
+				if s.Name != name {
+					continue
+				}
+				if s.Title != "two" || s.Folder != "f2" {
+					t.Fatalf("tmux holds title %q and folder %q, want the newer change whole",
+						s.Title, s.Folder)
+				}
+				return
+			}
+			t.Fatalf("%s is not in the tmux listing", name)
+		})
 	}
-	t.Fatalf("%s is not in the tmux listing", name)
 }
 
 // waitForOptionWrites waits until no write of the session's options holds its
@@ -366,8 +379,12 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 		"for a in \"$@\"; do [ \"$a\" = '" + value + "' ] && gated=1; done\n" +
 		"if [ -n \"$gated\" ]; then\n" +
 		"  : > '" + g.path("reached") + "'\n" +
-		"  while [ ! -e '" + g.path("open") + "' ] && [ -d '" + g.dir + "' ]; do sleep 0.01; done\n" +
-		"  [ -d '" + g.dir + "' ] || exit 1\n" +
+		"  n=0\n" +
+		"  while [ ! -e '" + g.path("open") + "' ] && [ -d '" + g.dir + "' ] &&\n" +
+		"    [ $n -lt 6000 ]; do\n" +
+		"    sleep 0.01; n=$((n+1))\n" +
+		"  done\n" +
+		"  [ -e '" + g.path("open") + "' ] || exit 1\n" +
 		"  if [ -e '" + g.path("refuse") + "' ] && [ ! -e '" + g.path("refused") + "' ]; then\n" +
 		"    : > '" + g.path("refused") + "'\n" +
 		"    echo 1 >> '" + g.path("log") + "'\n" +
@@ -387,8 +404,10 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 	// A test that fails with the gate shut leaves its held writes waiting on
 	// it: opening it lets them end. The script also gives up once the gate's
 	// folder is gone, which t.TempDir removes straight after, since a check
-	// every hundredth of a second can miss the gate opening in between, and a
-	// script left waiting would outlive the test binary.
+	// every hundredth of a second can miss the gate opening in between; and
+	// after a minute or so in any case, past every test's own deadline, for a
+	// test binary that dies before its cleanups run. A script left waiting
+	// would outlive the binary.
 	t.Cleanup(func() { _ = os.WriteFile(g.path("open"), nil, 0o644) })
 	t.Setenv("PATH", g.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return g
