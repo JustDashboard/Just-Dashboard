@@ -16,6 +16,7 @@ import {
   UPLOADS,
 } from "./docker-volume-files-fixture"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 
 /**
  * /docker/volumes/[name]: a volume as a page of its own, drawn as the
@@ -547,10 +548,8 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   }
   const rows = mountedBy(page).locator("[data-slot=volume-user]")
   await expect(rows).toHaveCount(2)
-  const heights = await rows.evaluateAll((all) =>
-    all.map((r) => Math.round(r.getBoundingClientRect().height)),
-  )
-  expect(new Set(heights).size).toBe(1)
+  const heights = await rowHeights(rows)
+  expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
   // Narrow, the path and read-only are the name's second line, read-only whole.
   await expect(rows.nth(1)).toContainText("/app/uploads")
   const readOnly = rows.nth(1).getByText("read-only", { exact: true }).filter({ visible: true })
@@ -846,9 +845,7 @@ for (const [width, height] of [
     await row(page, `${UPLOADS}/config.json`).waitFor()
     await page.evaluate(() => document.fonts.ready)
     await risen(page)
-    const heights = await page
-      .locator("[data-file-listing] tr[data-entry-path]")
-      .evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)))
+    const heights = await rowHeights(page.locator("[data-file-listing] tr[data-entry-path]"))
     expect(heights.length).toBeGreaterThan(3)
     expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
   })

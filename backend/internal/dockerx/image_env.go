@@ -29,7 +29,7 @@ func (c *Client) ImageEnv(ctx context.Context, imageID string) ([]string, error)
 	if ok {
 		return env, nil
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

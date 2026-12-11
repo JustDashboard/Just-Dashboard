@@ -188,7 +188,7 @@ func (e *EventLog) Start(ctx context.Context) {
 }
 
 func (e *EventLog) follow(ctx context.Context) error {
-	cli, err := e.client.api()
+	cli, err := e.client.api(ctx)
 	if err != nil {
 		return err
 	}

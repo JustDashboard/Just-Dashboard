@@ -238,7 +238,7 @@ func (c *Client) SnapshotStack(ctx context.Context, st *ComposeStack, config str
 	// container rather than through the compose file. A file that says
 	// `image: app:latest` records nothing useful; the container knows which
 	// `latest` it got.
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return snap
 	}

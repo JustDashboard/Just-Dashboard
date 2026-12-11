@@ -190,7 +190,10 @@ function StackPortsTable({
                       !trace && "pr-5 @4xl/ports:pr-4",
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-x-2">
+                    {/* One line's height: a tag's line is half a pixel taller than
+                        the status beside it, which made an inferred port's row the
+                        one row taller than the rest. */}
+                    <span className="flex h-[1lh] min-w-0 items-center gap-x-2">
                       <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
                       {port.route?.reach === "proxied" && (port.route.sites?.length ?? 0) > 1 && (
                         <MoreSites

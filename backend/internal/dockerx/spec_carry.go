@@ -192,7 +192,7 @@ func (s *ContainerSpec) KeepHostSettings(current *ContainerSpec) {
 // ReplacementSpec is SpecOf for replacing the container in place, with what
 // it still cannot carry in plain words (empty when nothing).
 func (c *Client) ReplacementSpec(ctx context.Context, id string) (*ContainerSpec, []string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

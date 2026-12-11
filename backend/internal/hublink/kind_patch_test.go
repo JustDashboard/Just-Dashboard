@@ -197,7 +197,7 @@ func newPatchEnv(t *testing.T, f *fakePatch, scope accountlink.Scope, off ...str
 		o.Fleet = &FleetSources{OSUpdates: src.read}
 	})
 	src.running = func() bool {
-		_, running := e.svc.RunningJob(context.Background(), KindPackagesUpgrade)
+		_, running, _ := e.svc.RunningJob(context.Background(), KindPackagesUpgrade)
 		return running
 	}
 	e.link(scope)
@@ -345,7 +345,7 @@ func TestAnUpgradeRunsThePackagesPagesJobAndEndsWithWhatChanged(t *testing.T) {
 	f.mu.Unlock()
 	started := e.clock().Unix()
 	beatWith(t, e, "jobs", fmt.Sprintf(`[{"commandId":"%s","kind":"packages.upgrade","state":"running","startedAt":%d,"phase":"upgrading"}]`, ulid(1), started))
-	job, _ := e.svc.RunningJob(t.Context(), KindPackagesUpgrade)
+	job, _, _ := e.svc.RunningJob(t.Context(), KindPackagesUpgrade)
 	var kept upgradeResume
 	if ok, err := job.ResumeState(&kept); !ok || err != nil || kept.Job != "run-1" || !kept.SecurityOnly || len(kept.Before) != 3 {
 		t.Fatalf("kept %+v %v %v", kept, ok, err)
@@ -584,7 +584,7 @@ func TestARebootWaitsForItsResultAndAHeartbeatThatListsIt(t *testing.T) {
 	if got := f.spentBy(); len(got) != 1 || got[0] != "hub:hub" {
 		t.Fatalf("budget spent by %v", got)
 	}
-	job, _ := e.svc.RunningJob(t.Context(), KindHostReboot)
+	job, _, _ := e.svc.RunningJob(t.Context(), KindHostReboot)
 	var kept rebootResume
 	if ok, _ := job.ResumeState(&kept); !ok || kept.AskedAt == 0 {
 		t.Fatalf("asked at was not kept: %+v", kept)
@@ -898,6 +898,19 @@ func TestWhatChangedDuringTheWaitStopsTheReboot(t *testing.T) {
 			},
 			reason: `{"reason":"busy"}`, errHas: `"Upgrading packages with apt-get", which ion started, is running here`,
 		},
+		{
+			name: "the hub's jobs could not be read",
+			change: func(t *testing.T, e *env, _ *fakePatch) {
+				// A running upgrade whose start does not read fails every
+				// look for one; it is another server's, so this server's
+				// job list still reads.
+				if _, err := e.svc.st.DB.Exec(`INSERT INTO hub_link_jobs(command_id, kind, server_id, state, phase, started_at, resume)
+					VALUES(?, ?, 'another-server', 'running', '', 'unreadable', '')`, ulid(2), KindPackagesUpgrade); err != nil {
+					t.Fatal(err)
+				}
+			},
+			reason: ``, errHas: "whether packages are being changed could not be read, so the server stays up",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fastReboot(t, rebootTiming{resultWait: 5 * time.Second, settle: 400 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: time.Hour})
@@ -948,6 +961,38 @@ func TestUpgradedCountsWhatChanged(t *testing.T) {
 	} {
 		if got := upgradedCount(before, tc.after); got != tc.want {
 			t.Errorf("after %v = %d, want %d", tc.after, got, tc.want)
+		}
+	}
+}
+
+// A reboot stopped right before it asks says busy only for a package change
+// that has begun; a look that failed carries no reason.
+func TestARebootStoppedByAFailedLookIsNotBusy(t *testing.T) {
+	refused := accountlink.RefuseWith(accountlink.ReasonBusy, "packages are being upgraded here")
+	if reason, text := upgradingFailure(refused); reason != accountlink.ReasonBusy || !strings.Contains(text, "stays up") {
+		t.Fatalf("a package change = %q %q", reason, text)
+	}
+	if reason, text := upgradingFailure(context.Canceled); reason != "" || !strings.Contains(text, "could not be read") {
+		t.Fatalf("a failed look = %q %q", reason, text)
+	}
+}
+
+// A busy check that could not look for the running job fails, rather than
+// read that as none running and start an upgrade or a reboot beside one.
+func TestABusyCheckThatCouldNotLookFails(t *testing.T) {
+	f := newFakePatch()
+	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+	p := &patch{svc: e.svc, host: f}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	checks := map[string]func(context.Context) error{
+		"busy":      func(ctx context.Context) error { return p.busy(ctx, KindPackagesUpgrade) },
+		"upgrading": p.upgrading,
+		"rebooting": p.rebooting,
+	}
+	for name, check := range checks {
+		if err := check(gone); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s that could not look = %v", name, err)
 		}
 	}
 }

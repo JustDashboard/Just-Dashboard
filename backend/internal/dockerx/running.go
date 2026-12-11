@@ -12,7 +12,7 @@ import (
 // uptime and limits, which the ports page, asking which container a socket
 // belongs to every fifteen seconds, has no use for.
 func (c *Client) ListRunning(ctx context.Context) ([]Container, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
