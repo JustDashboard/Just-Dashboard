@@ -20,13 +20,15 @@ import type { GitRepo } from "@/lib/types"
  * `<img src="docs/logo.png">`, an `<a href="CONTRIBUTING.md">`), since the
  * renderer reads those tags into the pictures and links they mean. A badge
  * that is a picture inside a link (`[![CI](ci.svg)](ci.md)`) has its picture
- * made a `raw` address before its link is read, so it is never mistaken for
- * the link. Fenced code and backticked spans are what the author typed and
- * are left as they are, as the renderer leaves them.
+ * made a `raw` address and its link a `blob` one, never the other way. Code
+ * is what the author typed and is left as it is, as the renderer leaves it:
+ * a fenced block, and a backticked span read as the renderer reads one, left
+ * to right, so a link whose words are code (`` [`make`](docs/make.md) ``) is
+ * still a link, and a link written inside a span stays the span's words.
  *
- * Every pattern is bounded and none can look back past a `[`, a `<` or the
- * end of a line, so a README of half a megabyte of brackets is read once, not
- * once per bracket.
+ * Read in one pass from left to right; every pattern is bounded and tried
+ * only where a reference can start (`[`, `!`, `<`), so a README of half a
+ * megabyte of brackets or backticks is read once, not once per bracket.
  */
 export function absoluteReadme(
   source: string,
@@ -41,7 +43,10 @@ export function absoluteReadme(
     if (/^[\\/]{2}/.test(path) || /[\s\u0000-\u001f\u007f\\]/.test(path)) return undefined
     const [plain, rest = ""] = splitSuffix(path)
     const parts = plain.startsWith("/") ? [] : folder ? folder.split("/") : []
-    for (const part of plain.split("/")) {
+    for (const written of plain.split("/")) {
+      // A name written escaped (`My%20Notes.md`, as a link must spell a
+      // space) is escaped once, not twice.
+      const part = unescaped(written)
       if (!part || part === ".") continue
       if (part === "..") {
         if (parts.length === 0) return undefined
@@ -56,65 +61,164 @@ export function absoluteReadme(
     const path = resolve(target)
     return path ? `${base}/${kind}/${branch}/${path}` : undefined
   }
-  return outsideCode(source, (prose) =>
-    prose
-      .replace(README_IMAGE, (all, text: string, target: string, title: string) => {
-        const to = whole("raw", target)
-        return to ? `![${text}](${to}${title})` : all
-      })
-      .replace(README_LINK, (all, text: string, target: string, title: string) => {
-        const to = whole("blob", target)
-        return to ? `[${text}](${to}${title})` : all
-      })
-      .replace(
-        README_TAG,
-        (all, head: string, tag: string, attr: string, quote: string, target) => {
-          const kind = tag.toLowerCase() === "a" && attr.toLowerCase() === "href" ? "blob" : "raw"
-          const to = whole(kind, target)
-          return to ? `${head}${quote}${to}${quote}` : all
-        },
-      ),
-  )
+  // The reference starting at `at`, made whole: what replaces it and how
+  // long it was, or nothing when none starts there.
+  const at = (prose: string, start: number): [string, number] | undefined => {
+    const ch = prose[start]
+    if (ch === "!") {
+      const match = exec(README_IMAGE, prose, start)
+      if (!match) return undefined
+      const [all, text, target, title] = match
+      const to = whole("raw", target)
+      return [to ? `![${text}](${to}${title})` : all, all.length]
+    }
+    if (ch === "[") {
+      // After a `!` it is a picture's, which the `!` was tried as.
+      const match = prose[start - 1] === "!" ? null : exec(README_LINK, prose, start)
+      if (!match) return undefined
+      const [all, text, target, title] = match
+      const to = whole("blob", target)
+      // Its words are read too: a badge's picture is made whole even where
+      // the link around it is already an address.
+      const words = rewriteProse(text, at)
+      return [`[${words}]${to ? `(${to}${title})` : all.slice(text.length + 2)}`, all.length]
+    }
+    if (ch === "<") {
+      const match = exec(README_TAG, prose, start)
+      if (!match) return undefined
+      const [all, head, tag, attr, quote, target] = match
+      const kind = tag.toLowerCase() === "a" && attr.toLowerCase() === "href" ? "blob" : "raw"
+      const to = whole(kind, target)
+      return [to ? `${head}${quote}${to}${quote}` : all, all.length]
+    }
+    return undefined
+  }
+  return outsideFences(source, (prose) => rewriteProse(prose, at))
+}
+
+/** `decodeURIComponent`, or the words as written where they are not a valid escape. */
+function unescaped(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
+
+/** `pattern` matched at `start` and nowhere else. */
+function exec(pattern: RegExp, text: string, start: number): RegExpExecArray | null {
+  pattern.lastIndex = start
+  return pattern.exec(text)
 }
 
 // What a reference's parts may hold: bounded, and never a bracket, so a scan
-// from one `[` stops at the next.
+// from one `[` stops at the next. An address may hold one level of
+// parentheses, as the renderer reads it (a Wikipedia link ends in one).
 const REF_TEXT = String.raw`(?:[^\[\]\\]|\\.){0,1000}`
-const REF_TARGET = String.raw`\(\s{0,20}<?([^()\s<>]{1,2000})>?((?:\s{1,20}"[^"\n]{0,1000}")?)\s{0,20}\)`
+const REF_ADDRESS = String.raw`[^()\s<>]{1,2000}(?:\([^()\s<>]{0,200}\)[^()\s<>]{0,200})?`
+const REF_TARGET = String.raw`\(\s{0,20}<?(${REF_ADDRESS})>?((?:\s{1,20}"[^"\n]{0,1000}")?)\s{0,20}\)`
 
 /** `![alt](path "title")`. */
-const README_IMAGE = new RegExp(String.raw`!\[(${REF_TEXT})\]${REF_TARGET}`, "g")
+const README_IMAGE = new RegExp(String.raw`!\[(${REF_TEXT})\]${REF_TARGET}`, "y")
 
 /**
- * `[text](path)`, not a picture (`!` before it) nor an escaped bracket, its
- * text holding at most a picture already made whole (a badge).
+ * `[text](path)`, its text holding at most a picture (a badge). Not tried
+ * after a `!` (`at`), and an escaped bracket is passed over before it is
+ * tried (`rewriteProse`): a look behind in the pattern would keep the engine
+ * from compiling it, and read it ten times slower.
  */
 const README_LINK = new RegExp(
-  String.raw`(?<![!\\])\[((?:[^\[\]\\]|\\.|!\[${REF_TEXT}\]\([^()\s]{0,2000}\)){0,1000})\]${REF_TARGET}`,
-  "g",
+  String.raw`\[((?:[^\[\]\\]|\\.|!\[${REF_TEXT}\]\([^()\s]{0,2000}\)){0,1000})\]${REF_TARGET}`,
+  "y",
 )
 
 /** `<img src="…">`, `<video src="…">`, `<source src="…">` and `<a href="…">`, as one tag. */
 const README_TAG =
-  /(<(img|video|source|a)\b[^<>]{0,2000}?\s(src|href)\s{0,20}=\s{0,20})(["'])([^"'<>\s]{1,2000})\4/gi
+  /(<(img|video|source|a)\b[^<>]{0,2000}?\s(src|href)\s{0,20}=\s{0,20})(["'])([^"'<>\s]{1,2000})\4/iy
+
+/** How far a backticked span is looked for before its backticks are read as words. */
+const SPAN_REACH = 2000
 
 /**
- * `rewrite` applied to the prose only: a fenced block, and a backticked span
- * in a line, pass through as they were written.
+ * The prose with each reference `at` finds made whole, read from left to
+ * right as the renderer reads it (`parseInline`): a backslash keeps the
+ * character after it, and a run of backticks opens a span that the same run
+ * closes, which passes through as it was written (`codeSpanEnd`).
  */
-function outsideCode(source: string, rewrite: (prose: string) => string): string {
+function rewriteProse(
+  prose: string,
+  at: (prose: string, start: number) => [string, number] | undefined,
+): string {
+  const out: string[] = []
+  let copied = 0
+  let index = 0
+  while (index < prose.length) {
+    const ch = prose[index]
+    if (ch === "\\") {
+      index += 2
+      continue
+    }
+    if (ch === "`") {
+      index = codeSpanEnd(prose, index)
+      continue
+    }
+    if (ch === "!" || ch === "[" || ch === "<") {
+      const made = at(prose, index)
+      if (made) {
+        out.push(prose.slice(copied, index), made[0])
+        index += made[1]
+        copied = index
+        continue
+      }
+    }
+    index++
+  }
+  out.push(prose.slice(copied))
+  return out.join("")
+}
+
+/**
+ * Where reading goes on after the run of backticks at `start`. The renderer
+ * tries the whole run, and while nothing closes it reads one backtick as a
+ * word and tries the rest; so the span that opens is the longest tail of the
+ * run that a later run as long or longer closes, within the paragraph and
+ * `SPAN_REACH`. Worked out in one look along the reach that stops at the
+ * first run long enough, so a run is never tried once per backtick and a
+ * span is read once.
+ */
+function codeSpanEnd(prose: string, start: number): number {
+  let run = start
+  while (prose[run] === "`") run++
+  const length = run - start
+  const limit = Math.min(prose.length, run + SPAN_REACH)
+  let longest = 0
+  for (let index = run; index < limit && longest < length;) {
+    if (prose[index] === "`") {
+      let end = index
+      while (end < limit && prose[end] === "`") end++
+      longest = Math.max(longest, end - index)
+      index = end
+    } else if (prose[index] === "\n" && prose[index + 1] === "\n") {
+      // A blank line ends the paragraph a span is read in.
+      break
+    } else index++
+  }
+  const ticks = Math.min(length, longest)
+  if (ticks === 0) return run
+  return prose.indexOf("`".repeat(ticks), run) + ticks
+}
+
+/**
+ * `rewrite` applied to the prose only: a fenced block passes through as it
+ * was written.
+ */
+function outsideFences(source: string, rewrite: (prose: string) => string): string {
   const out: string[] = []
   let prose: string[] = []
   let fence = ""
   const flush = () => {
     if (prose.length === 0) return
-    out.push(
-      prose
-        .join("\n")
-        .split(/(`[^`\n]*`)/)
-        .map((part, index) => (index % 2 ? part : rewrite(part)))
-        .join(""),
-    )
+    out.push(rewrite(prose.join("\n")))
     prose = []
   }
   for (const line of source.split("\n")) {

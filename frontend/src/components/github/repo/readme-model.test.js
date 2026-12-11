@@ -80,11 +80,67 @@ describe("absoluteReadme", () => {
       ),
     )
   })
+  test("a link whose words are code is still a link, and a link inside a span stays words", () => {
+    expect(at("See [`CONTRIBUTING.md`](CONTRIBUTING.md) and ![`shot`](shot.png).")).toBe(
+      "See [`CONTRIBUTING.md`](https://github.com/northwind/api/blob/main/CONTRIBUTING.md) " +
+        "and ![`shot`](https://github.com/northwind/api/raw/main/shot.png).",
+    )
+    // A span opened by two backticks holds one, and its link is the words typed; an
+    // unclosed backtick is a word, and what follows it is read.
+    expect(at("``a `[x](x.md)` b`` then [y](y.md), and ` alone [z](z.md)")).toBe(
+      "``a `[x](x.md)` b`` then [y](https://github.com/northwind/api/blob/main/y.md), " +
+        "and ` alone [z](https://github.com/northwind/api/blob/main/z.md)",
+    )
+    // A span ends with its paragraph.
+    expect(at("`a\n\nb` [x](x.md)")).toBe(
+      "`a\n\nb` [x](https://github.com/northwind/api/blob/main/x.md)",
+    )
+    // An escaped bracket or backtick is a character, not the start of anything.
+    expect(at("\\[x](x.md) \\`[y](y.md)\\`")).toBe(
+      "\\[x](x.md) \\`[y](https://github.com/northwind/api/blob/main/y.md)\\`",
+    )
+  })
+  test("a badge's picture is made whole where its link is an address already", () => {
+    expect(at("[![CI](ci.svg)](https://ci.example.net/northwind)")).toBe(
+      "[![CI](https://github.com/northwind/api/raw/main/ci.svg)](https://ci.example.net/northwind)",
+    )
+    expect(at('[<img src="logo.png">](docs/a.md)')).toBe(
+      '[<img src="https://github.com/northwind/api/raw/main/logo.png">]' +
+        "(https://github.com/northwind/api/blob/main/docs/a.md)",
+    )
+  })
+  test("a name written escaped is escaped once, and an escaped climb is still a climb", () => {
+    expect(at("[notes](docs/My%20Notes.md) [odd](%zz.md)")).toBe(
+      "[notes](https://github.com/northwind/api/blob/main/docs/My%20Notes.md) " +
+        "[odd](https://github.com/northwind/api/blob/main/%25zz.md)",
+    )
+    expect(at("[up](%2E%2E/x.md)")).toBe("[up](%2E%2E/x.md)")
+  })
+  test("an address may hold one pair of parentheses, as the renderer reads it", () => {
+    expect(at("[spec](docs/rfc(draft).md)")).toBe(
+      "[spec](https://github.com/northwind/api/blob/main/docs/rfc(draft).md)",
+    )
+  })
   // A hundred thousand open brackets took the old patterns minutes; read in one pass, a
-  // fraction of a second, with room for a loaded machine.
+  // fraction of a second, with room for a loaded machine. Backticks too: a span is looked
+  // for once per run, never once per backtick.
   test("a hundred thousand brackets are read in one pass", () => {
+    let falling = ""
+    for (let ticks = 60; ticks > 0; ticks--) falling += "`".repeat(ticks) + "a"
     const started = performance.now()
-    for (const filler of ["[", "![", "[a", "<img ", "[![a](b)", "[a](" + "b".repeat(3000)]) {
+    for (const filler of [
+      "[",
+      "![",
+      "[a",
+      "<img ",
+      "[![a](b)",
+      "[a](" + "b".repeat(3000),
+      "[`",
+      "`[",
+      "![`",
+      "[a`](",
+      falling,
+    ]) {
       at(filler.repeat(Math.ceil(100_000 / filler.length)))
     }
     expect(performance.now() - started).toBeLessThan(2000)
