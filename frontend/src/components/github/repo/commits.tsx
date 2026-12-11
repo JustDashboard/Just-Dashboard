@@ -84,7 +84,7 @@ export function RepoCommitsWorkbench() {
             max={SIDE.max}
             onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
             onReset={resetWidth}
-            className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
+            className="absolute inset-y-0 -right-1 z-sticky"
           />
         </Pane>
         <Pane
