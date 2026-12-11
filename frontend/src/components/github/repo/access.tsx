@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { Slash, UserMinus, UserPlus, Users } from "@/components/icons"
 import { Explain } from "@/components/explain"
 import { Field } from "@/components/form"
@@ -33,7 +33,13 @@ import {
   peopleReason,
   roleWord,
 } from "@/components/github/repo/model"
-import { AbilityButton, Blocked, useActReason, useRepo } from "@/components/github/repo/shared"
+import {
+  AbilityButton,
+  Blocked,
+  useActReason,
+  useReadAgain,
+  useRepo,
+} from "@/components/github/repo/shared"
 import { useHubSession } from "@/components/network/hub-session"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, put } from "@/lib/api"
@@ -175,13 +181,7 @@ function AccessPeople() {
     [repo.fullName],
   )
   // The page's Refresh reads the people again, keeping the rows up meanwhile.
-  const { refresh } = read
-  const seen = useRef(round)
-  useEffect(() => {
-    if (seen.current === round) return
-    seen.current = round
-    refresh()
-  }, [round, refresh])
+  useReadAgain(round, read.refresh)
   const [inviting, setInviting] = useState(false)
   const me = useConnectedLogin()
   const personal = repo.owner.type === "User"
