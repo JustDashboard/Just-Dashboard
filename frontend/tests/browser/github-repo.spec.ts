@@ -3279,6 +3279,60 @@ test.describe("settings and the danger zone", () => {
     )
   })
 
+  test("a reader who leaves while a rename moves the checkouts here is not brought back", async ({
+    page,
+  }) => {
+    let answer = () => {}
+    const mock = await mockGitHubRepo(page, {
+      remoteHeld: new Promise<void>((done) => (answer = done)),
+    })
+    // Where the page is taken, not what the list it lands on prefetches for its links.
+    const asked: string[] = []
+    page.on("request", (request) => {
+      const headers = Object.keys(request.headers())
+      if (!headers.some((name) => name.startsWith("next-router-") && name.includes("prefetch")))
+        asked.push(new URL(request.url()).pathname)
+    })
+    await page.goto(`${API}&tab=settings`)
+    await expect(page.getByRole("link", { name: "Open in Local Git" })).toBeVisible()
+    await page.getByRole("form", { name: "Repository settings" }).getByLabel("Name").fill("api-v2")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    // The rename has landed and the checkout's change waits; the reader goes back to the list.
+    await expect.poll(() => mock.remotes.length).toBe(1)
+    await page.getByRole("main").getByRole("link", { name: "GitHub", exact: true }).click()
+    await expect(page).toHaveURL(/\/github\?account=1$/)
+    answer()
+    await expect(page.getByText("1 checkout now fetches from northwind/api-v2.")).toBeVisible()
+    // The save's end takes nobody to the renamed repository.
+    await expect(page.waitForURL(/northwind\/api-v2/, { timeout: 1500 })).rejects.toThrow()
+    expect(asked.filter((path) => path.startsWith("/github/northwind/api-v2"))).toEqual([])
+  })
+
+  test("a rename that waits on its checkouts lands on the view shown by then", async ({ page }) => {
+    let answer = () => {}
+    const mock = await mockGitHubRepo(page, {
+      remoteHeld: new Promise<void>((done) => (answer = done)),
+    })
+    await page.goto(`${API}&tab=settings`)
+    await expect(page.getByRole("link", { name: "Open in Local Git" })).toBeVisible()
+    await page.getByRole("form", { name: "Repository settings" }).getByLabel("Name").fill("api-v2")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(() => mock.remotes.length).toBe(1)
+    await page.getByRole("tab", { name: "Overview" }).click()
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    answer()
+    // The Overview the reader went to, at the new address, not Settings again.
+    await expect(page).toHaveURL(/\/github\/northwind\/api-v2\?account=1$/)
+    await expect(page.locator("[data-slot=github-repo-identity]")).toContainText("api-v2")
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
   test("making it public says what that shows, then sends the change", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
     await page.goto(`${API}&tab=settings`)

@@ -153,6 +153,20 @@ function RepoBody({
     const unwritten = asked === null && tab !== "overview"
     if (unwritten || tab !== repoTabOf(address) || remembered !== tab) setAddress(tab)
   }, [tab, address, asked, remembered, setAddress])
+  // A rename's save moves this server's checkouts before the page follows
+  // it, which can take a while: the page follows only while it is still
+  // open, and onto the view shown by then, not the one Save was pressed on.
+  const open = useRef(false)
+  const shown = useRef(tab)
+  useEffect(() => {
+    shown.current = tab
+  })
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
   const account = useAccountFor(fullName, search.get("account"))
   const connection = account.connection
   const path = connection === null ? "" : githubRepoApi(connection, fullName)
@@ -262,9 +276,15 @@ function RepoBody({
       tab={tab}
       setTab={setAddress}
       head={head}
-      onRenamed={(name) =>
-        router.replace(githubRepoHref(`${repo.owner.login}/${name}`, { account: connection, tab }))
-      }
+      onRenamed={(name) => {
+        if (!open.current) return
+        router.replace(
+          githubRepoHref(`${repo.owner.login}/${name}`, {
+            account: connection,
+            tab: shown.current,
+          }),
+        )
+      }}
     />
   )
 }
