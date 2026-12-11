@@ -144,7 +144,10 @@ function findingRow(
     id: finding.id,
     level: finding.level,
     title: finding.title,
-    detail: finding.title,
+    // The title stands alone on its line; the whole sentence, with the
+    // address, is what pressing it opens.
+    summary: finding.title,
+    detail: finding.sentence,
     action,
   }
 }

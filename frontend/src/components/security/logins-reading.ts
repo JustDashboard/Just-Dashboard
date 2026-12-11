@@ -273,7 +273,10 @@ export type LoginFinding = {
   id: string
   kind: LoginFindingKind
   level: "critical" | "warning" | "notice"
+  /** Short enough to stand whole on a phone's line. */
   title: string
+  /** The whole sentence, with the address: what the title opens to. */
+  sentence: string
   /** The open session it is about, which the finding can end. */
   session?: LoginSession
   /** The address it is about, which the finding can block. */
@@ -327,7 +330,8 @@ export function loginFindings({
       id: `breach:${breach.from}:${breach.loginTime}`,
       kind: "breach",
       level: "critical",
-      title: `${breach.user} signed in from ${breach.from} after ${breach.failedBefore!.toLocaleString()} failed ${breach.failedBefore === 1 ? "attempt" : "attempts"} from it.`,
+      title: `${breach.user} signed in after ${attemptCount(breach.failedBefore!)}`,
+      sentence: `${breach.user} signed in from ${breach.from} after ${attemptCount(breach.failedBefore!)} from it.`,
       session: sessionOf(breach, open),
       address: breach.from,
     })
@@ -341,7 +345,8 @@ export function loginFindings({
       id: `root-password:${rootPassword.loginTime}`,
       kind: "root-password",
       level: "warning",
-      title: `root signed in over SSH with a password from ${rootPassword.from}.`,
+      title: "root signed in with a password",
+      sentence: `root signed in over SSH with a password from ${rootPassword.from}.`,
       session: sessionOf(rootPassword, open),
     })
   }
@@ -355,7 +360,8 @@ export function loginFindings({
         id: `public:${outside.from}:${outside.tty}`,
         kind: "public",
         level: "warning",
-        title: `${outside.user} is signed in from the internet (${outside.from}) while this panel answers only on the tailnet.`,
+        title: `${outside.user} is in from the internet`,
+        sentence: `${outside.user} is signed in from the internet (${outside.from}) while this panel answers only on the tailnet.`,
         session: outside,
         address: outside.from,
       })
@@ -368,28 +374,47 @@ export function loginFindings({
       id: `first:${first.user}:${first.loginTime}`,
       kind: "first",
       level: "notice",
-      title: `${first.user} signed in for the first time${first.from ? ` from ${first.from}` : ""}.`,
+      title: `${first.user} signed in for the first time`,
+      sentence: `${first.user} signed in for the first time${first.from ? ` from ${first.from}` : ""}.`,
       session: sessionOf(first, open),
       address: fromInternet(first.from) ? first.from : undefined,
     })
   }
 
   if (historyError) {
-    findings.push({ id: "record", kind: "record", level: "warning", title: historyError })
+    findings.push({
+      id: "record",
+      kind: "record",
+      level: "warning",
+      title: "No login record can be read",
+      sentence: historyError,
+    })
   } else {
     const source = history && historySourceWords(history)
     if (source)
-      findings.push({ id: "record", kind: "record", level: "notice", title: `${source}.` })
+      findings.push({
+        id: "record",
+        kind: "record",
+        level: "notice",
+        title: `Login record read from ${history.source === "journal" ? "the journal" : history.source}`,
+        sentence: `${source}.`,
+      })
   }
   if (summaryError) {
     findings.push({
       id: "failed-record",
       kind: "failed-record",
       level: "notice",
-      title: summaryError,
+      title: "No failed-login record can be read",
+      sentence: summaryError,
     })
   }
   return findings
+}
+
+/** "1 failed attempt", "112 failed attempts". */
+function attemptCount(n: number) {
+  return `${n.toLocaleString()} failed ${n === 1 ? "attempt" : "attempts"}`
 }
 
 /** The view an address asks for, with the old `?failed=1` landing on Failed attempts. */

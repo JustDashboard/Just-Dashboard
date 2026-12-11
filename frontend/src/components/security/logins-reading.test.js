@@ -197,10 +197,15 @@ test("findings: each about one thing, worst first, none for the expected state",
     now: NOW,
   })
   expect(found.map((f) => f.kind)).toEqual(["breach", "root-password", "public", "first"])
-  expect(found[0].title).toBe("deploy signed in from 203.0.113.7 after 14 failed attempts from it.")
+  expect(found[0].title).toBe("deploy signed in after 14 failed attempts")
+  expect(found[0].sentence).toBe(
+    "deploy signed in from 203.0.113.7 after 14 failed attempts from it.",
+  )
   expect(found[0].session?.tty).toBe("pts/1")
   expect(found[0].address).toBe("203.0.113.7")
-  expect(found[1].title).toContain("198.51.100.4")
+  expect(found[1].sentence).toContain("198.51.100.4")
+  // Every title stands whole on a phone's line.
+  for (const finding of found) expect(finding.title.length).toBeLessThanOrEqual(44)
   expect(found[3].address).toBeUndefined()
 
   const quiet = loginFindings({
@@ -233,7 +238,7 @@ test("findings say the record's source and an unreadable record", () => {
     now: NOW,
   })
   expect(none.map((f) => f.kind)).toEqual(["record", "failed-record"])
-  expect(none[0].title).toContain("tried last and wtmpdb")
+  expect(none[0].sentence).toContain("tried last and wtmpdb")
 })
 
 test("the old ?failed=1 lands on Failed attempts", () => {

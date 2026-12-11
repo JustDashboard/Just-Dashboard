@@ -222,15 +222,22 @@ test.describe("logins", () => {
     await expect(line).toContainText("new address")
     const findings = page.locator("[data-slot=login-findings] [data-finding]")
     await expect(findings).toHaveCount(4)
-    await expect(findings.nth(0)).toContainText(
-      "deploy signed in from 198.51.100.4 after 112 failed attempts from it.",
-    )
-    await expect(findings.nth(1)).toContainText(
-      "root signed in over SSH with a password from 203.0.113.70.",
-    )
-    await expect(findings.nth(2)).toContainText("signed in from the internet (198.51.100.77)")
+    await expect(findings.nth(0)).toContainText("deploy signed in after 112 failed attempts")
+    await expect(findings.nth(1)).toContainText("root signed in with a password")
+    await expect(findings.nth(2)).toContainText("deploy is in from the internet")
     await expect(findings.nth(3)).toContainText("backup signed in for the first time")
-    await expect(findings.nth(3).getByRole("button")).toHaveCount(0)
+    await expect(findings.nth(3).getByRole("button", { name: /^(End|Block)$/ })).toHaveCount(0)
+    await expect(findings.nth(3).getByRole("link")).toHaveCount(0)
+    // The title stands whole on a phone's line; the sentence with the address
+    // is what pressing it opens.
+    await findings
+      .nth(0)
+      .getByRole("button", { name: /signed in after 112/ })
+      .click()
+    await expect(
+      page.getByText("deploy signed in from 198.51.100.4 after 112 failed attempts from it."),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
     await expect(findings.nth(1).getByRole("link", { name: "Settings" })).toHaveAttribute(
       "href",
       "/security/ssh?tab=settings&setting=permitrootlogin",
@@ -433,7 +440,7 @@ test.describe("logins", () => {
     await page.goto(LOGINS)
     await loaded(page)
     const findings = page.locator("[data-slot=login-findings]")
-    await expect(findings).toContainText("Read from the journal: this server keeps no wtmp.")
+    await expect(findings).toContainText("Login record read from the journal")
     await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
       "at least 2,330 failed attempts",
     )
@@ -516,7 +523,10 @@ test.describe("logins", () => {
     await page.goto(LOGINS)
     await loaded(page)
     const findings = page.locator("[data-slot=login-findings]")
-    await expect(findings).toContainText("tried last, wtmpdb, the journal")
+    await expect(findings).toContainText("No login record can be read")
+    await findings.getByRole("button", { name: "No login record can be read" }).click()
+    await expect(page.getByText(/tried last, wtmpdb, the journal/).first()).toBeVisible()
+    await page.keyboard.press("Escape")
     await expect(findings.getByRole("link", { name: "Packages" }).first()).toHaveAttribute(
       "href",
       "/packages",
