@@ -35,6 +35,60 @@ describe("absoluteReadme", () => {
       '[a](https://github.com/o/r/blob/release%2F1.0/b.md "B")',
     )
   })
+  test("links side by side are each made whole", () => {
+    expect(at("[a](a.md)[b](b.md), ![c](c.png)![d](d.png)")).toBe(
+      "[a](https://github.com/northwind/api/blob/main/a.md)" +
+        "[b](https://github.com/northwind/api/blob/main/b.md), " +
+        "![c](https://github.com/northwind/api/raw/main/c.png)" +
+        "![d](https://github.com/northwind/api/raw/main/d.png)",
+    )
+  })
+  test("a badge's picture is a raw file and its link a page, never the other way", () => {
+    expect(at("[![CI](docs/ci.svg)](docs/ci.md)")).toBe(
+      "[![CI](https://github.com/northwind/api/raw/main/docs/ci.svg)]" +
+        "(https://github.com/northwind/api/blob/main/docs/ci.md)",
+    )
+  })
+  test("the HTML a README is laid out in is made whole too", () => {
+    expect(at('<p align="center"><img width="200" src="docs/logo.png" alt="Logo"></p>')).toBe(
+      '<p align="center"><img width="200" src="https://github.com/northwind/api/raw/main/docs/logo.png" alt="Logo"></p>',
+    )
+    expect(at("<a href='CONTRIBUTING.md'>Contributing</a> <video src=\"demo.mp4\"></video>")).toBe(
+      "<a href='https://github.com/northwind/api/blob/main/CONTRIBUTING.md'>Contributing</a> " +
+        '<video src="https://github.com/northwind/api/raw/main/demo.mp4"></video>',
+    )
+    // An absolute address, a data- attribute and srcset are left as written.
+    const kept =
+      '<img src="https://example.net/a.png"><img data-src="a.png"><img srcset="a.png 2x">'
+    expect(at(kept)).toBe(kept)
+  })
+  test("code is what the author typed: fences and backticked spans are left alone", () => {
+    const source = [
+      "Run `[x](docs/x.md)` like this:",
+      "```md",
+      "![shot](docs/shot.png)",
+      "```",
+      "~~~",
+      '<img src="a.png">',
+      "~~~",
+      "Then [read](docs/x.md).",
+    ].join("\n")
+    expect(at(source)).toBe(
+      source.replace(
+        "[read](docs/x.md)",
+        "[read](https://github.com/northwind/api/blob/main/docs/x.md)",
+      ),
+    )
+  })
+  // A hundred thousand open brackets took the old patterns minutes; read in one pass, a
+  // fraction of a second, with room for a loaded machine.
+  test("a hundred thousand brackets are read in one pass", () => {
+    const started = performance.now()
+    for (const filler of ["[", "![", "[a", "<img ", "[![a](b)", "[a](" + "b".repeat(3000)]) {
+      at(filler.repeat(Math.ceil(100_000 / filler.length)))
+    }
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
 })
 
 test("languageShares turns bytes into shares, largest first, crumbs dropped", () => {

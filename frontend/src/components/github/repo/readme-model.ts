@@ -14,6 +14,18 @@ import type { GitRepo } from "@/lib/types"
  * media reader fetches for the page, and a link to GitHub's `blob` page. A
  * reference that already has a scheme, a fragment and anything that is not a
  * plain path are left as they were written.
+ *
+ * The HTML a README is often laid out in counts too (a centred
+ * `<img src="docs/logo.png">`, an `<a href="CONTRIBUTING.md">`), since the
+ * renderer reads those tags into the pictures and links they mean. A badge
+ * that is a picture inside a link (`[![CI](ci.svg)](ci.md)`) has its picture
+ * made a `raw` address before its link is read, so it is never mistaken for
+ * the link. Fenced code and backticked spans are what the author typed and
+ * are left as they are, as the renderer leaves them.
+ *
+ * Every pattern is bounded and none can look back past a `[`, a `<` or the
+ * end of a line, so a README of half a megabyte of brackets is read once, not
+ * once per bracket.
  */
 export function absoluteReadme(
   source: string,
@@ -39,15 +51,86 @@ export function absoluteReadme(
     return `${parts.map(encodeURIComponent).join("/")}${rest}`
   }
   const branch = encodeURIComponent(ref)
-  return source.replace(
-    /(!?)\[((?:[^\]\\]|\\.)*)\]\(\s*<?([^)\s>]+)>?((?:\s+"[^"]*")?)\s*\)/g,
-    (whole, bang: string, text: string, target: string, title: string) => {
-      const path = resolve(target)
-      if (!path) return whole
-      const kind = bang ? "raw" : "blob"
-      return `${bang}[${text}](${base}/${kind}/${branch}/${path}${title})`
-    },
+  const whole = (kind: "raw" | "blob", target: string): string | undefined => {
+    const path = resolve(target)
+    return path ? `${base}/${kind}/${branch}/${path}` : undefined
+  }
+  return outsideCode(source, (prose) =>
+    prose
+      .replace(README_IMAGE, (all, text: string, target: string, title: string) => {
+        const to = whole("raw", target)
+        return to ? `![${text}](${to}${title})` : all
+      })
+      .replace(README_LINK, (all, text: string, target: string, title: string) => {
+        const to = whole("blob", target)
+        return to ? `[${text}](${to}${title})` : all
+      })
+      .replace(
+        README_TAG,
+        (all, head: string, tag: string, attr: string, quote: string, target) => {
+          const kind = tag.toLowerCase() === "a" && attr.toLowerCase() === "href" ? "blob" : "raw"
+          const to = whole(kind, target)
+          return to ? `${head}${quote}${to}${quote}` : all
+        },
+      ),
   )
+}
+
+// What a reference's parts may hold: bounded, and never a bracket, so a scan
+// from one `[` stops at the next.
+const REF_TEXT = String.raw`(?:[^\[\]\\]|\\.){0,1000}`
+const REF_TARGET = String.raw`\(\s{0,20}<?([^()\s<>]{1,2000})>?((?:\s{1,20}"[^"\n]{0,1000}")?)\s{0,20}\)`
+
+/** `![alt](path "title")`. */
+const README_IMAGE = new RegExp(String.raw`!\[(${REF_TEXT})\]${REF_TARGET}`, "g")
+
+/**
+ * `[text](path)`, not a picture (`!` before it) nor an escaped bracket, its
+ * text holding at most a picture already made whole (a badge).
+ */
+const README_LINK = new RegExp(
+  String.raw`(?<![!\\])\[((?:[^\[\]\\]|\\.|!\[${REF_TEXT}\]\([^()\s]{0,2000}\)){0,1000})\]${REF_TARGET}`,
+  "g",
+)
+
+/** `<img src="…">`, `<video src="…">`, `<source src="…">` and `<a href="…">`, as one tag. */
+const README_TAG =
+  /(<(img|video|source|a)\b[^<>]{0,2000}?\s(src|href)\s{0,20}=\s{0,20})(["'])([^"'<>\s]{1,2000})\4/gi
+
+/**
+ * `rewrite` applied to the prose only: a fenced block, and a backticked span
+ * in a line, pass through as they were written.
+ */
+function outsideCode(source: string, rewrite: (prose: string) => string): string {
+  const out: string[] = []
+  let prose: string[] = []
+  let fence = ""
+  const flush = () => {
+    if (prose.length === 0) return
+    out.push(
+      prose
+        .join("\n")
+        .split(/(`[^`\n]*`)/)
+        .map((part, index) => (index % 2 ? part : rewrite(part)))
+        .join(""),
+    )
+    prose = []
+  }
+  for (const line of source.split("\n")) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) {
+      out.push(line)
+      if (line.trimStart().startsWith(fence)) fence = ""
+    } else if (marker) {
+      flush()
+      out.push(line)
+      fence = marker
+    } else {
+      prose.push(line)
+    }
+  }
+  flush()
+  return out.join("\n")
 }
 
 function splitSuffix(path: string): [string, string] {
