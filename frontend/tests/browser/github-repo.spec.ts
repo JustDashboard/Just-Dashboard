@@ -3395,6 +3395,37 @@ test.describe("settings and the danger zone", () => {
     )
   })
 
+  test("in a session Just Hub opened, Access holds Delete from its first drawing", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.route("**/api/v1/account/sessions", (route) =>
+      route.fulfill({ json: [{ id: "s1", current: true, authMethod: "hub" }] }),
+    )
+    // GitHub answers for the repository later than this server for its sessions.
+    await page.route("**/repos/northwind/api", async (route) => {
+      if (route.request().method() === "GET") await new Promise((done) => setTimeout(done, 800))
+      await route.fallback()
+    })
+    // Every sentence Access draws, from the first.
+    await page.addInitScript(() => {
+      const drawn: string[] = []
+      Object.assign(window, { drawn })
+      new MutationObserver(() => {
+        const line = document.querySelector("[data-slot=github-access-allowed]")?.textContent
+        if (line && drawn.at(-1) !== line) drawn.push(line)
+      }).observe(document, { subtree: true, childList: true, characterData: true })
+    })
+    await page.goto(`${API}&tab=access`)
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=github-abilities] [data-ability=delete]")).toContainText(
+      "Just Hub",
+    )
+    const drawn = await page.evaluate(() => (window as unknown as { drawn: string[] }).drawn)
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(drawn).not.toContain("You can do everything here.")
+  })
+
   test("deleting asks for the full name, sends it as X-Confirm and returns to the list", async ({
     page,
   }) => {

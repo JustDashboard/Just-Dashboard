@@ -35,6 +35,7 @@ import {
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
+import { useHubSession } from "@/components/network/hub-session"
 import { Page, PageContext } from "@/components/page"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -167,6 +168,10 @@ function RepoBody({
       open.current = false
     }
   }, [])
+  // Asked beside the repository rather than after it, so a session Just Hub
+  // opened is known by the time Access, the danger zone and `⋯` are drawn,
+  // and none of them offers Delete first and holds it a moment later.
+  useHubSession()
   const account = useAccountFor(fullName, search.get("account"))
   const connection = account.connection
   const path = connection === null ? "" : githubRepoApi(connection, fullName)
