@@ -29,8 +29,12 @@ export function MediaImage({
   src,
   alt,
   fill,
-  sameTab,
-}: Media & { fill?: boolean; sameTab?: boolean }) {
+  sameTab = false,
+}: Media & {
+  fill?: boolean
+  /** A picture left as its link opens in this tab, with no arrow out (`Markdown`'s `sameTab`). */
+  sameTab?: boolean
+}) {
   const lightbox = useContext(Lightbox)
   const [kind, setKind] = useState<"image" | "video" | "link">(() =>
     !isForgeMedia(src) ? "link" : VIDEO.test(src) ? "video" : "image",
@@ -41,8 +45,9 @@ export function MediaImage({
     return (
       <a
         href={src}
-        target={sameTab ? undefined : "_blank"}
-        rel="noreferrer noopener"
+        {...(sameTab
+          ? { rel: "noopener noreferrer" }
+          : { target: "_blank", rel: "noreferrer noopener" })}
         className="inline-flex max-w-full items-center gap-1 text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground"
       >
         {!sameTab && <External aria-hidden className="size-3.5 shrink-0" />}

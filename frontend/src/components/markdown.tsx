@@ -24,13 +24,18 @@ import { Well } from "@/components/panel"
  * well's recessed ground. A `#123` reference and an `@mention` link to the
  * forge when the caller says which repository the text belongs to — that is
  * where they point on the site the text was written on.
+ *
+ * Its links open a new tab unless the caller asks for `sameTab`, the
+ * operator's rule for links (28 Nov 2026: this tab, Ctrl/⌘-click for another,
+ * no arrow out), which the surfaces that have moved to it ask for one at a
+ * time.
  */
 export function Markdown({
   source,
   repoUrl,
   code,
   files,
-  sameTab,
+  sameTab = false,
   className,
 }: {
   source: string
@@ -48,8 +53,9 @@ export function Markdown({
    */
   files?: MarkdownFiles
   /**
-   * Links (and a picture drawn as one) open where the page is, not in a new
-   * tab: the operator's rule, taken up page by page.
+   * Links, references and mentions open in this tab (`rel="noopener
+   * noreferrer"`, no arrow), as a plain link does; without it they open a new
+   * one, as they did everywhere before the operator's rule.
    */
   sameTab?: boolean
   className?: string
@@ -94,6 +100,12 @@ type Links = {
   files?: MarkdownFiles
   sameTab?: boolean
 }
+
+/** Where a link opens: this tab for a caller that asked, a new one otherwise. */
+const opening = (sameTab?: boolean) =>
+  sameTab
+    ? { rel: "noopener noreferrer" }
+    : { target: "_blank" as const, rel: "noreferrer noopener" }
 
 // Each rung opens more room above it than it leaves below, so a heading reads
 // as the start of what follows rather than the end of what came before.
@@ -297,7 +309,6 @@ function FilePicture({ src, alt, files }: { src: string; alt: string; files: Mar
 
 function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
   const { repoUrl, forge, files, sameTab } = links
-  const target = sameTab ? undefined : "_blank"
   return runs.map((run, index) => {
     switch (run.t) {
       case "text":
@@ -355,7 +366,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           )
         }
         return (
-          <a key={index} href={run.href} target={target} rel="noreferrer noopener" className={LINK}>
+          <a key={index} href={run.href} {...opening(sameTab)} className={LINK}>
             <Runs runs={run.c} {...links} />
           </a>
         )
@@ -364,8 +375,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           <a
             key={index}
             href={`${repoUrl}/issues/${run.n}`}
-            target={target}
-            rel="noreferrer noopener"
+            {...opening(sameTab)}
             className="numeric font-medium text-foreground hover:underline"
           >
             #{run.n}
@@ -380,8 +390,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           <a
             key={index}
             href={`${forge}/${run.v}`}
-            target={target}
-            rel="noreferrer noopener"
+            {...opening(sameTab)}
             className="font-semibold text-foreground hover:underline"
           >
             @{run.v}
