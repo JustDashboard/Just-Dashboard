@@ -25,7 +25,12 @@ const VIDEO = /\.(mp4|webm|mov)(\?|$)/i
  * was written as: the words are never worse than they were. An upload's address
  * does not say what it is, so it is tried as a picture and then as a video.
  */
-export function MediaImage({ src, alt, fill }: Media & { fill?: boolean }) {
+export function MediaImage({
+  src,
+  alt,
+  fill,
+  sameTab,
+}: Media & { fill?: boolean; sameTab?: boolean }) {
   const lightbox = useContext(Lightbox)
   const [kind, setKind] = useState<"image" | "video" | "link">(() =>
     !isForgeMedia(src) ? "link" : VIDEO.test(src) ? "video" : "image",
@@ -36,11 +41,11 @@ export function MediaImage({ src, alt, fill }: Media & { fill?: boolean }) {
     return (
       <a
         href={src}
-        target="_blank"
+        target={sameTab ? undefined : "_blank"}
         rel="noreferrer noopener"
         className="inline-flex max-w-full items-center gap-1 text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground"
       >
-        <External aria-hidden className="size-3.5 shrink-0" />
+        {!sameTab && <External aria-hidden className="size-3.5 shrink-0" />}
         <span className="truncate">{alt || "Open the image"}</span>
       </a>
     )

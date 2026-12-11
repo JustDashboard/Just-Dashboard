@@ -30,6 +30,7 @@ export function Markdown({
   repoUrl,
   code,
   files,
+  sameTab,
   className,
 }: {
   source: string
@@ -46,6 +47,11 @@ export function Markdown({
    * another file beside it, and nothing is fetched from anywhere else.
    */
   files?: MarkdownFiles
+  /**
+   * Links (and a picture drawn as one) open where the page is, not in a new
+   * tab: the operator's rule, taken up page by page.
+   */
+  sameTab?: boolean
   className?: string
 }) {
   const relative = files !== undefined
@@ -55,7 +61,14 @@ export function Markdown({
   return (
     <MediaLightbox media={media}>
       <div className={cn("min-w-0 space-y-3 text-body leading-relaxed break-words", className)}>
-        <Blocks blocks={blocks} repoUrl={repoUrl} forge={forge} code={code} files={files} />
+        <Blocks
+          blocks={blocks}
+          repoUrl={repoUrl}
+          forge={forge}
+          code={code}
+          files={files}
+          sameTab={sameTab}
+        />
       </div>
     </MediaLightbox>
   )
@@ -79,6 +92,7 @@ type Links = {
   forge?: string
   code?: (block: { lang: string; v: string }) => React.ReactNode
   files?: MarkdownFiles
+  sameTab?: boolean
 }
 
 // Each rung opens more room above it than it leaves below, so a heading reads
@@ -115,7 +129,13 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
               links.files ? (
                 <FilePicture key={index} src={run.src} alt={run.alt} files={links.files} />
               ) : (
-                <MediaImage key={index} src={run.src} alt={run.alt} fill={pictures.length > 1} />
+                <MediaImage
+                  key={index}
+                  src={run.src}
+                  alt={run.alt}
+                  fill={pictures.length > 1}
+                  sameTab={links.sameTab}
+                />
               ),
             )}
           </MediaGrid>
@@ -276,7 +296,8 @@ function FilePicture({ src, alt, files }: { src: string; alt: string; files: Mar
 }
 
 function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
-  const { repoUrl, forge, files } = links
+  const { repoUrl, forge, files, sameTab } = links
+  const target = sameTab ? undefined : "_blank"
   return runs.map((run, index) => {
     switch (run.t) {
       case "text":
@@ -285,7 +306,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
         return files ? (
           <FilePicture key={index} src={run.src} alt={run.alt} files={files} />
         ) : (
-          <MediaImage key={index} src={run.src} alt={run.alt} />
+          <MediaImage key={index} src={run.src} alt={run.alt} sameTab={sameTab} />
         )
       case "br":
         return <br key={index} />
@@ -334,7 +355,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           )
         }
         return (
-          <a key={index} href={run.href} target="_blank" rel="noreferrer noopener" className={LINK}>
+          <a key={index} href={run.href} target={target} rel="noreferrer noopener" className={LINK}>
             <Runs runs={run.c} {...links} />
           </a>
         )
@@ -343,7 +364,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           <a
             key={index}
             href={`${repoUrl}/issues/${run.n}`}
-            target="_blank"
+            target={target}
             rel="noreferrer noopener"
             className="numeric font-medium text-foreground hover:underline"
           >
@@ -359,7 +380,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           <a
             key={index}
             href={`${forge}/${run.v}`}
-            target="_blank"
+            target={target}
             rel="noreferrer noopener"
             className="font-semibold text-foreground hover:underline"
           >
