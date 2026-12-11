@@ -40,7 +40,11 @@ type RecordUnavailable struct {
 }
 
 func (e *RecordUnavailable) Error() string {
-	msg := "nothing on this server can be read for it: tried " + strings.Join(e.Tried, ", ")
+	tried := strings.Join(e.Tried, ", ")
+	if n := len(e.Tried); n > 1 {
+		tried = strings.Join(e.Tried[:n-1], ", ") + " and " + e.Tried[n-1]
+	}
+	msg := "tried " + tried
 	if e.Package != "" {
 		msg += "; installing " + e.Package + " brings it back"
 	}
