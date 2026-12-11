@@ -5,6 +5,7 @@ import {
   abilityList,
   accessSummary,
   branchProblem,
+  branchRows,
   changeCount,
   countSoFar,
   dispatchInputProblem,
@@ -189,6 +190,27 @@ describe("runs", () => {
     expect(dispatchInputProblem({ required: false, type: "number" }, "3.5")).toBeUndefined()
     expect(dispatchInputProblem({ required: false, type: "number" }, "three")).toBe("A number.")
     expect(dispatchInputProblem({ required: false, type: "string" }, "three")).toBeUndefined()
+  })
+
+  test("the default branch first, and each branch once when its own page lists it again", () => {
+    const branch = (name, isDefault = false) => ({
+      name,
+      sha: "a".repeat(40),
+      protected: false,
+      default: isDefault,
+    })
+    const rows = branchRows([
+      branch("main", true),
+      branch("alpha"),
+      branch("beta"),
+      branch("main", true),
+      branch("zeta"),
+    ])
+    expect(rows.map((b) => b.name)).toEqual(["main", "alpha", "beta", "zeta"])
+    expect(branchRows([branch("alpha"), branch("main", true)]).map((b) => b.name)).toEqual([
+      "main",
+      "alpha",
+    ])
   })
 
   test("a count read so far says when GitHub has more", () => {

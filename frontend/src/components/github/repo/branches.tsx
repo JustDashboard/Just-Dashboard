@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
-import { branchProblem, countSoFar } from "@/components/github/repo/model"
+import { branchProblem, branchRows, countSoFar } from "@/components/github/repo/model"
 import {
   AbilityButton,
   ShowMore,
@@ -41,11 +41,6 @@ const BRANCH_ROW = "h-9 pointer-coarse:h-11"
 
 /** The two panes' head strips, one height so their hairlines meet as one rule. */
 export const COMMITS_HEAD = "h-11 min-h-11 gap-2 px-3"
-
-/** The default first, then the rest as GitHub lists them. */
-function ordered(branches: GitHubBranch[]) {
-  return [...branches].sort((a, b) => Number(b.default) - Number(a.default))
-}
 
 /** A branch's page on GitHub: its tree, or (`commits`) its history. */
 export function branchHref(htmlUrl: string, branch: string, kind: "tree" | "commits" = "tree") {
@@ -91,7 +86,7 @@ export function RepoBranchesPane({
   })
   const [creating, setCreating] = useState(false)
   const pushReason = useActReason("push", { destructive: true })
-  const branches = ordered(pages.items)
+  const branches = branchRows(pages.items)
   // A repository with no commit has nothing to start a branch from.
   const empty =
     !pages.loading && !pages.error && !pages.hasMore && pages.items.length === 0
@@ -162,7 +157,7 @@ export function RepoBranchesPane({
         <h2 className="text-body font-semibold">Branches</h2>
         {pages.items.length > 0 && (
           <span className="numeric text-hint text-muted-foreground">
-            {countSoFar(pages.items.length, pages.hasMore)}
+            {countSoFar(branches.length, pages.hasMore)}
           </span>
         )}
         <AbilityButton

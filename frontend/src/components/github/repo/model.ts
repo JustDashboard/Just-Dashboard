@@ -2,6 +2,7 @@ import { ApiError } from "@/lib/api"
 import type {
   GitHubAbilities,
   GitHubAbility,
+  GitHubBranch,
   GitHubInstallation,
   GitHubRepositoryDetail,
   GitHubRepositorySettings,
@@ -443,6 +444,18 @@ export function dispatchInputProblem(
  */
 export function dispatchValues(values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ""))
+}
+
+/**
+ * The branches read so far as the side column lists them: the default first,
+ * then the rest as GitHub lists them, each once. Past a hundred branches the
+ * first page carries the default ahead of GitHub's own order, and its own
+ * page lists it again.
+ */
+export function branchRows(branches: GitHubBranch[]): GitHubBranch[] {
+  const seen = new Set<string>()
+  const once = branches.filter((branch) => !seen.has(branch.name) && seen.add(branch.name))
+  return once.sort((a, b) => Number(b.default) - Number(a.default))
 }
 
 /** A count of what has been read, with a `+` while GitHub has more pages of it. */

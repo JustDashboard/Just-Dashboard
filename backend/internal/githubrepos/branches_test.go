@@ -30,6 +30,52 @@ func TestBranchesMarkTheDefaultAndReadTheNextLink(t *testing.T) {
 	}
 }
 
+func TestBranchesFirstPageCarriesADefaultListedLater(t *testing.T) {
+	fake := newFake(t)
+	next := `<https://api.github.com/repos/octo-org/widgets/branches?page=2&per_page=100>; rel="next"`
+	fake.on("GET /repos/octo-org/widgets/branches?page=1&per_page=100", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", next)
+		_, _ = w.Write([]byte(`[{"name":"alpha","commit":{"sha":"` + sha40 + `"},"protected":false}]`))
+	})
+	fake.json("GET /repos/octo-org/widgets/branches/main", 200, `{"name":"main","commit":{"sha":"`+sha40+`"},"protected":true}`)
+	page, err := testAccess(t, fake).Branches(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Branches) != 2 || !page.HasMore {
+		t.Fatalf("page = %+v", page)
+	}
+	if b := page.Branches[0]; b.Name != "main" || !b.Default || !b.Protected || b.SHA != sha40 {
+		t.Fatalf("first = %+v", b)
+	}
+
+	// Listed on the page, or on the only page, it is not read again.
+	fake = newFake(t)
+	fake.on("GET /repos/octo-org/widgets/branches?page=1&per_page=100", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", next)
+		_, _ = w.Write([]byte(`[{"name":"main","commit":{"sha":"` + sha40 + `"},"protected":false}]`))
+	})
+	if page, err := testAccess(t, fake).Branches(context.Background(), 1); err != nil || len(page.Branches) != 1 || fake.callCount() != 1 {
+		t.Fatalf("listed: page = %+v, err = %v, calls = %d", page, err, fake.callCount())
+	}
+	fake = newFake(t)
+	fake.json("GET /repos/octo-org/widgets/branches?page=1&per_page=100", 200, `[]`)
+	if page, err := testAccess(t, fake).Branches(context.Background(), 1); err != nil || len(page.Branches) != 0 || fake.callCount() != 1 {
+		t.Fatalf("empty: page = %+v, err = %v, calls = %d", page, err, fake.callCount())
+	}
+
+	// A default GitHub will not answer for leaves the page as it was listed.
+	fake = newFake(t)
+	fake.on("GET /repos/octo-org/widgets/branches?page=1&per_page=100", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", next)
+		_, _ = w.Write([]byte(`[{"name":"alpha","commit":{"sha":"` + sha40 + `"},"protected":false}]`))
+	})
+	fake.json("GET /repos/octo-org/widgets/branches/main", 404, `{"message":"Branch not found"}`)
+	if page, err := testAccess(t, fake).Branches(context.Background(), 1); err != nil || len(page.Branches) != 1 || page.Branches[0].Name != "alpha" {
+		t.Fatalf("unanswered: page = %+v, err = %v", page, err)
+	}
+}
+
 func TestBranchProtectionSummarisesClassicProtectionAndRules(t *testing.T) {
 	fake := newFake(t)
 	fake.json("GET /repos/octo-org/widgets/branches/release/1", 200, `{"name":"release/1","protected":true}`)
