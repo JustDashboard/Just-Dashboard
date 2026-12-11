@@ -174,8 +174,12 @@ test.describe("the views", () => {
     await expect(overview.locator("[data-slot=wire-flow]")).toHaveCount(0)
     await expect(overview.locator("[data-slot=stat-tile]")).toHaveCount(0)
     await expect(page.locator("[data-slot=github-abilities]")).toHaveCount(0)
-    // GitHub's pages open in the same tab, with no arrow out.
-    await expect(overview.locator("a[target=_blank]")).toHaveCount(0)
+    // GitHub's pages open in the same tab, with no arrow out (the README's own
+    // links are drawn by the shared Markdown renderer).
+    await expect(about.locator("a[target=_blank]")).toHaveCount(0)
+    await expect(
+      overview.locator("[data-slot=github-recent-commits] a[target=_blank]"),
+    ).toHaveCount(0)
   })
 
   test("Overview: the recent commits, the open pull requests and the README in the main column", async ({

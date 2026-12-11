@@ -20,7 +20,7 @@ import { LabelTag, useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
 import { get } from "@/lib/api"
-import { ago, compactCount, plural, timestamp } from "@/lib/format"
+import { ago, calendarDate, compactCount, plural, timestamp } from "@/lib/format"
 import { githubRepoHref, localGitHref } from "@/lib/github"
 import type { GitHubLanguages, GitHubRunPage } from "@/lib/github-types"
 import type { GitRepo } from "@/lib/types"
@@ -70,11 +70,6 @@ function About() {
   const now = useNow(60_000)
   const topics = repo.topics ?? []
   const pushed = repo.pushedAt ?? repo.updatedAt
-  const when = (at: string) => (
-    <time dateTime={at} title={timestamp(at)} className="numeric">
-      {ago(new Date(at).getTime(), now)}
-    </time>
-  )
   return (
     <Section title="About" className="animate-rise">
       <div data-slot="github-about" className="flex min-w-0 flex-col gap-4">
@@ -125,8 +120,20 @@ function About() {
               </a>
             </Detail>
           )}
-          {repo.createdAt && <Detail label="Created">{when(repo.createdAt)}</Detail>}
-          {pushed && <Detail label="Pushed">{when(pushed)}</Detail>}
+          {repo.createdAt && (
+            <Detail label="Created">
+              <time dateTime={repo.createdAt} title={timestamp(repo.createdAt)}>
+                {calendarDate(repo.createdAt)}
+              </time>
+            </Detail>
+          )}
+          {pushed && (
+            <Detail label="Pushed">
+              <time dateTime={pushed} title={timestamp(pushed)}>
+                {ago(new Date(pushed).getTime(), now)}
+              </time>
+            </Detail>
+          )}
         </DetailList>
       </div>
     </Section>
@@ -218,7 +225,8 @@ function OnThisServer({
 
 /**
  * What it is written in: GitHub's bar in Linguist's colours, and under it
- * each language by its own logo and share. Not drawn once GitHub has
+ * the largest few by their own logos and shares, on one line so the section
+ * is one height whatever the repository holds (the rest on hover). Not drawn once GitHub has
  * measured nothing; a read GitHub refused is one line with Try again.
  */
 function Languages() {
@@ -235,7 +243,7 @@ function Languages() {
         {read.data ? (
           <>
             <LanguageBar languages={shares} className="h-2" />
-            <LanguageList languages={shares} max={6} className="flex-wrap gap-y-2" />
+            <LanguageList languages={shares} max={3} />
           </>
         ) : read.error ? (
           <OverviewFailed what="languages" onRetry={read.refresh} slot="github-languages-failed" />
