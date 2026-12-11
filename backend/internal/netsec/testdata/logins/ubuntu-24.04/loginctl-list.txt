@@ -1,0 +1,2 @@
+8952 1001 deploy - pts/0 active no -
+8954    0 root   - pts/1 active no -

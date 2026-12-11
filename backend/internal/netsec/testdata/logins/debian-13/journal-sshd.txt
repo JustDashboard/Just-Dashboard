@@ -1,0 +1,53 @@
+1796993169.692306 web-1 sshd[85]: Server listening on 0.0.0.0 port 22.
+1796993169.692368 web-1 sshd[85]: Server listening on :: port 22.
+1796993177.452973 web-1 sshd-session[154]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796993179.533103 web-1 sshd-session[154]: Failed password for root from 203.0.113.9 port 47609 ssh2
+1796993181.418567 web-1 sshd-session[154]: Connection closed by authenticating user root 203.0.113.9 port 47609 [preauth]
+1796993181.533880 web-1 sshd-session[159]: Invalid user admin from 203.0.113.9 port 43985
+1796993181.542072 web-1 sshd-session[159]: pam_unix(sshd:auth): check pass; user unknown
+1796993181.542112 web-1 sshd-session[159]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993183.470262 web-1 sshd-session[159]: Failed password for invalid user admin from 203.0.113.9 port 43985 ssh2
+1796993184.967128 web-1 sshd-session[159]: Connection closed by invalid user admin 203.0.113.9 port 43985 [preauth]
+1796993185.207860 web-1 sshd-session[163]: Invalid user ubuntu from 203.0.113.9 port 39343
+1796993185.214135 web-1 sshd-session[163]: pam_unix(sshd:auth): check pass; user unknown
+1796993185.214177 web-1 sshd-session[163]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993187.480177 web-1 sshd-session[163]: Failed password for invalid user ubuntu from 203.0.113.9 port 39343 ssh2
+1796993188.952457 web-1 sshd-session[163]: Connection closed by invalid user ubuntu 203.0.113.9 port 39343 [preauth]
+1796993189.194195 web-1 sshd-session[167]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796993191.465178 web-1 sshd-session[167]: Failed password for root from 203.0.113.9 port 45839 ssh2
+1796993193.231477 web-1 sshd-session[167]: Connection closed by authenticating user root 203.0.113.9 port 45839 [preauth]
+1796993193.422089 web-1 sshd-session[172]: Invalid user oracle from 203.0.113.9 port 38835
+1796993193.460446 web-1 sshd-session[172]: pam_unix(sshd:auth): check pass; user unknown
+1796993193.468215 web-1 sshd-session[172]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993195.449085 web-1 sshd-session[172]: Failed password for invalid user oracle from 203.0.113.9 port 38835 ssh2
+1796993196.089595 web-1 sshd-session[172]: Connection closed by invalid user oracle 203.0.113.9 port 38835 [preauth]
+1796993196.310683 web-1 sshd-session[176]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796993198.507174 web-1 sshd-session[176]: Failed password for deploy from 198.51.100.4 port 58893 ssh2
+1796993199.781525 web-1 sshd-session[176]: Connection closed by authenticating user deploy 198.51.100.4 port 58893 [preauth]
+1796993199.993799 web-1 sshd-session[181]: Invalid user test from 2001:db8::9 port 55143
+1796993200.000469 web-1 sshd-session[181]: pam_unix(sshd:auth): check pass; user unknown
+1796993200.000708 web-1 sshd-session[181]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9
+1796993201.506346 web-1 sshd-session[181]: Failed password for invalid user test from 2001:db8::9 port 55143 ssh2
+1796993202.811389 web-1 sshd-session[181]: Connection closed by invalid user test 2001:db8::9 port 55143 [preauth]
+1796993203.067645 web-1 sshd-session[185]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796993205.610113 web-1 sshd-session[185]: Failed password for deploy from 198.51.100.4 port 38379 ssh2
+1796993206.267667 web-1 sshd-session[185]: Connection closed by authenticating user deploy 198.51.100.4 port 38379 [preauth]
+1796993206.591198 web-1 sshd-session[190]: Accepted password for deploy from 198.51.100.4 port 44131 ssh2
+1796993206.597727 web-1 sshd-session[190]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by deploy(uid=0)
+1796993206.976270 web-1 sshd-session[190]: pam_env(sshd:session): Unable to open env file: /etc/default/locale
+1796993206.995800 web-1 sshd-session[210]: Received disconnect from 198.51.100.4 port 44131:11: disconnected by user
+1796993206.996027 web-1 sshd-session[210]: Disconnected from user deploy 198.51.100.4 port 44131
+1796993207.001676 web-1 sshd-session[190]: pam_unix(sshd:session): session closed for user deploy
+1796993207.224937 web-1 sshd-session[215]: Accepted publickey for deploy from 203.0.113.9 port 50365 ssh2: ED25519 SHA256:LLMF56oY9Uypp0QQODgnW8fExH5iu6NPf4XifUyD3x4
+1796993207.228328 web-1 sshd-session[215]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by deploy(uid=0)
+1796993207.232386 web-1 sshd-session[218]: Accepted publickey for deploy from 203.0.113.9 port 33863 ssh2: ED25519 SHA256:LLMF56oY9Uypp0QQODgnW8fExH5iu6NPf4XifUyD3x4
+1796993207.235679 web-1 sshd-session[218]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by deploy(uid=0)
+1796993207.268482 web-1 sshd-session[218]: pam_env(sshd:session): Unable to open env file: /etc/default/locale
+1796993207.277450 web-1 sshd-session[215]: pam_env(sshd:session): Unable to open env file: /etc/default/locale
+1796993207.284578 web-1 sshd-session[216]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9  user=root
+1796993207.288400 web-1 sshd-session[233]: Received disconnect from 203.0.113.9 port 33863:11: disconnected by user
+1796993207.289082 web-1 sshd-session[233]: Disconnected from user deploy 203.0.113.9 port 33863
+1796993207.290894 web-1 sshd-session[218]: pam_unix(sshd:session): session closed for user deploy
+1796993208.337685 web-1 sshd-session[239]: Connection reset by 127.0.0.1 port 40900 [preauth]
+1796993209.821169 web-1 sshd-session[216]: Failed password for root from 2001:db8::9 port 54417 ssh2
+1796993211.308058 web-1 sshd-session[216]: Connection closed by authenticating user root 2001:db8::9 port 54417 [preauth]

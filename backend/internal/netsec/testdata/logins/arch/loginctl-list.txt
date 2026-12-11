@@ -1,0 +1,4 @@
+c2 1000 deploy - 301 manager       -     no -
+c3 1000 deploy - 318 user          pts/0 no -
+c5    0 root   - 319 user          pts/1 no -
+c6    0 root   - 341 manager-early -     no -
