@@ -733,15 +733,23 @@ test.describe("the views", () => {
     await page.goto(`${API}&tab=commits`)
     const head = page.getByLabel("Branches", { exact: true }).locator("[data-slot=pane-header]")
     await expect(head).toContainText("3+")
-    await expect(page.getByRole("button", { name: "New branch" })).toBeEnabled()
+    const create = page.getByRole("button", { name: "New branch" })
+    await expect(create).toBeEnabled()
+    const edge = async () => {
+      const box = (await create.boundingBox())!
+      return box.x + box.width
+    }
+    const live = await edge()
 
     empty = true
     await page.goto(`${API}&tab=commits`)
     await expect(page.getByText("No branches yet.")).toBeVisible()
-    await expect(page.getByRole("button", { name: "New branch" })).toBeDisabled()
+    await expect(create).toBeDisabled()
     await expect(
       page.locator("[data-slot=blocked]").filter({ hasText: "New branch" }),
     ).toHaveAttribute("aria-label", "The repository has no commits yet.")
+    // Held, it stays at the head's edge rather than moving in beside the title.
+    expect(Math.abs((await edge()) - live)).toBeLessThan(1)
   })
 
   test("Actions: the workflows beside their runs, held to the window, rows of one height", async ({

@@ -162,17 +162,20 @@ export function RepoBranchesPane({
             {countSoFar(branches.length, pages.hasMore)}
           </span>
         )}
-        <AbilityButton
-          ability="push"
-          disabledReason={empty}
-          size="xs"
-          variant="outline"
-          className="ml-auto"
-          onClick={() => setCreating(true)}
-        >
-          <BranchPlus />
-          New branch
-        </AbilityButton>
+        {/* The edge is held by this box, not the button: a held button sits
+            inside its reason's wrapper, where its own margin moved nothing. */}
+        <div className="ml-auto flex">
+          <AbilityButton
+            ability="push"
+            disabledReason={empty}
+            size="xs"
+            variant="outline"
+            onClick={() => setCreating(true)}
+          >
+            <BranchPlus />
+            New branch
+          </AbilityButton>
+        </div>
       </PaneHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pages.error && pages.items.length === 0 ? (
