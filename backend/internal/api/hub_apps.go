@@ -416,6 +416,10 @@ type appRequest struct {
 	// the new project's volumes before anything starts on them.
 	NoDeploy bool
 	Opened   *openedApp
+	// Naming, when set, is taken just before the commit, and the caller lets
+	// it go: project.restore holds the name from the commit until its record
+	// names the new project.
+	Naming func(ctx context.Context) error
 }
 
 // openedApp is the committed project an appRequest made or found.
@@ -539,6 +543,11 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 			return left(hublink.DraftBlocked, errors.New(f.Title))
 		case deploy.PreflightWarning:
 			acknowledged = append(acknowledged, f.Code)
+		}
+	}
+	if req.Naming != nil {
+		if err := req.Naming(ctx); err != nil {
+			return hublink.AppOutcome{}, err
 		}
 	}
 	result, err := planning.Commit(ctx, draft.ID, owner, true,
