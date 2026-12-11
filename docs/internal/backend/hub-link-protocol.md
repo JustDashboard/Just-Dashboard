@@ -1538,7 +1538,8 @@ the one who started it, so the Packages page shows it as it shows one a person s
 2. `refused`, `busy`: a job that changes packages is already running: an upgrade, the hub's or one a person
    started on the Packages page, or an install or a removal a person started (on the Packages page, or certbot's
    from the Certificates page); or a `host.reboot` job is running, from its command until the host goes down, since the shutdown would cut the
-   upgrade off halfway.
+   upgrade off halfway. When the dashboard cannot read whether the hub's own jobs run, the result is `failed`,
+   never an upgrade beside one.
 3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
 4. `failed`, `budget`: the destructive budget is spent.
 5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.
@@ -1570,6 +1571,7 @@ host commands with that argv and nothing from the command). In order:
 3. `refused`, `busy`: a reboot job is already running; or packages are being changed, by the hub's upgrade or by
    an upgrade, install or removal a person started (the jobs of `packages.upgrade`'s step 2). A reboot in the
    middle of one leaves packages half installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
+   When the dashboard cannot read whether the hub's upgrade runs, the result is `failed`, never a reboot under one.
 4. `failed`, `budget`: the destructive budget is spent.
 5. `succeeded` with `data` `{"job": true}`.
 
@@ -1594,7 +1596,9 @@ The wait is also when the owner can still say no. Right before it asks, the dash
 when it took the command, and the job is `failed`, the server staying up, with `data.reason`
 
 - `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
-- `busy` when an upgrade, install or removal of packages has begun in the meantime.
+- `busy` when an upgrade, install or removal of packages has begun in the meantime;
+- no reason, with "whether packages are being changed could not be read, so the server stays up: …", when the
+  dashboard could not read whether one has.
 
 If `systemctl reboot`
 fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
@@ -2488,7 +2492,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
 | `sender` is this server | `unsafe` |
 | This server keeps no backups for `sender` | `not_found` |
-| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished" | `invalid` |
+| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished"; one another sender's restore made: "opened by a restore from another sender; choose another name" | `invalid` |
 | `template` is refused as 7.10.2 refuses one, is a Compose template, uses a database of the sender's Databases page (`${{database.…}}`), or names as a volume's `from` a volume whose name does not begin with the moved project's slug and a dash | `invalid` |
 | No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
@@ -2522,6 +2526,16 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
   extracted only as the points here and below allow.
 - The check that no restore runs, the spend and the start of the job happen together: an ask refused as `busy`
   has spent nothing.
+- **An ask cut short while it reads the name** (its command's 10 minutes, a relink or a shutdown) while a restore
+  runs is `busy`, ahead of the taken name and the rows after it, which it did not reach: the running restore holds
+  the name.
+- **An ask while a restore runs reads around it.** A restore commits its project, or takes one of the name its
+  hub made since it began, and then records it as its own; the name is read only before the one or after the
+  other, after a restart too, so the project a running restore opened is never answered to its sender as a name
+  another took, unless that restore failed first, when the project is left as nobody's. When the restore that ran
+  as the command arrived ends before the job would start, or before a finished move is answered, everything is
+  read again, once, and the answer is the one to what it left. A look at the running restore that fails fails the
+  ask.
 
 Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
 hub's words, in order:

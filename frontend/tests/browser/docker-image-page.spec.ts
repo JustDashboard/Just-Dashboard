@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 
 /**
  * /docker/images/<id>: one image as the whole page. The back line, its
@@ -133,10 +134,8 @@ test("Layers lists the steps that hold bytes, opens on the largest, and reads th
   // Build order: the base first.
   await expect(steps(page).first()).toContainText("ADD")
   await expect(steps(page).first()).toContainText("7.8 MB")
-  const heights = await steps(page).evaluateAll((all) =>
-    all.map((r) => Math.round(r.getBoundingClientRect().height)),
-  )
-  expect(new Set(heights).size).toBe(1)
+  const heights = await rowHeights(steps(page))
+  expect(new Set(heights).size, `step heights ${heights.join(", ")}`).toBe(1)
 
   // It opens on the step that made it big, read whole beside the list.
   const picked = page.getByRole("button", { name: /^Step 4 of 9: RUN set -x/ })
@@ -159,10 +158,8 @@ test("Layers lists the steps that hold bytes, opens on the largest, and reads th
   await expect(stepPane(page)).toContainText("adds nothing to the size")
   await expect(env).toHaveAttribute("data-state", "selected")
   // The same row height whichever view and whichever row is picked.
-  const after = await steps(page).evaluateAll((all) =>
-    all.map((r) => Math.round(r.getBoundingClientRect().height)),
-  )
-  expect(new Set([...heights, ...after]).size).toBe(1)
+  const after = await rowHeights(steps(page))
+  expect(new Set([...heights, ...after]).size, `step heights ${after.join(", ")}`).toBe(1)
 
   // The filter reads the instructions.
   await page.getByLabel("Filter the steps").fill("apk add")
@@ -313,10 +310,8 @@ test("the containers are rows of one height, each a way to its page and its proj
       await expect(rows.nth(3)).toContainText("—")
     }
     await risen(page)
-    const heights = await rows.evaluateAll((all) =>
-      all.map((r) => Math.round(r.getBoundingClientRect().height)),
-    )
-    expect(new Set(heights).size, `row heights at ${width}`).toBe(1)
+    const heights = await rowHeights(rows)
+    expect(new Set(heights).size, `row heights at ${width}: ${heights.join(", ")}`).toBe(1)
   }
 })
 

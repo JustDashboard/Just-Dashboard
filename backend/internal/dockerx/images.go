@@ -30,7 +30,7 @@ type Image struct {
 }
 
 func (c *Client) ListImages(ctx context.Context, all bool) ([]Image, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ type PullProgress struct {
 }
 
 func (c *Client) PullImage(ctx context.Context, ref string, out chan<- PullProgress) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (c *Client) PullImage(ctx context.Context, ref string, out chan<- PullProgr
 }
 
 func (c *Client) RemoveImage(ctx context.Context, id string, force, pruneChildren bool) ([]string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (c *Client) RemoveImage(ctx context.Context, id string, force, pruneChildre
 // that builds its own images needs to tell its build from an older one, or
 // from something else, under the same tag.
 func (c *Client) ImageLabels(ctx context.Context, ref string) (map[string]string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ type PruneReport struct {
 // every image not referenced by a container, which is far more destructive and
 // is why the handler demands a typed confirmation for it.
 func (c *Client) PruneImages(ctx context.Context, all bool) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}
@@ -255,7 +255,7 @@ func optionMount(options map[string]string) string {
 }
 
 func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
 }
 
 func (c *Client) InspectVolume(ctx context.Context, name string) (volume.Volume, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return volume.Volume{}, err
 	}
@@ -313,7 +313,7 @@ func (c *Client) InspectVolume(ctx context.Context, name string) (volume.Volume,
 // caller about to mount one by name can tell "fresh" from "leftover" before
 // Docker silently reuses whatever is in it.
 func (c *Client) VolumeExists(ctx context.Context, name string) (bool, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -325,7 +325,7 @@ func (c *Client) VolumeExists(ctx context.Context, name string) (bool, error) {
 }
 
 func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -334,7 +334,7 @@ func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) erro
 }
 
 func (c *Client) PruneVolumes(ctx context.Context) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}
@@ -418,7 +418,7 @@ func endpointOf(ep *network.EndpointSettings) NetworkEndpoint {
 }
 
 func (c *Client) ListNetworks(ctx context.Context) ([]Network, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -517,7 +517,7 @@ func (n *Network) readPools(pools []network.IPAMConfig) {
 // their tasks, which nothing on a one-server dashboard reads, and costs a
 // walk of the swarm's tasks on a manager.
 func (c *Client) NetworkRaw(ctx context.Context, id string) (map[string]any, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -533,7 +533,7 @@ func (c *Client) NetworkRaw(ctx context.Context, id string) (map[string]any, err
 }
 
 func (c *Client) InspectNetwork(ctx context.Context, id string) (network.Inspect, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return network.Inspect{}, err
 	}
@@ -541,7 +541,7 @@ func (c *Client) InspectNetwork(ctx context.Context, id string) (network.Inspect
 }
 
 func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -704,7 +704,7 @@ func (d DiskUsage) Reclaimable() int64 {
 }
 
 func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
-	if _, err := c.api(); err != nil {
+	if _, err := c.api(ctx); err != nil {
 		return DiskUsage{}, err
 	}
 	// Shares the cache with the volume list: the same multi-second walk of
@@ -832,7 +832,7 @@ type PruneOptions struct {
 // returned a short list that read as "there was nothing there" — the report
 // carries the error now and the caller can say which part did not run.
 func (c *Client) PruneAll(ctx context.Context, opts PruneOptions) ([]PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -874,7 +874,7 @@ func (c *Client) PruneAll(ctx context.Context, opts PruneOptions) ([]PruneReport
 // removes exactly what the preview counts. Without the dashboard's records a
 // managed network's deployment is assumed to exist, so it is kept.
 func (c *Client) pruneNetworks(ctx context.Context) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}

@@ -64,7 +64,9 @@ type rebootResume struct {
 // upgrading is the refusal for a reboot while packages are being changed:
 // the hub's own upgrade, or a person's upgrade, install or removal.
 func (p *patch) upgrading(ctx context.Context) error {
-	if j, ok := p.svc.RunningJob(ctx, KindPackagesUpgrade); ok {
+	if j, ok, err := p.svc.RunningJob(ctx, KindPackagesUpgrade); err != nil {
+		return err
+	} else if ok {
 		return accountlink.RefuseWith(accountlink.ReasonBusy,
 			"packages are being upgraded here, since %s; a reboot now would leave them half installed",
 			j.StartedAt.UTC().Format(time.RFC3339))
@@ -74,6 +76,16 @@ func (p *patch) upgrading(ctx context.Context) error {
 			"%s is running here; a reboot now would leave packages half installed", what)
 	}
 	return nil
+}
+
+// upgradingFailure is how a reboot job fails when upgrading stops it right
+// before it asks: busy for a package change that has begun, and no reason
+// for a look that failed, since nothing was seen to begin.
+func upgradingFailure(err error) (reason, text string) {
+	if reason := accountlink.ReasonOf(err); reason != "" {
+		return reason, "the server stays up: " + err.Error()
+	}
+	return "", "whether packages are being changed could not be read, so the server stays up: " + err.Error()
 }
 
 func (p *patch) runReboot(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
@@ -154,7 +166,8 @@ func (p *patch) rebootInTurn(j *Job, keep rebootResume) {
 		return
 	}
 	if err := p.upgrading(ctx); err != nil {
-		_ = j.Fail(ctx, accountlink.ReasonBusy, "the server stays up: %v", err)
+		reason, text := upgradingFailure(err)
+		_ = j.Fail(ctx, reason, "%s", text)
 		return
 	}
 	keep.AskedAt = p.svc.now().Unix()

@@ -87,7 +87,7 @@ type NetworkDependencies struct {
 // NetworkDependencies reads a network's dependents. extra names containers
 // to inspect besides the members — the one a connect would attach.
 func (c *Client) NetworkDependencies(ctx context.Context, id string, extra ...string) (*NetworkDependencies, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

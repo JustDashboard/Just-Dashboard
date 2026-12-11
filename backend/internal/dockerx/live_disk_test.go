@@ -29,7 +29,7 @@ func liveClient(t *testing.T) (*Client, *dtypes.DiskUsage) {
 	c := New(host)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		t.Skipf("no docker on this host (set DOCKER_HOST to point at one): %v", err)
 	}
@@ -129,7 +129,7 @@ func TestLiveDiskUsageMatchesDockerSystemDF(t *testing.T) {
 func TestLiveBuildCachePruneRoundTrips(t *testing.T) {
 	requireDisposablePruneDaemon(t)
 	c, raw := liveClient(t)
-	cli, err := c.api()
+	cli, err := c.api(t.Context())
 	if err != nil {
 		t.Skip(err)
 	}
@@ -192,7 +192,7 @@ func TestLivePruneAllActuallyDeletes(t *testing.T) {
 	requireDisposablePruneDaemon(t)
 	c, _ := liveClient(t)
 	ctx := context.Background()
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		t.Skip(err)
 	}

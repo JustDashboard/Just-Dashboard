@@ -21,7 +21,7 @@ func (c *Client) ResolveDistributionImage(
 	ctx context.Context,
 	reference, registryAuth string,
 ) (*DistributionImage, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

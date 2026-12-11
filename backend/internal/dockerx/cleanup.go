@@ -189,7 +189,7 @@ func (c *Client) PreviewCleanup(ctx context.Context) (*CleanupPreview, error) {
 // happened — and because a daemon that refuses one of them must not take the
 // rest down with it.
 func (c *Client) RunCleanup(ctx context.Context, keys []string) ([]PruneReport, error) {
-	if _, err := c.api(); err != nil {
+	if _, err := c.api(ctx); err != nil {
 		return nil, err
 	}
 	defer c.forgetDiskUsage()

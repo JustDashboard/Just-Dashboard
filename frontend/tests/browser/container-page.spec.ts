@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { N8N, POSTGRES, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
+import { rowHeights } from "./row-heights"
 
 /**
  * One container's page after the 2026-10-08 overhaul, against n8n in a
@@ -274,9 +275,7 @@ for (const width of [390, 768, 1024, 1280, 1600]) {
         return scroller.scrollWidth - scroller.clientWidth
       })
       expect(sideways, `${name}'s table at ${width}px`).toBeLessThanOrEqual(0)
-      const heights = await table
-        .locator("tbody tr")
-        .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)))
+      const heights = await rowHeights(table.locator("tbody tr"))
       expect(new Set(heights).size, `${name}'s rows at ${width}px: ${heights}`).toBe(1)
     }
   })

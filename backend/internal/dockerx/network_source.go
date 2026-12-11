@@ -112,7 +112,7 @@ func (c *Client) checkNetworkSource(ctx context.Context, source *NetworkSource) 
 // Namespace preconditions must bypass inventory snapshots, including when a
 // caller happens to reuse a read-scoped context.
 func (c *Client) networkInspect(ctx context.Context, id string) (container.InspectResponse, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return container.InspectResponse{}, err
 	}

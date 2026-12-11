@@ -188,7 +188,7 @@ func TestAHubRestoreTestIsRefusedWithTheRightWord(t *testing.T) {
 		if refusalWord(err) != want || !strings.Contains(fmt.Sprint(err), says) {
 			t.Fatalf("job %d = %v, want %s", jobID, err, want)
 		}
-		if _, running := f.hub.RunningJob(ctx, hublink.KindBackupVerify); running {
+		if _, running, err := f.hub.RunningJob(ctx, hublink.KindBackupVerify); err != nil || running {
 			t.Fatalf("job %d: a refusal left a job", jobID)
 		}
 	}

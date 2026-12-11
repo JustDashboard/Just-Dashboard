@@ -52,6 +52,12 @@ failure, not for a second line that appears on hover, and not while it loads.
 measure every row at one height; `choice-row.test.js` and `rail.test.js` for the boxes. Whether a
 detail belongs in a popover or on a page is review.
 
+A table's rows are measured with `rowHeights` (`tests/browser/row-heights.ts`), not by rounding
+their boxes. A table draws its borders collapsed, so each row's box holds half of the lines above
+and below it. The last row has no line of its own and is half a pixel shorter, and a rounded box
+then reads equal or not depending on where the table lands. `rowHeights` reads a table row by its
+cells' padding box, which leaves the lines out.
+
 ## Related
 
 [`../components/card-row.md`](../components/card-row.md),
