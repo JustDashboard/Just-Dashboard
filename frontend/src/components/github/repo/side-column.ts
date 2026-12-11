@@ -12,9 +12,10 @@ export type SideBounds = { base: number; min: number; max: number }
  * the pull requests' or issues' list) beside the pane read: the width kept
  * for it, drawn inside what the row the two share allows (`listSideWidth`),
  * so a width dragged wide on a wide screen gives way on a narrow desk with
- * the sidebar open, and the pane read keeps `readMin`. At 1024 a kept 480 left the history 286px. The row is
- * measured as it is laid out, before it is painted, and again as it resizes;
- * a wider window gives the kept width back.
+ * the sidebar open, and the pane read keeps `readMin`. At 1024 a kept 480
+ * left the history 286px. The row is measured as it is laid out, before it
+ * is painted, and again as it resizes; a wider window gives the kept width
+ * back.
  */
 export function useSideColumn(key: string, bounds: SideBounds, readMin: number) {
   const [width, setWidth, resetWidth] = usePanelSize(key, bounds.base)
