@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { RotateCounterClockwise, StopCircle } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { DimActions, IconAction } from "@/components/icon-action"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -17,6 +18,7 @@ import { armReread } from "@/components/github/repo/live-reread"
 import { runState, runVerbs, type RunTone } from "@/components/github/repo/model"
 import { Blocked, ShowMore, useActReason, usePages, useRepo } from "@/components/github/repo/shared"
 import { post } from "@/lib/api"
+import { waitAfterFailure } from "@/lib/backoff"
 import { useNow } from "@/hooks/use-now"
 import { ago, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -71,7 +73,7 @@ export function ActionsRuns({
     path("/actions/runs"),
     { workflow: workflow ?? undefined },
     (p) => p.runs,
-    { round: round + bump },
+    { round: round + bump, keepRows: true },
   )
   // Reads owed after an act of the reader's, so its run shows without Refresh.
   const [owed, setOwed] = useState(0)
@@ -83,8 +85,12 @@ export function ActionsRuns({
   const live = runs.items.some((run) => runState(run).live || runVerbs(run).cancel)
   // A list read further than its first page is left where it is: reading it
   // again would put the reader back at the top. Another workflow, or this one
-  // again, starts at its first page and is watched again.
+  // again, starts at its first page and is watched again. A re-read that
+  // failed keeps the rows, says so, and is asked again as every live read
+  // is after a failure: no sooner than the live pace, later where GitHub
+  // asked for a wait (`waitAfterFailure`).
   const due = runs.page === 1 && !runs.loading && !runs.error && (live || owed > 0)
+  const stale = runs.stale
   // The reads owed after an act come soon even beside a live run: Cancel acts
   // on one, and a run started beside another waited the live run's 15 s.
   const delay = owed > 0 ? SOON : LIVE_EVERY
@@ -96,41 +102,47 @@ export function ActionsRuns({
   // at a time and no read on top of one in flight; gone with the view.
   useEffect(() => {
     if (!due) return
-    return armReread(() => {
-      setOwed((n) => Math.max(0, n - 1))
-      reload.current()
-    }, delay)
-  }, [due, delay])
+    return armReread(
+      () => {
+        setOwed((n) => Math.max(0, n - 1))
+        reload.current()
+      },
+      stale ? waitAfterFailure(stale, 1, LIVE_EVERY) : delay,
+    )
+  }, [due, delay, stale])
   const changed = () => {
     setOwed(OWED)
     runs.reload()
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      {runs.error && runs.items.length === 0 ? (
-        <ErrorState error={runs.error} onRetry={runs.reload} retryable />
-      ) : runs.loading && runs.items.length === 0 ? (
-        <RunBones />
-      ) : runs.items.length === 0 ? (
-        <EmptyNote>No runs yet.</EmptyNote>
-      ) : (
-        <ol aria-label="Runs" data-slot="github-runs" className="divide-y divide-hairline">
-          {runs.items.map((run) => (
-            <RunRow
-              key={run.id}
-              run={run}
-              now={now}
-              workflow={workflow === null ? (names.get(run.workflowId) ?? run.name) : undefined}
-              onChanged={changed}
-            />
-          ))}
-        </ol>
-      )}
-      <div className="pb-3">
-        <ShowMore pages={runs} />
+    <>
+      <Stale form="strip" error={stale} subject="the runs" onRetry={runs.reload} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {runs.error && runs.items.length === 0 ? (
+          <ErrorState error={runs.error} onRetry={runs.reload} retryable />
+        ) : runs.loading && runs.items.length === 0 ? (
+          <RunBones />
+        ) : runs.items.length === 0 ? (
+          <EmptyNote>No runs yet.</EmptyNote>
+        ) : (
+          <ol aria-label="Runs" data-slot="github-runs" className="divide-y divide-hairline">
+            {runs.items.map((run) => (
+              <RunRow
+                key={run.id}
+                run={run}
+                now={now}
+                workflow={workflow === null ? (names.get(run.workflowId) ?? run.name) : undefined}
+                onChanged={changed}
+              />
+            ))}
+          </ol>
+        )}
+        <div className="pb-3">
+          <ShowMore pages={runs} />
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 

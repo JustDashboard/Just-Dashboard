@@ -146,6 +146,7 @@ export function RepoListWorkbench({
   opened,
   head,
   list,
+  stale,
   detail,
   slot,
 }: {
@@ -158,6 +159,8 @@ export function RepoListWorkbench({
   /** The list's head strip: its filters and its one command. */
   head: React.ReactNode
   list: React.ReactNode
+  /** The strip saying the rows are the last reading, under the head (`Stale`). */
+  stale?: React.ReactNode
   detail: React.ReactNode
   slot: string
 }) {
@@ -182,6 +185,7 @@ export function RepoListWorkbench({
         style={{ "--list-side": `${side}px` } as React.CSSProperties}
       >
         <PaneHeader className={LIST_HEAD}>{head}</PaneHeader>
+        {stale}
         <div className="@container/list min-h-0 flex-1 overflow-y-auto">{list}</div>
         <ResizeHandle
           side="left"

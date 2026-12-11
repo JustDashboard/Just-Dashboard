@@ -8,6 +8,7 @@ import { ForgeFace, ShortSha } from "@/components/git/marks"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBar, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbMenu } from "@/components/verbs"
@@ -136,7 +137,7 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
     path("/commits"),
     { sha: branch },
     (p) => p.commits,
-    { round },
+    { round, keepRows: true },
   )
   return (
     <>
@@ -156,6 +157,7 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
           ]}
         />
       </PaneHeader>
+      <Stale form="strip" error={pages.stale} subject="the commits" onRetry={pages.reload} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pages.error &&
         pages.items.length === 0 &&

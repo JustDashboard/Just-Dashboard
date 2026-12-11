@@ -10,6 +10,7 @@ import { Markdown } from "@/components/markdown"
 import { MissingThing } from "@/components/missing-thing"
 import { Modal } from "@/components/modal"
 import { Segments } from "@/components/segments"
+import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -133,7 +134,7 @@ function IssuesWorkbench() {
     path("/issues"),
     { state: filter, labels: label === ANY_LABEL ? undefined : label },
     (p) => p.issues,
-    { round },
+    { round, keepRows: true },
   )
   const showing = pick.number ?? (pick.desk ? pages.items[0]?.number : undefined)
   const which = FILTERS.find((f) => f.value === filter)!.label
@@ -181,6 +182,9 @@ function IssuesWorkbench() {
               </AbilityButton>
             </div>
           </>
+        }
+        stale={
+          <Stale form="strip" error={pages.stale} subject="the issues" onRetry={pages.reload} />
         }
         list={
           <RepoListBody

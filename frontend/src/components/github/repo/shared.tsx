@@ -204,12 +204,22 @@ export function LabelTag({ label }: { label: GitHubLabel }) {
  * reader asks for it again, by `reload` or by the page's own Refresh
  * bumping `round`, and so are the pages Show more adds to that reading.
  * Anything else is read from wherever the server answers it.
+ *
+ * With `keepRows`, a list read again (a refresh, a re-read, a reload after an
+ * act) that fails keeps the rows it had, and says so in `stale`, as every
+ * live list on the dashboard keeps its last reading rather than giving way to
+ * a red box (`components/stale.tsx`). A list read afresh for a new filter,
+ * or one with no rows yet, still fails as `error`.
  */
 export function usePages<T, P extends { hasMore: boolean }>(
   path: string | null,
   query: Record<string, string | number | undefined>,
   pick: (page: P) => T[],
-  { kept = false, round = 0 }: { kept?: boolean; round?: number } = {},
+  {
+    kept = false,
+    round = 0,
+    keepRows = false,
+  }: { kept?: boolean; round?: number; keepRows?: boolean } = {},
 ) {
   const key = path === null ? null : JSON.stringify([path, query])
   const [state, setState] = useState<{
@@ -223,6 +233,8 @@ export function usePages<T, P extends { hasMore: boolean }>(
     last?: P
     /** Read past the server's memory, so the pages after it are too. */
     bypassed?: boolean
+    /** Why the rows are the last reading: the read again after them failed (`keepRows`). */
+    stale?: Error
   }>({ key: null, items: [], page: 0, hasMore: false, loading: true })
   // Which list a reload was asked for, so a filter changed after it is read
   // as usual rather than past the server's memory.
@@ -272,23 +284,27 @@ export function usePages<T, P extends { hasMore: boolean }>(
       } catch (error) {
         if (signal?.aborted) return
         // A first page that failed leaves nothing of the list before it: its
-        // total and its notices were another filter's.
+        // total and its notices were another filter's. The same list read
+        // again keeps its rows where it was asked to.
         setState((held) =>
           !fresh && held.key !== key
             ? held
-            : {
-                ...held,
-                key,
-                items: fresh ? [] : held.items,
-                last: fresh ? undefined : held.last,
-                bypassed: fresh ? false : held.bypassed,
-                loading: false,
-                error: error as Error,
-              },
+            : fresh && keepRows && held.key === key && held.items.length > 0
+              ? { ...held, loading: false, stale: error as Error }
+              : {
+                  ...held,
+                  key,
+                  items: fresh ? [] : held.items,
+                  last: fresh ? undefined : held.last,
+                  bypassed: fresh ? false : held.bypassed,
+                  loading: false,
+                  error: error as Error,
+                  stale: fresh ? undefined : held.stale,
+                },
         )
       }
     },
-    [path, key],
+    [path, key, keepRows],
   )
 
   const bypass = kept && ask.n > 0 && ask.key === key
@@ -307,6 +323,8 @@ export function usePages<T, P extends { hasMore: boolean }>(
     hasMore: current && state.hasMore,
     loading: state.loading || !current,
     error: current ? state.error : undefined,
+    /** The read again that failed, while the rows drawn are the last reading (`keepRows`). */
+    stale: current ? state.stale : undefined,
     last: current ? state.last : undefined,
     more: () => void read(state.page + 1, false, kept && Boolean(state.bypassed)),
     reload: () => setAsk((held) => ({ n: held.n + 1, key })),

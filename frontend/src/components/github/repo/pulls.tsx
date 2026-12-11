@@ -10,6 +10,7 @@ import { Markdown } from "@/components/markdown"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Segments } from "@/components/segments"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -88,7 +89,7 @@ export function RepoPullsWorkbench() {
     path("/pulls"),
     { state: filter },
     (p) => p.pulls,
-    { round },
+    { round, keepRows: true },
   )
   const first = pages.items[0]?.number
   const showing = pick.number ?? (pick.desk ? first : undefined)
@@ -105,6 +106,14 @@ export function RepoPullsWorkbench() {
           value={filter}
           options={FILTERS}
           onChange={setFilter}
+        />
+      }
+      stale={
+        <Stale
+          form="strip"
+          error={pages.stale}
+          subject="the pull requests"
+          onRetry={pages.reload}
         />
       }
       list={

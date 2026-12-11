@@ -1264,6 +1264,34 @@ test.describe("the views", () => {
     expect(Math.abs((await edge()) - live)).toBeLessThan(1)
   })
 
+  test("a refresh of the branches and the history that fails keeps both as the last reading", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=commits`)
+    const branchRows = page.locator("[data-slot=github-branches] > li")
+    const commitRows = page.locator("[data-slot=github-commits] > li")
+    await expect(commitRows).toHaveCount(2)
+    const branchesShown = await branchRows.count()
+    expect(branchesShown).toBeGreaterThan(0)
+    await page.route(/\/repos\/northwind\/api\/(branches|commits)\?/, (route) =>
+      apiError(route, 502, "github_unavailable", "GitHub is down"),
+    )
+    await page.keyboard.press("F5")
+    for (const [pane, subject] of [
+      ["Branches", "the branches"],
+      ["Commits", "the commits"],
+    ]) {
+      const strip = page.locator(`[data-slot=pane][aria-label=${pane}] [data-slot=stale]`)
+      await expect(strip).toContainText(`last reading of ${subject}`)
+      await expect(strip.getByRole("button", { name: "Try again" })).toBeVisible()
+    }
+    await expect(branchRows).toHaveCount(branchesShown)
+    await expect(commitRows).toHaveCount(2)
+    await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
+  })
+
   test("branches kept wide give way on a narrow desk, so the history keeps its room", async ({
     page,
   }) => {
@@ -1812,6 +1840,45 @@ test.describe("the views", () => {
     expect(reads).toBe(5)
     await page.clock.runFor(5_500)
     await readTimes(() => reads, 6, page)
+  })
+
+  test("Actions: a re-read that fails keeps the runs as the last reading, and reads them again later", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let reads = 0
+    let failing = false
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
+        return route.fallback()
+      const n = ++reads
+      if (failing) return apiError(route, 502, "github_unavailable", "GitHub is down")
+      await json(route, { runs: runsRead(n), hasMore: false })
+    })
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    await readTimes(() => reads, 1, page)
+    await holdClock(page)
+    const runs = page.locator("[data-slot=github-runs]")
+    const strip = page.locator("[data-slot=pane][aria-label=Runs] [data-slot=stale]")
+    // The live run's re-read fails: the rows read before stand, said to be the last reading.
+    failing = true
+    await page.clock.runFor(15_500)
+    await expect.poll(() => reads).toBe(2)
+    await expect(strip).toContainText("Not updating")
+    await expect(strip).toContainText("last reading of the runs")
+    await expect(runs.getByRole("link", { name: "Read 1", exact: true })).toBeVisible()
+    await expect(runs.locator("li")).toHaveCount(4)
+    await settle(page)
+    // Asked again as a failed read is, no sooner than the live pace and by the backoff's 30 s.
+    await page.clock.runFor(14_000)
+    expect(reads).toBe(2)
+    failing = false
+    await page.clock.runFor(17_000)
+    await readTimes(() => reads, 3, page)
+    await expect(strip).toHaveCount(0)
   })
 })
 
@@ -2530,6 +2597,50 @@ test.describe("Pull requests and Issues", () => {
     await expect(title).toContainText("Send invoices as PDF")
     await expect(title.locator("[data-slot=skeleton]")).toHaveCount(0)
     await expect(page.locator("[data-slot=github-pull-facts]")).toBeVisible()
+  })
+
+  test("the page's refresh keeps a list's rows while it reads them, and as the last reading when it fails", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    for (const [tab, list, subject] of [
+      ["pulls", "Open pull requests", "the pull requests"],
+      ["issues", "Open issues", "the issues"],
+    ] as const) {
+      await page.goto(`${API}&tab=${tab}`)
+      const rows = page.getByRole("list", { name: list }).locator("[data-slot=github-list-row]")
+      await expect(rows.first()).toBeVisible()
+      const shown = await rows.count()
+      // The list's read held, then failed: the rows stand through both, no ghosts, no red box.
+      let answer: (fail: boolean) => void = () => {}
+      let asked = 0
+      await page.route(new RegExp(`/repos/northwind/api/${tab}\\?`), async (route) => {
+        asked++
+        const fail = await new Promise<boolean>((done) => (answer = done))
+        if (fail) return apiError(route, 502, "github_unavailable", "GitHub is down")
+        return route.fallback()
+      })
+      await page.keyboard.press("F5")
+      await expect.poll(() => asked).toBe(1)
+      await expect(rows).toHaveCount(shown)
+      await expect(page.locator("[data-slot=github-list-pane] [data-slot=skeleton]")).toHaveCount(0)
+      answer(true)
+      const strip = page.locator("[data-slot=github-list-pane] [data-slot=stale]")
+      await expect(strip).toContainText("Not updating")
+      await expect(strip).toContainText(`last reading of ${subject}`)
+      await expect(rows).toHaveCount(shown)
+      await expect(
+        page.locator("[data-slot=github-list-pane] [data-slot=error-state]"),
+      ).toHaveCount(0)
+      // Try again reads the list again, and the strip goes once it has.
+      await strip.getByRole("button", { name: "Try again" }).click()
+      await expect.poll(() => asked).toBe(2)
+      answer(false)
+      await expect(strip).toHaveCount(0)
+      await expect(rows).toHaveCount(shown)
+      await page.unroute(new RegExp(`/repos/northwind/api/${tab}\\?`))
+    }
   })
 
   test("a held New stands at the Issues head's edge, where the live one stands", async ({

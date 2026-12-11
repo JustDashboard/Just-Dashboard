@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal"
 import { PaneHeader } from "@/components/panel"
 import { RowActions } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -86,6 +87,7 @@ export function RepoBranchesPane({
   const { repo, path, confirm, round } = useRepo()
   const pages = usePages<GitHubBranch, GitHubBranchPage>(path("/branches"), {}, (p) => p.branches, {
     round,
+    keepRows: true,
   })
   const [creating, setCreating] = useState(false)
   const pushReason = useActReason("push", { destructive: true })
@@ -182,6 +184,7 @@ export function RepoBranchesPane({
           </AbilityButton>
         </div>
       </PaneHeader>
+      <Stale form="strip" error={pages.stale} subject="the branches" onRetry={pages.reload} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pages.error && pages.items.length === 0 ? (
           <ErrorState error={pages.error} onRetry={pages.reload} retryable className="m-3" />
