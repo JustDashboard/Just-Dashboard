@@ -249,6 +249,18 @@ export type LoginSession = {
   pid?: number
   command?: string
   isSsh: boolean
+  /** How long the terminal has had no input, when it can be read. */
+  idleSeconds?: number
+  /** logind's session id, by which the session is ended whole. */
+  id?: string
+  /** "ssh", "console", "dashboard" (one of this dashboard's terminals) or "local". */
+  how?: "ssh" | "console" | "dashboard" | "local"
+  /** The terminal's foreground command, as `w` shows it. */
+  running?: string
+  /** The session comes from the address this browser does. */
+  you?: boolean
+  /** The dashboard terminal's id, for a session that is one. */
+  terminal?: string
 }
 
 /** How the dashboard itself can be reached, graded weakest-entry-first. */
@@ -268,6 +280,28 @@ export type LoginRecord = {
   ended?: string
   duration?: string
   active: boolean
+  /** How sshd let the account in: publickey, password, keyboard-interactive/pam. */
+  method?: string
+  /** The accepted key's type and fingerprint. */
+  key?: string
+  /** Refused attempts from the same address in the day before this login. */
+  failedBefore?: number
+  /** The account has no earlier login in a record reaching two weeks further back. */
+  first?: boolean
+}
+
+/** The login record with where it was read from and whether there is more of it. */
+export type LoginHistory = {
+  records: LoginRecord[]
+  /** wtmp, wtmpdb, journal, auth.log or secure. */
+  source: string
+  /** Where the record starts, when the source says. */
+  begins?: string
+  /** The record holds older entries than were returned. */
+  more: boolean
+  /** The source the sign-in methods were joined from, when any were. */
+  methodsFrom?: string
+  methodsSince?: string
 }
 
 export type Exposure = {
@@ -286,8 +320,31 @@ export type Attacker = {
   attempts: number
   /** The account names tried from this address, most tried first. */
   users: string[]
+  /** How many distinct names it tried, of which `users` is the head. */
+  accounts?: number
   first: string
   last: string
+}
+
+/** One account name folded across the failed-login record. */
+export type TriedAccount = {
+  user: string
+  attempts: number
+  addresses: number
+  /** sshd said there is no such account. */
+  invalid?: boolean
+  last?: string
+  /** This host has an account by this name. */
+  exists?: boolean
+}
+
+/** A login from an address that had been refused before it in the window. */
+export type Breach = {
+  address: string
+  user: string
+  method?: string
+  at: string
+  failures: number
 }
 
 export type AttackSummary = {
@@ -298,6 +355,12 @@ export type AttackSummary = {
   capped: boolean
   attackers: Attacker[]
   since?: string
+  /** journal, auth.log, secure or btmp. */
+  source?: string
+  /** Where the source starts when that is inside the window. */
+  begins?: string
+  accounts?: TriedAccount[]
+  breaches?: Breach[]
 }
 
 export type SSHSetting = {

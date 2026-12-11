@@ -1,0 +1,4 @@
+c2 1001 deploy - 220 manager       - no -
+c4 1001 deploy - 245 user          - no -
+c5    0 root   - 243 user          - no -
+c6    0 root   - 285 manager-early - no -

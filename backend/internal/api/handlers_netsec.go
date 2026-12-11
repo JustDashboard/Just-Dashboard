@@ -87,6 +87,9 @@ func (s *Server) mountNetSecRoutes(r chi.Router) {
 
 	r.Route("/logins", func(r chi.Router) {
 		r.Method(http.MethodGet, "/", s.handle(s.handleLoginHistory))
+		// The record with where it came from and how each login got in:
+		// the Logins page's History view (handlers_logins.go).
+		r.Method(http.MethodGet, "/history", s.handle(s.handleLoginRecord))
 		// btmp records whatever was typed at a login prompt, and what people
 		// type at a login prompt is sometimes their password in the username
 		// field. Successful logins are ordinary operational history; the
@@ -121,55 +124,6 @@ func (s *Server) handleBanHistory(w http.ResponseWriter, r *http.Request) error 
 			"fail2ban is not installed on this host")
 	}
 	httpx.JSON(w, http.StatusOK, events)
-	return nil
-}
-
-// handleLoginHistory answers "who got in while I was not watching".
-//
-// The SSH sessions table only ever showed the logins in progress at the
-// instant it was loaded, which is the one moment nobody is worried about. This
-// reads the host's own wtmp — the record was always there, the dashboard just
-// never showed it.
-func (s *Server) handleLoginHistory(w http.ResponseWriter, r *http.Request) error {
-	records, err := s.modules.netsec.LoginHistory(r.Context(), loginLimit(r))
-	if err != nil {
-		return httpx.Err(http.StatusServiceUnavailable, "login_history_unavailable",
-			"the host's login record could not be read on this system")
-	}
-	httpx.JSON(w, http.StatusOK, records)
-	return nil
-}
-
-func (s *Server) handleFailedLogins(w http.ResponseWriter, r *http.Request) error {
-	records, err := s.modules.netsec.FailedLogins(r.Context(), loginLimit(r))
-	if err != nil {
-		return httpx.Err(http.StatusServiceUnavailable, "login_history_unavailable",
-			"the host keeps no failed-login record, or it could not be read")
-	}
-	httpx.JSON(w, http.StatusOK, records)
-	return nil
-}
-
-// handleFailedLoginSummary answers "who is trying", which the failed-login
-// listing cannot: five hundred lines of the same address are one attacker,
-// and the address that appears on every page of the listing is the one worth
-// a firewall rule. Behind system.admin for the reason the listing is — it is
-// folded from the same record.
-func (s *Server) handleFailedLoginSummary(w http.ResponseWriter, r *http.Request) error {
-	window := failedLoginWindow
-	if hours := atoiDefault(r.URL.Query().Get("hours"), 0); hours > 0 && hours <= 24*90 {
-		window = time.Duration(hours) * time.Hour
-	}
-	top := atoiDefault(r.URL.Query().Get("top"), 25)
-	if top < 1 || top > 100 {
-		top = 25
-	}
-	summary, err := s.modules.netsec.FailedLoginSummary(r.Context(), window, top)
-	if err != nil {
-		return httpx.Err(http.StatusServiceUnavailable, "login_history_unavailable",
-			"the host keeps no failed-login record, or it could not be read")
-	}
-	httpx.JSON(w, http.StatusOK, summary)
 	return nil
 }
 
@@ -265,15 +219,6 @@ func (s *Server) handleJailJournal(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-func (s *Server) handleSSHSessions(w http.ResponseWriter, r *http.Request) error {
-	sessions, err := s.modules.netsec.Sessions(r.Context())
-	if err != nil {
-		return httpx.Internal(err)
-	}
-	httpx.JSON(w, http.StatusOK, sessions)
-	return nil
-}
-
 // handleExposure reports who can reach this dashboard, graded. It reads the
 // allowlist the process actually booted with rather than re-reading a file, so
 // it describes the running configuration and not an edited one that has yet to
@@ -287,5 +232,3 @@ func (s *Server) handleExposure(w http.ResponseWriter, r *http.Request) error {
 	httpx.JSON(w, http.StatusOK, exposure)
 	return nil
 }
-
-const failedLoginWindow = 7 * 24 * time.Hour

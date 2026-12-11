@@ -1,12 +1,8 @@
 "use client"
 
-import { Page } from "@/components/page"
 import { LoginsPanels } from "@/components/security/logins-panels"
 
+/** The page draws its own `Page`: its views fill the window, as a detail page's do. */
 export default function SecurityLoginsPage() {
-  return (
-    <Page rise>
-      <LoginsPanels />
-    </Page>
-  )
+  return <LoginsPanels />
 }

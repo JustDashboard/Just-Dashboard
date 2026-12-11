@@ -267,7 +267,18 @@ func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request)
 		return httpx.BadRequest("invalid process id")
 	}
 	session, err := s.modules.netsec.Disconnect(r.Context(), int32(pid))
-	if err != nil {
+	switch {
+	case errors.Is(err, netsec.ErrSessionNotFound):
+		return httpx.Err(http.StatusNotFound, "session_not_found",
+			"No interactive login is running as that process; it may have ended already.")
+	case errors.Is(err, netsec.ErrSessionStillOpen):
+		// Asked, and it did not go: the audit says so, and the page does not
+		// say it ended.
+		httpx.SetAudit(r, "ssh.session.disconnect", session.User,
+			map[string]any{"pid": pid, "tty": session.TTY, "from": session.From, "result": "still_open"})
+		return httpx.Err(http.StatusConflict, "session_still_open",
+			"The session was asked to end and is still open.")
+	case err != nil:
 		return httpx.Refused(err)
 	}
 	httpx.SetAudit(r, "ssh.session.disconnect", session.User,

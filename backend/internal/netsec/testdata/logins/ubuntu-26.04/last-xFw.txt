@@ -1,0 +1,7 @@
+root     ssh          2001:db8::9      Fri Dec 11 12:36:21 2026 - still logged in          
+deploy   ssh          203.0.113.9      Fri Dec 11 12:36:21 2026 - still logged in          
+deploy   ssh          203.0.113.9      Fri Dec 11 12:36:21 2026 - Fri Dec 11 12:36:21 2026  (00:00)
+deploy   ssh          198.51.100.4     Fri Dec 11 12:36:20 2026 - Fri Dec 11 12:36:21 2026  (00:00)
+reboot   system boot  6.8.0-139-generic Fri Oct 23 10:37:37 2026 - still running            
+
+wtmpdb begins Fri Oct 23 10:37:37 2026

@@ -1,0 +1,478 @@
+package netsec
+
+import (
+	"bufio"
+	"compress/gzip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+)
+
+// The sources the login record is read from, said in every answer so the page
+// can name the one it used.
+const (
+	SourceWtmp    = "wtmp"
+	SourceWtmpdb  = "wtmpdb"
+	SourceBtmp    = "btmp"
+	SourceJournal = "journal"
+	SourceAuthLog = "auth.log"
+	SourceSecure  = "secure"
+	SourceLogind  = "logind"
+	SourceUtmp    = "utmp"
+)
+
+// RecordUnavailable is the answer when nothing on the host can say: every
+// source tried, by name, and the package that would bring the usual one back
+// on this distribution when that can be told.
+type RecordUnavailable struct {
+	Tried   []string
+	Package string
+}
+
+func (e *RecordUnavailable) Error() string {
+	tried := strings.Join(e.Tried, ", ")
+	if n := len(e.Tried); n > 1 {
+		tried = strings.Join(e.Tried[:n-1], ", ") + " and " + e.Tried[n-1]
+	}
+	msg := "tried " + tried
+	if e.Package != "" {
+		msg += "; installing " + e.Package + " brings it back"
+	}
+	return msg
+}
+
+// hostPathOf is a host file as this process can open it. A variable so the
+// tests can point the readers at a directory of captured files.
+var hostPathOf = hostexec.HostPath
+
+// rotations lists a log's rotated copies in dir, newest first: Debian's
+// auth.log.1 and auth.log.2.gz, the RHEL family's secure-20261201.
+func rotations(dir, base string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	type rotated struct {
+		path string
+		at   time.Time
+	}
+	found := []rotated{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, base) || name == base {
+			continue
+		}
+		rest := strings.TrimSuffix(name[len(base):], ".gz")
+		if !rotationSuffixRe.MatchString(rest) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		found = append(found, rotated{filepath.Join(dir, name), info.ModTime()})
+	}
+	sort.Slice(found, func(i, j int) bool { return found[i].at.After(found[j].at) })
+	out := make([]string, len(found))
+	for i, r := range found {
+		out[i] = r.path
+	}
+	return out
+}
+
+var rotationSuffixRe = regexp.MustCompile(`^(?:\.\d+|-\d{8})$`)
+
+// authLogs are the syslog files sshd's lines land in, by the source name the
+// page shows: Debian and Ubuntu's auth.log, the RHEL family's secure.
+var authLogs = []struct{ source, path string }{
+	{SourceAuthLog, "/var/log/auth.log"},
+	{SourceSecure, "/var/log/secure"},
+}
+
+// hostLocation is the host's zone, which a traditional syslog line is written
+// in and does not say. Read from the host's /etc/localtime; UTC when it cannot
+// be, which is what most servers run in anyway.
+var hostLocation = sync.OnceValue(func() *time.Location {
+	data, err := os.ReadFile(hostPathOf("/etc/localtime"))
+	if err != nil {
+		return time.UTC
+	}
+	loc, err := time.LoadLocationFromTZData("host", data)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+})
+
+// authLogMaxBytes bounds how much of the auth log is read across its
+// rotations. Every program that authenticates writes there, and the window is
+// what is wanted; past this the read stops and says it was cut.
+var authLogMaxBytes int64 = 256 << 20
+
+// readAuthLog folds sshd's lines from one auth log and its rotations, oldest
+// file first, skipping files that end before since. It reports whether the
+// log exists at all, the oldest instant it holds, and whether the byte bound
+// cut it.
+func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, oldest time.Time, capped bool) {
+	host := hostPathOf(path)
+	files := append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...)
+	// Newest first from rotations; read oldest first so a connection's lines
+	// arrive in order.
+	var read int64
+	for i := len(files) - 1; i >= 0; i-- {
+		info, err := os.Stat(files[i])
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		exists = true
+		if info.ModTime().Before(since) {
+			// Everything in it is older than the window, but its first
+			// line still says how far back the record reaches.
+			if first := firstSyslogTime(files[i], info.ModTime()); !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
+				oldest = first
+			}
+			continue
+		}
+		if read >= authLogMaxBytes {
+			capped = true
+			continue
+		}
+		file, err := os.Open(files[i])
+		if err != nil {
+			continue
+		}
+		var r io.Reader = file
+		if strings.HasSuffix(files[i], ".gz") {
+			gz, err := gzip.NewReader(file)
+			if err != nil {
+				file.Close()
+				continue
+			}
+			r = gz
+		}
+		counted := &countingReader{r: io.LimitReader(r, authLogMaxBytes-read)}
+		_, first, _ := readSyslogSSHD(counted, syslogClock{loc: hostLocation(), ref: info.ModTime()}, f)
+		read += counted.n
+		file.Close()
+		if !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
+			oldest = first
+		}
+		if read >= authLogMaxBytes {
+			capped = true
+		}
+	}
+	return exists, oldest, capped
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// firstSyslogTime is the time on a log's first line, from any program.
+func firstSyslogTime(path string, ref time.Time) time.Time {
+	file, err := os.Open(path)
+	if err != nil {
+		return time.Time{}
+	}
+	defer file.Close()
+	var r io.Reader = file
+	if strings.HasSuffix(path, ".gz") {
+		gz, err := gzip.NewReader(file)
+		if err != nil {
+			return time.Time{}
+		}
+		r = gz
+	}
+	sc := bufio.NewScanner(io.LimitReader(r, 64<<10))
+	clock := syslogClock{loc: hostLocation(), ref: ref}
+	for sc.Scan() {
+		text := sc.Text()
+		if m := syslogRFC3339Re.FindStringSubmatch(text); m != nil {
+			if at, err := time.Parse(time.RFC3339Nano, normaliseOffset(m[1])); err == nil {
+				return at.UTC()
+			}
+		}
+		if m := syslogTraditionalRe.FindStringSubmatch(text); m != nil {
+			if at, ok := clock.date(m[1], m[2], m[3]); ok {
+				return at
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// journalMaxLines bounds one read of sshd's lines from the journal. The read
+// runs newest first, so a read that hits it holds the newest lines of the
+// window: a record that starts later than the window does, and says so.
+var journalMaxLines = 200000
+
+// journalTimeout bounds the journal read. A public host's month can be
+// hundreds of thousands of sshd lines, which journalctl reads at a few
+// thousand a second on a loaded host; what it has read by then is kept.
+const journalTimeout = 25 * time.Second
+
+// errJournalSlow is a read the timeout stopped. Its output is what journalctl
+// had written by then: newest first, it is the newest part of the window.
+var errJournalSlow = errors.New("journalctl did not finish in time")
+
+// runJournal is the subprocess, a variable so tests can hand in captured
+// output instead.
+var runJournal = func(ctx context.Context, args ...string) ([]byte, error) {
+	bounded, cancel := context.WithTimeout(ctx, journalTimeout)
+	defer cancel()
+	cmd := hostexec.CommandOnHost(bounded, "journalctl", args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0")
+	out, err := cmd.Output()
+	if err != nil && ctx.Err() == nil && bounded.Err() != nil {
+		return out, errJournalSlow
+	}
+	return out, err
+}
+
+// sshdJournalArgs asks for sshd's lines since a moment, newest first so that
+// a bound keeps the end of the window rather than its start, matched on the
+// identifier: the unit is ssh.service on Debian and Ubuntu and sshd.service
+// elsewhere, and a session's own lines can come from its scope rather than
+// either, but the identifier is sshd's own wherever it runs.
+func sshdJournalArgs(since time.Time) []string {
+	return []string{
+		"-q", "--no-pager", "-o", "short-unix", "-r",
+		"--since", fmt.Sprintf("@%d", since.Unix()),
+		"-n", fmt.Sprint(journalMaxLines),
+		"SYSLOG_IDENTIFIER=sshd", "SYSLOG_IDENTIFIER=sshd-session", "SYSLOG_IDENTIFIER=sshd-auth",
+	}
+}
+
+// journalReaches reports whether the journal holds anything at all from
+// before a moment: a volatile journal (the RHEL family's default) begins at
+// the last boot, and "attempts this week" from a journal that began on
+// Tuesday is Tuesday onwards.
+func journalReaches(ctx context.Context, at time.Time) bool {
+	out, err := runJournal(ctx, "-q", "--no-pager", "-o", "short-unix", "-n", "1", "--until", fmt.Sprintf("@%d", at.Unix()))
+	return err == nil && journalLineRe.Match(bytesTrimSpace(out))
+}
+
+func bytesTrimSpace(b []byte) []byte { return []byte(strings.TrimSpace(string(b))) }
+
+// sshdScan is sshd's events since a moment, read from one source.
+type sshdScan struct {
+	Source string
+	Since  time.Time
+	// Covered reports that the source reaches back to Since. When it does
+	// not, Oldest is where it begins.
+	Covered bool
+	Oldest  time.Time
+	// Capped reports that a bound stopped the read, so counts are floors.
+	Capped bool
+	Events []AuthEvent
+	at     time.Time
+}
+
+// scanJournal reads sshd's events from the journal.
+func scanJournal(ctx context.Context, since time.Time) (*sshdScan, error) {
+	out, err := runJournal(ctx, sshdJournalArgs(since)...)
+	slow := errors.Is(err, errJournalSlow)
+	if err != nil && !(slow && len(out) > 0) {
+		return nil, err
+	}
+	scan := &sshdScan{Source: SourceJournal, Since: since, Events: []AuthEvent{}}
+	lines, first, _ := readJournalSSHD(strings.NewReader(chronological(out, slow)), func(ev AuthEvent) {
+		scan.Events = append(scan.Events, ev)
+	})
+	if lines == 0 && strings.TrimSpace(string(out)) != "" && !journalLineRe.Match(out) {
+		return nil, errors.New("journalctl answered in a form this reader does not know")
+	}
+	scan.Capped = slow || lines >= journalMaxLines
+	switch {
+	case scan.Capped:
+		scan.Oldest = first
+	case journalReaches(ctx, since):
+		scan.Covered = true
+	default:
+		scan.Oldest = first
+	}
+	return scan, nil
+}
+
+// chronological turns journalctl's newest-first answer back into the order
+// sshd wrote it, which the folder needs to pair a session's lines. A read the
+// timeout stopped can end partway through a line; that line is dropped.
+func chronological(out []byte, cut bool) string {
+	text := string(out)
+	if cut {
+		if i := strings.LastIndexByte(text, '\n'); i >= 0 {
+			text = text[:i]
+		} else {
+			text = ""
+		}
+	}
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// scanAuthLogs reads sshd's events from the first auth log the host keeps.
+func scanAuthLogs(since time.Time) *sshdScan {
+	for _, log := range authLogs {
+		scan := &sshdScan{Source: log.source, Since: since, Events: []AuthEvent{}}
+		f := newSSHDFolder(func(ev AuthEvent) {
+			if !ev.At.Before(since) {
+				scan.Events = append(scan.Events, ev)
+			}
+		})
+		exists, oldest, capped := readAuthLog(log.path, since, f)
+		f.done()
+		if !exists {
+			continue
+		}
+		scan.Oldest, scan.Capped = oldest, capped
+		scan.Covered = !oldest.IsZero() && !oldest.After(since)
+		return scan
+	}
+	return nil
+}
+
+// sshdScanTTL is how long a scan answers again. The Failed attempts view, the
+// findings and the history's join all read the same events, often within the
+// same second as a page opens; the journal is read once for all of them.
+const sshdScanTTL = 30 * time.Second
+
+var sshdCache struct {
+	mu   sync.Mutex
+	scan *sshdScan
+	// inflight serialises the read, so three panels opening at once run it
+	// once and the other two wait for its answer.
+	inflight sync.Mutex
+}
+
+// sshdEvents is sshd's events since a moment, from the journal or, where it
+// cannot be read, the auth log. A cached scan reaching further back answers a
+// shorter question by filtering.
+func sshdEvents(ctx context.Context, since time.Time) (*sshdScan, error) {
+	sshdCache.inflight.Lock()
+	defer sshdCache.inflight.Unlock()
+	sshdCache.mu.Lock()
+	cached := sshdCache.scan
+	sshdCache.mu.Unlock()
+	if cached != nil && time.Since(cached.at) < sshdScanTTL && !cached.Since.After(since) {
+		return cached.narrowed(since), nil
+	}
+	scan, err := scanJournal(ctx, since)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		scan = scanAuthLogs(since)
+	}
+	if scan == nil {
+		return nil, &RecordUnavailable{Tried: []string{"the journal", "/var/log/auth.log", "/var/log/secure"}}
+	}
+	scan.at = time.Now()
+	sshdCache.mu.Lock()
+	sshdCache.scan = scan
+	sshdCache.mu.Unlock()
+	return scan.narrowed(since), nil
+}
+
+func (s *sshdScan) narrowed(since time.Time) *sshdScan {
+	if !s.Since.Before(since) {
+		return s
+	}
+	out := *s
+	out.Since = since
+	out.Events = make([]AuthEvent, 0, len(s.Events))
+	for _, ev := range s.Events {
+		if !ev.At.Before(since) {
+			out.Events = append(out.Events, ev)
+		}
+	}
+	out.Covered = s.Covered || (!s.Oldest.IsZero() && !s.Oldest.After(since))
+	return &out
+}
+
+// resetLoginCaches forgets every cached read, for tests.
+func resetLoginCaches() {
+	sshdCache.mu.Lock()
+	sshdCache.scan = nil
+	sshdCache.mu.Unlock()
+	historyCache.mu.Lock()
+	historyCache.entries = map[int]*historyEntry{}
+	historyCache.mu.Unlock()
+}
+
+// osReleaseFields reads the host's /etc/os-release as key=value pairs, for the
+// callers that need more than the ID and ID_LIKE `readOSRelease` keeps.
+func osReleaseFields() map[string]string {
+	out := map[string]string{}
+	data, err := os.ReadFile(hostPathOf("/etc/os-release"))
+	if err != nil {
+		data, err = os.ReadFile(hostPathOf("/usr/lib/os-release"))
+		if err != nil {
+			return out
+		}
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		out[key] = strings.Trim(value, `"'`)
+	}
+	return out
+}
+
+// historyPackage names the package that brings `last` to a host without one.
+// Debian 13, Ubuntu 25.04 onwards and openSUSE replaced util-linux's wtmp
+// tools with wtmpdb; everywhere else they are util-linux's.
+func historyPackage(release map[string]string) string {
+	id := release["ID"]
+	like := " " + release["ID_LIKE"] + " "
+	version := release["VERSION_ID"]
+	switch {
+	case strings.HasPrefix(id, "opensuse") || strings.Contains(like, " suse "):
+		return "wtmpdb"
+	case id == "debian":
+		if version == "" || versionAtLeast(version, 13) {
+			return "wtmpdb"
+		}
+		return "util-linux"
+	case id == "ubuntu":
+		if versionAtLeast(version, 25.04) {
+			return "wtmpdb"
+		}
+		return "util-linux"
+	case strings.Contains(like, " debian ") || strings.Contains(like, " ubuntu "):
+		return "wtmpdb or util-linux"
+	case id == "":
+		return ""
+	default:
+		return "util-linux"
+	}
+}
+
+func versionAtLeast(version string, want float64) bool {
+	var got float64
+	if _, err := fmt.Sscanf(version, "%g", &got); err != nil {
+		return false
+	}
+	return got >= want
+}

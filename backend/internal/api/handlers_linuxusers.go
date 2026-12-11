@@ -622,11 +622,13 @@ func (s *Server) handleSysUserHistory(w http.ResponseWriter, r *http.Request) er
 		limit = 50
 	}
 	out := map[string]any{"logins": []netsec.LoginRecord{}, "failed": []netsec.LoginRecord{}}
-	if records, err := s.modules.netsec.LoginHistory(ctx, accountHistorySample); err == nil {
-		out["logins"] = loginsOf(records, name, limit)
-	}
+	// The failures first: their month of sshd's lines is the read the login
+	// record's method join then narrows, so the journal is read once, not twice.
 	if records, err := s.modules.netsec.FailedLogins(ctx, accountHistorySample); err == nil {
 		out["failed"] = loginsOf(records, name, limit)
+	}
+	if records, err := s.modules.netsec.LoginHistory(ctx, accountHistorySample); err == nil {
+		out["logins"] = loginsOf(records, name, limit)
 	}
 	out["sudo"] = s.modules.linuxUsers.SudoHistory(ctx, name, limit)
 	httpx.JSON(w, http.StatusOK, out)

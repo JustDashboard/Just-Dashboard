@@ -440,21 +440,67 @@ whether it is installed or running, or a status read that failed. It never infer
 blocks repeated failures from a missing fail2ban. CrowdSec and the combined engine evidence remain
 on Intrusion; a failed overview read stays unknown rather than being described as no protection.
 
-`netsec` reads records the host already keeps rather than polling: wtmp (`GET /logins`), btmp
-(`/logins/failed`, behind `system.admin` — it holds whatever was typed at a login prompt, sometimes a
-password in the username field) and fail2ban's log (`/fail2ban/history`). Polling a jail would invent
-events between samples and miss every ban shorter than the interval. `GET /logins/attackers` (admin,
-for the same reason as the listing) folds the same btmp sample by address — `SummariseFailedLogins`
-is a pure function over `LoginRecord`s: attempts, the account names tried most, first and last seen,
-most persistent first, with `Capped` reported by the arithmetic `countWithin` uses so a sample that
-ran out inside the window is a floor rather than a total. A console attempt has no address; it is
-counted and not listed.
+`netsec` reads records the host already keeps rather than polling: the login record, sshd's own
+lines for the failed attempts, and fail2ban's log (`/fail2ban/history`). Polling a jail would invent
+events between samples and miss every ban shorter than the interval.
 
-The logins open now are `GET /ssh-sessions` (`netsec.Sessions`): `who`'s rows, an SSH login matched
-to its sshd process by user and terminal so it carries a PID; a row with no such process has none. `POST /ssh-sessions/{pid}/disconnect`
-(`system.admin`, inside `s.destructive`, ordinary confirmation, audited as `ssh.session.disconnect`)
-sends that process `SIGHUP`, and only when the PID is on the list just built: anything else is
-refused, so the route cannot signal an arbitrary process.
+### The login record
+
+The record moved under the distributions in 2025: Debian 13, Ubuntu 25.04+ and openSUSE replaced
+util-linux's `last`/`lastb` with `wtmpdb` (a SQLite file whose `last` prints `+0000` offsets and a
+"wtmpdb begins" footer), sshd 10 no longer writes btmp, utmp went with it (Ubuntu 26.04's `who` prints
+nothing while people are signed in; Tumbleweed has no `who`), and Debian 12+ has no `auth.log`
+without rsyslog. So every read has sources in order, says which one answered, and is captured per
+distribution in `netsec/testdata/logins/<distro>/` (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04,
+Rocky 9, Fedora, Tumbleweed, Arch; real output of the tools in those images, with sshd logins and
+failures made inside them) and tested table-driven over every capture. Every tool runs through
+`hostCommand` with `TZ=UTC0 LC_ALL=C`, so no time is read in the container's zone.
+
+- **Who got in** (`GET /logins/history?limit=`, `netsec.LoginRecord`; `GET /logins` keeps the bare
+  list): `last -x -w --time-format iso` (util-linux or wtmpdb, told apart by the footer), then
+  `wtmpdb last`, then older flag sets for BusyBox, then sshd's accepted lines and the journal's boots
+  (`source: "journal"`, or the auth log). Runlevel rows are skipped; `crash`, `down` and `gone` say
+  how a session ended. Each answer carries `source`, `begins`, `more` (older records past the limit,
+  paged by asking for a longer read, up to 2,000), and for every login sshd's "Accepted" line for it
+  (same account, within 5 s, the same address) joins `method` and the key's fingerprint, `failedBefore`
+  (refused attempts from that address in the day before: a guessed password is a run of failures and
+  then an accept), and `first` (no earlier login in a record reaching two weeks further back).
+- **Who is trying** (`GET /logins/attackers?hours=&top=` and `/logins/failed`, both `system.admin`:
+  a name typed at a login prompt is sometimes a password, so neither is logged nor audited): sshd's
+  lines from the journal (`SYSLOG_IDENTIFIER=sshd`, `sshd-session`, `sshd-auth`, `--since` the window,
+  newest first with `-r -n 200000`, turned back into order before folding) when the journal reaches
+  back over the window (probed with one line `--until` its start). A public host's month can be
+  hundreds of thousands of lines and journalctl reads a few thousand a second when the host is busy,
+  so the read is bounded at 25 s and what it had by then is kept: newest first, that is the end of
+  the window, with `capped` and `begins` at the oldest line read. Otherwise btmp read directly (384-byte records, backwards from the end to the window's
+  start, never the whole file), when it reaches further; otherwise the journal or `/var/log/auth.log` /
+  `/var/log/secure` with rotations (`.1`, `.2.gz`, `-YYYYMMDD`, yearless stamps dated against the
+  file's mtime in the host's zone and never in the future) with `begins` set where the source starts
+  inside the window. The sources are never summed. Each "Failed …" line is one attempt; a connection
+  that named an account and left without one is one more; PAM's lines are never counted (they repeat
+  sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
+  page says when it is the source. A bound that stopped the read sets `capped`, and every figure is a
+  floor. The summary folds by address (with `accounts`, how many names) and by account tried
+  (`invalid` from sshd, `exists` from the host's accounts) and lists the `breaches`; the scan is
+  cached 30 s, the history 15 s, so three panels opening at once read once (an account's History
+  reads the failures before the record for the same reason: the method join narrows that month). A console attempt has no
+  address; it is counted and not listed.
+- **Who is on now** (`GET /ssh-sessions`, `netsec.Sessions`): logind's sessions (`loginctl
+  list-sessions` and `show-session`, class `user*`, not closing) merged with `who -u` by leader pid,
+  by user and terminal, or by user, address and minute (Ubuntu 22.04's logind leader is not `who`'s
+  pid). `/proc` gives the terminal from the leader's descendants, the foreground command (`running`),
+  and the idle time from the terminal's access time. `how` is `ssh`, `console`, `local` or
+  `dashboard`: the handler names this dashboard's own terminals by their process, and marks `you` on
+  the session from the request's own address (never for loopback).
+
+`POST /ssh-sessions/{pid}/disconnect` (`system.admin`, inside `s.destructive`, ordinary confirmation,
+audited as `ssh.session.disconnect`) acts only on a PID on the list just built (never 1 or the
+backend's own): `loginctl terminate-session` where logind knows it, `kill -HUP` otherwise, then reads
+the list again for up to three seconds. A session still open answers `409 session_still_open` and is
+audited with `result: still_open`, rather than reported ended; an unknown PID is `404
+session_not_found`. A host with no source for a read answers `503 login_history_unavailable` with
+the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
+13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 
 `netsec.Exposure` grades who can reach this panel (`tailscale`, `tunnel`, `private`, `public`, `open`)
 from the allowlist and the host's interfaces. Each entry is graded by the whole range it holds, not
@@ -1078,7 +1124,7 @@ command is a file whose **parent** is a bin directory (`/usr/bin` is in every fi
 `/usr/lib/postgresql/16/bin` is on nobody's path); a page is recognised by a `manN` **component**, not
 `/man/man` (translated pages live under `de/man1`); and the page to render is **ranked**, or coreutils
 shows TEST(1) and openssh-client shows scp. `stripOverstrike` undoes nroff bold in four lines rather than
-shelling to `col -b`, which lives in the same package whose absence already costs the login records.
+shelling to `col -b`, which lives in a package minimal images leave out.
 
 ## Truthful empty blocks and package outcomes
 

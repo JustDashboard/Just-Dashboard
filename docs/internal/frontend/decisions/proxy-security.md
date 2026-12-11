@@ -97,24 +97,28 @@ carries each reading on its node: the peers and sockets on the internet's, the p
 count and the open ports on the firewall's, the jails and bans on fail2ban's, how a login gets in
 (`ssh-reading.ts`) on sshd's, and a fifth node for who is signed in. A node's mark is the way to its
 page (Connections, Firewall, Intrusion, SSH, Logins), so the row of links is the picture. A layer
-whose read is in flight or failed is said to be unread, never drawn as a missing layer. Logins
-(`logins-panels.tsx`) opens on `HostIdentity` in the project's layout — this server, how many are
-signed in and how many addresses are trying as its state, the last login and the failed attempts as
-its facts, the page's keys and Refresh at the far end — then a `WireFlow` picture
-(`logins-picture.tsx`): where sessions are held from and who is attacking on the left, sshd in the
-middle, the accounts on the right. A session's line moves; an attacker is in the danger colour and
-moves while an attempt is under a quarter of an hour old; one the firewall already turns away
-(`refusedBy`, read from the rules the layout polls) is grey and dashed. A side holds four nodes at
-most (`drawnFirst` shares them between who is in and who is trying, the last counting the rest). As
-a column a side the picture is four rows tall in every state and while it waits; as rows on a wide
-page it is one or two rows, and waits as what it last drew (`security.logins.picture.rows`), so
-the lists under it do not move. Under it a session is a
-`ChoiceRow` with End session in its `⋯`, offered only with `system.admin` and `destructive` as the
-route requires; attackers are a `RankList` (attempts and their share in columns, no bar per row)
-with Block and the lookups in each row's `⋯` and "blocked" where the firewall already refuses the
-address; the login record is the page's one framed table, a line to a row, and a two-line list
-below `sm`. Empty, each list says so on one line at a row's height; a host without `last` or
-`lastb` says which package is missing and links Packages.
+whose read is in flight or failed is said to be unread, never drawn as a missing layer. Logins had
+the same kind of picture until 0.9.3 (next paragraph).
+
+**Since 0.9.3 Logins is three views with no picture.** The reader came to answer who is on now, who
+got in (and was it me), and who is trying, and the picture answered none of them better than a
+table. The identity line says this server and how many are signed in, with an amber second state
+only when somebody is in that nobody expects (root from the internet, an address the record has never
+seen); its facts are the last login and the failed attempts in the window. Then a view strip in the
+address: **Sessions** (default) holds the findings (`FindingList`, each one sentence and one button:
+a login after failures from the same address, root in with a password, a session from the internet
+while the panel is tailnet-only, an account's first login, the record read from a fallback or not at
+all) and Signed in now as a table (account, from, terminal, how, since, idle, running, End);
+**History** is the record by day, restarts as quiet rows between the logins they explain, with how
+each login signed in (key and fingerprint, or password) when sshd's line could be joined; **Failed
+attempts** (administrators only, not offered otherwise) folds the window by address, with who already
+refuses it (firewall, fail2ban, CrowdSec from `/security/blocks`) and Block, and by account tried,
+marking a real account. History and Failed attempts are long searched tables that each want the
+window's height, so they are views rather than sections, and every table holds its heading to the top
+of its view (D7). The line, the strip and every view stand on one `max-w-[1440px]` column, so the page
+has one left edge at every width. Each table keeps its rows' height while its read is out, and says
+nothing, unread and no record in that place; End's confirmation names the account and address, and
+says so when the session is the reader's own or one of the dashboard's terminals.
 
 **Since 0.9.3 the overview is findings and a table, with no picture.** The operator asked for no
 illustrations anywhere, and the picture was the overview's whole reading: a layer's state was a

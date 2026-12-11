@@ -640,9 +640,10 @@ unavailable one costs only itself, under the package `jd_host_tool_package` name
 a minimal or container image may not. Where setup adds `wtmpdb`, `jd_enable_login_record` also installs
 `libpam-wtmpdb` (a recommendation apt was told to skip, without which no login is written) and enables
 `wtmpdb-update-boot.service` (which Kali presets off), so the history starts at once. Those releases,
-and Kali, have no `lastb` either, so Security's failed-login
-record (`/logins/failed`, `/logins/attackers`) answers `503 login_history_unavailable` there; reading
-sshd's failures from the journal instead is not built yet. `gh` comes through `jd_install_gh`:
+and Kali, have no `lastb` either, and sshd no longer writes btmp there, so Security reads the failed
+attempts from sshd's own lines in the journal or the auth log
+([observability-security.md](observability-security.md#the-login-record)); only a host with none of
+them answers `503 login_history_unavailable`, naming what it tried. `gh` comes through `jd_install_gh`:
 GitHub's signed apt repository on Debian and Ubuntu (their packaged gh is years behind on an LTS release;
 the image uses the same repository), the distribution's package on dnf, yum and zypper with GitHub's RPM
 repository as the fallback, and `github-cli` on apk and pacman. Failures are named and warned about, never

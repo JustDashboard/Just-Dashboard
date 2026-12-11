@@ -28,7 +28,7 @@ var sshDistros = []string{
 	"rocky-9", "alma-8", "fedora", "opensuse-tumbleweed", "opensuse-leap-15.6", "arch",
 }
 
-func fixture(t *testing.T, distro, name string) string {
+func sshdFixture(t *testing.T, distro, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "sshd", distro, name))
 	if err != nil {
@@ -67,7 +67,7 @@ func stubSSHD(t *testing.T, root, dump string) {
 func TestSSHDReadsEveryDistribution(t *testing.T) {
 	for _, distro := range sshDistros {
 		t.Run(distro, func(t *testing.T) {
-			stubSSHD(t, filepath.Join("testdata", "sshd", distro, "root"), fixture(t, distro, "sshd-T.txt"))
+			stubSSHD(t, filepath.Join("testdata", "sshd", distro, "root"), sshdFixture(t, distro, "sshd-T.txt"))
 			cfg := readSSHD(t.Context(), sshdHost, false)
 			if !cfg.Available || !strings.HasSuffix(cfg.Source, " -T") {
 				t.Fatalf("available=%v source=%q", cfg.Available, cfg.Source)
@@ -124,7 +124,7 @@ func TestSSHDReadsEveryDistribution(t *testing.T) {
 // Arch configures AuthorizedKeysCommand for systemd-homed; on a server it
 // answers for nobody, and must not switch the lockout guard off.
 func TestArchsUserdbCommandIsNotAKeySource(t *testing.T) {
-	stubSSHD(t, filepath.Join("testdata", "sshd", "arch", "root"), fixture(t, "arch", "sshd-T.txt"))
+	stubSSHD(t, filepath.Join("testdata", "sshd", "arch", "root"), sshdFixture(t, "arch", "sshd-T.txt"))
 	cfg := readSSHD(t.Context(), sshdHost, false)
 	if !strings.Contains(cfg.KeySources.Command, "userdbctl") || cfg.KeySources.Partial {
 		t.Fatalf("key sources = %+v", cfg.KeySources)
@@ -140,13 +140,13 @@ func TestArchsUserdbCommandIsNotAKeySource(t *testing.T) {
 
 func TestSSHDVersionOnEveryDistribution(t *testing.T) {
 	for _, distro := range sshDistros {
-		v := parseSSHDVersion(fixture(t, distro, "sshd-V.txt"))
+		v := parseSSHDVersion(sshdFixture(t, distro, "sshd-V.txt"))
 		if !strings.HasPrefix(v, "OpenSSH_") {
 			t.Errorf("%s: version %q", distro, v)
 		}
 	}
 	// Before 9.x, -V is refused and the version is in the usage.
-	if v := parseSSHDVersion(fixture(t, "alma-8", "sshd-V.txt")); v != "OpenSSH_8.0p1" {
+	if v := parseSSHDVersion(sshdFixture(t, "alma-8", "sshd-V.txt")); v != "OpenSSH_8.0p1" {
 		t.Errorf("alma 8 = %q", v)
 	}
 }
@@ -156,7 +156,7 @@ func TestSSHDVersionOnEveryDistribution(t *testing.T) {
 // look. That is the machine, not the configuration; no host keys is not.
 func TestPrivsepRefusalIsTheMachineNotTheConfig(t *testing.T) {
 	for _, distro := range sshDistros {
-		msg := fixture(t, distro, "sshd-T-nokeys.txt")
+		msg := sshdFixture(t, distro, "sshd-T-nokeys.txt")
 		want := distro == "debian-12" || distro == "ubuntu-22.04" || distro == "ubuntu-24.04"
 		if got := privsepRe.MatchString(msg); got != want {
 			t.Errorf("%s: privsep=%v for %q", distro, got, msg)
@@ -171,7 +171,7 @@ func TestHostKeyFingerprintsMatchSSHKeygen(t *testing.T) {
 		if len(keys) != 1 {
 			t.Fatalf("%s: keys = %+v", distro, keys)
 		}
-		listing := fixture(t, distro, "ssh-keygen-l.txt")
+		listing := sshdFixture(t, distro, "ssh-keygen-l.txt")
 		if !strings.Contains(listing, "256 "+keys[0].Fingerprint+" ") || keys[0].Bits != 256 || keys[0].Type != "ssh-ed25519" {
 			t.Errorf("%s: %+v not in\n%s", distro, keys[0], listing)
 		}
@@ -186,7 +186,7 @@ func TestInstallHintPerDistribution(t *testing.T) {
 		"opensuse-leap-15.6": "zypper install openssh-server", "arch": "pacman -S openssh",
 	}
 	for distro, cmd := range want {
-		hint := installHintFrom(strings.NewReader(fixture(t, distro, "os-release")))
+		hint := installHintFrom(strings.NewReader(sshdFixture(t, distro, "os-release")))
 		if hint == nil || hint.Command != cmd {
 			t.Errorf("%s: %+v", distro, hint)
 		}
@@ -330,7 +330,7 @@ func TestApplyDirectivesWritesEveryPort(t *testing.T) {
 
 // RHEL 8 has no Include: the change is made in sshd_config, in place.
 func TestPlanEditsSSHDConfigWhereNothingIsIncluded(t *testing.T) {
-	main := fixture(t, "alma-8", "root/etc/ssh/sshd_config")
+	main := sshdFixture(t, "alma-8", "root/etc/ssh/sshd_config")
 	stubSSHD(t, writeHost(t, map[string]string{"/etc/ssh/sshd_config": main}), "")
 	plan, err := New().PlanSSHSettings(t.Context(), map[string]string{"permitrootlogin": "prohibit-password"})
 	if err != nil {
@@ -345,7 +345,7 @@ func TestPlanEditsSSHDConfigWhereNothingIsIncluded(t *testing.T) {
 // /etc/ssh/sshd_config.d, which is where the change goes, never /usr.
 func TestPlanOnTumbleweedWritesTheEtcDropIn(t *testing.T) {
 	root := writeHost(t, map[string]string{
-		"/usr/etc/ssh/sshd_config": fixture(t, "opensuse-tumbleweed", "root/usr/etc/ssh/sshd_config"),
+		"/usr/etc/ssh/sshd_config": sshdFixture(t, "opensuse-tumbleweed", "root/usr/etc/ssh/sshd_config"),
 	})
 	stubSSHD(t, root, "")
 	plan, err := New().PlanSSHSettings(t.Context(), map[string]string{"x11forwarding": "no"})

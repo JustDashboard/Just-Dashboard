@@ -569,6 +569,8 @@ async function mockSecurity(
         return json(route, [])
       case "/logins/attackers":
         return json(route, attackers)
+      case "/logins/history":
+        return json(route, { source: "wtmp", more: false, records: logins })
       case "/network":
         return json(route, network)
       case "/ssh/config":
@@ -838,24 +840,24 @@ test("connections offers a block only for an address that is not private", async
   await expect(internet.locator('img[src="/logos/caddy.svg"]')).toHaveCount(1)
 })
 
-test("the logins page folds the failed record into attackers", async ({ page }) => {
+test("the logins page folds the failed record by address", async ({ page }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/logins")
+  await page.goto("/security/logins?tab=failed")
   await loaded(page)
 
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
     "2,312 failed attempts in 7 days",
   )
-  const rows = page.locator("#attackers [data-slot=rank-row]")
+  const rows = page.getByRole("table", { name: "Failed attempts by address" }).getByRole("row")
   const first = rows.filter({ hasText: "203.0.113.9" })
   await expect(first).toContainText("2,200")
   await expect(first).toContainText("root")
   // The firewall already turns this one away, so it is not offered a second rule.
   await expect(first).toContainText("blocked")
-  await page.getByRole("button", { name: "Actions for 198.51.100.4", exact: true }).click()
-  await page.getByRole("menuitem", { name: "Block at the firewall", exact: true }).click()
+  await expect(first.getByRole("button", { name: "Block 203.0.113.9" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Block 198.51.100.4", exact: true }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
     .toEqual({ action: "deny", direction: "in", from: "198.51.100.4", comment: "failed logins" })
@@ -1388,7 +1390,8 @@ test("limited readers see no SSH, diagnostic, firewall or failed-login mutations
   await expect(page.getByRole("button", { name: "Add rule", exact: true })).toHaveCount(0)
   await expect(page.getByRole("switch", { name: "Firewall enabled" })).toHaveCount(0)
   await page.goto("/security/logins")
-  await expect(page.getByRole("radio", { name: "Failed", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "History" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: /Failed attempts/ })).toHaveCount(0)
   await page.goto("/security/ssh")
   await expect(page.getByText("SSH needs the admin capability", { exact: true })).toBeVisible()
   await page.goto("/network/tools")

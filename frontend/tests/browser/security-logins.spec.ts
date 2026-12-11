@@ -2,10 +2,13 @@ import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
 import {
   PENDING,
+  alarmingHistory,
+  alarmingSessions,
+  attackSummary,
   failure,
-  iso,
-  logins,
-  manySessions,
+  loginHistory,
+  loginSessions,
+  longHistory,
   mockLogins,
   narrowed,
   viewer,
@@ -13,30 +16,31 @@ import {
 } from "./security-logins-fixture"
 
 /**
- * The Logins page and the Security overview against a mocked API: each opens
- * on its identity line and a picture with no row of tiles, holds its shape
- * while its reads are in flight, keeps every row one height, and still does
- * everything it did — end a session, block an address, look one up, switch to
- * the failed record, filter it, hold new records back — with nothing offered
- * to an account that may not use it.
+ * The Logins page against a mocked API: the line, then three views in the
+ * address (Sessions, History, Failed attempts) with no picture; each table
+ * read down its columns with its heading held, every row one height in every
+ * state; End and Block run from the rows and from the findings; nothing is
+ * offered to an account that may not use it. The Security overview's own
+ * tests follow at the end.
  */
 
 const LOGINS = "/security/logins"
-const WIDTHS = [
-  { width: 1280, height: 900 },
-  { width: 390, height: 844 },
-] as const
 
 const unreadable = failure(503, "unavailable", "the host could not be read")
-const noRecord = failure(
+const sourcesTried = failure(
   503,
   "login_history_unavailable",
-  "the host's login record could not be read on this system",
+  "The login record cannot be read on this server: tried last, wtmpdb, the journal, /var/log/auth.log and /var/log/secure; installing wtmpdb brings it back.",
 )
 
 async function loaded(page: Page) {
   await page.waitForSelector("[data-slot=page]")
-  await page.waitForFunction(() => !document.querySelector("[data-slot=page] [data-slot=skeleton]"))
+  await page.waitForFunction(
+    () =>
+      !document.querySelector(
+        "[data-slot=page] [data-slot=skeleton], [data-slot=page] [data-slot=ghost-rows]",
+      ),
+  )
   await risen(page)
 }
 
@@ -53,11 +57,6 @@ async function places(page: Page, selectors: string[]) {
   )
 }
 
-/** Where each named block starts. */
-async function tops(page: Page, selectors: string[]) {
-  return (await places(page, selectors)).map((box) => box?.top)
-}
-
 /** The heights of a run of rows and the steps between them. */
 async function rhythm(page: Page, selector: string) {
   return page.evaluate((selector) => {
@@ -66,7 +65,6 @@ async function rhythm(page: Page, selector: string) {
       .filter((box) => box.height > 0)
     return {
       heights: [...new Set(boxes.map((box) => Math.round(box.height)))],
-      steps: [...new Set(boxes.slice(1).map((box, i) => Math.round(box.top - boxes[i].top)))],
       count: boxes.length,
     }
   }, selector)
@@ -75,363 +73,426 @@ async function rhythm(page: Page, selector: string) {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+/** The page's reads, answered with the backend's newer shapes unless a test says otherwise. */
+function mock(
+  page: Page,
+  mutations: Mutation[] = [],
+  options: { session?: typeof viewer; overrides?: Record<string, unknown> } = {},
+) {
+  return mockLogins(page, mutations, {
+    session: options.session,
+    overrides: {
+      "/ssh-sessions": loginSessions,
+      "/logins/attackers": attackSummary,
+      ...options.overrides,
+    },
+  })
+}
+
+const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: false })
+const table = (page: Page, name: string) => page.getByRole("table", { name, exact: true })
+const rowOf = (page: Page, tableName: string, text: string) =>
+  table(page, tableName).getByRole("row").filter({ hasText: text })
+
 test.describe("logins", () => {
-  test("opens on the server and a picture of who is in and who is trying", async ({ page }) => {
-    await mockLogins(page)
+  test("opens on the server, then three views and no picture", async ({ page }) => {
+    await mock(page)
     await page.goto(LOGINS)
     await loaded(page)
 
+    await expect(page.locator("[data-slot=logins-picture], [data-slot=wire-flow]")).toHaveCount(0)
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
     const line = page.getByRole("region", { name: "Logins on this server" })
-    await expect(line).toHaveAttribute("data-layout", "project")
     await expect(line).toContainText("atlas")
-    await expect(line).toContainText("1 signed in")
-    await expect(line).toContainText("3 addresses trying")
+    await expect(line).toContainText("4 signed in")
+    // Everyone in is somebody the record knows: no second state.
+    await expect(line).not.toContainText("new address")
     await expect(line).toContainText("last login")
-    await expect(line).toContainText("ubuntu")
-    await expect(line).toContainText("1 over ssh")
+    await expect(line).toContainText("deploy")
     await expect(line).toContainText("2,330 failed attempts in 7 days")
 
-    // The picture stands directly under the line, before any list.
-    const picture = page.locator("[data-slot=logins-picture]")
-    const [lineBox, pictureBox, sessionsBox] = await places(page, [
-      "[data-slot=host-identity]",
-      "[data-slot=logins-picture]",
-      "#sessions",
+    const strip = page.getByRole("tablist", { name: "Views of the login record" })
+    await expect(strip.getByRole("tab")).toHaveText([
+      /Sessions\s*4/,
+      "History",
+      /Failed attempts\s*3/,
     ])
-    expect(pictureBox!.top).toBeGreaterThan(lineBox!.top)
-    expect(sessionsBox!.top).toBeGreaterThan(pictureBox!.top)
-
-    const origin = picture.locator('[data-node="origin:100.110.34.9"]')
-    await expect(origin).toContainText("Tailscale")
-    await expect(origin).toContainText("ubuntu")
-    await expect(origin.locator('img[src="/logos/tailscale.svg"]')).toHaveCount(1)
-    await expect(picture.locator('[data-node="attacker:198.51.100.4"]')).toContainText("Attacking")
-    await expect(picture.locator('[data-node="attacker:198.51.100.4"]')).toContainText(
-      "112 attempts",
-    )
-    // The one the firewall already turns away is drawn as that.
-    await expect(picture.locator('[data-node="attacker:203.0.113.9"]')).toContainText("Blocked")
-    await expect(picture.locator('[data-node="account:ubuntu"]')).toContainText("Signed in")
-    await expect(picture.locator('[data-node="account:deploy"]')).toContainText("last in")
-    await expect(picture).toContainText("1 session open")
-    await expect(picture).toContainText("2,330 refused in 7 days")
-
-    // A node is the way to the list that names it.
-    await picture.getByRole("link", { name: /^198\.51\.100\.4/ }).click()
-    await expect(page).toHaveURL(/#attackers$/)
+    await expect(tab(page, "Sessions")).toHaveAttribute("aria-selected", "true")
   })
 
-  for (const viewport of WIDTHS) {
-    test(`holds its shape while its reads are in flight at ${viewport.width}`, async ({ page }) => {
-      await page.setViewportSize(viewport)
-      // The line and the picture are the same box waiting and read; every
-      // list under them starts where it did.
-      const opening = ["[data-slot=host-identity]", "[data-slot=logins-picture]"]
-      const lists = ["#sessions", "#attackers", "#recent"]
-      await mockLogins(page, [], {
-        overrides: { "/ssh-sessions": PENDING, "/logins": PENDING, "/logins/attackers": PENDING },
-      })
-      await page.goto(LOGINS)
-      await page.waitForSelector("[data-slot=logins-picture] [data-slot=wire-flow][data-loading]")
-      const waiting = [await places(page, opening), await tops(page, lists)]
+  test("the views are in the address, and the old ?failed=1 lands on Failed attempts", async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto(LOGINS)
+    await loaded(page)
+    await tab(page, "History").click()
+    await expect(page).toHaveURL(/\?tab=history$/)
+    await expect(table(page, "Login history")).toBeVisible()
+    await tab(page, "Sessions").click()
+    await expect(page).toHaveURL(new RegExp(`${LOGINS}$`))
 
-      await page.unrouteAll({ behavior: "ignoreErrors" })
-      await mockLogins(page)
-      await page.goto(LOGINS)
-      await loaded(page)
-      await expect(page.locator("#sessions [data-slot=choice-row]")).toHaveCount(1)
-      expect([await places(page, opening), await tops(page, lists)]).toEqual(waiting)
-      expect(await overflow(page)).toBeLessThanOrEqual(0)
-    })
+    await page.goto(`${LOGINS}?failed=1`)
+    await loaded(page)
+    await expect(tab(page, "Failed attempts")).toHaveAttribute("aria-selected", "true")
+    await expect(page).toHaveURL(/\?tab=failed$/)
+    await expect(table(page, "Failed attempts by address")).toBeVisible()
 
-    test(`every row is one height with and without its optional parts at ${viewport.width}`, async ({
+    await page.goto(`${LOGINS}?tab=history`)
+    await loaded(page)
+    await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true")
+  })
+
+  test("Signed in now is a table: who, from where, how, since, idle and what is running", async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto(LOGINS)
+    await loaded(page)
+
+    const sessions = table(page, "Signed in now")
+    await expect(sessions.getByRole("columnheader")).toHaveText([
+      "Account",
+      "From",
+      "Terminal",
+      "How",
+      "Since",
+      "Idle",
+      "Running",
+      "Actions",
+    ])
+    const own = rowOf(page, "Signed in now", "pts/0")
+    await expect(own).toContainText("ubuntu")
+    await expect(own).toContainText("you")
+    await expect(own).toContainText("100.110.34.9")
+    await expect(own).toContainText("active")
+    await expect(own).toContainText("vim deploy.yml")
+    const deploy = rowOf(page, "Signed in now", "pts/1")
+    await expect(deploy).toContainText("198.51.100.77")
+    await expect(deploy).toContainText("4m")
+    await expect(deploy).not.toContainText("you")
+    await expect(rowOf(page, "Signed in now", "tty1")).toContainText("console")
+    // The dashboard's own terminal is named as one, not taken for an intruder.
+    await expect(rowOf(page, "Signed in now", "pts/3")).toContainText("dashboard terminal")
+    await expect(rowOf(page, "Signed in now", "pts/3")).toContainText("this dashboard")
+    const { heights, count } = await rhythm(
       page,
-    }) => {
-      await page.setViewportSize(viewport)
-      // A session with a process and an idle time beside one with neither;
-      // an attacker with names tried, one with none and one already blocked;
-      // a login beside the machine's own boot line.
-      await mockLogins(page, [], { overrides: { "/ssh-sessions": manySessions } })
-      await page.goto(LOGINS)
-      await loaded(page)
-
-      const sessions = await rhythm(page, "#sessions [data-slot=choice-row]")
-      expect(sessions.count).toBe(3)
-      expect(sessions.heights).toHaveLength(1)
-      expect(sessions.steps).toHaveLength(1)
-
-      const attackers = await rhythm(page, "#attackers [data-slot=rank-row]")
-      expect(attackers.count).toBe(3)
-      expect(attackers.heights).toEqual([32])
-      expect(attackers.steps).toEqual([32])
-
-      const records = await rhythm(
-        page,
-        viewport.width < 640 ? "#recent ul > li" : "#recent tbody tr",
-      )
-      expect(records.count).toBe(3)
-      expect(records.heights).toHaveLength(1)
-      expect(records.steps).toHaveLength(1)
-      expect(await overflow(page)).toBeLessThanOrEqual(0)
-
-      // The picture is as tall with six things to draw as with four: the
-      // rest are counted on its last row.
-      if (viewport.width >= 1024) {
-        const picture = page.locator("[data-slot=logins-picture]")
-        await expect(picture).toContainText("3 more in the lists")
-        const busy = await tops(page, ["[data-slot=logins-picture]", "#sessions"])
-        await page.unrouteAll({ behavior: "ignoreErrors" })
-        await mockLogins(page)
-        await page.goto(LOGINS)
-        await loaded(page)
-        expect(await tops(page, ["[data-slot=logins-picture]", "#sessions"])).toEqual(busy)
-      }
-    })
-  }
-
-  test("on a wide page the picture is rows, and waits as what it last drew", async ({ page }) => {
-    // A side has room for three across from here, so the picture is rows of
-    // nodes on level lines, as tall as its rows and no taller: four where
-    // sessions come from are two rows of two, the two accounts one.
-    await page.setViewportSize({ width: 1440, height: 900 })
-    const opening = ["[data-slot=logins-picture]", "#sessions"]
-    const flow = page.locator("[data-slot=logins-picture] [data-slot=wire-flow]")
-    await mockLogins(page)
-    await page.goto(LOGINS)
-    await loaded(page)
-    await expect(flow).toHaveAttribute("data-form", "rows")
-    await expect(flow.locator("[data-side=start] [data-node]")).toHaveCount(4)
-    const busy = await places(page, opening)
-    // Nothing is held open around it: the box is the picture's own.
-    expect(busy[0]!.height).toBeLessThan(284)
-    expect(busy[0]!.height).toBe(Math.round((await flow.boundingBox())!.height))
-
-    // A quiet server is one node a side, one row, and shorter.
-    const quiet = {
-      "/ssh-sessions": [],
-      "/logins": [],
-      "/logins/attackers": {
-        attempts: 0,
-        addresses: 0,
-        windowHours: 168,
-        capped: false,
-        attackers: [],
-      },
-    }
-    await page.unrouteAll({ behavior: "ignoreErrors" })
-    await mockLogins(page, [], { overrides: quiet })
-    await page.goto(LOGINS)
-    await loaded(page)
-    await expect(flow.locator("[data-side=start] [data-node]")).toHaveCount(1)
-    const read = await places(page, opening)
-    expect(read[0]!.height).toBeLessThan(busy[0]!.height)
-
-    // The next visit waits in that shape, not in the two rows it waited in
-    // before it had ever read this server, so the lists do not move by a row.
-    await page.unrouteAll({ behavior: "ignoreErrors" })
-    await mockLogins(page, [], {
-      overrides: { "/ssh-sessions": PENDING, "/logins": PENDING, "/logins/attackers": PENDING },
-    })
-    await page.goto(LOGINS)
-    await page.waitForSelector("[data-slot=logins-picture] [data-slot=wire-flow][data-loading]")
-    await expect(flow).toHaveAttribute("data-form", "rows")
-    expect(await places(page, opening)).toEqual(read)
+      '[aria-label="Signed in now"] [role=row][data-workspace-item]',
+    )
+    expect(count).toBe(4)
+    expect(heights).toEqual([48])
   })
 
-  test("a session is ended from its menu, after a confirmation", async ({ page }) => {
-    const mutations: Mutation[] = []
-    await mockLogins(page, mutations, { overrides: { "/ssh-sessions": manySessions } })
-    await page.goto(LOGINS)
-    await loaded(page)
-
-    const row = page.locator("#sessions [data-slot=choice-row]").filter({ hasText: "ubuntu" })
-    await expect(row).toContainText("100.110.34.9")
-    await expect(row).toContainText("pts/0")
-    await expect(row).toContainText("active now")
-    // A session the host gave no process for has no verb to offer.
-    await expect(
-      page.getByRole("button", { name: "Actions for root on tty1", exact: true }),
-    ).toHaveCount(0)
-
-    await page.getByRole("button", { name: "Actions for ubuntu on pts/0", exact: true }).click()
-    await page.getByRole("menuitem", { name: "End session", exact: true }).click()
-    const dialog = page.getByRole("dialog")
-    await expect(dialog).toContainText("End ubuntu's session")
-    await expect(dialog).toContainText("pts/0")
-    expect(mutations).toEqual([])
-    await dialog.getByRole("button", { name: "End session", exact: true }).click()
-    await expect
-      .poll(() => mutations.map((m) => `${m.method} ${m.path}`))
-      .toEqual(["POST /ssh-sessions/4242/disconnect"])
-  })
-
-  test("an attacker is blocked from its menu, and one already blocked is not offered it", async ({
+  test("a session is ended after a confirmation that names it; the reader's own says so", async ({
     page,
   }) => {
     const mutations: Mutation[] = []
-    await mockLogins(page, mutations)
+    await mock(page, mutations)
     await page.goto(LOGINS)
     await loaded(page)
 
-    const panel = page.locator("#attackers")
-    await expect(panel).toContainText("2,330 attempts from 3 addresses")
-    await expect(panel.locator("[data-slot=split-bar], [data-slot=meter]")).toHaveCount(0)
-    const first = panel.locator("[data-slot=rank-row]").filter({ hasText: "203.0.113.9" })
-    await expect(first).toContainText("tried root, admin, ubuntu")
-    await expect(first.locator("[data-slot=rank-value]")).toHaveText("2,200")
-    await expect(first.locator("[data-slot=rank-share]")).toHaveText("94%")
-    await expect(first).toContainText("blocked")
-    await page.getByRole("button", { name: "Actions for 203.0.113.9", exact: true }).click()
-    await expect(page.getByRole("menuitem", { name: "Block at the firewall" })).toHaveCount(0)
-    await expect(page.getByRole("menuitem", { name: "Reverse lookup" })).toBeVisible()
-    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "End deploy's session on pts/1", exact: true }).click()
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+    await expect(dialog).toContainText("End deploy's session")
+    await expect(dialog).toContainText("198.51.100.77")
+    await expect(dialog).toContainText("pts/1")
+    expect(mutations).toEqual([])
+    await dialog.getByRole("button", { name: "End", exact: true }).click()
+    await expect
+      .poll(() => mutations.map((m) => `${m.method} ${m.path}`))
+      .toEqual(["POST /ssh-sessions/5151/disconnect"])
+    await expect(dialog).toHaveCount(0)
 
-    const second = panel.locator("[data-slot=rank-row]").filter({ hasText: "198.51.100.4" })
-    await expect(second).not.toContainText("blocked")
-    await page.getByRole("button", { name: "Actions for 198.51.100.4", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Block at the firewall", exact: true }).click()
+    await page.getByRole("button", { name: "End ubuntu's session on pts/0", exact: true }).click()
+    await expect(dialog).toContainText("End your own session")
+    await expect(dialog).toContainText("the address you are using now")
+    await page.keyboard.press("Escape")
+    expect(mutations).toHaveLength(1)
+  })
+
+  test("each finding has its one button: End, Block or the SSH setting", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mock(page, mutations, {
+      overrides: { "/logins/history": alarmingHistory, "/ssh-sessions": alarmingSessions },
+    })
+    await page.goto(LOGINS)
+    await loaded(page)
+
+    const line = page.getByRole("region", { name: "Logins on this server" })
+    await expect(line).toContainText("new address")
+    const findings = page.locator("[data-slot=login-findings] [data-finding]")
+    await expect(findings).toHaveCount(4)
+    await expect(findings.nth(0)).toContainText("deploy signed in after 112 failed attempts")
+    await expect(findings.nth(1)).toContainText("root signed in with a password")
+    await expect(findings.nth(2)).toContainText("deploy is in from the internet")
+    await expect(findings.nth(3)).toContainText("backup signed in for the first time")
+    await expect(findings.nth(3).getByRole("button", { name: /^(End|Block)$/ })).toHaveCount(0)
+    await expect(findings.nth(3).getByRole("link")).toHaveCount(0)
+    // The title stands whole on a phone's line; the sentence with the address
+    // is what pressing it opens.
+    await findings
+      .nth(0)
+      .getByRole("button", { name: /signed in after 112/ })
+      .click()
+    await expect(
+      page.getByText("deploy signed in from 198.51.100.4 after 112 failed attempts from it."),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(findings.nth(1).getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/security/ssh?tab=settings&setting=permitrootlogin",
+    )
+
+    await findings.nth(0).getByRole("button", { name: "End", exact: true }).click()
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+    await expect(dialog).toContainText("198.51.100.4")
+    await dialog.getByRole("button", { name: "End", exact: true }).click()
+    await expect
+      .poll(() => mutations.map((m) => `${m.method} ${m.path}`))
+      .toEqual(["POST /ssh-sessions/7301/disconnect"])
+  })
+
+  test("a guessed login no longer open is answered with Block", async ({ page }) => {
+    const mutations: Mutation[] = []
+    const closed = {
+      ...alarmingHistory,
+      records: alarmingHistory.records.map((record, i) =>
+        i === 0 ? { ...record, active: false, duration: "2m" } : record,
+      ),
+    }
+    await mock(page, mutations, { overrides: { "/logins/history": closed } })
+    await page.goto(LOGINS)
+    await loaded(page)
+
+    const breach = page
+      .locator("[data-slot=login-findings] [data-finding]")
+      .filter({ hasText: "after 112 failed attempts" })
+    await breach.getByRole("button", { name: "Block", exact: true }).click()
     await expect
       .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
       .toEqual({ action: "deny", direction: "in", from: "198.51.100.4", comment: "failed logins" })
-    // It says so at once, and is not offered a second rule.
-    await expect(second).toContainText("blocked")
+    await expect(breach.getByRole("button", { name: "Block" })).toHaveCount(0)
+  })
+
+  test("History: columns, days, restarts, the method, search, filters and Older", async ({
+    page,
+  }) => {
+    const asked: string[] = []
+    page.on("request", (request) => {
+      if (request.url().includes("/api/v1/logins/history"))
+        asked.push(new URL(request.url()).search)
+    })
+    await mock(page)
+    await page.goto(`${LOGINS}?tab=history`)
+    await loaded(page)
+
+    const history = table(page, "Login history")
+    await expect(history.getByRole("columnheader")).toHaveText([
+      "Account",
+      "From",
+      "Terminal",
+      "When",
+      "Lasted",
+      "Signed in with",
+    ])
+    await expect(page.locator("[data-slot=history-day]").first()).toHaveText("Today")
+    await expect(page.locator("[data-slot=history-machine]")).toContainText(
+      "Restarted · kernel 6.14.0-37-generic",
+    )
+    const keyed = rowOf(page, "Login history", "2h 13m")
+    await expect(keyed).toContainText("key")
+    await expect(keyed).toContainText("SHA256:")
+    await expect(rowOf(page, "Login history", "tty1")).toContainText("still open")
+    await expect(rowOf(page, "Login history", "ended by a restart")).toHaveCount(1)
+    // The usual record names no source.
+    await expect(page.locator("[data-slot=history-source]")).toHaveCount(0)
+    const { heights } = await rhythm(
+      page,
+      '[aria-label="Login history"] [role=row][data-workspace-item]',
+    )
+    expect(heights).toEqual([44])
+
+    await page.getByRole("textbox", { name: "Search the login record" }).fill("198.51")
+    await expect
+      .poll(() => history.locator("[role=row][data-workspace-item]").count())
+      .toBe(loginRecords("198.51.100.77"))
+    // A restart is nobody's, and goes under a filter.
+    await expect(page.locator("[data-slot=history-machine]")).toHaveCount(0)
+    await expect(page).toHaveURL(/q=198\.51/)
+    await page.getByRole("textbox", { name: "Search the login record" }).fill("")
+
+    await page.getByRole("combobox", { name: "Account" }).click()
+    await page.getByRole("option", { name: "deploy", exact: true }).click()
+    await expect(page).toHaveURL(/account=deploy/)
+    await expect
+      .poll(() => history.locator("[role=row][data-workspace-item]").count())
+      .toBe(loginRecordsOf("deploy"))
+    await page.getByRole("combobox", { name: "Account" }).click()
+    await page.getByRole("option", { name: "Every account" }).click()
+
+    await page.getByRole("button", { name: "From the internet" }).click()
+    await expect(page).toHaveURL(/internet=1/)
+    await expect
+      .poll(() => history.locator("[role=row][data-workspace-item]").count())
+      .toBe(loginRecords("198.51.100.77"))
+    expect(asked.every((search) => search.includes("limit=200"))).toBe(true)
+  })
+
+  test("Older asks for a longer page and keeps the rows while it reads", async ({ page }) => {
+    const asked: string[] = []
+    await mock(page, [], { overrides: { "/logins/history": longHistory(200) } })
+    page.on("request", (request) => {
+      if (request.url().includes("/api/v1/logins/history"))
+        asked.push(new URL(request.url()).search)
+    })
+    await page.goto(`${LOGINS}?tab=history`)
+    await loaded(page)
+    const rows = table(page, "Login history").locator("[role=row][data-workspace-item]")
+    await expect(rows).toHaveCount(200)
+    await page.getByRole("button", { name: "Load older logins" }).click()
+    await expect.poll(() => asked.some((search) => search.includes("limit=400"))).toBe(true)
+    await expect(rows).toHaveCount(200)
+  })
+
+  test("Failed attempts: by address with who blocks it, by account, and the window", async ({
+    page,
+  }) => {
+    const mutations: Mutation[] = []
+    const asked: string[] = []
+    page.on("request", (request) => {
+      if (request.url().includes("/api/v1/logins/attackers"))
+        asked.push(new URL(request.url()).search)
+    })
+    await mock(page, mutations)
+    await page.goto(`${LOGINS}?tab=failed`)
+    await loaded(page)
+
+    const byAddress = table(page, "Failed attempts by address")
+    await expect(byAddress.getByRole("columnheader")).toHaveText([
+      "Address",
+      "Network",
+      "Attempts",
+      "Accounts tried",
+      "First seen",
+      "Last seen",
+      "Blocked",
+      "Actions",
+    ])
+    const first = rowOf(page, "Failed attempts by address", "203.0.113.9")
+    await expect(first).toContainText("2,200")
+    await expect(first).toContainText("root, admin, ubuntu")
+    await expect(first).toContainText("+38")
+    await expect(first.locator("[data-slot=blocked]")).toContainText("blocked")
+    await expect(first.locator("[data-slot=blocked]")).toContainText("firewall")
+    await expect(first.getByRole("button", { name: "Block 203.0.113.9" })).toHaveCount(0)
+    const second = rowOf(page, "Failed attempts by address", "198.51.100.4")
+    await expect(second.locator("[data-slot=blocked]")).toContainText("fail2ban")
+
+    const third = rowOf(page, "Failed attempts by address", "2001:db8:52:7::19")
+    await expect(third).toContainText("none recorded")
+    await expect(third.locator("[data-slot=blocked]")).toHaveCount(0)
+    await third.getByRole("button", { name: "Block 2001:db8:52:7::19", exact: true }).click()
+    await expect
+      .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
+      .toEqual({
+        action: "deny",
+        direction: "in",
+        from: "2001:db8:52:7::19",
+        comment: "failed logins",
+      })
+    await expect(third.locator("[data-slot=blocked]")).toContainText("blocked")
+    await expect(third.getByRole("button", { name: /^Block / })).toHaveCount(0)
+
+    // The lookups go behind the row's menu, in words.
     await page.getByRole("button", { name: "Actions for 198.51.100.4", exact: true }).click()
     await expect(page.getByRole("menuitem", { name: "Block at the firewall" })).toHaveCount(0)
-
-    // The lookups go to the Tools page with the address filled in.
     await page.getByRole("menuitem", { name: "Who owns this address", exact: true }).click()
     await expect(page).toHaveURL(/\/network\/tools\?tool=asn&target=198\.51\.100\.4$/)
-    expect(mutations.filter((m) => m.path === "/firewall/rules")).toHaveLength(1)
+    await page.goBack()
+    await loaded(page)
+
+    const byAccount = table(page, "Failed attempts by account")
+    await expect(byAccount.getByRole("row").filter({ hasText: "deploy" })).toContainText(
+      "real account",
+    )
+    await expect(byAccount.getByRole("row").filter({ hasText: "admin" })).toContainText(
+      "no such account",
+    )
+
+    await page.getByRole("radio", { name: "30 days" }).click()
+    await expect.poll(() => asked.some((search) => search.includes("hours=720"))).toBe(true)
   })
 
-  test("the record switches to failed attempts and filters, both in the address", async ({
+  test("the source is said when it is not the usual one, and a capped count is a floor", async ({
     page,
   }) => {
-    await mockLogins(page)
-    await page.goto(LOGINS)
-    await loaded(page)
-
-    const panel = page.locator("#recent")
-    await expect(panel.getByRole("heading", { name: "Recent logins" })).toBeVisible()
-    await expect(panel).toContainText("3 records")
-    const rows = panel.locator("tbody tr")
-    await expect(rows).toHaveCount(3)
-    await expect(rows.nth(0)).toContainText("ubuntu")
-    await expect(rows.nth(0)).toContainText("pts/0")
-    await expect(rows.nth(0)).toContainText("still open")
-    await expect(rows.nth(1)).toContainText("1 hour")
-    // The machine's own line carries the machine's mark, not a person's.
-    await expect(rows.nth(2)).toContainText("boot")
-    await expect(rows.nth(2).locator('img[src="/logos/linux.svg"]')).toHaveCount(1)
-
-    await panel.getByRole("textbox", { name: "Filter login records" }).fill("deploy")
-    await expect(rows).toHaveCount(1)
-    await expect(page).toHaveURL(/[?&]q=deploy/)
-    await panel.getByRole("textbox", { name: "Filter login records" }).fill("nobody-by-this-name")
-    await expect(panel).toContainText("Nothing matches “nobody-by-this-name”.")
-    await panel.getByRole("textbox", { name: "Filter login records" }).fill("")
-
-    await panel.getByRole("radio", { name: "Failed", exact: true }).click()
-    await expect(page).toHaveURL(/[?&]failed=1/)
-    await expect(panel.getByRole("heading", { name: "Failed login attempts" })).toBeVisible()
-    await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText("root")
-    await expect(rows.nth(0)).toContainText("203.0.113.9")
-    await expect(panel.getByRole("columnheader", { name: "Lasted" })).toHaveCount(0)
-
-    // The address alone opens the same view.
-    await page.goto(`${LOGINS}?failed=1&q=admin`)
-    await loaded(page)
-    await expect(panel.getByRole("heading", { name: "Failed login attempts" })).toBeVisible()
-    await expect(rows).toHaveCount(1)
-    await expect(rows.nth(0)).toContainText("admin")
-  })
-
-  test("new records wait to be shown, and Refresh asks again", async ({ page }) => {
-    await mockLogins(page)
-    await page.goto(LOGINS)
-    await loaded(page)
-    const rows = page.locator("#recent tbody tr")
-    await expect(rows).toHaveCount(3)
-
-    await page.unrouteAll({ behavior: "ignoreErrors" })
-    await mockLogins(page, [], {
+    await mock(page, [], {
       overrides: {
-        "/logins": [
-          {
-            kind: "login",
-            user: "mira",
-            tty: "pts/3",
-            from: "100.110.34.12",
-            loginTime: iso(1),
-            active: true,
-          },
-          ...logins,
-        ],
+        "/logins/history": { ...loginHistory, source: "journal" },
+        "/logins/attackers": {
+          ...attackSummary,
+          source: "btmp",
+          capped: true,
+          begins: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        },
       },
     })
-    await page.getByRole("button", { name: "Logins actions", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Refresh", exact: true }).click()
-    const show = page.getByRole("button", { name: "Show 1 new logins", exact: true })
-    await expect(show).toBeVisible()
-    await expect(rows).toHaveCount(3)
-    await show.click()
-    await expect(rows).toHaveCount(4)
-    await expect(rows.nth(0)).toContainText("mira")
-
-    // The page's keys are listed from the line's own button.
-    await page.getByRole("button", { name: "Logins shortcuts", exact: true }).click()
-    await expect(page.getByRole("dialog")).toContainText("Refresh data")
+    await page.goto(LOGINS)
+    await loaded(page)
+    const findings = page.locator("[data-slot=login-findings]")
+    await expect(findings).toContainText("Login record read from the journal")
+    await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
+      "at least 2,330 failed attempts",
+    )
+    await tab(page, "History").click()
+    await expect(page.locator("[data-slot=history-source]")).toContainText("Read from the journal")
+    await tab(page, "Failed attempts").click()
+    const source = page.locator("[data-slot=failed-source]")
+    await expect(source).toContainText("Counted from btmp")
+    await expect(source).toContainText("the record begins")
+    await expect(source).toContainText("every count is a floor")
   })
 
-  test("a read-only account reads the page and is offered nothing it cannot use", async ({
+  test("a read-only account reads sessions and history and is not offered the failed attempts", async ({
     page,
   }) => {
-    let askedForFailed = false
-    page.on("request", (request) => {
-      if (/\/api\/v1\/logins\/(attackers|failed)/.test(request.url())) askedForFailed = true
-    })
-    await mockLogins(page, [], { session: viewer })
-    await page.goto(LOGINS)
+    const asked: string[] = []
+    page.on("request", (request) => asked.push(new URL(request.url()).pathname))
+    await mock(page, [], { session: viewer })
+    await page.goto(`${LOGINS}?tab=failed`)
     await loaded(page)
 
-    await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
-      "failed attempts: administrators only",
+    await expect(tab(page, "Failed attempts")).toHaveCount(0)
+    await expect(tab(page, "Sessions")).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByRole("region", { name: "Logins on this server" })).not.toContainText(
+      "failed",
     )
-    await expect(page.locator("#sessions [data-slot=choice-row]")).toHaveCount(1)
-    await expect(page.locator("#recent tbody tr")).toHaveCount(3)
-    await expect(page.locator("#attackers")).toHaveCount(0)
-    await expect(page.locator("[data-slot=logins-picture] [data-node^='attacker:']")).toHaveCount(0)
-    await expect(page.getByRole("radio", { name: "Failed", exact: true })).toHaveCount(0)
-    await expect(page.getByRole("button", { name: /^Actions for / })).toHaveCount(0)
-    expect(askedForFailed).toBe(false)
+    await expect(page.getByRole("button", { name: /^End / })).toHaveCount(0)
+    expect(asked.filter((path) => path.includes("/logins/attackers"))).toEqual([])
+    expect(asked.filter((path) => path.includes("/security/blocks"))).toEqual([])
+    await tab(page, "History").click()
+    await expect(table(page, "Login history")).toBeVisible()
   })
 
-  test("an administrator who may not end a session is not offered it", async ({ page }) => {
-    await mockLogins(page, [], { session: narrowed })
+  test("an administrator who may not end a session is not offered End", async ({ page }) => {
+    await mock(page, [], { session: narrowed })
     await page.goto(LOGINS)
     await loaded(page)
-    await expect(page.locator("#sessions [data-slot=choice-row]")).toHaveCount(1)
-    await expect(
-      page.getByRole("button", { name: "Actions for ubuntu on pts/0", exact: true }),
-    ).toHaveCount(0)
-    // Blocking is an administrator's and not destructive: it stays.
-    await page.getByRole("button", { name: "Actions for 198.51.100.4", exact: true }).click()
-    await expect(page.getByRole("menuitem", { name: "Block at the firewall" })).toBeVisible()
+    await expect(table(page, "Signed in now").getByRole("row")).toHaveCount(5)
+    await expect(page.getByRole("button", { name: /^End / })).toHaveCount(0)
   })
 
   test("nobody in and nobody trying is said in the rows' own place", async ({ page }) => {
-    await mockLogins(page, [], {
+    await mock(page, [], {
       overrides: {
         "/ssh-sessions": [],
-        "/logins": [],
+        "/logins/history": { source: "wtmp", more: false, records: [] },
         "/logins/attackers": {
+          ...attackSummary,
           attempts: 0,
           addresses: 0,
-          windowHours: 168,
-          capped: false,
           attackers: [],
+          accounts: [],
         },
       },
     })
@@ -439,51 +500,169 @@ test.describe("logins", () => {
     await loaded(page)
     const line = page.getByRole("region", { name: "Logins on this server" })
     await expect(line).toContainText("Nobody signed in")
-    await expect(line).toContainText("0 failed attempts in 7 days")
-    await expect(line).not.toContainText("trying")
-    await expect(page.locator("[data-slot=logins-picture]")).toContainText("no session open")
-    await expect(page.locator("#sessions")).toContainText("Nobody holds a shell on this server.")
-    await expect(page.locator("#attackers")).toContainText("No failed attempt in the last 7 days.")
-    await expect(page.locator("#recent")).toContainText("No login on record.")
+    await expect(line).toContainText("no login on record")
+    await expect(page.locator("[data-slot=login-findings]")).toHaveCount(0)
+    await expect(table(page, "Signed in now").locator("[data-slot=nothing-row]")).toHaveText(
+      "Nobody is signed in.",
+    )
+    const { heights } = await rhythm(page, '[aria-label="Signed in now"] [data-slot=nothing-row]')
+    expect(heights).toEqual([48])
+    await tab(page, "History").click()
+    await expect(table(page, "Login history")).toContainText("No login on record.")
+    await tab(page, "Failed attempts").click()
+    await expect(page.locator("[data-slot=no-failed]")).toHaveText(
+      "No failed attempt in the last 7 days.",
+    )
+    await expect(table(page, "Failed attempts by account")).toHaveCount(0)
   })
 
-  test("a server that cannot read its records says which tool is missing", async ({ page }) => {
-    await mockLogins(page, [], {
-      overrides: { "/logins": noRecord, "/logins/attackers": noRecord },
+  test("a server with no readable record says which sources were tried", async ({ page }) => {
+    await mock(page, [], {
+      overrides: { "/logins/history": sourcesTried, "/logins/attackers": sourcesTried },
     })
     await page.goto(LOGINS)
     await loaded(page)
-    await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
-    await expect(page.locator("#attackers")).toContainText("cannot read its failed-login record")
-    await expect(page.locator("#attackers")).toContainText("lastb")
-    await expect(page.locator("#recent")).toContainText("cannot read its login record")
-    await expect(page.locator("#recent").getByRole("link", { name: "Packages" })).toHaveAttribute(
+    const findings = page.locator("[data-slot=login-findings]")
+    await expect(findings).toContainText("No login record can be read")
+    await findings.getByRole("button", { name: "No login record can be read" }).click()
+    await expect(page.getByText(/tried last, wtmpdb, the journal/).first()).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(findings.getByRole("link", { name: "Packages" }).first()).toHaveAttribute(
       "href",
       "/packages",
     )
-    // The sessions are another read, and are still drawn.
-    await expect(page.locator("#sessions [data-slot=choice-row]")).toHaveCount(1)
+    await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
+      "no login record this server can read",
+    )
+    await tab(page, "History").click()
+    await expect(page.locator("[data-slot=no-record]")).toContainText(
+      "installing wtmpdb brings it back",
+    )
+    await tab(page, "Failed attempts").click()
+    await expect(page.locator("[data-slot=no-record]")).toContainText(
+      "No failed-login record can be read on this server",
+    )
   })
 
-  test("a read that failed says so and is asked again from where it stands", async ({ page }) => {
-    await mockLogins(page, [], { overrides: { "/ssh-sessions": unreadable } })
+  test("a read that failed says so where its rows stand, and the others still read", async ({
+    page,
+  }) => {
+    await mock(page, [], { overrides: { "/ssh-sessions": unreadable } })
     await page.goto(LOGINS)
     await loaded(page)
     await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
       "Sessions unread",
     )
-    await expect(page.locator("[data-slot=logins-picture]")).toContainText("sessions not read")
-    await expect(page.locator("[data-slot=logins-picture]")).not.toContainText("no session open")
-    const failed = page.locator("#sessions [data-slot=error-state]")
-    await expect(failed).toBeVisible()
+    await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
+      "last login",
+    )
+    await expect(page.locator("[data-slot=error-state]").first()).toBeVisible()
+    await tab(page, "History").click()
+    await expect(table(page, "Login history")).toBeVisible()
+  })
 
-    await page.unrouteAll({ behavior: "ignoreErrors" })
-    await mockLogins(page)
-    await failed.getByRole("button", { name: "Try again" }).click()
-    await expect(page.locator("#sessions [data-slot=choice-row]")).toHaveCount(1)
-    await expect(page.locator("[data-slot=logins-picture]")).toContainText("1 session open")
+  test("while the reads are out every table holds its rows' height and nothing moves", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    // A panel reachable from anywhere, so no finding stands over the table
+    // once the reads land: what is measured is the rows holding their place.
+    await mock(page, [], {
+      overrides: {
+        "/exposure": { grade: "public", summary: "", allowlist: [], interfaces: ["eth0"] },
+      },
+    })
+    let open = () => {}
+    const gate = new Promise<void>((resolve) => (open = resolve))
+    for (const path of ["**/api/v1/ssh-sessions", "**/api/v1/logins/history?*"]) {
+      await page.route(path, async (route) => {
+        await gate
+        await route.fallback()
+      })
+    }
+    await page.goto(LOGINS)
+    await page.waitForSelector("[data-slot=ghost-rows]")
+    await risen(page)
+    const waiting = await rhythm(page, '[aria-label="Signed in now"] [data-slot=ghost-rows] > *')
+    expect(waiting.heights).toEqual([48])
+    const before = await places(page, ["[role=tablist]", '[aria-label="Signed in now"]'])
+
+    open()
+    await loaded(page)
+    const landed = await rhythm(
+      page,
+      '[aria-label="Signed in now"] [role=row][data-workspace-item]',
+    )
+    expect(landed.heights).toEqual([48])
+    const after = await places(page, ["[role=tablist]", '[aria-label="Signed in now"]'])
+    expect(after[0]).toEqual(before[0])
+    expect(after[1]?.top).toBe(before[1]?.top)
+  })
+
+  for (const width of [1280, 1720, 2000]) {
+    test(`one left edge and one width for every block at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 })
+      await mock(page, [], {
+        overrides: { "/logins/history": alarmingHistory, "/ssh-sessions": alarmingSessions },
+      })
+      for (const view of ["", "?tab=history", "?tab=failed"]) {
+        await page.goto(`${LOGINS}${view}`)
+        await loaded(page)
+        const edges = await page.evaluate(() => {
+          const panel = document.querySelector("[role=tabpanel]:not([hidden])")
+          const blocks = [
+            document.querySelector("[data-slot=host-identity]"),
+            document.querySelector("[role=tablist]"),
+            ...Array.from(panel?.querySelectorAll("section, [data-slot=list-toolbar]") ?? []),
+          ].filter((el): el is Element => Boolean(el))
+          return blocks.map((el) => {
+            const box = el.getBoundingClientRect()
+            const style = getComputedStyle(el)
+            return {
+              left: Math.round(box.left + parseFloat(style.paddingLeft)),
+              right: Math.round(box.right - parseFloat(style.paddingRight)),
+            }
+          })
+        })
+        expect(edges.length).toBeGreaterThan(2)
+        expect(new Set(edges.map((e) => e.left)).size, `${view} lefts`).toBe(1)
+        expect(new Set(edges.map((e) => e.right)).size, `${view} rights`).toBe(1)
+        expect(await overflow(page)).toBe(0)
+      }
+    })
+  }
+
+  test("on a phone every view is one pane with no sideways scroll", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mock(page, [], {
+      overrides: { "/logins/history": alarmingHistory, "/ssh-sessions": alarmingSessions },
+    })
+    for (const view of ["", "?tab=history", "?tab=failed"]) {
+      await page.goto(`${LOGINS}${view}`)
+      await loaded(page)
+      expect(await overflow(page), view).toBe(0)
+      const rows = await rhythm(page, "[data-slot=login-list] > li[data-workspace-item]")
+      expect(rows.count, view).toBeGreaterThan(0)
+      expect(rows.heights.length, `${view} row heights ${rows.heights}`).toBe(1)
+    }
+    // End is reachable on a phone without a pointer.
+    await page.goto(LOGINS)
+    await loaded(page)
+    const end = page.getByRole("button", { name: "End deploy's session on pts/1", exact: true })
+    await end.focus()
+    await expect(end).toBeFocused()
   })
 })
+
+/** How many of the quiet record's logins come from an address. */
+function loginRecords(from: string) {
+  return loginHistory.records.filter((r) => r.kind === "login" && r.from === from).length
+}
+
+/** How many of the quiet record's logins are an account's. */
+function loginRecordsOf(user: string) {
+  return loginHistory.records.filter((r) => r.kind === "login" && r.user === user).length
+}
 
 // The Security overview's own tests are in security-overview.spec.ts, which
 // reads the same fixtures.
