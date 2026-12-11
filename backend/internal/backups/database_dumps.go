@@ -76,6 +76,12 @@ type DatabaseDump struct {
 const maxDatabaseDumps = 32
 
 func (s *Store) validateDatabaseDumps(ctx context.Context, job *Job) error {
+	return s.checkDatabaseDumps(ctx, job, nil)
+}
+
+// checkDatabaseDumps is validateDatabaseDumps with also asked of each
+// connection's description, so a save's own check needs no second answer.
+func (s *Store) checkDatabaseDumps(ctx context.Context, job *Job, also func(int64, DatabaseDescription) error) error {
 	if len(job.DatabaseDumps) > maxDatabaseDumps {
 		return fmt.Errorf("at most %d database dumps can be included in a backup", maxDatabaseDumps)
 	}
@@ -86,8 +92,14 @@ func (s *Store) validateDatabaseDumps(ctx context.Context, job *Job) error {
 		}
 		seen[id] = true
 		if s.describeDatabase != nil {
-			if _, err := s.describeDatabase(ctx, id); err != nil {
-				return fmt.Errorf("database connection %d is not available for dumps: %w", id, err)
+			description, err := s.describeDatabase(ctx, id)
+			if err != nil {
+				return fmt.Errorf("this backup dumps database connection %d, which has been removed; edit it and take the connection off", id)
+			}
+			if also != nil {
+				if err := also(id, description); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -125,7 +137,11 @@ func (r *Runner) prepareDatabaseDumps(ctx context.Context, job *Job, stage strin
 		}
 		result, err := r.databases.DumpDatabase(ctx, id, directory)
 		if err != nil {
-			return nil, nil, fmt.Errorf("database dump for connection %d failed: %w", id, err)
+			name := fmt.Sprintf("connection %d", id)
+			if description, describeErr := r.databases.DescribeDatabase(ctx, id); describeErr == nil && description.Name != "" {
+				name = fmt.Sprintf("%s (connection %d)", description.Name, id)
+			}
+			return nil, nil, fmt.Errorf("the dump of %s failed: %w", name, err)
 		}
 		if filepath.Dir(result.Path) != directory {
 			return nil, nil, errors.New("database dump owner returned an uncontained file")

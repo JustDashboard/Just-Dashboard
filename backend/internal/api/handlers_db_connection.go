@@ -238,6 +238,10 @@ type forgottenConnection struct {
 	// pooler is what became of the connection's pooler container, when it
 	// had one: it goes with the connection, and the entry says so.
 	pooler string
+	// backupJobs are the backup jobs that stopped dumping the connection, and
+	// backupJobsKept those that dumped nothing else and still name it
+	// (backups.Store.DropDatabaseDump).
+	backupJobs, backupJobsKept []string
 }
 
 // audited adds the mark to the audit detail of the request that forgot the
@@ -245,7 +249,7 @@ type forgottenConnection struct {
 // what the next sync does, so the entry that records the one records the
 // other.
 func (f forgottenConnection) audited(detail map[string]any) map[string]any {
-	if !f.ignored && f.pooler == "" {
+	if !f.ignored && f.pooler == "" && len(f.backupJobs) == 0 && len(f.backupJobsKept) == 0 {
 		return detail
 	}
 	if detail == nil {
@@ -256,6 +260,12 @@ func (f forgottenConnection) audited(detail map[string]any) map[string]any {
 	}
 	if f.pooler != "" {
 		detail["pooler"] = f.pooler
+	}
+	if len(f.backupJobs) > 0 {
+		detail["backupJobs"] = f.backupJobs
+	}
+	if len(f.backupJobsKept) > 0 {
+		detail["backupJobsKept"] = f.backupJobsKept
 	}
 	return detail
 }
@@ -297,10 +307,20 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 	if _, err := s.Store.DB.ExecContext(ctx, `DELETE FROM assistant_chats WHERE scope_kind = 'database' AND database_id = ?`, id); err != nil {
 		s.Log.Warn("a forgotten connection's assistant chats could not be removed", "connection", id, "err", err)
 	}
+	// A backup job that dumps it would fail every run, its files with it;
+	// one that keeps something else to back up stops dumping it instead.
+	var backupJobs, backupJobsKept []string
+	if s.modules.backupStore != nil {
+		backupJobs, backupJobsKept, err = s.modules.backupStore.DropDatabaseDump(ctx, id)
+		if err != nil {
+			s.Log.Warn("a forgotten connection could not be taken off the backup jobs that dump it", "connection", id, "err", err)
+		}
+	}
 	return forgottenConnection{
 		removed: true, origin: origin,
-		ignored: s.afterConnectionForgotten(ctx, id, origin, actor),
-		pooler:  s.forgetPooler(ctx, pooler, poolerConn, poolerDSN),
+		ignored:    s.afterConnectionForgotten(ctx, id, origin, actor),
+		pooler:     s.forgetPooler(ctx, pooler, poolerConn, poolerDSN),
+		backupJobs: backupJobs, backupJobsKept: backupJobsKept,
 	}, nil
 }
 

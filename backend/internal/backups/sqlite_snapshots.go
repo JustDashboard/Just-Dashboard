@@ -44,7 +44,7 @@ func (r *Runner) snapshotPaths(job *Job) []string {
 	}
 	for _, path := range r.liveSQLite() {
 		path = filepath.Clean(path)
-		if path == "." || slices.Contains(out, path) || excluded(path, job.Excludes) {
+		if path == "." || slices.Contains(out, path) || Excluded(path, job.Excludes) {
 			continue
 		}
 		inside := false
@@ -79,12 +79,12 @@ func (s *Store) validateSQLitePaths(job *Job) error {
 				covered = true
 			}
 		}
-		if !covered || excluded(resolved, job.Excludes) || seen[resolved] {
-			return errors.New("each SQLite file must be a distinct, unexcluded file inside the backup sources")
+		if !covered || Excluded(resolved, job.Excludes) || seen[resolved] {
+			return fmt.Errorf("the SQLite file %s must be inside what is backed up, not left out, and listed once", resolved)
 		}
 		info, err := os.Lstat(resolved)
 		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("a SQLite snapshot source is not an accessible regular file")
+			return fmt.Errorf("the SQLite file %s is not there, or is not a plain file; edit the backup and take it off if it has moved", resolved)
 		}
 		job.SQLitePaths[i] = resolved
 		seen[resolved] = true

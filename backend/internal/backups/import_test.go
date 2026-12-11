@@ -258,7 +258,7 @@ func TestAFreshServerImportsAnotherServersArchivesAndRestoresThem(t *testing.T) 
 		t.Fatal(err)
 	}
 	pruned, _ := b.store.Get(ctx, imported.ID)
-	if err := b.runner.prune(ctx, pruned); err != nil {
+	if _, err := b.runner.prune(ctx, pruned); err != nil {
 		t.Fatal(err)
 	}
 	// And a job of this server's own keeping one archive in the same place

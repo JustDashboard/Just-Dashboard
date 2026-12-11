@@ -90,7 +90,7 @@ func TestJobUpdateRejectsConcurrentDefinitionsAndKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Name = "stale-name"
-	if _, err := s.Update(t.Context(), job.ID, b, &TargetSecrets{AccessKeyID: "stale-key"}); !errors.Is(err, ErrConflict) {
+	if _, err := s.Update(t.Context(), job.ID, b, &TargetSecrets{AccessKeyID: "stale-key", SecretAccessKey: "stale-secret"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale save returned %v", err)
 	}
 	saved, _ := s.Get(t.Context(), job.ID)
@@ -158,7 +158,7 @@ func TestAddingDatabaseDumpRetriesNewDefinitionAndPreservesUnrelatedSettings(t *
 				t.Fatal(err)
 			}
 		})
-		return DatabaseDescription{ID: id}, nil
+		return DatabaseDescription{ID: id, Driver: "postgres", Database: "app"}, nil
 	})
 	saved, err := s.AddDatabaseDump(t.Context(), job.ID, 9)
 	if err != nil || saved.Retention != 10 || saved.Schedule != "0 6 * * *" || saved.Enabled || saved.Target.Bucket != "edited-fixture-bucket" || !slices.Equal(saved.DatabaseDumps, []int64{9}) || saved.Revision != 3 {
@@ -197,7 +197,7 @@ func TestSimultaneousDatabaseDumpAdditionsKeepBoth(t *testing.T) {
 			first.Done()
 			first.Wait()
 		}
-		return DatabaseDescription{ID: id}, nil
+		return DatabaseDescription{ID: id, Driver: "postgres", Database: "app"}, nil
 	})
 	results := make(chan error, 2)
 	for _, id := range []int64{9, 10} {
@@ -248,7 +248,7 @@ func TestDatabaseDumpAdditionBoundsConcurrentPublicationRetries(t *testing.T) {
 		if _, err := s.SetEnabled(t.Context(), job.ID, false); err != nil {
 			t.Fatal(err)
 		}
-		return DatabaseDescription{ID: id}, nil
+		return DatabaseDescription{ID: id, Driver: "postgres", Database: "app"}, nil
 	})
 	if _, err := s.AddDatabaseDump(t.Context(), job.ID, 9); !errors.Is(err, ErrConflict) {
 		t.Fatalf("unbounded competing changes did not conflict: %v", err)
@@ -266,7 +266,7 @@ func TestDatabaseDumpAdditionHandlesJobDeletedDuringValidation(t *testing.T) {
 		if err := s.Delete(t.Context(), job.ID); err != nil {
 			t.Fatal(err)
 		}
-		return DatabaseDescription{ID: id}, nil
+		return DatabaseDescription{ID: id, Driver: "postgres", Database: "app"}, nil
 	})
 	if _, err := s.AddDatabaseDump(t.Context(), job.ID, 9); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("job deleted during validation returned %v", err)
