@@ -568,6 +568,10 @@ const ITEM_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = 
   ["/github/northwind/api?account=1&tab=commits", (page) => mockGitHubRepo(page)],
   // Its Actions workbench: the workflows beside their runs, the run verbs drawn.
   ["/github/northwind/api?account=1&tab=actions&workflow=701", (page) => mockGitHubRepo(page)],
+  // Its Access, as a role that has acts held (each with its ⓘ) and as an admin's people.
+  ["/github/acme-labs/design-system?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=settings", (page) => mockGitHubRepo(page)],
   ["/github", (page) => mockGitHubPage(page)],
   // A stack project's page, with something for the person to do on it, so
   // its notices, its service cards and its accounts are all drawn.

@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation"
 import { ForgeFace } from "@/components/git/marks"
 import { FormFact } from "@/components/form"
+import { repoActReasons } from "@/components/github/repo/model"
 import { useRepo } from "@/components/github/repo/shared"
+import { useHubSession } from "@/components/network/hub-session"
 import { del, post } from "@/lib/api"
 import type { GitHubRepositoryDetail } from "@/lib/github-types"
 
@@ -17,10 +19,16 @@ import type { GitHubRepositoryDetail } from "@/lib/github-types"
  * opposite change, except what it took with it (stars, watchers, forks);
  * deleting cannot be undone from here, so it asks for the repository's full
  * name, which the server checks again (`X-Confirm`).
+ *
+ * `reasons` holds each act back where the backend or GitHub would refuse it
+ * (`repoActReasons`): an archived repository or a fork keeps its visibility,
+ * and a session Just Hub opened may not delete.
  */
 export function useRepoActs() {
   const router = useRouter()
-  const { repo, path, refresh, confirm, connection } = useRepo()
+  const { repo, path, refresh, confirm, connection, controlReason, destructiveReason } = useRepo()
+  const hub = useHubSession()
+  const reasons = repoActReasons(repo, { controlReason, destructiveReason, hub })
   const subject = {
     mark: <ForgeFace login={repo.owner.login} provider="github" />,
     name: <span className="font-mono">{repo.fullName}</span>,
@@ -91,5 +99,5 @@ export function useRepoActs() {
       onDone: () => router.push(`/github?account=${connection}`),
     })
 
-  return { archive, visibility, remove, goingPublic }
+  return { archive, visibility, remove, goingPublic, reasons }
 }

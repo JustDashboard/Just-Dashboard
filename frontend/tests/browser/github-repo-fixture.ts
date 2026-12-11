@@ -13,6 +13,7 @@ import type {
   GitHubWorkflow,
 } from "../../src/lib/github-types"
 import {
+  abilitiesFor,
   apiError,
   iso,
   json,
@@ -261,10 +262,12 @@ export const runs: GitHubRun[] = [
   }),
 ]
 
+// Roles as the backend sends them: GitHub's `role_name` (read, triage, write,
+// maintain, admin or an organisation's own), never the older pull/push.
 export const collaborators: GitHubCollaborators = {
   collaborators: [
     { login: "mira-dev", type: "User", role: "admin" },
-    { login: "sam-k", type: "User", role: "push" },
+    { login: "sam-k", type: "User", role: "write" },
   ],
   readable: true,
   invitations: [
@@ -288,9 +291,21 @@ export async function mockGitHubRepo(
     unreadableWorkflows?: boolean
     /** The repository has its issues switched off. */
     issuesOff?: boolean
+    /** The people GitHub lists, in place of `collaborators`. */
+    people?: GitHubCollaborators
+    /**
+     * Repositories changed for one spec, by full name (archived, a fork),
+     * their abilities worked out again from the change.
+     */
+    patch?: Record<string, Partial<GitHubRepository>>
   } = {},
 ): Promise<RepoMock> {
-  const repos = repositories.map((repo) => ({ ...repo }))
+  const repos = repositories.map((repo) => {
+    const over = options.patch?.[repo.fullName]
+    if (!over) return { ...repo }
+    const next = { ...repo, ...over }
+    return { ...next, can: abilitiesFor(next.role, repositoryDetail(next).installation, next) }
+  })
   // The branches as this page's writes leave them: one made is listed, one
   // deleted is gone from the next read.
   const branchList = branches.map((branch) => ({ ...branch }))
@@ -469,11 +484,12 @@ export async function mockGitHubRepo(
         await json(route, {
           collaborators: [],
           readable: false,
-          message: "GitHub shows who has access only to people with push access or more.",
+          // The backend's sentence: refusalWords with GitHub's own words, then its rule.
+          message: `GitHub would not show who has access to ${repo.fullName} to this account: Must have push access to view repository collaborators. GitHub lists collaborators to people with write access.`,
           invitations: [],
           invitationsReadable: false,
         })
-      } else await json(route, collaborators)
+      } else await json(route, options.people ?? collaborators)
       return true
     }
     if (rest.startsWith("/collaborators/")) {

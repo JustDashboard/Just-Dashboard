@@ -1,9 +1,12 @@
 import { ApiError } from "@/lib/api"
+import { ago } from "@/lib/format"
 import type {
   GitHubAbilities,
   GitHubAbility,
   GitHubBranch,
+  GitHubCollaboratorRole,
   GitHubInstallation,
+  GitHubInvitation,
   GitHubRepositoryDetail,
   GitHubRepositorySettings,
   GitHubRepositoryUpdate,
@@ -164,38 +167,209 @@ const ABILITY_SHORT: Record<GitHubAbility, string> = {
 }
 
 /**
+ * Why an archived repository holds a change: the backend's own sentence
+ * (`refuseArchived`), so a held control and a refused request say the same.
+ * GitHub refuses the settings, the visibility and the people of an archived
+ * repository too ("you cannot add or remove collaborators"); only unarchiving
+ * and deleting it stay.
+ */
+export function archivedReason(fullName: string): string {
+  return `${fullName} is archived, so it is read-only until it is unarchived.`
+}
+
+/** GitHub changes a fork's visibility only with its parent's ("not … by itself"). */
+export const FORK_VISIBILITY_REASON = "GitHub does not change a fork's visibility on its own."
+
+/** The Delete route refuses a session Just Hub opened (`httpx.RefuseHubSession`). */
+export const HUB_DELETE_REASON =
+  "Sign in on this server itself to delete a repository; a session opened through Just Hub cannot."
+
+/** The dashboard account's own reasons, which hold an act before GitHub's do. */
+export type DashboardReasons = {
+  /** No `service.control`: no change at all. */
+  controlReason?: string
+  /** No `destructive`: no destructive act. */
+  destructiveReason?: string
+}
+
+/**
+ * Why each act that changes what the repository is may not be taken, or
+ * undefined where it may: the dashboard account's rights first, then the
+ * repository's ability with GitHub's reason, then what GitHub refuses that
+ * the abilities do not say (an archived repository's visibility, a fork's).
+ * The identity line's `⋯` and the Settings danger zone both read these, so
+ * both hold an act for the same reason the backend refuses it with.
+ */
+export function repoActReasons(
+  repo: Pick<GitHubRepositoryDetail, "can" | "archived" | "fork" | "fullName">,
+  { controlReason, destructiveReason, hub = false }: DashboardReasons & { hub?: boolean } = {},
+): { archive?: string; visibility?: string; remove?: string } {
+  return {
+    archive: controlReason ?? reasonFor(repo.can, "administer"),
+    visibility:
+      controlReason ??
+      destructiveReason ??
+      reasonFor(repo.can, "administer") ??
+      (repo.archived ? archivedReason(repo.fullName) : undefined) ??
+      (repo.fork ? FORK_VISIBILITY_REASON : undefined),
+    remove:
+      controlReason ??
+      destructiveReason ??
+      (hub ? HUB_DELETE_REASON : undefined) ??
+      reasonFor(repo.can, "delete"),
+  }
+}
+
+/**
+ * Why the repository's people may not be changed from here, or undefined:
+ * inviting and a role (`destructive` false), removing someone and cancelling
+ * an invitation (`destructive` true). An archived repository holds them all,
+ * as GitHub does.
+ */
+export function peopleReason(
+  repo: Pick<GitHubRepositoryDetail, "can" | "archived" | "fullName">,
+  { controlReason, destructiveReason }: DashboardReasons = {},
+  { destructive = false }: { destructive?: boolean } = {},
+): string | undefined {
+  return (
+    controlReason ??
+    (destructive ? destructiveReason : undefined) ??
+    reasonFor(repo.can, "administer") ??
+    (repo.archived ? archivedReason(repo.fullName) : undefined)
+  )
+}
+
+export type HeldAct = { key: string; words: string; reason: string }
+
+/**
  * What the Access view says you may do: the acts you have as one sentence,
- * and only the held ones as rows, each with its reason. This dashboard
- * account's own rights hold before GitHub's: without `service.control`
- * every act is held for that one reason, so it is one row rather than eight
- * rows of the same words; without `destructive`, so is deleting.
+ * and only the held ones as rows, each with its reason.
+ *
+ * This dashboard account's own rights hold before GitHub's: without
+ * `service.control` every act is held for that one reason, so it is one row
+ * rather than eight rows of the same words. Without `destructive`, the acts
+ * GitHub would allow that need it (deleting the repository or a branch,
+ * its visibility, removing people) are one row with that reason.
+ *
+ * An archived repository (`archivedReason`) holds its settings, visibility
+ * and people, which the abilities leave allowed so that it can be
+ * unarchived; unarchiving is then what you can do. Held acts that all give
+ * one reason (archived, a suspended App) are one row too.
  */
 export function accessSummary(
   can: GitHubAbilities,
-  { controlReason, destructiveReason }: { controlReason?: string; destructiveReason?: string } = {},
-): { sentence: string; held: { key: string; words: string; reason: string }[] } {
+  {
+    controlReason,
+    destructiveReason,
+    archivedReason: archived,
+  }: DashboardReasons & { archivedReason?: string } = {},
+): { sentence: string; held: HeldAct[] } {
   if (controlReason) {
     return {
       sentence: "You can only read here.",
       held: [{ key: "control", words: "Every change", reason: controlReason }],
     }
   }
-  const list = abilityList(can).map((item) =>
-    item.key === "delete" && item.allowed && destructiveReason
-      ? { ...item, allowed: false, reason: destructiveReason }
-      : item,
-  )
-  const allowed = list.filter((item) => item.allowed)
-  const held = list
+  const unarchive = Boolean(archived) && can.administer
+  const careful = destructiveReason
+    ? [
+        can.delete && "delete the repository",
+        can.administer && !archived && "change its visibility",
+        can.administer && !archived && "remove people",
+        can.push && "delete branches",
+      ].filter((words): words is string => Boolean(words))
+    : []
+  const list = abilityList(can)
+    // Deleting is said in the row of what `destructive` holds.
+    .filter((item) => !(item.key === "delete" && item.allowed && careful.length > 0))
+    .map((item) =>
+      item.key === "administer" && unarchive ? { ...item, allowed: false, reason: archived } : item,
+    )
+  const allowed = [
+    ...(unarchive ? ["unarchive it"] : []),
+    ...list.filter((item) => item.allowed).map((item) => ABILITY_SHORT[item.key]),
+  ]
+  let held: HeldAct[] = list
     .filter((item) => !item.allowed)
     .map((item) => ({ key: item.key, words: item.words, reason: item.reason ?? "" }))
+  if (careful.length > 0) {
+    const words = joinWords(careful)
+    held.push({
+      key: "destructive",
+      words: words.charAt(0).toUpperCase() + words.slice(1),
+      reason: destructiveReason!,
+    })
+  }
+  // The acts an archive holds are one row of its sentence, after the rows
+  // held for reasons of their own (a grant the App lacks).
+  const archivedRows = archived ? held.filter((h) => h.reason === archived) : []
+  if (archivedRows.length > 1) {
+    held = [
+      ...held.filter((h) => h.reason !== archived && h.key !== "destructive"),
+      { key: "rest", words: "Everything else", reason: archived! },
+      ...held.filter((h) => h.key === "destructive"),
+    ]
+  }
+  // One reason behind every act GitHub holds (a suspended App) is one row of
+  // it, not a column of the same sentence.
+  const own = held.filter((h) => h.key !== "destructive")
+  if (own.length > 1 && own.every((h) => h.reason === own[0].reason)) {
+    held = [
+      {
+        key: "rest",
+        words: allowed.length === 0 && careful.length === 0 ? "Every change" : "Everything else",
+        reason: own[0].reason,
+      },
+      ...held.filter((h) => h.key === "destructive"),
+    ]
+  }
   const sentence =
     held.length === 0
       ? "You can do everything here."
       : allowed.length === 0
         ? "You can only read here."
-        : `You can ${joinWords(allowed.map((item) => ABILITY_SHORT[item.key]))}.`
+        : `You can ${joinWords(allowed)}.`
   return { sentence, held }
+}
+
+/** The roles a collaborator may be given, in GitHub's order and words. */
+export const COLLABORATOR_ROLES: { value: GitHubCollaboratorRole; label: string }[] = [
+  { value: "read", label: "Read" },
+  { value: "triage", label: "Triage" },
+  { value: "write", label: "Write" },
+  { value: "maintain", label: "Maintain" },
+  { value: "admin", label: "Admin" },
+]
+
+/**
+ * A role as one of the five, or undefined for an organisation's own role.
+ * GitHub says `pull`/`push` in some answers and `read`/`write` in others.
+ */
+export function collaboratorRole(role: string): GitHubCollaboratorRole | undefined {
+  const value = role === "pull" ? "read" : role === "push" ? "write" : role
+  return COLLABORATOR_ROLES.find((r) => r.value === value)?.value
+}
+
+/** A role in words: "Write", or an organisation's own role as GitHub names it. */
+export function collaboratorRoleWord(role: string): string {
+  const known = collaboratorRole(role)
+  return COLLABORATOR_ROLES.find((r) => r.value === known)?.label ?? role
+}
+
+/**
+ * An invitation's line under its invitee: the role, who invited, and its
+ * age or that it expired. GitHub leaves the inviter or the time out of some
+ * answers (`omitempty`, `omitzero`), and what it left out is not said.
+ */
+export function invitationLine(invitation: GitHubInvitation, now: number): string {
+  const at = invitation.createdAt ? Date.parse(invitation.createdAt) : NaN
+  return [
+    collaboratorRoleWord(invitation.role),
+    invitation.inviter && `by ${invitation.inviter}`,
+    invitation.expired ? "expired" : Number.isFinite(at) ? ago(at, now) : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 const ROLE_WORD: Record<GitHubRole, string> = {

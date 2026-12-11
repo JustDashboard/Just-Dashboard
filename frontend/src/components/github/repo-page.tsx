@@ -288,9 +288,11 @@ function RepoLoaded({
   const checkoutsLoading = !local.data && local.loading
   const checkoutsFailed = !local.data && local.error ? { retry: local.refresh } : undefined
   // The settings are mounted once opened and then kept, so an edit is
-  // still held, and its bar still up, while another view is looked at.
+  // still held, and its bar still up, while another view is looked at; the
+  // Settings view is marked meanwhile, since the bar does not say where.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
   if (tab === "settings" && !settingsOpened) setSettingsOpened(true)
+  const [settingsDirty, setSettingsDirty] = useState(false)
 
   // A view's own place in the address (the pull request open, the branch
   // picked) belongs to that view, so moving to another leaves it behind.
@@ -326,6 +328,10 @@ function RepoLoaded({
     key,
     label: REPO_TAB_LABEL[key],
     count: key === "issues" && repo.settings.hasIssues ? repo.openIssues || undefined : undefined,
+    dot:
+      key === "settings" && settingsDirty
+        ? { tone: "warning" as const, label: "Unsaved" }
+        : undefined,
   }))
   const value = {
     connection,
@@ -401,7 +407,11 @@ function RepoLoaded({
         >
           {settingsOpened && (
             <div className={READING}>
-              <RepoSettings onRenamed={onRenamed} />
+              <RepoSettings
+                onRenamed={onRenamed}
+                checkouts={checkouts.length}
+                onDirty={setSettingsDirty}
+              />
             </div>
           )}
         </TabsContent>

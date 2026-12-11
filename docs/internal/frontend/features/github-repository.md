@@ -78,8 +78,8 @@ reason in its tooltip (`VerbSpec.reason`).
 | Pull requests | Workbench held to the window: the list (Segments Open, Closed, Merged, All, kept in `?state=`, replaced, the default left out; rows of one height: state mark, number and title, author and head → base, updated, draft; labels once the list is widened, the second line a label's height so a label or a draft tag moves no words; ↑, ↓, Home and End walk the rows), resizable and kept, giving way on a narrow desk so the request read keeps 360px (`listSideWidth`), beside the request read (`?pull=<n>`, pushed; on a desk with none in the address the first row is read without writing it). The detail's head: state, number and title, **Merge** (held with the reason for a draft, a conflict, no method or the ability), **Close** or **Reopen**, `⋯` (Open on GitHub in the same tab, Copy link); under it one line of facts (who wants which branch where, +/−, files, commits, whether it merges, updated, labels), the body as `Markdown` with its links in the same tab (`sameTab`), **Checks** and **Reviews** as sections when they have rows. While GitHub has not worked out whether it merges, the request is read again every 3 s, five times at most. A merge, close or reopen of the first row read writes its number into the address (replaced), so the list read after it cannot move the pane to another request. A phone shows one pane: a row opens the request with a back arrow, which takes the keyboard and gives it back to the row; the arrow is the browser's Back only when the list is the step under it. Close/Reopen go in the `⋯`. | The list's own rows at their pitch, `EmptyNote`, `ErrorState`; a page more that fails says so under the rows, its Try again reading that page. On a desk, while the list is read, the reading pane's head strip and `LoadingRows` stand where the first row will be read; with nothing listed, the strip alone. The detail's head at its height with a bar for the title, `LoadingRows`, `ErrorState`; a number GitHub does not have fails in the reading pane alone, with no bar for a title. |
 | Issues | The same workbench: Segments Open, Closed, All, a label select (`?state=` and `?label=`; the labels read again with the page's refresh), **New** (title, description, labels; the repository is read again after, for the strip's count); rows with state mark, number and title, author, updated, comments (labels once widened). The detail (`?issue=<n>`): state, number and title, **Edit**, **Close** (as completed or not planned) or **Reopen**, `⋯`; facts (opened by, updated, labels) and the body, its links in the same tab. An act on the first row read keeps it, as for Pull requests. A phone: one pane, Edit in the `⋯`. | Issues switched off: `MissingThing`; **Settings**, and the sentence sending there, only for someone who may administer. Loading, empty and failed as Pull requests. |
 | Actions | Workbench: workflows beside their runs. The side lists All workflows, then each workflow (name, its file in mono, a state word only when it is not active); it resizes and keeps its width, and the picked one is in `?workflow=`. The runs head names the workflow, with **Run** (inputs in a dialog) only where `dispatch.available`; otherwise a switched-off workflow's state word ("Disabled") or "Runs on its triggers", with GitHub's reason in a tooltip (`workflowNoRun`); and a `⋯` with Open on GitHub. Runs are one height each: state dot and word from `runState` in a fixed column, the title (a link to the run, same tab), the workflow when All, branch, event, actor and time. Verbs show on hover and are always drawn on touch: **Re-run** (all, or failed jobs, for a failed run; held while its request is out) once finished and **Cancel** (confirmed) while queued or running. While a run is live and the list shows its first page only, it is read again 15 s after each answer: one timer, never over a read still out, waiting while the tab is hidden (`armReread`). After Run, Re-run or Cancel it is read three more times 5 s apart, as GitHub makes a started run a moment later. Phone: Workflows · Runs on a `PaneBar`. | Workflows unreadable: GitHub's sentence in one line, with All workflows' runs still beside it. No runs: "No runs yet." A `?workflow=` the list does not hold: "No workflow <id>." with **All workflows**. No workflows at all: "No workflows." alone, no panes and no bar. |
-| Access | Reading view; from `lg` **You** beside **Collaborators** and **Invitations**, one column below. You: the role as the head's count; one sentence of what you may do (`accessSummary`: "You can do everything here.", the allowed acts joined, or "You can only read here."); the installation's selection and the App's grant in words with **Change what the App reaches on GitHub** (same tab); then only the held acts as rows of one height, each with its reason (truncated, full in a tooltip). The dashboard account's rights first: no `service.control` is one row "Every change", no `destructive` holds Delete. Collaborators: face, login, `bot` tag, the role as a select where you may administer (a word otherwise), a `⋯` with Open on GitHub and Remove; **Invite** on the head line. Invitations when there are any: face, invitee, role · by inviter · age or expired, **Cancel**. Both heads one height, so their hairlines meet. | People loading: two skeleton rows. `readable: false`: GitHub's sentence as one line, no count, no controls; You still reads. A failed read: `ErrorState` with Try again. No collaborators: one line. Refresh re-reads with the rows kept up. |
-| Settings | `SettingsColumn` (centred, max-w-3xl) under one save bar (D8): General (name, default branch, description, homepage, topics, template), Features (issues, wiki, projects, discussions), Pull requests and Commits only when GitHub stated those settings; reasons behind each ⓘ, no helper text. One `SettingForm` sends only the changed fields (`settingsChanges`). A rename lands on the new address (`router.replace`). The danger zone last: Archive or Unarchive, Make public or private, Delete, each one sentence. | A refused save keeps the draft and shows GitHub's words. Without the right, or archived, every value is read in place, disabled, with the reason as the form's note. At 390 the save bar stands over the foot of the screen and nothing scrolls sideways. |
+| Access | Reading view; from `lg` **You** beside **Collaborators** and **Invitations**, one column below. You: the role as the head's count; one sentence of what you may do (`accessSummary`: "You can do everything here.", the allowed acts joined, "You can unarchive it and delete it." on an archived repository, or "You can only read here."); the installation's selection and the App's grant in words with **Change what the App reaches on GitHub** (same tab); then only the held acts as rows of one height, each with its reason (truncated, the whole of it behind the row's ⓘ, which a press, a tap or the keyboard opens). The dashboard account's rights first: no `service.control` is one row "Every change"; no `destructive` is one row of what GitHub would allow that needs it (deleting the repository or a branch, its visibility, removing people). The acts an archive holds are one row, "Everything else", after any held for a reason of their own; acts all held for one reason (a suspended App) are one row, "Every change". Collaborators: face, login, `you` on the account this page acts as, `bot` tag, the role as a select where you may administer an organisation's repository (a word otherwise, and an organisation's own role as GitHub names it), a `⋯` with Open on GitHub and Remove; **Invite** on the head line. A person's repository has no roles (GitHub gives every collaborator write access and takes no `permission` there): no select, no Role in the Invite dialog, and its owner reads "Owner" with no Remove. Your own role change and your own removal ask first. An archived repository holds Invite, the roles, Remove and Cancel with the archive's reason (GitHub adds and removes no one there). Invitations when there are any: face, invitee, role · by inviter · age or expired (only what GitHub gave), **Cancel**. Both heads one height, so their hairlines meet. | People loading: two skeleton rows. `readable: false`: GitHub's sentence as one line, no count, no controls; You still reads. A list GitHub cut short says so under it (`message`). A failed read: `ErrorState` with Try again. No collaborators: one line. Refresh re-reads with the rows kept up. |
+| Settings | `SettingsColumn` (centred, max-w-3xl) under one save bar (D8): General (name, default branch, description, homepage, topics, template), Features (issues, wiki, projects, discussions), Pull requests and Commits only when GitHub stated those settings; reasons behind each ⓘ, no helper text. One `SettingForm` sends only the changed fields (`settingsChanges`). A rename lands on the new address (`router.replace`). The danger zone last: Archive or Unarchive, Make public or private, Delete, each one sentence, held with the reason in the sentence's place where it may not be taken (`repoActReasons`, shared with the identity line's `⋯`): visibility on an archived repository or a fork, Delete in a session Just Hub opened. | A refused save keeps the draft and shows GitHub's words. The form stays mounted once opened, so an edit is kept (and the bar stays up) while another view is open, and the Settings view carries an *Unsaved* dot until it is saved or discarded. Without the right, or archived, every value is read in place, disabled, with the reason as the form's note. At 390 the save bar stands over the foot of the screen and nothing scrolls sideways. |
 
 Every time on the page is in one unit ("5m ago", `ago` on a minute's clock), its full date on hover.
 GitHub's own pages open in the same tab with no arrow out, and so do a README's own links and the
@@ -105,8 +105,8 @@ checks all of it again.
 
 | Ability | Controls |
 | --- | --- |
-| `administer` | Settings form; Archive/Unarchive; visibility (plus `destructive`); collaborator roles, **Invite**, remove and cancel an invitation (removing plus `destructive`) |
-| `delete` | Delete (plus `destructive`) |
+| `administer` | Settings form; Archive/Unarchive; visibility (plus `destructive`; never on an archived repository or a fork); collaborator roles (an organisation's repository only), **Invite**, remove and cancel an invitation (removing plus `destructive`; none of them on an archived repository) |
+| `delete` | Delete (plus `destructive`; not in a session Just Hub opened, which the route refuses) |
 | `push` | **New branch**; delete a branch (plus `destructive`; never the default branch or a protected one) |
 | `merge` | **Merge** (also held for a draft, a conflict, or no allowed method) |
 | `pulls` | **Close** / **Reopen** a pull request |
@@ -114,7 +114,10 @@ checks all of it again.
 | `issues` | Labels in the issue form; **Close** / **Reopen** an issue |
 | `actions` | **Run**, **Re-run**, **Cancel** |
 
-An archived repository's settings are read-only until it is unarchived; only Unarchive is offered.
+An archived repository's settings, visibility and people are read-only until it is unarchived; only
+Unarchive and Delete are offered. The reasons the abilities do not carry (archived, a fork's
+visibility, a Just Hub session's delete, the people of an archived repository) are worked out in
+`repo/model.ts` (`repoActReasons`, `peopleReason`) in the backend's or GitHub's own words.
 
 ## Specs
 
@@ -123,7 +126,9 @@ An archived repository's settings are read-only until it is unarchived; only Una
   (only changed, only stated), name, topic and branch rules (held to the backend's), the run word and
   its verbs, a workflow's state and why it cannot be run, a dispatch input's check and the blanks left
   out, the branches in order and each once, a count with more to read, reasons, the grant in words,
-  what you may do in one sentence and what is held (`accessSummary`), the failure kinds.
+  what you may do in one sentence and what is held (`accessSummary`), the danger acts' and the
+  people's reasons (`repoActReasons`, `peopleReason`), a collaborator's role and an invitation's line,
+  the failure kinds.
 - `frontend/src/components/github/repo/live-reread.test.js` (`bun test`): the runs' re-read fires once
   after its delay, waits while the tab is hidden and reads once on return, and leaves no timer or
   listener once disarmed.
@@ -155,17 +160,25 @@ An archived repository's settings are read-only until it is unarchived; only Una
   live and on leaving), the reads after a run is started, unreadable workflows, and its phone panes;
   Access for an admin (one line, people, invitations, remove, cancel, invite), a
   read-only role (held acts with reasons, unreadable people), the archived repository without the
-  administration grant, a reading dashboard account, the two heads' hairlines meeting, and a phone;
+  administration grant, an archived one an admin runs (people held, one row of the reason), a
+  reading dashboard account, one without `destructive`, a person's own repository (no roles, the
+  owner kept), your own role change asking first, a held reason opened by a press, a list GitHub cut
+  short, the two heads' hairlines meeting, and a phone;
   Pull requests and Issues as a list beside one read, the merge sending the sha shown, an address to a
-  closed request, the state and label in the address, labels in a request's facts and its body's links in the same tab, a number GitHub
-  does not have, a merge GitHub has not worked out asked again, issues by state and label, an act on
-  the first row keeping it, the labels read again with the page, a new issue (and the repository read
-  again), the list's kept width and its giving way at 1024, the Issues head at the least width, rows' words at one place, a page more that
-  fails, the reading pane holding still while the list is read, Back after rows pressed on a desk, the
-  keyboard along the rows and across a phone's panes, a phone's one pane, issues switched off (with
-  Settings only for an admin); reasons on held controls; a settings save sending only what changed, the save
-  bar on a phone, a rename landing on the new address, visibility's confirmation, the typed delete
-  sending `X-Confirm` and returning to the list; every list row one height in whole pixels.
+  closed request, the state and label in the address, labels in a request's facts and its body's
+  links in the same tab, a number GitHub does not have, a merge GitHub has not worked out asked again,
+  issues by state and label, an act on the first row keeping it, the labels read again with the page,
+  a new issue (and the repository read again), the list's kept width and its giving way at 1024, the
+  Issues head at the least width, rows' words at one place, a page more that fails, the reading pane
+  holding still while the list is read, Back after rows pressed on a desk, the keyboard along the rows
+  and across a phone's panes, a phone's one pane, issues switched off (with Settings only for an
+  admin); reasons on held controls; a settings save sending only what changed, a refused save keeping
+  the edit with GitHub's words and marking only its section, an edit kept and the Settings view marked
+  while another view is open, the save bar on a phone, a rename landing on the new address and saying
+  the checkouts here still fetch from the old one, visibility's confirmation and its hold on an
+  archived repository and a fork, Delete held in a Just Hub session, the typed delete sending
+  `X-Confirm` and returning to the list; every list row one height in whole pixels.
 - `frontend/tests/browser/design-system.spec.ts` lists `/github/northwind/api?account=1` with its
-  Commits and Actions views among the item pages, the repository among the identity lines, and its
-  Commits, Pull requests, Issues and Actions views among the pages held to the window.
+  Commits, Actions, Access (an admin's and a read-only role's) and Settings views among the item
+  pages, the repository among the identity lines, and its Commits, Pull requests, Issues and Actions
+  views among the pages held to the window.

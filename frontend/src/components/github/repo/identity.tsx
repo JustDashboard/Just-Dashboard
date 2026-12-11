@@ -11,7 +11,7 @@ import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { useRepoActs } from "@/components/github/repo/acts"
 import { useNow } from "@/hooks/use-now"
 import { roleWord } from "@/components/github/repo/model"
-import { useActReason, useRepo } from "@/components/github/repo/shared"
+import { useRepo } from "@/components/github/repo/shared"
 import { copyText } from "@/lib/clipboard"
 import { ago, timestamp } from "@/lib/format"
 import { localGitHref } from "@/lib/github"
@@ -126,9 +126,7 @@ function RepoMenu({
   onClone: () => void
 }) {
   const { repo, controlReason } = useRepo()
-  const administer = useActReason("administer")
-  const remove = useActReason("delete", { destructive: true })
-  const visibility = useActReason("administer", { destructive: true })
+  const { archive: administer, visibility, remove } = acts.reasons
   const held = (reason: string | undefined) => ({ disabled: Boolean(reason), reason })
   const verbs: VerbSpec[] = [
     { key: "github", label: "Open on GitHub", icon: ArrowUpRight, href: repo.htmlUrl },

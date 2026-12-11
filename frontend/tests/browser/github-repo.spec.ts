@@ -1630,7 +1630,7 @@ test.describe("access", () => {
     await expect(you).toContainText("The App may change code, issues")
 
     await expect(page.locator("[data-slot=github-collaborators-unreadable]")).toContainText(
-      "push access or more",
+      "GitHub lists collaborators to people with write access.",
     )
     await expect(page.getByRole("button", { name: "Invite" })).toHaveCount(0)
     await expect(page.locator("[data-slot=github-invitations]")).toHaveCount(0)
@@ -1647,11 +1647,12 @@ test.describe("access", () => {
     )
     const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
     await expect(held.filter({ hasText: "Delete the repository" })).toContainText(
-      "not granted administration",
+      "not granted Administration",
     )
-    await expect(held.filter({ hasText: "Create and delete branches" })).toContainText(
-      "is archived",
-    )
+    // What the archive holds is one row of its sentence, after the grant's own rows.
+    await expect(held.filter({ hasText: "Create and delete branches" })).toHaveCount(0)
+    await expect(held.last()).toContainText("Everything else")
+    await expect(held.last()).toContainText("is archived")
     // The people are listed, their roles as words: nothing here may change them.
     const people = page.locator("[data-slot=github-collaborators]")
     await expect(people.getByRole("listitem")).toHaveCount(2)
@@ -1671,6 +1672,160 @@ test.describe("access", () => {
     const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
     await expect(held).toHaveCount(1)
     await expect(held).toContainText("service control right")
+  })
+
+  test("a dashboard account without destructive is held from every destructive act", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page, { capabilities: ["read", "service.control"] })
+    await page.goto(ACCESS)
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=github-access-allowed]")).toContainText(
+      "You can change settings",
+    )
+    const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
+    await expect(held).toHaveCount(1)
+    await expect(held).toContainText(
+      "Delete the repository, change its visibility, remove people and delete branches",
+    )
+    await expect(held).toContainText("may not take destructive actions")
+    // Roles and Invite stay; removing someone and cancelling an invitation are held.
+    const people = page.locator("[data-slot=github-collaborators]")
+    await expect(people.getByRole("combobox", { name: "Role of sam-k" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Invite" })).toBeEnabled()
+    await people.getByRole("button", { name: "More actions for sam-k" }).click()
+    const remove = page.getByRole("menuitem", { name: "Remove" })
+    await expect(remove).toHaveAttribute("aria-disabled", "true")
+    await expect(remove).toHaveAttribute("aria-description", /destructive actions/)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await expect(
+      page.locator("[data-slot=github-invitations] [data-slot=blocked]"),
+    ).toHaveAttribute("aria-label", /destructive actions/)
+  })
+
+  test("an archived repository an admin runs holds its people until it is unarchived", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page, { patch: { "northwind/api": { archived: true } } })
+    await page.goto(ACCESS)
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=github-access-allowed]")).toHaveText(
+      "You can unarchive it and delete it.",
+    )
+    // Settings, visibility and people wait for the unarchive with every other act: one row.
+    const held = you.locator("[data-slot=github-abilities] [data-slot=row]")
+    await expect(held).toHaveCount(1)
+    await expect(held).toContainText("Everything else")
+    await expect(held).toContainText(
+      "northwind/api is archived, so it is read-only until it is unarchived.",
+    )
+    // GitHub adds and removes no one on an archived repository.
+    const people = page.locator("[data-slot=github-collaborators]")
+    await expect(people.getByRole("listitem")).toHaveCount(2)
+    await expect(people.getByRole("combobox")).toHaveCount(0)
+    await expect(people.locator("[data-login=sam-k]")).toContainText("Write")
+    await expect(page.getByRole("button", { name: "Invite" })).toBeDisabled()
+    await expect(
+      page.getByRole("region", { name: "Collaborators" }).locator("[data-slot=blocked]"),
+    ).toHaveAttribute("aria-label", /is archived/)
+    await people.getByRole("button", { name: "More actions for sam-k" }).click()
+    await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveAttribute(
+      "aria-description",
+      /is archived/,
+    )
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await expect(page.locator("[data-slot=github-invitations]").getByRole("button")).toBeDisabled()
+  })
+
+  test("a person's own repository has no roles, and its owner is no collaborator", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.goto("/github/mira-dev/dotfiles?account=1&tab=access")
+    const people = page.locator("[data-slot=github-collaborators]")
+    await expect(people.getByRole("listitem")).toHaveCount(2)
+    // GitHub gives every collaborator on a person's repository write access, and takes no role.
+    await expect(people.getByRole("combobox")).toHaveCount(0)
+    const owner = people.locator("[data-login=mira-dev]")
+    await expect(owner).toContainText("Owner")
+    await expect(owner).toContainText("you")
+    await owner.getByRole("button", { name: "More actions for mira-dev" }).click()
+    await expect(page.getByRole("menuitem", { name: "Open on GitHub" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: /Remove/ })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await expect(people.locator("[data-login=sam-k]")).toContainText("Write")
+
+    await page.getByRole("button", { name: "Invite" }).click()
+    const dialog = page.getByRole("dialog", { name: "Invite to dotfiles" })
+    await expect(dialog.getByLabel("Role")).toHaveCount(0)
+    await dialog.getByLabel("GitHub username").fill("lee-new")
+    await dialog.getByRole("button", { name: "Invite" }).click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.method === "PUT"))
+      .toMatchObject({ path: "/collaborators/lee-new" })
+  })
+
+  test("your own row asks first before a role change takes your own access", async ({ page }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.goto(ACCESS)
+    const people = page.locator("[data-slot=github-collaborators]")
+    await expect(people.locator("[data-login=mira-dev]")).toContainText("you")
+    await expect(people.locator("[data-login=sam-k]")).not.toContainText("you")
+    await people.getByRole("combobox", { name: "Role of mira-dev" }).click()
+    await page.getByRole("option", { name: "Write" }).click()
+    const dialog = page.getByRole("dialog", { name: "Make your own role Write" })
+    await expect(dialog).toContainText("only another admin can give back")
+    expect(mock.calls.filter((c) => c.method === "PUT")).toHaveLength(0)
+    await dialog.getByRole("button", { name: "Make it Write" }).click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.method === "PUT"))
+      .toMatchObject({ path: "/collaborators/mira-dev", body: { role: "write" } })
+  })
+
+  test("a held act's whole reason opens on a press, and a long list says it stops short", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page, {
+      people: {
+        collaborators: [
+          { login: "mira-dev", type: "User", role: "admin" },
+          { login: "sam-k", type: "User", role: "write" },
+          { login: "ci-helper", type: "Bot", role: "security-manager" },
+        ],
+        readable: true,
+        message: "Only the first 3 collaborators are shown.",
+        // GitHub gave neither the time nor the inviter of this one.
+        invitations: [{ id: 302, invitee: "lee-ops", role: "write" }],
+        invitationsReadable: true,
+      },
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/github/acme-labs/design-system?account=1&tab=access")
+    const row = page.locator("[data-slot=github-abilities] [data-ability=administer]")
+    await row.getByRole("button", { name: /^Why not: Change settings/ }).click()
+    const why = page.getByRole("dialog", { name: /^Why not: Change settings/ })
+    await expect(why).toContainText("Change settings, visibility and collaborators")
+    await expect(why).toContainText(
+      "Your role on acme-labs/design-system is read; this needs admin.",
+    )
+    await page.keyboard.press("Escape")
+
+    await page.goto(ACCESS)
+    await expect(page.locator("[data-slot=github-collaborators-more]")).toHaveText(
+      "Only the first 3 collaborators are shown.",
+    )
+    // An organisation's own role is said as GitHub names it, with no select to lose it,
+    // and its row stands as tall as the rows with a select.
+    const bot = page.locator("[data-login=ci-helper]")
+    await expect(bot).toContainText("security-manager")
+    await expect(bot.getByRole("combobox")).toHaveCount(0)
+    await risen(page)
+    await oneHeight(page.locator("[data-slot=github-collaborators] [data-slot=row] > div"))
+    await expect(page.locator("[data-invitee=lee-ops]")).toContainText("Write")
+    await expect(page.locator("[data-invitee=lee-ops]")).not.toContainText("·")
   })
 
   test("on a phone Access is one column and nothing scrolls sideways", async ({ page }) => {
@@ -2413,9 +2568,9 @@ test.describe("abilities", () => {
     await page.getByRole("button", { name: "More actions for acme-labs/legacy-portal" }).click()
     const remove = page.getByRole("menuitem", { name: "Delete" })
     await expect(remove).toHaveAttribute("aria-disabled", "true")
-    await expect(remove).toHaveAttribute("aria-description", /not granted administration/)
+    await expect(remove).toHaveAttribute("aria-description", /not granted Administration/)
     await remove.hover()
-    await expect(page.getByRole("tooltip")).toContainText("not granted administration")
+    await expect(page.getByRole("tooltip")).toContainText("not granted Administration")
     await remove.click({ force: true })
     await expect(page.getByRole("dialog")).toHaveCount(0)
   })
@@ -2436,6 +2591,57 @@ test.describe("settings and the danger zone", () => {
         description: "Orders, billing and refunds",
         hasWiki: true,
       })
+  })
+
+  test("a refused save keeps the edit, says GitHub's words, and marks only its section", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.route("**/repos/northwind/api", (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({
+            status: 422,
+            json: {
+              error: {
+                code: "github_validation",
+                message: "name already exists on this account",
+              },
+            },
+          })
+        : route.fallback(),
+    )
+    await page.goto(`${API}&tab=settings`)
+    const form = page.getByRole("form", { name: "Repository settings" })
+    await form.getByLabel("Name").fill("storefront")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    // Told where the reader is, not only at the form's foot.
+    const toast = page.locator("[data-sonner-toast]")
+    await expect(toast).toContainText("GitHub did not save the settings")
+    await expect(toast).toContainText(/name already exists on this account/i)
+    await expect(form.getByLabel("Name")).toHaveValue("storefront")
+    await expect(page.getByText("1 unsaved change")).toBeVisible()
+    const heads = form.locator("[data-slot=panel-header]")
+    await expect(heads.filter({ hasText: "General" })).toContainText("Not saved")
+    await expect(heads.filter({ hasText: "Features" })).not.toContainText("Not saved")
+  })
+
+  test("an edit left for another view is kept, and the Settings view says it waits", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=settings`)
+    const form = page.getByRole("form", { name: "Repository settings" })
+    const settings = page.getByRole("tab", { name: /^Settings/ })
+    await expect(settings).not.toContainText("Unsaved")
+    await form.getByLabel("Description").fill("Orders, billing and refunds")
+    await page.getByRole("tab", { name: "Access" }).click()
+    await expect(page.getByRole("region", { name: "You" })).toBeVisible()
+    await expect(settings).toContainText("Unsaved")
+    await expect(page.getByText("1 unsaved change")).toBeVisible()
+    await settings.click()
+    await expect(form.getByLabel("Description")).toHaveValue("Orders, billing and refunds")
+    await page.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(settings).not.toContainText("Unsaved")
   })
 
   test("on a phone the column fits and the save bar stands over the foot", async ({ page }) => {
@@ -2466,6 +2672,10 @@ test.describe("settings and the danger zone", () => {
     await expect(page).toHaveURL(/\/github\/northwind\/api-v2\?account=1&tab=settings$/)
     expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({ name: "api-v2" })
     await expect(page.locator("[data-slot=github-repo-identity]")).toContainText("api-v2")
+    // Its checkout here still names the old address, so the page no longer finds it: said once.
+    await expect(
+      page.getByText("1 checkout on this server still fetches from northwind/api"),
+    ).toBeVisible()
   })
 
   test("making it public says what that shows, then sends the change", async ({ page }) => {
@@ -2480,6 +2690,43 @@ test.describe("settings and the danger zone", () => {
       .toEqual({
         visibility: "public",
       })
+  })
+
+  test("an archived repository's or a fork's visibility is held with the reason", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page, { patch: { "northwind/api": { archived: true } } })
+    await page.goto(`${API}&tab=settings`)
+    const danger = page.locator("[data-slot=danger-row]").filter({ hasText: "Make public" })
+    await expect(danger).toContainText("is archived, so it is read-only until it is unarchived")
+    await expect(page.getByRole("button", { name: "Make public" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Unarchive" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible()
+
+    await page.goto("/github/mira-dev/site?account=1&tab=settings")
+    const fork = page.locator("[data-slot=danger-row]").filter({ hasText: "Make private" })
+    await expect(fork).toContainText("fork's visibility")
+    await expect(page.getByRole("button", { name: "Make private" })).toHaveCount(0)
+    // The identity line's menu holds it with the same reason.
+    await page.getByRole("button", { name: "More actions for mira-dev/site" }).click()
+    await expect(page.getByRole("menuitem", { name: "Make private" })).toHaveAttribute(
+      "aria-description",
+      /fork's visibility/,
+    )
+  })
+
+  test("a session Just Hub opened is not offered the delete it would be refused", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.route("**/api/v1/account/sessions", (route) =>
+      route.fulfill({ json: [{ id: "s1", current: true, authMethod: "hub" }] }),
+    )
+    await page.goto(`${API}&tab=settings`)
+    // Delete is the danger zone's last row.
+    const row = page.locator("[data-slot=danger-row]").last()
+    await expect(row).toContainText("Just Hub")
+    await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
   })
 
   test("deleting asks for the full name, sends it as X-Confirm and returns to the list", async ({
