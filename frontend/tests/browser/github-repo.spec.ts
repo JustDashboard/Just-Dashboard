@@ -2584,9 +2584,11 @@ test.describe("settings and the danger zone", () => {
     const mock = await mockGitHubRepo(page)
     await page.goto(`${API}&tab=settings`)
     const form = page.getByRole("form", { name: "Repository settings" })
+    const settings = page.getByRole("tab", { name: /^Settings/ })
     await form.getByLabel("Description").fill("Orders, billing and refunds")
     await form.getByRole("switch", { name: "Wiki" }).click()
     await expect(page.getByText("2 unsaved changes")).toBeVisible()
+    await expect(settings).toContainText("Unsaved")
     await page.getByRole("button", { name: "Save", exact: true }).click()
     await expect
       .poll(() => mock.calls.find((c) => c.method === "PATCH")?.body)
@@ -2594,6 +2596,9 @@ test.describe("settings and the danger zone", () => {
         description: "Orders, billing and refunds",
         hasWiki: true,
       })
+    // Saved, nothing waits: the view's mark goes with the bar.
+    await expect(page.getByText("2 unsaved changes")).toHaveCount(0)
+    await expect(settings).not.toContainText("Unsaved")
   })
 
   test("a refused save keeps the edit, says GitHub's words, and marks only its section", async ({
@@ -2626,6 +2631,11 @@ test.describe("settings and the danger zone", () => {
     const heads = form.locator("[data-slot=panel-header]")
     await expect(heads.filter({ hasText: "General" })).toContainText("Not saved")
     await expect(heads.filter({ hasText: "Features" })).not.toContainText("Not saved")
+    // An edit made after the refusal was never sent, so it waits rather than failed.
+    await form.getByRole("switch", { name: "Wiki" }).click()
+    await expect(heads.filter({ hasText: "Features" })).toContainText("Unsaved changes")
+    await expect(heads.filter({ hasText: "Features" })).not.toContainText("Not saved")
+    await expect(heads.filter({ hasText: "General" })).toContainText("Not saved")
   })
 
   test("an edit left for another view is kept, and the Settings view says it waits", async ({
@@ -2666,19 +2676,75 @@ test.describe("settings and the danger zone", () => {
     await expect(remove).toBeInViewport()
   })
 
-  test("a rename lands on the new address", async ({ page }) => {
+  test("a rename lands on the new address, its checkout here with it", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
     await page.goto(`${API}&tab=settings`)
+    // Local Git has listed the checkout before the save.
+    await expect(page.getByRole("link", { name: "Open in Local Git" })).toBeVisible()
     const form = page.getByRole("form", { name: "Repository settings" })
     await form.getByLabel("Name").fill("api-v2")
     await page.getByRole("button", { name: "Save", exact: true }).click()
     await expect(page).toHaveURL(/\/github\/northwind\/api-v2\?account=1&tab=settings$/)
     expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({ name: "api-v2" })
     await expect(page.locator("[data-slot=github-repo-identity]")).toContainText("api-v2")
-    // Its checkout here still names the old address, so the page no longer finds it: said once.
+    // Its remote keeps its form, only the name changing, so the page still finds it here.
+    expect(mock.remotes).toEqual([
+      {
+        path: "/srv/northwind-api",
+        body: { name: "origin", url: "git@github.com:northwind/api-v2.git" },
+      },
+    ])
+    await expect(page.getByText("1 checkout now fetches from northwind/api-v2.")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Open in Local Git" })).toHaveAttribute(
+      "href",
+      "/git?repo=%2Fsrv%2Fnorthwind-api",
+    )
+  })
+
+  test("a rename changes each repository here once, and names the checkouts it could not", async ({
+    page,
+  }) => {
+    const checkout = (path: string, remote: string, extra: object = {}) => ({
+      ...localRepos[0],
+      path,
+      name: path.split("/").pop()!,
+      remote,
+      ...extra,
+    })
+    const mock = await mockGitHubRepo(page, {
+      checkouts: [
+        checkout("/srv/northwind-api", "https://github.com/Northwind/api.git"),
+        // A worktree shares its main checkout's remote: one change moves both.
+        checkout("/srv/.worktrees/api-fix", "https://github.com/Northwind/api.git", {
+          worktree: true,
+          main: "/srv/northwind-api",
+        }),
+        // Local Git hides this one's credentials, so it cannot be written back.
+        checkout("/srv/api-token", "https://***@github.com/northwind/api.git"),
+        checkout("/srv/api-locked", "git@github.com:northwind/api"),
+        localRepos[2],
+      ],
+      remoteRefused: ["/srv/api-locked"],
+    })
+    await page.goto(`${API}&tab=settings`)
+    await expect(page.getByRole("link", { name: "Open in Local Git" })).toBeVisible()
+    await page.getByRole("form", { name: "Repository settings" }).getByLabel("Name").fill("api-v2")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(page).toHaveURL(/\/github\/northwind\/api-v2\?account=1&tab=settings$/)
+    expect(mock.remotes.map((r) => [r.path, r.body.url]).sort()).toEqual([
+      ["/srv/api-locked", "git@github.com:northwind/api-v2"],
+      ["/srv/northwind-api", "https://github.com/Northwind/api-v2.git"],
+    ])
     await expect(
-      page.getByText("1 checkout on this server still fetches from northwind/api"),
+      page.getByText(
+        "2 checkouts now fetch from northwind/api-v2; /srv/api-locked and /srv/api-token still fetch from northwind/api, which GitHub sends on.",
+      ),
     ).toBeVisible()
+    // The two moved are this repository's checkouts again, the main one first.
+    await expect(page.getByRole("link", { name: "Open in Local Git" })).toHaveAttribute(
+      "href",
+      "/git?repo=%2Fsrv%2Fnorthwind-api",
+    )
   })
 
   test("making it public says what that shows, then sends the change", async ({ page }) => {
@@ -2700,6 +2766,10 @@ test.describe("settings and the danger zone", () => {
   }) => {
     await mockGitHubRepo(page, { patch: { "northwind/api": { archived: true } } })
     await page.goto(`${API}&tab=settings`)
+    // The form is held with the archive's one sentence, the one Access gives.
+    await expect(page.getByRole("form", { name: "Repository settings" })).toContainText(
+      "northwind/api is archived, so it is read-only until it is unarchived.",
+    )
     const danger = page.locator("[data-slot=danger-row]").filter({ hasText: "Make public" })
     await expect(danger).toContainText("is archived, so it is read-only until it is unarchived")
     await expect(page.getByRole("button", { name: "Make public" })).toHaveCount(0)

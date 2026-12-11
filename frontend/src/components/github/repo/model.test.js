@@ -8,6 +8,7 @@ import {
   branchProblem,
   branchRows,
   changeCount,
+  checkoutsMovedWords,
   collaboratorRole,
   collaboratorRoleWord,
   countSoFar,
@@ -117,6 +118,23 @@ describe("settingsChanges", () => {
   test("whitespace typed around a value is not a change", () => {
     const repo = detail()
     expect(settingsChanges(repo, { ...draftOf(repo), description: "Orders  " })).toEqual({})
+  })
+
+  test("a rename says where this server's checkouts now fetch from, naming any left behind", () => {
+    const names = { from: "northwind/api", to: "northwind/api-v2" }
+    expect(checkoutsMovedWords({ ...names, moved: 0, stuck: [] })).toBeUndefined()
+    expect(checkoutsMovedWords({ ...names, moved: 1, stuck: [] })).toBe(
+      "1 checkout now fetches from northwind/api-v2.",
+    )
+    expect(checkoutsMovedWords({ ...names, moved: 2, stuck: [] })).toBe(
+      "2 checkouts now fetch from northwind/api-v2.",
+    )
+    expect(checkoutsMovedWords({ ...names, moved: 2, stuck: ["/srv/api-token"] })).toBe(
+      "2 checkouts now fetch from northwind/api-v2; /srv/api-token still fetches from northwind/api, which GitHub sends on.",
+    )
+    expect(checkoutsMovedWords({ ...names, moved: 0, stuck: ["/srv/a", "/srv/b"] })).toBe(
+      "/srv/a and /srv/b still fetch from northwind/api, which GitHub sends on.",
+    )
   })
 })
 

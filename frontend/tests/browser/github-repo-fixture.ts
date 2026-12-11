@@ -12,11 +12,13 @@ import type {
   GitHubRun,
   GitHubWorkflow,
 } from "../../src/lib/github-types"
+import type { GitRepo } from "../../src/lib/types"
 import {
   abilitiesFor,
   apiError,
   iso,
   json,
+  localRepos,
   mockGitHub,
   now,
   repositories,
@@ -276,7 +278,12 @@ export const collaborators: GitHubCollaborators = {
   invitationsReadable: true,
 }
 
-export type RepoMock = { calls: RepoCall[]; repos: GitHubRepository[] }
+export type RepoMock = {
+  calls: RepoCall[]
+  repos: GitHubRepository[]
+  /** Local Git's remote changes (`POST /git/remote/update`): the checkout and the body. */
+  remotes: { path: string; body: { name: string; url: string } }[]
+}
 
 /**
  * `mockGitHub` with the repository routes added. `repos` is the first
@@ -298,6 +305,10 @@ export async function mockGitHubRepo(
      * their abilities worked out again from the change.
      */
     patch?: Record<string, Partial<GitHubRepository>>
+    /** The checkouts Local Git lists, in place of `localRepos`. */
+    checkouts?: GitRepo[]
+    /** Checkouts whose remote change Local Git refuses. */
+    remoteRefused?: string[]
   } = {},
 ): Promise<RepoMock> {
   const repos = repositories.map((repo) => {
@@ -310,7 +321,32 @@ export async function mockGitHubRepo(
   // deleted is gone from the next read.
   const branchList = branches.map((branch) => ({ ...branch }))
   const calls: RepoCall[] = []
+  // Local Git's list as its remote changes leave it: a checkout pointed at a
+  // new name is listed with it, and so are the worktrees sharing its remote.
+  const checkouts: GitRepo[] = (options.checkouts ?? localRepos).map((repo) => ({ ...repo }))
+  const remotes: RepoMock["remotes"] = []
   const handle = async (route: Route, path: string, url: URL) => {
+    if (path === "/git/" && route.request().method() === "GET") {
+      await json(route, { available: true, repos: checkouts })
+      return true
+    }
+    if (path === "/git/remote/update" && route.request().method() === "POST") {
+      const at = url.searchParams.get("path") ?? ""
+      const body = JSON.parse(route.request().postData() ?? "{}")
+      remotes.push({ path: at, body })
+      if (options.remoteRefused?.includes(at)) {
+        await apiError(route, 400, "bad_request", "error: could not lock config file")
+        return true
+      }
+      const main = checkouts.find((c) => c.path === at)?.main ?? at
+      for (const checkout of checkouts) {
+        if (checkout.path === at || checkout.path === main || checkout.main === main) {
+          checkout.remote = body.url
+        }
+      }
+      await json(route, { output: "" })
+      return true
+    }
     const match = path.match(/^\/github\/connections\/(\d+)\/repos\/([^/]+)\/([^/]+)(\/.*)?$/)
     if (!match) return false
     const request = route.request()
@@ -504,5 +540,5 @@ export async function mockGitHubRepo(
     return false
   }
   await mockGitHub(page, { ...options, repositories: { 1: repos, 2: [] }, handle })
-  return { calls, repos }
+  return { calls, repos, remotes }
 }

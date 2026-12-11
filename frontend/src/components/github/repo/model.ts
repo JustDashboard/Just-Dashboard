@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api"
-import { ago } from "@/lib/format"
+import { ago, plural } from "@/lib/format"
 import type {
   GitHubAbilities,
   GitHubAbility,
@@ -540,6 +540,33 @@ export function parseTopics(text: string): string[] {
     if (topic) seen.add(topic)
   }
   return [...seen]
+}
+
+/**
+ * What a rename did to this server's checkouts, for the save's toast: how
+ * many now fetch from the new name, and each that still fetches from the old
+ * one, by its folder. Undefined when the repository has no checkout here.
+ */
+export function checkoutsMovedWords({
+  moved,
+  stuck,
+  from,
+  to,
+}: {
+  /** How many checkouts now fetch from `to`. */
+  moved: number
+  /** The folders of those still fetching from `from`. */
+  stuck: string[]
+  from: string
+  to: string
+}): string | undefined {
+  const fetch = (n: number) => (n === 1 ? "fetches" : "fetch")
+  const said = [
+    moved > 0 && `${plural(moved, "checkout")} now ${fetch(moved)} from ${to}`,
+    stuck.length > 0 &&
+      `${joinWords(stuck)} still ${fetch(stuck.length)} from ${from}, which GitHub sends on`,
+  ].filter(Boolean)
+  return said.length > 0 ? `${said.join("; ")}.` : undefined
 }
 
 export type RunTone = "success" | "danger" | "warning" | "notice" | "neutral"
