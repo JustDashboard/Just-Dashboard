@@ -722,7 +722,10 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 		return accountlink.RefuseWith(accountlink.ReasonNotFound, "this server keeps no backups for %s", a.Sender)
 	}
 
-	// The name, and what an earlier restore of it left.
+	// The name, and what an earlier restore of it left. The running restore
+	// is read first: one that ends while the records are read has named its
+	// project in them by then.
+	running, runs := d.jobs().RunningJob(ctx, c.Kind)
 	records, err := h.restoreRecords(ctx)
 	if err != nil {
 		return err
@@ -738,14 +741,18 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	if err != nil {
 		return err
 	}
-	if projectID != 0 && !holds {
-		// A restore of this name that runs opens its project before its
-		// record names it, so between the two the project reads as nobody's
-		// restore. Asked then, the honest answer is that one runs, not that
-		// the name is taken and an earlier restore may have left it.
-		if j, ok := d.jobs().RunningJob(ctx, c.Kind); ok && restoringName(j, a.Name) {
-			return restoreBusy(j)
+	// A restore of this name from this sender opens its project before its
+	// record names it, so between the two the project reads as nobody's
+	// restore. Asked then, the name is not taken: the ask goes on through
+	// the refusals ordered before busy and is busy at the end, as it is
+	// before and after that moment.
+	opening := false
+	if projectID != 0 && !holds && runs {
+		if opening, err = h.openedByRestore(ctx, running, a, projectID); err != nil {
+			return err
 		}
+	}
+	if projectID != 0 && !holds && !opening {
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"a project named %s is already on this server and no restore from %s is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished",
 			a.Name, a.Sender)
@@ -819,6 +826,13 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
 		return restoreBusy(j)
 	}
+	if opening {
+		// The restore that was opening the project ended since: what it left
+		// is for the next ask to read, not for a new job begun on what this
+		// one read before.
+		return accountlink.RefuseWith(accountlink.ReasonBusy,
+			"the restore of %s that was opening it ended as this was asked; ask again", a.Name)
+	}
 
 	state := &hubRestoreResume{Actor: c.Actor, Sender: a.Sender, Project: a.Name, Template: a.Template,
 		JobID: a.JobID, NotBefore: a.NotBefore, Archive: final.Key}
@@ -867,12 +881,15 @@ func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.Comman
 	return jobs.StartJob(ctx, c, phase, state)
 }
 
-// restoringName says whether the running restore j is restoring a project
-// named name.
-func restoringName(j *hublink.Job, name string) bool {
+// openedByRestore says whether the running restore j, of a's name and from
+// a's sender, opened projectID: committed from its hub's draft since it
+// began, the test restoreDefine holds a project to.
+func (h *hubApps) openedByRestore(ctx context.Context, j *hublink.Job, a hublink.RestoreArgs, projectID int64) (bool, error) {
 	var st hubRestoreResume
-	ok, err := j.ResumeState(&st)
-	return err == nil && ok && st.Project == name
+	if ok, err := j.ResumeState(&st); err != nil || !ok || st.Project != a.Name || st.Sender != a.Sender {
+		return false, nil
+	}
+	return h.madeByHub(ctx, projectID, st.Actor, j.StartedAt)
 }
 
 func restoreBusy(j *hublink.Job) error {

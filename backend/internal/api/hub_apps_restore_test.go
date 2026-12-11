@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -536,19 +535,15 @@ func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 	}
 }
 
-// A restore opens its project before its record names it, so in between the
-// project reads as nobody's restore. Asked then, as the push run of 0.9.3's
-// #705 merge asked under the race detector, the answer is that a restore
-// runs, as it is before and after that moment, not that the name is taken
-// and an earlier restore may have left it. A name another made is still
-// refused while that restore runs.
-func TestARestoreAskedWhileItOpensItsProjectIsBusy(t *testing.T) {
+// openingRestore is a target where the restore of shop from the sender runs
+// and has opened its project, committed from the hub's draft, but its record
+// does not name the project yet: the moment between restoreDefine's two
+// record writes.
+func openingRestore(t *testing.T) *restoreFixture {
+	t.Helper()
 	ctx := t.Context()
 	f := newRestoreFixture(t)
 	f.seal(t)
-
-	// The restore of shop, stopped where it has opened the project and its
-	// record does not name it yet.
 	c := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
 	if _, err := f.h.restore.jobs().StartJob(ctx, c, hublink.RestoreImporting, &hubRestoreResume{
 		Actor: c.Actor, Sender: restoreSender, Project: "shop", JobID: f.jobID, NotBefore: f.notBefore,
@@ -560,18 +555,106 @@ func TestARestoreAskedWhileItOpensItsProjectIsBusy(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for i, name := range []string{"shop", "taken"} {
-		if _, err := f.h.DeployBlueprint(ctx, appsCommand(fmt.Sprintf("01JB0000000000000000000R%02d", i+2)),
-			hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: name, Inputs: map[string]string{"database": name}}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	deployByHub(t, f, "shop", "01JB0000000000000000000R02")
+	return f
+}
 
+func deployByHub(t *testing.T, f *restoreFixture, name, id string) {
+	t.Helper()
+	if _, err := f.h.DeployBlueprint(t.Context(), appsCommand(id),
+		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: name, Inputs: map[string]string{"database": name}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Asked in that moment, the project reads as nobody's restore, but the name
+// is not taken: the same sender's ask goes through the refusals ordered
+// before busy and is busy, as it is before and after. Refused as a taken
+// name, it would advise deleting the very project the restore is opening.
+// Another sender's ask, and a name another project took, are still refused.
+func TestARestoreAskedWhileItOpensItsProjectIsBusy(t *testing.T) {
+	ctx := t.Context()
+	f := openingRestore(t)
 	ask := restoreCommand(3, hublink.KindProjectRestore, restoreTarget)
 	wantReason(t, f.h.StartRestore(ctx, ask, f.args()), accountlink.ReasonBusy)
+
+	// A template that cannot be restored is refused as such first.
+	bad := f.args()
+	bad.Template = `{"name":"x","version":"1.0.0","kind":"nothing"}`
+	err := f.h.StartRestore(ctx, ask, bad)
+	if wantReason(t, err, accountlink.ReasonInvalid); strings.Contains(err.Error(), "already on this server") {
+		t.Fatalf("a bad template in that moment = %v, want the template's refusal", err)
+	}
+
+	// Another sender's restore of the name finds it taken.
+	const other = "9c0d3c1e-0000-4000-8000-000000000002"
+	f.h.restore.keeper = testKeeper(t, f.target, restoreSender, other)
+	theirs := f.args()
+	theirs.Sender = other
+	err = f.h.StartRestore(ctx, ask, theirs)
+	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "already on this server") {
+		t.Fatalf("another sender's ask = %v, want the name taken", err)
+	}
+
+	deployByHub(t, f, "taken", "01JB0000000000000000000R03")
 	taken := f.args()
 	taken.Name = "taken"
 	wantReason(t, f.h.StartRestore(ctx, ask, taken), accountlink.ReasonInvalid)
+}
+
+// A project of the name a person made while the restore runs is not the
+// restore's, and the name is taken.
+func TestAProjectAPersonMadeWhileARestoreRunsIsTaken(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	c := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
+	if _, err := f.h.restore.jobs().StartJob(ctx, c, hublink.RestoreImporting, &hubRestoreResume{
+		Actor: c.Actor, Sender: restoreSender, Project: "shop", JobID: f.jobID, NotBefore: f.notBefore,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.target.Store.DB.Exec(
+		`INSERT INTO deploy_projects(name, profile, repo_path, branch, compose_file, hook_secret, hook_id, enabled, created_at, updated_at)
+		 VALUES('shop', 'worker', '/srv/shop', 'main', 'compose.yml', '', 'shop-hook', 1, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	err := f.h.StartRestore(ctx, restoreCommand(3, hublink.KindProjectRestore, restoreTarget), f.args())
+	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "already on this server") {
+		t.Fatalf("a person's project = %v, want the name taken", err)
+	}
+}
+
+// endingJobs is the restore jobs as seen when the running restore ends
+// between StartRestore's first look and its last.
+type endingJobs struct {
+	restoreJobs
+	looked bool
+}
+
+func (e *endingJobs) RunningJob(ctx context.Context, kind string) (*hublink.Job, bool) {
+	if e.looked {
+		return nil, false
+	}
+	e.looked = true
+	return e.restoreJobs.RunningJob(ctx, kind)
+}
+
+// A restore that was opening the project and has ended by the time the ask
+// would start a job leaves the ask busy, to be asked again on what it left,
+// rather than start a new job on what was read while it ran.
+func TestARestoreThatEndsWhileAskedLeavesTheAskToBeAskedAgain(t *testing.T) {
+	ctx := t.Context()
+	f := openingRestore(t)
+	jobs := &endingJobs{restoreJobs: f.h.restore.jobs()}
+	f.h.restore.jobs = func() restoreJobs { return jobs }
+	err := f.h.StartRestore(ctx, restoreCommand(3, hublink.KindProjectRestore, restoreTarget), f.args())
+	if wantReason(t, err, accountlink.ReasonBusy); !strings.Contains(err.Error(), "ask again") {
+		t.Fatalf("an ask as the restore ended = %v", err)
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM hub_link_jobs`); n != 1 {
+		t.Fatalf("%d jobs, want only the restore that was running", n)
+	}
 }
 
 func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
