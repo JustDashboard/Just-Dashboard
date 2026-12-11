@@ -56,3 +56,26 @@ describe("Markdown's links", () => {
     expect(html).not.toContain("<svg")
   })
 })
+
+describe("Markdown's resolve", () => {
+  test("makes a scheme-less reference whole where it draws a link or a picture, and leaves code", () => {
+    const resolve = (ref, kind) =>
+      `https://github.com/northwind/api/${kind === "image" ? "raw" : "blob"}/main/${ref}`
+    const html = renderToStaticMarkup(
+      createElement(Markdown, {
+        source: "[setup](docs/setup.md) `[code](docs/code.md)` ![shot](shot.png)",
+        resolve,
+        sameTab: true,
+      }),
+    )
+    expect(anchors(html)[0]).toContain(
+      'href="https://github.com/northwind/api/blob/main/docs/setup.md"',
+    )
+    expect(html).toContain("[code](docs/code.md)")
+    expect(html).not.toContain("blob/main/docs/code.md")
+    // A picture is fetched through the forge media reader, as one written whole is.
+    expect(html).toContain(
+      `src="/api/v1/git/github/media?url=${encodeURIComponent("https://github.com/northwind/api/raw/main/shot.png")}"`,
+    )
+  })
+})

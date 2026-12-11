@@ -156,6 +156,19 @@ describe("the HTML a description is written in", () => {
     )
     expect(images("<img src=https://x.test/d.png width=10>")).toEqual(["https://x.test/d.png"])
     expect(images('<img/src="https://x.test/e.png"/>')).toEqual(["https://x.test/e.png"])
+    // An unquoted value runs to a space, `=` and all; a quoted one needs no space after it.
+    expect(images("<img src=https://x.test/g.png?w=1&h=2>")).toEqual([
+      "https://x.test/g.png?w=1&h=2",
+    ])
+    expect(parseMarkdown('<img alt="x"src="https://x.test/h.png">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/h.png", alt: "x" },
+    ])
+    expect(parseMarkdown('<img src="https://x.test/i.png"alt="Logo">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/i.png", alt: "Logo" },
+    ])
+    expect(parseMarkdown("<a href=https://x.test/a?b=c>x</a>")[0].c).toEqual([
+      { t: "link", href: "https://x.test/a?b=c", c: [{ t: "text", v: "x" }] },
+    ])
     expect(parseMarkdown('<a aria-href="https://x.test/no" HREF="https://x.test/f">f</a>')).toEqual(
       [
         {
@@ -227,6 +240,27 @@ describe("a reference made whole as it is read", () => {
       { t: "link", href: "https://x.test/link/docs/a.md", c: [{ t: "text", v: "docs" }] },
     ])
     expect(parseMarkdown("[a](a.md)")[0].c).toEqual([{ t: "text", v: "a" }])
+  })
+  test("an unquoted picture too, Windows line ends, and over Files' own keeping", () => {
+    const [paragraph] = parseMarkdown("<img src=logo.png>\r\n[a](a.md)", {
+      resolve,
+      relative: true,
+    })
+    expect(paragraph.c.filter((run) => run.t !== "text" && run.t !== "br")).toEqual([
+      { t: "image", src: "https://x.test/image/logo.png", alt: "" },
+      { t: "link", href: "https://x.test/link/a.md", c: [{ t: "text", v: "a" }] },
+    ])
+  })
+  test("a resolver that reads Markdown itself leaves the parse it runs in as it was", () => {
+    const reading = (ref, kind) => {
+      parseMarkdown(`[inner](${ref})`)
+      return resolve(ref, kind)
+    }
+    const [paragraph] = parseMarkdown("[a](a.md) [b](b.md)", { resolve: reading })
+    expect(paragraph.c.filter((run) => run.t === "link").map((run) => run.href)).toEqual([
+      "https://x.test/link/a.md",
+      "https://x.test/link/b.md",
+    ])
   })
 })
 

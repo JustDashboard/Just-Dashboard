@@ -60,10 +60,12 @@ const DETAILS = /^\s*<\/?details(?: open)?>\s*$/
 const SUMMARY = /^\s*<summary>(.*?)(?:<\/summary>)?\s*$/
 
 /**
- * One attribute and its value, quoted or not, read where the last one ended;
- * a `/` parts them as a space does.
+ * One attribute and its value, read where the last one ended: a `/` parts
+ * them as a space does, a quoted value needs nothing after it before the next
+ * name (`alt="x"src="a.png"`), and an unquoted one runs to a space, `=` and
+ * all (`href=https://x.test/?a=b`), as HTML reads them.
  */
-const ATTRIBUTE = /[\s/]+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+)))?/y
+const ATTRIBUTE = /[\s/]*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/y
 
 /**
  * A tag's attribute, read one attribute at a time from its name on, as HTML
@@ -161,14 +163,16 @@ export function parseMarkdown(
   source: string,
   options: { relative?: boolean; resolve?: MarkdownResolve } = {},
 ): Block[] {
-  const lines = stripHtml(source.replace(/\r\n?/g, "\n")).split("\n")
+  // Kept for a parse this one runs inside (a resolver that reads Markdown
+  // itself), which goes on with its own once this one ends.
+  const outer = { keepRelative, resolveRef }
   keepRelative = options.relative === true
   resolveRef = options.resolve
   try {
-    return parseBlocks(lines)
+    return parseBlocks(stripHtml(source.replace(/\r\n?/g, "\n")).split("\n"))
   } finally {
-    keepRelative = false
-    resolveRef = undefined
+    keepRelative = outer.keepRelative
+    resolveRef = outer.resolveRef
   }
 }
 
