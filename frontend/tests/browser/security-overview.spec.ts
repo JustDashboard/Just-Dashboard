@@ -134,7 +134,7 @@ test("every layer is a row with its state, its facts and the way to its page", a
       "Intrusion prevention",
       "/security/intrusion",
       "watching",
-      ["fail2ban", "2 jails", "2 banned now"],
+      ["fail2ban", "2 banned now · 2 jails"],
     ],
     ["ssh", "SSH", "/security/ssh", "passwords allowed", ["sshd", "2 keys · 1 account", ":22"]],
     [
@@ -199,22 +199,22 @@ test("an unprotected server leads with what to do, each button going to its cont
   // The fixture's boundary leaves one preview port outside it, the last word.
   await expect(rows).toHaveCount(4)
   const expected = [
-    ["exposure.open", "Critical", "Restrict", "/dashboard/configuration#allowlist"],
-    ["firewall.off", "Critical", "Enable", "/network/firewall"],
+    ["exposure.open", "critical", "Restrict", "/dashboard/configuration#allowlist"],
+    ["firewall.off", "critical", "Enable", "/network/firewall"],
     [
       "ssh.passwords-unguarded",
-      "Warning",
+      "warning",
       "Change",
       "/security/ssh?tab=settings&setting=passwordauthentication",
     ],
-    ["boundary.previews", "Warning", "Review", "/network/vpn"],
+    ["boundary.previews", "warning", "Review", "/network/vpn"],
   ] as const
   for (const [index, [id, level, label, href]] of expected.entries()) {
     const row = rows.nth(index)
     await expect(row).toHaveAttribute("data-finding", id)
-    await expect(row).toContainText(level)
-    const button = row.getByRole("link", { name: new RegExp(`^${label}:`) })
-    await expect(button).toHaveText(label)
+    // The level is the row's dot, and its word for a screen reader.
+    await expect(row).toHaveAttribute("data-level", level)
+    const button = row.getByRole("link", { name: label, exact: true })
     await expect(button).toHaveAttribute("href", href)
   }
   await expect(layer(page, "firewall").locator("[data-slot=status]")).toContainText("not enforcing")

@@ -4,16 +4,13 @@ import type { Tone } from "@/components/tone"
 /**
  * sshd's defaults for the directives the reading turns on, used where the
  * server does not send one: the values OpenSSH resolves when nothing sets
- * them. `usepam` is the exception: OpenSSH's own default is no, and every
- * distribution the dashboard installs on ships it on, so an absent one is read
- * the way the host almost certainly runs.
+ * them, the same ones the SSH page reads by (`ssh-model`).
  */
 const DEFAULTS: Record<string, string> = {
   passwordauthentication: "yes",
   permitrootlogin: "prohibit-password",
   permitemptypasswords: "no",
-  kbdinteractiveauthentication: "no",
-  usepam: "yes",
+  kbdinteractiveauthentication: "yes",
 }
 
 /** A directive's value as sshd runs it: what the server sent, else sshd's default. */
@@ -39,10 +36,10 @@ export function sshSettingValue(config: SSHDConfig, key: string): string | undef
  * expected answer and is plain. A password gets in through either door sshd
  * has for one: `PasswordAuthentication`, and keyboard-interactive through PAM,
  * which asks for the same password and is on by default where a distribution
- * leaves the directive commented out (Fedora). The second is judged only where
- * the server sends the directive; a server that sends neither name is read as
- * OpenSSH's packaged configurations leave it, off. A directive the server does
- * not send is sshd's own default.
+ * leaves the directive commented out (Fedora). Whether PAM is behind it is the
+ * server's own fact (`facts.usePam`, from `sshd -T`), as on the SSH page: the
+ * two pages say the same word about the same server. A directive the server
+ * does not send is sshd's own default.
  */
 export function sshReading(
   config: SSHDConfig | undefined,
@@ -55,7 +52,8 @@ export function sshReading(
       hint: config.error ?? "neither sshd nor its configuration was found",
     }
   const value = (key: string) => sshSettingValue(config, key)
-  const keyboard = value("kbdinteractiveauthentication") === "yes" && value("usepam") === "yes"
+  const pam = (config.facts?.usePam ?? value("usepam"))?.toLowerCase()
+  const keyboard = value("kbdinteractiveauthentication") !== "no" && pam === "yes"
   const passwords = value("passwordauthentication") !== "no" || keyboard
   const rootByPassword = passwords && value("permitrootlogin") === "yes"
   const ports = config.ports.length > 0 ? config.ports : ["22"]

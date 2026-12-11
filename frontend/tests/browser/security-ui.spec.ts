@@ -863,32 +863,33 @@ test("the logins page folds the failed record by address", async ({ page }) => {
     .toEqual({ action: "deny", direction: "in", from: "198.51.100.4", comment: "failed logins" })
 })
 
-/** One of a page's reading lines, by its name: what a tile became on Intrusion and SSH. */
+/** A row of a log's day in counts, by its name: what a tile became on Intrusion and SSH. */
 function reading(page: Page, label: string) {
   return page
-    .locator("[data-slot=reading-line]")
+    .locator("[data-slot=day-count]")
     .filter({ has: page.getByText(label, { exact: true }) })
 }
 
-test("the ssh page reads its auth log through the lens, the day's counts as its lines", async ({
+/** The figure on that row. */
+const counted = (page: Page, label: string) => reading(page, label).getByRole("cell").nth(1)
+
+test("the ssh page reads its auth log through the lens, the day's counts as a table", async ({
   page,
 }) => {
   const logs = await mockSecurity(page)
   await page.goto("/security/ssh")
   await loaded(page)
 
-  // No grid of tiles: what the last day made of the ways in is four lines
-  // on the Overview, under the table of those ways.
+  // No grid of tiles: what the last day made of the ways in is a table of
+  // four rows on the Overview, under the table of those ways.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(4)
-  // A figure counts up once it is seen, and the lines sit under the table:
-  // the last of the two rows brings both into view.
+  await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
   await reading(page, "Attackers").scrollIntoViewIfNeeded()
-  await expect(reading(page, "Accepted logins")).toContainText("2 in the last 24 hours")
+  await expect(counted(page, "Accepted logins")).toHaveText("2")
   // Wrong passwords, unknown accounts and a connection that ran out of tries.
-  await expect(reading(page, "Failed attempts")).toContainText("8 in the last 24 hours")
-  await expect(reading(page, "Invalid users")).toContainText("2 in the last 24 hours")
-  await expect(reading(page, "Attackers")).toContainText("3 in the last 24 hours")
+  await expect(counted(page, "Failed attempts")).toHaveText("8")
+  await expect(counted(page, "Invalid users")).toHaveText("2")
+  await expect(counted(page, "Attackers")).toHaveText("3")
 
   // The lines' readings are the last day's, through the auth lens.
   const readings = logs.searches.filter((search) => search.get("lens") === "auth")
@@ -923,18 +924,17 @@ test("the ssh page reads its auth log through the lens, the day's counts as its 
   expect(logs.requests).not.toContain("/logs/sources")
   expect(logs.requests.filter((path) => path === "/logs/source")).toHaveLength(2)
 
-  // A reading's line is a press away from the lines it counts, in the Log
-  // view. The press is the log lens's (`LensReadingLine`): a toggle laid over
-  // the line, so a press anywhere on it is one, and the line is still one
-  // height with its neighbours.
+  // A count is a press away from the lines it counts, in the Log view: its
+  // name is the row's button, and a row is one height with its neighbours.
   await views.getByRole("tab", { name: "Overview" }).click()
   const accepted = reading(page, "Accepted logins")
   await accepted.scrollIntoViewIfNeeded()
-  const press = page.getByRole("button", { name: "Show the lines behind accepted logins" })
-  const [lineBox, pressBox] = [(await accepted.boundingBox())!, (await press.boundingBox())!]
-  expect(pressBox).toEqual(lineBox)
-  expect(lineBox.height).toBe((await reading(page, "Failed attempts").boundingBox())!.height)
-  await press.click({ position: { x: 12, y: 12 } })
+  const press = accepted.getByRole("button", { name: "Show the lines behind accepted logins" })
+  await expect(press).toHaveText("Accepted logins")
+  expect((await accepted.boundingBox())!.height).toBe(
+    (await reading(page, "Failed attempts").boundingBox())!.height,
+  )
+  await press.click()
   await expect(page).toHaveURL(/tab=log/)
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
   await expect(page.getByRole("button", { name: /^Accepted\b/ })).toHaveAttribute(
@@ -1153,11 +1153,11 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // The log's last day as four lines, no grid of tiles.
+  // The log's last day as a table of four counts, no grid of tiles.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.getByRole("tabpanel").locator("[data-slot=reading-line]")).toHaveCount(4)
-  await expect(reading(page, "Strikes")).toContainText("8 in the last 24 hours")
-  await expect(reading(page, "Bans")).toContainText("3 in the last 24 hours")
+  await expect(page.getByRole("tabpanel").locator("[data-slot=day-count]")).toHaveCount(4)
+  await expect(counted(page, "Strikes")).toHaveText("8")
+  await expect(counted(page, "Bans")).toHaveText("3")
 
   // The log is a view of its own, the window's height: a reading opens it.
   await page.getByRole("button", { name: "Log", exact: true }).click()

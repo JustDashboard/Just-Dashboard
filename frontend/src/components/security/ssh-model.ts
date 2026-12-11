@@ -108,7 +108,7 @@ export function sshRunning(config: SSHDConfig) {
 
 /**
  * sshd in a word, for the identity line: stopped before anything else, then
- * the riskiest fact about how a login gets in. Unlike the overview's
+ * the riskiest fact about how a login gets in. As in the overview's
  * `sshReading`, keyboard-interactive with PAM counts as a password.
  */
 export function sshVerdict(config: SSHDConfig): { label: string; tone: DotTone } {

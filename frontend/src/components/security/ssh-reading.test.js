@@ -69,9 +69,20 @@ test("a password that gets in through keyboard-interactive is a password", () =>
   ).toBe("Passwords allowed")
   // Its old name, from a server before OpenSSH 8.7.
   expect(
-    sshReading(config({ passwordauthentication: "no", challengeresponseauthentication: "yes" }))
-      ?.value,
+    sshReading(
+      config(
+        { passwordauthentication: "no", challengeresponseauthentication: "yes" },
+        { facts: { usePam: "yes" } },
+      ),
+    )?.value,
   ).toBe("Passwords allowed")
+  // A directive nothing sets is OpenSSH's yes, and PAM is the server's own fact.
+  expect(
+    sshReading(config({ passwordauthentication: "no" }, { facts: { usePam: "yes" } }))?.value,
+  ).toBe("Passwords allowed")
+  expect(
+    sshReading(config({ passwordauthentication: "no" }, { facts: { usePam: "no" } }))?.value,
+  ).toBe("Keys only")
   // Without PAM keyboard-interactive has nothing to ask with.
   expect(
     sshReading(

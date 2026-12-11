@@ -227,10 +227,11 @@ described with it below; the overview's Firewall and Connections rows open them 
 (0.9.3, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
 (`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
 every address, and only *you* and *this host*'s tailnet address as facts; a failed read says
-"Unreadable" with Retry on the line. **Needs attention** lists what to fix, worst first: a tone dot
-and Critical, Warning or Notice, one sentence, and one button to the control that fixes it (a
-setting on SSH's page by `?setting=`, Firewall, Intrusion's engine tab, the allowlist in
-Configuration). The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
+"Unreadable" with Retry on the line. **Needs attention** lists what to fix, worst first, as the
+section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
+that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
+them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
+Intrusion's engine tab, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes, wait until every one of them has
 landed, and are one quiet "Nothing needs attention" line when none applies. **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
@@ -252,14 +253,15 @@ that route returning (see the decisions page).
   Start when sshd is stopped and the reader holds `service.control`; Use it as a jump host and
   Service details are behind `⋯`. sshd's own refusal of its configuration is a `Notice` under the line
   with a way to Settings. Then three views (`?tab=`): **Overview**, one `max-w-[1440px]` column
-  (`ssh-overview.tsx`): findings (`FindingList`, one sentence each; Change opens the directive in
-  Settings, Add a key goes to the Users page; none drawn when nothing is wrong), **How a login gets
+  (`ssh-overview.tsx`): **Needs attention** (`NeedsAttention`; Change opens the directive in
+  Settings, Add a key goes to the Users page; not drawn when nothing is wrong), **How a login gets
   in** as a framed table (public keys, passwords, root, keyboard-interactive when on, forwarding,
   who may sign in when a list narrows it — the state a word in its tone, the detail muted and left
-  out on a phone, Change on each row, *staged* beside a row the draft changes), the auth log's last
-  day as four `LensReadingLine`s, two across from `xl` (each keeps its trend's fixed width, so four
-  across left the figure a few pixels), each a press that opens Log narrowed to its lines (or
-  one line saying why the log cannot be read), **Authorized keys** (a row per key: type and bits,
+  out on a phone, Change on each row, *staged* beside a row the draft changes), the auth log's
+  **Last 24 hours** as a framed table of four counts (`day-counts.tsx`: what is counted, the figure
+  in its hue, the day's shape beside the figure, and what it counts; as lines two across, a trend
+  stood half a sheet from its figure on a wide window), each name a press that opens Log narrowed
+  to its lines (or one line saying why the log cannot be read), **Authorized keys** (a row per key: type and bits,
   SHA256 fingerprint, comment, file; twenty then Show all; adding and removing keys stays on
   `/system-users`), **Signed in over SSH** only when somebody is, and **Host keys**
   (`ssh-tables.tsx`). The rules behind the words are `ssh-model.ts`, unit-tested. **Settings**
@@ -323,8 +325,8 @@ that route returning (see the decisions page).
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the
   file is missing or outside `JD_LOG_ROOTS` (`host-logs.ts`, `log-section.tsx`). The day's counts
-  from the log are reading lines on SSH and Intrusion and stand on the nodes of Firewall's picture,
-  each a press that narrows the log under it.
+  from the log are a table on SSH and on fail2ban's view (`DayCounts`) and stand on the nodes of
+  Firewall's picture, each a press that opens the log narrowed to it.
   The client of a line takes the same address verbs as a peer anywhere else in the section, but the
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a
   ban, a rate-limited packet — never an accepted login, an `ignoreip` match or an allowed packet,

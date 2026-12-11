@@ -133,9 +133,10 @@ const views = (page: Page) => page.getByRole("tablist", { name: "Views of sshd" 
 const line = (page: Page) => page.locator("[data-slot=ssh-identity]")
 const ways = (page: Page) => page.getByRole("table", { name: "How a login gets in" })
 
+/** A row of the day's counts, by what it counts. */
 function reading(page: Page, label: string) {
   return page
-    .locator("[data-slot=reading-line]")
+    .locator("[data-slot=day-count]")
     .filter({ has: page.getByText(label, { exact: true }) })
 }
 
@@ -276,7 +277,7 @@ test("a server with nothing wrong draws no findings", async ({ page }) => {
   await loaded(page)
   await expect(line(page)).toContainText("Keys only")
   await expect(page.locator("[data-slot=finding-list]")).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: "Findings" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toHaveCount(0)
 })
 
 test("how a login gets in is a table, and each Change lands on its directive", async ({ page }) => {
@@ -337,18 +338,17 @@ test("a day's count is a press into the Log view, narrowed to what it counts", a
   const logs = await mock(page)
   await page.goto("/security/ssh")
   await loaded(page)
-  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(4)
-  // A figure counts up once it is seen, and the lines sit under the table.
+  const counts = page.getByRole("table", { name: "Last 24 hours" })
+  await expect(counts.locator("[data-slot=day-count]")).toHaveCount(4)
   await reading(page, "Accepted logins").scrollIntoViewIfNeeded()
-  await expect(reading(page, "Accepted logins")).toContainText("2 in the last 24 hours")
-  // Two across from xl, each figure whole beside its sparkline: four across
-  // left the figure a few pixels once each trend took its width.
-  const lines = await boxes(page.locator("[data-slot=reading-line]"))
-  expect(new Set(lines.map((box) => Math.round(box.y))).size).toBe(2)
-  const cut = await page
-    .locator("[data-slot=reading-line] .font-medium.truncate")
-    .evaluateAll((all) => all.filter((figure) => figure.scrollWidth > figure.clientWidth).length)
-  expect(cut).toBe(0)
+  await expect(reading(page, "Accepted logins").getByRole("cell").nth(1)).toHaveText("2")
+  // A row per count, the figure beside its trend: as lines two across, the
+  // trend stood half a sheet from its figure on a wide window.
+  for (const row of await counts.locator("[data-slot=day-count]").all()) {
+    const [, figure, trend] = await boxes(row.getByRole("cell"))
+    expect(trend.x - (figure.x + figure.width)).toBeLessThan(1)
+    expect(trend.width).toBeLessThanOrEqual(224)
+  }
 
   await page.getByRole("button", { name: "Show the lines behind failed attempts" }).click()
   await expect(page).toHaveURL(/tab=log/)

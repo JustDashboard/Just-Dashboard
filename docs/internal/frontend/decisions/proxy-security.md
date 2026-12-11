@@ -31,8 +31,8 @@ are described in the next paragraph). Firewall and
 Intrusion each end on their own log (SSH did until 0.9.3, when its auth log became the Log view, a
 workbench to the sheet's edges, and its day's counts moved to its Overview as presses into it) — the auth log, the firewall's log, fail2ban's Activity — read
 through its lens in one `Pane` under a title across the page, since a log needs the width a rail or a
-half row does not have; the last day's counts are on Firewall's picture's nodes and are `ReadingLine`s
-on SSH and Intrusion (0.8.7), and an attacker's address is blocked from the line it is on. Repeat offenders
+half row does not have; the last day's counts are on Firewall's picture's nodes and were `ReadingLine`s
+on SSH and Intrusion (0.8.7) until 0.9.3 made them a table (`DayCounts`, below), and an attacker's address is blocked from the line it is on. Repeat offenders
 therefore take Intrusion's row alone. Logins and Network combine related facts into fewer,
 richer columns: an account and its terminal, an
 interface and its kind. Their action columns are always drawn. Connections lists each address as a
@@ -133,6 +133,22 @@ retired. The grade is said twice on purpose — as the line's title and as the D
 state — because the line answers "how is this reached" and the row sits among the other layers to
 compare. A "Recent" list of the last bans and sign-ins was considered and left out: Logins and
 Intrusion each open on it, and on the overview it was a second record of the same events.
+
+**One findings block and one counts table across the section (0.9.3).** The five pages were rebuilt
+side by side and came back saying what is wrong three ways: the overview drew its own rows, sshd
+used `FindingList` under a head called Findings, and Intrusion, a jail and Logins used it with no
+head. Each is `NeedsAttention` now (`components/security/attention.tsx`): the product's
+`FindingList` under one *Needs attention* head with its count, the first remedy in the command face,
+and nothing drawn when the list is empty (the overview alone keeps a quiet "Nothing needs
+attention" line, because its whole purpose is that verdict). The day's counts on sshd and fail2ban
+were reading lines two across, whose words sat at one end of a line and whose trend at the other:
+on a 2000px window the shape stood half a sheet from the figure it drew, the stretched layout the
+operator sent a picture of. They are `DayCounts` (`day-counts.tsx`), a framed table the width of the
+tables around it with the figure and its trend in neighbouring cells at every width, and the name
+of a count is the press that opens the log narrowed to it. The overview's SSH row and sshd's own
+page also decide "passwords get in" by one rule (`sshReading` and `passwordsWork`:
+keyboard-interactive counts when the server's own `facts.usePam` is yes), so the two never say
+different words about one server.
 
 ## The proxy draws routes, engines and authorities (from §14)
 
