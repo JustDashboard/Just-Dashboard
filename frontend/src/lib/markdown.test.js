@@ -194,8 +194,8 @@ describe("the HTML a description is written in", () => {
     expect(images('<img src="https://x.test/q.png" alt="a\n\nb">')).toEqual([])
     // A value may start on the line after `=`; a quote's marks and a list's indent on a
     // wrapped line are the block's, not the value's.
-    expect(images('<img src="https://x.test/r.png" alt=\n  "one\n  two">')).toEqual([
-      "https://x.test/r.png",
+    expect(parseMarkdown('<img src="https://x.test/r.png" alt=\n  "one \t\n  two">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/r.png", alt: "one two" },
     ])
     expect(parseMarkdown('> <img src="https://x.test/s.png" alt="one\n> two">')[0].c[0].c).toEqual([
       { t: "image", src: "https://x.test/s.png", alt: "one two" },
@@ -258,6 +258,8 @@ describe("the HTML a description is written in", () => {
     parseMarkdown("<!--".repeat(50_000))
     parseMarkdown("<details x <br <img <a ".repeat(10_000))
     parseMarkdown("a" + " ".repeat(200_000) + "x")
+    // `=` at a line's end then a quoted value is read one way only.
+    parseMarkdown("<img " + '=\n"x"\n'.repeat(10_000))
     expect(performance.now() - started).toBeLessThan(2000)
   })
 
