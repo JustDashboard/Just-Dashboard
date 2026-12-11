@@ -26,11 +26,11 @@ running and the transcript complete.
   certbot's turn (`proxysvc.HoldCertbot`, wrapped around every runner by `api.startCertbotJob`): a
   job that finds a deployment run ordering a certificate starts as before and waits in its own
   console, naming the run, as the run's certificate step waits for a job — one certbot across the
-  dashboard, with certbot's own lock left to arbitrate
-  only against what the dashboard does not run (see the certificate step in
-  [`deployments/implementation.md`](../deployments/implementation.md)). `Emitter` gives runners `Status`, `Line`, `Run`/`RunEnv` through
-  `hostexec.CommandOnHost`, and `RunCmd` for a command the caller built on the side it chose. A slow subscriber is skipped rather than allowed to stall
-  the command — the buffer is the record, the channel only the tail.
+  dashboard, with certbot's own lock left to arbitrate only against what the dashboard does not run
+  (see the certificate step in [`deployments/implementation.md`](../deployments/implementation.md)).
+  `Emitter` gives runners `Status`, `Line`, `Run`/`RunEnv` through `hostexec.CommandOnHost`, and
+  `RunCmd` for a command the caller built on the side it chose. A slow subscriber is skipped rather
+  than allowed to stall the command — the buffer is the record, the channel only the tail.
 - **`RunDetached` is for work that must finish even if the dashboard does not** — today every package
   install, upgrade and removal (`api.runPackageCommand`). A child of the backend lives in its container's
   cgroup and dies when the container stops, and an apt upgrade that configures docker-ce stops it:
