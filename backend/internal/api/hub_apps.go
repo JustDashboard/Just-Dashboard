@@ -41,8 +41,8 @@ type hubApps struct {
 	// apps keeps what the apps key read of each live release (hub_apps_key.go).
 	apps hubAppsCache
 	// naming is the name a restore holds from the commit of its project
-	// until its record names it, and an ask for project.restore reads under
-	// (hub_apps_restore.go).
+	// until its record names it, or from a restart until it has looked, and
+	// an ask for project.restore reads under (hub_apps_restore.go, nameHold).
 	naming nameHold
 }
 

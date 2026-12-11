@@ -689,6 +689,31 @@ func TestARunningJobIsListedWhateverFinishedAfterIt(t *testing.T) {
 	}
 }
 
+// JobRunning says when it could not look, where RunningJob reads that as
+// no job running.
+func TestJobRunningSaysWhenItCouldNotLook(t *testing.T) {
+	e := newProtocol2Env(t)
+	st := e.link(accountlink.ScopeMaintain)
+	ctx := t.Context()
+	if _, err := e.svc.StartJob(ctx, accountlink.CommandContext{ID: ulid(1), Kind: "test.long", ServerID: st.ServerID}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if j, ok, err := e.svc.JobRunning(ctx, "test.long"); err != nil || !ok || j.ID != ulid(1) {
+		t.Fatalf("JobRunning = %v %v %v", j, ok, err)
+	}
+	if _, ok, err := e.svc.JobRunning(ctx, "test.slow"); err != nil || ok {
+		t.Fatalf("JobRunning of a kind with none = %v %v", ok, err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, ok, err := e.svc.JobRunning(gone, "test.long"); err == nil || ok {
+		t.Fatalf("JobRunning that could not look = %v %v", ok, err)
+	}
+	if _, ok := e.svc.RunningJob(gone, "test.long"); ok {
+		t.Fatal("RunningJob that could not look found a job")
+	}
+}
+
 // With JD_HUB_LINK=false nothing about the link changes, a switch included:
 // one turned on while the link is switched off would apply the moment it is
 // switched back on, without the page ever having shown it.

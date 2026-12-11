@@ -199,7 +199,7 @@ type restoreVolumes interface {
 // restoreJobs is the part of the hub link a restore runs its job on.
 type restoreJobs interface {
 	StartJob(ctx context.Context, c accountlink.CommandContext, phase string, resume any) (*hublink.Job, error)
-	RunningJob(ctx context.Context, kind string) (*hublink.Job, bool)
+	JobRunning(ctx context.Context, kind string) (*hublink.Job, bool, error)
 }
 
 // hubRestoreDeps is what the kinds run on beside the deployment code; nil
@@ -757,7 +757,10 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	// is read first, so that one ending after it sends the ask back to read
 	// again (settled, below). None can begin meanwhile: a restore begins
 	// only from a command, and the link runs one at a time.
-	_, restoring := d.jobs().RunningJob(ctx, c.Kind)
+	_, restoring, err := d.jobs().JobRunning(ctx, c.Kind)
+	if err != nil {
+		return err
+	}
 	record, recorded, projectID, err := h.restoreName(ctx, a.Name)
 	if err != nil {
 		return err
@@ -786,7 +789,9 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	// settled is busy while a restore runs, and errRestoreEnded once the one
 	// that ran as this was read has ended: what was read is not what it left.
 	settled := func() error {
-		if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
+		if j, ok, err := jobs.JobRunning(ctx, c.Kind); err != nil {
+			return err
+		} else if ok {
 			return restoreBusy(j)
 		}
 		if restoring {
@@ -894,7 +899,9 @@ var restoreStarting sync.Mutex
 func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.CommandContext, spend func() error, phase string, state any) (*hublink.Job, error) {
 	restoreStarting.Lock()
 	defer restoreStarting.Unlock()
-	if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
+	if j, ok, err := jobs.JobRunning(ctx, c.Kind); err != nil {
+		return nil, err
+	} else if ok {
 		return nil, restoreBusy(j)
 	}
 	if spend != nil {
@@ -906,10 +913,12 @@ func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.Comman
 }
 
 // nameHold is hubApps.naming: held by a restore from the commit of the
-// project it opens until its record names it, and by an ask while it reads
-// the name. In between, the project reads as nobody's restore, and an ask
-// told then that the name is taken would be advised to delete the very
-// project the restore is opening. A waiter gives up with its context.
+// project it opens until its record names it (after a restart, from before
+// the link takes a command until restoreDefine has looked), and by an ask
+// while it reads the name. In between, the project reads as nobody's
+// restore, and an ask told then that the name is taken would be advised to
+// delete the very project the restore is opening. A waiter gives up with
+// its context.
 type nameHold struct {
 	once sync.Once
 	slot chan struct{}
@@ -1025,8 +1034,10 @@ func failRestore(reason, format string, a ...any) error {
 func (h *hubApps) runRestore(j *hublink.Job, state *hubRestoreResume, sealed []byte, naming func()) {
 	ctx, cancel := context.WithTimeout(context.Background(), hubRestoreLimit-time.Since(j.StartedAt))
 	defer cancel()
-	// naming is h.naming's release when ResumeRestore holds it for restoreDefine,
-	// let go once, by restoreDefine or here.
+	// naming is h.naming's release when ResumeRestore holds it for
+	// restoreDefine, let go once: by restoreDefine, or here once the work is
+	// done and before its end is heard, so nobody who hears it finds the name
+	// still held. The defer is for a panic past Try.
 	if naming != nil {
 		naming = sync.OnceFunc(naming)
 		defer naming()
@@ -1040,6 +1051,9 @@ func (h *hubApps) runRestore(j *hublink.Job, state *hubRestoreResume, sealed []b
 		return err
 	})
 	clear(sealed)
+	if naming != nil {
+		naming()
+	}
 	h.endRestore(j, func() error {
 		if err == nil {
 			return j.Succeed(ctx, data)

@@ -586,22 +586,25 @@ func TestAProjectAPersonMadeWhileARestoreRunsIsTaken(t *testing.T) {
 }
 
 // endingJobs is the restore jobs with before run ahead of each look at the
-// running restore, numbered from 1, where a test ends a restore.
+// running restore, numbered from 1, where a test ends a restore, or fails
+// the look with what it returns.
 type endingJobs struct {
 	restoreJobs
 	looks  int
-	before func(n int)
+	before func(n int) error
 }
 
-func (e *endingJobs) RunningJob(ctx context.Context, kind string) (*hublink.Job, bool) {
+func (e *endingJobs) JobRunning(ctx context.Context, kind string) (*hublink.Job, bool, error) {
 	e.looks++
-	e.before(e.looks)
-	return e.restoreJobs.RunningJob(ctx, kind)
+	if err := e.before(e.looks); err != nil {
+		return nil, false, err
+	}
+	return e.restoreJobs.JobRunning(ctx, kind)
 }
 
 // askAsRestoresEnd asks for the restore of shop while restores end as
 // before places them, and says that nothing was started or spent.
-func askAsRestoresEnd(t *testing.T, f *restoreFixture, before func(n int)) error {
+func askAsRestoresEnd(t *testing.T, f *restoreFixture, before func(n int) error) error {
 	t.Helper()
 	jobs := &endingJobs{restoreJobs: f.h.restore.jobs(), before: before}
 	f.h.restore.jobs = func() restoreJobs { return jobs }
@@ -668,7 +671,9 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 	// committed, the record not naming it, the job still running. The
 	// resumed run parks there, where it holds the name if it should, until
 	// the ask has found the name held.
-	f.h.restore.done = func() { close(ended) }
+	// A failing test's ask can end a second job, so the hooks close once.
+	f.h.restore.done = sync.OnceFunc(func() { close(ended) })
+	markParked := sync.OnceFunc(func() { close(parked) })
 	first := true
 	f.h.restore.opened = func() {
 		if first {
@@ -676,7 +681,7 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 			close(cut)
 			runtime.Goexit()
 		}
-		close(parked)
+		markParked()
 		<-proceed
 	}
 	if err := f.h.StartRestore(ctx, restoreCommand(2, hublink.KindProjectRestore, restoreTarget), f.args()); err != nil {
@@ -691,9 +696,9 @@ func TestARestoreCutShortWhileNamingHoldsTheNameWhenItResumes(t *testing.T) {
 		t.Fatal("the restore never committed its project")
 	}
 	out = 0
-	j, ok := f.h.restore.jobs().RunningJob(ctx, hublink.KindProjectRestore)
-	if !ok {
-		t.Fatal("the cut restore is not running")
+	j, ok, err := f.h.restore.jobs().JobRunning(ctx, hublink.KindProjectRestore)
+	if err != nil || !ok {
+		t.Fatalf("the cut restore is not running: %v", err)
 	}
 	if err := f.h.ResumeRestore(ctx, j); err != nil {
 		t.Fatal(err)
@@ -785,8 +790,8 @@ func TestARestoreCutShortBeforeItsCommitLetsTheNameGoWhenItResumes(t *testing.T)
 	ctx := t.Context()
 	f := newRestoreFixture(t)
 	f.seal(t)
-	ended, cut := make(chan struct{}, 2), make(chan struct{})
-	f.h.restore.done = func() { ended <- struct{}{} }
+	ended, cut := make(chan struct{}), make(chan struct{})
+	f.h.restore.done = sync.OnceFunc(func() { close(ended) })
 	// A failing test waits for whichever run is out, the first until it is
 	// cut, before the fixture's folders are removed.
 	out := 0
@@ -826,9 +831,9 @@ func TestARestoreCutShortBeforeItsCommitLetsTheNameGoWhenItResumes(t *testing.T)
 	if id, err := f.h.liveProject(ctx, "shop"); err != nil || id != 0 {
 		t.Fatalf("a project of the name is open before the commit: %d, %v", id, err)
 	}
-	j, ok := f.h.restore.jobs().RunningJob(ctx, hublink.KindProjectRestore)
-	if !ok {
-		t.Fatal("the cut restore is not running")
+	j, ok, err := f.h.restore.jobs().JobRunning(ctx, hublink.KindProjectRestore)
+	if err != nil || !ok {
+		t.Fatalf("the cut restore is not running: %v", err)
 	}
 	if err := f.h.ResumeRestore(ctx, j); err != nil {
 		t.Fatal(err)
@@ -864,15 +869,49 @@ func TestAResumedRestoreThatFailsFirstLetsTheNameGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.h.ResumeRestore(ctx, j); err != nil {
+	// The name is held here first, so ResumeRestore is seen to take it.
+	release, err := f.h.holdRestoreNaming(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := sync.OnceFunc(release)
+	waits := make(chan struct{}, 1)
+	f.h.restore.waiting = func() {
+		select {
+		case waits <- struct{}{}:
+		default:
+		}
+	}
+	// The name is free by the time the job's end is heard, not only after.
+	freeAtEnd := false
+	f.h.restore.done = func() {
+		freeAtEnd = nameFree(f.h)
+		f.done <- struct{}{}
+	}
+	resumed, ended := make(chan error, 1), false
+	t.Cleanup(func() {
+		held()
+		if !ended {
+			waitEither(f.done, nil)
+		}
+	})
+	go func() { resumed <- f.h.ResumeRestore(ctx, j) }()
+	select {
+	case <-waits:
+	case <-time.After(30 * time.Second):
+		t.Fatal("ResumeRestore did not take the name")
+	}
+	held()
+	if err := <-resumed; err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)
+	ended = true
 	if state, errText, _ := jobRow(t, f.target.Store.DB, c.ID); state != hublink.JobFailed {
 		t.Fatalf("the resumed restore = %s %q", state, errText)
 	}
-	if !nameFree(f.h) {
-		t.Fatal("the failed restore still holds the name")
+	if !freeAtEnd || !nameFree(f.h) {
+		t.Fatalf("the failed restore still held the name as it ended (free then %v)", freeAtEnd)
 	}
 }
 
@@ -903,10 +942,11 @@ func TestARestoreThatEndsAsItIsAskedIsReadAfterItEnds(t *testing.T) {
 	f := newRestoreFixture(t)
 	f.seal(t)
 	j := runningRestore(t, f, 2)
-	err := askAsRestoresEnd(t, f, func(n int) {
+	err := askAsRestoresEnd(t, f, func(n int) error {
 		if n == 1 {
 			failAfterOpening(t, f, j)
 		}
+		return nil
 	})
 	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "already on this server") {
 		t.Fatalf("an ask as the restore ended = %v, want the name taken", err)
@@ -921,10 +961,11 @@ func TestARestoreThatEndsWhileAskedIsReadAgain(t *testing.T) {
 	j := runningRestore(t, f, 2)
 	// Look 2 is settled's, after the name is read and before the ask would
 	// start a job.
-	err := askAsRestoresEnd(t, f, func(n int) {
+	err := askAsRestoresEnd(t, f, func(n int) error {
 		if n == 2 {
 			failAfterOpening(t, f, j)
 		}
+		return nil
 	})
 	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "already on this server") {
 		t.Fatalf("an ask as the restore ended = %v, want the name read again and taken", err)
@@ -953,13 +994,14 @@ func TestARestoreThatEndsAsAFinishedAskIsAnsweredIsReadAgain(t *testing.T) {
 	}
 	record(true)
 	j := runningRestore(t, f, 2)
-	jobs := &endingJobs{restoreJobs: f.h.restore.jobs(), before: func(n int) {
+	jobs := &endingJobs{restoreJobs: f.h.restore.jobs(), before: func(n int) error {
 		if n == 2 {
 			if err := j.Fail(ctx, "", "it failed"); err != nil {
 				t.Fatal(err)
 			}
 			record(false)
 		}
+		return nil
 	}}
 	f.h.restore.jobs = func() restoreJobs { return jobs }
 	f.target.destrLim = httpx.NewLimiter(1, 1)
@@ -968,6 +1010,25 @@ func TestARestoreThatEndsAsAFinishedAskIsAnsweredIsReadAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantReason(t, f.h.StartRestore(ctx, c, f.args()), accountlink.ReasonBudget)
+}
+
+// A look at the running restore that fails fails the ask: taken for none
+// running, it would act on a name read while a restore may still run.
+func TestAFailedLookAtTheRunningRestoreFailsTheAsk(t *testing.T) {
+	broken := errors.New("the jobs could not be read")
+	for _, at := range []int{1, 2} {
+		f := newRestoreFixture(t)
+		f.seal(t)
+		err := askAsRestoresEnd(t, f, func(n int) error {
+			if n == at {
+				return broken
+			}
+			return nil
+		})
+		if !errors.Is(err, broken) {
+			t.Fatalf("an ask whose look %d failed = %v", at, err)
+		}
+	}
 }
 
 // Read again, the ask meets another restore that ends in turn. While the link
@@ -980,7 +1041,7 @@ func TestAnAskThatMeetsTwoRestoresEndIsAskedAgain(t *testing.T) {
 	first := runningRestore(t, f, 2)
 	var second *hublink.Job
 	looks := 0
-	err := askAsRestoresEnd(t, f, func(n int) {
+	err := askAsRestoresEnd(t, f, func(n int) error {
 		looks = n
 		switch n {
 		case 2:
@@ -994,6 +1055,7 @@ func TestAnAskThatMeetsTwoRestoresEndIsAskedAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		return nil
 	})
 	if wantReason(t, err, accountlink.ReasonBusy); !strings.Contains(err.Error(), "ask again") {
 		t.Fatalf("an ask as two restores ended = %v", err)

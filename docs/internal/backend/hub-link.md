@@ -397,18 +397,20 @@ which calls what the deployment and backup pages call.
   a live project of the asked name that no record of this sender holds as `invalid`; one another sender's record
   holds is "opened by a restore from another sender", with nothing to delete. `restoreDefine` commits the project
   before its record names it, so it holds the name (`hubApps.naming`, a lock a waiter gives up on with its context)
-  from the commit (`appRequest.Naming`, taken in `openApp` just before `Commit`) until the record names the project,
-  and `StartRestore` reads the name under the same lock (`restoreName`): an ask never reads that project as nobody's
-  restore. On a fresh run an ask waits for the commit and what follows it up to the record's write, not for the
-  preflight. A restart that cut `restoreDefine` short in between leaves the project unnamed, so `ResumeRestore`
-  takes the lock before the link takes a command and hands it to `restoreDefine`, which lets it go once it has
-  looked when nothing of the name is open, and otherwise once the record names the project (if a person archived
-  the project in that instant, the lock is held through `openApp`); `runRestore` lets it go if the run fails
-  before `restoreDefine`. The running restore is read before the name;
-  if it has ended by the time the ask would start a job or answer a finished one (`settled`), the ask reads
-  everything again, once. No restore can begin while an ask is read, since one begins only from a command and the
-  link runs one command at a time, even across a relink; should that change, a second ending makes the ask `busy`
-  with "ask again" rather than act on what it read.
+  from the commit (`appRequest.Naming`, taken in `openApp` just before `Commit`) until the record names the project
+  or `restoreDefine` returns, and `StartRestore` reads the name under the same lock (`restoreName`): an ask never
+  reads that project as nobody's restore. On a fresh run an ask waits for the commit and what follows it up to the
+  record's write, not for the preflight. A restart may have cut `restoreDefine` short in between, leaving the
+  project unnamed, so `ResumeRestore` takes the lock for every restore it resumes that imported and did not define,
+  before the link takes a command, and hands it to `restoreDefine`. That lets it go once it has looked when nothing
+  of the name is open, and otherwise once the record names the project (if a person archived the project in that
+  instant, the lock is held through `openApp`); `runRestore` lets it go if the run fails before, ahead of the job's
+  end being heard. The running restore is read before the name (`JobRunning`, which fails the ask when it cannot
+  look rather than read that as none running); if it has ended by the time the ask would start a job or answer a
+  finished one (`settled`), the ask reads everything again, once. No restore can begin while an ask is read, since
+  one begins only from a command and the link runs one command at a time, even across a relink; should that change,
+  a second ending makes the ask `busy` with "ask again" rather than act on what it read. 7.10.7 leaves that answer
+  out, since it cannot happen.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
   (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
@@ -476,6 +478,7 @@ func (j *Job) Phase(ctx context.Context, phase string) error
 func (j *Job) Succeed(ctx context.Context, data map[string]any) error
 func (j *Job) Fail(ctx context.Context, reason, format string, a ...any) error
 func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool)
+func (s *Service) JobRunning(ctx context.Context, kind string) (*Job, bool, error) // says when it could not look
 func (s *Service) ResultSent(ctx context.Context, commandID string) bool
 func BudgetSpent(err error) error
 
