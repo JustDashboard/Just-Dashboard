@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
+import { risen } from "./risen"
 
 const now = "2026-09-22T12:00:00Z"
 const sha = "a".repeat(40)
@@ -1036,6 +1037,8 @@ test("the branches tab is searched by name, and keeps its search", async ({ page
   await none.getByRole("button", { name: "Clear the search", exact: true }).click()
   await expect(search).toHaveValue("")
   await expect(row("main")).toBeVisible()
+  // The button goes with the state it stood in; the keyboard is left in the box.
+  await expect(search).toBeFocused()
 
   // Escape empties the box first, and only then leaves it.
   await search.fill("main")
@@ -1089,6 +1092,89 @@ test("find reaches the branches search, and leaves a hidden pane's box to the br
   await expect(search).toBeVisible()
   expect(await swallowed()).toBe(true)
   await expect(search).toBeFocused()
+})
+
+test("the branches search narrows after a pause, not on every key", async ({ page }) => {
+  await fixture(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  await expect(panel.getByText("origin/release", { exact: true })).toBeVisible()
+  // A key redrew every row, a second a letter over thousands of branches; the
+  // list is narrowed once the typing stops.
+  const stillListed = await panel.evaluate((node) => {
+    const input = node.querySelector<HTMLInputElement>(
+      "[aria-label='Search branches and tags by name']",
+    )!
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+    setter.call(input, "feat")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    return node.textContent?.includes("origin/release")
+  })
+  expect(stillListed).toBe(true)
+  await expect(panel.getByText("origin/release", { exact: true })).toHaveCount(0)
+  await expect(panel.getByText("feature", { exact: true })).toBeVisible()
+})
+
+test("a branch made under a search that would hide it lets go of the search", async ({ page }) => {
+  const seen = await fixture(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const search = panel.getByRole("textbox", { name: "Search branches and tags by name" })
+  const create = async (name: string) => {
+    await panel.getByRole("button", { name: "New branch", exact: true }).click()
+    await panel.getByRole("textbox", { name: "New branch name" }).fill(name)
+    await panel.getByRole("button", { name: "Create", exact: true }).click()
+    await expect
+      .poll(() => seen.some((r) => r.path === "/git/branch" && r.body.ref === name))
+      .toBe(true)
+    await expect(panel.getByRole("textbox", { name: "New branch name" })).toHaveCount(0)
+  }
+  await search.fill("feat")
+  await expect(panel.getByText("main", { exact: true })).toHaveCount(0)
+  // A name the search still finds keeps it.
+  await create("feat-two")
+  await expect(search).toHaveValue("feat")
+  // One it would hide lets it go, so the new branch is not nowhere.
+  await create("hotfix-login")
+  await expect(search).toHaveValue("")
+  await expect(panel.getByText("main", { exact: true })).toBeVisible()
+})
+
+test("the branches tab holds its search and verbs in place while the list is read", async ({
+  page,
+}) => {
+  await fixture(page)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(
+    (url) => url.pathname === "/api/v1/git/branches",
+    async (route) => {
+      await held
+      await route.fallback()
+    },
+  )
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const search = panel.getByRole("textbox", { name: "Search branches and tags by name" })
+  const create = panel.getByRole("button", { name: "New branch", exact: true })
+  await expect(panel.locator("[data-slot=loading-rows]")).toBeVisible()
+  await expect(search).toBeVisible()
+  await expect(create).toBeVisible()
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const place = async () => ({
+    search: await search.boundingBox(),
+    create: await create.boundingBox(),
+  })
+  const loading = await place()
+  release()
+  await expect(panel.getByText("feature", { exact: true })).toBeVisible()
+  await expect(panel.locator("[data-slot=loading-rows]")).toHaveCount(0)
+  await risen(page)
+  expect(await place()).toEqual(loading)
 })
 
 test("branches can change and unset their upstream", async ({ page }) => {

@@ -621,8 +621,11 @@ its workspace (`repo-workspace.tsx`). Its middle column opens 424px wide, the wi
 holds only the views, the branch graph's toggle sits in the head beside the branch, and Alt+↑ and
 Alt+↓ walk the changed files. Branches opens on a search box that narrows its local branches,
 remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
-in the place History's search stands; a group with no match is left out, and the box is
-remembered per checkout, so switching to the branch it found keeps it
+in the place History's search stands, with the verbs under it, both drawn while the list is read;
+it applies 200ms after the last key (at once on Enter), since each value redraws every row. A group
+with no match is left out, and nothing matching says so with **Clear the search**, which leaves the
+keyboard in the box. A branch or tag created or renamed to a name the search would hide clears the
+search. The box is remembered per checkout, so switching to the branch it found keeps it
 
 **Implementation:** `app/(dashboard)/git/page.tsx`, `components/git/`, `lib/git-repos.ts`; checked
 by `tests/browser/git-ui.spec.ts`, `git-panel.spec.ts` and `git-features.spec.ts`; backend contract
