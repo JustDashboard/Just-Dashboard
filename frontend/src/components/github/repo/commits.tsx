@@ -18,16 +18,18 @@ import {
   branchHref,
 } from "@/components/github/repo/branches"
 import { ShowMore, useOpenParam, usePages, useRepo } from "@/components/github/repo/shared"
+import { useSideColumn } from "@/components/github/repo/side-column"
 import { useCopy } from "@/hooks/use-copy"
 import { useNow } from "@/hooks/use-now"
 import { ApiError } from "@/lib/api"
 import { ago, timestamp } from "@/lib/format"
-import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import type { GitHubCommit, GitHubCommitPage } from "@/lib/github-types"
 
 type Stop = "branches" | "commits"
 const SIDE = { base: 300, min: 220, max: 480 }
+/** What the history is never squeezed below by branches dragged wide, as a list workbench's read. */
+const HISTORY_MIN = 360
 
 /** A commit row's height: the subject over who and when. */
 const COMMIT_ROW = "h-14"
@@ -52,8 +54,11 @@ export function RepoCommitsWorkbench() {
   const [shown, setShown] = useState<Stop>(() =>
     search.get("tab") === "branches" ? "branches" : "commits",
   )
-  const [width, setWidth, resetWidth] = usePanelSize("github.repo.branches", SIDE.base)
-  const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
+  const { rowRef, side, most, resize, resetWidth } = useSideColumn(
+    "github.repo.branches",
+    SIDE,
+    HISTORY_MIN,
+  )
 
   // The default branch is the address without `?branch=`, so picking it (or
   // landing on it once the picked one is deleted) drops the parameter rather
@@ -65,7 +70,7 @@ export function RepoCommitsWorkbench() {
 
   return (
     <>
-      <div className="flex min-h-0 flex-1">
+      <div ref={rowRef} className="flex min-h-0 flex-1">
         <Pane
           flush
           aria-label="Branches"
@@ -81,8 +86,8 @@ export function RepoCommitsWorkbench() {
             label="Branches width"
             value={side}
             min={SIDE.min}
-            max={SIDE.max}
-            onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
+            max={most}
+            onChange={resize}
             onReset={resetWidth}
             className="absolute inset-y-0 -right-1 z-sticky"
           />

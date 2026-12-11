@@ -1138,6 +1138,38 @@ test.describe("the views", () => {
     expect(Math.abs((await edge()) - live)).toBeLessThan(1)
   })
 
+  test("branches kept wide give way on a narrow desk, so the history keeps its room", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.branches": 480 })),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto(`${API}&tab=commits`)
+    const side = page.locator("[data-slot=pane][aria-label=Branches]")
+    const history = page.locator("[data-slot=pane][aria-label=Commits]")
+    await expect(history.locator("[data-slot=github-commits] > li")).toHaveCount(2)
+    await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+    await risen(page)
+    // A kept 480 left the history 286px beside the sidebar.
+    expect((await history.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+    expect((await side.boundingBox())!.width).toBeLessThan(480)
+    await expect(history.getByRole("button", { name: "More for main's history" })).toBeInViewport({
+      ratio: 1,
+    })
+    // The handle goes no further than the history allows here.
+    const handle = page.getByRole("separator", { name: "Branches width" })
+    expect(Number(await handle.getAttribute("aria-valuemax"))).toBeLessThan(480)
+    // On wider desks the width asked for comes back.
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(480)
+      expect((await history.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+      await expect(handle).toHaveAttribute("aria-valuemax", "480")
+    }
+  })
+
   test("Actions: the workflows beside their runs, held to the window, rows of one height", async ({
     page,
   }) => {
@@ -1312,6 +1344,61 @@ test.describe("the views", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(wide).toBeLessThanOrEqual(0)
+  })
+
+  test("Actions: workflows kept wide give way on a narrow desk, so the runs keep their room", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "jd.panel.sizes",
+        JSON.stringify({ "github.repo.actions.workflows": 440 }),
+      ),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto(`${API}&tab=actions&workflow=701`)
+    const side = page.locator("[data-slot=pane][aria-label=Workflows]")
+    const runs = page.locator("[data-slot=pane][aria-label=Runs]")
+    await expect(runs.locator("[data-slot=github-runs] > li")).toHaveCount(2)
+    await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+    await risen(page)
+    // A kept 440 left the runs 326px beside the sidebar.
+    expect((await runs.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+    expect((await side.boundingBox())!.width).toBeLessThan(440)
+    await expect(runs.getByRole("button", { name: "Run Deploy" })).toBeInViewport({ ratio: 1 })
+    const handle = page.getByRole("separator", { name: "Workflows width" })
+    expect(Number(await handle.getAttribute("aria-valuemax"))).toBeLessThan(440)
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(440)
+      expect((await runs.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+      await expect(handle).toHaveAttribute("aria-valuemax", "440")
+    }
+  })
+
+  test("Actions: Refresh reads the workflows again with the list and the runs' head kept up", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions&workflow=701`)
+    const listed = page.locator("[data-slot=github-workflows] > li[data-workflow]")
+    const head = page.locator("[data-slot=pane][aria-label=Runs] [data-slot=pane-header]")
+    await expect(listed).toHaveCount(4)
+    await expect(head.getByRole("button", { name: "Run Deploy" })).toBeVisible()
+    // The workflows' read held from here: a Refresh that dropped them would draw ghosts.
+    let asked = 0
+    await page.route(/\/repos\/northwind\/api\/actions\/workflows(\?|$)/, async () => {
+      asked++
+      await new Promise<void>(() => {})
+    })
+    await page.keyboard.press("F5")
+    await expect.poll(() => asked).toBe(1)
+    await expect(listed).toHaveCount(4)
+    await expect(head.getByRole("heading", { name: "Deploy" })).toBeVisible()
+    await expect(head.getByRole("button", { name: "Run Deploy" })).toBeVisible()
+    await expect(page.locator("[data-slot=github-workflows] > li[aria-hidden]")).toHaveCount(0)
   })
 
   test("Actions: a switched-off workflow says so, one GitHub does not list says so, and none at all is one line", async ({
