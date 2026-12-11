@@ -1242,14 +1242,20 @@ test("a checkout with no commits draws no search box while its list is read", as
 /**
  * A checkout whose head moves: a switch or a check out changes the branch the
  * status reports, which draws the Branches panel again from nothing, and a
- * branch made, renamed or deleted is in the next list.
+ * branch or tag made, renamed or deleted is in the next list.
  */
-async function movingHead(page: Page, opts: { holdCheckout?: Promise<void> } = {}) {
+async function movingHead(
+  page: Page,
+  opts: { holdCheckout?: Promise<void>; tagsRead?: { held?: Promise<void> } } = {},
+) {
   let head = "main"
   let local = ["main", "feature"]
+  let tags: string[] = []
+  // Each list of branches says which read it was, so a spec can tell it drawn.
+  let reads = 0
   await page.route(
     (url) =>
-      /^\/api\/v1\/git\/(status|branches|checkout|branch|branch\/rename|branch\/delete)$/.test(
+      /^\/api\/v1\/git\/(status|branches|checkout|branch|branch\/rename|branch\/delete|tags|tag|tag\/delete)$/.test(
         url.pathname,
       ),
     async (route) => {
@@ -1268,7 +1274,15 @@ async function movingHead(page: Page, opts: { holdCheckout?: Promise<void> } = {
           if (head === body.ref) head = body.name
         }
         if (path === "/git/branch/delete") local = local.filter((name) => name !== body.ref)
+        if (path === "/git/tag") tags = [...tags, body.name]
+        if (path === "/git/tag/delete") tags = tags.filter((name) => name !== body.name)
         return route.fallback()
+      }
+      if (path === "/git/tags") {
+        await opts.tagsRead?.held
+        return route.fulfill({
+          json: tags.map((name) => ({ name, commit: sha.slice(0, 7), annotated: false, at: now })),
+        })
       }
       if (path === "/git/status")
         return route.fulfill({
@@ -1281,9 +1295,16 @@ async function movingHead(page: Page, opts: { holdCheckout?: Promise<void> } = {
             identity: { name: "Ada", email: "ada@example.com" },
           },
         })
+      reads++
       await route.fulfill({
         json: [
-          ...local.map((name) => ({ ...branch, name, current: name === head, upstream: "" })),
+          ...local.map((name) => ({
+            ...branch,
+            name,
+            current: name === head,
+            upstream: "",
+            subject: `Read ${reads}`,
+          })),
           {
             ...branch,
             name: "origin/release",
@@ -1370,6 +1391,39 @@ test("a press while a switch runs is the reader's, and the landing gives way to 
   await expect(row("feature")).not.toBeFocused()
 })
 
+test("a dialog still up when the list is read holds the landing back", async ({ page }) => {
+  await fixture(page)
+  let release!: () => void
+  await movingHead(page, { holdCheckout: new Promise<void>((resolve) => (release = resolve)) })
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const row = (name: string) => panel.locator(`li[data-branch="${name}"]`)
+  await row("feature").getByRole("button", { name: "Switch", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  // Something the page put over itself while the switch ran, with the keyboard
+  // on nothing and no key or press from the reader: the landing waits for it
+  // to go (its own hand-back comes first) rather than focusing behind it.
+  await page.evaluate(() => {
+    const layer = document.createElement("div")
+    layer.setAttribute("role", "dialog")
+    layer.textContent = "Still deciding"
+    document.body.append(layer)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  })
+  await panel
+    .locator("ul")
+    .first()
+    .evaluate((list) => list.setAttribute("data-before", ""))
+  release()
+  await expect(panel.locator("[data-before]")).toHaveCount(0)
+  await expect(row("feature").getByText("current", { exact: true })).toBeVisible()
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+  await expect(row("feature")).not.toBeFocused()
+})
+
 test("a branch made, renamed or deleted, or a create let go of, leaves the keyboard in place", async ({
   page,
 }) => {
@@ -1412,6 +1466,44 @@ test("a branch made, renamed or deleted, or a create let go of, leaves the keybo
   await expect(
     panel.getByRole("textbox", { name: "Search branches and tags by name" }),
   ).toBeFocused()
+})
+
+test("a tag made lands once the tags are read again, and one deleted on the search", async ({
+  page,
+}) => {
+  await fixture(page)
+  const tagsRead: { held?: Promise<void> } = {}
+  await movingHead(page, { tagsRead })
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const main = panel.locator('li[data-branch="main"]')
+  const tag = panel.locator('li[data-tag="v1.0.0"]')
+  const search = panel.getByRole("textbox", { name: "Search branches and tags by name" })
+  await expect(main).toContainText(/Read \d+/)
+  const drawn = (await main.textContent())!.match(/Read (\d+)/)![1]
+
+  let release!: () => void
+  tagsRead.held = new Promise<void>((resolve) => (release = resolve))
+  await panel.getByRole("button", { name: "New tag", exact: true }).click()
+  await panel.getByRole("textbox", { name: "Tag name" }).fill("v1.0.0")
+  await page.keyboard.press("Enter")
+  // The branches are read again before the tags: the tag is in neither list
+  // yet, and the keyboard waits on nothing for it rather than taking the search.
+  await expect(panel.getByRole("textbox", { name: "Tag name" })).toHaveCount(0)
+  await expect(main).not.toContainText(new RegExp(`Read ${drawn}(?!\\d)`))
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+  await expect(search).not.toBeFocused()
+  release()
+  await expect(tag).toBeFocused()
+
+  await tag.getByRole("button", { name: "More actions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Delete tag", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete tag", exact: true }).click()
+  await expect(tag).toHaveCount(0)
+  await expect(search).toBeFocused()
 })
 
 test("branches can change and unset their upstream", async ({ page }) => {
