@@ -343,7 +343,7 @@ function PullFacts({ pull }: { pull: GitHubPullDetail }) {
   return (
     <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
       {/* A branch name has no spaces to break at (a bot's runs past a phone's
-          width), so it breaks anywhere rather than pushing the pane sideways. */}
+          width), so it breaks anywhere rather than being cut at the line's edge. */}
       <Fact className="wrap-anywhere">
         <span className="text-foreground">{pull.author}</span> wants{" "}
         <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}

@@ -1052,13 +1052,11 @@ test.describe("Pull requests and Issues", () => {
     await expect(pane.locator("a[target]")).toHaveCount(0)
   })
 
-  test("a long branch name breaks rather than pushing a phone's request sideways", async ({
-    page,
-  }) => {
+  test("a long branch name breaks on a phone rather than being cut off", async ({ page }) => {
     await mockGitHubRepo(page)
     const head = {
       ...pullDetail(42)!.head,
-      ref: "dependabot/npm_and_yarn/frontend/a_scoped_package",
+      ref: "dependabot/npm_and_yarn/frontend/scoped_package_name_that_goes_on_and_on",
     }
     await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) =>
       json(route, { ...pullDetail(42), head }),
@@ -1068,8 +1066,10 @@ test.describe("Pull requests and Issues", () => {
     const body = page.getByRole("region", { name: "Pull request #42" })
     await expect(body.locator("[data-slot=github-pull-facts]")).toContainText(head.ref)
     await risen(page)
-    const sideways = await body.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
-    expect(sideways).toBe(false)
+    // The facts' line clips what does not fit, so a name that cannot break is cut, not scrolled.
+    const facts = body.locator("[data-slot=github-pull-facts]")
+    expect(await facts.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false)
+    expect(await body.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false)
     await page
       .locator("[data-slot=github-detail-pane]")
       .getByRole("button", { name: "Merge", exact: true })
