@@ -28,6 +28,7 @@ import {
 import { useActReason, useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, get, patch } from "@/lib/api"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   GitHubBranchPage,
@@ -88,23 +89,43 @@ const MERGING: Toggle[] = [
  * may change them. Without the right to change them, every value is still
  * read, in its control's place, with the reason at the form's foot.
  *
- * A rename moves the page to the repository's new address. The danger
- * zone is last: archiving, visibility and deletion, each asking first.
+ * A rename moves the page to the repository's new address. The checkouts
+ * on this server keep the old one in their remote (GitHub sends it on), so
+ * the page, which knows them by their remote, no longer lists them; the
+ * save says so rather than leave them to seem gone. The danger zone is
+ * last: archiving, visibility and deletion, each asking first.
  */
-export function RepoSettings({ onRenamed }: { onRenamed: (name: string) => void }) {
+export function RepoSettings({
+  onRenamed,
+  checkouts = 0,
+}: {
+  onRenamed: (name: string) => void
+  /** How many checkouts on this server fetch from the repository. */
+  checkouts?: number
+}) {
   const { repo } = useRepo()
   return (
     <SaveBarProvider>
       <SettingsColumn>
         {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
-        <SettingsForm key={JSON.stringify(draftOf(repo))} onRenamed={onRenamed} />
+        <SettingsForm
+          key={JSON.stringify(draftOf(repo))}
+          onRenamed={onRenamed}
+          checkouts={checkouts}
+        />
         <DangerZone />
       </SettingsColumn>
     </SaveBarProvider>
   )
 }
 
-function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
+function SettingsForm({
+  onRenamed,
+  checkouts,
+}: {
+  onRenamed: (name: string) => void
+  checkouts: number
+}) {
   const { repo, path, refresh } = useRepo()
   const administer = useActReason("administer")
   const held =
@@ -152,8 +173,16 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
     setRefused(undefined)
     try {
       const saved = await patch<GitHubRepositoryDetail>(path(), changes)
-      notify.success("Saved")
-      if (changes.name && saved.name !== repo.name) onRenamed(saved.name)
+      const renamed = Boolean(changes.name) && saved.name !== repo.name
+      notify.success(
+        "Saved",
+        renamed && checkouts > 0
+          ? {
+              description: `${plural(checkouts, "checkout")} on this server still ${checkouts === 1 ? "fetches" : "fetch"} from ${repo.fullName}, which GitHub sends on.`,
+            }
+          : undefined,
+      )
+      if (renamed) onRenamed(saved.name)
       else refresh()
       return true
     } catch (err) {
@@ -161,16 +190,23 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
         message: err instanceof Error ? err.message : String(err),
         field: err instanceof ApiError ? err.field : undefined,
       })
+      // The form says it at its foot, screens below the field being saved, and
+      // GitHub's refusals name no field: the reader is told where they are.
+      notify.error("GitHub did not save the settings", err)
       return false
     } finally {
       setSaving(false)
     }
   }
-  const sectionStatus = (keys: string[]) =>
-    settingStatus({
-      dirty: keys.some((key) => key in changes),
-      refused: Boolean(refused && (!refused.field || keys.includes(refused.field))),
+  // A refused save marks only the sections holding a change: GitHub names no
+  // field, and a section nothing was changed in was not refused anything.
+  const sectionStatus = (keys: string[]) => {
+    const dirty = keys.some((key) => key in changes)
+    return settingStatus({
+      dirty,
+      refused: Boolean(refused && dirty && (!refused.field || keys.includes(refused.field))),
     })
+  }
 
   return (
     <SettingForm
@@ -337,9 +373,7 @@ function Toggles({
 function DangerZone() {
   const { repo } = useRepo()
   const acts = useRepoActs()
-  const administer = useActReason("administer")
-  const visibility = useActReason("administer", { destructive: true })
-  const remove = useActReason("delete", { destructive: true })
+  const { archive: administer, visibility, remove } = acts.reasons
   return (
     <SettingSection title="Danger zone" tone="danger">
       <DangerRows>

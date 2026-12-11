@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Slash, UserMinus, UserPlus, Users } from "@/components/icons"
+import { Explain } from "@/components/explain"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
@@ -18,41 +19,33 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
+  COLLABORATOR_ROLES as ROLES,
   accessSummary,
+  archivedReason,
+  collaboratorRole,
+  collaboratorRoleWord,
   grantWords,
   installationWords,
+  invitationLine,
+  peopleReason,
   roleWord,
 } from "@/components/github/repo/model"
 import { AbilityButton, Blocked, useActReason, useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, put } from "@/lib/api"
 import { useNow } from "@/hooks/use-now"
-import { ago, plural } from "@/lib/format"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   GitHubCollaborator,
   GitHubCollaboratorResult,
   GitHubCollaboratorRole,
   GitHubCollaborators,
+  GitHubConnection,
   GitHubInvitation,
 } from "@/lib/github-types"
-
-const ROLES: { value: GitHubCollaboratorRole; label: string }[] = [
-  { value: "read", label: "Read" },
-  { value: "triage", label: "Triage" },
-  { value: "write", label: "Write" },
-  { value: "maintain", label: "Maintain" },
-  { value: "admin", label: "Admin" },
-]
-
-/** GitHub says `pull`/`push` in some answers and `read`/`write` in others. */
-function roleOf(role: string): GitHubCollaboratorRole | undefined {
-  const value = role === "pull" ? "read" : role === "push" ? "write" : role
-  return ROLES.find((r) => r.value === value)?.value
-}
 
 /**
  * Both columns' heads stand one height, the height of a head with its verb,
@@ -84,7 +77,11 @@ export function RepoAccess() {
 
 function AccessYou() {
   const { repo, controlReason, destructiveReason } = useRepo()
-  const { sentence, held } = accessSummary(repo.can, { controlReason, destructiveReason })
+  const { sentence, held } = accessSummary(repo.can, {
+    controlReason,
+    destructiveReason,
+    archivedReason: repo.archived ? archivedReason(repo.fullName) : undefined,
+  })
   const grant = grantWords(repo.installation.permissions)
   return (
     <Panel plain aria-label="You">
@@ -116,13 +113,15 @@ function AccessYou() {
                   <Slash aria-label="not allowed" className="size-4 text-muted-foreground" />
                 }
                 title={item.words}
-                subtitle={
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span data-slot="github-ability-reason">{item.reason}</span>
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-xs">{item.reason}</TooltipContent>
-                  </Tooltip>
+                subtitle={<span data-slot="github-ability-reason">{item.reason}</span>}
+                // The act and its reason truncate to keep the row one height;
+                // the whole of both is one press away, on a touch screen and
+                // the keyboard too, which a tooltip on the line was not.
+                trailing={
+                  <Explain
+                    label={`Why not: ${item.words}`}
+                    entry={{ title: item.words, body: item.reason }}
+                  />
                 }
               />
             ))}
@@ -134,13 +133,37 @@ function AccessYou() {
 }
 
 /**
+ * The GitHub account this page acts as, for the reader's own row among the
+ * people. Asked once for the page (the list is the account's connections).
+ */
+function useConnectedLogin(): string | undefined {
+  const { connection } = useRepo()
+  const connections = usePoll(
+    (signal) => get<GitHubConnection[]>("/github/connections", undefined, signal),
+    0,
+    [],
+    { key: "/github/connections" },
+  )
+  return connections.data?.find((c) => c.id === connection)?.login
+}
+
+const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
+
+/**
  * The collaborators and the invitations. Where GitHub would not list them
  * (it needs push access or more), its sentence is the section's whole
  * answer. Roles, removing someone, inviting and cancelling an invitation are
- * offered only where the repository may be administered from here.
+ * offered only where the repository may be administered from here, and held
+ * with GitHub's reason on an archived repository, whose people GitHub keeps
+ * as they are until it is unarchived.
+ *
+ * A repository a person owns has no roles: GitHub gives each collaborator
+ * write access and takes no `permission` there, so nothing offers one, and
+ * its owner is no collaborator to change or remove. Your own row asks first
+ * before a role change or a removal takes your own access.
  */
 function AccessPeople() {
-  const { repo, path, confirm, round } = useRepo()
+  const { repo, path, confirm, round, refresh: rereadRepo } = useRepo()
   const read = usePoll(
     (signal) => get<GitHubCollaborators>(path("/collaborators"), undefined, signal),
     0,
@@ -155,11 +178,56 @@ function AccessPeople() {
     refresh()
   }, [round, refresh])
   const [inviting, setInviting] = useState(false)
+  const me = useConnectedLogin()
+  const personal = repo.owner.type === "User"
   const data = read.data
 
-  const remove = (person: GitHubCollaborator) =>
+  // A change to your own access changes what the page may offer, so the
+  // repository is read again with the people.
+  const changed = (person: GitHubCollaborator) => {
+    read.refresh()
+    if (same(person.login, me)) rereadRepo()
+  }
+  const setRole = async (person: GitHubCollaborator, next: GitHubCollaboratorRole) => {
+    try {
+      await put<GitHubCollaboratorResult>(
+        path(`/collaborators/${encodeURIComponent(person.login)}`),
+        { role: next },
+      )
+      notify.success(`${person.login} now has ${next}`)
+      changed(person)
+    } catch (err) {
+      notify.error(`GitHub did not change ${person.login}'s role`, err)
+    }
+  }
+  const changeRole = (person: GitHubCollaborator, next: GitHubCollaboratorRole) => {
+    if (!same(person.login, me)) {
+      void setRole(person, next)
+      return
+    }
+    const word = collaboratorRoleWord(next)
     confirm({
-      title: `Remove ${person.login}`,
+      title: `Make your own role ${word}`,
+      confirmLabel: `Make it ${word}`,
+      description: (
+        <p>
+          You may lose rights on {repo.fullName} that only another admin can give back. Access
+          through an organisation or a team stays.
+        </p>
+      ),
+      action: async () => {
+        await put<GitHubCollaboratorResult>(
+          path(`/collaborators/${encodeURIComponent(person.login)}`),
+          { role: next },
+        )
+        changed(person)
+      },
+    })
+  }
+  const remove = (person: GitHubCollaborator) => {
+    const yourself = same(person.login, me)
+    confirm({
+      title: yourself ? "Remove yourself" : `Remove ${person.login}`,
       confirmLabel: "Remove",
       subject: {
         mark: <ForgeFace login={person.login} provider="github" />,
@@ -167,15 +235,16 @@ function AccessPeople() {
       },
       description: (
         <p>
-          {person.login} loses their access to {repo.fullName}. Access through an organisation or a
-          team stays.
+          {yourself ? "You lose your" : `${person.login} loses their`} access to {repo.fullName}.
+          Access through an organisation or a team stays.
         </p>
       ),
       action: async () => {
         await del(path(`/collaborators/${encodeURIComponent(person.login)}`))
-        read.refresh()
+        changed(person)
       },
     })
+  }
   const cancel = (invitation: GitHubInvitation) =>
     confirm({
       title: `Cancel the invitation to ${invitation.invitee}`,
@@ -199,6 +268,7 @@ function AccessPeople() {
             data?.readable && (
               <AbilityButton
                 ability="administer"
+                disabledReason={repo.archived ? archivedReason(repo.fullName) : undefined}
                 size="sm"
                 variant="outline"
                 onClick={() => setInviting(true)}
@@ -224,16 +294,30 @@ function AccessPeople() {
           ) : data.collaborators.length === 0 ? (
             <EmptyNote className={NOTE}>Nobody besides the owner.</EmptyNote>
           ) : (
-            <RowList data-slot="github-collaborators">
-              {data.collaborators.map((person) => (
-                <PersonRow
-                  key={person.login}
-                  person={person}
-                  onChanged={read.refresh}
-                  onRemove={() => remove(person)}
-                />
-              ))}
-            </RowList>
+            <>
+              <RowList data-slot="github-collaborators">
+                {data.collaborators.map((person) => (
+                  <PersonRow
+                    key={person.login}
+                    person={person}
+                    self={same(person.login, me)}
+                    owner={personal && same(person.login, repo.owner.login)}
+                    personal={personal}
+                    onRole={(next) => changeRole(person, next)}
+                    onRemove={() => remove(person)}
+                  />
+                ))}
+              </RowList>
+              {/* GitHub listed more than it hands out: the list stops short, and says so. */}
+              {data.message && (
+                <p
+                  data-slot="github-collaborators-more"
+                  className="pt-3 text-hint text-muted-foreground"
+                >
+                  {data.message}
+                </p>
+              )}
+            </>
           )}
         </PanelBody>
       </Panel>
@@ -244,6 +328,7 @@ function AccessPeople() {
 
       {inviting && (
         <InviteDialog
+          personal={personal}
           onClose={() => setInviting(false)}
           onInvited={() => {
             setInviting(false)
@@ -255,35 +340,40 @@ function AccessPeople() {
   )
 }
 
+/** Why the people may not be changed from here: `peopleReason` with this page's account. */
+function usePeopleReason(destructive = false): string | undefined {
+  const { repo, controlReason, destructiveReason } = useRepo()
+  return peopleReason(repo, { controlReason, destructiveReason }, { destructive })
+}
+
 /**
  * One collaborator at one height: the role as a select where you may
- * administer and as a word otherwise, and the rest behind the row's `⋯`.
+ * administer and the repository has roles, as a word otherwise, and the
+ * rest behind the row's `⋯`.
  */
 function PersonRow({
   person,
-  onChanged,
+  self,
+  owner,
+  personal,
+  onRole,
   onRemove,
 }: {
   person: GitHubCollaborator
-  onChanged: () => void
+  /** The GitHub account this page acts as. */
+  self: boolean
+  /** The person who owns this repository, who is no collaborator. */
+  owner: boolean
+  /** A person's repository, where GitHub has no roles. */
+  personal: boolean
+  onRole: (next: GitHubCollaboratorRole) => void
   onRemove: () => void
 }) {
-  const { path } = useRepo()
-  const manage = !useActReason("administer")
-  const removeReason = useActReason("administer", { destructive: true })
-  const role = roleOf(person.role)
-  const setRole = async (next: GitHubCollaboratorRole) => {
-    try {
-      await put<GitHubCollaboratorResult>(
-        path(`/collaborators/${encodeURIComponent(person.login)}`),
-        { role: next },
-      )
-      notify.success(`${person.login} now has ${next}`)
-      onChanged()
-    } catch (err) {
-      notify.error(`GitHub did not change ${person.login}'s role`, err)
-    }
-  }
+  // Offered at all: GitHub lets you administer, and this account may change things.
+  const offered = !useActReason("administer") && !owner
+  const roleReason = usePeopleReason()
+  const removeReason = usePeopleReason(true)
+  const role = collaboratorRole(person.role)
   const verbs: VerbSpec[] = [
     {
       key: "open",
@@ -292,10 +382,10 @@ function PersonRow({
       href: `https://github.com/${encodeURIComponent(person.login)}`,
     },
   ]
-  if (manage) {
+  if (offered) {
     verbs.push({
       key: "remove",
-      label: "Remove",
+      label: self ? "Remove yourself" : "Remove",
       icon: UserMinus,
       danger: true,
       run: onRemove,
@@ -310,16 +400,14 @@ function PersonRow({
       title={
         <span className="inline-flex max-w-full min-w-0 items-center gap-2">
           <span className="truncate">{person.login}</span>
+          {self && <Tag>you</Tag>}
           {person.type === "Bot" && <Tag>bot</Tag>}
         </span>
       }
       trailing={
         <>
-          {manage && role ? (
-            <Select
-              value={role}
-              onValueChange={(next) => void setRole(next as GitHubCollaboratorRole)}
-            >
+          {offered && !roleReason && !personal && role ? (
+            <Select value={role} onValueChange={(next) => onRole(next as GitHubCollaboratorRole)}>
               <SelectTrigger aria-label={`Role of ${person.login}`} size="sm" className="w-28">
                 <SelectValue />
               </SelectTrigger>
@@ -332,8 +420,10 @@ function PersonRow({
               </SelectContent>
             </Select>
           ) : (
-            <span className="text-hint text-muted-foreground">
-              {ROLES.find((r) => r.value === role)?.label ?? person.role}
+            // The select's own height, so a row with the word stands as tall as
+            // one with the select (40px on a phone) and the rows keep one height.
+            <span className="inline-flex h-8 items-center text-hint text-muted-foreground max-sm:h-10">
+              {owner ? "Owner" : collaboratorRoleWord(person.role)}
             </span>
           )}
           <VerbMenu verbs={verbs} label={`More actions for ${person.login}`} />
@@ -350,8 +440,8 @@ function Invitations({
   invitations: GitHubInvitation[]
   onCancel: (invitation: GitHubInvitation) => void
 }) {
-  const manage = !useActReason("administer")
-  const cancelReason = useActReason("administer", { destructive: true })
+  const offered = !useActReason("administer")
+  const cancelReason = usePeopleReason(true)
   const now = useNow(60_000)
   return (
     <Panel plain aria-label="Invitations">
@@ -364,15 +454,9 @@ function Invitations({
               data-invitee={invitation.invitee}
               leading={<ForgeFace login={invitation.invitee} provider="github" />}
               title={invitation.invitee}
-              subtitle={
-                <>
-                  {ROLES.find((r) => r.value === roleOf(invitation.role))?.label ?? invitation.role}
-                  {invitation.inviter && ` · by ${invitation.inviter}`} ·{" "}
-                  {invitation.expired ? "expired" : ago(Date.parse(invitation.createdAt), now)}
-                </>
-              }
+              subtitle={invitationLine(invitation, now)}
               trailing={
-                manage &&
+                offered &&
                 (cancelReason ? (
                   <Blocked reason={cancelReason}>
                     <Button size="xs" variant="outline" disabled>
@@ -398,7 +482,16 @@ function Invitations({
   )
 }
 
-function InviteDialog({ onClose, onInvited }: { onClose: () => void; onInvited: () => void }) {
+function InviteDialog({
+  personal,
+  onClose,
+  onInvited,
+}: {
+  /** A person's repository: GitHub gives every collaborator write access, so no role is asked. */
+  personal: boolean
+  onClose: () => void
+  onInvited: () => void
+}) {
   const { repo, path } = useRepo()
   const [login, setLogin] = useState("")
   const [role, setRole] = useState<GitHubCollaboratorRole>("write")
@@ -461,20 +554,22 @@ function InviteDialog({ onClose, onInvited }: { onClose: () => void; onInvited: 
             onChange={(event) => setLogin(event.target.value)}
           />
         </Field>
-        <Field label="Role" htmlFor="invite-role">
-          <Select value={role} onValueChange={(next) => setRole(next as GitHubCollaboratorRole)}>
-            <SelectTrigger id="invite-role" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ROLES.map((r) => (
-                <SelectItem key={r.value} value={r.value}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {!personal && (
+          <Field label="Role" htmlFor="invite-role">
+            <Select value={role} onValueChange={(next) => setRole(next as GitHubCollaboratorRole)}>
+              <SelectTrigger id="invite-role" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ROLES.map((r) => (
+                  <SelectItem key={r.value} value={r.value}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
       </form>
     </Modal>
   )

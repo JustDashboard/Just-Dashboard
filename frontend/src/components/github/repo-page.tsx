@@ -379,7 +379,7 @@ function RepoLoaded({
         >
           {settingsOpened && (
             <div className={READING}>
-              <RepoSettings onRenamed={onRenamed} />
+              <RepoSettings onRenamed={onRenamed} checkouts={checkouts.length} />
             </div>
           )}
         </TabsContent>
