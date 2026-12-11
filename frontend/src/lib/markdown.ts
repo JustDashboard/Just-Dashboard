@@ -86,35 +86,56 @@ function attributeOf(tag: string, name: string): string | undefined {
 const attribute = (tag: string, name: string) => attributeOf(tag, name) || undefined
 
 /**
+ * What may stand between a tag's name and its `>`: attributes, a quoted
+ * value held whole on its line (a `>` in it too), and line ends, but never a
+ * blank line (a tag in Markdown does not cross one), never a `<`, and no `>`
+ * outside a quote. Each part starts with a different character and none
+ * passes a `<`, so a tag that never closes is read once, not from each start.
+ */
+const TAG_BODY = String.raw`(?:[^<>"'\n]|"[^"<\n]*"|'[^'<\n]*'|\n(?![ \t]*\n))*`
+
+/** A tag `head` names, to its `>`, then `tail`. */
+const tagPattern = (head: string, tail = "") => new RegExp(`${head}${TAG_BODY}>${tail}`, "gi")
+
+// A tag's name ends at a space, `/` or `>`, so `<img-card>` and `<a-b>` are
+// other elements; layout goes, and so does an element named after it
+// (`<p-x>`), as GitHub drops one.
+const BR_TAG = tagPattern(String.raw`<br(?=[\s/>])`)
+const MEDIA_TAG = tagPattern(String.raw`<(?:img|video)(?=[\s/>])`, String.raw`(?:\s*<\/video>)?`)
+const CODE_TAG = tagPattern(String.raw`<code(?=[\s/>])`, String.raw`([^<\n]*)<\/code>`)
+const LINK_TAG = tagPattern(String.raw`<a(?=[\s/>])`, String.raw`([^<\n]*)<\/a>`)
+const LAYOUT_TAG = tagPattern(String.raw`<\/?(?:p|div|sub|sup|kbd|picture|source|center)\b`)
+const DETAILS_TAG = tagPattern(String.raw`<details(?=[\s/>])`)
+const SUMMARY_TAG = tagPattern(String.raw`<summary(?=[\s/>])`, String.raw`\s*`)
+// Tried only where the spaces before it begin, so a long run of them is read once.
+const SUMMARY_END = /(?<!\s)\s*<\/summary\s*>/gi
+
+/**
  * The HTML people write in a description, as the Markdown it means, or gone
- * if it is layout. A tag's name ends at a space, `/` or `>`, so `<img-card>`
- * and `<a-b>` are other elements, left as words; a tag the reader ends at the
- * next `<` is read once, never again from each start.
+ * if it is layout. Anything else, and a tag that does not close as above,
+ * stays the words written.
  */
 function readHtml(text: string): string {
-  return (
-    text
-      .replace(/<br(?=[\s/>])[^<>]*>/gi, "\n")
-      .replace(/<(img|video)(?=[\s/>])[^<>]*>(?:\s*<\/video>)?/gi, (tag) => {
-        const src = attribute(tag, "src")
-        return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
-      })
-      .replace(/<code(?=[\s/>])[^<>]*>([^<\n]*)<\/code>/gi, "`$1`")
-      .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
-      .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
-      .replace(/<a(?=[\s/>])[^<>]*>([^<\n]*)<\/a>/gi, (tag, label: string) => {
-        const href = attribute(tag, "href")
-        return href ? `[${label}](${href})` : label
-      })
-      // Layout goes, and so does an element named after it (`<p-x>`), as GitHub drops one.
-      .replace(/<\/?(p|div|sub|sup|kbd|picture|source|center)\b[^<>]*>/gi, "")
-      .replace(/<details(?=[\s/>])[^<>]*>/gi, (tag) =>
-        attributeOf(tag, "open") === undefined ? "\n<details>\n" : "\n<details open>\n",
-      )
-      .replace(/<\/details\s*>/gi, "\n</details>\n")
-      .replace(/<summary(?=[\s/>])[^<>]*>\s*/gi, "\n<summary>")
-      .replace(/\s*<\/summary\s*>/gi, "</summary>\n")
-  )
+  return text
+    .replace(BR_TAG, "\n")
+    .replace(MEDIA_TAG, (tag) => {
+      const src = attribute(tag, "src")
+      return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
+    })
+    .replace(CODE_TAG, "`$1`")
+    .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
+    .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
+    .replace(LINK_TAG, (tag, label: string) => {
+      const href = attribute(tag, "href")
+      return href ? `[${label}](${href})` : label
+    })
+    .replace(LAYOUT_TAG, "")
+    .replace(DETAILS_TAG, (tag) =>
+      attributeOf(tag, "open") === undefined ? "\n<details>\n" : "\n<details open>\n",
+    )
+    .replace(/<\/details\s*>/gi, "\n</details>\n")
+    .replace(SUMMARY_TAG, "\n<summary>")
+    .replace(SUMMARY_END, "</summary>\n")
 }
 
 /**

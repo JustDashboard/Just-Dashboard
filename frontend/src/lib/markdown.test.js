@@ -169,10 +169,22 @@ describe("the HTML a description is written in", () => {
     expect(parseMarkdown("<a href=https://x.test/a?b=c>x</a>")[0].c).toEqual([
       { t: "link", href: "https://x.test/a?b=c", c: [{ t: "text", v: "x" }] },
     ])
-    // A quote after `=` opens a quoted value, so one left open is none, as it was.
+    // A quote after `=` opens a quoted value, held whole, `>` and all; a tag whose quote is
+    // left open never closes, and stays its words.
     expect(images('<img src="https://x.test/j.png>')).toEqual([])
     expect(parseMarkdown('<img src="https://x.test/k.png" alt="a>')[0].c).toEqual([
-      { t: "image", src: "https://x.test/k.png", alt: "" },
+      { t: "text", v: '<img src="https://x.test/k.png" alt="a>' },
+    ])
+    expect(parseMarkdown('<img alt="a > b" src="https://x.test/n.png">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/n.png", alt: "a > b" },
+    ])
+    expect(parseMarkdown('<code title="a>b">x</code>')[0].c).toEqual([{ t: "code", v: "x" }])
+    // A tag never crosses a blank line, so words that only look like one keep what follows.
+    expect(parseMarkdown("use <br or two spaces.\n\n## Install\n\nthen >").map((b) => b.t)).toEqual(
+      ["paragraph", "heading", "paragraph"],
+    )
+    expect(images('<img\n  src="https://x.test/o.png"\n  width="200">')).toEqual([
+      "https://x.test/o.png",
     ])
     // A name runs to a space, `/` or `>`: these are other elements, left as their words.
     expect(images('<img-card src="https://x.test/l.png">')).toEqual([])
@@ -200,7 +212,7 @@ describe("the HTML a description is written in", () => {
     )
   })
 
-  test("a comment goes, one never closed stays, and a run of them is read once", () => {
+  test("a comment goes, one never closed stays, and runs of tags or spaces are read once", () => {
     const words = (source) => JSON.stringify(parseMarkdown(source))
     expect(parseMarkdown("a<!-- b -->c<!--\nd\n-->e")[0].c).toEqual([{ t: "text", v: "ace" }])
     expect(words("a <!-- b")).toContain("a <!-- b")
@@ -208,6 +220,8 @@ describe("the HTML a description is written in", () => {
     const started = performance.now()
     parseMarkdown("<!--".repeat(50_000))
     parseMarkdown("<details x <br <img <a ".repeat(10_000))
+    parseMarkdown('<img "<img \'<code "a\n'.repeat(10_000))
+    parseMarkdown("a" + " ".repeat(200_000) + "x")
     expect(performance.now() - started).toBeLessThan(2000)
   })
 
