@@ -218,8 +218,12 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 	}, cancel, exclusive != "")
 	m.mu.Unlock()
 
+	// Read before the runner starts. Read after, a runner that returns at once
+	// could already be over, and the caller that asked to start the job would
+	// be handed one that had ended before it began.
+	job := e.snapshotJob()
 	go m.run(ctx, cancel, e, run)
-	return e.snapshotJob(), true
+	return job, true
 }
 
 // register adds a running job. Adopt uses it for a job whose id and start

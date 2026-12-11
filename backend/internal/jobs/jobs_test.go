@@ -74,6 +74,19 @@ func TestStartRunsAndSucceeds(t *testing.T) {
 	}
 }
 
+// Start answers with the job as it began, running, however fast its runner is.
+// A runner that returns at once can finish within a few hundred nanoseconds, so
+// the loop runs it often enough for a read taken after the start to be caught.
+func TestStartAnswersWithTheJobAsItBegan(t *testing.T) {
+	m := testManager(t)
+	for i := range 20000 {
+		started := m.Start(Spec{Kind: "test"}, func(context.Context, Emitter) error { return nil })
+		if started.Status != StatusRunning || started.EndedAt != nil {
+			t.Fatalf("start %d answered %q (ended %v), not the running job it began", i, started.Status, started.EndedAt)
+		}
+	}
+}
+
 func TestFailureIsRecordedWithItsReason(t *testing.T) {
 	m := testManager(t)
 	job := m.Start(Spec{Kind: "test"}, func(ctx context.Context, out Emitter) error {

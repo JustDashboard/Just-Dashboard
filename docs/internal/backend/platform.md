@@ -19,7 +19,8 @@ again. A job inverts that — `context.Background()`, a ring buffer with a seque
 `Subscribe(id, after)` resuming from what the client already has — so closing the tab leaves the work
 running and the transcript complete.
 
-- `Manager.Start(spec, run)` returns immediately; the API answers `202`. `StartExclusive(prefix, …)`
+- `Manager.Start(spec, run)` returns immediately with the job as it began, running however fast its
+  runner, and the API answers `202` with it. `StartExclusive(prefix, …)`
   starts nothing while a job of that kind family runs and returns that job instead, checked and started
   under one lock. The `certbot.` family also takes certbot's turn (`proxysvc.HoldCertbot`, wrapped
   around every runner by `api.startCertbotJob`): a job that finds a deployment run ordering a
