@@ -14,8 +14,9 @@ frame, the account, the read, the failure states) and one file per part under
 Commits workbench), `list-workbench.tsx` (the list-beside-one-read frame) with `pulls.tsx` and
 `issues.tsx`, `actions.tsx` with `actions-runs.tsx` and `actions-dispatch.tsx`, `access.tsx`,
 `settings.tsx`, `shared.tsx` (the repository context, gated buttons, paging), `model.ts` (the pure
-logic, unit-tested in `model.test.js`) and `readme-model.ts` (the README's addresses, the language
-shares and the Overview's picks, in `readme-model.test.js`).
+logic, unit-tested in `model.test.js`), `live-reread.ts` (the runs' re-read timer, in
+`live-reread.test.js`) and `readme-model.ts` (the README's addresses, the language shares and the
+Overview's picks, in `readme-model.test.js`).
 
 ## The frame
 
@@ -73,10 +74,10 @@ reason in its tooltip (`VerbSpec.reason`).
 | View | What it draws | States |
 | --- | --- | --- |
 | Overview | Reading, two columns from `lg`: a main column and an 18rem side column (`RepoAbout`), which comes first below `lg` (a phone, a tablet beside the sidebar). Main: **Recent commits** (5 on the default branch, `GET …/commits?sha=<default>&page=1`; face, subject linked to GitHub in the same tab, author · time, how the commit's checks stand, verified mark, short sha; **All commits** → Commits), **Pull requests** (the open ones, `GET …/pulls?state=open&page=1`, up to 5 `ChoiceRow`s without arrows opening `?tab=pulls&pull=<n>`, the count in the head, **All** → Pull requests), the **README** headed by its file name (`Markdown` with `sameTab`, after `absoluteReadme` made its relative pictures GitHub `raw` addresses and its relative links GitHub `blob` pages, in Markdown and in the HTML a README is laid out in, code left alone; `GET …/readme`). A commit's checks: the latest run of each workflow at that commit (`GET …/actions/runs?branch=<default>&page=1`, `commitChecks`) said as the worst of them, a `Status` dot and word that opens that workflow in Actions (`?tab=actions&workflow=<id>`), each workflow's word in its tooltip; a commit without runs says nothing. Side: **About** (description, homepage, topics, then a `DetailList` of only the facts with a value: branch, language, stars, forks, open issues, template, fork of, created, pushed), **On this server** (one row: a checkout before a worktree, its folder → Local Git, branch, "N changes" in the warning ink; "N checkouts" in the head when there are more, `overviewCheckout`), **Languages** (only for a repository GitHub gave a language: `LanguageBar`, `LanguageList` of 3 on one line). No picture, no frames, no tiles; what you may do is the Access view's. | It holds still while read with any repository's numbers. The side column is one height in every state: About is the repository's own facts, the checkout one row (a ghost while `/git/` is read), Languages one box (a ghost, the bar and names, the named language alone if GitHub lists none after all, or its failure). The main column is drawn top down: Pull requests stand once the commits have their final shape, the README once the pull requests have theirs, so nothing drawn moves; every read starts at once. Ghosts: 5 commit rows at the row's pitch, 2 pull rows, a 16rem README floor. Each failure is one line with Try again (`OverviewFailed`, the words giving way before the button), Local Git's too ("Local Git did not hand over the checkouts."). No README, an empty one, and one too long (with a link to it **on GitHub**) are one line each. No open pull requests is one line, and the section stays. No checkout: "No checkout yet." and **Clone** (not for an account without `service.control`). Refresh reads every section again with its rows kept up. |
-| Commits | Workbench: the branches as a side column (`ResizeHandle`, width kept) beside the picked branch's history. Branches: the default first, `default` mark, protected shield with the protection and rulesets in a popover (`GET …/branches/protection`, read when opened; the unreadable half says why), head sha faint where the column is wide; the picked one the accent fill; **New branch** (name, from a branch: the picked one by default; the new one is picked); per row `⋯`: Copy name, Open on GitHub, Delete (ordinary confirm; held for the default branch and without `push`/`destructive`). 100 a page, **Show more**. Commits: `?branch=` (pushed; the default without it), each commit's first line (whole message on hover), author (`ForgeFace` with a login), time in one unit, verified mark, short sha that copies; the row is the commit's link on GitHub; **Show older**; `⋯` Open on GitHub for the branch's history. Phone: one pane over a `PaneBar` (Branches · Commits), Branches first for `?tab=branches`. | Each pane: skeleton rows at the row's height, `ErrorState` with retry, one line when empty. |
+| Commits | Workbench: the branches as a side column (`ResizeHandle`, width kept) beside the picked branch's history. Branches: the default first (the backend's first page carries it past a hundred branches; `branchRows` keeps each once), `default` mark, protected shield with the protection and rulesets in a popover (`GET …/branches/protection`, read when opened; the unreadable half says why), head sha faint where the column is wide; the picked one the accent fill; **New branch** (name, from a branch: the picked one by default; the new one is picked, the keyboard on its row; the name held to the backend's rules before **Create** by `branchProblem`, and GitHub's refusal shown until the name is edited; held in a repository with no commits yet); per row `⋯`: Copy name, Open on GitHub, Delete (ordinary confirm; held for the default branch, a protected one, and without `push`/`destructive`; deleting the picked branch picks the default with the keyboard on its row). 100 a page, the count `100+` while GitHub has more, **Show more**. Commits: `?branch=` (pushed; the default without it, so picking the default drops it), each commit's first line (whole message on hover), author (`ForgeFace` with a login), time in one unit, verified mark, short sha that copies; the row is the commit's link on GitHub; **Show older**; `⋯` Open on GitHub for the branch's history. Phone: one pane over a `PaneBar` (Branches · Commits), Branches first for `?tab=branches`. | Each pane: skeleton rows at the row's height, `ErrorState` with retry, one line when empty. A `?branch=` GitHub does not know (deleted, mistyped): "No branch <name>." with **Show <default>**, no Try again. |
 | Pull requests | Workbench held to the window: the list (Segments Open, Closed, Merged, All, kept in `?state=`, replaced, the default left out; rows of one height: state mark, number and title, author and head → base, updated, draft; labels once the list is widened, the second line a label's height so a label or a draft tag moves no words; ↑, ↓, Home and End walk the rows), resizable and kept, giving way on a narrow desk so the request read keeps 360px (`listSideWidth`), beside the request read (`?pull=<n>`, pushed; on a desk with none in the address the first row is read without writing it). The detail's head: state, number and title, **Merge** (held with the reason for a draft, a conflict, no method or the ability), **Close** or **Reopen**, `⋯` (Open on GitHub in the same tab, Copy link); under it one line of facts (who wants which branch where, +/−, files, commits, whether it merges, updated, labels), the body as `Markdown` with its links in the same tab (`sameTab`), **Checks** and **Reviews** as sections when they have rows. While GitHub has not worked out whether it merges, the request is read again every 3 s, five times at most. A merge, close or reopen of the first row read writes its number into the address (replaced), so the list read after it cannot move the pane to another request. A phone shows one pane: a row opens the request with a back arrow, which takes the keyboard and gives it back to the row; the arrow is the browser's Back only when the list is the step under it. Close/Reopen go in the `⋯`. | The list's own rows at their pitch, `EmptyNote`, `ErrorState`; a page more that fails says so under the rows, its Try again reading that page. On a desk, while the list is read, the reading pane's head strip and `LoadingRows` stand where the first row will be read; with nothing listed, the strip alone. The detail's head at its height with a bar for the title, `LoadingRows`, `ErrorState`; a number GitHub does not have fails in the reading pane alone, with no bar for a title. |
 | Issues | The same workbench: Segments Open, Closed, All, a label select (`?state=` and `?label=`; the labels read again with the page's refresh), **New** (title, description, labels; the repository is read again after, for the strip's count); rows with state mark, number and title, author, updated, comments (labels once widened). The detail (`?issue=<n>`): state, number and title, **Edit**, **Close** (as completed or not planned) or **Reopen**, `⋯`; facts (opened by, updated, labels) and the body, its links in the same tab. An act on the first row read keeps it, as for Pull requests. A phone: one pane, Edit in the `⋯`. | Issues switched off: `MissingThing`; **Settings**, and the sentence sending there, only for someone who may administer. Loading, empty and failed as Pull requests. |
-| Actions | Workbench: workflows beside their runs. The side lists All workflows, then each workflow (name, its file in mono, a state word only when it is not active); it resizes and keeps its width, and the picked one is in `?workflow=`. The runs head names the workflow, with **Run** (inputs in a dialog) only where `dispatch.available`, or "Runs on its triggers" with GitHub's reason in a tooltip, and a `⋯` with Open on GitHub. Runs are one height each: state dot and word from `runState` in a fixed column, the title (a link to the run, same tab), the workflow when All, branch, event, actor and time. Verbs show on hover and are always drawn on touch: **Re-run** (all, or failed jobs, for a failed run) once finished and **Cancel** (confirmed) while queued or running. The list is read again every 15 s while a run is live. Phone: Workflows · Runs on a `PaneBar`. | Workflows unreadable: GitHub's sentence in one line, with All workflows' runs still beside it. No runs: "No runs yet." |
+| Actions | Workbench: workflows beside their runs. The side lists All workflows, then each workflow (name, its file in mono, a state word only when it is not active); it resizes and keeps its width, and the picked one is in `?workflow=`. The runs head names the workflow, with **Run** (inputs in a dialog) only where `dispatch.available`; otherwise a switched-off workflow's state word ("Disabled") or "Runs on its triggers", with GitHub's reason in a tooltip (`workflowNoRun`); and a `⋯` with Open on GitHub. Runs are one height each: state dot and word from `runState` in a fixed column, the title (a link to the run, same tab), the workflow when All, branch, event, actor and time. Verbs show on hover and are always drawn on touch: **Re-run** (all, or failed jobs, for a failed run; held while its request is out) once finished and **Cancel** (confirmed) while queued or running. While a run is live and the list shows its first page only, it is read again 15 s after each answer: one timer, never over a read still out, waiting while the tab is hidden (`armReread`). After Run, Re-run or Cancel it is read three more times 5 s apart, as GitHub makes a started run a moment later. Phone: Workflows · Runs on a `PaneBar`. | Workflows unreadable: GitHub's sentence in one line, with All workflows' runs still beside it. No runs: "No runs yet." A `?workflow=` the list does not hold: "No workflow <id>." with **All workflows**. No workflows at all: "No workflows." alone, no panes and no bar. |
 | Access | Reading view; from `lg` **You** beside **Collaborators** and **Invitations**, one column below. You: the role as the head's count; one sentence of what you may do (`accessSummary`: "You can do everything here.", the allowed acts joined, or "You can only read here."); the installation's selection and the App's grant in words with **Change what the App reaches on GitHub** (same tab); then only the held acts as rows of one height, each with its reason (truncated, full in a tooltip). The dashboard account's rights first: no `service.control` is one row "Every change", no `destructive` holds Delete. Collaborators: face, login, `bot` tag, the role as a select where you may administer (a word otherwise), a `⋯` with Open on GitHub and Remove; **Invite** on the head line. Invitations when there are any: face, invitee, role · by inviter · age or expired, **Cancel**. Both heads one height, so their hairlines meet. | People loading: two skeleton rows. `readable: false`: GitHub's sentence as one line, no count, no controls; You still reads. A failed read: `ErrorState` with Try again. No collaborators: one line. Refresh re-reads with the rows kept up. |
 | Settings | `SettingsColumn` (centred, max-w-3xl) under one save bar (D8): General (name, default branch, description, homepage, topics, template), Features (issues, wiki, projects, discussions), Pull requests and Commits only when GitHub stated those settings; reasons behind each ⓘ, no helper text. One `SettingForm` sends only the changed fields (`settingsChanges`). A rename lands on the new address (`router.replace`). The danger zone last: Archive or Unarchive, Make public or private, Delete, each one sentence. | A refused save keeps the draft and shows GitHub's words. Without the right, or archived, every value is read in place, disabled, with the reason as the form's note. At 390 the save bar stands over the foot of the screen and nothing scrolls sideways. |
 
@@ -85,13 +86,14 @@ GitHub's own pages open in the same tab with no arrow out, and so do a README's 
 links in a request's or an issue's body (`Markdown`'s `sameTab`).
 
 The dialogs: **Merge** offers the methods in `mergeMethods` and sends the head `sha` the page showed
-(GitHub refuses if it moved; its sentence is shown in the dialog). **Run** has a branch select and the
-inputs by type: a switch for a boolean, a select for a choice, a box for the rest, required ones
-marked and holding **Run** until filled. Archive says it makes the repository read-only and deletes
-nothing. Make public says the code and whole history become visible and anyone can fork it. Make
-private says others' stars and watchers go and public forks may be detached. Delete names the
-repository, says it cannot be undone from here, and asks for `<owner>/<name>`, sent as `X-Confirm`;
-done, the page goes to `/github?account=<connection>`.
+(GitHub refuses if it moved; its sentence is shown in the dialog). **Run** has a branch select and
+the inputs by type: a switch for a boolean, a select for a choice, a box for the rest, required ones
+marked and holding **Run** until filled, and a number checked before it. Inputs left blank are not
+sent, so the workflow's defaults apply (the backend refuses an empty number). Archive says it makes
+the repository read-only and deletes nothing. Make public says the code and whole history become
+visible and anyone can fork it. Make private says others' stars and watchers go and public forks may
+be detached. Delete names the repository, says it cannot be undone from here, and asks for
+`<owner>/<name>`, sent as `X-Confirm`; done, the page goes to `/github?account=<connection>`.
 
 ## What gates which control
 
@@ -105,7 +107,7 @@ checks all of it again.
 | --- | --- |
 | `administer` | Settings form; Archive/Unarchive; visibility (plus `destructive`); collaborator roles, **Invite**, remove and cancel an invitation (removing plus `destructive`) |
 | `delete` | Delete (plus `destructive`) |
-| `push` | **New branch**; delete a branch (plus `destructive`; the default branch never) |
+| `push` | **New branch**; delete a branch (plus `destructive`; never the default branch or a protected one) |
 | `merge` | **Merge** (also held for a draft, a conflict, or no allowed method) |
 | `pulls` | **Close** / **Reopen** a pull request |
 | `createIssues` | **New issue**, **Edit** an issue (GitHub decides an author's own edit) |
@@ -118,9 +120,13 @@ An archived repository's settings are read-only until it is unarchived; only Una
 
 - `frontend/src/components/github/repo/model.test.js` (`bun test`): the views and their old
   addresses, a bare address on arrival and after moving about (`repoTabShown`), the settings diff
-  (only changed, only stated), name, topic and branch rules, the run word and its verbs, a workflow's
-  state, reasons, the grant in words, what you may do in one sentence and what is held
-  (`accessSummary`), the failure kinds.
+  (only changed, only stated), name, topic and branch rules (held to the backend's), the run word and
+  its verbs, a workflow's state and why it cannot be run, a dispatch input's check and the blanks left
+  out, the branches in order and each once, a count with more to read, reasons, the grant in words,
+  what you may do in one sentence and what is held (`accessSummary`), the failure kinds.
+- `frontend/src/components/github/repo/live-reread.test.js` (`bun test`): the runs' re-read fires once
+  after its delay, waits while the tab is hidden and reads once on return, and leaves no timer or
+  listener once disarmed.
 - `frontend/src/components/github/repo/readme-model.test.js` (`bun test`): a README's relative
   pictures and links made whole against its own folder and branch, side by side, as a badge (the
   picture `raw`, the link `blob`) and in its HTML (`<img src>`, `<a href>`, `<video src>`), code
@@ -139,10 +145,15 @@ An archived repository's settings are read-only until it is unarchived; only Una
   with every read let go in four orders and with no runs, languages, README, commits, pull requests
   or checkout, and with many; the line's command held until Local Git answers, Local Git's failure
   with Try again, Refresh keeping the rows up, and its one-line states; Commits' branches beside the
-  history, a branch picked in the address, create and delete with the default refused, and its phone
-  panes; Actions' workflows beside their runs, the pick in the address,
-  dispatch only for a dispatchable workflow with its inputs, re-run and cancel, unreadable workflows,
-  and its phone panes; Access for an admin (one line, people, invitations, remove, cancel, invite), a
+  history, a branch picked in the address, one GitHub does not know, create and delete with the
+  default and a protected branch held, deleting the picked branch, New branch's name rules, refusal
+  and landing, the count with more and an empty repository, and its phone panes; Actions' workflows
+  beside their runs, the pick in the address, a switched-off workflow, one not listed and none at
+  all, dispatch only for a dispatchable workflow with its inputs (a number checked, blanks not sent),
+  re-run (pressed twice, asked once) and cancel, a late page of another workflow's runs, the live
+  re-read on a held clock (one timer, never over a slow read, a hidden tab, stopping when nothing is
+  live and on leaving), the reads after a run is started, unreadable workflows, and its phone panes;
+  Access for an admin (one line, people, invitations, remove, cancel, invite), a
   read-only role (held acts with reasons, unreadable people), the archived repository without the
   administration grant, a reading dashboard account, the two heads' hairlines meeting, and a phone;
   Pull requests and Issues as a list beside one read, the merge sending the sha shown, an address to a
@@ -155,6 +166,6 @@ An archived repository's settings are read-only until it is unarchived; only Una
   Settings only for an admin); reasons on held controls; a settings save sending only what changed, the save
   bar on a phone, a rename landing on the new address, visibility's confirmation, the typed delete
   sending `X-Confirm` and returning to the list; every list row one height in whole pixels.
-- `frontend/tests/browser/design-system.spec.ts` lists `/github/northwind/api?account=1` among the
-  item pages and the identity lines, and its Commits, Pull requests, Issues and Actions views among
-  the pages held to the window.
+- `frontend/tests/browser/design-system.spec.ts` lists `/github/northwind/api?account=1` with its
+  Commits and Actions views among the item pages, the repository among the identity lines, and its
+  Commits, Pull requests, Issues and Actions views among the pages held to the window.

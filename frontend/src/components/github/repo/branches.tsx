@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { BranchPlus, Copy, GitBranch, ShieldCheck, Trash } from "@/components/icons"
 import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
-import { branchProblem } from "@/components/github/repo/model"
+import { branchProblem, branchRows, countSoFar } from "@/components/github/repo/model"
 import {
   AbilityButton,
   ShowMore,
@@ -41,11 +41,6 @@ const BRANCH_ROW = "h-9 pointer-coarse:h-11"
 
 /** The two panes' head strips, one height so their hairlines meet as one rule. */
 export const COMMITS_HEAD = "h-11 min-h-11 gap-2 px-3"
-
-/** The default first, then the rest as GitHub lists them. */
-function ordered(branches: GitHubBranch[]) {
-  return [...branches].sort((a, b) => Number(b.default) - Number(a.default))
-}
 
 /** A branch's page on GitHub: its tree, or (`commits`) its history. */
 export function branchHref(htmlUrl: string, branch: string, kind: "tree" | "commits" = "tree") {
@@ -74,7 +69,8 @@ export function CommitsRowsSkeleton({ rows, rowClass }: { rows: number; rowClass
  * when it opens), the head's sha where there is room, and **New branch**.
  * The picked branch is the accent fill; the rest of a row's verbs (Copy
  * name, Open on GitHub, Delete) are words behind its `⋯`. The default
- * branch is never offered for deletion; GitHub refuses it too.
+ * branch is never offered for deletion, nor is a protected one: GitHub
+ * refuses both, and a protected one was refused only after its confirm.
  */
 export function RepoBranchesPane({
   picked,
@@ -90,7 +86,28 @@ export function RepoBranchesPane({
   })
   const [creating, setCreating] = useState(false)
   const pushReason = useActReason("push", { destructive: true })
-  const branches = ordered(pages.items)
+  const branches = branchRows(pages.items)
+  // A repository with no commit has nothing to start a branch from.
+  const empty =
+    !pages.loading && !pages.error && !pages.hasMore && pages.items.length === 0
+      ? "The repository has no commits yet."
+      : undefined
+
+  // Where the keyboard lands once the list has been read again after a
+  // change: on the branch picked after it. A deleted branch's row went, and
+  // with it the keyboard, to the page's top; a new branch's row was not there
+  // to be on. Not held in the list read (a later page), it lands nowhere.
+  const list = useRef<HTMLUListElement>(null)
+  const landing = useRef<{ on: string; gone?: string; before: GitHubBranch[] } | null>(null)
+  useEffect(() => {
+    const land = landing.current
+    if (!land || pages.loading || pages.items === land.before) return
+    if (land.gone && pages.items.some((b) => b.name === land.gone)) return
+    landing.current = null
+    list.current
+      ?.querySelector<HTMLButtonElement>(`[data-branch="${CSS.escape(land.on)}"] > button`)
+      ?.focus()
+  }, [pages.items, pages.loading])
 
   const remove = (branch: GitHubBranch) =>
     confirm({
@@ -99,6 +116,8 @@ export function RepoBranchesPane({
       description: <p>Deletes it on GitHub. An open pull request from it closes.</p>,
       action: async () => {
         await del(path("/branches"), { query: { name: branch.name } })
+        const next = branch.name === picked ? repo.defaultBranch : picked
+        landing.current = { on: next, gone: branch.name, before: pages.items }
         if (branch.name === picked) onPick(repo.defaultBranch)
         pages.reload()
       },
@@ -107,7 +126,8 @@ export function RepoBranchesPane({
   const verbsOf = (branch: GitHubBranch): VerbSpec[] => {
     const reason = branch.default
       ? "The default branch cannot be deleted. Choose another in Settings first."
-      : pushReason
+      : (pushReason ??
+        (branch.protected ? "It is protected. Lift its protection on GitHub first." : undefined))
     return [
       {
         key: "copy",
@@ -138,18 +158,24 @@ export function RepoBranchesPane({
       <PaneHeader className={COMMITS_HEAD}>
         <h2 className="text-body font-semibold">Branches</h2>
         {pages.items.length > 0 && (
-          <span className="numeric text-hint text-muted-foreground">{pages.items.length}</span>
+          <span className="numeric text-hint text-muted-foreground">
+            {countSoFar(branches.length, pages.hasMore)}
+          </span>
         )}
-        <AbilityButton
-          ability="push"
-          size="xs"
-          variant="outline"
-          className="ml-auto"
-          onClick={() => setCreating(true)}
-        >
-          <BranchPlus />
-          New branch
-        </AbilityButton>
+        {/* The edge is held by this box, not the button: a held button sits
+            inside its reason's wrapper, where its own margin moved nothing. */}
+        <div className="ml-auto flex">
+          <AbilityButton
+            ability="push"
+            disabledReason={empty}
+            size="xs"
+            variant="outline"
+            onClick={() => setCreating(true)}
+          >
+            <BranchPlus />
+            New branch
+          </AbilityButton>
+        </div>
       </PaneHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pages.error && pages.items.length === 0 ? (
@@ -162,6 +188,7 @@ export function RepoBranchesPane({
           <EmptyNote dense>No branches yet.</EmptyNote>
         ) : (
           <ul
+            ref={list}
             aria-label="Branches"
             data-slot="github-branches"
             className="@container min-w-0 space-y-0.5 p-1.5"
@@ -188,6 +215,7 @@ export function RepoBranchesPane({
           onClose={() => setCreating(false)}
           onCreated={(name) => {
             setCreating(false)
+            landing.current = { on: name, before: pages.items }
             pages.reload()
             onPick(name)
           }}
@@ -413,7 +441,11 @@ function NewBranch({
             autoComplete="off"
             spellCheck={false}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value)
+              // GitHub's refusal was of the name as it was; a new one is unasked.
+              setRefused(undefined)
+            }}
           />
         </Field>
         <Field label="From" htmlFor="branch-from">

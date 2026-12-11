@@ -252,28 +252,40 @@ export function usePages<T, P extends { hasMore: boolean }>(
           signal,
         )
         const items = pickRef.current(answer)
-        setState((held) => ({
-          key,
-          items: fresh ? items : [...held.items, ...items],
-          page,
-          hasMore: answer.hasMore,
-          loading: false,
-          last: answer,
-          bypassed: bypass,
-        }))
+        // A later page (Show more, which no change of list aborts) belongs
+        // to the list it was asked for: landing after the reader moved to
+        // another (a workflow, a state chip), it was added under the old key
+        // to the new list's rows, and the new list read as loading for good.
+        setState((held) =>
+          !fresh && held.key !== key
+            ? held
+            : {
+                key,
+                items: fresh ? items : [...held.items, ...items],
+                page,
+                hasMore: answer.hasMore,
+                loading: false,
+                last: answer,
+                bypassed: bypass,
+              },
+        )
       } catch (error) {
         if (signal?.aborted) return
         // A first page that failed leaves nothing of the list before it: its
         // total and its notices were another filter's.
-        setState((held) => ({
-          ...held,
-          key,
-          items: fresh ? [] : held.items,
-          last: fresh ? undefined : held.last,
-          bypassed: fresh ? false : held.bypassed,
-          loading: false,
-          error: error as Error,
-        }))
+        setState((held) =>
+          !fresh && held.key !== key
+            ? held
+            : {
+                ...held,
+                key,
+                items: fresh ? [] : held.items,
+                last: fresh ? undefined : held.last,
+                bypassed: fresh ? false : held.bypassed,
+                loading: false,
+                error: error as Error,
+              },
+        )
       }
     },
     [path, key],
@@ -290,6 +302,8 @@ export function usePages<T, P extends { hasMore: boolean }>(
   const current = state.key === key
   return {
     items: current ? state.items : [],
+    /** How many pages are shown: more than one once the reader asked for more. */
+    page: current ? state.page : 0,
     hasMore: current && state.hasMore,
     loading: state.loading || !current,
     error: current ? state.error : undefined,

@@ -2,12 +2,15 @@ import { ApiError } from "@/lib/api"
 import type {
   GitHubAbilities,
   GitHubAbility,
+  GitHubBranch,
   GitHubInstallation,
   GitHubRepositoryDetail,
   GitHubRepositorySettings,
   GitHubRepositoryUpdate,
   GitHubRole,
   GitHubRun,
+  GitHubWorkflow,
+  GitHubWorkflowInput,
 } from "@/lib/github-types"
 
 /**
@@ -439,6 +442,70 @@ export function runVerbs(run: Pick<GitHubRun, "status" | "conclusion">): {
   }
 }
 
+/**
+ * Why the picked workflow's head has no **Run**, as a quiet word and the
+ * reason behind it. A workflow switched off on GitHub runs on nothing, so it
+ * says so; it read "Runs on its triggers" until 0.9.3.
+ */
+export function workflowNoRun(workflow: Pick<GitHubWorkflow, "state" | "dispatch">): {
+  word: string
+  reason: string
+} {
+  const state = actionsWorkflowState(workflow.state)
+  if (state) {
+    const word = state.word.charAt(0).toUpperCase() + state.word.slice(1)
+    return { word, reason: workflow.dispatch.message ?? state.reason ?? word }
+  }
+  return {
+    word: "Runs on its triggers",
+    reason:
+      workflow.dispatch.message ??
+      "It has no workflow_dispatch trigger, so it runs only on the events it names.",
+  }
+}
+
+/**
+ * What one dispatch input's value would be refused for, said before **Run**:
+ * a required one left empty, or a number that is not one. The backend refuses
+ * both (`checkInputs`).
+ */
+export function dispatchInputProblem(
+  input: Pick<GitHubWorkflowInput, "required" | "type">,
+  value: string | undefined,
+): string | undefined {
+  const text = value?.trim() ?? ""
+  if (!text) return input.required ? "Required." : undefined
+  if (input.type === "number" && !Number.isFinite(Number(text))) return "A number."
+  return undefined
+}
+
+/**
+ * What a dispatch sends: the inputs with a value, the blank ones left out so
+ * GitHub applies their defaults. A blank sent as "" was a value, and the
+ * backend refuses it for a number or a choice ("is a number, not \"\""), so
+ * a workflow with an optional number input left blank could not be started.
+ */
+export function dispatchValues(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ""))
+}
+
+/**
+ * The branches read so far as the side column lists them: the default first,
+ * then the rest as GitHub lists them, each once. Past a hundred branches the
+ * first page carries the default ahead of GitHub's own order, and its own
+ * page lists it again.
+ */
+export function branchRows(branches: GitHubBranch[]): GitHubBranch[] {
+  const seen = new Set<string>()
+  const once = branches.filter((branch) => !seen.has(branch.name) && seen.add(branch.name))
+  return once.sort((a, b) => Number(b.default) - Number(a.default))
+}
+
+/** A count of what has been read, with a `+` while GitHub has more pages of it. */
+export function countSoFar(count: number, more: boolean): string {
+  return more ? `${count}+` : String(count)
+}
+
 /** How a failed read of the repository is drawn. */
 export type RepoFailure =
   | { kind: "missing"; message: string }
@@ -468,23 +535,35 @@ export function labelColour(color: string | undefined): string | undefined {
   return color && /^[0-9a-fA-F]{6}$/.test(color) ? `#${color}` : undefined
 }
 
-/** A branch name git would take: the rules `git check-ref-format` holds, said in one line. */
+/**
+ * A branch name the backend takes (`githubrepos.ValidBranchName`, git's
+ * `check-ref-format` rules for a branch), said in one line before Create
+ * rather than as the server's refusal after it. It held only some of them
+ * until 0.9.3, so `.hidden`, `a/.b`, `x.lock/y`, `HEAD` and `refs/heads/x`
+ * were offered and then refused.
+ */
 export function branchProblem(name: string): string | undefined {
   const value = name.trim()
   if (!value) return "A branch needs a name."
-  if (
-    value.startsWith("-") ||
-    value.startsWith("/") ||
-    value.endsWith("/") ||
-    value.endsWith(".") ||
-    value.endsWith(".lock") ||
-    value.includes("..") ||
-    value.includes("//") ||
-    value.includes("@{") ||
-    value === "@" ||
-    /[\s~^:?*[\\\x00-\x1f\x7f]/.test(value)
-  ) {
-    return "Not a name git accepts: no spaces, '..', '~', '^', ':', '?', '*', '[' or '\\'."
+  if (new TextEncoder().encode(value).length > 255) return "At most 255 characters."
+  if (value.startsWith("refs/")) return "Leave out refs/."
+  if (value.startsWith("-")) return "It cannot start with '-'."
+  if (value.startsWith("/") || value.endsWith("/") || value.includes("//")) {
+    return "No empty part between slashes."
+  }
+  if (value.endsWith(".")) return "It cannot end with '.'."
+  if (value.includes("..")) return "No '..'."
+  if (value.includes("@{") || value === "@" || value === "HEAD") {
+    return "Git reads that as a revision."
+  }
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0
+    if (code < 0x20 || code === 0x7f || ch === "\uFFFD") return "No control characters."
+    if (ch === " ") return "No spaces."
+    if ("~^:?*[\\".includes(ch)) return `No '${ch}'.`
+  }
+  if (value.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock"))) {
+    return "No part may start with '.' or end with '.lock'."
   }
   return undefined
 }

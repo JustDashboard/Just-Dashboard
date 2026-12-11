@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { dispatchInputProblem, dispatchValues } from "@/components/github/repo/model"
 import { useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
@@ -62,13 +63,22 @@ export function ActionsDispatchDialog({
   )
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
-  const missing = workflow.dispatch.inputs.filter((i) => i.required && !inputs[i.name]?.trim())
+  const problems = Object.fromEntries(
+    workflow.dispatch.inputs.map((input) => [
+      input.name,
+      dispatchInputProblem(input, inputs[input.name]),
+    ]),
+  )
+  const held = Object.values(problems).some(Boolean)
   const run = async () => {
-    if (missing.length > 0 || busy) return
+    if (held || busy) return
     setBusy(true)
     setRefused(undefined)
     try {
-      await post(path(`/actions/workflows/${workflow.id}/dispatch`), { ref, inputs })
+      await post(path(`/actions/workflows/${workflow.id}/dispatch`), {
+        ref,
+        inputs: dispatchValues(inputs),
+      })
       notify.success(`Started ${workflow.name}`)
       onStarted()
     } catch (err) {
@@ -88,7 +98,7 @@ export function ActionsDispatchDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={run} disabled={missing.length > 0} pending={busy}>
+          <Button onClick={run} disabled={held} pending={busy}>
             <Play className="size-3.5" />
             Run
           </Button>
@@ -137,8 +147,17 @@ export function ActionsDispatchDialog({
               </div>
             )
           }
+          // Required and still empty is said by its mark and the held Run, not
+          // in red before anything was typed.
+          const problem = problems[input.name] === "Required." ? undefined : problems[input.name]
           return (
-            <Field key={input.name} label={label} htmlFor={id} info={input.description}>
+            <Field
+              key={input.name}
+              label={label}
+              htmlFor={id}
+              info={input.description}
+              error={problem}
+            >
               {input.type === "choice" && input.options?.length ? (
                 <Select value={inputs[input.name]} onValueChange={set}>
                   <SelectTrigger id={id} className="w-full">
