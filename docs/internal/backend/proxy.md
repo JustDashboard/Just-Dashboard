@@ -2486,7 +2486,16 @@
   `server_name`s by each line's `server:`/`host:`, grouped by level, message with quoted values and
   numbers replaced, and upstream; recognised lines carry a plain title and advice (refused upstream,
   timeouts, too-large bodies with the size to raise `client_max_body_size` to, missing files, TLS
-  handshakes and so on).
+  handshakes and so on). With no `site`, `scope=all` (`proxysvc.AllErrors`, `site_errors_all.go`)
+  reads nginx's main error log and every site's own (`AllSiteLogs`, each `logs.Error` confined again,
+  each resolved file once, a site naming the main log covered by it; two sites naming one file split
+  its lines by `server_name`), since the dashboard's deployment routes and many hand-written sites
+  write only their own and leave the main log empty. Groups keep the site in their key and carry it as
+  `site` (empty for the main log), body advice uses that site's limit, and `maxErrorGroups` caps the
+  merged report. `sources` lists each file (main first) with `exists`, its window `lines`, its own
+  `complete` and a `note` when it could not be read; `complete` is every file's, and the request fails
+  only when no file could be read. It stops between files once the request's context is done and
+  says so. `scope=all` with a `site`, or any other `scope`, is a 400.
 - **Proxy alerts** (`api/proxy_alerts.go`, `api/handlers_proxy_alerts.go`; tables `proxy_alert_rules`,
   `proxy_alert_state`, `proxy_alert_events` in `store/schema_proxy.go`): rules of kind `cert_expiring`
   (`params.days` from 21/7/3/1), `cert_expired`, `renewal_failed` (the last certbot run or its reload
