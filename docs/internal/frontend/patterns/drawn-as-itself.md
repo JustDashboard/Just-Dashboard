@@ -342,5 +342,7 @@ words below 32rem, and the account is its avatar alone below 36rem (`compact="fi
 **Text a person wrote on a forge is drawn as the Markdown it is.** A pull request's description and
 each comment on it are rendered by `components/markdown.tsx` from the tree `lib/markdown.ts` reads, on this
 product's type ladder rather than GitHub's, with a `#123` and an `@mention` linking to the forge. It is
-drawn with elements, never `innerHTML`; raw HTML is dropped where it is layout and shown as text
-otherwise, and an image becomes a link to itself, because the page's `img-src` is its own origin.
+drawn with elements, never `innerHTML`: raw HTML is read as the Markdown it means where it is a
+picture, a link, a break, code or a fold (`readHtml`), dropped where it is layout and shown as text
+otherwise. A picture the forge serves is fetched through this server and one from anywhere else is
+named and not fetched, because the page's `img-src` is its own origin.
