@@ -254,6 +254,42 @@ test.describe("the frame", () => {
     await expect(page).toHaveURL(/\?account=1&pull=42&tab=pulls$/)
   })
 
+  test("a view reached by a link is remembered without writing the address it landed on again", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    await expect(page.locator("[data-slot=github-recent-commits]")).toBeVisible()
+    // The page's own history writes, not the router's (which carry its state): any of them
+    // made once a link has landed drops the navigation the reader's next press started.
+    await page.evaluate(() => {
+      const seen = window as unknown as { writes: string[] }
+      seen.writes = []
+      const replace = window.history.replaceState.bind(window.history)
+      window.history.replaceState = (data, unused, url) => {
+        if (!(data as { __NA?: boolean } | null)?.__NA) seen.writes.push(String(url))
+        replace(data, unused, url)
+      }
+    })
+    await page.getByRole("link", { name: "Open pull request #42" }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=pulls&pull=42$/)
+    await expect(page.locator("[data-slot=github-detail-pane] h2")).toContainText(
+      "Send invoices as PDF",
+    )
+    await settle(page)
+    expect(await page.evaluate(() => (window as unknown as { writes: string[] }).writes)).toEqual(
+      [],
+    )
+    // Remembered all the same: the bare address opens on it.
+    await page.goto(API)
+    await expect(
+      page.getByRole("tablist", { name: "Views of northwind/api" }).getByRole("tab", {
+        name: "Pull requests",
+      }),
+    ).toHaveAttribute("aria-selected", "true")
+  })
+
   test("an address naming no view opens the Overview", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto(`${API}&tab=wiki`)
