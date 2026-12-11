@@ -898,6 +898,19 @@ func TestWhatChangedDuringTheWaitStopsTheReboot(t *testing.T) {
 			},
 			reason: `{"reason":"busy"}`, errHas: `"Upgrading packages with apt-get", which ion started, is running here`,
 		},
+		{
+			name: "the hub's jobs could not be read",
+			change: func(t *testing.T, e *env, _ *fakePatch) {
+				// A running upgrade whose start does not read fails every
+				// look for one; it is another server's, so this server's
+				// job list still reads.
+				if _, err := e.svc.st.DB.Exec(`INSERT INTO hub_link_jobs(command_id, kind, server_id, state, phase, started_at, resume)
+					VALUES(?, ?, 'another-server', 'running', '', 'unreadable', '')`, ulid(2), KindPackagesUpgrade); err != nil {
+					t.Fatal(err)
+				}
+			},
+			reason: ``, errHas: "whether packages are being changed could not be read, so the server stays up",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fastReboot(t, rebootTiming{resultWait: 5 * time.Second, settle: 400 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: time.Hour})

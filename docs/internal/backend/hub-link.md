@@ -413,9 +413,10 @@ which calls what the deployment and backup pages call.
   (`RunningJob`, which fails the ask when it cannot look rather than read that as none running); if it has ended by
   the time the ask would start a job or answer a finished one (`settled`), the ask reads everything again, once. An
   ask cut short while it reads the name (its command's 10 minutes, a relink or a shutdown) as a restore runs is
-  answered `busy`, ahead of 7.10.7's taken name and the refusals after it, not with the context's error. No restore can begin while an ask is read, since one begins only from a command and the link
-  runs one command at a time, even across a relink; should that change, a second ending makes the ask `busy` with
-  "ask again" rather than act on what it read. 7.10.7 leaves that answer out, since it cannot happen.
+  answered `busy`, ahead of 7.10.7's taken name and the refusals after it, not with the context's error. No
+  restore can begin while an ask is read, since one begins only from a command and the link runs one command at a
+  time, even across a relink; should that change, a second ending makes the ask `busy` with "ask again" rather than
+  act on what it read. 7.10.7 leaves that answer out, since it cannot happen.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
   (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
