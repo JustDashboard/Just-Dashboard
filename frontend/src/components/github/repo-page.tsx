@@ -13,7 +13,7 @@ import { RepoBranches } from "@/components/github/repo/branches"
 import { RepoCollaborators } from "@/components/github/repo/collaborators"
 import { RepoCommits } from "@/components/github/repo/commits"
 import { RepoIdentity } from "@/components/github/repo/identity"
-import { RepoIssues } from "@/components/github/repo/issues"
+import { RepoIssuesWorkbench } from "@/components/github/repo/issues"
 import {
   REPO_TAB_ADDRESSES,
   REPO_TAB_LABEL,
@@ -24,7 +24,7 @@ import {
   type RepoTab,
 } from "@/components/github/repo/model"
 import { RepoOverview } from "@/components/github/repo/overview"
-import { RepoPulls } from "@/components/github/repo/pulls"
+import { RepoPullsWorkbench } from "@/components/github/repo/pulls"
 import { RepoSettings } from "@/components/github/repo/settings"
 import { REPO_VIEW_PARAMS, RepoProvider, repoPathOf } from "@/components/github/repo/shared"
 import { IdentityHeader } from "@/components/identity-header"
@@ -362,18 +362,10 @@ function RepoLoaded({
           )}
         </TabsContent>
         <TabsContent value="pulls" className={pane("pulls")}>
-          {tab === "pulls" && (
-            <Interim>
-              <RepoPulls />
-            </Interim>
-          )}
+          {tab === "pulls" && <RepoPullsWorkbench />}
         </TabsContent>
         <TabsContent value="issues" className={pane("issues")}>
-          {tab === "issues" && (
-            <Interim>
-              <RepoIssues />
-            </Interim>
-          )}
+          {tab === "issues" && <RepoIssuesWorkbench />}
         </TabsContent>
         <TabsContent value="actions" className={pane("actions")}>
           {tab === "actions" && (
