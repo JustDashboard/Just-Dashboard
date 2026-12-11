@@ -18,14 +18,22 @@ import { LoadingRows } from "@/components/loading"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   RepoDetailBody,
+  RepoDetailEmpty,
   RepoDetailHead,
   RepoListBody,
   RepoListRow,
   RepoListWorkbench,
   RepoRowLabels,
+  useAddressFilter,
   useListPick,
 } from "@/components/github/repo/list-workbench"
-import { AbilityButton, useActReason, usePages, useRepo } from "@/components/github/repo/shared"
+import {
+  AbilityButton,
+  LabelTag,
+  useActReason,
+  usePages,
+  useRepo,
+} from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
@@ -50,6 +58,10 @@ const FILTERS: { value: PullFilter; label: string }[] = [
   { value: "all", label: "All" },
 ]
 
+/** How long apart, and how many times, a request GitHub has not yet worked out is asked again. */
+const SETTLE_MS = 3_000
+const SETTLE_TRIES = 5
+
 const asPull = (pull: GitHubPull) => ({
   state: pull.state,
   draft: pull.draft,
@@ -65,7 +77,11 @@ const asPull = (pull: GitHubPull) => ({
 export function RepoPullsWorkbench() {
   const { path, round } = useRepo()
   const now = useNow(60_000)
-  const [filter, setFilter] = useState<PullFilter>("open")
+  const [filter, setFilter] = useAddressFilter<PullFilter>(
+    "state",
+    "open",
+    FILTERS.map((f) => f.value),
+  )
   const pick = useListPick("pull")
   const pages = usePages<GitHubPull, GitHubPullPage>(
     path("/pulls"),
@@ -81,7 +97,7 @@ export function RepoPullsWorkbench() {
       name="Pull requests"
       sideKey="github.repo.pulls.list"
       slot="github-pulls"
-      shown={pick.number === null ? "list" : "detail"}
+      opened={pick.number}
       head={
         <Segments
           label="Which pull requests"
@@ -131,9 +147,14 @@ export function RepoPullsWorkbench() {
             number={showing}
             round={round}
             onBack={pick.back}
-            onChanged={pages.reload}
+            onChanged={() => {
+              pick.keep(showing)
+              pages.reload()
+            }}
           />
-        ) : null
+        ) : (
+          <RepoDetailEmpty reading={pages.loading && pages.items.length === 0 && !pages.error} />
+        )
       }
     />
   )
@@ -152,13 +173,22 @@ function PullDetail({
   onChanged: () => void
 }) {
   const { repo, path, refresh } = useRepo()
+  // GitHub works out whether a request merges only once it is asked, and
+  // says null until it has: it is asked again a few seconds apart, a few
+  // times, rather than "still being worked out" standing until a refresh.
+  const [settle, setSettle] = useState({ at: 0, tries: 0, again: false })
   const read = usePoll(
     (signal) => get<GitHubPullDetail>(path(`/pulls/${number}`), undefined, signal),
-    0,
+    settle.again ? SETTLE_MS : 0,
     [repo.fullName, number, round],
   )
   const [merging, setMerging] = useState(false)
   const pull = read.data
+  if (pull && read.lastSuccess !== undefined && read.lastSuccess !== settle.at) {
+    const unsettled = pull.state === "open" && pull.mergeable === null
+    const tries = unsettled ? settle.tries + 1 : 0
+    setSettle({ at: read.lastSuccess, tries, again: unsettled && tries <= SETTLE_TRIES })
+  }
   const head = (verbs?: React.ReactNode) => (
     <RepoDetailHead
       back={onBack}
@@ -166,6 +196,7 @@ function PullDetail({
       state={pull ? <PullStateWord pull={asPull(pull)} /> : undefined}
       number={number}
       title={pull?.title}
+      failed={!pull && Boolean(read.error)}
     >
       {verbs}
     </RepoDetailHead>
@@ -201,7 +232,7 @@ function PullDetail({
           <PullFacts pull={pull} />
           <div className="min-w-0">
             {pull.body.trim() ? (
-              <Markdown source={pull.body} repoUrl={repo.htmlUrl} />
+              <Markdown source={pull.body} repoUrl={repo.htmlUrl} sameTab />
             ) : (
               <p className="text-body text-muted-foreground">No description.</p>
             )}
@@ -311,7 +342,9 @@ function PullFacts({ pull }: { pull: GitHubPullDetail }) {
   const now = useNow(60_000)
   return (
     <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
-      <Fact>
+      {/* A branch name has no spaces to break at (a bot's runs past a phone's
+          width), so it breaks anywhere rather than being cut at the line's edge. */}
+      <Fact className="wrap-anywhere">
         <span className="text-foreground">{pull.author}</span> wants{" "}
         <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
         <span className="font-mono text-foreground">{pull.base.ref}</span>
@@ -336,6 +369,17 @@ function PullFacts({ pull }: { pull: GitHubPullDetail }) {
       <Fact className="numeric" title={timestamp(pull.updatedAt)}>
         updated {ago(Date.parse(pull.updatedAt), now)}
       </Fact>
+      {/* A row draws its labels only on a list widened past its default, so
+          the request read says them. */}
+      {pull.labels.length > 0 && (
+        <Fact>
+          <span className="inline-flex items-center gap-1 align-middle">
+            {pull.labels.map((label) => (
+              <LabelTag key={label.name} label={label} />
+            ))}
+          </span>
+        </Fact>
+      )}
     </FactLine>
   )
 }
@@ -507,7 +551,7 @@ function MergeDialog({
       }
     >
       <div className="space-y-4">
-        <p className="text-body">
+        <p className="text-body wrap-anywhere">
           <span className="font-mono">{pull.head.ref}</span> at{" "}
           <span className="font-mono">{pull.head.sha.slice(0, 7)}</span> into{" "}
           <span className="font-mono">{pull.base.ref}</span>.

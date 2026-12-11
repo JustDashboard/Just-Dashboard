@@ -8,6 +8,8 @@ import {
   changeCount,
   draftOf,
   grantWords,
+  listSideMost,
+  listSideWidth,
   nameProblem,
   parseTopics,
   reasonFor,
@@ -231,6 +233,27 @@ describe("abilities", () => {
     expect(
       grantWords({ administration: "read", contents: "write", issues: "write", metadata: "read" }),
     ).toBe("change code and issues · read settings")
+  })
+})
+
+describe("the list beside the one read", () => {
+  const side = { min: 320, max: 560 }
+
+  test("keeps the width asked for while the row has room for the reading pane", () => {
+    expect(listSideWidth(480, 1200, side, 360)).toBe(480)
+    expect(listSideMost(1200, side, 360)).toBe(560)
+  })
+
+  test("gives way on a narrow row, so the reading pane keeps its least", () => {
+    // 1024 wide with the sidebar open leaves a row of about 765px.
+    expect(listSideWidth(560, 765, side, 360)).toBe(405)
+    expect(listSideMost(765, side, 360)).toBe(405)
+  })
+
+  test("never goes under its own least, nor past its most, measured or not", () => {
+    expect(listSideWidth(560, 600, side, 360)).toBe(320)
+    expect(listSideWidth(100, 1200, side, 360)).toBe(320)
+    expect(listSideWidth(900, 0, side, 360)).toBe(560)
   })
 })
 

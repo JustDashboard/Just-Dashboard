@@ -55,10 +55,11 @@ export function useRepo(): RepoContextValue {
 
 /**
  * The address's parameters a view keeps its place in beside `tab` (the pull
- * request or issue open, the branch or workflow picked). They belong to one
- * view, so the page drops them when the reader moves to another.
+ * request or issue open, the branch or workflow picked, the state and label
+ * a list of requests or issues is filtered by). They belong to one view, so
+ * the page drops them when the reader moves to another.
  */
-export const REPO_VIEW_PARAMS = ["pull", "issue", "branch", "workflow"] as const
+export const REPO_VIEW_PARAMS = ["pull", "issue", "branch", "workflow", "state", "label"] as const
 
 export function repoPathOf(connection: number, fullName: string) {
   return (suffix = "") => githubRepoApi(connection, fullName, suffix)

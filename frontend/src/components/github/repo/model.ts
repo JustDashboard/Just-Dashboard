@@ -90,6 +90,32 @@ export const REPO_WORKBENCH: Record<RepoTab, boolean> = {
   settings: false,
 }
 
+/**
+ * The widest a workbench's list may be drawn beside the one read: its own
+ * bound, and never so wide that the reading pane has less than `detailMin`
+ * of the row the two share (`row`, 0 until it is measured). A width dragged
+ * on a wide screen gives way on a narrow one with the sidebar open, rather
+ * than crushing the reading pane's head off its verbs.
+ */
+export function listSideMost(
+  row: number,
+  side: { min: number; max: number },
+  detailMin: number,
+): number {
+  if (row <= 0) return side.max
+  return Math.max(side.min, Math.min(side.max, row - detailMin))
+}
+
+/** The width the list is drawn at: the one asked for, inside `listSideMost`. */
+export function listSideWidth(
+  want: number,
+  row: number,
+  side: { min: number; max: number },
+  detailMin: number,
+): number {
+  return Math.max(side.min, Math.min(listSideMost(row, side, detailMin), want))
+}
+
 /** The reason an ability is false, or undefined when it is not. */
 export function reasonFor(can: GitHubAbilities, ability: GitHubAbility): string | undefined {
   if (can[ability]) return undefined
