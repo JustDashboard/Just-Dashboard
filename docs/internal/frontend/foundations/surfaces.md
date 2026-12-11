@@ -176,8 +176,8 @@ taking a frame:
   one line under them) took the same ground in 0.7.1 at the operator's request: its frame was the
   one box on a page of hairlines, and the decision's sentence had sat in the section head's status
   slot at the page's 16px, louder than the head itself. Runtime's, Databases' and Automation's
-  followed with the rest of the settings pages, through `SettingPicture`; Security's pictures — the
-  firewall's inbound path (`network/firewall-picture.tsx`) — stand on the same ground since 0.7.1.
+  followed with the rest of the settings pages, through `SettingPicture`; the firewall's inbound path
+  (`network/firewall-picture.tsx`) stands on the same ground since 0.7.1.
   The overview's picture of the ways onto the machine and sshd's doors went in 0.9.3; the overview's
   layers are the framed Protection table now, and sshd's ways in are a framed table too. The
   preview beside it is the
