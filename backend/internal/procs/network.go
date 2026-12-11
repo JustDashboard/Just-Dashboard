@@ -40,8 +40,8 @@ import (
 // One reading is shared by every concurrent reader and reused for netReuse,
 // so the table, an open sheet and a second tab cost one `ss` between them. A
 // reading that fails, is slow or is capped leaves network not measured; it
-// never delays or fails the process table. One a fault stopped is kept for a
-// minute (netFaultPause).
+// never delays or fails the process table. One a fault stopped is kept for
+// most of a minute (netFaultPause).
 
 const (
 	// netReuse is how long one socket reading answers every reader. `ss -p`
@@ -61,11 +61,12 @@ const (
 	netMaxWindow   = 30 * time.Second
 	netReadTimeout = 2 * time.Second
 	// netFaultPause is how long a reading a fault stopped answers every
-	// reader, in place of netReuse and netStale: the same output would most
-	// likely stop the next read too, and each fault logs a stack trace, so
-	// the host is read again once a minute, as a supervised loop that panics
-	// is started again within one.
-	netFaultPause = time.Minute
+	// reader before a new read, in place of netReuse: the same output would
+	// most likely stop the next read too, and each fault logs a stack trace.
+	// It is short of the recorder's minute, so the recorder reads again at
+	// its next tick, while the pages' two-second poll is held off for most
+	// of a minute.
+	netFaultPause = 50 * time.Second
 	// netMaxOutput keeps about nine thousand sockets. A host with more is
 	// reported unavailable rather than read in part, since a partial read
 	// would show every process it cut off as idle.
@@ -173,6 +174,8 @@ type netSampler struct {
 	prev   map[string]socketBase
 	prevAt time.Time
 	prevNS string
+	// swapping, when set, runs while swapBaseline holds the lock. Tests only.
+	swapping func()
 }
 
 func newNetSampler() *netSampler {
@@ -217,8 +220,8 @@ func (s *netSampler) start() pendingNet {
 
 // takeOrFault is take, with a fault in reading what ss printed (the host's
 // text, which no parser foresees all of) costing this reading only.
-// Unrecovered, a panic here would end the dashboard; recovered without a
-// reading, the flight would never close and every later scan would join a
+// Unrecovered, a panic here would end the dashboard; recovered by ending the
+// goroutine, the flight would never close and every later scan would join a
 // reading that never ends. The baseline is dropped, as a failed read drops
 // it: the faulted reading may already have replaced it.
 func (s *netSampler) takeOrFault(ctx context.Context) *netReading {
@@ -252,6 +255,9 @@ func (s *netSampler) swapBaseline(sockets []socketSample, at time.Time, ns strin
 	s.prev, s.prevAt, s.prevNS = make(map[string]socketBase, len(sockets)), at, ns
 	for _, sk := range sockets {
 		s.prev[sk.id] = sk.base
+	}
+	if s.swapping != nil {
+		s.swapping()
 	}
 	return prev, prevAt, prevNS
 }
@@ -291,10 +297,11 @@ func (r *netReading) reuse() time.Duration {
 }
 
 // stale is how old the reading may be and still answer a reader whose own
-// read has not finished.
+// read has not finished: past its reuse, by as much for a faulted one as for
+// any, so the scan that starts the next read still has it.
 func (r *netReading) stale() time.Duration {
 	if r.faulted {
-		return netFaultPause
+		return netFaultPause + netStale
 	}
 	return netStale
 }

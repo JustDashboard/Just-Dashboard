@@ -87,17 +87,18 @@ func reading(t *testing.T, s *netSampler) *netReading {
 }
 
 // A fault in reading what ss printed costs that reading, not the dashboard:
-// the reading ends and says so. It answers every reader for a minute, since
-// the same output would most likely fault again, and the reading after it
-// starts the rates over, as after a failed read, since the faulted one may
-// already have replaced the baseline.
+// the reading ends and says so. It answers every reader through the pause,
+// since the same output would most likely fault again, and still answers
+// the scan that starts the next read. That one starts the rates over, as
+// after a failed read, since the faulted one may already have replaced the
+// baseline.
 func TestAFaultInASocketReadingEndsOnlyThatReading(t *testing.T) {
 	c := &clock{at: time.Unix(1_000_000, 0)}
 	src := &fakeSockets{ns: "4:1", out: ssLine("10.0.0.1:5000", "a1", 1200, 3400, owner("app", 10, 3))}
 	s := testSampler(src, c)
-	// As the recorder's, whose minute outlasts the pause: the baseline from
-	// before the fault would still be in range.
-	s.maxWindow = 5 * time.Minute
+	// As the recorder's, whose two-minute window outlasts the pause: the
+	// baseline from before the fault would still be in range.
+	s.maxWindow = 2 * time.Minute
 	if r := reading(t, s); r == nil || r.status != netPending {
 		t.Fatalf("the first reading = %+v", r)
 	}
@@ -113,10 +114,43 @@ func TestAFaultInASocketReadingEndsOnlyThatReading(t *testing.T) {
 	if p := s.start(); p.flight != nil || p.collect(context.Background()) != faulted {
 		t.Fatalf("a scan during the pause = %+v", p)
 	}
+	// Past the pause a scan starts a read, and while it runs the faulted
+	// reading still answers.
 	s.read = src.read
-	c.at = c.at.Add(netFaultPause)
-	if r := reading(t, s); r == nil || r.status != netPending || r.sockets != 1 {
+	src.block = make(chan struct{})
+	c.at = c.at.Add(netFaultPause - netStale)
+	p := s.start()
+	if p.flight == nil || p.collect(context.Background()) != faulted {
+		t.Fatalf("the scan that starts the next read = %+v", p)
+	}
+	close(src.block)
+	select {
+	case <-p.flight.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reading never ended")
+	}
+	if r := p.flight.reading; r == nil || r.status != netPending || r.sockets != 1 {
 		t.Fatalf("the reading after the fault = %+v, want the rates started over", r)
+	}
+}
+
+// A fault while the baseline is swapped under the lock still lets the lock
+// go: the reading ends as faulted, and the next scan is not left waiting.
+func TestAFaultUnderTheSamplersLockLetsItGo(t *testing.T) {
+	c := &clock{at: time.Unix(1_000_000, 0)}
+	src := &fakeSockets{ns: "4:1", out: ssLine("10.0.0.1:5000", "a1", 1200, 3400, owner("app", 10, 3))}
+	s := testSampler(src, c)
+	s.swapping = func() { panic("a fault while the baseline is swapped") }
+	if r := reading(t, s); r == nil || !r.faulted {
+		t.Fatalf("the reading = %+v", r)
+	}
+	c.at = c.at.Add(netFaultPause)
+	started := make(chan pendingNet, 1)
+	go func() { started <- s.start() }()
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the next scan waited on the sampler's lock")
 	}
 }
 

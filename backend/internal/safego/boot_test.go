@@ -10,10 +10,11 @@ import (
 	"testing"
 )
 
-// bareStarts are the functions whose name begins with start, in any case,
-// that may still start a goroutine with a bare `go`, each with why. Everything else a Start function launches
-// goes through Go or Once: that is how the work the dashboard begins at boot,
-// and keeps running while nobody is looking, survives a panic in itself.
+// bareStarts are the functions whose name begins with start, in any
+// case, that may still start a goroutine with a bare `go`, each with why.
+// Everything else a Start function launches goes through Go or Once: that
+// is how the work the dashboard begins at boot, and keeps running while
+// nobody is looking, survives a panic in itself.
 var bareStarts = map[string]string{
 	"internal/netflows/observer_recorder_linux.go Start": "run recovers itself (Recover) and must not be started twice: a kernel session is attached once",
 	"internal/deploy/engine.go startWorker":              "one worker per run, recovered by Recover; the schedule's sweep reclaims a run whose worker died",
