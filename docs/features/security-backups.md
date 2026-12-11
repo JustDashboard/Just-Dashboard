@@ -2,7 +2,7 @@
 
 A verdict on how exposed the host is, and a map of everything that is not backed up yet.
 
-<a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview drawing the ways in, from the internet through the firewall to the shell"></a>
+<a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview: what needs attention with the button that fixes it, each layer of protection as a table row, and the access boundary"></a>
 
 <p align="center"><sub><b>Security</b> — exposure, SSH, logins and who is attacking</sub></p>
 

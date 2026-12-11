@@ -8,12 +8,13 @@ disagree, the standard wins.
 ## Security draws what it watches (from §14)
 
 **The Security section draws what it watches.** All eight pages use the reading register, and
-since 0.7.1 the overview, Firewall and SSH each draw a wiring picture on the page's own ground,
+from 0.7.1 the overview, Firewall and SSH each drew a wiring picture on the page's own ground
+(only Firewall's still stands: 0.9.3 took the others out, below),
 in the `WireNode`/`AnimatedBeam` vocabulary the deployment and Configuration pictures
 speak, with the line as the state (dashed where a layer is missing, red where one is off, amber
 where it works but should not be relied on, moving where it carries). The overview's
-(`perimeter.tsx`) is the two ways onto the machine — the internet's through the firewall, fail2ban
-and sshd, and this browser's through the allowlist to the dashboard — and it describes the layers
+(`perimeter.tsx`, removed in 0.9.3) was the two ways onto the machine — the internet's through the firewall, fail2ban
+and sshd, and this browser's through the allowlist to the dashboard — and it described the layers
 and their states, not the reach of every port. The strip of seven posture checks above it
 (`posture-strip.tsx`) and the findings it narrowed went with the automatic posture findings in
 0.7.5. Firewall's (`network/firewall-picture.tsx`) folds the rules by where they lead — in from the
@@ -96,8 +97,8 @@ for ufw, sshd or an unknown interface. Source choices in the firewall dialog use
 
 **Since 0.8.7 the overview and Logins open on a line and a picture, with no tile row.** The
 overview's five linked tiles stood between its identity line and the picture, and four of them said
-what a node already said. The picture (`perimeter.tsx`) stands directly under the line now and
-carries each reading on its node: the peers and sockets on the internet's, the policy, the rule
+what a node already said. The picture (`perimeter.tsx`) stood directly under the line from then until 0.9.3 and
+carried each reading on its node: the peers and sockets on the internet's, the policy, the rule
 count and the open ports on the firewall's, the jails and bans on fail2ban's, how a login gets in
 (`ssh-reading.ts`) on sshd's, and a fifth node for who is signed in. A node's mark is the way to its
 page (Connections, Firewall, Intrusion, SSH, Logins), so the row of links is the picture. A layer
