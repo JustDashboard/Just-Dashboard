@@ -130,12 +130,28 @@ export function RequestsWorkspace({
   scope,
   inspect,
   headlineAside,
+  merged,
+  originOf,
 }: {
   /**
    * Where this record lives on the API — `/deploy/12` or `/proxy/sites/shop` —
    * so a deployment's requests and a site's are one workspace over two routes.
    */
   base: string
+  /**
+   * The record is several routes' read as one — every site behind the proxy
+   * (`/proxy/requests`). It has no live tail and no export: both continue
+   * from one route's cursor, and a merged window has none. Live and Export
+   * are not drawn rather than drawn disabled, and the window's own poll is
+   * what keeps the rows fresh.
+   */
+  merged?: boolean
+  /**
+   * Which of the merged record's sites answered a request, as its row says
+   * it. Absent, the rows have no such column: one route's requests are all
+   * its own.
+   */
+  originOf?: (entry: RequestEntry) => string | undefined
   /**
    * Parameters every read of the record carries — a deployment's
    * `{ environment }` while its staging environment is the one shown.
@@ -292,6 +308,11 @@ export function RequestsWorkspace({
     const next =
       routed === false ? (
         emptyAction
+      ) : merged ? (
+        // Each site's form is where its access log is turned on.
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/proxy/sites">Open Sites</Link>
+        </Button>
       ) : !data.driver ? (
         <Button size="sm" variant="outline" asChild>
           <Link href="/proxy">Open Proxy &amp; TLS</Link>
@@ -315,8 +336,9 @@ export function RequestsWorkspace({
       latencyKnown={data?.latency ?? false}
       live={live}
       liveState={tail.state}
-      onLiveChange={setLive}
+      onLiveChange={merged ? undefined : setLive}
       exportHref={exportHref}
+      exportable={!merged}
     />
   )
 
@@ -489,6 +511,7 @@ export function RequestsWorkspace({
             outputFor={outputFor}
             traceLink={traceLink}
             renderInline={inline}
+            originOf={originOf}
             selected={inspect ? shown : undefined}
             onSelect={
               inspect
@@ -543,7 +566,9 @@ export function RequestsWorkspace({
                 description={
                   narrowed
                     ? "Nothing matched. Widen the window or clear the filters."
-                    : "No request arrived in the window you chose. Widen it, or turn Live on and watch for the first one."
+                    : merged
+                      ? "No request arrived in the window you chose. Widen it to read further back."
+                      : "No request arrived in the window you chose. Widen it, or turn Live on and watch for the first one."
                 }
               />
             }
@@ -770,6 +795,7 @@ function RequestFilterBar({
   liveState,
   onLiveChange,
   exportHref,
+  exportable = true,
 }: {
   query: RequestQuery
   onQueryChange: (next: RequestQuery) => void
@@ -778,9 +804,12 @@ function RequestFilterBar({
   latencyKnown: boolean
   live: boolean
   liveState: SocketState
-  onLiveChange: (live: boolean) => void
+  /** Absent for a record with no tail to follow: Live is then not drawn. */
+  onLiveChange?: (live: boolean) => void
   /** Absent until the window has answered: an export repeats that answer's question. */
   exportHref?: string
+  /** False for a record that cannot be exported: Export is then not drawn. */
+  exportable?: boolean
 }) {
   const network = query.client ? networkOf(query.client) : undefined
   const Place = network ? NETWORK_GLYPH[network.kind] : undefined
@@ -1017,22 +1046,24 @@ function RequestFilterBar({
             not drawn at all while Live is off. */}
         {latencyKnown && <TookFilter query={query} onQueryChange={onQueryChange} />}
 
-        <Button
-          size="sm"
-          variant="outline"
-          aria-pressed={live}
-          onClick={() => onLiveChange(!live)}
-          title="Follow new requests as they arrive, on top of this window"
-          className={cn(
-            "shrink-0 gap-2 px-2.5 font-normal",
-            live && "border-border-strong bg-accent",
-          )}
-        >
-          {live ? <LiveDot state={liveState} /> : <StatusDot tone="stopped" />}
-          <span className="text-body">Live</span>
-        </Button>
+        {onLiveChange && (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-pressed={live}
+            onClick={() => onLiveChange(!live)}
+            title="Follow new requests as they arrive, on top of this window"
+            className={cn(
+              "shrink-0 gap-2 px-2.5 font-normal",
+              live && "border-border-strong bg-accent",
+            )}
+          >
+            {live ? <LiveDot state={liveState} /> : <StatusDot tone="stopped" />}
+            <span className="text-body">Live</span>
+          </Button>
+        )}
 
-        {exportHref ? (
+        {!exportable ? null : exportHref ? (
           <Button
             size="sm"
             variant="outline"
@@ -1217,8 +1248,22 @@ function WindowNotes({
   if (!data.latency) {
     notes.push(
       <span key="latency">
-        {data.driver === "nginx" ? "nginx" : "This ingress"} records no request duration, so there
-        is no timing column.
+        {data.sites ? "These sites" : data.driver === "nginx" ? "nginx" : "This ingress"}{" "}
+        {data.sites ? "record" : "records"} no request duration, so there is no timing column.
+      </span>,
+    )
+  }
+  // A record merged across sites vouches only for the sites it read: the
+  // ones that keep none are said, each with its reason on a pointer, so a
+  // quiet window is not read as a quiet site that was never recorded.
+  const unread = (data.sites ?? []).filter((site) => site.status !== "available")
+  if (data.sites && unread.length > 0) {
+    notes.push(
+      <span
+        key="unread"
+        title={unread.map((site) => `${site.site}: ${site.reason ?? "no record"}`).join("\n")}
+      >
+        {unread.length} of {plural(data.sites.length, "site")} not in this record
       </span>,
     )
   }

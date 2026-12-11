@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { backendOf, requestPulse, routeMap, routeVerdict, siteBackend } from "./route-map"
+import { backendOf, routeVerdict, siteBackend } from "./site-backend"
 
 const listener = (port, extra = {}) => ({
   protocol: "tcp",
@@ -48,16 +48,6 @@ const target = (vhost, address, state, extra = {}) => ({
   line: 1,
   state,
   ...extra,
-})
-
-const hour = (name, requests, errorRate = 0) => ({
-  site: name,
-  file: "",
-  status: "available",
-  requests,
-  errorRate,
-  bytes: 0,
-  complete: true,
 })
 
 describe("what answers behind a route", () => {
@@ -127,65 +117,6 @@ describe("what answers behind a route", () => {
   })
 })
 
-describe("the route map", () => {
-  const app = site("app.example.com", { upstreams: ["http://127.0.0.1:3000"] })
-  const www = site("www.example.com", { upstreams: ["http://127.0.0.1:3000"] })
-  const api = site("api.example.com", { upstreams: ["http://127.0.0.1:8000"] })
-  const off = site("off.example.com", { enabled: false, upstreams: ["http://127.0.0.1:9"] })
-  const upstreams = {
-    checkedAt: "",
-    targets: [
-      target(app, "127.0.0.1:3000", "up", { ms: 2 }),
-      target(www, "127.0.0.1:3000", "up", { ms: 3 }),
-      target(api, "127.0.0.1:8000", "refused"),
-    ],
-  }
-
-  test("leads with a route that is down, then the busiest, and draws no disabled site", () => {
-    const map = routeMap({
-      vhosts: [app, www, api, off],
-      listeners: [listener(3000)],
-      upstreams,
-      traffic: [
-        hour("app.example.com", 900),
-        hour("www.example.com", 4000),
-        hour("api.example.com", 10),
-      ],
-    })
-    expect(map.domains.map((d) => d.id)).toEqual([
-      "api.example.com",
-      "www.example.com",
-      "app.example.com",
-    ])
-    expect(map.domains[0].down).toBe(true)
-    expect(map.total).toBe(3)
-    expect(map.hidden).toBe(0)
-  })
-
-  test("two domains sending to one application meet at one node, their hours summed", () => {
-    const map = routeMap({
-      vhosts: [app, www],
-      listeners: [listener(3000)],
-      upstreams,
-      traffic: [hour("app.example.com", 900), hour("www.example.com", 4000)],
-    })
-    expect(map.apps).toHaveLength(1)
-    expect(map.apps[0]).toMatchObject({
-      product: "nodejs",
-      state: "up",
-      requests: 4900,
-      domains: ["www.example.com", "app.example.com"],
-    })
-  })
-
-  test("past its limit it counts the routes it left out", () => {
-    const many = Array.from({ length: 11 }, (_, i) => site(`s${i}.example.com`))
-    const map = routeMap({ vhosts: many, listeners: [] })
-    expect(map.domains).toHaveLength(8)
-    expect(map.hidden).toBe(3)
-  })
-})
-
 describe("the verdict on the routes", () => {
   const a = site("a", { upstreams: ["http://127.0.0.1:1"] })
   const b = site("b", { upstreams: ["http://127.0.0.1:2", "http://127.0.0.1:3"] })
@@ -218,14 +149,6 @@ describe("the verdict on the routes", () => {
   })
 })
 
-describe("how fast a pulse runs", () => {
-  test("slowest at a request a minute, quicker the busier, never faster than 1.5s", () => {
-    expect(requestPulse(10)).toBe(4)
-    expect(requestPulse(6_000)).toBeLessThan(requestPulse(600))
-    expect(requestPulse(10_000_000)).toBe(1.5)
-  })
-})
-
 describe("a deployment's route", () => {
   const owner = { projectId: 7, environmentId: 175, project: "frontend", environment: "production" }
   const routed = (extra = {}) =>
@@ -242,8 +165,6 @@ describe("a deployment's route", () => {
     expect(backend.projectId).toBe(7)
     expect(backend.name).toBe("frontend")
     expect(backend.address).toBe("10.0.0.3:3000")
-    const map = routeMap({ vhosts: [routed()], listeners: [] })
-    expect(map.apps[0]).toMatchObject({ projectId: 7, name: "frontend" })
   })
 
   test("keeps the name the sockets give, and an archived project names nothing", () => {

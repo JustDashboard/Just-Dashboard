@@ -132,12 +132,31 @@ export type ErrorGroup = {
   server?: string
   title?: string
   advice?: string
+  /** In a read of every log, the site whose own log the lines came from. */
+  site?: string
+}
+
+/** One file a read of every error log opened, and what it gave. */
+export type ErrorSource = {
+  /** The site that names the file as its own; none for nginx's main log. */
+  site?: string
+  path: string
+  exists: boolean
+  /** The lines of the window the file held. */
+  lines: number
+  complete: boolean
+  note?: string
 }
 
 export type ErrorReport = {
   site?: string
-  /** The site's own log, nginx's narrowed to the site's names, or nginx's whole. */
-  scope: "site" | "shared" | "main"
+  /**
+   * The site's own log, nginx's narrowed to the site's names, nginx's main
+   * log alone, or the main log and every site's own read as one.
+   */
+  scope: "site" | "shared" | "main" | "all"
+  /** The files a read of every log opened; absent for a single log. */
+  sources?: ErrorSource[]
   path: string
   exists: boolean
   since: string

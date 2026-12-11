@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import { get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import type { AuditEntry } from "@/lib/types"
@@ -7,7 +8,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Row, RowList, RowsSkeleton } from "@/components/row-list"
+import { useViewState } from "@/lib/view-state"
 import { ActionMark, ActionName, actorName } from "@/components/audit/marks"
 import { cn } from "@/lib/utils"
 
@@ -18,6 +20,9 @@ import { cn } from "@/lib/utils"
  * prefix and a certificate action never matches a substring elsewhere.
  */
 const FAMILIES = ["proxy.", "certificates.", "system.packages."]
+/** How many changes the overview names. */
+const LIMIT = 5
+
 const QUERY = FAMILIES.map((p) => `action_prefix=${encodeURIComponent(p)}`).join("&")
 
 /**
@@ -26,18 +31,28 @@ const QUERY = FAMILIES.map((p) => `action_prefix=${encodeURIComponent(p)}`).join
  * that did not go through is the change most worth seeing here. Read by
  * the accounts that may read the audit log, which is system.admin.
  *
- * Five, two lines each: it sits in the rail beside the routes, and eight
- * three-line rows ran the rail a screen past the routes it stands beside,
- * leaving the wide column empty all the way down. The rest are the audit
- * log's.
+ * Five rows, drawn as the certificates beside them are (`Row`): the
+ * action's mark, what was done over what it was done to and by whom, and
+ * when. The rest are the audit log's.
  */
 export function RecentChanges() {
   const activity = usePoll(
     (signal) =>
-      get<{ entries: AuditEntry[]; total: number }>(`/audit/?${QUERY}&limit=5`, undefined, signal),
+      get<{ entries: AuditEntry[]; total: number }>(
+        `/audit/?${QUERY}&limit=${LIMIT}`,
+        undefined,
+        signal,
+      ),
     60_000,
   )
   const entries = activity.data?.entries
+  // It waits as the number of rows it drew last time: a host with one change
+  // on record does not wait as five and pull the log under it up.
+  const [waiting, rememberWaiting] = useViewState("proxy.overview.changes.rows", LIMIT)
+  const landed = Math.max(1, entries?.length ?? 0)
+  useEffect(() => {
+    if (entries && waiting !== landed) rememberWaiting(landed)
+  }, [entries, waiting, landed, rememberWaiting])
 
   return (
     <Panel plain>
@@ -53,34 +68,23 @@ export function RecentChanges() {
             className="mt-3"
           />
         ) : !entries ? (
-          <div className="space-y-3 py-1">
-            <Skeleton className="h-4 w-56" />
-            <Skeleton className="h-4 w-40" />
-          </div>
+          <RowsSkeleton rows={waiting} className="pt-1" />
         ) : entries.length === 0 ? (
-          <EmptyNote dense className="text-left">
-            No proxy, certificate or package changes recorded yet.
-          </EmptyNote>
+          <div className="pt-1">
+            {/* A `Row`'s box, which is what the list waits as next time. */}
+            <EmptyNote as="div" className="flex min-h-15 items-center justify-center py-0">
+              No proxy, certificate or package changes recorded yet.
+            </EmptyNote>
+          </div>
         ) : (
-          <ul aria-label="Recent changes" className="animate-rise divide-y divide-hairline">
+          <RowList aria-label="Recent changes" className="animate-rise pt-1">
             {entries.map((entry) => (
-              <li key={entry.id} className="flex min-w-0 items-center gap-3 py-2">
-                <ActionMark action={entry.action} />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex min-w-0 items-center justify-between gap-2">
-                    <ActionName action={entry.action} className="min-w-0 truncate text-xs" />
-                    {entry.success ? (
-                      <span className="numeric shrink-0 text-hint text-muted-foreground">
-                        {relativeTime(entry.ts)}
-                      </span>
-                    ) : (
-                      <Status tone="danger" label={`Failed · ${entry.status}`} />
-                    )}
-                  </div>
-                  <p
-                    className="truncate text-hint text-muted-foreground"
-                    title={entry.target ? `${entry.target} · ${actorName(entry)}` : undefined}
-                  >
+              <Row
+                key={entry.id}
+                leading={<ActionMark action={entry.action} />}
+                title={<ActionName action={entry.action} />}
+                subtitle={
+                  <span title={entry.target ? `${entry.target} · ${actorName(entry)}` : undefined}>
                     {entry.target && (
                       <span className={cn("font-mono", !entry.success && "text-foreground")}>
                         {entry.target}
@@ -89,11 +93,24 @@ export function RecentChanges() {
                     {entry.target && " · "}
                     {actorName(entry)}
                     {!entry.success && ` · ${relativeTime(entry.ts)}`}
-                  </p>
-                </div>
-              </li>
+                  </span>
+                }
+                trailing={
+                  entry.success ? (
+                    <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
+                      {relativeTime(entry.ts)}
+                    </span>
+                  ) : (
+                    <Status
+                      tone="danger"
+                      label={`Failed · ${entry.status}`}
+                      className="text-hint"
+                    />
+                  )
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         )}
       </PanelBody>
     </Panel>

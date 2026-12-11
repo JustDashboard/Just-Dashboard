@@ -116,6 +116,7 @@ export function RequestConsole({
   outputFor,
   traceLink,
   renderInline,
+  originOf,
   selected,
   onSelect,
   paging,
@@ -160,6 +161,12 @@ export function RequestConsole({
    * that is open.
    */
   renderInline?: (entry: RequestEntry) => React.ReactNode
+  /**
+   * Which site answered, in a record read across several: a column after the
+   * time at a desk, and the first of a phone row's facts. A record of one
+   * route gives none, and the rows have no such column.
+   */
+  originOf?: (entry: RequestEntry) => string | undefined
   /**
    * The request the page's inspector shows. Given `onSelect`, a
    * row is pressed to inspect it beside the list rather than to open under
@@ -349,6 +356,15 @@ export function RequestConsole({
                       >
                         {clock(entry.time)}
                       </span>
+                      {originOf && (
+                        <span
+                          data-slot="request-origin"
+                          title={originOf(entry)}
+                          className="hidden w-44 shrink-0 truncate text-muted-foreground md:block"
+                        >
+                          {originOf(entry) ?? "—"}
+                        </span>
+                      )}
                       <MethodWord
                         method={entry.method}
                         plain={plain}
@@ -398,6 +414,9 @@ export function RequestConsole({
                           className="pl-12 font-sans text-hint text-muted-foreground"
                         >
                           <Fact className="numeric shrink-0">{clock(entry.time)}</Fact>
+                          {originOf?.(entry) && (
+                            <Fact className="min-w-0 truncate">{originOf(entry)}</Fact>
+                          )}
                           <Fact>
                             <MethodWord method={entry.method} plain={plain} className="shrink-0" />
                           </Fact>
