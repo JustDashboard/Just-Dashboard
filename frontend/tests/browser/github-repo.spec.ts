@@ -644,6 +644,12 @@ test.describe("the views", () => {
         // Everything landed: the README's head is the last drawn, and nothing waits.
         await expect(overview.locator("[data-slot=github-readme]")).toBeVisible()
         await expect(overview.locator("[data-slot=skeleton]")).toHaveCount(0)
+        // And nothing moved as the last of them was drawn, however late it was drawn.
+        await risen(page)
+        const end = await headTops(page)
+        for (const [head, top] of Object.entries(seen)) {
+          expect(end[head], `"${head}" once everything landed`).toBe(top)
+        }
       })
     }
   }
