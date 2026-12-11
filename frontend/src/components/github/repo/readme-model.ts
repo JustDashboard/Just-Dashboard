@@ -151,6 +151,9 @@ const BLOCK_START =
 /** A heading's line, which the renderer reads as words of its own. */
 const HEADING_START = / {0,3}#{1,6}[^\S\n]/y
 
+/** A quote's mark, which the renderer takes off once per level (`QUOTE` in `lib/markdown.ts`). */
+const QUOTE_MARK = / {0,3}> ?/y
+
 /**
  * The prose with each reference `at` finds made whole, read from left to
  * right as the renderer reads it (`parseInline`): a backslash keeps the
@@ -164,11 +167,16 @@ function rewriteProse(
   const out: string[] = []
   let copied = 0
   let index = 0
-  // Where the line being read begins, and whether it is a heading's, so a
-  // span opened in a heading ends with it. Each jump is looked back along
-  // once, so this stays one pass.
+  // Where the line being read begins, how many quote marks it is under and
+  // whether its words are a heading's, so a span opened in a heading ends
+  // with it and one in a quote goes on only under as many marks. Each jump is
+  // looked back along once, so this stays one pass.
   let line = 0
-  let heading: [number, boolean] = [-1, false]
+  let words: { line: number; quotes: number; heading: boolean } = {
+    line: -1,
+    quotes: 0,
+    heading: false,
+  }
   const jump = (to: number) => {
     for (let back = Math.min(to, prose.length) - 1; back >= index; back--) {
       if (prose[back] === "\n") {
@@ -185,8 +193,16 @@ function rewriteProse(
       continue
     }
     if (ch === "`") {
-      if (heading[0] !== line) heading = [line, sticky(HEADING_START, prose, line)]
-      jump(codeSpanEnd(prose, index, heading[1]))
+      if (words.line !== line) {
+        let quotes = 0
+        let from = line
+        while (sticky(QUOTE_MARK, prose, from)) {
+          from = QUOTE_MARK.lastIndex
+          quotes++
+        }
+        words = { line, quotes, heading: sticky(HEADING_START, prose, from) }
+      }
+      jump(codeSpanEnd(prose, index, words.heading, words.quotes))
       continue
     }
     if (ch === "!" || ch === "[" || ch === "<") {
@@ -220,11 +236,13 @@ function sticky(pattern: RegExp, text: string, start: number): boolean {
  * (`heading`). A blank line (spaces and a carriage return are blank too, as
  * a README written on Windows ends its lines) or a line that starts a block
  * ends them, so a stray backtick in one item, a heading or a paragraph never
- * swallows the links of the next. Worked out in one look along the reach
- * that stops at the first run long enough, so a run is never tried once per
- * backtick and a span is read once.
+ * swallows the links of the next. Under `quotes` quote marks the words go on
+ * only on a line under as many, read after its marks as the renderer reads
+ * a quote's body. Worked out in one look along the reach that stops at the
+ * first run long enough, so a run is never tried once per backtick and a
+ * span is read once.
  */
-function codeSpanEnd(prose: string, start: number, heading = false): number {
+function codeSpanEnd(prose: string, start: number, heading = false, quotes = 0): number {
   let run = start
   while (prose[run] === "`") run++
   const length = run - start
@@ -238,11 +256,18 @@ function codeSpanEnd(prose: string, start: number, heading = false): number {
       index = end
     } else if (prose[index] === "\n") {
       if (heading) break
-      let next = index + 1
+      let from = index + 1
+      let marks = 0
+      while (marks < quotes && from < limit && sticky(QUOTE_MARK, prose, from)) {
+        from = QUOTE_MARK.lastIndex
+        marks++
+      }
+      if (marks < quotes) break
+      let next = from
       while (next < limit && (prose[next] === " " || prose[next] === "\t" || prose[next] === "\r"))
         next++
-      if (next >= limit || prose[next] === "\n" || sticky(BLOCK_START, prose, index + 1)) break
-      index++
+      if (next >= limit || prose[next] === "\n" || sticky(BLOCK_START, prose, from)) break
+      index = from
     } else index++
   }
   const ticks = Math.min(length, longest)

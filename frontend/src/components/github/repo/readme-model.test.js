@@ -120,6 +120,27 @@ describe("absoluteReadme", () => {
     expect(at("Run `npm\ninstall` then see [docs](docs/a.md) and `x`.")).toContain(made)
     expect(at("- a `b\n  c` [docs](docs/a.md) `y`")).toContain(made)
     expect(at("Run `a\n[docs](docs/a.md)` now")).toBe("Run `a\n[docs](docs/a.md)` now")
+    // In a quote the words go on only under as many marks: a quote's line after another is
+    // the same paragraph, a line under fewer marks or none, an empty mark or a block is not.
+    for (const source of [
+      "> Run `a\n> [docs](docs/a.md)` now",
+      "> > Run `a\n> > [docs](docs/a.md)` now",
+      ">Run `a\r\n>  [docs](docs/a.md)` now",
+      "> - a `b\n>   [docs](docs/a.md)` now",
+    ]) {
+      expect(at(source)).toBe(source)
+    }
+    for (const source of [
+      "> a `b\nSee [docs](docs/a.md) `c`",
+      "> > a `b\n> See [docs](docs/a.md) `c`",
+      "> a `b\n>\n> See [docs](docs/a.md) `c`",
+      "> a `b\n> \r\n> See [docs](docs/a.md) `c`",
+      "> a `b\n> - see [docs](docs/a.md) `c`",
+      "> a `b\n> > see [docs](docs/a.md) `c`",
+      "> # Install `foo\n> See [docs](docs/a.md) and `x`.",
+    ]) {
+      expect(at(source)).toContain(made)
+    }
     // A `|` in a paragraph, and a rule under one that a paragraph holds, are no table.
     expect(at("Use `a | b` and [docs](docs/a.md).")).toContain(made)
     expect(at("text a | b\n---\nrun `[docs](docs/a.md)`")).toBe(
@@ -172,6 +193,10 @@ describe("absoluteReadme", () => {
       "# `a\nb ",
       "| `a | b |\n",
       "`a\n_ _ _ _ _ _ _ _ x\n",
+      // Quote marks a span is looked under, line after line.
+      "> `a\n",
+      "> > > `a\n> > ",
+      "> ".repeat(300) + falling + "\n",
       falling + "\n" + "- ".repeat(50) + "x\n",
     ]) {
       at(filler.repeat(Math.ceil(100_000 / filler.length)))
