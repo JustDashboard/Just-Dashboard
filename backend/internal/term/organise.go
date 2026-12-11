@@ -176,8 +176,8 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	// though that try usually lands it. That try is what lands it whole when
 	// its writes gave up behind an older change's: tmux would otherwise keep
 	// the older change's values up to and including the write this change
-	// arrived during, so it could end on parts of both, or on the older change
-	// whole.
+	// arrived during, so tmux could end on parts of both, or on the older
+	// change whole.
 	handed = true
 	m.retryOptions(tmuxName, w, failed)
 	if len(live) > 0 {
