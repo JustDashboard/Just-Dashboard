@@ -212,14 +212,20 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 	// From Background, not from the request: the whole point is that this
 	// outlives the call that asked for it.
 	ctx, cancel := context.WithTimeout(context.Background(), spec.Timeout)
-	e := m.registerLocked(Job{
+	// Answered with this value, not read back from the entry after the go
+	// below: a runner that returns at once could be over by then, and the job
+	// console (useJobConsole, frontend/src/components/job-console.tsx) opens a
+	// job's stream only while it runs, so a job handed over finished would show
+	// no output and never fire onSuccess.
+	job := Job{
 		ID: newID(), Kind: spec.Kind, Title: spec.Title, Target: spec.Target,
 		Status: StatusRunning, StartedAt: time.Now().UTC(), StartedBy: spec.StartedBy, Capability: spec.Capability,
-	}, cancel, exclusive != "")
+	}
+	e := m.registerLocked(job, cancel, exclusive != "")
 	m.mu.Unlock()
 
 	go m.run(ctx, cancel, e, run)
-	return e.snapshotJob(), true
+	return job, true
 }
 
 // register adds a running job. Adopt uses it for a job whose id and start
