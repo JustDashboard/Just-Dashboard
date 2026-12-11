@@ -57,7 +57,7 @@ func TestRewritePortNamesBothFamiliesWhenNothingWasRead(t *testing.T) {
 // first, a socket moved to 2222 goes on answering on 22 as well — a port move
 // that leaves the old port open.
 func TestSocketDropInClearsTheInheritedListenList(t *testing.T) {
-	file := socketDropIn("ssh.socket", "2222", []string{"0.0.0.0:22", "[::]:22"})
+	file := socketDropIn("ssh.socket", []string{"2222"}, []string{"0.0.0.0:22", "[::]:22"})
 	lines := []string{}
 	for _, l := range strings.Split(file, "\n") {
 		if strings.HasPrefix(l, "ListenStream=") {

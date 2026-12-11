@@ -152,6 +152,42 @@ func TestUnconfirmedSSHChangeIsRestoredByTheHostWithoutTheBackend(t *testing.T) 
 	}
 }
 
+// An apply on a host 0.9.2 configured moves the old drop-in's lines into the
+// new one and removes it; an unconfirmed change puts the old file back and
+// takes the new one away.
+func TestUnconfirmedSSHChangeRestoresTheOldDropIn(t *testing.T) {
+	h := pendingSSHHost(t)
+	legacy := filepath.Join(filepath.Dir(h.dropIn), sshLegacyDropIn)
+	if err := os.WriteFile(legacy, []byte("PermitRootLogin no\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	change, err := h.BeginSSHChange(WithPendingConfirmation(context.Background(), 7), []SSHFile{
+		{Path: h.dropIn, Candidate: []byte("PermitRootLogin no\nPasswordAuthentication no\n")},
+		{Path: legacy},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.dropIn, []byte("PermitRootLogin no\nPasswordAuthentication no\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(legacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(legacy); err != nil || string(got) != "PermitRootLogin no\n" {
+		t.Fatalf("old drop-in = %q, %v", got, err)
+	}
+	if _, err := os.Stat(h.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the new drop-in survived recovery: %v", err)
+	}
+}
+
 func TestBootRecoveryOfAnSSHChangeDoesNotWaitOnSSHJobs(t *testing.T) {
 	h := pendingSSHHost(t)
 	change := h.begin(t, true)

@@ -90,13 +90,17 @@ func TestIncludesDropIns(t *testing.T) {
 	if !includesDropIns(dir) {
 		t.Error("an Include at the top should be found")
 	}
-
-	// An Include *after* a directive means a drop-in setting that directive
-	// would be ignored — a file this dashboard wrote and sshd discarded.
+	// Below a directive it still includes the drop-ins; whether a value
+	// written there wins is the plan's question, answered per directive.
 	other := t.TempDir()
 	write(t, filepath.Join(other, "sshd_config"), "Port 22\nInclude /etc/ssh/sshd_config.d/*.conf\n")
-	if includesDropIns(other) {
-		t.Error("an Include below a directive must not count")
+	if !includesDropIns(other) {
+		t.Error("an Include below a directive still includes the drop-ins")
+	}
+	none := t.TempDir()
+	write(t, filepath.Join(none, "sshd_config"), "Port 22\n")
+	if includesDropIns(none) {
+		t.Error("a file with no Include includes nothing")
 	}
 }
 
@@ -237,17 +241,6 @@ func TestApplySSHSettingsRejectsUnknownKeys(t *testing.T) {
 	}
 }
 
-func TestCountAuthorizedKeys(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "authorized_keys")
-	write(t, path, "# a comment\n\nssh-ed25519 AAAA one\nssh-rsa AAAA two\n")
-	if got := countAuthorizedKeys(path); got != 2 {
-		t.Fatalf("counted %d, want 2", got)
-	}
-	if got := countAuthorizedKeys(filepath.Join(t.TempDir(), "missing")); got != 0 {
-		t.Fatalf("counted %d for a missing file", got)
-	}
-}
-
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -298,18 +291,24 @@ func TestGuardSSHPort(t *testing.T) {
 // is a lockout written as a whitelist.
 func TestGuardAllowUsers(t *testing.T) {
 	current := &SSHDConfig{KeyedAccounts: []KeyedAccount{{User: "deploy", Keys: 1}}}
-	if err := guardAllowUsers(current, "someone-else", true); err == nil {
+	off := func(allow string) map[string]string {
+		return map[string]string{"passwordauthentication": "no", "kbdinteractiveauthentication": "no", "allowusers": allow}
+	}
+	if err := guardSSHLockout(current, off("someone-else")); err == nil {
 		t.Fatal("allowed a list excluding every keyed account")
 	}
-	if err := guardAllowUsers(current, "deploy admin", true); err != nil {
+	if err := guardSSHLockout(current, off("deploy admin")); err != nil {
 		t.Fatalf("refused a list that includes the keyed account: %v", err)
+	}
+	if err := guardSSHLockout(current, off("deploy@192.0.2.0/24")); err != nil {
+		t.Fatalf("user@host names the account: %v", err)
 	}
 	// With passwords still on, the list is a restriction rather than the only
 	// way in, and refusing it would block a legitimate tightening.
-	if err := guardAllowUsers(current, "someone-else", false); err != nil {
+	if err := guardSSHLockout(current, map[string]string{"allowusers": "someone-else"}); err != nil {
 		t.Fatalf("refused with passwords still available: %v", err)
 	}
-	if err := guardAllowUsers(current, "", true); err != nil {
+	if err := guardSSHLockout(current, off("")); err != nil {
 		t.Fatalf("an empty list is no restriction at all: %v", err)
 	}
 }
@@ -322,7 +321,7 @@ func TestValidateSSHListValues(t *testing.T) {
 	if err := validateSSHValue(def, ""); err != nil {
 		t.Errorf("an empty list means no restriction and must be allowed: %v", err)
 	}
-	for _, bad := range []string{"deploy; rm -rf /", "deploy\nPermitRootLogin yes", "a$b"} {
+	for _, bad := range []string{"deploy; rm -rf /", "deploy\nPermitRootLogin yes", "a$b", "deploy@", "*"} {
 		if err := validateSSHValue(def, bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
@@ -335,7 +334,10 @@ func TestValidateSSHPort(t *testing.T) {
 	if err := validateSSHValue(def, "2222"); err != nil {
 		t.Errorf("rejected a valid port: %v", err)
 	}
-	for _, bad := range []string{"0", "70000", "-1"} {
+	if err := validateSSHValue(def, "22 2222"); err != nil {
+		t.Errorf("rejected two ports: %v", err)
+	}
+	for _, bad := range []string{"0", "70000", "-1", "22 22", "", "22 abc"} {
 		if err := validateSSHValue(def, bad); err == nil {
 			t.Errorf("accepted port %q", bad)
 		}
@@ -505,12 +507,12 @@ func TestGuardSSHLockoutIgnoresBastionSettings(t *testing.T) {
 // has to name the socket drop-in a port move writes as well as the directive
 // file, with the bytes each will hold.
 func TestSSHPlanNamesEveryFileItWrites(t *testing.T) {
-	plan := &SSHApplyPlan{File: "/etc/ssh/sshd_config.d/99-just-dashboard.conf", Content: "Port 2222\n"}
+	plan := &SSHApplyPlan{File: "/etc/ssh/sshd_config.d/00-just-dashboard.conf", Content: "Port 2222\n"}
 	if files := plan.Files(); len(files) != 1 || files[0].Path != plan.File || plan.SocketUnit() != "" {
 		t.Fatalf("directive-only plan=%+v unit=%q", files, plan.SocketUnit())
 	}
 	plan.Socket = SSHSocket{Unit: "ssh.socket", DropIn: "/etc/systemd/system/ssh.socket.d/10-just-dashboard.conf", Listen: []string{"0.0.0.0:22", "[::]:22"}}
-	plan.SocketPort = "2222"
+	plan.SocketPorts = []string{"2222"}
 	files := plan.Files()
 	if len(files) != 2 || files[1].Path != plan.Socket.DropIn || plan.SocketUnit() != "ssh.socket" {
 		t.Fatalf("socket plan=%+v", files)
