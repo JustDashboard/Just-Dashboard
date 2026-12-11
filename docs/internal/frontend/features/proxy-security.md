@@ -181,13 +181,14 @@ comparisons were removed in 0.7.5
 Since 0.8.7 the overview is its identity line, the picture of the ways in and the access-boundary
 report: the picture's nodes carry the readings (connections, firewall, fail2ban, sshd, who is signed
 in) and their marks link to Connections, Firewall, Intrusion, SSH and Logins. Logins
-(`/security/logins`) opens on this server's identity line and a picture of where sessions are held
-from, who is attacking and which accounts are in; then open sessions (End session, `system.admin`
-and `destructive`), attackers ranked by attempts (Block at the firewall and the address lookups in
-each row's menu; an address the firewall already denies reads "blocked"), and the login record
-(Successful / Failed for administrators as `?failed=1`, a filter as `?q=`, new records held behind
-"N new logins · Show"). Checked by `security-logins.spec.ts` and `security-ui.spec.ts`; captures of
-every state with `JD_SECURITY_SHOTS=<folder>` and `security-logins-shots.spec.ts`
+(`/security/logins`, 0.9.3) opens on this server's identity line, then three views in the address:
+Sessions (`?tab=` absent: the findings, then Signed in now with End behind `system.admin` and
+`destructive`), History (`?tab=history`: the login record by day, searched as `?q=`, filtered by
+`?account=` and `?internet=1`, Older for a longer page) and Failed attempts (`?tab=failed`,
+administrators only, the old `?failed=1` lands here: by address with who already blocks it and Block,
+by account tried, a 24 hours / 7 days / 30 days window). Checked by `security-logins.spec.ts` and
+`security-ui.spec.ts`; captures of every state with `JD_SECURITY_SHOTS=<folder>` and
+`security-logins-shots.spec.ts`
 
 Intrusion (0.8.7) is an identity line, a picture of the internet, this server and the three
 engines, and one engine at a time as a view in the address: `?tab=fail2ban`, `crowdsec`, `suricata`
@@ -284,7 +285,10 @@ strip were removed in 0.7.5.
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a
   ban, a rate-limited packet — never an accepted login, an `ignoreip` match or an allowed packet,
   which can be the operator's own; an outbound packet's address is this host's, and gets no verbs.
-- **Logins** (0.8.7) opens on this server's identity line and a picture of where sessions are held
-  from, who is attacking and which accounts are in (`logins-picture.tsx`); then the open sessions as
-  one-line cards, attackers as a `RankList` and the login record as the page's one framed table.
-  Addresses use the inline `Address`; address block and lookup actions remain in `address-verbs.tsx`.
+- **Logins** (0.9.3) opens on this server's identity line, then three views (`logins-panels.tsx`):
+  Sessions (`logins-sessions.tsx`: findings, then Signed in now as a table), History
+  (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
+  share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
+  every state, a two-line list below `lg`); End and Block are `logins-actions.tsx`; the words, the
+  findings and the day groups are `logins-reading.ts`. Addresses use the inline `Address`; the address
+  lookups remain in `address-verbs.tsx`.
