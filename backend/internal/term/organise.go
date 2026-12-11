@@ -173,9 +173,9 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	// made while these writes were failing. A session this process does not
 	// hold gets the retry's first try only, with a context of its own, and
 	// this change still answers that it could not confirm it was stored,
-	// though that try usually lands it. That try is what
-	// lands it whole when its writes gave up behind an older change's: the
-	// older change, part written, could otherwise leave tmux with its own
+	// though that try usually lands it. That try is what lands it whole when
+	// its writes gave up behind an older change's: the older change, part
+	// written, could otherwise leave tmux on parts of both, such as its own
 	// title and this change's folder.
 	handed = true
 	m.retryOptions(tmuxName, w, failed)

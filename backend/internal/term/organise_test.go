@@ -252,9 +252,9 @@ func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
 // On a session this process does not hold, a change whose writes give up
 // behind an older change's is still landed whole, by the one try the retry
 // makes in the background. Otherwise tmux would end on parts of both: the
-// older change's title, its folder or the newer change's depending on which
-// write the newer change arrived during, and the newer change's favourite and
-// colour. The test runs for both of those writes.
+// older change's values up to and including the write the newer change
+// arrived during, and the newer change's after it. The test runs for the
+// title and the folder write, with every value differing between the two.
 func TestAChangeThatGaveUpIsLandedWhole(t *testing.T) {
 	for _, during := range []string{"one", "f1"} {
 		t.Run("during "+during, func(t *testing.T) {
@@ -267,15 +267,15 @@ func TestAChangeThatGaveUpIsLandedWhole(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			first := make(chan error, 1)
-			go func() { first <- m.SetMeta(ctx, name, SessionMeta{Title: "one", Folder: "f1"}) }()
+			older := SessionMeta{Title: "one", Folder: "f1", Colour: "red"}
+			go func() { first <- m.SetMeta(ctx, name, older) }()
 			gate.waitReached(t)
 			// Given up once recorded, rather than on a clock, so that a slow
 			// listing in the ownership check cannot end it before it records.
 			newer, giveUp := context.WithCancel(ctx)
 			second := make(chan error, 1)
-			go func() {
-				second <- m.SetMeta(newer, name, SessionMeta{Title: "two", Folder: "f2"})
-			}()
+			want := SessionMeta{Title: "two", Folder: "f2", Favourite: true, Colour: "blue"}
+			go func() { second <- m.SetMeta(newer, name, want) }()
 			waitForRecorded(t, m, name, folderOption, "f2")
 			giveUp()
 			if err := <-second; err == nil {
@@ -291,9 +291,14 @@ func TestAChangeThatGaveUpIsLandedWhole(t *testing.T) {
 				if s.Name != name {
 					continue
 				}
-				if s.Title != "two" || s.Folder != "f2" {
-					t.Fatalf("tmux holds title %q and folder %q, want the newer change whole",
-						s.Title, s.Folder)
+				got := SessionMeta{
+					Title:     s.Title,
+					Folder:    s.Folder,
+					Favourite: s.Favourite,
+					Colour:    s.Colour,
+				}
+				if got != want {
+					t.Fatalf("tmux holds %+v, want the newer change whole: %+v", got, want)
 				}
 				return
 			}
@@ -405,7 +410,7 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 	// A test that fails with the gate shut leaves its held writes waiting on
 	// it: opening it lets them end. The script also gives up once the gate's
 	// folder is gone, which t.TempDir removes straight after, since a check
-	// every hundredth of a second can miss the gate opening in between; and
+	// every few hundredths of a second can miss the gate opening in between; and
 	// after a minute by the clock in any case, past every test's own deadline,
 	// for a test binary that dies before its cleanups run. A script left
 	// waiting would outlive the binary.
