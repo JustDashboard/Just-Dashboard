@@ -167,16 +167,19 @@ function IssuesWorkbench() {
                 </SelectContent>
               </Select>
             )}
-            <AbilityButton
-              ability="createIssues"
-              size="sm"
-              variant="outline"
-              className="ml-auto"
-              aria-label="New issue"
-              onClick={() => setCreating(true)}
-            >
-              New
-            </AbilityButton>
+            {/* The edge is held by this box, not the button: a held button sits
+                inside its reason's wrapper, where its own margin moved nothing. */}
+            <div className="ml-auto flex">
+              <AbilityButton
+                ability="createIssues"
+                size="sm"
+                variant="outline"
+                aria-label="New issue"
+                onClick={() => setCreating(true)}
+              >
+                New
+              </AbilityButton>
+            </div>
           </>
         }
         list={

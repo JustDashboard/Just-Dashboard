@@ -2327,6 +2327,35 @@ test.describe("Pull requests and Issues", () => {
     await expect(page.locator("[data-slot=github-pull-facts]")).toBeVisible()
   })
 
+  test("a held New stands at the Issues head's edge, where the live one stands", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const create = page.getByRole("button", { name: "New issue" })
+    const edge = async () => {
+      await risen(page)
+      const box = (await create.boundingBox())!
+      return box.x + box.width
+    }
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=issues`)
+    await expect(page.getByRole("combobox", { name: "Label" })).toBeVisible()
+    await expect(create).toBeEnabled()
+    const live = await edge()
+
+    // The same repository archived: New is held with the reason, in the same place.
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await mockGitHubRepo(page, { patch: { "northwind/api": { archived: true } } })
+    await page.goto(`${API}&tab=issues`)
+    await expect(page.getByRole("combobox", { name: "Label" })).toBeVisible()
+    await expect(create).toBeDisabled()
+    await expect(page.locator("[data-slot=blocked]").filter({ has: create })).toHaveAttribute(
+      "aria-label",
+      "northwind/api is archived, so it is read-only until it is unarchived.",
+    )
+    expect(Math.abs((await edge()) - live)).toBeLessThan(1)
+  })
+
   test("a new issue sends its title, body and labels, and opens it", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
     let repoReads = 0

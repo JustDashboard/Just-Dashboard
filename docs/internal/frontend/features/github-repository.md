@@ -178,7 +178,7 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
   closed request, the state and label in the address, labels in a request's facts and its body's
   links in the same tab, a number GitHub does not have, a merge GitHub has not worked out asked again,
   issues by state and label, an act on the first row keeping it, the labels read again with the page
-  and the labels, the issue and the request kept while they are,
+  and the labels, the issue and the request kept while they are, a held New at the head's edge,
   a new issue (and the repository read again), the list's kept width and its giving way at 1024, the
   Issues head at the least width, rows' words at one place, a page more that fails, the reading pane
   holding still while the list is read, Back after rows pressed on a desk, the keyboard along the rows
