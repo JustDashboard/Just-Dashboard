@@ -344,10 +344,11 @@ describe("abilities", () => {
     // Its settings join the acts the archive holds, all for one reason: one row.
     expect(summary.held).toEqual([{ key: "rest", words: "Everything else", reason: archived }])
     // Without `destructive` only the deletion waits for it; the rest waits for the unarchive.
+    // "Everything else" is the last row, after the one it leaves out.
     const careful = accessSummary(admin, { archivedReason: archived, destructiveReason: "No." })
     expect(careful.held).toEqual([
-      { key: "rest", words: "Everything else", reason: archived },
       { key: "destructive", words: "Delete the repository", reason: "No." },
+      { key: "rest", words: "Everything else", reason: archived },
     ])
     expect(careful.sentence).toBe("You can unarchive it.")
     // Without the App's grant to administer, those rows keep their own reason
@@ -369,6 +370,104 @@ describe("abilities", () => {
       ["rest", archived],
     ])
     expect(ungranted.held.at(-1).words).toBe("Everything else")
+  })
+
+  test("a session Just Hub opened is not offered the delete the server refuses it", () => {
+    const all = Object.fromEntries(
+      Object.keys(can)
+        .filter((k) => k !== "reasons")
+        .map((k) => [k, true]),
+    )
+    const hub = "Sign in on this server itself to delete a repository."
+    const summary = accessSummary(all, { hubReason: hub })
+    expect(summary.sentence).toBe(
+      "You can change settings, push branches, merge, close pull requests, label issues, open issues and run workflows.",
+    )
+    expect(summary.held).toEqual([{ key: "delete", words: "Delete the repository", reason: hub }])
+    // Without `destructive` the server refuses it for that first, as one row says already.
+    const careful = accessSummary(all, { hubReason: hub, destructiveReason: "No." })
+    expect(careful.held.map((h) => h.key)).toEqual(["destructive"])
+  })
+
+  test("every role, grant, archive and dashboard right reads as one sentence and rows that do not repeat", () => {
+    // `githubrepos.ComputeAbilities`, as the fixtures mirror it.
+    const rank = { read: 1, triage: 2, write: 3, maintain: 4, admin: 5 }
+    const abilities = (role, granted, suspended, archived, hasIssues) => {
+      const can = { reasons: {} }
+      const check = (key, min, grant, unarchived) => {
+        if (suspended) can.reasons[key] = "The App is suspended."
+        else if (rank[role] < rank[min])
+          can.reasons[key] = `Your role is ${role}; this needs ${min}.`
+        else if (!granted.includes(grant)) can.reasons[key] = `Not granted ${grant}.`
+        else if (unarchived && archived) can.reasons[key] = archivedReason("acme/x")
+        else return (can[key] = true)
+        return (can[key] = false)
+      }
+      check("administer", "admin", "administration", false)
+      check("delete", "admin", "administration", false)
+      check("push", "write", "contents", true)
+      check("merge", "write", "contents", true)
+      check("pulls", "triage", "pull_requests", true)
+      check("issues", "triage", "issues", true)
+      check("createIssues", "read", "issues", true)
+      if (can.createIssues && !hasIssues) {
+        can.createIssues = false
+        can.reasons.createIssues = "Issues are switched off."
+      }
+      check("actions", "write", "actions", true)
+      return can
+    }
+    const grants = [
+      ["administration", "contents", "pull_requests", "issues", "actions"],
+      ["contents", "pull_requests", "issues", "actions"],
+      [],
+    ]
+    let seen = 0
+    for (const role of Object.keys(rank))
+      for (const granted of grants)
+        for (const suspended of [false, true])
+          for (const archived of [false, true])
+            for (const hasIssues of [true, false])
+              for (const rights of [{}, { destructiveReason: "No." }, { controlReason: "Read." }])
+                for (const hubReason of [undefined, "Hub."]) {
+                  const can = abilities(role, granted, suspended, archived, hasIssues)
+                  const { sentence, held } = accessSummary(can, {
+                    ...rights,
+                    hubReason,
+                    archivedReason: archived ? archivedReason("acme/x") : undefined,
+                  })
+                  const name = JSON.stringify({
+                    role,
+                    granted,
+                    suspended,
+                    archived,
+                    hasIssues,
+                    rights,
+                    hubReason,
+                  })
+                  seen++
+                  expect(sentence, name).toMatch(/^You can [^.]+\.$/)
+                  // No row twice, no reason empty, a folded row only last.
+                  expect(new Set(held.map((h) => h.words)).size, name).toBe(held.length)
+                  expect(
+                    held.every((h) => h.reason),
+                    name,
+                  ).toBe(true)
+                  const folded = held.findIndex((h) => h.key === "rest" || h.key === "control")
+                  expect(folded === -1 || folded === held.length - 1, name).toBe(true)
+                  // Nothing held is offered in the sentence; nothing at all held reads so.
+                  if (held.length === 0) expect(sentence, name).toBe("You can do everything here.")
+                  if (held.some((h) => /Delete the repository/.test(h.words)))
+                    expect(sentence, name).not.toContain("delete it")
+                  if (archived || rights.controlReason)
+                    expect(sentence, name).not.toContain("change settings")
+                  if (archived && can.administer && !rights.controlReason)
+                    expect(sentence, name).toContain("unarchive it")
+                  const acts = Object.keys(can).filter((k) => k !== "reasons")
+                  if (acts.every((k) => !can[k]) || rights.controlReason)
+                    expect(sentence, name).toBe("You can only read here.")
+                }
+    expect(seen).toBe(5 * 3 * 2 * 2 * 2 * 3 * 2)
   })
 
   test("acts held all for one reason are one row", () => {

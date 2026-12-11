@@ -1812,6 +1812,9 @@ test.describe("access", () => {
       "Your role on acme-labs/design-system is read; this needs admin.",
     )
     await page.keyboard.press("Escape")
+    // Closed, the keyboard is back on the mark it was opened from.
+    await expect(why).toHaveCount(0)
+    await expect(row.getByRole("button", { name: /^Why not: Change settings/ })).toBeFocused()
 
     await page.goto(ACCESS)
     await expect(page.locator("[data-slot=github-collaborators-more]")).toHaveText(
@@ -2727,6 +2730,13 @@ test.describe("settings and the danger zone", () => {
     const row = page.locator("[data-slot=danger-row]").last()
     await expect(row).toContainText("Just Hub")
     await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
+    // Access says the same rather than "You can do everything here."
+    await page.getByRole("tab", { name: "Access" }).click()
+    const you = page.getByRole("region", { name: "You" })
+    await expect(you.locator("[data-slot=github-access-allowed]")).not.toContainText("delete")
+    await expect(you.locator("[data-slot=github-abilities] [data-ability=delete]")).toContainText(
+      "Just Hub",
+    )
   })
 
   test("deleting asks for the full name, sends it as X-Confirm and returns to the list", async ({

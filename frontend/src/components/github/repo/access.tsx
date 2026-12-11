@@ -22,6 +22,7 @@ import {
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   COLLABORATOR_ROLES as ROLES,
+  HUB_DELETE_REASON,
   accessSummary,
   archivedReason,
   collaboratorRole,
@@ -33,6 +34,7 @@ import {
   roleWord,
 } from "@/components/github/repo/model"
 import { AbilityButton, Blocked, useActReason, useRepo } from "@/components/github/repo/shared"
+import { useHubSession } from "@/components/network/hub-session"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, put } from "@/lib/api"
 import { useNow } from "@/hooks/use-now"
@@ -77,10 +79,13 @@ export function RepoAccess() {
 
 function AccessYou() {
   const { repo, controlReason, destructiveReason } = useRepo()
+  // The same read the danger zone holds Delete on, so the two agree.
+  const hub = useHubSession()
   const { sentence, held } = accessSummary(repo.can, {
     controlReason,
     destructiveReason,
     archivedReason: repo.archived ? archivedReason(repo.fullName) : undefined,
+    hubReason: hub ? HUB_DELETE_REASON : undefined,
   })
   const grant = grantWords(repo.installation.permissions)
   return (
