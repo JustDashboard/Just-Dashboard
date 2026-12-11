@@ -10,7 +10,7 @@ import { ForgeFace } from "@/components/git/marks"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
 import { RepoActions } from "@/components/github/repo/actions"
 import { RepoBranches } from "@/components/github/repo/branches"
-import { RepoCollaborators } from "@/components/github/repo/collaborators"
+import { RepoAccess } from "@/components/github/repo/access"
 import { RepoCommits } from "@/components/github/repo/commits"
 import { RepoIdentity } from "@/components/github/repo/identity"
 import { RepoIssues } from "@/components/github/repo/issues"
@@ -385,7 +385,7 @@ function RepoLoaded({
         <TabsContent value="access" className={pane("access")}>
           {tab === "access" && (
             <div className={READING}>
-              <RepoCollaborators />
+              <RepoAccess />
             </div>
           )}
         </TabsContent>
