@@ -89,19 +89,27 @@ the empty canvas are the dashboard's
 
 Routes: `/remote-desktop`, `/remote-desktop/new`, `/remote-desktop/[id]`
 
-Workspace remote desktop. The overview opens on the computers' systems as their own marks and a line
-of facts (how many, how many ready, open sessions, the tailnet) with the verdict beside the name, Add
-a computer as the one command and Check every computer again in the menu after it, drawn while the
-page loads;
-then the picture of a session's path — this browser, this server running guacd, each computer wired
-by whether its port answers and pulsing while a session is open (`picture.tsx`, a `WireFlow` since
-0.9.1: the computers are rows on level lines into the server and the browser's line runs level into
-it from the other side, each computer its name and one line under its mark, which opens its
-screen); the computers as one-line rows (the
-system's mark, the name over the server on it and `account@address:port` in mono, a state dot and
-word, "43 ms direct · used 11m ago" as one line, Stream once paired, Connect and a menu; on a phone
-the mark, the name over its state and reading, and the menu), and the
-tailnet's desktops not added yet. A server without the engine opens on its install, run as a job.
+Workspace remote desktop. The overview opens on the computers' systems as their own marks with
+guacd's version beside the name, the verdict (sessions open, or how many are ready) and a line of
+facts (a tailnet that cannot carry a session first, in warning, then the tailnet and when the last
+session ended), Add a computer as the one command and Check every computer again in
+the menu after it, drawn while the page loads. There is no picture of a session's path: the
+operator asked for the page without it on 11 Dec 2026, and what it drew is the cards' words and
+the line's facts. Then the computers as cards you open (`computer-card.tsx`, `ChoiceRow` with no
+arrow and no Connect button: a press on the card opens the screen in the computer's own mode): the
+system's mark, the name over the ways in ("Remote Desktop", "Stream and Screen Sharing" once a Mac
+is paired) and `account@address:port` in mono with what is not saved in warning, a state dot and
+word over how long the session has run, when it was last used or when the tailnet last saw it, and
+the round trip over its path; the menu holds the other way in (Open in Control, Open in Stream, or
+Set up Stream), Edit and Remove. On a phone the round trip ends the name's line and the state is
+the line under it. The section's head says how many there are (how many are ready is the verdict's), or
+*Not updating* once a later read fails. Beside the computers from `2xl`, and under them below it
+(a column beside them any narrower cut a card's line short), the tailnet's desktops not added
+yet as rows with Add, or, on a server off the tailnet or without Tailscale, that block's
+missing-thing screen with its step; with neither, the computers take the width. An account that is
+not an administrator is told so and asks nothing. Edit can forget the saved password (sessions then
+ask for it), and refuses an empty name or address. A server without the engine opens on its install,
+run as a job.
 An engine that is stopped, removed, shadowed by another container or unread is the missing-thing
 screen as a block with its step (Start, Install, Open Containers, Check again), and Docker not
 answering is Docker's own screen there, never the client's sentence.
@@ -122,7 +130,7 @@ computer's screen's own shape (read off the black padding Sunshine adds round it
 and remembered per computer), with the padding drawn past the frame's edges rather than shown and
 the stream never loaded again for a new shape, with the quality (Light, Smooth, Sharp, Max at
 1440p120 and 80 Mb/s) and unpairing in the tools and the transport on its route (WebRTC on the
-tailnet, else the WebSocket); a paired computer's row has Stream beside Connect. Below `lg` a
+tailnet, else the WebSocket); a paired computer's card names Stream among its ways in. Below `lg` a
 session is one pane at a time over the shared bar (Screen, Tools, Computers), the screen keeping
 its connection and its size while another pane is up; from `lg` to `xl` the computers are a rail
 and the tools a sheet; from `xl` all three stand side by side. Sessions are held
