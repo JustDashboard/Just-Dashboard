@@ -557,7 +557,9 @@ host). What the page says now, in order:
   within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
   as the section's verb for an administrator. A card is one height in every state and while the
   upstream check and the hour land; the columns leave from the right as the section narrows (a
-  container query), and on a phone the state is a toned word on the line under the name.
+  container query), and on a phone the state is a toned word on the line under the name. The card
+  is the thing a thumb presses: `touch-targets-pages.spec.ts` measures it (44px at the least) and
+  hands off the 20px name inside it, which is the link a keyboard and a reader land on.
 - **Certificates** beside **Recent changes** (`overview-certificates.tsx` over
   `certificate-digest.ts`; `activity.tsx`). Both are `RowList`s of one-line rows. Certificates are
   the five that need a look or run out first, each its issuer's mark, where it came from and what it

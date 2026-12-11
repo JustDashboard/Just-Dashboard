@@ -350,8 +350,17 @@ test.describe("under a finger at 390", () => {
     await mockOverview(page)
     await page.goto("/proxy")
     await risen(page)
+    // A card's name is its link for the keyboard and a reader; a thumb presses
+    // the card around it (`ChoiceRow` takes the press itself), so the card is
+    // what is measured, and the 20px line inside it is not a second target.
+    const cardNames = [/^a "Open /]
     for (const name of ["Sites", "Certificates", "Logs"]) {
-      await expectTargets(page.getByRole("region", { name, exact: true }), name)
+      const region = page.getByRole("region", { name, exact: true })
+      await expectTargets(region, name, cardNames)
+      const cards = await region
+        .locator("[data-slot=choice-row]")
+        .evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().height)))
+      expect(Math.min(44, ...cards), `${name}: a card shorter than a thumb`).toBe(44)
     }
   })
 })
