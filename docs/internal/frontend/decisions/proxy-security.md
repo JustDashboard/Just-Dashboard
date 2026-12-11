@@ -42,18 +42,21 @@ with a searchable choice rail and one visible form/result, retaining every other
 engines, fifteen tiles and four framed tables, into one column nearly six thousand pixels long. It
 opens on an identity line (`HostIdentity` laid out as a project's header) whose state is the worst
 thing true of any engine (`posture` in `security/intrusion-model.ts`, unit-tested) and whose one
-command bans by hand through either engine (`ban-dialog.tsx`), then on a `WireFlow` picture
-(`intrusion-picture.tsx`): who knocks, this server with how many addresses it refuses, and each
-engine on the line it reads along with what it holds. The picture has one hub and the hub is the
-machine, since no engine is in the packet's path; an engine that is not installed keeps its place
-as a dashed ring, so the picture is one height in every state. Under it one engine is on screen at
-a time as a view in the address (`?tab=fail2ban|crowdsec|suricata`, the first installed engine
-without one), and the addresses every engine and the firewall refuse are the fourth view,
-`?tab=blocked`. Each engine's view opens on its own line (`engine-head.tsx`), one step down from the
+command bans by hand through either engine (`ban-dialog.tsx`). It had a `WireFlow` picture under
+that line (`intrusion-picture.tsx`, the internet, this server and each engine on a wire); 0.9.3 took
+it out with every picture (*No illustrations* in `standard.md`), and the page is the container page's family
+now: the line, then a view strip. **Overview** (`intrusion-overview.tsx`, the default) is findings
+(`intrusionFindings`, unit-tested: nothing installed, fail2ban stopped, a jail on a missing log,
+your own address banned, CrowdSec with no bouncer, sshd taking passwords with no sshd jail), the
+three engines as one framed table a row each, and every address anything refuses (`blocks-panel.tsx`).
+An engine that is not installed is a row of that table with Install, not a tab; the strip remembers
+the engines it last showed (`security.intrusion.engines`) so it holds still while they are asked.
+`?tab=fail2ban|crowdsec|suricata` opens an engine, `?tab=log` the engines' logs as one workbench
+(`intrusion-log.tsx`; the fail2ban view's last-day readings each open it narrowed), and the old
+`?tab=blocked` and `?tab=jails` land on the Overview and on fail2ban. Each engine`?tab=blocked`. Each engine's view opens on its own line (`engine-head.tsx`), one step down from the
 page's: the section head's anatomy with the engine's 32px mark, its state and facts on one line
 over a hairline (0.9.0; a full identity line there read as a second page header). The certificate,
-port and jail pages use `DetailPage`, `IdentityVerbs` and the shared `Rail`. A jail's banned
-addresses each end on one ⋯ (Unban, Never ban again). Ports is a `ChoiceList` at every width with
+port pages use `DetailPage`, `IdentityVerbs` and the shared `Rail`. Ports is a `ChoiceList` at every width with
 sort in its `ListToolbar`, grouping by application heads a section with `GroupRule`, and the
 Firewall and Clients columns are drawn only when a socket fills them. Its tiles are
 `ReadingLine`s, a log lens's reading among them through `lens-reading-line.tsx`, which keeps the
@@ -62,10 +65,15 @@ press that narrows the log (`ReadingLine`'s own `onPress`: a button laid over th
 `RankList`. A blocked address, a decision and an alert are one line a row at one height
 (`line-list.tsx`: a grid every row shares where the list has 42rem of its own width, two fixed
 lines where it has not, measured on the list and not the window). A jail's detail is a page of its
-own, `/security/intrusion/jails/[jail]`, with the other jails as a rail from `xl` and Alt+↑ and
-Alt+↓ to walk them; tuning a jail stays a dialog, because it is a form. A fail2ban that is installed
-and silent is a state with **Start** (its unit is asked after first, as Docker's is), its client's
-error under a fold, and an absent one hands off to its package as CrowdSec and Suricata do.
+own, `/security/intrusion/jails/[jail]`, without a rail or Alt-walk since 0.9.3 (a host has one to
+three jails, and the jails table is one press back): its line (state, what it watches, banned now;
+Ban as its command, Release all and Tune behind `⋯`), its findings, who it holds as a table with
+when each ban began and ends (`GET /fail2ban/{jail}/bans`, `banip --with-time`) and how often the
+record saw the address, its policy, what it does with a ban, and its log as `?tab=log`; tuning a
+jail stays a dialog, because it is a form. A fail2ban that is installed and silent is a state that
+says why (`fault` on `GET /fail2ban/`: stopped, failed on a jail's missing log, running and not
+answering) with the fix that answers it — **Start**, or point the jail at the journal — and its
+client's words under a fold; an absent one hands off to its package, EPEL first on the RHEL family.
 SSH's four readings are lines on a hue each (`--tag-green` for a login, amber for a failure, red
 for an unknown account, violet for the addresses behind them), and its directives are one centred
 column of `SettingSection`s: a switch for a yes or no, `Segments` for three short words, a list

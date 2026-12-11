@@ -474,6 +474,33 @@ the `fail2ban` lens on the `/logs` routes, and — unlike the ban table it repla
 fail2ban writes only to the journal is read from `journal:fail2ban.service` rather than said to have
 nothing.
 
+**fail2ban is read the same on every release it ships as (0.9.3).** `fail2ban.go` parses what
+0.11.2 to 1.1.1 print (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Rocky 9 from EPEL, Fedora,
+Arch and openSUSE Tumbleweed, each captured from its own package; captures under `netsec/testdata/fail2ban/<distro>/`, tested by
+`fail2ban_distro_test.go`): a jail that reads the journal carries its `journalMatch` rather than an
+empty file list, the banned list is capped at `maxBannedListed` (2000) with the exact count beside it
+(`bannedCapped`), files the jail names that the host lacks are `missing`, and each jail's `banTime`,
+`findTime` and `maxRetry` come with the status. One status read is shared for three seconds and the
+jails are asked four at a time. An installed fail2ban that does not answer carries a `fault`
+(`fail2ban_fault.go`): systemd's state for the unit, and from the unit's journal or the client why —
+`missing-log` (a jail's log file is not on this host, Debian 12 without rsyslog being the common
+case), `config`, `socket` or `permission` — with the line that said so. `POST /fail2ban/{jail}/journal`
+(admin, audited) answers `missing-log`: it points that jail at the journal in the dashboard's drop-in,
+tests the configuration with `fail2ban-client -t` (a refused write is put back) and reloads the jail,
+or starts fail2ban where it could not start. A ban takes an IPv4 or IPv6 address or network
+(`IsBanTarget`), and the boundary gate refuses one that covers the caller. Release all names the
+addresses in batches, since the jail-level `--all` releases nothing. Where fail2ban
+writes no log file the ban record (`/fail2ban/offenders`) is read from the unit's journal, and
+`source` says which was read, or is empty where fail2ban kept no record.
+
+`GET /fail2ban/{jail}/bans` (admin) is who the jail holds with when each ban began and ends, from
+`fail2ban-client get <jail> banip --with-time` (`fail2ban_bans.go`). Every release prints the same
+`IP \tstart + seconds = end`, in the host's local zone, with `+ -1 = 9999-12-31 23:59:59` for a
+ban that never ends (`permanent`); a line it cannot read keeps the address without times, and the
+list stops at 2000 (`capped`). `GET /security/blocks` asks the same of every running jail that holds
+anyone (four at a time, kept 15 s, `Fail2banBanTimes`), so a fail2ban holder in the merged list says
+`since`, `until` or `permanent` as CrowdSec's decisions already did.
+
 **Each area's own log is read on its page, and login records stay the administrator's.** SSH reads
 `auth.log`, else `secure`, else the journal's `sshd`, `sshd-session`, `sshd-auth`, `sudo`, `su` and
 `systemd-logind` lines (`journal-id:`), through the `auth` lens; Firewall reads `ufw.log`, else
