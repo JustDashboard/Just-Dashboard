@@ -55,21 +55,37 @@ export function repoTabOf(address: RepoTabAddress): RepoTab {
   return (REPO_TAB_MOVED as Record<string, RepoTab>)[address] ?? (address as RepoTab)
 }
 
+/** The view each place in the address belongs to (`?pull=` is a pull request read). */
+const PLACE_VIEW: readonly (readonly [string, RepoTab])[] = [
+  ["pull", "pulls"],
+  ["issue", "issues"],
+  ["workflow", "actions"],
+  ["branch", "commits"],
+]
+
 /**
  * The view the page shows for its address: `asked` is the address's `?tab=`,
- * `address` the view `useDetailTab` chose, and `moved` whether the address
- * has changed since the page was arrived at. A bare address opens on the view
- * last left when the reader arrives; once they have moved about the page it
- * is the Overview's own address, so Back from a pull request the Overview
- * opened, after a look at Issues, returns to the Overview rather than to the
- * view last pressed.
+ * `address` the view `useDetailTab` chose, `moved` whether the address has
+ * changed since the page was arrived at, and `places` the address's other
+ * parameters. An address naming a place but no view (`?pull=42`) opens the
+ * view the place is in. Otherwise a bare address opens on the view last left
+ * when the reader arrives; once they have moved about the page it is the
+ * Overview's own address, so Back from a pull request the Overview opened,
+ * after a look at Issues, returns to the Overview rather than to the view
+ * last pressed. The page writes the view it opened on into the address
+ * (`repo-page.tsx`), so the bare address it leaves in the history is only
+ * ever the Overview's.
  */
 export function repoTabShown(
   asked: string | null,
   address: RepoTabAddress,
   moved: boolean,
+  places?: { has: (name: string) => boolean },
 ): RepoTab {
-  return asked === null && moved ? "overview" : repoTabOf(address)
+  if (asked !== null) return repoTabOf(address)
+  const place = places && PLACE_VIEW.find(([name]) => places.has(name))
+  if (place) return place[1]
+  return moved ? "overview" : repoTabOf(address)
 }
 
 export const REPO_TAB_LABEL: Record<RepoTab, string> = {

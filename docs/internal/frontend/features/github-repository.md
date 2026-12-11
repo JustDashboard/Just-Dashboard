@@ -27,9 +27,12 @@ Overview's picks, in `readme-model.test.js`).
   gutter (`max-w-[1440px]`); Commits, Pull requests, Issues and Actions are workbenches held to the
   window, running to the sheet's edges (`REPO_WORKBENCH` in `model.ts`).
 - **The views in the address.** `?tab=` names the view; a bare address opens on the one last left
-  when the reader arrives, and is the Overview's own once they have moved about the page, so Back to
-  it from a view the Overview opened shows the Overview (`repoTabShown`). A `?tab=` naming no view
-  opens the Overview. `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views
+  when the reader arrives, and that view is written into it (replaced), so the step Back to it later
+  is that view's. A bare address met again after moving about is the Overview's own, so Back to it
+  from a view the Overview opened shows the Overview, and the Overview becomes the view remembered,
+  so a reload of it stays there. An address naming a place but no view (`?pull=42`) opens the view
+  the place is in, written in the same way (`repoTabShown`). A `?tab=` naming no view opens the
+  Overview. `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views
   that hold them since 0.9.3 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it
   (`?pull=`, `?issue=`, `?branch=`, `?workflow=`, and a list's `?state=` and `?label=`,
   `REPO_VIEW_PARAMS`), which the page drops when the reader moves to another view; a press on another
@@ -122,8 +125,9 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
 ## Specs
 
 - `frontend/src/components/github/repo/model.test.js` (`bun test`): the views and their old
-  addresses, a bare address on arrival and after moving about (`repoTabShown`), the settings diff
-  (only changed, only stated), name, topic and branch rules (held to the backend's), the run word and
+  addresses, a bare address on arrival and after moving about, a place with no view
+  (`repoTabShown`), the settings diff (only changed, only stated), name, topic and branch rules
+  (held to the backend's), the run word and
   its verbs, a workflow's state and why it cannot be run, a dispatch input's check and the blanks left
   out, the branches in order and each once, a count with more to read, reasons, the grant in words,
   what you may do in one sentence and what is held (`accessSummary`), the danger acts' and the
@@ -148,7 +152,9 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
 - `frontend/tests/browser/github-repo.spec.ts` with `github-repo-fixture.ts` (every route of the
   views through `mockGitHub`'s `handle`, writes recorded in `calls`): the frame (no rail, no walk, the
   views, the strip on the gutter, old addresses, an unknown view, a view's place dropped on leaving,
-  Back to the Overview and Forward again, the line's facts, nothing sideways on a phone, the account
+  Back to the Overview and Forward again, a bare address's view written in so Back returns to it, a
+  reload after Back staying on the Overview, a request named with no view, the line's facts, nothing
+  sideways on a phone, the account
   found or missing); the Overview's sections, a commit's checks, the README's links in this tab, its
   links into the views, holding still while its reads land at 1440 and 390, and at 390, 820 and 1440
   with every read let go in four orders and with no runs, languages, README, commits, pull requests

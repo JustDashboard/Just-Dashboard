@@ -46,6 +46,19 @@ describe("the views in the address", () => {
     expect(repoTabShown("branches", "branches", true)).toBe("commits")
     expect(repoTabShown("issues", "issues", false)).toBe("issues")
   })
+
+  test("an address naming a place but no view opens the view the place is in", () => {
+    const places = (query) => new URLSearchParams(query)
+    expect(repoTabShown(null, "overview", false, places("account=1&pull=42"))).toBe("pulls")
+    expect(repoTabShown(null, "settings", true, places("issue=7"))).toBe("issues")
+    expect(repoTabShown(null, "overview", true, places("workflow=701"))).toBe("actions")
+    expect(repoTabShown(null, "overview", false, places("branch=dev"))).toBe("commits")
+    // A view in the address is the view, whatever else it holds.
+    expect(repoTabShown("access", "access", true, places("tab=access&pull=42"))).toBe("access")
+    // Nothing that names a place: the rules above stand.
+    expect(repoTabShown(null, "settings", false, places("account=1"))).toBe("settings")
+    expect(repoTabShown(null, "settings", true, places("account=1"))).toBe("overview")
+  })
 })
 
 const detail = (over = {}) => ({

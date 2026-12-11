@@ -19,6 +19,7 @@ import {
   REPO_TABS,
   REPO_WORKBENCH,
   repoFailure,
+  repoTabOf,
   repoTabShown,
   type RepoTab,
 } from "@/components/github/repo/model"
@@ -53,6 +54,10 @@ import type {
 import { decodeSegment } from "@/lib/route-params"
 import type { GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useViewState } from "@/lib/view-state"
+
+/** Where the view last shown is kept, which a bare address opens on when the reader arrives. */
+const REMEMBERED_VIEW = "github.repo.tab"
 
 /** The page's gutter, said once for the head, the strip and the reading views. */
 const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
@@ -128,14 +133,26 @@ function RepoBody({
 }) {
   const router = useRouter()
   const search = useSearchParams()
-  const [address, setAddress] = useDetailTab(REPO_TAB_ADDRESSES, { remember: "github.repo.tab" })
+  const [address, setAddress] = useDetailTab(REPO_TAB_ADDRESSES, { remember: REMEMBERED_VIEW })
+  const [remembered] = useViewState<string>(REMEMBERED_VIEW, "overview")
   // An old address to Branches or Collaborators lands on the view that holds
   // it now, and a bare one met again after moving about is the Overview's.
   const asked = search.get("tab")
   const [arrived] = useState(asked)
   const [moved, setMoved] = useState(false)
   if (!moved && asked !== arrived) setMoved(true)
-  const tab = repoTabShown(asked, address, moved)
+  const tab = repoTabShown(asked, address, moved, search)
+  // The address says the view shown, and the view shown is the one
+  // remembered, however it was reached (a view pressed, a link from the
+  // Overview, Back). A bare address opened on the view last left (or a place
+  // such as `?pull=42` alone) has that view written in, replaced, so the step
+  // Back to it later is that view's and not the Overview's; and a bare
+  // address met again after moving about, which shows the Overview, makes
+  // the Overview the one a reload of it opens on.
+  useEffect(() => {
+    const unwritten = asked === null && tab !== "overview"
+    if (unwritten || tab !== repoTabOf(address) || remembered !== tab) setAddress(tab)
+  }, [tab, address, asked, remembered, setAddress])
   const account = useAccountFor(fullName, search.get("account"))
   const connection = account.connection
   const path = connection === null ? "" : githubRepoApi(connection, fullName)

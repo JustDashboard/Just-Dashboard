@@ -145,6 +145,86 @@ test.describe("the frame", () => {
     )
   })
 
+  test("the view a bare address opened on is written into it, so Back returns to that view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    const views = page.getByRole("tablist", { name: "Views of northwind/api" })
+    // Pull requests last left: the next bare address opens on it, and says so (replaced).
+    await page.goto(API)
+    await views.getByRole("tab", { name: "Pull requests" }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=pulls$/)
+    await page.goto(API)
+    await expect(views.getByRole("tab", { name: "Pull requests" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(page).toHaveURL(/\?account=1&tab=pulls$/)
+    // A request pressed, then another view: Back is the list the request was pressed in,
+    // not the Overview a bare address would be.
+    await page.locator("[data-slot=github-list-row][data-number='41'] button").click()
+    await expect(page).toHaveURL(/\?account=1&tab=pulls&pull=41$/)
+    await views.getByRole("tab", { name: "Commits" }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=commits$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/\?account=1&tab=pulls$/)
+    await expect(views.getByRole("tab", { name: "Pull requests" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
+  test("a reload of the Overview's address after moving about opens the Overview", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    const views = page.getByRole("tablist", { name: "Views of northwind/api" })
+    await page.getByRole("link", { name: "Open pull request #42" }).click()
+    await expect(page).toHaveURL(/[?&]tab=pulls&pull=42$/)
+    await views.getByRole("tab", { name: /^Issues/ }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=issues$/)
+    await page.goBack()
+    await expect(views.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    // The Overview shown is the view remembered, so the reload stays on it.
+    await page.reload()
+    await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1$/)
+    await expect(views.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(page.locator("[data-slot=github-recent-commits]")).toBeVisible()
+    // A view reached by a link is the view last left too.
+    await page.getByRole("link", { name: "All commits" }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=commits$/)
+    await page.goto(API)
+    await expect(views.getByRole("tab", { name: "Commits" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
+  test("an address naming a request but no view opens the request in its view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&pull=42`)
+    await expect(
+      page.getByRole("tablist", { name: "Views of northwind/api" }).getByRole("tab", {
+        name: "Pull requests",
+      }),
+    ).toHaveAttribute("aria-selected", "true")
+    await expect(page.locator("[data-slot=github-detail-pane] h2")).toContainText(
+      "Send invoices as PDF",
+    )
+    await expect(page).toHaveURL(/\?account=1&pull=42&tab=pulls$/)
+  })
+
   test("an address naming no view opens the Overview", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto(`${API}&tab=wiki`)
