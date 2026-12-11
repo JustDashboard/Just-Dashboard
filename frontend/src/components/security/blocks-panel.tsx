@@ -359,8 +359,8 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
   const until = untilWords(entry)
   return (
     <TableRow data-slot="blocked-row" data-value={entry.value}>
-      <TableCell className="max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2">
+      <TableCell className="w-[52%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[22%]">
+        <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={entry.value} />
           {mine && <Tag tone="danger">you</Tag>}
         </span>
@@ -368,7 +368,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           {until.text === "—" ? why : `${until.text} · ${why}`}
         </span>
       </TableCell>
-      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[26%]">
+      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[22%]">
         <span className="block truncate" title={holders}>
           {holders}
         </span>
@@ -382,7 +382,11 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           {entry.sources.length > 1 ? `held ${entry.sources.length} times` : " "}
         </span>
       </TableCell>
-      <TableCell className={cn("max-w-0 py-2.5 text-muted-foreground", OWN_COLUMN)}>
+      {/* Why is the widest column: a scenario's name is the longest thing a
+          row says, and the address and holders are short. */}
+      <TableCell
+        className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-full", OWN_COLUMN)}
+      >
         <span className="block truncate font-mono text-hint" title={why}>
           {why}
         </span>

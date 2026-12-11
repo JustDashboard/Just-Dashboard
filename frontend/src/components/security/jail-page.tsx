@@ -380,6 +380,9 @@ function JailFindings({
       detail: finding.text,
     })
   if (found.length === 0) return null
+  // The worst first: a ban that stops nothing outranks a value a restart changes.
+  const rank = { critical: 0, warning: 1, notice: 2 } as const
+  found.sort((a, b) => rank[a.level] - rank[b.level])
   return <FindingList findings={found} emptyLabel="" />
 }
 
@@ -511,8 +514,8 @@ function BanRow({
   const until = ban.permanent ? "for good" : ban.until ? relativeTime(ban.until) : "—"
   return (
     <TableRow data-slot="ban-row">
-      <TableCell className="max-w-0 py-2.5 pl-5 @2xl/banned:w-[36%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2">
+      <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[36%]">
+        <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={ban.ip} />
           {mine && <Tag tone="danger">you</Tag>}
         </span>

@@ -163,7 +163,9 @@ export function Fail2banPanel({
           </Button>
         }
       >
-        <ReadingLines className="md:grid-cols-2 xl:grid-cols-4">
+        {/* Two across: four left a line's figure about sixty pixels beside its
+            trend at every width the view reaches (it stops at 1440). */}
+        <ReadingLines className="md:grid-cols-2">
           {readings.tiles.map((tile) => (
             <LensReadingLine
               key={tile.reading.id}
@@ -190,7 +192,7 @@ function Fail2banWaiting() {
     <>
       <EngineWaiting id="fail2ban" name="fail2ban" lines={0} />
       <Section title="Last 24 hours">
-        <ReadingLines aria-hidden className="md:grid-cols-2 xl:grid-cols-4">
+        <ReadingLines aria-hidden className="md:grid-cols-2">
           {Array.from({ length: 4 }, (_, index) => (
             <ReadingLine key={index} mark={<ReadingMark />} name=" ">
               <NoReading>No reading yet</NoReading>

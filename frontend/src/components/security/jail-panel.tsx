@@ -200,8 +200,8 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
   )
   return (
     <TableRow data-slot="jail-row" data-jail={jail.name}>
-      <TableCell className="max-w-0 py-2.5 pl-5 @4xl/jails:w-[22%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2.5">
+      <TableCell className="w-[40%] max-w-0 py-2.5 pl-5 @4xl/jails:w-[22%]">
+        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
           <JailMark
             name={jail.name}
             className="size-5 rounded-sm [&_img]:size-3.5 [&>svg]:size-3"
@@ -331,7 +331,11 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
       {data.actions.map((action) => (
         <Detail
           key={action.name}
-          label={<span className="font-mono">{action.name}</span>}
+          label={
+            <span className="block truncate font-mono" title={action.name}>
+              {action.name}
+            </span>
+          }
           after={<span className="text-hint text-muted-foreground">{action.words}</span>}
         >
           <Status
