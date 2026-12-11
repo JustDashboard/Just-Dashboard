@@ -30,6 +30,8 @@ export function SecurityState({ children }: { children: React.ReactNode }) {
         firewallError: firewall.error,
         firewallLastSuccess: firewall.lastSuccess,
         exposure: exposure.data,
+        exposureError: exposure.error,
+        refreshExposure: exposure.refresh,
         refreshFirewall: firewall.refresh,
       }}
     >

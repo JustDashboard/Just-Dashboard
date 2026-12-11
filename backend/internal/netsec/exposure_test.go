@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"testing"
 )
@@ -74,7 +75,7 @@ func TestAllowlistIsReportedVerbatim(t *testing.T) {
 // A host with no tunnel device must still send an array: the dashboard reads
 // .length on it, and JSON null threw on the Overview page.
 func TestNoTunnelDevicesIsAnEmptyList(t *testing.T) {
-	names, _ := privateInterfacesFrom([]net.Interface{{Name: "eth0", Flags: net.FlagUp}})
+	names, _ := privateInterfacesFrom([]net.Interface{{Name: "eth0", Flags: net.FlagUp}}, nil)
 	raw, err := json.Marshal(names)
 	if err != nil {
 		t.Fatal(err)
@@ -113,5 +114,65 @@ func TestLoopbackNeverWorsensAGrade(t *testing.T) {
 				t.Fatalf("grade = %q, want %q — loopback must not change it", got.Grade, c.want)
 			}
 		})
+	}
+}
+
+// An entry is graded by every address it admits, not by its first one.
+func TestARangeIsGradedByAllItHolds(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		allow []string
+		want  string
+	}{
+		// 10.0.0.0/7 is 10/8 and 11/8; 11/8 is the internet.
+		{"private start, public end", []string{"10.0.0.0/7"}, "public"},
+		{"192.168 widened past itself", []string{"192.168.0.0/15"}, "public"},
+		{"a slice of the tailnet", []string{"100.100.0.0/16"}, "tailscale"},
+		{"wider than the tailnet", []string{"100.0.0.0/8"}, "public"},
+		{"the tailnet's IPv6 prefix", []string{"fd7a:115c:a1e0::/48"}, "tailscale"},
+		{"both tailnet families", []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}, "tailscale"},
+		{"one tailnet host over IPv6", []string{"fd7a:115c:a1e0:ab12::1/128"}, "tailscale"},
+		{"another ULA", []string{"fd00:1234::/32"}, "private"},
+		{"link-local", []string{"fe80::/10"}, "private"},
+		{"loopback /8", []string{"127.0.0.0/8"}, "tunnel"},
+		// IPv4-mapped entries are matched as the IPv4 range they carry.
+		{"mapped tailnet", []string{"::ffff:100.64.0.0/106"}, "tailscale"},
+		{"every mapped IPv4 address", []string{"::ffff:0.0.0.0/96"}, "open"},
+		// Two halves admit everything 0.0.0.0/0 does.
+		{"two halves of IPv4", []string{"0.0.0.0/1", "128.0.0.0/1"}, "open"},
+		{"four quarters of IPv6", []string{"::/2", "4000::/2", "8000::/2", "c000::/2"}, "open"},
+		{"three quarters are not all", []string{"0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2"}, "public"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := DescribeExposure(cidrs(t, c.allow...)).Grade; got != c.want {
+				t.Fatalf("grade = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A long list of small public ranges is graded without walking the space.
+func TestCoverageOfManyRangesIsQuick(t *testing.T) {
+	var allow []string
+	for i := 0; i < 4096; i++ {
+		allow = append(allow, fmt.Sprintf("203.%d.%d.0/24", i/256, i%256))
+	}
+	if got := DescribeExposure(cidrs(t, allow...)).Grade; got != "public" {
+		t.Fatalf("grade = %q, want public", got)
+	}
+}
+
+// Overlay devices are named by their daemons, and a WireGuard device by its
+// kind whatever wg-quick called it.
+func TestOverlayDevicesAreFound(t *testing.T) {
+	up := func(name string) net.Interface { return net.Interface{Name: name, Flags: net.FlagUp} }
+	kinds := map[string]string{"home": "wireguard", "eth0": "", "docker0": "bridge"}
+	names, _ := privateInterfacesFrom([]net.Interface{
+		up("eth0"), up("docker0"), up("wg0"), up("home"), up("zt5u4hcvcy"), up("nebula1"), up("tun0"),
+		{Name: "tailscale0"}, // down
+	}, func(name string) string { return kinds[name] })
+	want := []string{"wg0", "home", "zt5u4hcvcy", "nebula1", "tun0"}
+	if fmt.Sprint(names) != fmt.Sprint(want) {
+		t.Fatalf("interfaces = %v, want %v", names, want)
 	}
 }
