@@ -140,6 +140,14 @@ func mergeEdgeAnswers(out *deploy.RequestWindow, sites []edgeRequestSite, reader
 	for _, answer := range answers {
 		site := &sites[readers[answer.Route]]
 		site.Requests = answer.Matched
+		if answer.Err != nil && answer.Matched > 0 {
+			// Cut partway — the answer's time ran out inside this record —
+			// its requests so far are in the window's counts and rows, so
+			// the line says it was read, and that the count is a floor.
+			site.Status, out.Status, out.Complete = "available", "available", false
+			site.Reason = edgePartialReason(answer.Err)
+			continue
+		}
 		if answer.Err != nil {
 			site.err, out.Complete = answer.Err, false
 			continue
@@ -200,6 +208,15 @@ func edgeSiteReason(err error) string {
 		return "There was no time left to read this site's record in this answer."
 	}
 	return siteRecordReason(err)
+}
+
+// edgePartialReason is why a site's count is a floor when its record was cut
+// partway through.
+func edgePartialReason(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "Its count is partial: the answer ran out of time partway through this site's record."
+	}
+	return "Its count is partial: this site's record could not be read to the end."
 }
 
 // edgeRequestsReason is why the whole answer is empty, in the operator's

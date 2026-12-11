@@ -1341,8 +1341,20 @@
   all from the one shared store. It is a read like each site's record, open to every signed-in account,
   not audited. `Store.Merged` reads the records one at a time, each exactly as a single read does — its
   own lock, refreshed at most every five seconds (`edgeRequestAge`, so a ten-second poll costs what
-  each file gained), its history for what memory no longer holds, no cache across records — into one
-  `Collector`: every reading is a fold that ignores feed order, so the summary (totals, classes,
+  each file gained), its history for what memory no longer holds — into one `Collector`. A window
+  long enough to read the history (six hours or more) is kept for thirty seconds as a single site's
+  is (`windowCache`), keyed on the filter with its ends rounded and on the ordered sources, and only
+  when every record was read. The store's cap (`storeCap`, 300,000 requests) is not kept by
+  `enforceCap` during a merged read: dropping the least recently used record would drop the one the
+  next poll reads first, and every poll re-read every record. After each record `settleMerged` keeps
+  the store under nine tenths of the cap without dropping any of the answer's records whole: records
+  outside the answer go first, least recently asked-about first, as far as the answer's set leaves
+  room (it gets at least half), then the set's largest records are trimmed of their oldest requests
+  to an even share of what the smaller ones leave, and marked incomplete. A trimmed record keeps its place in its file, so a poll with
+  nothing new reads nothing, and the history answers what was trimmed. While one record is read the
+  store can briefly hold the cap plus that record (at most `routeCap`). A single site's read keeps the
+  cap with `enforceCap` exactly as before. In
+  the `Collector` every reading is a fold that ignores feed order, so the summary (totals, classes,
   facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
   The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded
   min-heap by instant, and `entries` are the newest `limit` across every record, newest first. Each
@@ -1350,7 +1362,9 @@
   `sites[].site` and `/proxy/sites/{name}` takes, stamped on a copy as it is fed; a single site's
   window leaves it out. The answer is a `RequestWindow` plus `sites`: `[{site, engine: "nginx" |
   "caddy-ingress", status, reason?, requests}]`, one per site considered, `requests` being how many
-  of the window's matches came from it. A site with no record of its own, one outside the log roots,
+  of the window's matches came from it. A site whose record the answer's time ran out inside is
+  `available` with a `reason` saying its count is partial, its requests stay in the window, and the
+  window is not `complete`. A site with no record of its own, one outside the log roots,
   one not yet written or one that could not be read is `unavailable` with `siteRecordReason`'s
   sentence rather than an error; two sites writing one file are one record, read for the first and
   counted there, the second saying so. `status` is `available` when any record exists and was read,
@@ -2515,11 +2529,20 @@
   each resolved file once, a site naming the main log covered by it; two sites naming one file split
   its lines by `server_name`), since the dashboard's deployment routes and many hand-written sites
   write only their own and leave the main log empty. Groups keep the site in their key and carry it as
-  `site` (empty for the main log), body advice uses that site's limit, and `maxErrorGroups` caps the
-  merged report. `sources` lists each file (main first) with `exists`, its window `lines`, its own
+  `site` (empty for the main log), and body advice uses that site's limit. `maxErrorGroups` (60) caps
+  every report, chosen once every line is read: the most severe groups, then the most frequent, the
+  rest's lines counted in `ungrouped` — so sixty kinds of `warn` in an early log cannot push a later
+  site's `error` out of sight. That ordering holds for a single log's report too, which is unchanged
+  whenever it has sixty groups or fewer; `maxCollectedGroups` (4,096) bounds what is held while
+  reading. `sources` lists each file (main first) with `exists`, its window `lines`, its own
   `complete` and a `note` when it could not be read; `complete` is every file's, and the request fails
-  only when no file could be read. It stops between files once the request's context is done and
-  says so. `scope=all` with a `site`, or any other `scope`, is a 400.
+  only when no file could be read. A file last modified before the window opens is not opened: it is
+  a source that exists with no lines, complete. One report reads at most `errorReportBudget` (32 MB)
+  across its files; a file past it is listed unread with a note and the report is not complete. A
+  report is kept for 25 seconds (`allErrorsCacheFor`, under the page's 30-second poll) and answers a
+  window starting within as much of its own while every file's size and modification time are
+  unchanged, so two tabs share one read. It stops between files once the request's context is done
+  and says so. `scope=all` with a `site`, or any other `scope`, is a 400.
 - **Proxy alerts** (`api/proxy_alerts.go`, `api/handlers_proxy_alerts.go`; tables `proxy_alert_rules`,
   `proxy_alert_state`, `proxy_alert_events` in `store/schema_proxy.go`): rules of kind `cert_expiring`
   (`params.days` from 21/7/3/1), `cert_expired`, `renewal_failed` (the last certbot run or its reload

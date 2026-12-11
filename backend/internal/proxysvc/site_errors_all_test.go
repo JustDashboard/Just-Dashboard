@@ -298,3 +298,173 @@ func TestSiteErrorsMainAndSiteScopesAreUnchanged(t *testing.T) {
 		t.Fatalf("shared = %+v", shared)
 	}
 }
+
+// A file last written before the window opens has no line in it, so it is
+// not opened: it is a source that exists, with nothing in the window, read
+// to its start. The proof it was not read is a line the file claims is
+// recent while its modification time says it is not.
+func TestAllErrorsDoesNotOpenAFileLastWrittenBeforeTheWindow(t *testing.T) {
+	h := newErrorLogHost(t)
+	h.log(t, "error.log", refusedLine(time.Minute, "plain.test", "127.0.0.1:3000"))
+	quiet := h.log(t, "quiet.error.log", refusedLine(time.Minute, "quiet.test", "127.0.0.1:3000"))
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(quiet, old, old); err != nil {
+		t.Fatal(err)
+	}
+	h.site(t, "quiet", "quiet.test", fmt.Sprintf("    error_log %s;\n", quiet))
+
+	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Sources) != 2 || !report.Complete || report.Lines != 1 {
+		t.Fatalf("report = %+v", report)
+	}
+	if s := report.Sources[1]; s.Site != "quiet" || !s.Exists || !s.Complete || s.Lines != 0 || s.Note != "" {
+		t.Fatalf("quiet = %+v", s)
+	}
+	for _, g := range report.Groups {
+		if g.Site == "quiet" {
+			t.Fatalf("a file older than the window was read: %+v", g)
+		}
+	}
+}
+
+// Asked again moments later with the files unchanged, the report is the one
+// already read; a file that changed, or a window that moved further than the
+// cache stands for, is read again.
+func TestAllErrorsAnswersUnchangedLogsFromMemory(t *testing.T) {
+	h := newErrorLogHost(t)
+	h.log(t, "error.log")
+	line := refusedLine(time.Minute, "shop.test", "127.0.0.1:3000")
+	shop := h.log(t, "shop.error.log", line)
+	h.site(t, "shop", "shop.test", fmt.Sprintf("    error_log %s;\n", shop))
+	info, err := os.Stat(shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	ask := func(at time.Time) ErrorReport {
+		t.Helper()
+		report, err := h.service.allErrorsAt(context.Background(), at.Add(-time.Hour), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	if first := ask(now); first.Lines != 1 {
+		t.Fatalf("first = %+v", first)
+	}
+	// The same bytes' worth of something else, at the same modification
+	// time: only a read would see it, and a cached answer does not read.
+	swapped := strings.Replace(line, "shop.test", "shop.tset", 2)
+	if err := os.WriteFile(shop, []byte(swapped+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(shop, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if again := ask(now.Add(10 * time.Second)); again.Lines != 1 || groupOf(t, again, "shop", "refused").Server != "shop.test" {
+		t.Fatalf("the unchanged log was read again: %+v", again)
+	}
+	// Past the cache's time, the file is read and the change is seen.
+	if later := ask(now.Add(allErrorsCacheFor + time.Second)); groupOf(t, later, "shop", "refused").Server != "shop.tset" {
+		t.Fatalf("a report past the cache's time was not read again: %+v", later)
+	}
+	// A file that grew is read at once.
+	appendLine(t, shop, refusedLine(0, "shop.test", "127.0.0.1:3000"))
+	if grown := ask(now.Add(allErrorsCacheFor + 2*time.Second)); grown.Lines != 2 {
+		t.Fatalf("a grown log was answered from memory: %+v", grown)
+	}
+}
+
+// One report reads at most its budget across every file: a file past it is
+// listed unread, with a note, and the report is a floor.
+func TestAllErrorsStopsAtItsByteBudget(t *testing.T) {
+	h := newErrorLogHost(t)
+	line := refusedLine(time.Minute, "a.test", "127.0.0.1:3000")
+	h.log(t, "error.log")
+	a := h.log(t, "a.error.log", line, line)
+	b := h.log(t, "b.error.log", refusedLine(time.Minute, "b.test", "127.0.0.1:3000"))
+	c := h.log(t, "c.error.log", refusedLine(time.Minute, "c.test", "127.0.0.1:3000"))
+	h.site(t, "a", "a.test", fmt.Sprintf("    error_log %s;\n", a))
+	h.site(t, "b", "b.test", fmt.Sprintf("    error_log %s;\n", b))
+	h.site(t, "c", "c.test", fmt.Sprintf("    error_log %s;\n", c))
+	previous := errorReportBudget
+	// a's two lines and half of b's one.
+	errorReportBudget = int64(2*(len(line)+1) + len(line)/2)
+	t.Cleanup(func() { errorReportBudget = previous })
+
+	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Complete || len(report.Sources) != 4 || !strings.Contains(report.Note, "at most") {
+		t.Fatalf("report = %+v", report)
+	}
+	bySite := map[string]ErrorSource{}
+	for _, s := range report.Sources {
+		bySite[s.Site] = s
+	}
+	if s := bySite["a"]; s.Lines != 2 || !s.Complete || s.Note != "" {
+		t.Fatalf("a = %+v", s)
+	}
+	// b is read as far as the budget reaches, which is not its start.
+	if s := bySite["b"]; s.Complete || s.Lines != 0 {
+		t.Fatalf("b = %+v", s)
+	}
+	if s := bySite["c"]; s.Complete || s.Lines != 0 || !s.Exists || !strings.HasPrefix(s.Note, "Not read") {
+		t.Fatalf("c = %+v", s)
+	}
+}
+
+// Which sixty groups the report keeps is decided once every file is read:
+// sixty kinds of warning in nginx's main log do not push a later site's
+// error out of the report.
+func TestAllErrorsKeepsTheWorstGroupsAcrossFiles(t *testing.T) {
+	h := newErrorLogHost(t)
+	warns := make([]string, 0, maxErrorGroups)
+	for i := 0; i < maxErrorGroups; i++ {
+		warns = append(warns, fmt.Sprintf("%s [warn] 1234#1234: *1 an upstream response is buffered to a temporary file kind %s",
+			nginxAt(time.Minute), letters(i)))
+	}
+	h.log(t, "error.log", warns...)
+	late := h.log(t, "zz.error.log", refusedLine(time.Minute, "zz.test", "127.0.0.1:3000"))
+	h.site(t, "zz", "zz.test", fmt.Sprintf("    error_log %s;\n", late))
+
+	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Groups) != maxErrorGroups || report.Lines != maxErrorGroups+1 || report.Ungrouped != 1 {
+		t.Fatalf("groups %d, lines %d, ungrouped %d", len(report.Groups), report.Lines, report.Ungrouped)
+	}
+	if g := report.Groups[0]; g.Site != "zz" || g.Level != "error" {
+		t.Fatalf("the worst group is %+v", g)
+	}
+}
+
+// letters spells n in letters, so a pattern stays distinct where a number
+// would be folded into N.
+func letters(n int) string {
+	out := ""
+	for {
+		out = string(rune('a'+n%26)) + out
+		n = n/26 - 1
+		if n < 0 {
+			return out
+		}
+	}
+}
+
+func appendLine(t *testing.T, path, line string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(line + "\n"); err != nil {
+		t.Fatal(err)
+	}
+}

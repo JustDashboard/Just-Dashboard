@@ -90,6 +90,7 @@ type Service struct {
 
 	recorder  ChangeRecorder
 	effective effectiveCache
+	allErrors allErrorsCache
 	pending   pendingTracker
 	tested    testMemory
 	http2     http2Spelling
