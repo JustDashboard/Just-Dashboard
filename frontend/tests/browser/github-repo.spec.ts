@@ -161,13 +161,14 @@ test.describe("the views", () => {
     await expect(languages.getByRole("img", { name: /^Go 8\d%/ })).toBeVisible()
     await expect(languages).toContainText("TypeScript")
 
-    // Each workflow's latest run on main: CI's is the one running, Deploy's succeeded.
+    // Each workflow's latest run on main: CI's is the one running, and Deploy's newest failed
+    // (an older one that succeeded is not the one shown).
     const checks = about.locator("[data-slot=github-checks-latest]")
     await expect(checks.getByRole("listitem")).toHaveCount(2)
     await expect(checks.getByRole("listitem").first()).toContainText("CI")
     await expect(checks.getByRole("listitem").first()).toContainText("running")
     await expect(checks.getByRole("listitem").nth(1)).toContainText("Deploy")
-    await expect(checks.getByRole("listitem").nth(1)).toContainText("succeeded")
+    await expect(checks.getByRole("listitem").nth(1)).toContainText("failed")
     await oneHeight(checks.getByRole("listitem"))
 
     // No picture, no tiles, and what you may do is the Access view's.
@@ -662,7 +663,7 @@ test.describe("the views", () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${API}&tab=actions`)
     const runs = page.locator("[data-slot=github-runs]")
-    await expect(runs.getByRole("listitem")).toHaveCount(3)
+    await expect(runs.getByRole("listitem")).toHaveCount(4)
 
     // "All workflows" first and picked, then each workflow with its file.
     const items = page.locator("[data-slot=github-workflows] > li")
@@ -794,7 +795,7 @@ test.describe("the views", () => {
       "GitHub lists the workflows only to people with push access or more.",
     )
     await expect(page.locator("[data-slot=github-workflows] > li")).toHaveCount(1)
-    await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(3)
+    await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(4)
   })
 
   test("Actions: on a phone one pane at a time, the bar at the foot, nothing sideways", async ({
