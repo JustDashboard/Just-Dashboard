@@ -1334,6 +1334,30 @@
   the overview's Engine log (nginx's two files and unit, a host Caddy's unit, and the Docker Caddy
   ingress once `GET /logs/source` finds its container) and Certificates' Renewals (`letsencrypt.log`
   and the renewal unit's journal, through the `certbot` lens).
+- **Every site's requests as one window** (`api/handlers_proxy_edge_requests.go`,
+  `accesslog/merge.go`). `GET /proxy/requests` takes exactly a site's query (`requestFilterFrom`) and
+  answers it over every record the edge keeps: each nginx site resolved as its own page resolves it
+  (`SiteRequestRoute` with `logs.Allow`), then each Docker Caddy ingress route (`IngressRouteNames`),
+  all from the one shared store. It is a read like each site's record, open to every signed-in account,
+  not audited. `Store.Merged` reads the records one at a time, each exactly as a single read does — its
+  own lock, refreshed at most every five seconds (`edgeRequestAge`, so a ten-second poll costs what
+  each file gained), its history for what memory no longer holds, no cache across records — into one
+  `Collector`: every reading is a fold that ignores feed order, so the summary (totals, classes,
+  facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
+  The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded
+  min-heap by instant, and `entries` are the newest `limit` across every record, newest first. Each
+  row in `entries` and `slowest` carries `site`, the name `GET /proxy/traffic` gives it in
+  `sites[].site` and `/proxy/sites/{name}` takes, stamped on a copy as it is fed; a single site's
+  window leaves it out. The answer is a `RequestWindow` plus `sites`: `[{site, engine: "nginx" |
+  "caddy-ingress", status, reason?, requests}]`, one per site considered, `requests` being how many
+  of the window's matches came from it. A site with no record of its own, one outside the log roots,
+  one not yet written or one that could not be read is `unavailable` with `siteRecordReason`'s
+  sentence rather than an error; two sites writing one file are one record, read for the first and
+  counted there, the second saying so. `status` is `available` when any record exists and was read,
+  `complete` only when every one read was whole and none failed, `latency` when any has it,
+  `driver`/`format` only when every record agrees, and `coverage` spans the earliest to the latest
+  any record reaches with the stalest `refreshedAt`. Its `cursor` is zero: there is no tail across
+  records yet, and a page that follows one site's requests does so on that site's own routes.
 - **`SetVHostEnabled` changes a link only if nginx still loads.** Enabling a site whose `sites-enabled`
   entry already existed but pointed elsewhere returned success and changed nothing; it goes through
   `linkEnabled` now, so the switch saying on means nginx reads the file. Enabling also used to make the
