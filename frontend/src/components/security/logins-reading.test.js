@@ -1,123 +1,244 @@
 import { expect, test } from "bun:test"
 import {
-  ATTACKING_NOW_MS,
-  accountsOf,
-  attackingNow,
+  askedView,
   attemptsWords,
-  drawnFirst,
-  heldFrom,
+  blockedBy,
+  filterRecords,
+  historyRows,
+  historySourceWords,
+  howWords,
   idleWords,
-  originsOf,
+  lastedWords,
+  loginFindings,
+  machineWords,
+  methodWords,
+  recordAccounts,
   refusedBy,
+  sessionFrom,
   signedInWords,
+  triedWords,
+  unexpectedSession,
   windowWords,
 } from "./logins-reading"
 
-const session = (user, tty, from, loginTime) => ({ user, tty, from, loginTime, isSsh: !!from })
-const login = (user, loginTime, over = {}) => ({
+const NOW = Date.parse("2026-12-11T12:00:00Z")
+const hoursAgo = (h) => new Date(NOW - h * 3600_000).toISOString()
+
+const session = (user, from, over = {}) => ({
+  user,
+  tty: "pts/0",
+  from,
+  isSsh: Boolean(from),
+  how: from ? "ssh" : "console",
+  pid: 4100,
+  ...over,
+})
+const login = (user, from, loginTime, over = {}) => ({
   kind: "login",
   user,
   tty: "pts/0",
-  from: "198.51.100.7",
+  from,
   loginTime,
   active: false,
   ...over,
 })
-
-test("sessions fold by where they are held from, the console among them", () => {
-  expect(
-    originsOf([
-      session("ubuntu", "pts/0", "100.110.34.9", "2026-11-13T10:00:00Z"),
-      session("deploy", "pts/1", "100.110.34.9", "2026-11-13T09:00:00Z"),
-      session("ubuntu", "pts/2", "100.110.34.9", "2026-11-13T11:00:00Z"),
-      session("root", "tty1", "", "2026-11-13T08:00:00Z"),
-    ]),
-  ).toEqual([
-    {
-      address: "100.110.34.9",
-      users: ["ubuntu", "deploy"],
-      sessions: 3,
-      since: "2026-11-13T09:00:00Z",
-    },
-    { address: "", users: ["root"], sessions: 1, since: "2026-11-13T08:00:00Z" },
-  ])
-  expect(originsOf([])).toEqual([])
-})
-
-test("accounts are those in now, then those the record names, most recent first", () => {
-  const accounts = accountsOf(
-    [session("ubuntu", "pts/0", "100.110.34.9"), session("ubuntu", "pts/1", "")],
-    [
-      login("ubuntu", "2026-11-13T10:00:00Z", { active: true }),
-      login("mira", "2026-11-10T10:00:00Z"),
-      login("deploy", "2026-11-12T10:00:00Z"),
-      login("deploy", "2026-11-11T10:00:00Z"),
-      { kind: "boot", user: "reboot", tty: "", from: "6.14.0", loginTime: "2026-11-12T12:00:00Z" },
-      login("", "2026-11-12T13:00:00Z"),
-    ],
-  )
-  expect(accounts.map((account) => account.user)).toEqual(["ubuntu", "deploy", "mira"])
-  expect(accounts[0]).toEqual({
-    user: "ubuntu",
-    open: 2,
-    origins: ["100.110.34.9", ""],
-    terminals: ["pts/0", "pts/1"],
-    last: "2026-11-13T10:00:00Z",
-  })
-  expect(accounts[1]).toMatchObject({ open: 0, last: "2026-11-12T10:00:00Z" })
-})
-
-test("an origin and an account light each other only while a session joins them", () => {
-  const [ubuntu, mira] = accountsOf(
-    [session("ubuntu", "pts/0", "100.110.34.9")],
-    [login("mira", "2026-11-10T10:00:00Z", { from: "100.110.34.9" })],
-  )
-  expect(heldFrom(ubuntu, "100.110.34.9")).toBe(true)
-  expect(heldFrom(ubuntu, "203.0.113.9")).toBe(false)
-  expect(heldFrom(mira, "100.110.34.9")).toBe(false)
+const boot = (loginTime, kernel = "6.8.0-31-generic") => ({
+  kind: "boot",
+  user: "reboot",
+  tty: "system boot",
+  from: kernel,
+  loginTime,
+  active: false,
 })
 
 test("the line's words", () => {
   expect(signedInWords(0)).toBe("Nobody signed in")
-  expect(signedInWords(1)).toBe("1 signed in")
-  expect(signedInWords(1200)).toBe("1,200 signed in")
-  expect(windowWords(168)).toBe("7 days")
+  expect(signedInWords(3)).toBe("3 signed in")
   expect(windowWords(24)).toBe("24 hours")
-  expect(windowWords(1)).toBe("hour")
-  expect(attemptsWords({ attempts: 2312, capped: false })).toBe("2,312")
-  expect(attemptsWords({ attempts: 5000, capped: true })).toBe("at least 5,000")
-  expect(idleWords("active")).toBe("active now")
-  expect(idleWords("00:12")).toBe("idle 00:12")
-  expect(idleWords(undefined)).toBe("idle time unknown")
+  expect(windowWords(168)).toBe("7 days")
+  expect(windowWords(720)).toBe("30 days")
+  expect(attemptsWords({ attempts: 2312, capped: true })).toBe("at least 2,312")
+  expect(attemptsWords({ attempts: 9, capped: false })).toBe("9")
 })
 
-test("an attempt inside the last quarter of an hour is one in flight", () => {
-  const now = Date.parse("2026-11-13T12:00:00Z")
-  expect(attackingNow(new Date(now - 60_000).toISOString(), now)).toBe(true)
-  expect(attackingNow(new Date(now - ATTACKING_NOW_MS - 1).toISOString(), now)).toBe(false)
-  expect(attackingNow(undefined, now)).toBe(false)
-  expect(attackingNow("not a date", now)).toBe(false)
+test("a session's origin and how it got in, in words where it is not an address", () => {
+  expect(sessionFrom(session("deploy", "203.0.113.7"))).toBe("203.0.113.7")
+  expect(sessionFrom(session("root", "", { how: "console" }))).toBe("console")
+  expect(sessionFrom(session("ubuntu", "", { how: "local" }))).toBe("local")
+  expect(sessionFrom(session("ubuntu", "", { how: "dashboard" }))).toBe("this dashboard")
+  expect(howWords({ how: "dashboard" })).toBe("dashboard terminal")
+  expect(howWords({ isSsh: true })).toBe("ssh")
+  expect(howWords({ isSsh: false })).toBe("local")
 })
 
-test("an address is refused by a deny for it or for a network it sits in", () => {
-  expect(refusedBy("203.0.113.9", ["203.0.113.9"])).toBe(true)
-  expect(refusedBy("203.0.113.9", ["203.0.113.0/24"])).toBe(true)
-  expect(refusedBy("203.0.113.9", ["198.51.100.0/24", "203.0.113.10"])).toBe(false)
-  expect(refusedBy("2001:db8::9", ["2001:db8::/32"])).toBe(true)
-  expect(refusedBy("2001:db8::9", ["203.0.113.0/24"])).toBe(false)
-  // A rule written against a name is not an address and holds nothing.
-  expect(refusedBy("203.0.113.9", ["office-vpn"])).toBe(false)
-  expect(refusedBy("203.0.113.9", [])).toBe(false)
+test("idle time reads from seconds when the backend measured it", () => {
+  expect(idleWords({ idleSeconds: 12 })).toBe("active")
+  expect(idleWords({ idleSeconds: 3 * 3600 + 4 * 60 })).toBe("3h 4m")
+  expect(idleWords({ idle: "." })).toBe("active")
+  expect(idleWords({ idle: "00:12" })).toBe("00:12")
+  expect(idleWords({})).toBe("—")
 })
 
-test("the picture's rows are shared between who is in and who is trying", () => {
-  // Everything fits: everything is drawn.
-  expect(drawnFirst(1, 3, 4)).toEqual({ origins: 1, attackers: 3 })
-  expect(drawnFirst(0, 0, 4)).toEqual({ origins: 0, attackers: 0 })
-  // One row too many: three are drawn and the fourth row counts the rest.
-  expect(drawnFirst(3, 3, 4)).toEqual({ origins: 2, attackers: 1 })
-  expect(drawnFirst(1, 9, 4)).toEqual({ origins: 1, attackers: 2 })
-  expect(drawnFirst(0, 9, 4)).toEqual({ origins: 0, attackers: 3 })
-  expect(drawnFirst(6, 0, 4)).toEqual({ origins: 3, attackers: 0 })
-  expect(drawnFirst(6, 1, 4)).toEqual({ origins: 2, attackers: 1 })
+test("how a login ended and how it signed in", () => {
+  expect(lastedWords(login("a", "", hoursAgo(1), { active: true }))).toBe("still open")
+  expect(lastedWords(login("a", "", hoursAgo(1), { ended: "crash" }))).toBe("ended by a crash")
+  expect(lastedWords(login("a", "", hoursAgo(1), { ended: "down" }))).toBe("ended by a restart")
+  expect(lastedWords(login("a", "", hoursAgo(1), { duration: "2h 13m" }))).toBe("2h 13m")
+  expect(methodWords({ method: "publickey", key: "ED25519 SHA256:abcDEF123" })).toEqual({
+    label: "key",
+    detail: "SHA256:abcDEF123",
+    password: false,
+  })
+  expect(methodWords({ method: "password" }).password).toBe(true)
+  expect(methodWords({ method: "keyboard-interactive/pam" }).label).toBe("password")
+  expect(methodWords({})).toBeUndefined()
+  expect(machineWords(boot(hoursAgo(1)))).toBe("Restarted · kernel 6.8.0-31-generic")
+  expect(machineWords({ ...boot(hoursAgo(1)), kind: "shutdown" })).toBe("Shut down")
+})
+
+test("the accounts an address tried: the first few, then how many more", () => {
+  expect(triedWords({ users: ["root", "admin", "oracle", "test"], accounts: 9 })).toEqual({
+    head: "root, admin, oracle",
+    more: 6,
+  })
+  expect(triedWords({ users: ["root"] })).toEqual({ head: "root", more: 0 })
+  expect(triedWords({ users: [] })).toEqual({ head: "", more: 0 })
+})
+
+test("the record filters by text, account and the internet, and restarts go under a filter", () => {
+  const records = [
+    login("deploy", "203.0.113.7", hoursAgo(1)),
+    boot(hoursAgo(2)),
+    login("ubuntu", "100.64.0.9", hoursAgo(3)),
+    login("deploy", "100.64.0.12", hoursAgo(4)),
+  ]
+  const all = { q: "", account: "", internet: "" }
+  expect(filterRecords(records, all)).toHaveLength(4)
+  expect(filterRecords(records, { ...all, account: "deploy" })).toHaveLength(2)
+  expect(filterRecords(records, { ...all, internet: "1" }).map((r) => r.from)).toEqual([
+    "203.0.113.7",
+  ])
+  expect(filterRecords(records, { ...all, q: "100.64.0.9" }).map((r) => r.user)).toEqual(["ubuntu"])
+  expect(recordAccounts(records)).toEqual(["deploy", "ubuntu"])
+})
+
+test("the record groups by day, with unique keys for repeated lines", () => {
+  const same = login("deploy", "203.0.113.7", hoursAgo(1))
+  const rows = historyRows([same, { ...same }, boot(hoursAgo(30))], NOW)
+  expect(rows.map((r) => r.kind)).toEqual(["day", "login", "login", "day", "machine"])
+  expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length)
+  expect(rows[0].label).toBe("Today")
+  expect(rows[3].label).toBe("Yesterday")
+})
+
+test("the source is said only when it is not wtmp", () => {
+  expect(historySourceWords({ source: "wtmp" })).toBeUndefined()
+  expect(historySourceWords({ source: "wtmpdb" })).toBeUndefined()
+  expect(historySourceWords({ source: "journal" })).toContain("journal")
+  expect(historySourceWords({ source: "auth.log" })).toContain("auth.log")
+})
+
+test("an address is refused by a deny for it or a range it sits in", () => {
+  expect(refusedBy("203.0.113.7", ["203.0.113.0/24"])).toBe(true)
+  expect(refusedBy("203.0.113.7", ["203.0.113.7"])).toBe(true)
+  expect(refusedBy("198.51.100.4", ["203.0.113.0/24", "web-1"])).toBe(false)
+  const blocks = {
+    entries: [
+      {
+        value: "198.51.100.4",
+        range: false,
+        engines: ["fail2ban"],
+        sources: [{ engine: "fail2ban", ref: "sshd" }],
+      },
+      {
+        value: "192.0.2.0/24",
+        range: true,
+        engines: ["crowdsec"],
+        sources: [{ engine: "crowdsec", ref: "11" }],
+      },
+    ],
+  }
+  expect(blockedBy("198.51.100.4", blocks, [])).toEqual(["fail2ban"])
+  expect(blockedBy("192.0.2.9", blocks, ["192.0.2.9"])).toEqual(["CrowdSec", "firewall"])
+  expect(blockedBy("203.0.113.1", blocks, [])).toEqual([])
+  expect(blockedBy("203.0.113.1", undefined, [])).toEqual([])
+})
+
+test("the line's second state: root from the internet, then a never-seen address", () => {
+  const records = [login("deploy", "192.0.2.10", hoursAgo(50))]
+  expect(unexpectedSession([session("root", "203.0.113.7")], records)?.why).toBe("root")
+  expect(unexpectedSession([session("deploy", "198.51.100.4")], records)?.why).toBe("new")
+  expect(unexpectedSession([session("deploy", "192.0.2.10")], records)).toBeUndefined()
+  // A record with nothing before the open sessions cannot say "never seen".
+  expect(unexpectedSession([session("deploy", "198.51.100.4")], [])).toBeUndefined()
+  // A root shell on the tailnet from an address the record knows is expected.
+  expect(
+    unexpectedSession([session("root", "100.64.0.9")], [login("root", "100.64.0.9", hoursAgo(50))]),
+  ).toBeUndefined()
+})
+
+test("findings: each about one thing, worst first, none for the expected state", () => {
+  const sessions = [session("deploy", "203.0.113.7", { tty: "pts/1" })]
+  const history = {
+    source: "wtmp",
+    more: false,
+    records: [
+      login("deploy", "203.0.113.7", hoursAgo(1), { failedBefore: 14, active: true, tty: "pts/1" }),
+      login("root", "198.51.100.4", hoursAgo(5), { method: "password" }),
+      login("web", "100.64.0.12", hoursAgo(6), { first: true }),
+      // Older than the week a finding looks at.
+      login("root", "198.51.100.5", hoursAgo(24 * 9), { method: "password" }),
+    ],
+  }
+  const found = loginFindings({
+    sessions,
+    history,
+    exposure: { grade: "tailscale" },
+    now: NOW,
+  })
+  expect(found.map((f) => f.kind)).toEqual(["breach", "root-password", "public", "first"])
+  expect(found[0].title).toBe("deploy signed in from 203.0.113.7 after 14 failed attempts from it.")
+  expect(found[0].session?.tty).toBe("pts/1")
+  expect(found[0].address).toBe("203.0.113.7")
+  expect(found[1].title).toContain("198.51.100.4")
+  expect(found[3].address).toBeUndefined()
+
+  const quiet = loginFindings({
+    sessions: [session("deploy", "100.64.0.9")],
+    history: {
+      source: "wtmpdb",
+      more: false,
+      records: [login("deploy", "100.64.0.9", hoursAgo(1))],
+    },
+    exposure: { grade: "tailscale" },
+    now: NOW,
+  })
+  expect(quiet).toEqual([])
+})
+
+test("findings say the record's source and an unreadable record", () => {
+  const fallback = loginFindings({
+    sessions: [],
+    history: { source: "journal", more: false, records: [] },
+    exposure: undefined,
+    now: NOW,
+  })
+  expect(fallback.map((f) => [f.kind, f.level])).toEqual([["record", "notice"]])
+  const none = loginFindings({
+    sessions: [],
+    history: undefined,
+    historyError: "The login record cannot be read on this server: tried last and wtmpdb.",
+    summaryError: "The failed-login record cannot be read on this server: tried the journal.",
+    exposure: undefined,
+    now: NOW,
+  })
+  expect(none.map((f) => f.kind)).toEqual(["record", "failed-record"])
+  expect(none[0].title).toContain("tried last and wtmpdb")
+})
+
+test("the old ?failed=1 lands on Failed attempts", () => {
+  expect(askedView(new URLSearchParams("failed=1"))).toBe("failed")
+  expect(askedView(new URLSearchParams("tab=history&failed=1"))).toBe("history")
+  expect(askedView(new URLSearchParams("tab=nope"))).toBeUndefined()
+  expect(askedView(new URLSearchParams(""))).toBeUndefined()
 })

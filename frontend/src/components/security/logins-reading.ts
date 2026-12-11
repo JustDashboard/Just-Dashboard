@@ -1,134 +1,45 @@
 import { prefixRelation } from "@/components/network/tools/subnet-math"
-import type { AttackSummary, LoginRecord, LoginSession } from "@/lib/types"
+import { heldBy } from "@/components/security/blocks"
+import { networkOf } from "@/lib/clients"
+import { dayHeading, duration } from "@/lib/format"
+import type {
+  AttackSummary,
+  Attacker,
+  BlockEngine,
+  BlocksView,
+  Exposure,
+  LoginHistory,
+  LoginRecord,
+  LoginSession,
+} from "@/lib/types"
 
 /**
- * What the Logins page says about its three reads, kept apart from React so
- * it is tested in `bun test src`: where the open sessions are held from, which
- * accounts they are, what the line says about them, and whether an attacking
- * address is one the firewall already turns away.
+ * What the Logins page says about its reads, kept apart from React so it is
+ * tested in `bun test src`: the words for a session and a record, the
+ * findings the three reads add up to, the record as day groups, and what
+ * already refuses an address.
  */
 
-/** A place sessions are held from: an address, or the machine's own console. */
-export type Origin = {
-  /** The address as the record writes it; "" for the console. */
-  address: string
-  /** The accounts signed in from here, in the order they signed in. */
-  users: string[]
-  sessions: number
-  /** The oldest of its sessions, which is how long somebody has been in from here. */
-  since?: string
-}
+export const LOGIN_VIEWS = ["sessions", "history", "failed"] as const
+export type LoginView = (typeof LOGIN_VIEWS)[number]
 
-/** The open sessions folded by where they are held from, in the order the host lists them. */
-export function originsOf(sessions: LoginSession[]): Origin[] {
-  const byAddress = new Map<string, Origin>()
-  for (const session of sessions) {
-    const address = session.from.trim()
-    const origin = byAddress.get(address) ?? { address, users: [], sessions: 0 }
-    origin.sessions++
-    if (!origin.users.includes(session.user)) origin.users.push(session.user)
-    if (session.loginTime && (!origin.since || session.loginTime < origin.since))
-      origin.since = session.loginTime
-    byAddress.set(address, origin)
-  }
-  return [...byAddress.values()]
-}
-
-/** An account as the picture draws it: in now, or last in at some time. */
-export type Account = {
-  user: string
-  /** Sessions it holds now. */
-  open: number
-  /** Where its open sessions are held from; "" is the console. */
-  origins: string[]
-  /** Its terminals, for an account that is in now. */
-  terminals: string[]
-  /** When it last signed in, from the record, for an account that is not in now. */
-  last?: string
-}
-
-/**
- * The accounts on this server the page knows of: those signed in now, then
- * those the login record names, most recent first. A boot or a shutdown is the
- * machine's own line in the record and is nobody's account.
- */
-export function accountsOf(sessions: LoginSession[], records: LoginRecord[]): Account[] {
-  const byUser = new Map<string, Account>()
-  for (const session of sessions) {
-    const account = byUser.get(session.user) ?? {
-      user: session.user,
-      open: 0,
-      origins: [],
-      terminals: [],
-    }
-    account.open++
-    const origin = session.from.trim()
-    if (!account.origins.includes(origin)) account.origins.push(origin)
-    if (session.tty && !account.terminals.includes(session.tty)) account.terminals.push(session.tty)
-    byUser.set(session.user, account)
-  }
-  const past = records
-    .filter((record) => record.kind === "login" && record.user && record.loginTime)
-    .sort((a, b) => (a.loginTime! < b.loginTime! ? 1 : -1))
-  for (const record of past) {
-    const account = byUser.get(record.user)
-    if (!account)
-      byUser.set(record.user, {
-        user: record.user,
-        open: 0,
-        origins: [],
-        terminals: [],
-        last: record.loginTime,
-      })
-    else if (!account.last) account.last = record.loginTime
-  }
-  return [...byUser.values()]
-}
-
-/**
- * How many origins and how many attackers the picture's left column draws
- * when it has fewer rows than there are of both: its last row then says how
- * many more are in the lists, and the rows before it are shared, so a server
- * with four shells open still shows who is trying hardest and one under
- * attack from fifty addresses still shows who is in.
- */
-export function drawnFirst(origins: number, attackers: number, rows: number) {
-  if (origins + attackers <= rows) return { origins, attackers }
-  const slots = Math.max(rows - 1, 0)
-  let o = Math.min(origins, attackers > 0 ? Math.max(slots - 1, 0) : slots)
-  const a = Math.min(attackers, slots - o)
-  o = Math.min(origins, slots - a)
-  return { origins: o, attackers: a }
-}
-
-/** Whether pointing at one of an origin and an account lights the other. */
-export function heldFrom(account: Account, address: string) {
-  return account.open > 0 && account.origins.includes(address)
-}
+/** The windows the failed attempts are counted over, in hours. */
+export const FAILED_WINDOWS = [24, 168, 720] as const
 
 /** "Nobody signed in", "1 signed in": the line's state, as its words. */
 export function signedInWords(sessions: number) {
   return sessions === 0 ? "Nobody signed in" : `${sessions.toLocaleString()} signed in`
 }
 
-/** The window the failed-login record was folded over: "7 days", "36 hours". */
+/** The window the failed-login record was folded over: "7 days", "24 hours". */
 export function windowWords(hours: number) {
   if (hours >= 48) return `${Math.round(hours / 24)} days`
   return hours === 1 ? "hour" : `${hours} hours`
 }
 
-/** "2,312", or "at least 2,312" where the sample ran out inside the window. */
+/** "2,312", or "at least 2,312" where the read stopped inside the window. */
 export function attemptsWords(summary: Pick<AttackSummary, "attempts" | "capped">) {
   return `${summary.capped ? "at least " : ""}${summary.attempts.toLocaleString()}`
-}
-
-/** An attempt this recent is one in flight, and its line carries. */
-export const ATTACKING_NOW_MS = 15 * 60_000
-
-export function attackingNow(last: string | undefined, now: number) {
-  if (!last) return false
-  const at = new Date(last).getTime()
-  return !Number.isNaN(at) && now - at <= ATTACKING_NOW_MS
 }
 
 /**
@@ -149,13 +60,342 @@ export function refusedBy(address: string, denied: string[]) {
   })
 }
 
-/** How a session's idle time reads: the host says "active" for one typed into just now. */
-export function idleWords(idle: string | undefined) {
-  if (!idle) return "idle time unknown"
-  return idle === "active" ? "active now" : `idle ${idle}`
+const ENGINE_WORDS: Record<BlockEngine, string> = {
+  firewall: "firewall",
+  fail2ban: "fail2ban",
+  crowdsec: "CrowdSec",
 }
 
-/** One login record's identity, for the list that holds new rows back. */
+/**
+ * Who already refuses an address: the engines of `/security/blocks` that hold
+ * it or a range it sits in, and the firewall's own deny rules (read faster
+ * than the merged view, and just written by this page's Block). Empty when
+ * nothing does.
+ */
+export function blockedBy(address: string, blocks: BlocksView | undefined, denied: string[]) {
+  // A view that did not arrive whole holds nothing rather than throwing.
+  const { same, inside } = heldBy(address, Array.isArray(blocks?.entries) ? blocks : undefined)
+  const engines = new Set<BlockEngine>()
+  for (const entry of [...(same ? [same] : []), ...inside])
+    for (const engine of entry.engines) engines.add(engine)
+  if (refusedBy(address, denied)) engines.add("firewall")
+  return [...engines].map((engine) => ENGINE_WORDS[engine])
+}
+
+/** Whether a login came from somewhere on the public internet. */
+export function fromInternet(from: string) {
+  return isAddress(from) && networkOf(from).kind === "internet"
+}
+
+/** An address, rather than the console's empty field, a hostname or a kernel version. */
+export function isAddress(from: string) {
+  return /^[0-9a-f.:]+$/i.test(from) && /[.:]/.test(from)
+}
+
+/** Where a session is held from, in words when it is not an address. */
+export function sessionFrom(session: Pick<LoginSession, "from" | "how" | "isSsh">) {
+  const from = session.from.trim()
+  if (from) return from
+  if (session.how === "dashboard") return "this dashboard"
+  return session.how === "local" ? "local" : "console"
+}
+
+const HOW_WORDS: Record<NonNullable<LoginSession["how"]>, string> = {
+  ssh: "ssh",
+  console: "console",
+  dashboard: "dashboard terminal",
+  local: "local",
+}
+
+/** How a session got in, for its column. */
+export function howWords(session: Pick<LoginSession, "how" | "isSsh">) {
+  return HOW_WORDS[session.how ?? (session.isSsh ? "ssh" : "local")] ?? "local"
+}
+
+/** How long a terminal has had no input: "active" under a minute, "12m", "3h 4m". */
+export function idleWords(session: Pick<LoginSession, "idle" | "idleSeconds">) {
+  if (session.idleSeconds !== undefined) {
+    return session.idleSeconds < 60 ? "active" : duration(session.idleSeconds)
+  }
+  if (!session.idle) return "—"
+  return session.idle === "active" || session.idle === "." ? "active" : session.idle
+}
+
+/** One login record's identity, for keys and the list that holds new rows back. */
 export function recordKey(record: LoginRecord) {
-  return `${record.user}:${record.tty}:${record.loginTime}:${record.from}`
+  return `${record.kind}:${record.user}:${record.tty}:${record.loginTime}:${record.from}`
+}
+
+/** How a login ended, or that it has not. */
+export function lastedWords(record: LoginRecord) {
+  if (record.active) return "still open"
+  if (record.ended === "crash") return "ended by a crash"
+  if (record.ended === "down") return "ended by a restart"
+  if (record.ended === "gone") return "gone without logout"
+  return record.duration || "—"
+}
+
+/** The way an account proved who it was: a key with its fingerprint, or a password. */
+export function methodWords(record: Pick<LoginRecord, "method" | "key">) {
+  if (!record.method) return undefined
+  if (record.method === "publickey") {
+    const fingerprint = record.key?.split(/\s+/).find((part) => part.includes(":"))
+    return { label: "key", detail: fingerprint, password: false }
+  }
+  const password = record.method === "password" || record.method.startsWith("keyboard")
+  return { label: password ? "password" : record.method, detail: undefined, password }
+}
+
+/** A boot or a shutdown in the record, as the quiet line between the logins around it. */
+export function machineWords(record: LoginRecord) {
+  if (record.kind === "shutdown") return "Shut down"
+  const kernel = record.from && /^\d/.test(record.from) ? record.from : ""
+  return kernel ? `Restarted · kernel ${kernel}` : "Restarted"
+}
+
+/** The accounts a failed address tried: the first few, then how many more. */
+export function triedWords(attacker: Pick<Attacker, "users" | "accounts">, shown = 3) {
+  const total = Math.max(attacker.accounts ?? 0, attacker.users.length)
+  if (total === 0) return { head: "", more: 0 }
+  const head = attacker.users.slice(0, shown).join(", ")
+  return { head, more: total - Math.min(shown, attacker.users.length) }
+}
+
+export type HistoryFilters = { q: string; account: string; internet: string }
+
+/** The records a search and the filters keep, in the record's own order. */
+export function filterRecords(records: LoginRecord[], filters: HistoryFilters) {
+  const q = filters.q.trim().toLowerCase()
+  const filtering = Boolean(q || filters.account || filters.internet === "1")
+  return records.filter((record) => {
+    // A restart explains the logins around it, and is kept while the list is
+    // whole; under a filter it is nobody's and goes.
+    if (record.kind !== "login") return !filtering
+    if (filters.account && record.user !== filters.account) return false
+    if (filters.internet === "1" && !fromInternet(record.from)) return false
+    if (!q) return true
+    return `${record.user} ${record.tty} ${record.from}`.toLowerCase().includes(q)
+  })
+}
+
+/** The accounts the record names, most frequent first, for the account filter. */
+export function recordAccounts(records: LoginRecord[]) {
+  const counts = new Map<string, number>()
+  for (const record of records)
+    if (record.kind === "login" && record.user)
+      counts.set(record.user, (counts.get(record.user) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([u]) => u)
+}
+
+export type HistoryRow =
+  | { kind: "day"; key: string; label: string }
+  | { kind: "login"; key: string; record: LoginRecord }
+  | { kind: "machine"; key: string; record: LoginRecord }
+
+/**
+ * The record as the rows the table draws: a head for each day, then that
+ * day's logins, with boots and shutdowns as rows of their own. Keys stay
+ * unique when the record repeats a line (two shells opened in one second).
+ */
+export function historyRows(records: LoginRecord[], now: number): HistoryRow[] {
+  const rows: HistoryRow[] = []
+  const seen = new Map<string, number>()
+  let day = ""
+  for (const record of records) {
+    const at = record.loginTime
+    const label = at ? dayHeading(at, now) : "Undated"
+    if (label !== day) {
+      day = label
+      rows.push({ kind: "day", key: `day:${label}`, label })
+    }
+    const base = recordKey(record)
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    const key = n === 0 ? base : `${base}#${n}`
+    rows.push(
+      record.kind === "login" ? { kind: "login", key, record } : { kind: "machine", key, record },
+    )
+  }
+  return rows
+}
+
+/** The source of the login record in words, when it is not the usual wtmp. */
+export function historySourceWords(history: Pick<LoginHistory, "source">) {
+  switch (history.source) {
+    case "wtmp":
+    case "wtmpdb":
+      return undefined
+    case "journal":
+      return "Read from the journal: this server keeps no wtmp"
+    default:
+      return `Read from ${history.source}: this server keeps no wtmp`
+  }
+}
+
+/** Where the failed attempts were counted from, when it is not the journal. */
+export function failedSourceWords(summary: Pick<AttackSummary, "source">) {
+  switch (summary.source) {
+    case undefined:
+    case "":
+    case "journal":
+      return undefined
+    case "btmp":
+      return "Counted from btmp, which logs one failed name twice"
+    default:
+      return `Counted from ${summary.source}`
+  }
+}
+
+/**
+ * Something about the sessions that is not the expected answer, for the
+ * line's second state: root in from the public internet, or somebody in from
+ * an address the record has never seen a login from. Only the first is said.
+ */
+export function unexpectedSession(
+  sessions: LoginSession[],
+  records: LoginRecord[] | undefined,
+): { session: LoginSession; why: "root" | "new" } | undefined {
+  const root = sessions.find((s) => s.user === "root" && fromInternet(s.from))
+  if (root) return { session: root, why: "root" }
+  // The record has to reach past the sessions open now to say "never seen".
+  const before = records?.filter((r) => r.kind === "login" && !r.active)
+  if (!before?.length) return undefined
+  const known = new Set(before.map((r) => r.from))
+  const fresh = sessions.find((s) => isAddress(s.from) && !known.has(s.from))
+  return fresh && { session: fresh, why: "new" }
+}
+
+export type LoginFindingKind =
+  "root-password" | "breach" | "public" | "first" | "record" | "failed-record"
+
+/** What the page has to say, before the actions are put to it by the component. */
+export type LoginFinding = {
+  id: string
+  kind: LoginFindingKind
+  level: "critical" | "warning" | "notice"
+  title: string
+  /** The open session it is about, which the finding can end. */
+  session?: LoginSession
+  /** The address it is about, which the finding can block. */
+  address?: string
+}
+
+/** A finding about a login is about the last week of the record. */
+export const FINDING_WINDOW_MS = 7 * 24 * 3600_000
+
+/** The open session a login record stands for, when it is still open. */
+export function sessionOf(record: LoginRecord, sessions: LoginSession[]) {
+  if (!record.active) return undefined
+  return sessions.find(
+    (s) =>
+      s.user === record.user && s.from === record.from && (!record.tty || s.tty === record.tty),
+  )
+}
+
+/**
+ * The findings the three reads add up to, worst first, each about one thing
+ * somebody can act on. Nothing here is said for the expected state.
+ */
+export function loginFindings({
+  sessions,
+  history,
+  historyError,
+  summaryError,
+  exposure,
+  now,
+}: {
+  sessions: LoginSession[] | undefined
+  history: LoginHistory | undefined
+  /** The record could not be read on this server; its sentence names what was tried. */
+  historyError?: string
+  summaryError?: string
+  exposure: Exposure | undefined
+  now: number
+}): LoginFinding[] {
+  const findings: LoginFinding[] = []
+  const open = sessions ?? []
+  const recent = (history?.records ?? []).filter(
+    (r) =>
+      r.kind === "login" &&
+      r.loginTime &&
+      now - new Date(r.loginTime).getTime() <= FINDING_WINDOW_MS,
+  )
+
+  const breach = recent.find((r) => (r.failedBefore ?? 0) > 0 && isAddress(r.from))
+  if (breach) {
+    findings.push({
+      id: `breach:${breach.from}:${breach.loginTime}`,
+      kind: "breach",
+      level: "critical",
+      title: `${breach.user} signed in from ${breach.from} after ${breach.failedBefore!.toLocaleString()} failed ${breach.failedBefore === 1 ? "attempt" : "attempts"} from it.`,
+      session: sessionOf(breach, open),
+      address: breach.from,
+    })
+  }
+
+  const rootPassword = recent.find(
+    (r) => r.user === "root" && methodWords(r)?.password && r.from && r !== breach,
+  )
+  if (rootPassword) {
+    findings.push({
+      id: `root-password:${rootPassword.loginTime}`,
+      kind: "root-password",
+      level: "warning",
+      title: `root signed in over SSH with a password from ${rootPassword.from}.`,
+      session: sessionOf(rootPassword, open),
+    })
+  }
+
+  // The panel is reachable only on the tailnet, and somebody is on the box
+  // from the open internet: SSH is the door the panel's own rule left open.
+  if (exposure?.grade === "tailscale") {
+    const outside = open.find((s) => fromInternet(s.from))
+    if (outside) {
+      findings.push({
+        id: `public:${outside.from}:${outside.tty}`,
+        kind: "public",
+        level: "warning",
+        title: `${outside.user} is signed in from the internet (${outside.from}) while this panel answers only on the tailnet.`,
+        session: outside,
+        address: outside.from,
+      })
+    }
+  }
+
+  const first = recent.find((r) => r.first && r !== breach)
+  if (first) {
+    findings.push({
+      id: `first:${first.user}:${first.loginTime}`,
+      kind: "first",
+      level: "notice",
+      title: `${first.user} signed in for the first time${first.from ? ` from ${first.from}` : ""}.`,
+      session: sessionOf(first, open),
+      address: fromInternet(first.from) ? first.from : undefined,
+    })
+  }
+
+  if (historyError) {
+    findings.push({ id: "record", kind: "record", level: "warning", title: historyError })
+  } else {
+    const source = history && historySourceWords(history)
+    if (source)
+      findings.push({ id: "record", kind: "record", level: "notice", title: `${source}.` })
+  }
+  if (summaryError) {
+    findings.push({
+      id: "failed-record",
+      kind: "failed-record",
+      level: "notice",
+      title: summaryError,
+    })
+  }
+  return findings
+}
+
+/** The view an address asks for, with the old `?failed=1` landing on Failed attempts. */
+export function askedView(search: URLSearchParams): LoginView | undefined {
+  const tab = search.get("tab")
+  if (tab && (LOGIN_VIEWS as readonly string[]).includes(tab)) return tab as LoginView
+  if (search.get("failed") === "1") return "failed"
+  return undefined
 }

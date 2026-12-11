@@ -1,0 +1,344 @@
+"use client"
+
+import { useMemo } from "react"
+import { ApiError } from "@/lib/api"
+import { useBreakpoint } from "@/lib/breakpoints"
+import { relativeTime, timestamp } from "@/lib/format"
+import type { AttackSummary, Exposure, LoginHistory, LoginSession } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { useNow } from "@/hooks/use-now"
+import type { PollState } from "@/hooks/use-poll"
+import { FindingList, type Finding } from "@/components/finding-list"
+import { Section } from "@/components/section"
+import { useBlockAddress, useEndSession } from "@/components/security/logins-actions"
+import {
+  howWords,
+  idleWords,
+  isAddress,
+  loginFindings,
+  refusedBy,
+  sessionFrom,
+  type LoginFinding,
+} from "@/components/security/logins-reading"
+import {
+  WaitingItems,
+  WaitingRows,
+  LIST_ROW,
+  LoginList,
+  LoginTable,
+  NothingRow,
+  READING,
+  TABLE_ROW,
+  noRecord,
+} from "@/components/security/logins-table"
+import { Address } from "@/components/security/marks"
+import { ErrorState } from "@/components/state"
+import { Tag } from "@/components/tag"
+import { Button } from "@/components/ui/button"
+import { InitialsMark } from "@/components/user-avatar"
+
+/** Where the SSH settings open on the directive a finding is about. */
+const SSH_SETTING = (key: string) => `/security/ssh?tab=settings&setting=${key}`
+
+/**
+ * Who is on now: the findings about this moment, then the sessions as a
+ * table read down its columns. The reader's own session is marked, and the
+ * dashboard's own terminals are named as such, since both are sessions on
+ * the host and neither is an intruder.
+ */
+export function SessionsView({
+  sessions,
+  history,
+  summary,
+  exposure,
+  denied,
+  admin,
+  onBlocked,
+}: {
+  sessions: PollState<LoginSession[]>
+  history: PollState<LoginHistory>
+  summary: PollState<AttackSummary>
+  exposure: Exposure | undefined
+  denied: string[]
+  admin: boolean
+  onBlocked: () => void
+}) {
+  const now = useNow(60_000)
+  const ending = useEndSession(sessions.refresh)
+  const blocking = useBlockAddress(onBlocked)
+  const found = useMemo(
+    () =>
+      loginFindings({
+        sessions: sessions.data,
+        history: history.data,
+        historyError: noRecord(history.error) ? history.error?.message : undefined,
+        summaryError:
+          admin && noRecord(summary.error) && summary.error instanceof ApiError
+            ? summary.error.message
+            : undefined,
+        exposure,
+        now,
+      }),
+    [sessions.data, history.data, history.error, summary.error, admin, exposure, now],
+  )
+  const findings = found.map((finding) => findingRow(finding, { ending, blocking, denied, admin }))
+
+  return (
+    <div className={READING}>
+      {findings.length > 0 && (
+        <section aria-label="Findings" data-slot="login-findings">
+          <FindingList findings={findings} emphasize />
+        </section>
+      )}
+      <Section title="Signed in now" count={sessions.data?.length}>
+        <SessionsTable poll={sessions} end={ending} />
+      </Section>
+      {ending.dialog}
+    </div>
+  )
+}
+
+/** A finding with the one button that answers it: End, Block, or the SSH setting. */
+function findingRow(
+  finding: LoginFinding,
+  {
+    ending,
+    blocking,
+    denied,
+    admin,
+  }: {
+    ending: ReturnType<typeof useEndSession>
+    blocking: ReturnType<typeof useBlockAddress>
+    denied: string[]
+    admin: boolean
+  },
+): Finding {
+  const { session, address } = finding
+  const endable = session?.pid && ending.may ? session : undefined
+  const blockable =
+    address && blocking.may && !refusedBy(address, denied) && !blocking.blocked.includes(address)
+      ? address
+      : undefined
+  const end = endable && { label: "End", onClick: () => void ending.end(endable) }
+  const block = blockable && {
+    label: "Block",
+    pending: blocking.blocking === blockable,
+    onClick: () => blocking.block(blockable),
+  }
+  const action = (() => {
+    switch (finding.kind) {
+      case "breach":
+        return end || block || undefined
+      case "public":
+        return end || { label: "Settings", href: SSH_SETTING("listenaddress") }
+      case "root-password":
+        return { label: "Settings", href: SSH_SETTING("permitrootlogin") }
+      case "first":
+        return end || block || undefined
+      case "record":
+      case "failed-record":
+        return admin ? { label: "Packages", href: "/packages" } : undefined
+    }
+  })()
+  return {
+    id: finding.id,
+    level: finding.level,
+    title: finding.title,
+    detail: finding.title,
+    action,
+  }
+}
+
+const COLUMNS =
+  "grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_5.5rem_8.5rem_6.5rem_4.5rem_minmax(0,1fr)_4rem]"
+const ROW_HEIGHT = "h-12"
+const ITEM_HEIGHT = "h-16"
+
+const HEADING = [
+  { label: "Account" },
+  { label: "From" },
+  { label: "Terminal" },
+  { label: "How" },
+  { label: "Since" },
+  { label: "Idle" },
+  { label: "Running" },
+  { label: "Actions", hidden: true },
+]
+
+function SessionsTable({
+  poll,
+  end,
+}: {
+  poll: PollState<LoginSession[]>
+  end: ReturnType<typeof useEndSession>
+}) {
+  const wide = useBreakpoint("lg")
+  const { data, error, refresh } = poll
+  if (error && !data)
+    return <ErrorState error={error} onRetry={refresh} retryable what="sessions" />
+  if (!wide) {
+    return (
+      <LoginList label="Signed in now">
+        {!data ? (
+          <WaitingItems rows={2} height={ITEM_HEIGHT} />
+        ) : data.length === 0 ? (
+          <li className={cn(LIST_ROW, ITEM_HEIGHT, "text-body text-muted-foreground")}>
+            Nobody is signed in.
+          </li>
+        ) : (
+          data.map((session, i) => (
+            <SessionItem key={sessionKey(session, i)} session={session} end={end} />
+          ))
+        )}
+      </LoginList>
+    )
+  }
+  return (
+    <LoginTable label="Signed in now" columns={COLUMNS} heading={HEADING} busy={!data}>
+      {!data ? (
+        <WaitingRows rows={2} height={ROW_HEIGHT} columns={COLUMNS} cells={7} />
+      ) : data.length === 0 ? (
+        <NothingRow height={ROW_HEIGHT}>Nobody is signed in.</NothingRow>
+      ) : (
+        <div role="rowgroup">
+          {data.map((session, i) => (
+            <SessionRow key={sessionKey(session, i)} session={session} end={end} />
+          ))}
+        </div>
+      )}
+    </LoginTable>
+  )
+}
+
+const sessionKey = (session: LoginSession, i: number) =>
+  `${session.id ?? session.pid ?? i}:${session.user}:${session.tty}`
+
+function Account({ session }: { session: LoginSession }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <InitialsMark name={session.user} className="size-6" />
+      <span className="truncate font-mono text-body text-foreground">{session.user}</span>
+      {session.you && <Tag>you</Tag>}
+    </span>
+  )
+}
+
+function From({ session }: { session: LoginSession }) {
+  const from = sessionFrom(session)
+  return isAddress(from) ? (
+    <Address ip={from} />
+  ) : (
+    <span className="truncate text-muted-foreground">{from}</span>
+  )
+}
+
+function EndButton({
+  session,
+  end,
+}: {
+  session: LoginSession
+  end: ReturnType<typeof useEndSession>
+}) {
+  // A session the host gave no process for cannot be ended; the cell stays.
+  if (!end.may || !session.pid) return null
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      aria-label={`End ${session.user}'s session on ${session.tty || "this server"}`}
+      onClick={() => void end.end(session)}
+    >
+      End
+    </Button>
+  )
+}
+
+function SessionRow({
+  session,
+  end,
+}: {
+  session: LoginSession
+  end: ReturnType<typeof useEndSession>
+}) {
+  return (
+    <div
+      role="row"
+      data-workspace-item={sessionKey(session, 0)}
+      data-workspace-name={session.user}
+      data-you={session.you || undefined}
+      className={cn(TABLE_ROW, ROW_HEIGHT, COLUMNS, "hover:bg-row-hover")}
+    >
+      <div role="cell" className="min-w-0">
+        <Account session={session} />
+      </div>
+      <div role="cell" className="min-w-0">
+        <From session={session} />
+      </div>
+      <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">
+        {session.tty || "—"}
+      </div>
+      <div role="cell" className="min-w-0 truncate text-muted-foreground">
+        {howWords(session)}
+      </div>
+      <div
+        role="cell"
+        className="numeric min-w-0 truncate"
+        title={session.loginTime ? timestamp(session.loginTime) : undefined}
+      >
+        {session.loginTime ? relativeTime(session.loginTime) : "—"}
+      </div>
+      <div role="cell" className="numeric min-w-0 truncate text-muted-foreground">
+        {idleWords(session)}
+      </div>
+      <div
+        role="cell"
+        className="min-w-0 truncate font-mono text-muted-foreground"
+        title={session.running}
+      >
+        {session.running || "—"}
+      </div>
+      <div role="cell" className="flex justify-end">
+        <EndButton session={session} end={end} />
+      </div>
+    </div>
+  )
+}
+
+function SessionItem({
+  session,
+  end,
+}: {
+  session: LoginSession
+  end: ReturnType<typeof useEndSession>
+}) {
+  return (
+    <li
+      data-workspace-item={sessionKey(session, 0)}
+      data-workspace-name={session.user}
+      data-you={session.you || undefined}
+      className={cn(LIST_ROW, ITEM_HEIGHT)}
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 items-center gap-2">
+          <Account session={session} />
+          <span className="flex-1" />
+          <span
+            className="numeric shrink-0 text-hint text-muted-foreground"
+            title={session.loginTime ? timestamp(session.loginTime) : undefined}
+          >
+            {session.loginTime ? relativeTime(session.loginTime) : ""}
+          </span>
+        </span>
+        <span className="flex min-w-0 items-center gap-2 pl-8.5 text-hint text-muted-foreground">
+          <span className="min-w-0 truncate">
+            <From session={session} />
+          </span>
+          <span className="shrink-0 font-mono">{session.tty}</span>
+          <span className="shrink-0">{howWords(session)}</span>
+          <span className="numeric shrink-0">{idleWords(session)}</span>
+        </span>
+      </span>
+      <EndButton session={session} end={end} />
+    </li>
+  )
+}

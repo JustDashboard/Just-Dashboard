@@ -356,6 +356,8 @@ export async function mockLogins(
     "/logins": logins,
     "/logins/failed": failedLogins,
     "/logins/attackers": attackers,
+    "/logins/history": loginHistory,
+    "/security/blocks": blocks,
     "/ssh/config": sshd,
     "/security/boundary": boundary,
     "/updates/self": { current: "0.8.7", latest: "0.8.7" },
@@ -376,3 +378,227 @@ export async function mockLogins(
     return json(route, answer)
   })
 }
+
+/**
+ * The sessions as the backend now writes them: how each got in, its
+ * foreground command and idle seconds, the reader's own marked, and one of the
+ * dashboard's own terminals among them.
+ */
+export const loginSessions = [
+  {
+    user: "ubuntu",
+    tty: "pts/0",
+    from: "100.110.34.9",
+    loginTime: iso(40),
+    idleSeconds: 0,
+    pid: 4242,
+    id: "12",
+    isSsh: true,
+    how: "ssh",
+    running: "vim deploy.yml",
+    you: true,
+  },
+  {
+    user: "deploy",
+    tty: "pts/1",
+    from: "198.51.100.77",
+    loginTime: iso(6),
+    idleSeconds: 240,
+    pid: 5151,
+    id: "14",
+    isSsh: true,
+    how: "ssh",
+    running: "htop",
+  },
+  {
+    user: "root",
+    tty: "tty1",
+    from: "",
+    loginTime: iso(60 * 30),
+    idleSeconds: 60 * 60 * 3,
+    pid: 812,
+    id: "3",
+    isSsh: false,
+    how: "console",
+    running: "-bash",
+  },
+  {
+    user: "ubuntu",
+    tty: "pts/3",
+    from: "",
+    loginTime: iso(12),
+    idleSeconds: 30,
+    pid: 6020,
+    isSsh: false,
+    how: "dashboard",
+    terminal: "t-7",
+    running: "bun run dev",
+  },
+]
+
+const KEY = "ED25519 SHA256:q3VbX0mJ2p8kYw4nT1cRz7uLh9sE5aDf6gBi"
+
+/** A record login, for the record fixtures below. */
+const loginAt = (
+  user: string,
+  from: string,
+  minutesAgo: number,
+  over: Record<string, unknown> = {},
+) => ({
+  kind: "login",
+  user,
+  tty: "pts/0",
+  from,
+  loginTime: iso(minutesAgo),
+  active: false,
+  ...over,
+})
+
+/** The record a quiet server keeps: its own people with their keys, a restart between them. */
+export const loginRecords = [
+  loginAt("ubuntu", "100.110.34.9", 12, { tty: "pts/3", active: true }),
+  loginAt("ubuntu", "100.110.34.9", 40, { active: true, method: "publickey", key: KEY }),
+  loginAt("deploy", "198.51.100.77", 6, {
+    tty: "pts/1",
+    active: true,
+    method: "publickey",
+    key: KEY,
+  }),
+  loginAt("deploy", "198.51.100.77", 60 * 5, {
+    tty: "pts/1",
+    endTime: iso(60 * 4),
+    duration: "1h",
+    method: "publickey",
+    key: KEY,
+  }),
+  { ...loginAt("root", "", 60 * 30, { tty: "tty1" }), active: true },
+  {
+    kind: "boot",
+    user: "reboot",
+    tty: "system boot",
+    from: "6.14.0-37-generic",
+    loginTime: iso(60 * 31),
+    active: true,
+  },
+  loginAt("ubuntu", "100.110.34.9", 60 * 33, { ended: "down" }),
+  loginAt("ubuntu", "100.110.34.9", 60 * 50, {
+    duration: "2h 13m",
+    method: "publickey",
+    key: KEY,
+  }),
+  loginAt("deploy", "198.51.100.77", 60 * 74, { duration: "4m", method: "publickey", key: KEY }),
+]
+
+// Sorted newest first, as `last` writes it.
+loginRecords.sort((a, b) => (a.loginTime < b.loginTime ? 1 : -1))
+
+export const loginHistory = { source: "wtmp", more: false, records: loginRecords }
+
+/** A record that holds more than one page: Older asks for the next. */
+export const longHistory = (count: number) => ({
+  source: "wtmp",
+  more: true,
+  records: Array.from({ length: count }, (_, i) =>
+    loginAt(
+      i % 3 === 0 ? "deploy" : "ubuntu",
+      i % 4 === 0 ? "198.51.100.77" : "100.110.34.9",
+      30 + i * 47,
+      {
+        duration: `${(i % 9) + 1}m`,
+        tty: `pts/${i % 5}`,
+      },
+    ),
+  ),
+})
+
+/**
+ * A record with something to say: a password guessed after failures from
+ * the same address, root in with a password, and an account's first login.
+ */
+export const alarmingHistory = {
+  source: "wtmp",
+  more: false,
+  methodsFrom: "journal",
+  records: [
+    loginAt("deploy", "198.51.100.4", 3, {
+      tty: "pts/2",
+      active: true,
+      method: "password",
+      failedBefore: 112,
+    }),
+    loginAt("root", "203.0.113.70", 60 * 2, { method: "password", duration: "12m" }),
+    loginAt("backup", "100.110.34.12", 60 * 9, {
+      first: true,
+      duration: "1m",
+      method: "publickey",
+      key: KEY,
+    }),
+    ...loginRecords,
+  ],
+}
+
+/** The sessions open while that record is: the guessed login among them. */
+export const alarmingSessions = [
+  ...loginSessions,
+  {
+    user: "deploy",
+    tty: "pts/2",
+    from: "198.51.100.4",
+    loginTime: iso(3),
+    idleSeconds: 5,
+    pid: 7301,
+    id: "19",
+    isSsh: true,
+    how: "ssh",
+    running: "curl",
+  },
+]
+
+/** The failed attempts with the backend's newer fields: how many names, folded by account. */
+export const attackSummary = {
+  ...attackers,
+  source: "journal",
+  attackers: [
+    { ...attackers.attackers[0], accounts: 41 },
+    { ...attackers.attackers[1], accounts: 1 },
+    { ...attackers.attackers[2], accounts: 0 },
+  ],
+  accounts: [
+    { user: "root", attempts: 1840, addresses: 2, invalid: false, last: iso(12) },
+    { user: "admin", attempts: 311, addresses: 1, invalid: true, last: iso(13) },
+    { user: "deploy", attempts: 112, addresses: 1, exists: true, last: iso(70) },
+    { user: "oracle", attempts: 12, addresses: 1, invalid: true, last: iso(60 * 20) },
+  ],
+  breaches: [],
+}
+
+/** fail2ban holding the second attacker; the firewall's own deny holds the first. */
+export const blocks = {
+  entries: [
+    {
+      value: "198.51.100.4",
+      range: false,
+      sources: [{ engine: "fail2ban", ref: "sshd" }],
+      engines: ["fail2ban"],
+    },
+    {
+      value: "203.0.113.9",
+      range: false,
+      sources: [{ engine: "firewall", ref: "3" }],
+      engines: ["firewall"],
+    },
+  ],
+  distinct: 2,
+  duplicated: 0,
+  covered: 0,
+  communityOnly: 0,
+  truncated: false,
+  engines: [
+    { engine: "fail2ban", read: true, count: 1 },
+    { engine: "crowdsec", read: false, count: 0, note: "not installed" },
+    { engine: "firewall", read: true, count: 1 },
+  ],
+}
+
+/** Nothing in either engine: every attacker is offered Block. */
+export const noBlocks = { ...blocks, entries: [], distinct: 0 }
