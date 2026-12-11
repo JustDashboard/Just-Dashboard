@@ -1292,6 +1292,30 @@ test.describe("the views", () => {
     await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
   })
 
+  test("a page more read under a last reading leaves it marked as the last reading", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=commits`)
+    const history = page.locator("[data-slot=pane][aria-label=Commits]")
+    await expect(history.locator("[data-slot=github-commits] > li")).toHaveCount(2)
+    // Only the first page fails: the page more after it is answered.
+    await page.route(/\/repos\/northwind\/api\/commits\?/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("page") === "1") {
+        await apiError(route, 502, "github_unavailable", "GitHub is down")
+      } else await route.fallback()
+    })
+    await page.keyboard.press("F5")
+    const strip = history.locator("[data-slot=stale]")
+    await expect(strip).toContainText("last reading of the commits")
+    const older = history.getByRole("button", { name: "Show older" })
+    await older.click()
+    await expect(older).toHaveCount(0)
+    await expect(history.locator("[data-slot=github-commits] > li")).toHaveCount(2)
+    await expect(strip).toContainText("last reading of the commits")
+  })
+
   test("a refresh that finds the picked branch deleted on GitHub says so, not the last reading", async ({
     page,
   }) => {

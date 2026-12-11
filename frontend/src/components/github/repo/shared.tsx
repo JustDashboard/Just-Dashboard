@@ -279,6 +279,9 @@ export function usePages<T, P extends { hasMore: boolean }>(
                 loading: false,
                 last: answer,
                 bypassed: bypass,
+                // A page more under a last reading adds to it; only the first
+                // page read again makes the rows current.
+                stale: fresh ? undefined : held.stale,
               },
         )
       } catch (error) {
