@@ -92,6 +92,17 @@ export const commits: GitHubCommit[] = [
   },
 ]
 
+/** The history of `release/2.4`, which the default branch's does not hold. */
+export const releaseCommits: GitHubCommit[] = [
+  {
+    sha: "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+    message: "Pin the 2.4 tax tables",
+    author: { name: "Lee", login: "lee-ops", date: minutes(4000) },
+    htmlUrl: "https://github.com/northwind/api/commit/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+    parents: 1,
+  },
+]
+
 export const labels: GitHubLabel[] = [
   { name: "bug", color: "d73a4a", description: "Something is wrong" },
   { name: "billing", color: "0e8a16" },
@@ -315,7 +326,10 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/commits") {
-      await json(route, { commits: page1 ? commits : [], hasMore: page1 })
+      // A branch's own history: only the default's runs to a second page.
+      if (url.searchParams.get("sha") === "release/2.4") {
+        await json(route, { commits: page1 ? releaseCommits : [], hasMore: false })
+      } else await json(route, { commits: page1 ? commits : [], hasMore: page1 })
       return true
     }
     if (rest === "/pulls") {

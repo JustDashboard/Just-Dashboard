@@ -1,127 +1,226 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowUpRight, ShieldCheck } from "@/components/icons"
+import { useSearchParams } from "next/navigation"
+import { GitBranch, ShieldCheck } from "@/components/icons"
+import { SourceCommit } from "@/components/git/glyphs"
 import { ForgeFace, ShortSha } from "@/components/git/marks"
-import { IconAction } from "@/components/icon-action"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Row, RowList } from "@/components/row-list"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Pane, PaneHeader } from "@/components/panel"
+import { PaneBar, paneShown } from "@/components/phone-panes"
+import { ResizeHandle } from "@/components/resize-handle"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { ListBody, ShowMore, usePages, useRepo } from "@/components/github/repo/shared"
-import { usePoll } from "@/hooks/use-poll"
-import { get } from "@/lib/api"
+import { VerbMenu } from "@/components/verbs"
+import {
+  COMMITS_HEAD,
+  CommitsRowsSkeleton,
+  RepoBranchesPane,
+  branchHref,
+} from "@/components/github/repo/branches"
+import { ShowMore, useOpenParam, usePages, useRepo } from "@/components/github/repo/shared"
+import { useCopy } from "@/hooks/use-copy"
 import { relativeTime, timestamp } from "@/lib/format"
-import type { GitHubBranchPage, GitHubCommit, GitHubCommitPage } from "@/lib/github-types"
+import { usePanelSize } from "@/lib/panel-size"
+import { cn } from "@/lib/utils"
+import type { GitHubCommit, GitHubCommitPage } from "@/lib/github-types"
+
+type Stop = "branches" | "commits"
+const SIDE = { base: 300, min: 220, max: 480 }
+
+/** A commit row's height: the subject over who and when. */
+const COMMIT_ROW = "h-14"
 
 /**
- * The history of one branch, newest first: the first line of each message,
- * who wrote it and when, whether GitHub verified its signature, and the
- * commit on GitHub. Thirty at a time, **Show older** for the next.
+ * Branches and Commits as one workbench, the way Local Git draws a
+ * checkout's history beside its branches: the branches as a side column the
+ * reader can widen, the picked branch's history beside it. They were two
+ * views until 0.9.3, and the Commits view picked its branch from a select
+ * that said nothing of the branches themselves.
+ *
+ * The picked branch is the address's `?branch=` (the default branch without
+ * one), pushed, so Back steps back through the branches pressed. On a phone
+ * one pane at a time over a bar: Commits first, Branches first for the old
+ * `?tab=branches` address, and a press on a branch shows its history.
  */
-export function RepoCommits() {
-  const { repo, path } = useRepo()
-  const [branch, setBranch] = useState(repo.defaultBranch)
-  const branches = usePoll(
-    (signal) => get<GitHubBranchPage>(path("/branches"), { page: 1 }, signal),
-    0,
-    [repo.fullName],
+export function RepoCommitsWorkbench() {
+  const { repo } = useRepo()
+  const search = useSearchParams()
+  const [param, setParam] = useOpenParam("branch")
+  const branch = param || repo.defaultBranch
+  const [shown, setShown] = useState<Stop>(() =>
+    search.get("tab") === "branches" ? "branches" : "commits",
   )
-  const names = [
-    repo.defaultBranch,
-    ...(branches.data?.branches ?? [])
-      .map((b) => b.name)
-      .filter((name) => name !== repo.defaultBranch),
-  ]
+  const [width, setWidth, resetWidth] = usePanelSize("github.repo.branches", SIDE.base)
+  const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
+
+  const pick = (name: string) => {
+    if (name !== branch) setParam(name)
+    setShown("commits")
+  }
+
+  return (
+    <>
+      <div className="flex min-h-0 flex-1">
+        <Pane
+          flush
+          aria-label="Branches"
+          className={cn(
+            "relative max-lg:flex-1 lg:w-(--side) lg:shrink-0 lg:border-r lg:border-hairline",
+            paneShown(shown === "branches"),
+          )}
+          style={{ "--side": `${side}px` } as React.CSSProperties}
+        >
+          <RepoBranchesPane picked={branch} onPick={pick} />
+          <ResizeHandle
+            side="left"
+            label="Branches width"
+            value={side}
+            min={SIDE.min}
+            max={SIDE.max}
+            onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
+            onReset={resetWidth}
+            className="absolute inset-y-0 -right-1 z-sticky"
+          />
+        </Pane>
+        <Pane
+          flush
+          aria-label="Commits"
+          className={cn("min-w-0 flex-1", paneShown(shown === "commits"))}
+        >
+          <CommitsPane key={branch} branch={branch} />
+        </Pane>
+      </div>
+      <PaneBar
+        label="Commits"
+        stops={[
+          { key: "branches", label: "Branches", icon: <GitBranch /> },
+          { key: "commits", label: "Commits", icon: <SourceCommit /> },
+        ]}
+        active={shown}
+        onPick={setShown}
+      />
+    </>
+  )
+}
+
+/**
+ * One branch's history, newest first: the first line of each message (the
+ * whole of it on hover), who wrote it and when, whether GitHub verified its
+ * signature, and the sha to copy. A row is the commit's link on GitHub.
+ * Thirty at a time, **Show older** for the next.
+ */
+function CommitsPane({ branch }: { branch: string }) {
+  const { repo, path, round } = useRepo()
   const pages = usePages<GitHubCommit, GitHubCommitPage>(
     path("/commits"),
     { sha: branch },
     (p) => p.commits,
+    { round },
   )
   return (
-    <Panel plain aria-label="Commits">
-      <PanelHeader
-        title="Commits"
-        actions={
-          <Select value={branch} onValueChange={setBranch}>
-            <SelectTrigger aria-label="Branch" size="sm" className="w-48 font-mono max-sm:w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {names.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono">
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
-      />
-      <PanelBody flush>
-        <ListBody pages={pages} empty={`No commits on ${branch} yet.`} rows={8}>
-          <RowList data-slot="github-commits">
+    <>
+      <PaneHeader className={COMMITS_HEAD}>
+        <h2 className="min-w-0 flex-1 truncate font-mono text-body font-semibold" title={branch}>
+          {branch}
+        </h2>
+        <VerbMenu
+          label={`More for ${branch}'s history`}
+          verbs={[
+            {
+              key: "github",
+              label: "Open on GitHub",
+              icon: GitBranch,
+              href: branchHref(repo.htmlUrl, branch, "commits"),
+            },
+          ]}
+        />
+      </PaneHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {pages.error && pages.items.length === 0 ? (
+          <ErrorState error={pages.error} onRetry={pages.reload} retryable className="m-3" />
+        ) : pages.loading && pages.items.length === 0 ? (
+          <CommitsRowsSkeleton rows={10} rowClass={COMMIT_ROW} />
+        ) : pages.items.length === 0 ? (
+          <EmptyNote dense>No commits on {branch}.</EmptyNote>
+        ) : (
+          <ul
+            aria-label={`Commits on ${branch}`}
+            data-slot="github-commits"
+            className="min-w-0 divide-y divide-hairline"
+          >
             {pages.items.map((commit) => (
               <CommitRow key={commit.sha} commit={commit} />
             ))}
-          </RowList>
-        </ListBody>
-        <ShowMore pages={pages} label="Show older" />
-      </PanelBody>
-    </Panel>
+          </ul>
+        )}
+        <div className="pb-3">
+          <ShowMore pages={pages} label="Show older" />
+        </div>
+      </div>
+    </>
   )
 }
 
 function CommitRow({ commit }: { commit: GitHubCommit }) {
   const subject = commit.message.split("\n")[0]
   const when = commit.author.date ?? commit.committer?.date
+  const who = commit.author.login ?? commit.author.name
   return (
-    <Row
+    <li
       data-sha={commit.sha}
-      leading={
-        <ForgeFace
-          login={commit.author.login ?? commit.author.name}
-          provider={commit.author.login ? "github" : undefined}
-          size="md"
-        />
-      }
-      title={<span title={commit.message}>{subject}</span>}
-      subtitle={
-        <>
-          {commit.author.login ?? commit.author.name}
+      className={cn(
+        "group relative flex min-w-0 items-center gap-3 px-3 transition-colors hover:bg-row-hover",
+        COMMIT_ROW,
+      )}
+    >
+      <ForgeFace login={who} provider={commit.author.login ? "github" : undefined} size="md" />
+      {/* The row is the commit's link; the sha and the mark sit above its stretched box. */}
+      <a
+        href={commit.htmlUrl}
+        rel="noopener noreferrer"
+        title={commit.message}
+        className="min-w-0 flex-1 rounded-sm focus-ring-inset after:absolute after:inset-0"
+      >
+        <span className="block truncate text-body font-medium">{subject}</span>
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+          <span className="truncate">{who}</span>
           {when && (
-            <span className="numeric" title={timestamp(when)}>
-              {" "}
-              · {relativeTime(when)}
+            <>
+              <span className="text-faint">·</span>
+              <span className="numeric shrink-0" title={timestamp(when)}>
+                {relativeTime(when)}
+              </span>
+            </>
+          )}
+        </span>
+      </a>
+      {commit.verified && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="relative inline-flex shrink-0 items-center text-success">
+              <ShieldCheck aria-label="Verified signature" className="size-3.5" />
             </span>
-          )}
-        </>
-      }
-      trailing={
-        <>
-          {commit.verified && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex items-center text-success">
-                  <ShieldCheck aria-label="Verified signature" className="size-3.5" />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>GitHub verified its signature</TooltipContent>
-            </Tooltip>
-          )}
-          <ShortSha sha={commit.sha} />
-          <IconAction label={`Open ${commit.sha.slice(0, 7)} on GitHub`} asChild>
-            <a href={commit.htmlUrl} target="_blank" rel="noreferrer">
-              <ArrowUpRight />
-            </a>
-          </IconAction>
-        </>
-      }
-    />
+          </TooltipTrigger>
+          <TooltipContent>Verified signature</TooltipContent>
+        </Tooltip>
+      )}
+      <CopySha sha={commit.sha} />
+    </li>
+  )
+}
+
+/** The short sha as a press that copies the whole one, answering where it stands. */
+function CopySha({ sha }: { sha: string }) {
+  const { copy, copied } = useCopy()
+  return (
+    <button
+      type="button"
+      aria-label={copied ? "Copied" : `Copy ${sha.slice(0, 7)}`}
+      title={copied ? "Copied" : "Copy the sha"}
+      onClick={() => void copy(sha)}
+      className="relative inline-flex shrink-0 rounded-sm focus-ring pointer-coarse:min-h-11 pointer-coarse:items-center"
+    >
+      <ShortSha sha={sha} className={cn(copied && "text-success")} />
+    </button>
   )
 }
