@@ -44,6 +44,10 @@ type ErrorGroup struct {
 	Sample   string `json:"sample"`
 	Upstream string `json:"upstream,omitempty"`
 	Server   string `json:"server,omitempty"`
+	// Site is the site whose own error log the lines were read from, in the
+	// report of every log; empty for nginx's main one, and in a report of
+	// one log.
+	Site string `json:"site,omitempty"`
 	// Title is the failure in plain words and Advice what to do about it;
 	// both are empty for a line this does not recognise, and the page then
 	// shows the pattern.
@@ -56,7 +60,7 @@ type ErrorReport struct {
 	Site string `json:"site,omitempty"`
 	// Scope says whose log this is: "site" for one the site names, "shared"
 	// for nginx's own narrowed to the site's server names, "main" for nginx's
-	// own whole.
+	// own whole, "all" for nginx's own and every site's own together.
 	Scope  string    `json:"scope"`
 	Path   string    `json:"path"`
 	Exists bool      `json:"exists"`
@@ -68,6 +72,22 @@ type ErrorReport struct {
 	Ungrouped int          `json:"ungrouped,omitempty"`
 	Groups    []ErrorGroup `json:"groups"`
 	Note      string       `json:"note,omitempty"`
+	// Sources is each file the "all" scope read, nginx's main log first.
+	Sources []ErrorSource `json:"sources,omitempty"`
+}
+
+// ErrorSource is one file an "all" report read and what it gave.
+type ErrorSource struct {
+	// Site is the site the file is the own log of; empty for nginx's main
+	// one.
+	Site   string `json:"site,omitempty"`
+	Path   string `json:"path"`
+	Exists bool   `json:"exists"`
+	// Lines counts the window's lines read from this file.
+	Lines int `json:"lines"`
+	// Complete is false when this file's byte bound cut into the window.
+	Complete bool   `json:"complete"`
+	Note     string `json:"note,omitempty"`
 }
 
 // SiteErrors reads the error log a site writes to — its own, or nginx's main
@@ -115,34 +135,71 @@ func (s *Service) SiteErrors(ctx context.Context, site string, since time.Time) 
 		return report, err
 	}
 	report.Exists = exists
-	report.Complete = reachedStart
-	groups := map[string]*ErrorGroup{}
-	largest := map[string]float64{}
+	grouper := newErrorGrouper(&report, since)
+	_, sawBefore := grouper.add(lines, func(line errorLine) (string, string, bool) {
+		if len(names) > 0 && !servesName(names, line.server, line.host) {
+			return "", "", false
+		}
+		return "", bodyLimit, true
+	})
+	// The window's start is inside the read when any line before it was
+	// read; the bound only cut into the window when none was.
+	report.Complete = reachedStart || sawBefore
+	grouper.finish()
+	return report, nil
+}
+
+// errorGrouper folds error-log lines into the report's groups, across one
+// file or several: the cap on groups is the report's, not a file's.
+type errorGrouper struct {
+	report  *ErrorReport
+	since   time.Time
+	groups  map[string]*ErrorGroup
+	largest map[string]float64
+	limits  map[string]string
+}
+
+func newErrorGrouper(report *ErrorReport, since time.Time) *errorGrouper {
+	return &errorGrouper{
+		report:  report,
+		since:   since,
+		groups:  map[string]*ErrorGroup{},
+		largest: map[string]float64{},
+		limits:  map[string]string{},
+	}
+}
+
+// add groups one file's lines in the window. place says, for each parsed
+// line, the site to stamp its group with, the body limit its advice names,
+// and whether the line counts at all. It answers how many lines it counted
+// and whether any line before the window's start was read.
+func (e *errorGrouper) add(lines []string, place func(errorLine) (site, bodyLimit string, ok bool)) (counted int, sawBefore bool) {
 	for _, raw := range lines {
 		line, ok := parseErrorLine(raw)
 		if !ok {
 			continue
 		}
-		// The window's start is inside the read when any line before it was
-		// read; the bound only cut into the window when none was.
-		if line.at.Before(since) {
-			report.Complete = true
+		if line.at.Before(e.since) {
+			sawBefore = true
 			continue
 		}
-		if len(names) > 0 && !servesName(names, line.server, line.host) {
+		site, bodyLimit, ok := place(line)
+		if !ok {
 			continue
 		}
-		report.Lines++
-		key := line.level + "\x00" + line.pattern + "\x00" + line.upstream
-		g := groups[key]
+		counted++
+		e.report.Lines++
+		key := site + "\x00" + line.level + "\x00" + line.pattern + "\x00" + line.upstream
+		g := e.groups[key]
 		if g == nil {
-			if len(groups) >= maxErrorGroups {
-				report.Ungrouped++
+			if len(e.groups) >= maxErrorGroups {
+				e.report.Ungrouped++
 				continue
 			}
-			g = &ErrorGroup{Pattern: line.pattern, Level: line.level, First: line.at, Upstream: line.upstream, Server: line.server}
+			g = &ErrorGroup{Pattern: line.pattern, Level: line.level, First: line.at, Upstream: line.upstream, Server: line.server, Site: site}
 			g.Title, g.Advice = explainError(line, bodyLimit)
-			groups[key] = g
+			e.groups[key] = g
+			e.limits[key] = bodyLimit
 		}
 		g.Count++
 		if line.at.Before(g.First) {
@@ -152,29 +209,36 @@ func (s *Service) SiteErrors(ctx context.Context, site string, since time.Time) 
 			g.Last = line.at
 			g.Sample = clip(raw, 600)
 		}
-		if size := bodySize(line.message); size > largest[key] {
-			largest[key] = size
+		if size := bodySize(line.message); size > e.largest[key] {
+			e.largest[key] = size
 		}
 	}
-	for key, g := range groups {
+	return counted, sawBefore
+}
+
+// finish puts the groups in the report, worst first.
+func (e *errorGrouper) finish() {
+	for key, g := range e.groups {
 		// The advice for a body that was too large names a size, and the
 		// size to name is the largest refused, not the first.
-		if size := largest[key]; size > 0 {
-			g.Advice = bodyAdvice(size, bodyLimit)
+		if size := e.largest[key]; size > 0 {
+			g.Advice = bodyAdvice(size, e.limits[key])
 		}
-		report.Groups = append(report.Groups, *g)
+		e.report.Groups = append(e.report.Groups, *g)
 	}
-	sort.Slice(report.Groups, func(i, j int) bool {
-		a, b := report.Groups[i], report.Groups[j]
+	sort.Slice(e.report.Groups, func(i, j int) bool {
+		a, b := e.report.Groups[i], e.report.Groups[j]
 		if rank(a.Level) != rank(b.Level) {
 			return rank(a.Level) < rank(b.Level)
 		}
 		if a.Count != b.Count {
 			return a.Count > b.Count
 		}
-		return a.Last.After(b.Last)
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
+		return a.Site < b.Site
 	})
-	return report, nil
 }
 
 // mainErrorLog is the error log nginx's own configuration names: the http
