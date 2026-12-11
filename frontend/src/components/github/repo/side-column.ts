@@ -8,11 +8,11 @@ import { usePanelSize } from "@/lib/panel-size"
 export type SideBounds = { base: number; min: number; max: number }
 
 /**
- * A workbench's side column (the Commits' branches, the Actions' workflows)
- * beside the pane read: the width kept for it, drawn inside what the row the
- * two share allows (`listSideWidth`), so a width dragged wide on a wide
- * screen gives way on a narrow desk with the sidebar open, and the pane read
- * keeps `readMin`. At 1024 a kept 480 left the history 286px. The row is
+ * A workbench's side column (the Commits' branches, the Actions' workflows,
+ * the pull requests' or issues' list) beside the pane read: the width kept
+ * for it, drawn inside what the row the two share allows (`listSideWidth`),
+ * so a width dragged wide on a wide screen gives way on a narrow desk with
+ * the sidebar open, and the pane read keeps `readMin`. At 1024 a kept 480 left the history 286px. The row is
  * measured as it is laid out, before it is painted, and again as it resizes;
  * a wider window gives the kept width back.
  */

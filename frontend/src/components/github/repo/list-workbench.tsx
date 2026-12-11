@@ -8,10 +8,9 @@ import { PaneBack, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
-import { listSideMost, listSideWidth } from "@/components/github/repo/model"
 import { LabelTag, ShowMore, useOpenParam } from "@/components/github/repo/shared"
+import { useSideColumn } from "@/components/github/repo/side-column"
 import { useBreakpoint } from "@/lib/breakpoints"
-import { usePanelSize } from "@/lib/panel-size"
 import type { GitHubLabel } from "@/lib/github-types"
 import { cn } from "@/lib/utils"
 
@@ -162,19 +161,9 @@ export function RepoListWorkbench({
   detail: React.ReactNode
   slot: string
 }) {
-  const [width, setWidth, resetWidth] = usePanelSize(sideKey, SIDE.base)
-  // What the two panes share, measured, because the sidebar opens and closes
-  // beside them: a list width kept from a wide screen must give way here.
-  const [row, setRow] = useState(0)
-  const rowRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return
-    setRow(el.clientWidth)
-    const observer = new ResizeObserver(() => setRow(el.clientWidth))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-  const most = listSideMost(row, SIDE, DETAIL_MIN)
-  const side = listSideWidth(width, row, SIDE, DETAIL_MIN)
+  // The row the two panes share is measured, because the sidebar opens and
+  // closes beside them: a list width kept from a wide screen gives way here.
+  const { rowRef, side, most, resize, resetWidth } = useSideColumn(sideKey, SIDE, DETAIL_MIN)
   const listPane = useRef<HTMLDivElement>(null)
   const detailPane = useRef<HTMLDivElement>(null)
   usePaneFocus(opened, listPane, detailPane)
@@ -200,7 +189,7 @@ export function RepoListWorkbench({
           value={side}
           min={SIDE.min}
           max={most}
-          onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), most), commit)}
+          onChange={resize}
           onReset={resetWidth}
           className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
         />
