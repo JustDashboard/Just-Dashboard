@@ -3280,6 +3280,44 @@ test.describe("settings and the danger zone", () => {
     expect(after.y + after.height).toBeCloseTo(900 - 24, 0)
   })
 
+  test("on a phone with a home indicator a toast stands above the indicator", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "the inset is emulated through Chromium's protocol")
+    await page.setViewportSize({ width: 390, height: 844 })
+    // An iPhone's: the page runs under it (viewport-fit=cover), and the inset says how far.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } })
+    await mockGitHubRepo(page)
+    await page.route("**/repos/northwind/api", (route) =>
+      route.request().method() === "PATCH"
+        ? apiError(route, 422, "github_validation", "name already exists on this account")
+        : route.fallback(),
+    )
+    await page.goto(`${API}&tab=settings`)
+    await page
+      .getByRole("form", { name: "Repository settings" })
+      .getByLabel("Name")
+      .fill("storefront")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    const toast = page.locator("[data-sonner-toast]")
+    await expect(toast).toContainText("GitHub did not save the settings")
+    // With nothing in the stack, sonner's 16px is counted from the indicator's top.
+    await page.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(page.getByText("1 unsaved change")).toHaveCount(0)
+    await toast.evaluate((el) =>
+      Promise.allSettled(
+        el
+          .closest("[data-sonner-toaster]")!
+          .getAnimations({ subtree: true })
+          .map((a) => a.finished),
+      ),
+    )
+    const box = (await toast.boundingBox())!
+    expect(844 - (box.y + box.height)).toBeCloseTo(34 + 16, 0)
+  })
+
   test("an edit left for another view is kept, and the Settings view says it waits", async ({
     page,
   }) => {

@@ -50,12 +50,17 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
  * the stack's top moves under a toast that is up (the save bar going once
  * *Saved* has had its moment, or coming with an edit), the toast moves with
  * it as the docks do, rather than jumping a bar's height under the reader.
+ * Sonner's offset is counted from the top of a phone's home indicator (the
+ * page runs to the screen's edge, `viewportFit: "cover"`), where it was
+ * counted from the screen's edge and a toast stood on the indicator.
  */
 const ABOVE_THE_STACK = {
-  bottom: "max(24px, calc(var(--bottom-stack, 0px) + 12px))",
+  bottom:
+    "max(calc(24px + env(safe-area-inset-bottom, 0px)), calc(var(--bottom-stack, 0px) + 12px))",
 }
 const ABOVE_THE_STACK_ON_A_PHONE = {
-  bottom: "max(16px, calc(var(--bottom-stack, 0px) + 12px))",
+  bottom:
+    "max(calc(16px + env(safe-area-inset-bottom, 0px)), calc(var(--bottom-stack, 0px) + 12px))",
 }
 const Toaster = ({ ...props }: ToasterProps) => {
   // Sonner paints its own surface, so it has to be told which way the active
