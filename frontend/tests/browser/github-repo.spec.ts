@@ -1037,7 +1037,11 @@ test.describe("the views", () => {
     await list.getByRole("button", { name: "More for release/2.4" }).click()
     const held = page.getByRole("menuitem", { name: "Delete" })
     await expect(held).toHaveAttribute("aria-disabled", "true")
-    await expect(held).toHaveAttribute("aria-description", /protected/)
+    // Not "lift its protection": one that allows deletions is deleted there as it stands.
+    await expect(held).toHaveAttribute(
+      "aria-description",
+      "It is protected. Delete it on GitHub if its rules allow that.",
+    )
     await page.keyboard.press("Escape")
     await expect(page.getByRole("menu")).toHaveCount(0)
 
