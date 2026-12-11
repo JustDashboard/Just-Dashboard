@@ -222,11 +222,6 @@ function WorkflowList({
           {list.message ?? "GitHub would not list the workflows."}
         </EmptyNote>
       )}
-      {list?.readable && list.workflows.length === 0 && (
-        <EmptyNote dense className="text-left">
-          No workflows on the default branch.
-        </EmptyNote>
-      )}
     </div>
   )
 }
