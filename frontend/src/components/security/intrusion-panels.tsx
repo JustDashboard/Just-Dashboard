@@ -50,6 +50,13 @@ import { SuricataPanel } from "@/components/security/suricata-panel"
 /** The page's gutter, said once for the head, the strip and the reading views. */
 const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
 
+/**
+ * The line and the strip stand on the reading views' own column, so the page
+ * has one left edge at every width rather than a head at the sheet's edge
+ * over a column centred under it. A workbench view still takes the sheet.
+ */
+const HEAD = "mx-auto w-full max-w-[1440px]"
+
 /** A reading view's column: every block on one left edge and one width. */
 const READING = cn(
   "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
@@ -330,7 +337,7 @@ export function IntrusionPanels() {
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
         <PageContext eyebrow="Security" title="Intrusion prevention" />
         <IdentityHeader
           label="About intrusion prevention"
@@ -374,7 +381,7 @@ export function IntrusionPanels() {
           label="Views of intrusion prevention"
           views={views}
           value={tab}
-          className={cn("mt-3", GUTTER)}
+          className={cn(HEAD, "mt-3", GUTTER)}
         />
 
         <TabsContent value="overview" className={reading("overview")}>
@@ -416,7 +423,7 @@ export function IntrusionPanels() {
         <TabsContent value="log" className={WORKBENCH_PANE}>
           {tab === "log" &&
             (state === undefined && !fail2ban.data ? (
-              <div className={cn("py-6", GUTTER)}>
+              <div className={cn(HEAD, "py-6", GUTTER)}>
                 <LoadingRows rows={8} hold />
               </div>
             ) : (

@@ -110,9 +110,10 @@ export function DayCounts({
                   )}
                 </TableCell>
                 <TableCell>
-                  {/* The trend's box is held without one, so a row is one height. */}
+                  {/* The trend's box is held without one, so a row is one height;
+                      a count of nothing draws no flat line in its hue. */}
                   <span className="block h-9 w-full">
-                    {figure?.series && (
+                    {figure?.series && value > 0 && (
                       <TileTrend
                         values={figure.series}
                         color={hue}

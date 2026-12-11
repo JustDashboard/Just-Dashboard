@@ -26,7 +26,9 @@ export const HISTORY_PAGE = 200
  */
 
 /** A row of a table: one height, set by the caller, in every state. */
-export const TABLE_ROW = "grid items-center gap-x-4 border-b border-hairline px-3"
+// A cell reads at the size every other table on the section does (`text-body`):
+// without it a row took the page's own size, a step larger than its neighbours'.
+export const TABLE_ROW = "grid items-center gap-x-4 border-b border-hairline px-3 text-body"
 
 export function LoginTable({
   label,

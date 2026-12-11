@@ -271,9 +271,8 @@ describe("findings", () => {
       sshd: done(sshd({ passwordauthentication: "yes" })),
     })
     const finding = overviewFindings(passwords).find((f) => f.id === "logins.failed-day")
-    expect(finding.text).toBe(
-      "3,000+ failed sign-ins in the last day from 41 addresses, while sshd accepts passwords.",
-    )
+    expect(finding.title).toBe("3,000+ failed sign-ins in the last day")
+    expect(finding.text).toBe("From 41 addresses, while sshd accepts passwords.")
     expect(finding.action.href).toBe("/security/logins?tab=failed")
     expect(ids(healthy({ attempts: busy }))).toEqual([])
   })

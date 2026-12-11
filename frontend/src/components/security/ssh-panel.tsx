@@ -34,6 +34,13 @@ import type { VerbSpec } from "@/components/verbs"
 /** The page's gutter, said once for the head, the strip and the reading views. */
 const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
 
+/**
+ * The line and the strip stand on the reading views' own column, so the page
+ * has one left edge at every width rather than a head at the sheet's edge
+ * over a column centred under it. A workbench view still takes the sheet.
+ */
+const HEAD = "mx-auto w-full max-w-[1440px]"
+
 /** A workbench view's box: the sheet's edges and the window's height, no frame of its own. */
 const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
@@ -94,7 +101,7 @@ export function SSHPanel() {
   if (!admin) {
     return (
       <Frame header={header}>
-        <div className={cn("py-6", GUTTER)}>
+        <div className={cn(HEAD, "py-6", GUTTER)}>
           <EmptyState
             icon={TerminalWindow}
             title="SSH needs the admin capability"
@@ -111,7 +118,7 @@ export function SSHPanel() {
           {/* The strip's own box, so nothing moves when the views land. */}
           <div
             aria-hidden
-            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
+            className={cn(HEAD, "mt-3 box-content h-10 shrink-0 border-b border-hairline")}
           />
           <div className={READING}>
             <LoadingRows rows={8} hold />
@@ -123,7 +130,7 @@ export function SSHPanel() {
   if (error && !data) {
     return (
       <Frame header={header}>
-        <div className={cn("py-6", GUTTER)}>
+        <div className={cn(HEAD, "py-6", GUTTER)}>
           <ErrorState error={error} onRetry={refresh} retryable />
         </div>
       </Frame>
@@ -132,7 +139,7 @@ export function SSHPanel() {
   if (!data?.available) {
     return (
       <Frame header={header}>
-        <div className={cn("py-6", GUTTER)}>
+        <div className={cn(HEAD, "py-6", GUTTER)}>
           <SSHAbsent config={data} />
         </div>
       </Frame>
@@ -153,7 +160,7 @@ function Frame({
 }) {
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
         {header}
         {line}
       </div>
@@ -378,7 +385,7 @@ function SSHBody({
             label="Views of sshd"
             views={views}
             value={view}
-            className={cn("mt-3", GUTTER)}
+            className={cn(HEAD, "mt-3", GUTTER)}
           />
 
           <TabsContent value="overview" className={reading("overview")}>

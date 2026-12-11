@@ -12,7 +12,7 @@ import { ErrorState, NeedsAdmin } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { EngineHead } from "@/components/security/engine-head"
 import {
-  EngineFacts,
+  engineFacts,
   EngineHolding,
   EngineMissing,
   useEngineJob,
@@ -91,7 +91,7 @@ function SuricataReading({ data, onChanged }: { data: SuricataView; onChanged: (
         }
         facts={
           <>
-            <EngineFacts facts={suricataFacts(data)} />
+            {engineFacts(suricataFacts(data))}
             {data.active && data.activeSince && (
               <Fact>
                 <span title={data.activeSince}>

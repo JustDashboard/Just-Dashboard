@@ -412,6 +412,11 @@ for (const width of [1280, 1720, 2000]) {
     expect(new Set(overview.map((box) => Math.round(box.x))).size).toBe(1)
     expect(new Set(overview.map((box) => Math.round(box.width))).size).toBe(1)
     expect(overview[0].width).toBeLessThanOrEqual(1440)
+    // The line and the strip stand on that column: one left edge down the page.
+    const head = (await line(page).boundingBox())!
+    expect(Math.abs(head.x - overview[0].x)).toBeLessThanOrEqual(1)
+    const strip = (await views(page).getByRole("tab", { name: "Overview" }).boundingBox())!
+    expect(strip.x).toBeGreaterThanOrEqual(overview[0].x - 1)
 
     // Settings: one centred column, every section on it.
     await views(page).getByRole("tab", { name: "Settings" }).click()

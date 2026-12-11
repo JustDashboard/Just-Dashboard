@@ -276,7 +276,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       id: "logins.failed-day",
       level: "warning",
       title: `${attempts.attempts.toLocaleString()}${attempts.capped ? "+" : ""} failed sign-ins in the last day`,
-      text: `${attempts.attempts.toLocaleString()}${attempts.capped ? "+" : ""} failed sign-ins in the last day from ${plural(attempts.addresses, "address", "addresses")}, while sshd accepts passwords.`,
+      text: `From ${plural(attempts.addresses, "address", "addresses")}, while sshd accepts passwords.`,
       action: { label: "Review", href: FIX.failed },
     })
   const rootFrom = (reads.sessions.data ?? []).find(

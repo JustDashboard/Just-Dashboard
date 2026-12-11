@@ -63,6 +63,13 @@ const OFFENCES = ["found", "ban", "increase", "restore_ban", "already_banned", "
 
 /** The page's gutter, said once for the head, the strip and the reading view. */
 const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
+
+/**
+ * The line and the strip stand on the reading views' own column, so the page
+ * has one left edge at every width rather than a head at the sheet's edge
+ * over a column centred under it. A workbench view still takes the sheet.
+ */
+const HEAD = "mx-auto w-full max-w-[1440px]"
 const READING = cn(
   "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
   GUTTER,
@@ -163,7 +170,7 @@ function JailBody() {
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
         <PageContext back={BACK} title={name} />
         {!(status.error && !status.data) && !gone && (
           <IdentityHeader
@@ -210,11 +217,11 @@ function JailBody() {
       </div>
 
       {status.error && !status.data ? (
-        <div className={cn("py-6", GUTTER)}>
+        <div className={cn(HEAD, "py-6", GUTTER)}>
           <ErrorState error={status.error} onRetry={status.refresh} retryable />
         </div>
       ) : gone ? (
-        <div className={cn("py-6", GUTTER)}>
+        <div className={cn(HEAD, "py-6", GUTTER)}>
           <EmptyState
             icon={Slash}
             title={
@@ -243,7 +250,7 @@ function JailBody() {
               { key: "log", label: "Log" },
             ]}
             value={tab}
-            className={cn("mt-3", GUTTER)}
+            className={cn(HEAD, "mt-3", GUTTER)}
           />
           <TabsContent
             value="overview"
@@ -557,13 +564,13 @@ function JailLog({
   const ask = useMemo(() => ({ key: `jail-${name}`, fields: { jail: [name] } }), [name])
   if (log.error && !log.data)
     return (
-      <div className={cn("py-6", GUTTER)}>
+      <div className={cn(HEAD, "py-6", GUTTER)}>
         <ErrorState error={log.error} onRetry={log.refresh} retryable />
       </div>
     )
   if (sources.length === 0)
     return (
-      <div className={cn("py-6", GUTTER)}>
+      <div className={cn(HEAD, "py-6", GUTTER)}>
         <LoadingRows rows={8} hold />
       </div>
     )

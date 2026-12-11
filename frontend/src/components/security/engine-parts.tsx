@@ -19,26 +19,25 @@ import { cn } from "@/lib/utils"
 /**
  * An engine's facts after its state on its line: words, mono for a version
  * or an address, amber for the one that is late.
+ *
+ * A function that returns the `Fact`s themselves, called inside the line, not
+ * a component around them: `FactLine` draws a child that is not a `Fact` as
+ * one fact, so a wrapper's facts stood inside that one with every dot showing,
+ * the first one's too.
  */
-export function EngineFacts({
-  facts,
-}: {
-  facts: { key: string; text: string; mono?: boolean; tone?: "warning" }[]
-}) {
-  return (
-    <>
-      {facts.map((fact) => (
-        <Fact key={fact.key}>
-          <span
-            data-fact={fact.key}
-            className={cn(fact.mono && "font-mono", fact.tone === "warning" && "text-warning")}
-          >
-            {fact.text}
-          </span>
-        </Fact>
-      ))}
-    </>
-  )
+export function engineFacts(
+  facts: { key: string; text: string; mono?: boolean; tone?: "warning" }[],
+) {
+  return facts.map((fact) => (
+    <Fact key={fact.key}>
+      <span
+        data-fact={fact.key}
+        className={cn(fact.mono && "font-mono", fact.tone === "warning" && "text-warning")}
+      >
+        {fact.text}
+      </span>
+    </Fact>
+  ))
 }
 
 /**

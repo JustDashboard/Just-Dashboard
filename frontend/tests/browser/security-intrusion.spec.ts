@@ -302,6 +302,9 @@ for (const width of [1280, 1720, 2000]) {
     }
     expect(await edges()).toEqual(new Set([[...(await edges())][0]]))
     const overview = [...(await edges())][0]
+    // The page's line stands on that column: one left edge down the page.
+    const head = (await page.locator("[data-slot=intrusion-identity]").boundingBox())!
+    expect(Math.abs(Math.round(head.x) - Number(overview.split(":")[0]))).toBeLessThanOrEqual(1)
     await page.getByRole("tab", { name: "fail2ban" }).click()
     await expect(view(page).getByRole("table", { name: "Jails" })).toBeVisible()
     const fail2ban = await edges()

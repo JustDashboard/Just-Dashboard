@@ -14,7 +14,7 @@ import { ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { EngineHead } from "@/components/security/engine-head"
 import {
-  EngineFacts,
+  engineFacts,
   EngineHolding,
   EngineMissing,
   useEngineJob,
@@ -105,7 +105,7 @@ function CrowdSecReading({ view, onChanged }: { view: CrowdSecView; onChanged: (
         }
         facts={
           <>
-            <EngineFacts facts={crowdsecFacts(view)} />
+            {engineFacts(crowdsecFacts(view))}
             {view.active && view.activeSince && (
               <Fact>
                 <span title={view.activeSince}>
