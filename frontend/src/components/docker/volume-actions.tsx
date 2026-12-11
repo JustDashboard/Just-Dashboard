@@ -111,7 +111,7 @@ export function useVolumeVerbs({
         key: "backup",
         label: "Back up…",
         icon: Archive,
-        run: () => router.push(`/backups?source=${encodeURIComponent(folder)}`),
+        run: () => router.push(`/backups/new?source=${encodeURIComponent(folder)}`),
       })
     }
     verbs.push({

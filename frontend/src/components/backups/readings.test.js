@@ -60,6 +60,19 @@ test("the facts are the jobs, what they hold and the next run of one that runs h
   expect(backupFacts([job({ stored: { runs: 0, bytes: 0 } })]).stored).toBe("nothing stored yet")
 })
 
+test("a server whose every copy stays on its own disk is told so, and only then", () => {
+  expect(backupFacts([job({ targetKind: "local" })]).offsite).toBe("no copy leaves this server")
+  expect(
+    backupFacts([job({ targetKind: "local" }), job({ id: 2, targetKind: "s3" })]).offsite,
+  ).toBeUndefined()
+  // An imported job is another server's record: it is not this server's copy.
+  expect(
+    backupFacts([job({ targetKind: "local" }), job({ id: 2, targetKind: "s3", imported: true })])
+      .offsite,
+  ).toBe("no copy leaves this server")
+  expect(backupFacts([]).offsite).toBeUndefined()
+})
+
 test("what a job holds is said with how much is kept and the last archive's size", () => {
   expect(holdingReading(job({ retention: 7, retentionDays: 0 }), 1000)).toEqual({
     words: "50.3 KB in 7 archives",

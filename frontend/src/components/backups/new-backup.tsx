@@ -1,0 +1,410 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { ApiError, get, post } from "@/lib/api"
+import { describeCron } from "@/lib/cron"
+import { notify } from "@/lib/toast"
+import type {
+  BackupJob,
+  BackupResource,
+  BackupResourceReport,
+  Container,
+  DbConnection,
+} from "@/lib/types"
+import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
+import { useAuth } from "@/hooks/use-auth"
+import { usePoll } from "@/hooks/use-poll"
+import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody, FlowSteps } from "@/components/flow"
+import { Page } from "@/components/page"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { scheduleExpression, scheduleFields, scheduleValid } from "@/components/schedule-builder"
+import { ErrorState, NeedsAdmin } from "@/components/state"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { encrypts } from "@/components/backups/encryption"
+import {
+  draftBody,
+  nameTaken,
+  placeLabel,
+  resourceKey,
+  startDraft,
+  whatProblem,
+  whenProblem,
+  whereProblem,
+  withPicks,
+  type JobDraft,
+  type JobPrefill,
+} from "@/components/backups/job-draft"
+import { WhatFields } from "@/components/backups/job-what"
+import { WhenFields } from "@/components/backups/job-when"
+import { WhereFields } from "@/components/backups/job-where"
+import { pickedInputs } from "@/components/backups/resource-picks"
+import { retentionLabel } from "@/components/backups/shared"
+
+const STEPS = [
+  { key: "what", label: "What" },
+  { key: "where", label: "Where" },
+  { key: "when", label: "When" },
+] as const
+
+type Step = (typeof STEPS)[number]["key"]
+
+const QUESTIONS: Record<Step, string> = {
+  what: "What do you want to back up?",
+  where: "Where should the copies go?",
+  when: "When should it run?",
+}
+
+/** The draft kept for the tab, and what it was opened for. */
+const DRAFT = "backups.job.new"
+
+type Held = { from: string; draft: JobDraft }
+
+/**
+ * A new backup, as three questions: what, where, when (§17).
+ *
+ * It was one dialog of five sections and some thirty controls, all on screen
+ * at once: two boxes of paths and globs, a select of destinations over a
+ * dozen fields, a schedule, then SQLite files, every saved connection and
+ * every container on the server as checkboxes, and an application recovery
+ * check. The operator's words for it were "intimidating" and "confusing", and
+ * a person who has never made a backup had no way to tell which of it they
+ * had to answer. They have to answer three things, so those are the three
+ * screens, each with a default that works: pick a thing the server has, keep
+ * the folder on this server, run every night and keep seven.
+ *
+ * The answers are held for the tab (`useMemoryState`: memory, because a
+ * destination's keys are typed here), so a look at the volume a backup
+ * should cover does not mean starting again, and Start over lets them go. A
+ * link that names a thing (`?resource=`, `?database=`, `?source=`) starts
+ * from that thing rather than from what was left.
+ */
+export function NewBackup() {
+  const { can } = useAuth()
+  const router = useRouter()
+  const search = useSearchParams()
+  const admin = can("system.admin")
+
+  const coverage = usePoll(
+    (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
+    0,
+    [],
+  )
+  const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 0, [])
+  const docker = usePoll(
+    (signal) => get<Container[]>("/docker/containers/", undefined, signal),
+    0,
+    [],
+  )
+  const connections = usePoll(
+    (signal) => get<DbConnection[]>("/databases/", undefined, signal),
+    0,
+    [],
+  )
+  // A report that could not be read leaves folders to type: the form still
+  // works, it only has nothing to offer.
+  const resources = useMemo(() => coverage.data?.resources ?? [], [coverage.data])
+  const settled = !coverage.loading
+
+  const resource = search.get("resource")
+  const database = search.get("database")
+  const source = search.get("source")
+  const from = resource
+    ? `resource:${resource}`
+    : database
+      ? `database:${database}`
+      : source
+        ? `source:${source}`
+        : ""
+
+  const [held, setHeld] = useMemoryState<Held | null>(DRAFT, null)
+  // What the link asked for, once the report can say what it is.
+  const prefill = useMemo<JobPrefill | undefined>(() => {
+    if (resource) return { resourceKey: resource }
+    if (source) return { source }
+    if (database) {
+      const named = resources.find(
+        (item) => item.kind === "database" && String(item.connectionId) === database,
+      )
+      return named ? { resourceKey: resourceKey(named) } : undefined
+    }
+    return undefined
+  }, [resource, source, database, resources])
+  useEffect(() => {
+    if (!settled || held?.from === from) return
+    setHeld({
+      from,
+      draft: startDraft({ prefill, resources, schedule: scheduleFields("0 3 * * *") }),
+    })
+  }, [settled, held, from, prefill, resources, setHeld])
+  const draft = held?.from === from ? held.draft : null
+  const change = (patch: Partial<JobDraft>) =>
+    setHeld((current) =>
+      current ? { ...current, draft: { ...current.draft, ...patch } } : current,
+    )
+
+  const [busy, setBusy] = useState(false)
+  const [refusal, setRefusal] = useState("")
+
+  if (!admin) {
+    return (
+      <Page register="flow">
+        <FlowHeader back={BACK} question="New backup" />
+        <NeedsAdmin what="A new backup" />
+      </Page>
+    )
+  }
+
+  const expression = draft ? scheduleExpression(draft.schedule) : ""
+  const problems: Record<Step, string | null> = draft
+    ? {
+        what: whatProblem(draft),
+        where: whereProblem(draft, undefined),
+        when:
+          whenProblem(draft, scheduleValid(expression)) ?? nameTaken(draft.name, jobs.data ?? []),
+      }
+    : { what: null, where: null, when: null }
+  // The step the address names, held back to the first one not answered: a
+  // link to the last screen of an empty draft opens the first.
+  const asked = STEPS.findIndex((item) => item.key === search.get("step"))
+  const reachable = problems.what ? 0 : problems.where ? 1 : 2
+  const at = Math.min(Math.max(asked, 0), reachable)
+  const step = STEPS[at].key
+  const go = (index: number) => {
+    const params = new URLSearchParams(search.toString())
+    params.set("step", STEPS[index].key)
+    setRefusal("")
+    router.push(`/backups/new?${params.toString()}`)
+  }
+  const startOver = () => {
+    forgetMemoryState(DRAFT)
+    setRefusal("")
+    router.replace("/backups/new")
+  }
+
+  const create = async () => {
+    if (!draft || busy) return
+    setBusy(true)
+    setRefusal("")
+    try {
+      const job = await post<BackupJob>("/backups/", draftBody(draft, expression))
+      let started = false
+      if (draft.runNow) {
+        try {
+          await post(`/backups/${job.id}/run`)
+          started = true
+        } catch (err) {
+          notify.error("The backup was made, and its first run did not start", err)
+        }
+      }
+      forgetMemoryState(DRAFT)
+      notify.success(started ? `${job.name} made, and taking its first backup` : `${job.name} made`)
+      router.push(`/backups/${job.id}`)
+    } catch (err) {
+      setRefusal(err instanceof ApiError || err instanceof Error ? err.message : "Could not save.")
+      setBusy(false)
+    }
+  }
+
+  const problem = problems[step]
+  const last = at === STEPS.length - 1
+  const touched = Boolean(draft && (pickedInputs(draft.picks).sources.length > 0 || draft.named))
+
+  return (
+    <Page register="flow" rise>
+      <FlowHeader
+        back={BACK}
+        question={QUESTIONS[step]}
+        steps={<FlowSteps steps={[...STEPS]} current={at} />}
+        actions={
+          touched && (
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={startOver}>
+              Start over
+            </Button>
+          )
+        }
+      />
+      {coverage.error && settled && (
+        <ErrorState error={coverage.error} onRetry={coverage.refresh} retryable />
+      )}
+      {!draft ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : (
+        <div className="grid min-w-0 gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+          <FlowPanel>
+            <FlowPanelBody>
+              {step === "what" ? (
+                <WhatFields
+                  draft={draft}
+                  onPicks={(picks) =>
+                    setHeld((current) =>
+                      current
+                        ? { ...current, draft: withPicks(current.draft, picks, resources) }
+                        : current,
+                    )
+                  }
+                  resources={resources}
+                  containers={docker.data ?? []}
+                  connections={connections.data ?? []}
+                  dockerDown={Boolean(docker.error)}
+                />
+              ) : step === "where" ? (
+                <WhereFields draft={draft} onChange={change} jobs={jobs.data ?? []} />
+              ) : (
+                <WhenFields draft={draft} onChange={change} create />
+              )}
+            </FlowPanelBody>
+            <FlowActions
+              note={
+                refusal ? (
+                  <span role="alert" className="text-destructive">
+                    {refusal}
+                  </span>
+                ) : (
+                  problem
+                )
+              }
+              secondary={
+                at > 0 && (
+                  <Button
+                    variant="ghost"
+                    className="text-muted-foreground"
+                    disabled={busy}
+                    onClick={() => go(at - 1)}
+                  >
+                    Back
+                  </Button>
+                )
+              }
+            >
+              {last ? (
+                <Button pending={busy} disabled={Boolean(problem)} onClick={() => void create()}>
+                  Create backup
+                </Button>
+              ) : (
+                <Button disabled={Boolean(problem)} onClick={() => go(at + 1)}>
+                  Continue
+                </Button>
+              )}
+            </FlowActions>
+          </FlowPanel>
+          <DraftSummary
+            draft={draft}
+            at={at}
+            expression={expression}
+            resources={resources}
+            jobs={jobs.data ?? []}
+          />
+        </div>
+      )}
+    </Page>
+  )
+}
+
+const BACK = { href: "/backups", label: "Backups" }
+
+/**
+ * What the answers add up to so far, in the words the job's own page will
+ * use: what it takes and what that brings with it, where it goes, when it
+ * runs. A step not reached yet says nothing rather than a default nobody
+ * chose.
+ */
+function DraftSummary({
+  draft,
+  at,
+  expression,
+  resources,
+  jobs,
+}: {
+  draft: JobDraft
+  at: number
+  expression: string
+  resources: BackupResource[]
+  jobs: BackupJob[]
+}) {
+  const inputs = pickedInputs(draft.picks)
+  const things = Object.keys(draft.picks.picks).map(
+    (picked) => resources.find((item) => resourceKey(item) === picked)?.name ?? picked,
+  )
+  const dumps = inputs.databaseDumps.length
+  const sameAs = jobs.find((job) => job.id === draft.destinationFrom)?.name
+  const brings = [
+    dumps > 0 &&
+      // "Dumped", and not by what: Postgres and MySQL by their own tools, Redis
+      // by the dashboard's reader, and the line is true of all of them.
+      `${dumps === 1 ? "The database is" : `${dumps} databases are`} dumped, not copied as files.`,
+    inputs.sqlitePaths.length > 0 &&
+      `${inputs.sqlitePaths.length === 1 ? "A SQLite file is" : `${inputs.sqlitePaths.length} SQLite files are`} copied as one consistent moment.`,
+    inputs.pauseContainers.length > 0 &&
+      `${inputs.pauseContainers.join(", ")} ${inputs.pauseContainers.length === 1 ? "is" : "are"} paused while the archive is written.`,
+  ].filter(Boolean) as string[]
+  return (
+    <Panel plain aria-label="This backup">
+      <PanelHeader title="This backup" />
+      <PanelBody flush className="pt-3">
+        <dl className="flex min-w-0 flex-col gap-4 text-body">
+          <SummaryPart term="Takes">
+            {things.length === 0 && draft.picks.manual.sources.length === 0 ? (
+              <span className="text-muted-foreground">Nothing picked yet</span>
+            ) : (
+              <ul className="flex min-w-0 flex-col gap-0.5">
+                {things.map((name) => (
+                  <li key={`thing:${name}`} className="truncate">
+                    {name}
+                  </li>
+                ))}
+                {draft.picks.manual.sources.map((path) => (
+                  <li key={`path:${path}`} className="truncate font-mono text-xs">
+                    {path}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {brings.map((line) => (
+              <p key={line} className="text-hint text-muted-foreground">
+                {line}
+              </p>
+            ))}
+          </SummaryPart>
+          {at >= 1 && (
+            <SummaryPart term="Goes to">
+              {whereProblem(draft, undefined) ? (
+                <span className="text-muted-foreground">Not set yet</span>
+              ) : (
+                <span className="break-words">{placeLabel(draft, sameAs)}</span>
+              )}
+              <p className="text-hint text-muted-foreground">
+                {encrypts(draft.encrypt, draft.targetKind) ? "Encrypted" : "Not encrypted"}
+              </p>
+            </SummaryPart>
+          )}
+          {at >= 2 && (
+            <SummaryPart term="Runs">
+              {expression === ""
+                ? "Only when you run it"
+                : scheduleValid(expression)
+                  ? describeCron(expression)
+                  : "Not set yet"}
+              <p className="text-hint text-muted-foreground">
+                {retentionLabel({
+                  retention: Number(draft.retention) || 0,
+                  retentionDays: Number(draft.retentionDays) || 0,
+                })}
+              </p>
+            </SummaryPart>
+          )}
+        </dl>
+      </PanelBody>
+    </Panel>
+  )
+}
+
+function SummaryPart({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <dt className="eyebrow">{term}</dt>
+      <dd className="flex min-w-0 flex-col gap-1">{children}</dd>
+    </div>
+  )
+}

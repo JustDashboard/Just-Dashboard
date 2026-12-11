@@ -17,9 +17,6 @@
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1153
     },
-    "src/components/backups/job-form.tsx": {
-      "JobDialog": 795
-    },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 653
     },

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
+import { pickName } from "./workbench-fixture"
 
 const now = "2026-09-16T12:00:00Z"
 const image = `sha256:${"a".repeat(64)}`
@@ -276,28 +277,63 @@ async function runMenu(page: Page, item: RegExp) {
   await page.getByRole("menuitem", { name: item }).click()
 }
 
+/** The new backup's steps: the panel, and its foot of Continue and Create. */
+const flow = (page: Page) => page.locator("[data-slot=flow-panel]")
+const foot = (page: Page) => page.locator("[data-slot=flow-actions]")
+const next = (page: Page) => foot(page).getByRole("button", { name: "Continue", exact: true })
+/** Continue, then the next question: a second press before it lands asks the same step again. */
+async function onward(page: Page) {
+  const asked = await page.getByRole("heading", { level: 1 }).textContent()
+  await next(page).click()
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(asked ?? "")
+}
+
 test("backup setup records native SQLite sources and an application recovery check", async ({
   page,
 }) => {
   const api = await mockBackups(page)
-  await page.goto("/backups")
-  await page.getByRole("button", { name: "New backup" }).first().click()
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Application backup")
-  await page.getByRole("textbox", { name: "Sources (one per line)", exact: true }).fill("/srv/app")
-  await page
-    .getByRole("textbox", { name: "SQLite files to snapshot (one per line)" })
+  await page.goto("/backups/new")
+  await flow(page).getByRole("textbox", { name: "Or a folder", exact: true }).fill("/srv/app")
+  await flow(page).getByRole("button", { name: "Add", exact: true }).click()
+  await flow(page)
+    .getByRole("button", { name: /^Options/ })
+    .click()
+  await flow(page)
+    .getByRole("textbox", { name: "SQLite files", exact: true })
     .fill("/srv/app/state.sqlite")
+  await onward(page)
+  await onward(page)
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Application backup")
+  // The check is folded away: a first backup has no image digest to give it.
+  const check = page.getByRole("button", { name: /^Recovery check/ })
+  await expect(check).toContainText("off")
+  await expect(page.getByRole("switch", { name: "Application recovery check" })).toBeHidden()
+  await check.click()
   await page.getByRole("switch", { name: "Application recovery check" }).click()
+  const create = foot(page).getByRole("button", { name: "Create backup", exact: true })
+  // Each of its four answers is asked for before the job can be made.
+  await expect(create).toBeDisabled()
+  await expect(foot(page)).toContainText("The recovery check needs its image.")
   await page.getByRole("textbox", { name: "Application image digest" }).fill(image)
+  await expect(foot(page)).toContainText("The recovery check needs its command.")
   await page
     .getByRole("textbox", { name: "Checker executable and arguments (one per line)" })
     .fill("/app/check-recovery\n/restore/source-0001")
+  await expect(foot(page)).toContainText("The recovery check needs the schema version.")
   await page.getByRole("textbox", { name: "Expected schema version" }).fill("schema-v1")
+  await expect(foot(page)).toContainText(
+    "The recovery check needs the output it prints when the data is good.",
+  )
   await page.getByRole("textbox", { name: "Expected canary output" }).fill("schema-v1:known-record")
   await page.getByRole("switch", { name: "Verify after every successful backup" }).click()
-  await page.getByRole("button", { name: "Create", exact: true }).click()
-  await expect(page.getByText("Job created", { exact: true })).toBeVisible()
+  await expect(check).toContainText("restores every backup into a container and checks it")
+  await create.click()
+  await expect(
+    page.getByText("Application backup made, and taking its first backup", { exact: true }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/\/backups\/5$/)
   expect(api.saved()).toMatchObject({
+    sources: ["/srv/app"],
     sqlitePaths: ["/srv/app/state.sqlite"],
     schedule: "0 3 * * *",
     retention: 7,
@@ -396,20 +432,53 @@ test("a backup job dumps saved databases natively and a run restores one into a 
   page,
 }) => {
   const api = await mockBackups(page, true)
+  // The two saved connections, as the coverage report offers them: a pick
+  // brings the connection's native dump.
+  const database = (id: number, name: string) => ({
+    kind: "database",
+    id: name,
+    name,
+    detail: connections.find((c) => c.id === id)?.driver,
+    connectionId: id,
+    suggest: { name, sources: [], databaseDumps: [id] },
+    coveredBy: id === 3 ? [{ jobId: 5, jobName: "Application backup", enabled: true }] : [],
+    protected: id === 3,
+    lastBackupAt: id === 3 ? now : undefined,
+  })
+  await page.route("**/api/v1/backups/resources", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        resources: [...resources.resources, database(3, "shop-db"), database(4, "cache")],
+        unavailable: {},
+      }),
+    }),
+  )
   await page.goto("/backups")
   await expect(page.getByText("1 database dump").first()).toBeVisible()
+  // Edit is the job's settings page now, not a dialog over the list.
   await page.getByRole("button", { name: "Edit", exact: true }).click()
-  const shop = page.getByRole("checkbox", { name: "Dump shop-db" })
-  const cache = page.getByRole("checkbox", { name: "Dump cache" })
-  await expect(shop).toBeChecked()
-  await expect(cache).not.toBeChecked()
+  await expect(page).toHaveURL(/\/backups\/5\/edit$/)
+  const shop = page.getByRole("button", { name: pickName("shop-db") })
+  const cache = page.getByRole("button", { name: pickName("cache") })
+  await expect(shop).toHaveAttribute("aria-pressed", "true")
+  await expect(cache).toHaveAttribute("aria-pressed", "false")
   await cache.click()
-  await page.getByRole("button", { name: "Save", exact: true }).click()
-  await expect(page.getByText("Job updated", { exact: true })).toBeVisible()
-  expect(api.saved()).toMatchObject({ expectedRevision: 1, databaseDumps: [3, 4] })
+  await page
+    .getByRole("region", { name: "Save changes" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click()
+  await expect(page.getByText("Application backup saved", { exact: true })).toBeVisible()
+  expect(api.saved()).toMatchObject({
+    expectedRevision: 1,
+    sources: ["/srv/app"],
+    databaseDumps: [3, 4],
+  })
   expect(api.job()).toMatchObject({ revision: 2, databaseDumps: [3, 4] })
 
-  await openJob(page)
+  // Saving goes back to the job.
+  await expect(page).toHaveURL(/\/backups\/5$/)
+  await expect(page.getByRole("heading", { name: "Application backup" })).toBeVisible()
   await runMenu(page, /Restore database/)
   await expect(page.getByRole("combobox", { name: "Database dump" })).toContainText("shop-db")
   await page.getByRole("textbox", { name: "Target database" }).fill("shop_drill")
@@ -449,28 +518,43 @@ test("coverage lists what the server has and writes a job for an unprotected vol
   await expect(page.getByText("shop_data", { exact: true })).toBeVisible()
   await expect(page.getByText("shop_data has no backup", { exact: true })).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  // Every thing on the server is a card: one nothing covers opens the form for it.
-  await page.getByRole("button", { name: "Back up shop_data" }).click()
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
-    "Volume shop_data",
-  )
-  await expect(page.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
-    "/var/lib/docker/volumes/shop_data/_data",
-  )
+  // Every thing on the server is a card: one nothing covers opens a new
+  // backup with it picked, which brings its folder and the container to pause.
+  await page.getByRole("link", { name: "Back up shop_data" }).click()
+  await expect(page).toHaveURL(/\/backups\/new\?resource=volume%3Ashop_data$/)
+  const volume = flow(page).getByRole("button", { name: pickName("shop_data") })
+  await expect(volume).toHaveAttribute("aria-pressed", "true")
+  await flow(page)
+    .getByRole("button", { name: /^Options/ })
+    .click()
   await expect(page.getByRole("checkbox", { name: "Pause shop-db" })).toBeChecked()
-  // Picking the dashboard adds its file, its exclusion and its SQLite snapshot too.
-  await page.getByRole("button", { name: "Pick from what this server has" }).click()
-  await page.getByRole("checkbox", { name: "Back up Just Dashboard" }).click()
-  await expect(page.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
-    "/var/lib/docker/volumes/shop_data/_data\n/var/lib/just-dashboard",
+  // Picking the dashboard adds its folder, its exclusion and its SQLite snapshot too.
+  const dashboard = flow(page).getByRole("button", { name: pickName("Just Dashboard") })
+  await expect(dashboard).toContainText("in Application backup")
+  await dashboard.click()
+  await expect(page.getByRole("textbox", { name: "SQLite files", exact: true })).toHaveValue(
+    "/var/lib/just-dashboard/vpsd.db",
   )
+  await expect(page.getByRole("textbox", { name: "Leave out", exact: true })).toHaveValue(
+    "/var/lib/just-dashboard/staging",
+  )
+  const summary = page.getByRole("region", { name: "This backup" })
+  await expect(summary).toContainText("shop_data")
+  await expect(summary).toContainText("Just Dashboard")
+  await expect(summary).toContainText("shop-db is paused while the archive is written.")
+  await onward(page)
+  await onward(page)
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Volume shop_data and 1 more",
+  )
+  await foot(page).getByRole("button", { name: "Create backup", exact: true }).click()
   await expect(
-    page.getByRole("textbox", { name: "SQLite files to snapshot (one per line)" }),
-  ).toHaveValue("/var/lib/just-dashboard/vpsd.db")
-  await page.getByRole("button", { name: "Create", exact: true }).click()
-  await expect(page.getByText("Job created", { exact: true })).toBeVisible()
+    page.getByText("Volume shop_data and 1 more made, and taking its first backup", {
+      exact: true,
+    }),
+  ).toBeVisible()
   expect(api.saved()).toMatchObject({
-    name: "Volume shop_data",
+    name: "Volume shop_data and 1 more",
     sources: ["/var/lib/docker/volumes/shop_data/_data", "/var/lib/just-dashboard"],
     excludes: ["/var/lib/just-dashboard/staging"],
     sqlitePaths: ["/var/lib/just-dashboard/vpsd.db"],

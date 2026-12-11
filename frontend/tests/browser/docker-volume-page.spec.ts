@@ -275,28 +275,22 @@ test("a volume whose containers could not be listed says so, and nothing about a
   await expect(dialog.getByText(/^Nothing mounts it/)).toHaveCount(0)
 })
 
-test("Back up… hands the volume's directory to the Backups form", async ({ page }) => {
+test("Back up… hands the volume's directory to a new backup", async ({ page }) => {
   await open(page, "/docker/volumes/nextcloud_db")
-
-  // The Backups page takes the source into its form and out of its address,
-  // so what it was sent is read from the navigation itself.
-  const asked: string[] = []
-  page.on("request", (request) => {
-    const url = new URL(request.url())
-    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
-  })
   await identity(page, "nextcloud_db").getByRole("button", { name: "Back up…" }).click()
-  await expect(page).toHaveURL(/\/backups/)
-  expect(asked).toContain("/var/lib/docker/volumes/nextcloud_db/_data")
+  await expect(page).toHaveURL(/\/backups\/new\?/)
+  expect(new URL(page.url()).searchParams.get("source")).toBe(
+    "/var/lib/docker/volumes/nextcloud_db/_data",
+  )
 })
 
 /**
  * A bind volume's files are the folder it binds, there at every moment; its
  * mountpoint is an empty folder until a container starts, and a job of it
- * archived nothing and reported success. Back up… hands the Backups form the
+ * archived nothing and reported success. Back up… hands a new backup the
  * folder, from the line and from ⋯ alike.
  */
-test("Back up… hands a bind volume's folder to the Backups form, not its mountpoint", async ({
+test("Back up… hands a bind volume's folder to a new backup, not its mountpoint", async ({
   page,
 }) => {
   const bound = volumeLike("photos_library", {
@@ -320,14 +314,9 @@ test("Back up… hands a bind volume's folder to the Backups form, not its mount
     "title",
     "The backup Volume photos_library takes its mountpoint, an empty folder while no container uses it.",
   )
-  const asked: string[] = []
-  page.on("request", (request) => {
-    const url = new URL(request.url())
-    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
-  })
   await line.getByRole("button", { name: "Back up…" }).click()
-  await expect(page).toHaveURL(/\/backups/)
-  expect(asked).toEqual(["/srv/photos"])
+  await expect(page).toHaveURL(/\/backups\/new\?/)
+  expect(new URL(page.url()).searchParams.get("source")).toBe("/srv/photos")
 })
 
 /**

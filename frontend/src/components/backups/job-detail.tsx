@@ -67,7 +67,6 @@ import { ProductLogo } from "@/components/product-logo"
 import { JobMap } from "@/components/backups/protection-map"
 import { FileIcon } from "@/components/file-icon"
 import { useJobVerbs } from "@/components/backups/job-verbs"
-import { JobDialog } from "@/components/backups/job-form"
 import { useQuerySelection } from "@/hooks/use-query-selection"
 import { JobRail } from "@/components/backups/job-rail"
 import { PaneBack, paneShown } from "@/components/phone-panes"
@@ -112,7 +111,6 @@ export function JobPage() {
   const router = useRouter()
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
-  const [editing, setEditing] = useState<BackupJob | null>(null)
   const [selectedRun, selectRun] = useQuerySelection("run")
   const selectedId = selectedRun && /^\d+$/.test(selectedRun) ? Number(selectedRun) : null
   const setSelectedId = (id: number | null) => selectRun(id === null ? null : String(id))
@@ -135,8 +133,7 @@ export function JobPage() {
     5000,
     [jobId],
   )
-  // The edit form suggests what on this server a job could also cover, and
-  // the picture draws what it does cover, from the report the list page reads.
+  // The picture draws what the job covers from the report the list page reads.
   const resources = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     60000,
@@ -163,7 +160,8 @@ export function JobPage() {
       jobPoll.refresh()
       runs.refresh()
     },
-    onEdit: setEditing,
+    // Editing is a page of its own: the job's settings, one section each.
+    onEdit: (one) => router.push(`/backups/${one.id}/edit`),
     // Deleting a job from its own page has to leave it: what the page is about
     // is gone, and the list is where the reader was.
     onDeleted: () => router.replace("/backups"),
@@ -473,14 +471,6 @@ export function JobPage() {
             </PanelBody>
           </Panel>
         </>
-      )}
-      {editing && (
-        <JobDialog
-          job={editing}
-          resources={resourceList}
-          onOpenChange={(open: boolean) => !open && setEditing(null)}
-          onDone={jobPoll.refresh}
-        />
       )}
       {dialog}
 

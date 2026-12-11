@@ -866,17 +866,11 @@ test("a row's Back up… takes a bind volume's folder, and a share's says it is 
   await expect(
     row(page, "photos_library").getByText("not backed up", { exact: true }),
   ).toHaveAttribute("title", /^The backup Volume photos_library takes its mountpoint/)
-  // The Backups page takes the source into its form and out of its address,
-  // so what it was sent is read from the navigation itself.
-  const asked: string[] = []
-  page.on("request", (request) => {
-    const url = new URL(request.url())
-    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
-  })
   await row(page, "photos_library")
     .getByRole("button", { name: "More actions for photos_library" })
     .click()
   await page.getByRole("menuitem", { name: "Back up…" }).click()
-  await expect(page).toHaveURL(/\/backups/)
-  expect(asked).toEqual(["/srv/photos"])
+  // A new backup is started with the folder.
+  await expect(page).toHaveURL(/\/backups\/new\?/)
+  expect(new URL(page.url()).searchParams.get("source")).toBe("/srv/photos")
 })

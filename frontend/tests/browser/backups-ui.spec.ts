@@ -1,13 +1,16 @@
 import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
-import { jobs, mockWorkbench, run } from "./workbench-fixture"
+import { jobs, mockWorkbench, pickName, run } from "./workbench-fixture"
 
 /**
- * The Backups page after its 0.7.1 overhaul: a picture of where the server's
- * data goes over the failures, each job a card drawn as what it covers with
- * its last runs as a strip, and every thing on the server a lit card under a
- * meter of how much of it is covered. A job's own page opens on its identity
- * line and its own picture, with its runs as a rail beside the one it shows.
+ * The Backups page: an identity line of how the jobs stand, each job a card
+ * drawn as what it covers with its last runs as a strip, and every thing on
+ * the server a lit card under a meter of how much of it is covered. The
+ * wiring picture that stood between the line and the jobs was taken out on
+ * 11 Dec 2026, and making or editing a job is a page of its own
+ * (`/backups/new`, `/backups/[job]/edit`; their own tests are in
+ * backups-new.spec.ts). A job's own page opens on its identity line and its
+ * own picture, with its runs as a rail beside the one it shows.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -17,8 +20,26 @@ test.beforeEach(async ({ page }) => {
 const jobCards = (page: Page) =>
   page.locator("[data-slot=choice-list]").first().locator("[data-slot=choice-row]")
 const picture = (page: Page, name: string) => page.getByRole("group", { name })
+const saveBar = (page: Page) => page.getByRole("region", { name: "Save changes" })
+const moreActions = (page: Page) =>
+  page
+    .locator("[data-slot='host-identity']")
+    .getByRole("button", { name: /^More actions for/ })
+    .click()
+/** The step's foot, where Continue, Back and Create are. */
+const foot = (page: Page) => page.locator("[data-slot=flow-actions]")
+const next = (page: Page) => foot(page).getByRole("button", { name: "Continue", exact: true })
+/** Continue, then the next question: a second press before it lands asks the same step again. */
+async function onward(page: Page) {
+  const asked = await page.getByRole("heading", { level: 1 }).textContent()
+  await next(page).click()
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(asked ?? "")
+}
+/** A thing on the server, as a card of the new backup's first step. */
+const pick = (page: Page, name: string) =>
+  page.locator("[data-slot=flow-panel]").getByRole("button", { name: pickName(name) })
 
-test("the page opens on where the data goes, not on four figures", async ({ page }) => {
+test("the page opens on its jobs, not on four figures", async ({ page }) => {
   await page.goto("/backups")
   await expect(page.getByRole("heading", { name: "Backups" })).toBeAttached()
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
@@ -27,7 +48,7 @@ test("the page opens on where the data goes, not on four figures", async ({ page
   await expect(page.getByRole("region", { name: "Attention", exact: true })).toHaveCount(0)
   await expect(page.getByText(/things on this server have no backup/)).toHaveCount(0)
   // The totals the Stored tile carried are the identity line's now, and are
-  // said there once: the picture's middle no longer repeats them under it.
+  // said there once.
   const identity = page.getByRole("region", { name: "About backups" })
   await expect(identity).toContainText("3 jobs")
   await expect(identity).toContainText("3.7 GB in 29 archives")
@@ -45,17 +66,25 @@ test("the identity line says how the jobs stand and carries the page's commands"
   // One job's last run failed and one is paused: the worst is said first.
   await expect(identity).toContainText("1 job failed")
   await expect(identity).toContainText("1 paused")
-  // New backup is the one command; the Jobs title line keeps its count.
-  await expect(identity.getByRole("button", { name: "New backup", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "New backup", exact: true })).toHaveCount(1)
+  // New backup is the one command, and a way to a page rather than a
+  // dialog over this one; the Jobs title line keeps its count.
+  const command = identity.getByRole("link", { name: "New backup", exact: true })
+  await expect(command).toBeVisible()
+  await expect(command).toHaveAttribute("href", "/backups/new")
+  await expect(page.getByRole("link", { name: "New backup", exact: true })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "New backup", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Import/ })).toHaveCount(0)
-  await identity.getByRole("button", { name: "New backup", exact: true }).click()
-  await expect(page.getByRole("dialog", { name: "New backup" })).toBeVisible()
-  await page.keyboard.press("Escape")
   // Import is the menu's.
   await identity.getByRole("button", { name: "Backup actions" }).click()
   await page.getByRole("menuitem", { name: "Import from a destination…" }).click()
-  await expect(page.getByRole("dialog", { name: "Import from a destination" })).toBeVisible()
+  const importing = page.getByRole("dialog", { name: "Import from a destination" })
+  await expect(importing).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(importing).toHaveCount(0)
+  await command.click()
+  await expect(page).toHaveURL(/\/backups\/new$/)
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to back up?")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
 test("the identity line stands where it will while the jobs are read", async ({ page }) => {
@@ -101,7 +130,12 @@ test("a read-only account is offered neither New backup nor Import", async ({ pa
   await page.goto("/backups")
   const identity = page.getByRole("region", { name: "About backups" })
   await expect(identity).toContainText("3 jobs")
+  await expect(page.getByRole("link", { name: "New backup", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "New backup", exact: true })).toHaveCount(0)
+  // A thing nothing covers is not a way to a backup a reader cannot make.
+  await expect(page.getByText("Caddy configuration", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Back up Caddy configuration" })).toHaveCount(0)
+  await expect(page.locator("[data-slot=coverage-verb]")).toHaveCount(0)
   await identity.getByRole("button", { name: "Backup actions" }).click()
   await expect(page.getByRole("menuitem", { name: "Refresh" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: /Import/ })).toHaveCount(0)
@@ -111,33 +145,32 @@ test("a read-only account is offered neither New backup nor Import", async ({ pa
   await expect(jobCards(page).first().getByRole("button", { name: "Edit" })).toHaveCount(0)
 })
 
-test("the picture draws each kind by its products and each destination as its service", async ({
+/**
+ * The wiring picture that opened the page until 11 Dec 2026 (what the server
+ * has, wired through it to every destination) is gone: the operator had it
+ * removed, because it took the top half of the page to say what the jobs and
+ * the coverage under it say in words. Narrowing the coverage to a kind, which
+ * its marks did, is the coverage list's own chips.
+ */
+test("the page draws no wiring picture, and the coverage narrows to a kind by its chips", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto("/backups")
-  const has = picture(page, "What this server has")
-  await expect(has.getByRole("button", { name: "Show databases in coverage" })).toBeVisible()
-  await expect(has).toContainText("2 of 3 backed up")
-  await expect(has).toContainText("none of 3 backed up · 1 paused")
-  await expect(has.locator('img[src="/logos/redis.svg"]')).toBeVisible()
+  await expect(jobCards(page).first()).toContainText("Databases nightly")
+  await expect(picture(page, "What this server has")).toHaveCount(0)
+  await expect(picture(page, "Where the archives go")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Show .* in coverage$/ })).toHaveCount(0)
+  await expect(page.locator("[data-slot^=wire-]")).toHaveCount(0)
 
-  const goes = picture(page, "Where the archives go")
-  await expect(goes).toContainText("Backblaze B2")
-  await expect(goes).toContainText("operator-backups")
-  await expect(goes).toContainText("This server's disk")
-  // An S3 job with no endpoint is Amazon's, because that is where it writes.
-  await expect(goes).toContainText("Amazon S3")
-  await expect(goes.locator('img[src="/logos/aws.svg"]')).toBeVisible()
-  await expect(goes).toContainText("failed")
-
-  // Pressing a kind narrows the coverage list to everything of that kind.
-  await has.getByRole("button", { name: "Show databases in coverage" }).click()
-  await expect(page.getByRole("button", { name: /^Everything\s*13$/ })).toHaveAttribute(
+  const coverage = page.locator("#coverage")
+  await coverage.getByRole("button", { name: /^Everything\s*13$/ }).click()
+  await coverage.getByRole("button", { name: /^Databases\s*3$/ }).click()
+  await expect(coverage.getByRole("button", { name: /^Everything\s*13$/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
-  await expect(page.getByRole("button", { name: /^Databases\s*3$/ })).toHaveAttribute(
+  await expect(coverage.getByRole("button", { name: /^Databases\s*3$/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
@@ -145,7 +178,10 @@ test("the picture draws each kind by its products and each destination as its se
     "href",
     "/backups/2",
   )
-  await expect(page.getByRole("button", { name: "Back up cache" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Back up cache" })).toHaveAttribute(
+    "href",
+    "/backups/new?resource=database%3Acache",
+  )
   await expect(page.getByText("trilium-data", { exact: true })).toHaveCount(0)
 })
 
@@ -171,7 +207,7 @@ test("each job is its products, its outcome, its destination and its runs", asyn
   ).toBeVisible()
 })
 
-test("a job taking a backup is lit on its card and named in the picture", async ({ page }) => {
+test("a job taking a backup is lit on its card and said on the identity line", async ({ page }) => {
   const running = jobs.map((job) =>
     job.id === 1 ? { ...job, lastRun: run(72, 1, 20_000, "running", 0) } : job,
   )
@@ -180,9 +216,7 @@ test("a job taking a backup is lit on its card and named in the picture", async 
   )
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto("/backups")
-  await expect(page.getByText("Backing up Nginx configuration")).toBeVisible()
   await expect(page.getByRole("region", { name: "About backups" })).toContainText("Backing up now")
-  await expect(picture(page, "What this server has")).toContainText("backing up now")
   const nginx = jobCards(page).filter({ hasText: "Nginx configuration" })
   await expect(nginx).toContainText("running now")
   await expect(nginx.getByRole("button", { name: "Run now" })).toBeDisabled()
@@ -208,9 +242,189 @@ test("what the server has is drawn as its products, under a meter of the cover",
   await expect(row("Just-Dashboard").locator('img[src="/logos/git.svg"]')).toBeVisible()
 })
 
-test("a thing nothing covers opens the form filled in for it", async ({ page }) => {
+/** The arrow `ChoiceRow` draws at a card's end, by its glyph (Heroicons' 24px solid arrow). */
+const ARROW = 'svg path[d^="M12.97 3.97"]'
+
+test("no card on the page ends in an arrow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto("/backups")
-  await page.getByRole("button", { name: "Back up Caddy configuration" }).click()
+  await expect(jobCards(page)).toHaveCount(3)
+  await page
+    .locator("#coverage")
+    .getByRole("button", { name: /^Everything\s*13$/ })
+    .click()
+  const cards = page.locator("[data-slot=choice-row]")
+  await expect(cards).toHaveCount(3 + 13)
+  await expect(cards.locator(ARROW)).toHaveCount(0)
+})
+
+test("the sections come in the order a person asks about them", async ({ page }) => {
+  const sealed = jobs.map((job) => ({ ...job, encrypt: job.targetKind !== "local" }))
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(sealed) }),
+  )
+  await page.route(
+    (url) => url.pathname === "/api/v1/backups/key",
+    (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          exists: true,
+          recipient: "age1qk7e2zt0v9g8mlxw4a6sdyhr5u3c8fj2np0wtq9ezlx3kv7m4ya6sl2hjd",
+          createdAt: new Date().toISOString(),
+          encryptingJobs: 2,
+          encryptedArchives: 22,
+        }),
+      }),
+  )
+  await page.route("**/api/v1/backups/peers**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        kept: [
+          {
+            sender: "5b1f9a20-0000-4000-8000-000000000001",
+            user: "jdpeer-5b1f9a20",
+            since: "2026-12-01T10:00:00Z",
+            known: true,
+            bytes: 4096,
+            files: 2,
+            name: "web-1",
+            folder: "/var/lib/just-dashboard/peers/5b1f9a20/backups",
+          },
+        ],
+      }),
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  await page.goto("/backups")
+  const parts = [
+    page.getByRole("region", { name: "About backups" }),
+    page.getByRole("heading", { name: "Jobs", exact: true }),
+    page.getByRole("heading", { name: "Coverage", exact: true }),
+    page.getByRole("region", { name: "Backup key" }),
+    page.getByRole("heading", { name: "Kept for other servers", exact: true }),
+  ]
+  for (const part of parts) await expect(part).toBeVisible()
+  await risen(page)
+  const tops: number[] = []
+  for (const part of parts) tops.push((await part.boundingBox())!.y)
+  expect(tops, "identity, Jobs, Coverage, Backup key, Kept peers").toEqual(
+    [...tops].sort((a, b) => a - b),
+  )
+  expect(new Set(tops).size).toBe(parts.length)
+})
+
+test("the identity line says no copy leaves this server only when none does", async ({ page }) => {
+  await page.goto("/backups")
+  const identity = page.getByRole("region", { name: "About backups" })
+  await expect(identity).toContainText("3 jobs")
+  // Two of the three write to a bucket.
+  await expect(identity).not.toContainText("no copy leaves this server")
+
+  const local = jobs.map((job) => ({
+    ...job,
+    targetKind: "local",
+    target: { path: "/var/backups/just-dashboard" },
+  }))
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(local) }),
+  )
+  await page.reload()
+  await expect(identity).toContainText("3 jobs")
+  await expect(identity).toContainText("no copy leaves this server")
+
+  // A job brought in from a destination is not one this server runs, and
+  // where it sits says nothing about where this server's copies go.
+  const imported = [
+    ...local,
+    { ...jobs[1], id: 8, imported: true, targetKind: "b2", name: "Brought in" },
+  ]
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(imported) }),
+  )
+  await page.reload()
+  await expect(jobCards(page).filter({ hasText: "Brought in" })).toBeVisible()
+  await expect(identity).toContainText("no copy leaves this server")
+})
+
+test("a thing a job covers that has no backup yet is not drawn as safe", async ({ page }) => {
+  await page.route("**/api/v1/backups/resources", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        resources: [
+          {
+            kind: "volume",
+            id: "fresh",
+            name: "fresh",
+            detail: "Mounted by app",
+            paths: ["/var/lib/docker/volumes/fresh/_data"],
+            suggest: { name: "Volume fresh", sources: ["/var/lib/docker/volumes/fresh/_data"] },
+            coveredBy: [{ jobId: 1, jobName: "Nginx configuration", enabled: true }],
+            protected: true,
+          },
+          {
+            kind: "volume",
+            id: "landed",
+            name: "landed",
+            detail: "Mounted by app",
+            paths: ["/var/lib/docker/volumes/landed/_data"],
+            suggest: { name: "Volume landed", sources: ["/var/lib/docker/volumes/landed/_data"] },
+            coveredBy: [{ jobId: 1, jobName: "Nginx configuration", enabled: true }],
+            protected: true,
+            lastBackupAt: new Date(Date.now() - 3_600_000).toISOString(),
+          },
+        ],
+        unavailable: {},
+      }),
+    }),
+  )
+  await page.goto("/backups")
+  const coverage = page.locator("#coverage")
+  await coverage.getByRole("button", { name: /^Everything\s*2$/ }).click()
+  const status = (name: string) =>
+    coverage
+      .locator("[data-slot=choice-row]", { has: page.getByText(name, { exact: true }) })
+      .locator("[data-slot=status]")
+  await expect(status("fresh")).toHaveText("Nginx configuration · no backup yet")
+  await expect(status("fresh").locator("[data-slot=status-dot]")).toHaveCount(1)
+  await expect(status("fresh").locator("span").last()).toHaveClass(/text-warning/)
+  await expect(status("landed")).toContainText("Nginx configuration · ")
+  await expect(status("landed").locator("span").last()).not.toHaveClass(/text-warning/)
+})
+
+test("a server with no jobs says nothing is backed up yet, and offers the way to one", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" }),
+  )
+  await page.goto("/backups")
+  await expect(page.getByText("Nothing is backed up yet", { exact: true })).toBeVisible()
+  await expect(page.getByText("No backup jobs", { exact: true })).toHaveCount(0)
+  // Both the identity line's command and the empty state's lead to the page.
+  const links = page.getByRole("link", { name: "New backup", exact: true })
+  await expect(links).toHaveCount(2)
+  for (const link of await links.all()) await expect(link).toHaveAttribute("href", "/backups/new")
+})
+
+test("a thing nothing covers opens a new backup with it picked and named", async ({ page }) => {
+  await page.goto("/backups")
+  const card = page.getByRole("link", { name: "Back up Caddy configuration" })
+  await expect(card).toHaveAttribute("href", "/backups/new?resource=proxy%3Acaddy")
+  // What pressing it does is said as a button's face, which is not a second
+  // control inside the card.
+  const verb = page
+    .locator("[data-slot=choice-row]", { has: card })
+    .locator("[data-slot=coverage-verb]")
+  await expect(verb).toHaveText("Back up")
+  await expect(verb).toHaveAttribute("aria-hidden", "true")
+  await card.click()
+  await expect(page).toHaveURL(/\/backups\/new\?resource=proxy%3Acaddy$/)
+  await expect(pick(page, "Caddy configuration")).toHaveAttribute("aria-pressed", "true")
+  await onward(page)
+  await onward(page)
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
     "Caddy configuration",
   )
@@ -268,10 +482,6 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
   await expect(coverage.getByText("0 of 2 protected", { exact: true })).toBeVisible()
   await expect(coverage.getByRole("button", { name: /^Not backed up\s*2$/ })).toBeVisible()
   await expect(coverage.getByText("media_share", { exact: true })).toHaveCount(0)
-  // The picture's volumes are the two a job here can take.
-  await expect(
-    picture(page, "What this server has").getByText("none of 2 backed up", { exact: true }),
-  ).toBeVisible()
 
   await coverage.getByRole("button", { name: /^Everything\s*4$/ }).click()
   const card = (name: string) =>
@@ -291,7 +501,7 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
     await expect(card(name).getByRole("link")).toHaveCount(0)
   }
 
-  // The bind volume's card names the folder, and its form is filled with it.
+  // The bind volume's card names the folder, and the backup it opens takes it.
   // The job Back up… made of its mountpoint before is named on its status:
   // it is why the volume reads not backed up.
   await expect(card("photos_library")).toContainText("/srv/photos")
@@ -300,46 +510,58 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
       "[title*='The backup Volume photos_library takes its mountpoint']",
     ),
   ).toHaveText("not backed up")
-  await page.getByRole("button", { name: "Back up photos_library" }).click()
-  const dialog = page.getByRole("dialog", { name: "New backup" })
-  await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
-    "/srv/photos",
+  await coverage.getByRole("link", { name: "Back up photos_library" }).click()
+  await expect(page).toHaveURL(/\/backups\/new\?resource=volume%3Aphotos_library$/)
+  await expect(pick(page, "photos_library")).toHaveAttribute("aria-pressed", "true")
+  await expect(pick(page, "photos_library")).toContainText("/srv/photos")
+  // What a job here can take is all the page offers to pick.
+  await expect(pick(page, "jellyfin-config")).toHaveAttribute("aria-pressed", "false")
+  await expect(pick(page, "media_share")).toHaveCount(0)
+  await expect(pick(page, "render_cache")).toHaveCount(0)
+  await onward(page)
+  await onward(page)
+  const created = page.waitForRequest(
+    (request) => request.url().endsWith("/api/v1/backups/") && request.method() === "POST",
   )
-  // What a job here can take is all the form offers to pick.
-  await dialog.getByRole("button", { name: "Pick from what this server has" }).click()
-  await expect(dialog.getByRole("checkbox", { name: "Back up photos_library" })).toBeVisible()
-  await expect(dialog.getByRole("checkbox", { name: "Back up media_share" })).toHaveCount(0)
-  await expect(dialog.getByRole("checkbox", { name: "Back up render_cache" })).toHaveCount(0)
+  await foot(page).getByRole("button", { name: "Create backup", exact: true }).click()
+  expect((await created).postDataJSON()).toMatchObject({
+    name: "Volume photos_library",
+    sources: ["/srv/photos"],
+  })
 })
 
-test("the form names each database dump for what it is, and a Redis one is not an RDB file", async ({
+/**
+ * A saved connection is backed up as its engine's native dump, which the
+ * summary beside the steps says once one is picked. The dialog's paragraph
+ * naming each engine's tool, and that a Redis dump is the dashboard's own
+ * JSON Lines rather than an RDB file, did not come with it to the new page.
+ */
+test("a picked database is said to be dumped, and a Redis one is not called a snapshot", async ({
   page,
 }) => {
-  await page.goto("/backups")
-  await page.getByRole("button", { name: "Back up Caddy configuration" }).click()
-  const dumps = page.getByRole("dialog").getByRole("group", { name: "Database dumps" })
-  await expect(dumps).toContainText(
-    "pg_dump, mysqldump, mongodump — or the dashboard's built-in dump",
-  )
-  await expect(dumps).toContainText(
-    "Redis is always the built-in one: its keys as JSON Lines that the dashboard restores, not an RDB file.",
-  )
-  await expect(dumps).not.toContainText("Redis snapshot")
+  await page.goto("/backups/new?resource=database%3Acache")
+  await expect(pick(page, "cache")).toHaveAttribute("aria-pressed", "true")
+  const summary = page.getByRole("region", { name: "This backup" })
+  await expect(summary).toContainText("cache")
+  await expect(summary).toContainText("The database is dumped")
+  await expect(summary).not.toContainText(/snapshot|RDB/)
+  await pick(page, "LOL").click()
+  await expect(summary).toContainText("2 databases are dumped")
 })
 
 test("the dump formats in the job form, for the record @shots", async ({ page }) => {
   test.skip(!process.env.JD_SHOTS, "JD_SHOTS names where the screenshots go")
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/backups")
-  await page.getByRole("button", { name: "Back up Caddy configuration" }).click()
-  const dumps = page.getByRole("dialog").getByRole("group", { name: "Database dumps" })
-  await dumps.scrollIntoViewIfNeeded()
+  await page.goto("/backups/new?resource=database%3Acache")
+  await pick(page, "LOL").click()
+  await expect(page.getByRole("region", { name: "This backup" })).toContainText(
+    "2 databases are dumped",
+  )
+  await risen(page)
   await page.screenshot({ path: `${process.env.JD_SHOTS}/backup-dump-formats-1440.png` })
 })
 
-test("a delayed database handoff opens a saveable native-dump-only job and consumes the URL", async ({
-  page,
-}) => {
+test("a delayed database handoff opens a saveable native-dump-only job", async ({ page }) => {
   let release!: () => void
   const waiting = new Promise<void>((resolve) => {
     release = resolve
@@ -367,25 +589,28 @@ test("a delayed database handoff opens a saveable native-dump-only job and consu
   await page.route("**/api/v1/databases/", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" }),
   )
-  await page.goto("/backups?database=3&keep=1")
-  await expect(page.getByRole("heading", { name: "Backups" })).toBeAttached()
-  expect(new URL(page.url()).searchParams.get("database")).toBe("3")
-  await expect(page.getByRole("dialog")).toHaveCount(0)
+  // The address other pages still link is sent on to the new backup.
+  await page.goto("/backups?database=3")
+  await expect(page).toHaveURL(/\/backups\/new\?database=3$/)
+  // Nothing is offered until the report says what connection 3 is: a draft
+  // started without it would be a backup of nothing.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to back up?")
+  await expect(page.locator("[data-slot=flow-panel]")).toHaveCount(0)
   release()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+  await expect(pick(page, "Remote database")).toHaveAttribute("aria-pressed", "true")
+  await onward(page)
+  await onward(page)
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
     "Remote database",
   )
-  await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue("")
-  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled()
-  await expect.poll(() => new URL(page.url()).searchParams.get("database")).toBeNull()
-  expect(new URL(page.url()).searchParams.get("keep")).toBe("1")
+  const create = foot(page).getByRole("button", { name: "Create backup", exact: true })
+  await expect(create).toBeEnabled()
   const request = page.waitForRequest(
     (request) => request.url().endsWith("/api/v1/backups/") && request.method() === "POST",
   )
-  await dialog.getByRole("button", { name: "Create", exact: true }).click()
+  await create.click()
   expect((await request).postDataJSON()).toMatchObject({ sources: [], databaseDumps: [3] })
-  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/\/backups\/4$/)
 })
 
 test("resource unpicks preserve manual paths and the settings another pick shares", async ({
@@ -408,57 +633,52 @@ test("resource unpicks preserve manual paths and the settings another pick share
       }),
     }),
   )
+  // A folder another page sent here is the backup's own line, not a pick's.
   await page.goto("/backups?source=%2Fsrv%2Fapp")
-  const dialog = page.getByRole("dialog")
-  await dialog.getByRole("button", { name: "Pick from what this server has" }).click()
-  const app = dialog.getByRole("checkbox", { name: "Back up App", exact: true })
-  const shared = dialog.getByRole("checkbox", { name: "Back up Shared", exact: true })
-  await expect(app).not.toBeChecked()
-  await app.check()
-  await shared.check()
-  await app.uncheck()
-  await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
-    "/srv/app",
-  )
-  await expect(dialog.getByRole("textbox", { name: "Excludes (glob, one per line)" })).toHaveValue(
-    "*.log",
-  )
-  await expect(dialog.getByRole("checkbox", { name: "Pause app", exact: true })).toBeChecked()
-  await shared.uncheck()
-  await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
-    "/srv/app",
-  )
-  await expect(dialog.getByRole("textbox", { name: "Excludes (glob, one per line)" })).toHaveValue(
-    "",
-  )
+  await expect(page).toHaveURL(/\/backups\/new\?source=%2Fsrv%2Fapp$/)
+  const folders = page.getByRole("list", { name: "Folders" })
+  await expect(folders).toContainText("/srv/app")
+  const app = pick(page, "App")
+  const shared = pick(page, "Shared")
+  await expect(app).toHaveAttribute("aria-pressed", "false")
+  await app.click()
+  await shared.click()
+  await app.click()
+  await expect(app).toHaveAttribute("aria-pressed", "false")
+  await expect(folders).toContainText("/srv/app")
+  await page.getByRole("button", { name: /^Options/ }).click()
+  const excludes = page.getByRole("textbox", { name: "Leave out" })
+  await expect(excludes).toHaveValue("*.log")
+  await expect(page.getByRole("checkbox", { name: "Pause app", exact: true })).toBeChecked()
+  await shared.click()
+  await expect(folders).toContainText("/srv/app")
+  await expect(excludes).toHaveValue("")
 })
 
-test("closing the detail edit discards its draft and reopening uses the saved definition", async ({
+test("Edit opens the job's settings as a page, and Discard puts the saved job back", async ({
   page,
 }) => {
   await page.goto("/backups/1")
   // Edit is behind the identity line's menu; Run now is its command.
-  await page
-    .locator("[data-slot='host-identity']")
-    .getByRole("button", { name: /^More actions for/ })
-    .click()
+  await moreActions(page)
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Discard this edit")
-  await page.keyboard.press("Escape")
-  await expect(dialog).toHaveCount(0)
-  await page
-    .locator("[data-slot='host-identity']")
-    .getByRole("button", { name: /^More actions for/ })
-    .click()
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(jobs[0].name)
+  await expect(page).toHaveURL(/\/backups\/1\/edit$/)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  const name = page.getByRole("textbox", { name: "Name", exact: true })
+  await expect(name).toHaveValue(jobs[0].name)
+  await name.fill("Discard this edit")
+  await expect(saveBar(page)).toBeVisible()
+  await saveBar(page).getByRole("button", { name: "Discard", exact: true }).click()
+  await expect(name).toHaveValue(jobs[0].name)
+  await expect(saveBar(page)).toHaveCount(0)
 })
 
 test("two editors keep the stale draft and keys until an explicit review resolves the conflict", async ({
   page,
   context,
 }) => {
+  // Two tabs, each opened through the job's page: four page loads and two saves.
+  test.slow()
   const other = await context.newPage()
   await mockWorkbench(other)
   let current = { ...jobs[1] }
@@ -487,29 +707,31 @@ test("two editors keep the stale draft and keys until an explicit review resolve
       return route.fulfill({ contentType: "application/json", body: JSON.stringify(current) })
     })
     await tab.goto("/backups/2")
-    await tab
-      .locator("[data-slot='host-identity']")
-      .getByRole("button", { name: /^More actions for/ })
-      .click()
+    await moreActions(tab)
     await tab.getByRole("menuitem", { name: "Edit", exact: true }).click()
+    await expect(tab).toHaveURL(/\/backups\/2\/edit$/)
   }
-  const first = page.getByRole("dialog")
-  const stale = other.getByRole("dialog")
-  await first.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("10")
-  await stale.getByRole("textbox", { name: "Name", exact: true }).fill("Second editor draft")
-  await stale.getByRole("textbox", { name: "Access key ID", exact: true }).fill("fixture-new-key")
-  await stale.getByLabel("Secret access key", { exact: true }).fill("fixture-new-secret")
-  await first.getByRole("button", { name: "Save", exact: true }).click()
-  await expect(first).toHaveCount(0)
-  await stale.getByRole("button", { name: "Save", exact: true }).click()
-  await expect(stale.getByText("This job changed while you were editing")).toBeVisible()
-  await expect(stale.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
-  await expect(stale.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
-    "Second editor draft",
-  )
-  await expect(stale.getByLabel("Secret access key", { exact: true })).toHaveValue(
-    "fixture-new-secret",
-  )
+  const field = (tab: Page, name: string) => tab.getByRole("textbox", { name, exact: true })
+  const secret = (tab: Page) => tab.getByLabel("Secret access key", { exact: true })
+  // Each tab is brought to the front before it is worked, as a person does: a
+  // tab behind another is not drawn, and its bar may still hold a state
+  // from before the last keystroke.
+  await page.bringToFront()
+  await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("10")
+  await other.bringToFront()
+  await field(other, "Name").fill("Second editor draft")
+  await field(other, "Access key ID").fill("fixture-new-key")
+  await secret(other).fill("fixture-new-secret")
+  await page.bringToFront()
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  // A save that went through goes back to the job.
+  await expect(page).toHaveURL(/\/backups\/2$/)
+  await other.bringToFront()
+  await saveBar(other).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(other.getByText("This job changed while you were editing")).toBeVisible()
+  await expect(other).toHaveURL(/\/backups\/2\/edit$/)
+  await expect(field(other, "Name")).toHaveValue("Second editor draft")
+  await expect(secret(other)).toHaveValue("fixture-new-secret")
   expect(saves.map((body) => body.expectedRevision)).toEqual([1, 1])
   expect(current.retention).toBe(10)
   const storage = await other.evaluate(() =>
@@ -517,40 +739,40 @@ test("two editors keep the stale draft and keys until an explicit review resolve
   )
   expect(storage).not.toContain("fixture-new-key")
   expect(storage).not.toContain("fixture-new-secret")
-  await stale.getByRole("button", { name: "Review current job", exact: true }).click()
-  const differences = stale.getByRole("table")
-  await expect(differences.getByRole("row", { name: "Archives to keep 10 14" })).toBeVisible()
+  await other.getByRole("button", { name: "Compare with the saved job", exact: true }).click()
+  const differences = other.getByRole("table")
+  await expect(differences.getByRole("row", { name: "Backups to keep 10 14" })).toBeVisible()
   // A second save after the review is still protected by the reviewed revision.
   current = { ...current, revision: current.revision + 1 }
-  await stale.getByRole("button", { name: "Save draft over reviewed job" }).click()
-  await expect(stale.getByRole("button", { name: "Save draft over reviewed job" })).toHaveCount(0)
+  const over = other.getByRole("button", { name: "Save my draft over it", exact: true })
+  await over.click()
+  await expect(over).toHaveCount(0)
   expect(saves.at(-1)?.expectedRevision).toBe(2)
-  await expect(stale.getByLabel("Secret access key", { exact: true })).toHaveValue(
-    "fixture-new-secret",
-  )
-  await stale.getByRole("button", { name: "Review current job", exact: true }).click()
+  await expect(secret(other)).toHaveValue("fixture-new-secret")
+  await other.getByRole("button", { name: "Compare with the saved job", exact: true }).click()
   // The operator keeps the other editor's retention after reviewing it.
-  await stale.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("10")
-  await stale.getByRole("button", { name: "Save draft over reviewed job" }).click()
-  await expect(stale).toHaveCount(0)
+  await other.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("10")
+  await over.click()
+  await expect(other).toHaveURL(/\/backups\/2$/)
   expect(saves.at(-1)).toMatchObject({
     expectedRevision: 3,
     name: "Second editor draft",
     retention: 10,
     secrets: { accessKeyId: "fixture-new-key", secretAccessKey: "fixture-new-secret" },
   })
-  await other
-    .locator("[data-slot='host-identity']")
-    .getByRole("button", { name: /^More actions for/ })
-    .click()
+  // A saved draft is let go: the next edit starts from the job, with no keys.
+  await moreActions(other)
   await other.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  await expect(stale.getByLabel("Secret access key", { exact: true })).toHaveValue("")
+  await expect(secret(other)).toHaveValue("")
+  await expect(field(other, "Name")).toHaveValue("Second editor draft")
   await other.close()
 })
 
 test("a held backup draft keeps its original revision after dashboard navigation", async ({
   page,
 }) => {
+  // The draft is carried through three pages and back before it is saved.
+  test.slow()
   let current = { ...jobs[1] }
   const saves: Record<string, unknown>[] = []
   await page.route("**/api/v1/backups/2", async (route) => {
@@ -567,15 +789,16 @@ test("a held backup draft keeps its original revision after dashboard navigation
     return route.fulfill({ contentType: "application/json", body: JSON.stringify(current) })
   })
   await page.goto("/backups/2")
-  await page
-    .locator("[data-slot='host-identity']")
-    .getByRole("button", { name: /^More actions for/ })
-    .click()
+  await moreActions(page)
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Held draft")
-  await dialog.getByLabel("Secret access key", { exact: true }).fill("fixture-held-secret")
-  // Invoke the actual SPA link while an editor is open, as a page-owned
+  await expect(page).toHaveURL(/\/backups\/2\/edit$/)
+  const name = page.getByRole("textbox", { name: "Name", exact: true })
+  const secret = page.getByLabel("Secret access key", { exact: true })
+  await name.fill("Held draft")
+  // A key and its secret go together: a secret alone is not a saveable draft.
+  await page.getByRole("textbox", { name: "Access key ID", exact: true }).fill("fixture-held-key")
+  await secret.fill("fixture-held-secret")
+  // Invoke the actual SPA link while an edit is held, as a page-owned
   // navigation command can do; a reload would discard RAM by design.
   await page
     .locator('a[href="/files"]')
@@ -587,24 +810,34 @@ test("a held backup draft keeps its original revision after dashboard navigation
   await page.getByRole("link", { name: "Databases nightly", exact: true }).click()
   await expect(page).toHaveURL(/\/backups\/2$/)
   await expect(page.getByRole("heading", { name: "Databases nightly", exact: true })).toBeVisible()
-  await page
-    .locator("[data-slot='host-identity']")
-    .getByRole("button", { name: /^More actions for/ })
-    .click()
+  await moreActions(page)
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Held draft")
-  await dialog.getByRole("button", { name: "Save", exact: true }).click()
-  await expect(dialog.getByText("This job changed while you were editing")).toBeVisible()
+  await expect(name).toHaveValue("Held draft")
+  await expect(secret).toHaveValue("fixture-held-secret")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(page.getByText("This job changed while you were editing")).toBeVisible()
   expect(saves[0].expectedRevision).toBe(1)
-  await page.evaluate(() => window.dispatchEvent(new Event("jd-working-state-cleared")))
-  await expect(dialog).toHaveCount(0)
-  await page
-    .locator("[data-slot='host-identity']")
-    .getByRole("button", { name: /^More actions for/ })
-    .click()
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  await expect(dialog.getByLabel("Secret access key", { exact: true })).toHaveValue("")
-  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(current.name)
+  // Another account taking over the tab lets the draft and its keys go
+  // (forgetWorkingState), and the page starts again from the job as it is now.
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        authenticated: true,
+        needsTotp: false,
+        needsEnrollment: false,
+        require2fa: false,
+        capabilities: ["read", "system.admin"],
+        user: { id: 7, username: "another", role: "admin", totpEnabled: true },
+      }),
+    }),
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event("jd:authentication-lost")))
+  await expect(name).toHaveValue(current.name)
+  await expect(secret).toHaveValue("")
+  await expect(page.getByRole("spinbutton", { name: "Keep the last", exact: true })).toHaveValue(
+    "10",
+  )
 })
 
 test("failed run history shows its read error and retries without claiming there are no runs", async ({
@@ -812,10 +1045,11 @@ test("on a phone the keyboard goes with a run: onto it when it opens, back to it
   await expect(back).toBeHidden()
 })
 
-test("a phone draws the picture as marks and scrolls nowhere sideways", async ({ page }) => {
+test("a phone draws no picture and scrolls nowhere sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/backups")
-  await expect(picture(page, "What this server has").getByRole("button")).toHaveCount(7)
+  await expect(jobCards(page).first()).toBeVisible()
+  await expect(picture(page, "What this server has")).toHaveCount(0)
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
