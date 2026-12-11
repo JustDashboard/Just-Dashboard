@@ -1046,6 +1046,51 @@ test("the branches tab is searched by name, and keeps its search", async ({ page
   await expect(row("feature")).toBeVisible()
 })
 
+test("find reaches the branches search, and leaves a hidden pane's box to the browser", async ({
+  page,
+}) => {
+  await fixture(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const search = page.getByRole("textbox", { name: "Search branches and tags by name" })
+  await expect(search).toBeVisible()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press("Control+f")
+  await expect(search).toBeFocused()
+  // History keeps its own box.
+  await page.getByRole("tab", { name: "History", exact: true }).click()
+  const commits = page.getByRole("textbox", { name: "Search commit messages" })
+  await expect(commits).toBeVisible()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press("Control+f")
+  await expect(commits).toBeFocused()
+
+  // Below `lg` one pane shows: with Files over Branches the box is mounted
+  // but hidden, and Find aimed at it swallowed the browser's own.
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const bar = page.getByRole("navigation", { name: "Repository" })
+  await bar.getByRole("button", { name: "Branches" }).click()
+  await expect(search).toBeVisible()
+  await bar.getByRole("button", { name: "Files" }).click()
+  await expect(search).toBeHidden()
+  const swallowed = () =>
+    page.evaluate(() => {
+      const press = new KeyboardEvent("keydown", {
+        key: "f",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      document.body.dispatchEvent(press)
+      return press.defaultPrevented
+    })
+  expect(await swallowed()).toBe(false)
+  await bar.getByRole("button", { name: "Branches" }).click()
+  await expect(search).toBeVisible()
+  expect(await swallowed()).toBe(true)
+  await expect(search).toBeFocused()
+})
+
 test("branches can change and unset their upstream", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")

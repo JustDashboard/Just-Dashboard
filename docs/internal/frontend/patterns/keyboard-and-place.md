@@ -25,7 +25,9 @@ Services, Git, Logs, the Docker overview and containers, Docker images, Docker s
 Connections, Logins and Firewall lists. Files retains its existing interaction controller.
 
 A workspace registers its read commands in the command palette's **This page** group. Ctrl/Cmd+F
-focuses the page's search field where one exists. F5 and Ctrl/Cmd+R refresh the current reads;
+focuses the page's search field where one is on screen; a box mounted in a pane hidden behind
+another (one pane at a time below `lg`) is passed over, and with none shown Find is the browser's.
+F5 and Ctrl/Cmd+R refresh the current reads;
 Shift+Refresh retains the browser's reload behavior. `?` and the `?` cap open help; there is no
 named shortcuts button. One-character shortcuts (`?`, `n`, `t`, a name's first letters from outside
 the list) can be turned off in the help sheet; then a list's letters answer only while focus is in
