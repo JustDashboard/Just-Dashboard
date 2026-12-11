@@ -32,7 +32,9 @@ takes the error itself and unwraps it (`failureReason`), so a toast never reads 
 by its icon alone (no flooded green or red card). It stands above the bottom stack
 ([overlays-confirm.md](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)): its bottom edge
 is `--bottom-stack` and a 12px gap, never under sonner's own 24px (16px on a phone), so a failure
-left standing never covers a save bar's Save, a phone's pane bar or a dock.
+left standing never covers a save bar's Save, a phone's pane bar or a dock. When the stack's top
+moves under a toast that is up (the save bar going after *Saved*), the toast slides with it over
+`duration-base`, as the docks do, rather than jumping a bar's height.
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
 `loading` (with an `id` the later `success` or `error` replaces), `dismiss(id)`; `notify.raw` reaches

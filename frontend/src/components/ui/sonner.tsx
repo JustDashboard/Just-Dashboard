@@ -46,7 +46,10 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
  * they sit in, so a failure, which stays until dismissed, covered the save
  * bar's Save after a refused save, and on a phone the whole bar. Its bottom
  * edge is the stack's top (`--bottom-stack`) and a gap, never lower than
- * sonner's own offset, so with nothing in the stack it is where it was.
+ * sonner's own offset, so with nothing in the stack it is where it was. When
+ * the stack's top moves under a toast that is up (the save bar going once
+ * *Saved* has had its moment, or coming with an edit), the toast moves with
+ * it as the docks do, rather than jumping a bar's height under the reader.
  */
 const ABOVE_THE_STACK = {
   bottom: "max(24px, calc(var(--bottom-stack, 0px) + 12px))",
@@ -88,6 +91,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // Sonner's own transform transition, and the docks' for the bottom.
+          transition: "transform 400ms ease, bottom var(--duration-base) var(--ease-arrive)",
         } as React.CSSProperties
       }
       {...props}
