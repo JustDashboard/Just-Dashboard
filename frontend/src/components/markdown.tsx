@@ -9,6 +9,7 @@ import {
   safeHref,
   type Block,
   type Inline,
+  type MarkdownResolve,
 } from "@/lib/markdown"
 import { cn } from "@/lib/utils"
 import { MediaGrid, MediaImage, MediaLightbox } from "@/components/markdown-media"
@@ -24,12 +25,19 @@ import { Well } from "@/components/panel"
  * well's recessed ground. A `#123` reference and an `@mention` link to the
  * forge when the caller says which repository the text belongs to — that is
  * where they point on the site the text was written on.
+ *
+ * Its links open a new tab unless the caller asks for `sameTab`, the
+ * operator's rule for links (28 Nov 2026: this tab, Ctrl/⌘-click for another,
+ * no arrow out), which the surfaces that have moved to it ask for one at a
+ * time.
  */
 export function Markdown({
   source,
   repoUrl,
   code,
   files,
+  resolve,
+  sameTab = false,
   className,
 }: {
   source: string
@@ -46,16 +54,39 @@ export function Markdown({
    * another file beside it, and nothing is fetched from anywhere else.
    */
   files?: MarkdownFiles
+  /**
+   * Makes a reference with no scheme a whole address as the text is read (a
+   * README's `docs/setup.md` to its page on GitHub), so only what is drawn
+   * as a link or a picture is asked about, never code. Kept stable by the
+   * caller, as the text is read again when it changes.
+   */
+  resolve?: MarkdownResolve
+  /**
+   * Links, references and mentions open in this tab (`rel="noopener
+   * noreferrer"`, no arrow), as a plain link does; without it they open a new
+   * one, as they did everywhere before the operator's rule.
+   */
+  sameTab?: boolean
   className?: string
 }) {
   const relative = files !== undefined
-  const blocks = useMemo(() => parseMarkdown(source, { relative }), [source, relative])
+  const blocks = useMemo(
+    () => parseMarkdown(source, { relative, resolve }),
+    [source, relative, resolve],
+  )
   const media = useMemo(() => (relative ? [] : markdownMedia(blocks)), [blocks, relative])
   const forge = repoUrl ? new URL(repoUrl).origin : undefined
   return (
     <MediaLightbox media={media}>
       <div className={cn("min-w-0 space-y-3 text-body leading-relaxed break-words", className)}>
-        <Blocks blocks={blocks} repoUrl={repoUrl} forge={forge} code={code} files={files} />
+        <Blocks
+          blocks={blocks}
+          repoUrl={repoUrl}
+          forge={forge}
+          code={code}
+          files={files}
+          sameTab={sameTab}
+        />
       </div>
     </MediaLightbox>
   )
@@ -79,7 +110,14 @@ type Links = {
   forge?: string
   code?: (block: { lang: string; v: string }) => React.ReactNode
   files?: MarkdownFiles
+  sameTab?: boolean
 }
+
+/** Where a link opens: this tab for a caller that asked, a new one otherwise. */
+const opening = (sameTab?: boolean) =>
+  sameTab
+    ? { rel: "noopener noreferrer" }
+    : { target: "_blank" as const, rel: "noreferrer noopener" }
 
 // Each rung opens more room above it than it leaves below, so a heading reads
 // as the start of what follows rather than the end of what came before.
@@ -115,7 +153,13 @@ function BlockView({ block, ...links }: { block: Block } & Links) {
               links.files ? (
                 <FilePicture key={index} src={run.src} alt={run.alt} files={links.files} />
               ) : (
-                <MediaImage key={index} src={run.src} alt={run.alt} fill={pictures.length > 1} />
+                <MediaImage
+                  key={index}
+                  src={run.src}
+                  alt={run.alt}
+                  fill={pictures.length > 1}
+                  sameTab={links.sameTab}
+                />
               ),
             )}
           </MediaGrid>
@@ -276,7 +320,7 @@ function FilePicture({ src, alt, files }: { src: string; alt: string; files: Mar
 }
 
 function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
-  const { repoUrl, forge, files } = links
+  const { repoUrl, forge, files, sameTab } = links
   return runs.map((run, index) => {
     switch (run.t) {
       case "text":
@@ -285,7 +329,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
         return files ? (
           <FilePicture key={index} src={run.src} alt={run.alt} files={files} />
         ) : (
-          <MediaImage key={index} src={run.src} alt={run.alt} />
+          <MediaImage key={index} src={run.src} alt={run.alt} sameTab={sameTab} />
         )
       case "br":
         return <br key={index} />
@@ -334,7 +378,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           )
         }
         return (
-          <a key={index} href={run.href} target="_blank" rel="noreferrer noopener" className={LINK}>
+          <a key={index} href={run.href} {...opening(sameTab)} className={LINK}>
             <Runs runs={run.c} {...links} />
           </a>
         )
@@ -343,8 +387,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           <a
             key={index}
             href={`${repoUrl}/issues/${run.n}`}
-            target="_blank"
-            rel="noreferrer noopener"
+            {...opening(sameTab)}
             className="numeric font-medium text-foreground hover:underline"
           >
             #{run.n}
@@ -359,8 +402,7 @@ function Runs({ runs, ...links }: { runs: Inline[] } & Links) {
           <a
             key={index}
             href={`${forge}/${run.v}`}
-            target="_blank"
-            rel="noreferrer noopener"
+            {...opening(sameTab)}
             className="font-semibold text-foreground hover:underline"
           >
             @{run.v}
