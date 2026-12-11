@@ -85,8 +85,16 @@ function attributeOf(tag: string, name: string): string | undefined {
 /** A tag's attribute with a value, or none. */
 const attribute = (tag: string, name: string) => attributeOf(tag, name) || undefined
 
+/**
+ * A wrapped line's end and what the block it stands in puts before it: a
+ * list's indent, a quote's marks, which Markdown takes off before HTML is
+ * read.
+ */
+const WRAPPED = /\n[ \t]*(?:>[ \t]*)*/g
+
 /** An address as a browser reads one from an attribute: wrapped lines and tabs dropped. */
-const address = (value: string | undefined) => value?.replace(/[\t\n\r]/g, "") || undefined
+const address = (value: string | undefined) =>
+  value?.replace(WRAPPED, "").replace(/[\t\r]/g, "") || undefined
 
 /**
  * What may stand between a tag's name and its `>`: attributes, a quoted
@@ -99,7 +107,7 @@ const address = (value: string | undefined) => value?.replace(/[\t\n\r]/g, "") |
 const LINE_END = String.raw`\n(?![ \t]*\n)`
 // Only a value after `=` may wrap; a quote standing alone stays on its line,
 // so an apostrophe in words never pairs with one lines below.
-const WRAPS = String.raw`=[ \t]*(?:"(?:[^"<\n]|${LINE_END})*"|'(?:[^'<\n]|${LINE_END})*'|(?![ \t"']))`
+const WRAPS = String.raw`=[ \t]*(?:${LINE_END}[ \t]*)?(?:"(?:[^"<\n]|${LINE_END})*"|'(?:[^'<\n]|${LINE_END})*'|(?![ \t\n"']))`
 const TAG_BODY = String.raw`(?:[^<>"'\n=]|${WRAPS}|"[^"<\n]*"|'[^'<\n]*'|${LINE_END})*`
 /** The same on one line: a break is never written across one. */
 const LINE_TAG_BODY = String.raw`(?:[^<>"'\n]|"[^"<\n]*"|'[^'<\n]*')*`
@@ -132,7 +140,10 @@ function readHtml(text: string): string {
     .replace(BR_TAG, "\n")
     .replace(MEDIA_TAG, (tag) => {
       const src = address(attribute(tag, "src"))
-      const alt = (attribute(tag, "alt") ?? "").replace(/[[\]]/g, "").replace(/\s+/g, " ")
+      const alt = (attribute(tag, "alt") ?? "")
+        .replace(/[[\]]/g, "")
+        .replace(WRAPPED, " ")
+        .replace(/[ \t]+/g, " ")
       return src ? `![${alt}](${src})` : ""
     })
     .replace(CODE_TAG, "`$1`")

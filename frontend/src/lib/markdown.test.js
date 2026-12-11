@@ -192,6 +192,17 @@ describe("the HTML a description is written in", () => {
       parseMarkdown('<img src="https://x.test/p.png" alt="A long\ndescription">')[0].c,
     ).toEqual([{ t: "image", src: "https://x.test/p.png", alt: "A long description" }])
     expect(images('<img src="https://x.test/q.png" alt="a\n\nb">')).toEqual([])
+    // A value may start on the line after `=`; a quote's marks and a list's indent on a
+    // wrapped line are the block's, not the value's.
+    expect(images('<img src="https://x.test/r.png" alt=\n  "one\n  two">')).toEqual([
+      "https://x.test/r.png",
+    ])
+    expect(parseMarkdown('> <img src="https://x.test/s.png" alt="one\n> two">')[0].c[0].c).toEqual([
+      { t: "image", src: "https://x.test/s.png", alt: "one two" },
+    ])
+    expect(
+      parseMarkdown('- <a href="https://x.test/long\n  /path">l</a>')[0].items[0].c[0].c,
+    ).toEqual([{ t: "link", href: "https://x.test/long/path", c: [{ t: "text", v: "l" }] }])
     expect(images('<img src="https://x.test/badge/a-b-\ngreen" alt="x">')).toEqual([
       "https://x.test/badge/a-b-green",
     ])
