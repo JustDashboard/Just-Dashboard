@@ -144,8 +144,9 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
   pictures and links made whole against its own folder and branch, side by side, as a badge (the
   picture `raw`, the link `blob`, the picture made whole under an absolute link) and in its HTML
   (`<img src>`, `<a href>`, `<video src>`), code left as typed and read as the renderer reads it (a
-  link whose words are code is a link, a link inside a span is words, a span ends with its paragraph,
-  an escaped bracket is a character), a name written escaped escaped once, one pair of parentheses
+  link whose words are code is a link, a link inside a span is words, a span ends with the words the
+  renderer reads as one: a paragraph, a list item, a heading's line, a table's cell, a blank line
+  of spaces or a Windows line end included; an escaped bracket is a character), a name written escaped escaped once, one pair of parentheses
   in an address, absolute addresses, fragments and paths that climb out of the repository (an escaped
   `..` too) left alone, and a hundred thousand brackets or backticks read in one pass; bytes per
   language as shares; a commit's

@@ -140,6 +140,18 @@ const README_TAG =
 const SPAN_REACH = 2000
 
 /**
+ * A line the renderer starts a block with (`startsBlock` in `lib/markdown.ts`:
+ * a fence, a heading, a rule, a quote, a list item, a fold), tried where a
+ * line begins. Only its start is read, each part bounded, so trying it at
+ * every line a span is looked across costs the same whatever the line holds.
+ */
+const BLOCK_START =
+  / {0,3}(?:`{3}|~{3}|#{1,6}[^\S\n]|>|[-*+][^\S\n]|\d{1,9}[.)][^\S\n]|([-*_])(?:[^\S\n]{0,10}\1){2,100}[^\S\n]{0,100}(?:\n|$))|[^\S\n]{0,100}<(?:\/?details(?: open)?>|summary>)/y
+
+/** A heading's line, which the renderer reads as words of its own. */
+const HEADING_START = / {0,3}#{1,6}[^\S\n]/y
+
+/**
  * The prose with each reference `at` finds made whole, read from left to
  * right as the renderer reads it (`parseInline`): a backslash keeps the
  * character after it, and a run of backticks opens a span that the same run
@@ -152,41 +164,67 @@ function rewriteProse(
   const out: string[] = []
   let copied = 0
   let index = 0
+  // Where the line being read begins, and whether it is a heading's, so a
+  // span opened in a heading ends with it. Each jump is looked back along
+  // once, so this stays one pass.
+  let line = 0
+  let heading: [number, boolean] = [-1, false]
+  const jump = (to: number) => {
+    for (let back = Math.min(to, prose.length) - 1; back >= index; back--) {
+      if (prose[back] === "\n") {
+        line = back + 1
+        break
+      }
+    }
+    index = to
+  }
   while (index < prose.length) {
     const ch = prose[index]
     if (ch === "\\") {
-      index += 2
+      jump(index + 2)
       continue
     }
     if (ch === "`") {
-      index = codeSpanEnd(prose, index)
+      if (heading[0] !== line) heading = [line, sticky(HEADING_START, prose, line)]
+      jump(codeSpanEnd(prose, index, heading[1]))
       continue
     }
     if (ch === "!" || ch === "[" || ch === "<") {
       const made = at(prose, index)
       if (made) {
         out.push(prose.slice(copied, index), made[0])
-        index += made[1]
+        jump(index + made[1])
         copied = index
         continue
       }
     }
+    if (ch === "\n") line = index + 1
     index++
   }
   out.push(prose.slice(copied))
   return out.join("")
 }
 
+/** Whether `pattern` matches at `start`. */
+function sticky(pattern: RegExp, text: string, start: number): boolean {
+  pattern.lastIndex = start
+  return pattern.test(text)
+}
+
 /**
  * Where reading goes on after the run of backticks at `start`. The renderer
  * tries the whole run, and while nothing closes it reads one backtick as a
  * word and tries the rest; so the span that opens is the longest tail of the
- * run that a later run as long or longer closes, within the paragraph and
- * `SPAN_REACH`. Worked out in one look along the reach that stops at the
- * first run long enough, so a run is never tried once per backtick and a
- * span is read once.
+ * run that a later run as long or longer closes, within `SPAN_REACH` and the
+ * words the renderer reads as one: a paragraph, a list item, a heading's line
+ * (`heading`). A blank line (spaces and a carriage return are blank too, as
+ * a README written on Windows ends its lines) or a line that starts a block
+ * ends them, so a stray backtick in one item, a heading or a paragraph never
+ * swallows the links of the next. Worked out in one look along the reach
+ * that stops at the first run long enough, so a run is never tried once per
+ * backtick and a span is read once.
  */
-function codeSpanEnd(prose: string, start: number): number {
+function codeSpanEnd(prose: string, start: number, heading = false): number {
   let run = start
   while (prose[run] === "`") run++
   const length = run - start
@@ -198,9 +236,13 @@ function codeSpanEnd(prose: string, start: number): number {
       while (end < limit && prose[end] === "`") end++
       longest = Math.max(longest, end - index)
       index = end
-    } else if (prose[index] === "\n" && prose[index + 1] === "\n") {
-      // A blank line ends the paragraph a span is read in.
-      break
+    } else if (prose[index] === "\n") {
+      if (heading) break
+      let next = index + 1
+      while (next < limit && (prose[next] === " " || prose[next] === "\t" || prose[next] === "\r"))
+        next++
+      if (next >= limit || prose[next] === "\n" || sticky(BLOCK_START, prose, index + 1)) break
+      index++
     } else index++
   }
   const ticks = Math.min(length, longest)
@@ -208,34 +250,72 @@ function codeSpanEnd(prose: string, start: number): number {
   return prose.indexOf("`".repeat(ticks), run) + ticks
 }
 
+/** A table's rule under its head, as the renderer reads one (`lib/markdown.ts`). */
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+
 /**
  * `rewrite` applied to the prose only: a fenced block passes through as it
- * was written.
+ * was written. A table's row is read a cell at a time, as the renderer reads
+ * each cell as words of its own, so a stray backtick in one cell never takes
+ * the link in the next. A table starts where a block may (after a blank
+ * line or a heading), at a line with a `|` over the table's rule.
  */
 function outsideFences(source: string, rewrite: (prose: string) => string): string {
   const out: string[] = []
   let prose: string[] = []
   let fence = ""
+  // Whether a block may start on the next line, and whether this one is a
+  // table's row.
+  let opens = true
+  let table = false
   const flush = () => {
     if (prose.length === 0) return
     out.push(rewrite(prose.join("\n")))
     prose = []
   }
-  for (const line of source.split("\n")) {
+  const lines = source.split("\n")
+  lines.forEach((line, at) => {
     const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
     if (fence) {
       out.push(line)
       if (line.trimStart().startsWith(fence)) fence = ""
-    } else if (marker) {
+      opens = !fence
+      table = false
+      return
+    }
+    if (marker) {
       flush()
       out.push(line)
       fence = marker
+      table = false
+      return
+    }
+    table = line.includes("|") && (table || (opens && TABLE_RULE.test(lines[at + 1] ?? "")))
+    opens = table || !line.trim() || sticky(HEADING_START, line, 0)
+    if (table) {
+      flush()
+      out.push(cellsOf(line).map(rewrite).join("|"))
     } else {
       prose.push(line)
     }
-  }
+  })
   flush()
   return out.join("\n")
+}
+
+/** A table's row cut at each `|` not escaped, as the renderer cuts it into cells. */
+function cellsOf(row: string): string[] {
+  const cells: string[] = []
+  let from = 0
+  for (let index = 0; index < row.length; index++) {
+    if (row[index] === "\\") index++
+    else if (row[index] === "|") {
+      cells.push(row.slice(from, index))
+      from = index + 1
+    }
+  }
+  cells.push(row.slice(from))
+  return cells
 }
 
 function splitSuffix(path: string): [string, string] {

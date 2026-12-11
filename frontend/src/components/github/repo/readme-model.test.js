@@ -100,6 +100,32 @@ describe("absoluteReadme", () => {
       "\\[x](x.md) \\`[y](https://github.com/northwind/api/blob/main/y.md)\\`",
     )
   })
+  test("a stray backtick reaches no further than the words the renderer reads as one", () => {
+    const made = "[docs](https://github.com/northwind/api/blob/main/docs/a.md)"
+    // Each `\`` below is never closed where the renderer reads it, and the link after it is
+    // in a paragraph, an item, a cell of its own: a span reaching the later backtick took it.
+    for (const source of [
+      "Use the ` key.\r\n\r\nSee [docs](docs/a.md) and `x`.\r\n",
+      "Use the ` key.\n  \t\nSee [docs](docs/a.md) and `x`.",
+      "# Install `foo\nSee [docs](docs/a.md) and `x`.",
+      "- use `x\n- see [docs](docs/a.md) `y`",
+      "1. Clone:\n\n    ```sh\n    git clone x\n\n    make\n    ```\n2. See [docs](docs/a.md) and `make`.",
+      "> a `b\n\nSee [docs](docs/a.md) `c`",
+      "| a | b |\n| - | - |\n| `x | [docs](docs/a.md) `y` |",
+      "```\nx\n```\n| a | b |\n| - | - |\n| `x | [docs](docs/a.md) `y` |",
+    ]) {
+      expect(at(source)).toContain(made)
+    }
+    // A span the renderer reads across a line, in a paragraph or an item, is still one.
+    expect(at("Run `npm\ninstall` then see [docs](docs/a.md) and `x`.")).toContain(made)
+    expect(at("- a `b\n  c` [docs](docs/a.md) `y`")).toContain(made)
+    expect(at("Run `a\n[docs](docs/a.md)` now")).toBe("Run `a\n[docs](docs/a.md)` now")
+    // A `|` in a paragraph, and a rule under one that a paragraph holds, are no table.
+    expect(at("Use `a | b` and [docs](docs/a.md).")).toContain(made)
+    expect(at("text a | b\n---\nrun `[docs](docs/a.md)`")).toBe(
+      "text a | b\n---\nrun `[docs](docs/a.md)`",
+    )
+  })
   test("a badge's picture is made whole where its link is an address already", () => {
     expect(at("[![CI](ci.svg)](https://ci.example.net/northwind)")).toBe(
       "[![CI](https://github.com/northwind/api/raw/main/ci.svg)](https://ci.example.net/northwind)",
@@ -140,6 +166,13 @@ describe("absoluteReadme", () => {
       "![`",
       "[a`](",
       falling,
+      // Lines a span is looked across, each tried as a block's start.
+      "`a\n",
+      "`\r\n \r\n",
+      "# `a\nb ",
+      "| `a | b |\n",
+      "`a\n_ _ _ _ _ _ _ _ x\n",
+      falling + "\n" + "- ".repeat(50) + "x\n",
     ]) {
       at(filler.repeat(Math.ceil(100_000 / filler.length)))
     }
