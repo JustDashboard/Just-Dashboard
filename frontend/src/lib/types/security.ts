@@ -244,11 +244,91 @@ export type SSHSetting = {
   detail: string
   risk?: string
   options?: string[]
-  /** "list" is a space-separated set of account names; empty means unrestricted. */
-  kind: "choice" | "number" | "list"
+  /**
+   * "list" is a space-separated set of account names; empty means unrestricted.
+   * "ports" is one or more ports, "methods" AuthenticationMethods' lists and
+   * "startups" MaxStartups' start:rate:full.
+   */
+  kind: "choice" | "number" | "list" | "ports" | "methods" | "startups"
+  /** The settings section: Authentication, Access, Sessions or Forwarding. */
+  group?: string
+  /** sshd's own value when nothing sets it. */
+  default?: string
+  /** The file and line that set the value sshd uses; absent for sshd's default. */
+  origin?: string
+  originLine?: number
 }
 
-export type KeyedAccount = { user: string; keys: number }
+/** One public key in an authorized_keys file: never the key itself, only what names it. */
+export type AuthorizedKey = {
+  type: string
+  bits?: number
+  /** SHA256:…, as `ssh-keygen -l` prints it. */
+  fingerprint: string
+  comment?: string
+  options?: string[]
+  file: string
+  line: number
+}
+
+export type KeyedAccount = {
+  user: string
+  keys: number
+  /** The account's shell refuses a login, so its keys open nothing. */
+  noShell?: boolean
+  entries?: AuthorizedKey[]
+  groups?: string[]
+}
+
+/** Where sshd looks for keys, and what the files cannot say. */
+export type SSHKeySources = {
+  /** AuthorizedKeysFile's patterns, as sshd reads them (%h, %u…). */
+  files: string[]
+  /** AuthorizedKeysCommand, when one is set. */
+  command?: string
+  /** The command hands out keys the files do not hold, so the list may be short. */
+  partial?: boolean
+  /** Home directories that could not be read. */
+  unreadable?: number
+}
+
+/** A Match block: values under it apply to the logins it names, not to everyone. */
+export type SSHMatch = {
+  criteria: string
+  file: string
+  line: number
+  /** The dashboard's own block, written for a backup partner. */
+  own?: boolean
+}
+
+export type SSHFacts = {
+  usePam?: string
+  listenAddresses?: string[]
+}
+
+/** The unit that runs sshd. */
+export type SSHService = {
+  unit: string
+  active: string
+  enabled?: string
+  /** Connections are answered now: the service runs, or a socket holds the port. */
+  running: boolean
+}
+
+/** One of the server's own keys, as a client is asked to trust it. */
+export type SSHHostKey = {
+  type: string
+  bits?: number
+  fingerprint: string
+  file: string
+}
+
+/** The package that brings sshd on this distribution. */
+export type SSHInstall = {
+  distribution?: string
+  package: string
+  command: string
+}
 
 /**
  * A systemd socket unit standing in front of sshd.
@@ -261,7 +341,11 @@ export type KeyedAccount = { user: string; keys: number }
 export type SSHSocket = {
   unit?: string
   ports?: string[]
+  /** ListenStream's addresses, when the socket names any. */
+  listen?: string[]
   dropIn?: string
+  /** Ubuntu's generator writes the socket's port from sshd_config. */
+  generated?: boolean
 }
 
 export type SSHDConfig = {
@@ -274,6 +358,18 @@ export type SSHDConfig = {
   hasMatchBlocks: boolean
   socket?: SSHSocket
   error?: string
+  /** The main file sshd reads: /etc/ssh/sshd_config, or openSUSE's /usr/etc one. */
+  configFile?: string
+  keySources?: SSHKeySources
+  matchBlocks?: SSHMatch[]
+  facts?: SSHFacts
+  service?: SSHService
+  version?: string
+  hostKeys?: SSHHostKey[]
+  /** sshd's own words when it refuses the configuration. */
+  invalid?: string
+  /** How to install sshd here, when there is none. */
+  install?: SSHInstall
 }
 
 export type CrowdSecView = {

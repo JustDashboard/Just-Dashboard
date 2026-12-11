@@ -20,9 +20,8 @@ import { Input } from "@/components/ui/input"
 
 /**
  * The five directives that decide whether this server can be somebody's
- * jump host. They are drawn in their own section, under the preset that sets
- * four of them, and are left out of the other groups so each is on the page
- * once.
+ * jump host. They lead the Forwarding section, under the preset that sets
+ * four of them.
  */
 export const JUMP_KEYS = [
   "allowtcpforwarding",
@@ -75,8 +74,9 @@ export function jumpProfiled(value: (key: string) => string | undefined) {
 }
 
 /**
- * Using this server as a jump host: the section of the SSH settings that
- * holds the five directives and the preset that sets four of them.
+ * Forwarding, the section of the SSH settings that decides whether this
+ * server can be a jump host: the five directives (and X11 forwarding after
+ * them) under the preset that sets four of them.
  *
  * The rows are drawn by the SSH page's own setting rows, so they stage into
  * the same draft and save bar as every other directive, and the preset only
@@ -101,7 +101,7 @@ export function JumpHostSection({
   const allowed = JUMPS.includes(forwarding)
   return (
     <SettingSection
-      title="Jump host"
+      title="Forwarding"
       state={
         <Status
           tone={allowed ? "running" : forwarding === "remote" ? "notice" : "stopped"}
@@ -368,7 +368,7 @@ function Generator({
       {!allowed ? (
         <Notice tone="warning" title="Jumping through this server is refused">
           sshd closes the channel <span className="font-mono">ssh -J</span> opens while
-          AllowTcpForwarding is not yes, local or all. Allow it under Jump host, or use the preset,
+          AllowTcpForwarding is not yes, local or all. Allow it under Forwarding, or use the preset,
           and apply.
         </Notice>
       ) : targets.length === 0 ? (
