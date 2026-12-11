@@ -1101,19 +1101,35 @@ test("the branches search narrows after a pause, not on every key", async ({ pag
   const panel = page.getByRole("tabpanel", { name: "Branches" })
   await expect(panel.getByText("origin/release", { exact: true })).toBeVisible()
   // A key redrew every row, a second a letter over thousands of branches; the
-  // list is narrowed once the typing stops.
-  const stillListed = await panel.evaluate((node) => {
-    const input = node.querySelector<HTMLInputElement>(
-      "[aria-label='Search branches and tags by name']",
-    )!
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
-    setter.call(input, "feat")
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-    return node.textContent?.includes("origin/release")
-  })
-  expect(stillListed).toBe(true)
+  // list is narrowed once the typing stops. Each read waits a task, so React
+  // has drawn what the key asked for: read in the same task as the key, the
+  // list was whole whether the key redrew it or not.
+  const type = (text: string, enter = false) =>
+    panel.evaluate(
+      async (node, { text, enter }) => {
+        const input = node.querySelector<HTMLInputElement>(
+          "[aria-label='Search branches and tags by name']",
+        )!
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+        const drawn = () => new Promise((done) => setTimeout(done, 0))
+        setter.call(input, text)
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+        await drawn()
+        if (enter) {
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+          await drawn()
+        }
+        return { release: !!node.textContent?.includes("origin/release") }
+      },
+      { text, enter },
+    )
+  expect(await type("feat")).toEqual({ release: true })
   await expect(panel.getByText("origin/release", { exact: true })).toHaveCount(0)
   await expect(panel.getByText("feature", { exact: true })).toBeVisible()
+  // Enter does not wait for the pause.
+  expect(await type("release", true)).toEqual({ release: true })
+  await expect(panel.getByText("feature", { exact: true })).toHaveCount(0)
+  expect(await type("feat", true)).toEqual({ release: false })
 })
 
 test("a branch made under a search that would hide it lets go of the search", async ({ page }) => {
