@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -73,12 +75,11 @@ func TestAVersionPingTheEngineRefusesLeavesNoRaceBehind(t *testing.T) {
 }
 
 // A daemon that takes the ping and says nothing holds a request only as long
-// as the request's own deadline, and the next request asks again once the
-// ping's bound has passed rather than waiting on it for ever. Requests that
-// arrive while a ping is out wait on that one rather than sending their own,
-// so the Engine is pinged twice: the ping it left unanswered and the one
-// after it. (Counted, not watched: the Engine notices an abandoned ping's
-// request ending a moment after the client has moved on.)
+// as the request's own deadline. Requests that arrive while the ping is out
+// wait on that one rather than sending their own, and when its bound passes
+// they go at the library's own version, as the library sends a request whose
+// ping failed, rather than wait on pings for ever. The next request asks
+// again and, answered, goes at the Engine's version.
 func TestAVersionPingTheEngineLeavesUnansweredIsAskedAgain(t *testing.T) {
 	// The library sends a ping as a HEAD and, when that fails without a
 	// connection failing, again as a GET; the HEADs are the pings sent.
@@ -91,7 +92,7 @@ func TestAVersionPingTheEngineLeavesUnansweredIsAskedAgain(t *testing.T) {
 		return true
 	})
 	c := New(engine.URL)
-	c.settleWithin = 300 * time.Millisecond
+	c.settleWithin = 3 * time.Second
 	t.Cleanup(func() { _ = c.Close() })
 	labels := map[string]string{labelProject: "shop"}
 
@@ -101,7 +102,7 @@ func TestAVersionPingTheEngineLeavesUnansweredIsAskedAgain(t *testing.T) {
 	if _, err := c.ListContainersWithLabels(short, labels); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a request whose deadline passed while the ping was out: err = %v", err)
 	}
-	if took := time.Since(began); took > time.Second {
+	if took := time.Since(began); took > c.settleWithin/2 {
 		t.Fatalf("the request waited %s past its 50ms deadline", took)
 	}
 
@@ -111,13 +112,92 @@ func TestAVersionPingTheEngineLeavesUnansweredIsAskedAgain(t *testing.T) {
 		go func() {
 			defer listed.Done()
 			if _, err := c.ListContainersWithLabels(t.Context(), labels); err != nil {
-				t.Errorf("a request after the unanswered ping: %v", err)
+				t.Errorf("a request waiting on the unanswered ping: %v", err)
 			}
 		}()
 	}
 	listed.Wait()
+	own := "/v" + api.DefaultVersion
+	if got, want := engine.versions(), []string{own, own, own}; !slices.Equal(got, want) {
+		t.Fatalf("the requests waiting on the unanswered ping went at %v, want %v", got, want)
+	}
+	if n := pings.Load(); n != 1 {
+		t.Fatalf("the Engine was pinged %d times; the waiting requests should have shared one", n)
+	}
+
+	if _, err := c.ListContainersWithLabels(t.Context(), labels); err != nil {
+		t.Fatalf("the request after the unanswered ping: %v", err)
+	}
+	if got := engine.versions()[3:]; !slices.Equal(got, []string{"/v1.47"}) {
+		t.Fatalf("the request after the unanswered ping went at %v, want the Engine's /v1.47", got)
+	}
 	if n := pings.Load(); n != 2 {
-		t.Fatalf("the Engine was pinged %d times; the requests should have shared one after the unanswered one", n)
+		t.Fatalf("the Engine was pinged %d times; the request after the unanswered ping should have asked again", n)
+	}
+}
+
+// A reader that must not wait for the disk walk must not wait for a fresh
+// client's version either: the walk it starts asks for the version itself.
+func TestAReaderThatMustNotWaitDoesNotWaitForTheVersion(t *testing.T) {
+	engine := versionEngine(t, func(w http.ResponseWriter, r *http.Request) bool {
+		<-r.Context().Done()
+		return true
+	})
+	c := New(engine.URL)
+	c.settleWithin = 2 * time.Second
+	t.Cleanup(func() { _ = c.Close() })
+
+	began := time.Now()
+	if got := c.diskUsageReady(t.Context()); got != nil {
+		t.Fatalf("a cold cache answered %+v", got)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("diskUsageReady waited %s for the version", took)
+	}
+
+	// The walk it started is waiting on the ping; let it go before the
+	// Engine closes under it.
+	c.duMu.Lock()
+	flight := c.duFlight
+	c.duMu.Unlock()
+	if flight == nil {
+		t.Fatal("diskUsageReady started no walk")
+	}
+	c.forgetDiskUsage()
+	select {
+	case <-flight.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the walk went on waiting for the version after it was cancelled")
+	}
+}
+
+// An Engine that is not there yet fails a request at the ping, as the
+// request's own connection would have, rather than hand it a client to
+// connect again with, and is asked again by the next request: one that
+// starts later is used at the version it answers.
+func TestAnEngineThatStartsLaterIsAskedAgain(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	c := New("unix://" + sock)
+	t.Cleanup(func() { _ = c.Close() })
+	labels := map[string]string{labelProject: "shop"}
+
+	if cli, err := c.api(t.Context()); cli != nil || !Unreachable(err) {
+		t.Fatalf("a client before the Engine started: (%v, %v), want none, unreachable", cli, err)
+	}
+	if _, err := c.ListContainersWithLabels(t.Context(), labels); !Unreachable(err) {
+		t.Fatalf("a request before the Engine started: err = %v, want it unreachable", err)
+	}
+
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := versionEngineOn(t, l, nil)
+	if _, err := c.ListContainersWithLabels(t.Context(), labels); err != nil {
+		t.Fatalf("a request once the Engine started: %v", err)
+	}
+	if got := engine.versions(); !slices.Equal(got, []string{"/v1.47"}) {
+		t.Fatalf("once the Engine started the list went at %v, want its /v1.47", got)
 	}
 }
 
@@ -141,8 +221,14 @@ func (e *fakeVersionEngine) versions() []string {
 // first and returns whether it did.
 func versionEngine(t *testing.T, ping func(http.ResponseWriter, *http.Request) bool) *fakeVersionEngine {
 	t.Helper()
+	return versionEngineOn(t, nil, ping)
+}
+
+// versionEngineOn starts it on l, or on a local TCP port when l is nil.
+func versionEngineOn(t *testing.T, l net.Listener, ping func(http.ResponseWriter, *http.Request) bool) *fakeVersionEngine {
+	t.Helper()
 	e := &fakeVersionEngine{}
-	e.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	e.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/_ping":
 			if ping != nil && ping(w, r) {
@@ -164,6 +250,11 @@ func versionEngine(t *testing.T, ping func(http.ResponseWriter, *http.Request) b
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
+	if l != nil {
+		_ = e.Listener.Close()
+		e.Listener = l
+	}
+	e.Start()
 	t.Cleanup(e.Close)
 	return e
 }

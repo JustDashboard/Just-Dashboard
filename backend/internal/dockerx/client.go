@@ -51,7 +51,7 @@ type Client struct {
 	// fixed is the same Engine's client at the SDK's own version, for a
 	// request the Engine has not told its version (settleVersion).
 	// settleWithin is settleAPIVersionWithin, which a test shortens rather
-	// than wait five seconds for an unanswered ping.
+	// than wait half a minute for an unanswered ping.
 	negotiates   bool
 	fixed        *client.Client
 	settleWithin time.Duration
@@ -143,8 +143,7 @@ type diskUsageRead struct {
 // background within a bounded grace period. Cold and expired readers share one
 // walk, but cancelling a reader does not cancel the walk for everybody else.
 func (c *Client) diskUsage(ctx context.Context) *dtypes.DiskUsage {
-	cli, err := c.api(ctx)
-	if err != nil {
+	if !c.hasClient() {
 		return nil
 	}
 
@@ -160,7 +159,7 @@ func (c *Client) diskUsage(ctx context.Context) *dtypes.DiskUsage {
 			readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 			flight = &diskUsageRead{done: make(chan struct{}), cancel: cancel, generation: c.duGeneration}
 			c.duFlight = flight
-			go c.readDiskUsage(readCtx, cli, flight)
+			go c.readDiskUsage(readCtx, flight)
 		}
 		c.duMu.Unlock()
 		if val != nil && age < diskUsageMaxAge {
@@ -185,8 +184,7 @@ func (c *Client) diskUsage(ctx context.Context) *dtypes.DiskUsage {
 // the reading the cache has while it is not too old, else nil, with the
 // refresh started when one is due.
 func (c *Client) diskUsageReady(ctx context.Context) *dtypes.DiskUsage {
-	cli, err := c.api(ctx)
-	if err != nil {
+	if !c.hasClient() {
 		return nil
 	}
 	c.duMu.Lock()
@@ -199,7 +197,7 @@ func (c *Client) diskUsageReady(ctx context.Context) *dtypes.DiskUsage {
 		readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 		flight := &diskUsageRead{done: make(chan struct{}), cancel: cancel, generation: c.duGeneration}
 		c.duFlight = flight
-		go c.readDiskUsage(readCtx, cli, flight)
+		go c.readDiskUsage(readCtx, flight)
 	}
 	if c.duVal != nil && age < diskUsageMaxAge {
 		return c.duVal
@@ -207,10 +205,16 @@ func (c *Client) diskUsageReady(ctx context.Context) *dtypes.DiskUsage {
 	return nil
 }
 
-func (c *Client) readDiskUsage(ctx context.Context, cli *client.Client, flight *diskUsageRead) {
+// readDiskUsage takes the client itself, so a reader that must not wait does
+// not wait for a fresh client's version either (settleVersion).
+func (c *Client) readDiskUsage(ctx context.Context, flight *diskUsageRead) {
 	defer flight.cancel()
 	started := time.Now()
-	du, err := cli.DiskUsage(ctx, dtypes.DiskUsageOptions{})
+	var du dtypes.DiskUsage
+	cli, err := c.api(ctx)
+	if err == nil {
+		du, err = cli.DiskUsage(ctx, dtypes.DiskUsageOptions{})
+	}
 	c.duMu.Lock()
 	defer c.duMu.Unlock()
 	if flight.generation == c.duGeneration && err == nil {
@@ -276,6 +280,14 @@ func New(host string) *Client {
 	return c
 }
 
+// hasClient reports whether there is a client to ask at all, without waiting
+// for its version.
+func (c *Client) hasClient() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cli != nil
+}
+
 // api hands a request the SDK client, once the client's API version is
 // settled (settleVersion). ctx is the request's own: it bounds the wait for
 // the version as it bounds the request.
@@ -297,14 +309,16 @@ func (c *Client) api(ctx context.Context) (*client.Client, error) {
 
 // settleAPIVersionWithin bounds one ping asking the Engine its version, so a
 // daemon that takes the connection and says nothing does not hold the
-// settling past it; the next request that needs the version asks again.
-const settleAPIVersionWithin = 5 * time.Second
+// settling for ever; the next request asks again. It is long enough that a
+// slow daemon still answers within it.
+const settleAPIVersionWithin = 30 * time.Second
 
-// versionSettle is one such ping, shared by every request that arrives while
-// it is out. timedOut is written before done closes.
+// versionSettle is one ping, shared by every request that arrives while it is
+// out. err, a failure to reach the Engine at all, is written before done
+// closes.
 type versionSettle struct {
-	done     chan struct{}
-	timedOut bool
+	done chan struct{}
+	err  error
 }
 
 // settleVersion returns cli once its API version is settled, and no request
@@ -317,25 +331,33 @@ type versionSettle struct {
 // before any request can read it, and never again: the SDK does not settle a
 // client it has been told the version of.
 //
-// A ping the Engine leaves unanswered is sent again until ctx ends. One that
-// fails otherwise (no connection, or an answer that is not a version, as from
-// a socket proxy that refuses /_ping) leaves the request to go at the SDK's
-// own version, as the SDK sends a request whose ping failed, through fixed,
-// which never settles a version, so nothing writes one while it is read; the
-// next request asks again.
+// A ping that cannot reach the Engine fails the requests waiting on it with
+// that error, as each would have failed on its own connection, and sooner. One
+// that fails otherwise (an error status, as from a socket proxy that refuses
+// /_ping, or no answer within settleAPIVersionWithin) leaves them to go at the
+// SDK's own version, as the SDK sends a request whose ping failed, through
+// fixed, which never settles a version, so nothing writes one while it is
+// read. Either way the next request asks again.
 func (c *Client) settleVersion(ctx context.Context, cli, fixed *client.Client) (*client.Client, error) {
-	for !c.settled.Load() {
-		s := c.settleAttempt(cli)
-		select {
-		case <-s.done:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		if !c.settled.Load() && !s.timedOut {
-			return fixed, nil
-		}
+	if c.settled.Load() {
+		return cli, nil
 	}
-	return cli, nil
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s := c.settleAttempt(cli)
+	select {
+	case <-s.done:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	switch {
+	case c.settled.Load():
+		return cli, nil
+	case s.err != nil:
+		return nil, s.err
+	}
+	return fixed, nil
 }
 
 // settleAttempt joins the ping that is out, or sends one. Checking settled
@@ -358,12 +380,17 @@ func (c *Client) settleAttempt(cli *client.Client) *versionSettle {
 		pctx, cancel := context.WithTimeout(context.Background(), c.settleWithin)
 		defer cancel()
 		ping, err := cli.Ping(pctx)
-		if err != nil {
-			s.timedOut = pctx.Err() != nil
+		if err == nil {
+			cli.NegotiateAPIVersionPing(ping)
+			c.settled.Store(true)
 			return
 		}
-		cli.NegotiateAPIVersionPing(ping)
-		c.settled.Store(true)
+		// A connection the library could not make, or one whose dial timed
+		// out before the ping's own bound (the library returns that bare, as
+		// a deadline).
+		if client.IsErrConnectionFailed(err) || (pctx.Err() == nil && errors.Is(err, context.DeadlineExceeded)) {
+			s.err = err
+		}
 	}, func() {
 		c.settleMu.Lock()
 		c.settling = nil

@@ -13,12 +13,14 @@ network list and a few others read the version before that call and outside the 
 requests on a fresh client raced each other's settling (the race gate caught it in 0.9.3). Instead,
 the first request to need the version pings the Engine, the requests that arrive meanwhile wait on
 that one ping, and the version is written once from its answer and never again. Each request waits
-only as long as its own `ctx`, and a ping the Engine leaves unanswered for five seconds is sent
-again. A ping that fails otherwise (no connection, or a socket proxy that refuses `/_ping`) sends the
-requests waiting on it at the SDK's own version, as the SDK sends a request whose ping failed, but
-through a second client fixed at that version, so nothing writes a version a request is reading; the
-next request asks again. The three tests in `client_version_test.go` hold this under `-race`: the
-first requests together, the first ping refused, and the first ping unanswered.
+only as long as its own `ctx`. A ping that cannot reach the Engine fails the requests waiting on it
+with that error, as their own connections would have. One that fails otherwise (an error status,
+such as a socket proxy refusing `/_ping`, or no answer within 30 seconds) sends them at the SDK's
+own version, as the SDK sends a request whose ping failed, but through a second client fixed at that
+version, so nothing writes a version a request is reading. Either way the next request asks again.
+`client_version_test.go` holds this: the first requests together and the first ping refused, under
+`-race`; the first ping unanswered, by the pings sent and the version each request went at; an
+Engine that starts later; and `diskUsageReady`, which must not wait, not waiting for the version.
 
 Container-table WebSockets share one two-second inventory/stats sampler while viewers are connected.
 Each cycle still reads Docker, including changes made outside the dashboard, and sends inventory before
