@@ -493,6 +493,17 @@ describe("abilities", () => {
   test("every role, grant, archive and dashboard right reads as one sentence and rows that do not repeat", () => {
     // `githubrepos.ComputeAbilities`, as the fixtures mirror it.
     const rank = { read: 1, triage: 2, write: 3, maintain: 4, admin: 5 }
+    // Each act's words in the sentence (`ABILITY_SHORT`).
+    const SHORT = {
+      administer: "change settings",
+      delete: "delete it",
+      push: "push branches",
+      merge: "merge",
+      pulls: "close pull requests",
+      issues: "label issues",
+      createIssues: "open issues",
+      actions: "run workflows",
+    }
     const abilities = (role, granted, suspended, archived, hasIssues) => {
       const can = { reasons: {} }
       const check = (key, min, grant, unarchived) => {
@@ -567,6 +578,23 @@ describe("abilities", () => {
                   const acts = Object.keys(can).filter((k) => k !== "reasons")
                   if (acts.every((k) => !can[k]) || rights.controlReason)
                     expect(sentence, name).toBe("You can only read here.")
+                  // The sentence offers exactly what GitHub allows and nothing
+                  // here holds: deleting waits for `destructive` and is not a
+                  // Just Hub session's, settings wait for the unarchive.
+                  if (rights.controlReason) continue
+                  const offered = acts.filter(
+                    (k) =>
+                      can[k] &&
+                      !(k === "delete" && (rights.destructiveReason || hubReason)) &&
+                      !(k === "administer" && archived),
+                  )
+                  if (sentence === "You can do everything here.")
+                    expect(offered.length, name).toBe(acts.length)
+                  else
+                    for (const k of acts)
+                      expect(sentence.includes(SHORT[k]), `${name} ${k}`).toBe(offered.includes(k))
+                  // Whatever it does not offer is in a row: nothing goes unsaid.
+                  if (offered.length < acts.length) expect(held.length, name).toBeGreaterThan(0)
                 }
     expect(seen).toBe(5 * 3 * 2 * 2 * 2 * 3 * 2)
   })
