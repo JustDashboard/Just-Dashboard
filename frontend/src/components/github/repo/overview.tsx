@@ -1,54 +1,56 @@
 "use client"
 
-import {
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle,
-  Download,
-  Eye,
-  Link as LinkGlyph,
-  LockClosed,
-  ShieldCheck,
-  Slash,
-  Star,
-} from "@/components/icons"
-import { IssueMark, SourceFork } from "@/components/git/glyphs"
-import { LanguageBar, LanguageList } from "@/components/git/languages"
-import { BranchChip, ForgeFace, ShortSha } from "@/components/git/marks"
+import { ShieldCheck } from "@/components/icons"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { ForgeFace, ShortSha } from "@/components/git/marks"
+import { PullStateMark } from "@/components/git/pull-state"
 import { Markdown } from "@/components/markdown"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Button } from "@/components/ui/button"
+import { Section } from "@/components/section"
+import { EmptyNote } from "@/components/state"
+import { Tag } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  abilityList,
-  grantWords,
-  installationWords,
-  roleWord,
-} from "@/components/github/repo/model"
-import { absoluteReadme, languageShares } from "@/components/github/repo/readme-model"
-import { LabelTag, useRepo } from "@/components/github/repo/shared"
+import { OverviewFailed, RepoAbout, useViewHref } from "@/components/github/repo/overview-about"
+import { absoluteReadme } from "@/components/github/repo/readme-model"
+import { useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
+import { useNow } from "@/hooks/use-now"
 import { get } from "@/lib/api"
-import { compactCount, plural, relativeTime, timestamp } from "@/lib/format"
-import { localGitHref } from "@/lib/github"
-import type { GitHubCommitPage, GitHubLanguages, GitHubReadme } from "@/lib/github-types"
+import { ago, timestamp } from "@/lib/format"
+import type {
+  GitHubCommit,
+  GitHubCommitPage,
+  GitHubPullPage,
+  GitHubReadme,
+} from "@/lib/github-types"
 import type { GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+/** As many as each list on the Overview shows; its view has the rest. */
+const SHOWN = 5
+
 /**
- * The repository as GitHub opens it: the code's front page in the main
- * column and what the repository is in a narrow one beside it.
+ * A repository, read top down in the order it is asked about: what it is,
+ * whether its checks pass, what changed lately, what waits on the reader,
+ * whether it is on this server, and its README.
  *
- * First, across both, where it is on this server, in words (the picture of
- * it wired to its checkouts went on 11 Dec 2026: no illustrations), or one
- * sentence and **Clone** when there is none. Then the main column: the
- * README, headed by the last commit on the default branch, drawn as GitHub
- * draws it, and what this page lets you do here and why not the rest. The side column is **About** — the description, the
- * homepage, the topics, the counts by their glyphs — and the languages as
- * GitHub's bar in Linguist's colours, with each language's own logo.
+ * Two columns from `lg`: the main one is the recent commits on the default
+ * branch, the open pull requests and the README; beside it, About (the
+ * description and the facts that have a value), the checkouts on this
+ * server, the languages and the latest run of each workflow. On a phone the
+ * side column comes first, as GitHub's own app puts it: what a repository
+ * is, before a README that may run for screens.
  *
- * On a phone the side column comes first, as GitHub's own app puts it: what
- * a repository is, before a README that may run for screens.
+ * It opened on a picture of the repository wired to its checkouts and
+ * worktrees until 11 Dec 2026, and the README sat in a framed card headed by
+ * the last commit. The operator asked for it "clean" and without the
+ * picture, as the container page's Overview was redrawn (#696): sections
+ * that are a title and a hairline, rows of one height, every reading in
+ * words. What you may do here, which closed the main column, is the Access
+ * view's.
+ *
+ * Each section reads its own list, holds its loaded shape while it does,
+ * and says its own failure in one line with Try again without moving the
+ * others. The page's Refresh (`round`) reads them all again.
  */
 export function RepoOverview({
   checkouts,
@@ -62,166 +64,217 @@ export function RepoOverview({
   return (
     <div
       data-slot="github-repo-overview"
-      className="grid min-w-0 gap-8 pb-6 lg:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10"
+      className="grid min-w-0 gap-10 pb-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-x-12 xl:gap-x-16"
     >
-      <div className="min-w-0 lg:col-span-2">
-        <OnThisServer checkouts={checkouts} loading={checkoutsLoading} onClone={onClone} />
-      </div>
-      <aside
-        aria-label="About this repository"
-        className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-start-2"
-      >
-        <About />
-        <Languages />
-      </aside>
-      <div className="flex min-w-0 flex-col gap-8 lg:col-start-1 lg:row-start-2">
+      <RepoAbout
+        checkouts={checkouts}
+        checkoutsLoading={checkoutsLoading}
+        onClone={onClone}
+        className="lg:col-start-2 lg:row-start-1"
+      />
+      <div className="flex min-w-0 flex-col gap-10 lg:col-start-1 lg:row-start-1">
+        <RecentCommits />
+        <OpenPulls />
         <Readme />
-        <Abilities />
       </div>
     </div>
   )
 }
 
+/** One commit row's box, its ghost's too, so the list holds still when it lands. */
+const COMMIT_ROW = "flex h-14 min-w-0 items-center gap-3"
+
 /**
- * Where the repository is on this server, in words: each checkout's folder
- * and branch, opening it in Local Git, or one sentence and **Clone**.
+ * The last few commits on the default branch: who, the subject's first line
+ * (GitHub's page of the commit), when, and whether GitHub verified it.
  */
-function OnThisServer({
-  checkouts,
-  loading,
-  onClone,
-}: {
-  checkouts: GitRepo[]
-  loading: boolean
-  onClone: () => void
-}) {
-  const { repo, controlReason } = useRepo()
+function RecentCommits() {
+  const { repo, path, round } = useRepo()
+  const href = useViewHref()
+  const read = usePoll(
+    (signal) =>
+      get<GitHubCommitPage>(path("/commits"), { sha: repo.defaultBranch, page: 1 }, signal),
+    0,
+    [repo.fullName, repo.defaultBranch, round],
+  )
+  const now = useNow(60_000)
+  const commits = read.data?.commits.slice(0, SHOWN)
   return (
-    <Panel plain aria-label="On this server">
-      <PanelHeader
-        title="On this server"
-        count={checkouts.length > 0 ? plural(checkouts.length, "checkout") : undefined}
-      />
-      <PanelBody flush>
-        {loading ? (
-          <Skeleton className="h-5 w-1/2" />
-        ) : checkouts.length === 0 ? (
-          <div
-            data-slot="github-no-checkout"
-            className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 py-2"
-          >
-            <p className="min-w-0 flex-1 text-body text-muted-foreground">
-              {repo.fullName} has no checkout on this server yet.
-            </p>
-            {!controlReason && (
-              <Button size="sm" onClick={onClone}>
-                <Download className="size-3.5" />
-                Clone
-              </Button>
-            )}
-          </div>
+    <Section
+      title="Recent commits"
+      link={{ href: href("commits"), label: "All commits" }}
+      className="animate-rise"
+    >
+      <div data-slot="github-recent-commits" className="min-w-0">
+        {commits ? (
+          commits.length === 0 ? (
+            <EmptyNote>No commits yet.</EmptyNote>
+          ) : (
+            <ul className="min-w-0 divide-y divide-hairline" aria-label="Recent commits">
+              {commits.map((commit) => (
+                <CommitRow key={commit.sha} commit={commit} now={now} />
+              ))}
+            </ul>
+          )
+        ) : read.error ? (
+          <OverviewFailed what="commits" onRetry={read.refresh} />
         ) : (
-          <ul className="min-w-0 divide-y divide-hairline" data-slot="github-checkouts">
-            {checkouts.map((checkout) => (
-              <li key={checkout.path} className="flex min-w-0 items-center gap-3 py-2">
-                <a
-                  href={localGitHref(checkout.path)}
-                  className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
-                >
-                  {checkout.path}
-                </a>
-                <BranchChip branch={checkout.branch} detached={checkout.detached} />
+          <ul aria-hidden className="min-w-0 divide-y divide-hairline">
+            {Array.from({ length: SHOWN }, (_, index) => (
+              <li key={index} data-slot="skeleton" className={COMMIT_ROW}>
+                <Skeleton className="size-8 shrink-0 rounded-md" />
+                <span className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-2/3" />
+                  <Skeleton className="h-3 w-32" />
+                </span>
               </li>
             ))}
           </ul>
         )}
-      </PanelBody>
-    </Panel>
+      </div>
+    </Section>
   )
 }
 
-/** The README pane's least height while it is read, so the page under it holds still (§11). */
+function CommitRow({ commit, now }: { commit: GitHubCommit; now: number }) {
+  const who = commit.author.login ?? commit.author.name
+  const subject = commit.message.split("\n")[0]
+  const at = commit.author.date
+  return (
+    <li data-slot="github-commit-row" className={COMMIT_ROW}>
+      <ForgeFace
+        login={who}
+        provider={commit.author.login ? "github" : undefined}
+        size="sm"
+        className="shrink-0"
+      />
+      <span className="min-w-0 flex-1">
+        <a
+          href={commit.htmlUrl}
+          rel="noopener noreferrer"
+          title={commit.message}
+          className="block truncate rounded-sm text-body leading-5 font-medium focus-ring hover:underline"
+        >
+          {subject}
+        </a>
+        <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+          <span className="truncate">{who}</span>
+          {at && (
+            <>
+              <span className="text-faint">·</span>
+              <time dateTime={at} title={timestamp(at)} className="numeric shrink-0">
+                {ago(new Date(at).getTime(), now)}
+              </time>
+            </>
+          )}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
+        {commit.verified && (
+          <ShieldCheck aria-label="Verified signature" className="size-3.5 text-success" />
+        )}
+        <ShortSha sha={commit.sha} className="max-sm:hidden" />
+      </span>
+    </li>
+  )
+}
+
+/**
+ * The open pull requests, the few GitHub lists first, each a card that opens
+ * it in the Pull requests view. None open is one quiet line; the section
+ * stays, so the README under it does not move.
+ */
+function OpenPulls() {
+  const { repo, path, round } = useRepo()
+  const href = useViewHref()
+  const read = usePoll(
+    (signal) => get<GitHubPullPage>(path("/pulls"), { state: "open", page: 1 }, signal),
+    0,
+    [repo.fullName, round],
+  )
+  const now = useNow(60_000)
+  const all = read.data?.pulls
+  const pulls = all?.slice(0, SHOWN)
+  return (
+    <Section
+      title="Pull requests"
+      count={all?.length ? `${all.length}${read.data?.hasMore ? "+" : ""} open` : undefined}
+      link={{ href: href("pulls"), label: "All" }}
+      className="animate-rise"
+    >
+      <div data-slot="github-open-pulls" className="min-w-0">
+        {pulls ? (
+          pulls.length === 0 ? (
+            <EmptyNote>No open pull requests.</EmptyNote>
+          ) : (
+            <ChoiceList aria-label="Open pull requests">
+              {pulls.map((pull) => (
+                <ChoiceRow
+                  key={pull.number}
+                  arrow={false}
+                  href={href("pulls", { pull: String(pull.number) })}
+                  leading={
+                    <PullStateMark pull={{ state: pull.state, draft: pull.draft, merged: false }} />
+                  }
+                  verb={`Open pull request #${pull.number}`}
+                  title={
+                    <>
+                      <span className="numeric text-muted-foreground">#{pull.number}</span>{" "}
+                      {pull.title}
+                    </>
+                  }
+                  description={
+                    <>
+                      {pull.author} ·{" "}
+                      <span className="font-mono">
+                        {pull.head.ref} → {pull.base.ref}
+                      </span>{" "}
+                      ·{" "}
+                      <span className="numeric" title={timestamp(pull.updatedAt)}>
+                        {ago(new Date(pull.updatedAt).getTime(), now)}
+                      </span>
+                    </>
+                  }
+                  trailing={pull.draft ? <Tag>draft</Tag> : undefined}
+                />
+              ))}
+            </ChoiceList>
+          )
+        ) : read.error ? (
+          <OverviewFailed what="pull requests" onRetry={read.refresh} />
+        ) : (
+          <ChoiceListSkeleton rows={2} mark={false} lines={2} />
+        )}
+      </div>
+    </Section>
+  )
+}
+
+/** The README's least height while it is read, so the page under it holds still (§11). */
 const README_WAITING = "min-h-64"
 
 /**
- * The README, as GitHub shows it under a repository's files: a pane headed
- * by the last commit on the default branch — who, what, its short sha and
- * when — and the file's name, then the Markdown drawn on this product's
- * ladder. Its pictures and links beside it are made whole first
- * (`absoluteReadme`), so a screenshot in the repository is drawn and a link
- * to `docs/` goes to GitHub. A repository with none says so in one line.
+ * The README, headed by its file's name and drawn on this product's ladder.
+ * Its pictures and links beside it are made whole first (`absoluteReadme`),
+ * so a screenshot in the repository is drawn and a link to `docs/` goes to
+ * GitHub. Every state that is not a README is one line.
  */
 function Readme() {
-  const { repo, path } = useRepo()
-  const readme = usePoll((signal) => get<GitHubReadme>(path("/readme"), undefined, signal), 0, [
+  const { repo, path, round } = useRepo()
+  const read = usePoll((signal) => get<GitHubReadme>(path("/readme"), undefined, signal), 0, [
     repo.fullName,
     repo.defaultBranch,
+    round,
   ])
-  const commits = usePoll(
-    (signal) =>
-      get<GitHubCommitPage>(path("/commits"), { sha: repo.defaultBranch, page: 1 }, signal),
-    0,
-    [repo.fullName, repo.defaultBranch],
-  )
-  const last = commits.data?.commits[0]
-  const data = readme.data
+  const data = read.data
+  const name = data?.found ? (data.path ?? "README") : "README"
   return (
-    <section
-      aria-label="README"
-      data-slot="github-readme"
-      className="min-w-0 overflow-hidden rounded-xl border border-hairline"
-    >
-      <div className="flex h-12 min-w-0 items-center gap-2.5 border-b border-hairline bg-surface-header px-3.5 text-hint">
-        {last ? (
-          <>
-            <ForgeFace login={last.author.login} provider="github" size="md" />
-            <span className="shrink-0 font-medium text-foreground">
-              {last.author.login ?? last.author.name}
-            </span>
-            <a
-              href={last.htmlUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={last.message}
-              className="min-w-0 truncate rounded-sm text-muted-foreground focus-ring hover:text-foreground hover:underline"
-            >
-              {last.message.split("\n")[0]}
-            </a>
-            <span className="ml-auto flex shrink-0 items-center gap-2 text-muted-foreground">
-              {last.verified && (
-                <ShieldCheck aria-label="Verified" className="size-3.5 text-success" />
-              )}
-              <ShortSha sha={last.sha} className="max-sm:hidden" />
-              {last.author.date && (
-                <time dateTime={last.author.date} title={timestamp(last.author.date)}>
-                  {relativeTime(last.author.date)}
-                </time>
-              )}
-            </span>
-          </>
-        ) : commits.loading && !commits.error ? (
-          <Skeleton className="h-4 w-2/3" />
-        ) : (
-          <span className="text-muted-foreground">No commits yet</span>
-        )}
-      </div>
-      <div className="flex h-10 min-w-0 items-center gap-2 px-3.5 text-body font-medium">
-        <BookOpen aria-hidden className="size-4 text-muted-foreground" />
-        <span className="min-w-0 truncate">{data?.found ? (data.path ?? "README") : "README"}</span>
-        {data?.found && data.htmlUrl && (
-          <a
-            href={data.htmlUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="The README on GitHub"
-            className="ml-auto flex shrink-0 items-center gap-1 rounded-sm text-hint font-normal text-muted-foreground focus-ring hover:text-foreground"
-          >
-            <ArrowUpRight aria-hidden className="size-3.5" />
-            GitHub
-          </a>
-        )}
-      </div>
-      <div className={cn("min-w-0 px-5 pt-2 pb-6", !data && README_WAITING)}>
+    <Section title={<span className="font-mono">{name}</span>} className="animate-rise">
+      <div
+        aria-label="README"
+        data-slot="github-readme"
+        className={cn("min-w-0", !data && README_WAITING)}
+      >
         {data?.found && data.content ? (
           <>
             <Markdown
@@ -229,34 +282,23 @@ function Readme() {
               repoUrl={repo.htmlUrl}
             />
             {data.truncated && (
-              <p className="pt-4 text-hint text-muted-foreground">
+              <p className="pt-4 text-body text-muted-foreground">
                 The rest is on GitHub: the README is longer than the page reads.
               </p>
             )}
           </>
         ) : data?.found && data.truncated ? (
-          <p className="py-4 text-body text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             The README is too long to read here; it is on GitHub.
           </p>
         ) : data?.found ? (
-          <p className="py-4 text-body text-muted-foreground">
-            {data.path ?? "The README"} is empty.
-          </p>
+          <p className="text-body text-muted-foreground">{data.path ?? "The README"} is empty.</p>
         ) : data ? (
-          <p className="py-4 text-body text-muted-foreground">{repo.fullName} has no README yet.</p>
-        ) : readme.error ? (
-          <p className="py-4 text-body text-muted-foreground">
-            GitHub did not hand over the README.{" "}
-            <button
-              type="button"
-              onClick={readme.refresh}
-              className="rounded-sm font-medium text-foreground focus-ring hover:underline"
-            >
-              Try again
-            </button>
-          </p>
+          <p className="text-body text-muted-foreground">No README yet.</p>
+        ) : read.error ? (
+          <OverviewFailed what="README" onRetry={read.refresh} />
         ) : (
-          <div aria-hidden className="space-y-3 pt-2">
+          <div aria-hidden className="space-y-3">
             <Skeleton className="h-7 w-1/3" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />
@@ -264,196 +306,6 @@ function Readme() {
           </div>
         )}
       </div>
-    </section>
-  )
-}
-
-/**
- * What the repository is, in GitHub's About: the description in the body's
- * size, the homepage, the topics as GitHub's chips, and the counts, each by
- * its own glyph, then the facts that change how it is used (a template, a
- * fork, its default branch).
- */
-function About() {
-  const { repo } = useRepo()
-  const topics = repo.topics ?? []
-  return (
-    <section aria-label="About" className="flex min-w-0 flex-col gap-3">
-      <h2 className="text-title font-semibold">About</h2>
-      <p className={cn("text-body text-pretty", !repo.description && "text-muted-foreground")}>
-        {repo.description || "No description."}
-      </p>
-      {repo.homepage && (
-        <a
-          href={repo.homepage}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex min-w-0 items-center gap-2 rounded-sm text-body font-medium text-brand focus-ring hover:underline"
-        >
-          <LinkGlyph aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">{repo.homepage.replace(/^https?:\/\//, "")}</span>
-        </a>
-      )}
-      {topics.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Topics">
-          {topics.map((topic) => (
-            <LabelTag key={topic} label={{ name: topic, color: "" }} />
-          ))}
-        </div>
-      )}
-      <ul className="numeric space-y-2 pt-1 text-body text-muted-foreground">
-        <AboutFact icon={Star}>
-          <strong className="font-medium text-foreground">{compactCount(repo.stars)}</strong>{" "}
-          {repo.stars === 1 ? "star" : "stars"}
-        </AboutFact>
-        <AboutFact icon={SourceFork}>
-          <strong className="font-medium text-foreground">{compactCount(repo.forks)}</strong>{" "}
-          {repo.forks === 1 ? "fork" : "forks"}
-        </AboutFact>
-        <AboutFact icon={IssueMark}>
-          <strong className="font-medium text-foreground">{compactCount(repo.openIssues)}</strong>{" "}
-          open {repo.openIssues === 1 ? "issue" : "issues"}
-        </AboutFact>
-        <AboutFact icon={repo.visibility === "public" ? Eye : LockClosed}>
-          {repo.visibility === "public"
-            ? "Public"
-            : repo.visibility === "internal"
-              ? "Internal"
-              : "Private"}
-          {" · "}
-          <span className="font-mono">{repo.defaultBranch}</span>
-        </AboutFact>
-        {repo.isTemplate && (
-          <AboutFact icon={CheckCircle}>A template for new repositories</AboutFact>
-        )}
-        {repo.parent && (
-          <AboutFact icon={SourceFork}>
-            Forked from{" "}
-            <a
-              href={repo.parent.htmlUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
-            >
-              {repo.parent.fullName}
-            </a>
-          </AboutFact>
-        )}
-      </ul>
-    </section>
-  )
-}
-
-function AboutFact({
-  icon: Glyph,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
-  children: React.ReactNode
-}) {
-  return (
-    <li className="flex min-w-0 items-center gap-2">
-      <Glyph aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 truncate">{children}</span>
-    </li>
-  )
-}
-
-/**
- * What it is written in: GitHub's bar in Linguist's colours, the one strip a
- * forge draws for a whole, and under it each language by its own logo and
- * share. Nothing is drawn while GitHub has measured nothing; a read GitHub
- * refused says so in one line, with Try again, rather than waiting on.
- */
-function Languages() {
-  const { repo, path } = useRepo()
-  const read = usePoll((signal) => get<GitHubLanguages>(path("/languages"), undefined, signal), 0, [
-    repo.fullName,
-  ])
-  const shares = languageShares(read.data)
-  if (read.data && shares.length === 0) return null
-  return (
-    <section
-      aria-label="Languages"
-      data-slot="github-languages"
-      className="flex min-w-0 flex-col gap-3 border-t border-hairline pt-5"
-    >
-      <h2 className="text-title font-semibold">Languages</h2>
-      {read.data ? (
-        <>
-          <LanguageBar languages={shares} className="h-2" />
-          <LanguageList languages={shares} max={6} className="flex-wrap gap-y-2" />
-        </>
-      ) : read.error ? (
-        <p className="text-body text-muted-foreground" data-slot="github-languages-failed">
-          GitHub did not hand over the languages.{" "}
-          <button
-            type="button"
-            onClick={read.refresh}
-            className="rounded-sm font-medium text-foreground focus-ring hover:underline"
-          >
-            Try again
-          </button>
-        </p>
-      ) : (
-        <div aria-hidden className="space-y-3">
-          <Skeleton className="h-2 w-full rounded-full" />
-          <Skeleton className="h-4 w-3/4" />
-        </div>
-      )}
-    </section>
-  )
-}
-
-/**
- * What the page lets the reader do here, and why not the rest: their role,
- * what the App was installed on and granted, and each act held back with the
- * reason. The same reasons are on the controls, as tooltips; here they are
- * all in one place, on a touch screen too.
- */
-function Abilities() {
-  const { repo } = useRepo()
-  const list = abilityList(repo.can)
-  return (
-    <Panel plain aria-label="What you can do here">
-      <PanelHeader title="What you can do here" />
-      <PanelBody className="space-y-4">
-        <p className="text-body">
-          You have <span className="font-medium">{roleWord(repo.role)}</span> on {repo.fullName}.{" "}
-          {installationWords(repo.installation)} The App may{" "}
-          {grantWords(repo.installation.permissions)}.
-        </p>
-        <ul className="min-w-0 divide-y divide-hairline" data-slot="github-abilities">
-          {list.map((item) => (
-            <li key={item.key} className="flex min-w-0 items-start gap-2.5 py-2 text-body">
-              {item.allowed ? (
-                <CheckCircle aria-label="allowed" className="mt-0.5 size-4 shrink-0 text-success" />
-              ) : (
-                <Slash
-                  aria-label="not allowed"
-                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                />
-              )}
-              <span className="min-w-0">
-                <span className={item.allowed ? "" : "text-muted-foreground"}>{item.words}</span>
-                {item.reason && (
-                  <span className="block text-hint text-muted-foreground">{item.reason}</span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {repo.installation.settingsUrl && (
-          <a
-            href={repo.installation.settingsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-block text-body font-medium text-brand hover:underline"
-          >
-            Change what the App reaches on GitHub
-          </a>
-        )}
-      </PanelBody>
-    </Panel>
+    </Section>
   )
 }

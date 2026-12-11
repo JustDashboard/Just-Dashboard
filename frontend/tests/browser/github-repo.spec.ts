@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { HEAD_SHA, commits, mockGitHubRepo } from "./github-repo-fixture"
+import { risen } from "./risen"
 
 /**
  * One GitHub repository's page (`/github/[owner]/[repo]`), against the
@@ -133,45 +134,168 @@ test.describe("the frame", () => {
 })
 
 test.describe("the views", () => {
-  test("Overview says where it is on this server and what you can do", async ({ page }) => {
-    await mockGitHubRepo(page)
-    await page.goto(API)
-    await expect(page.getByRole("link", { name: "/srv/northwind-api" })).toHaveAttribute(
-      "href",
-      "/git?repo=%2Fsrv%2Fnorthwind-api",
-    )
-    const abilities = page.locator("[data-slot=github-abilities]")
-    await expect(abilities.getByRole("listitem")).toHaveCount(8)
-    await expect(page.getByText("for selected repositories only")).toBeVisible()
-  })
-
-  test("Overview draws the README under the last commit, About and the languages", async ({
+  test("Overview: About, the checkouts, the languages and the checks beside the main column", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mockGitHubRepo(page)
     await page.goto(API)
+    const about = page.getByRole("complementary", { name: "About this repository" })
+    const facts = about.locator("[data-slot=github-about]")
+    await expect(facts).toContainText("Orders and billing service")
+    await expect(facts.locator("[data-slot=github-label]")).toHaveText(["billing", "grpc"])
+    await expect(facts.getByRole("definition")).toContainText(["main", "Go", "21", "2", "4 open"])
+    // A fact without a value is not drawn, nor what the identity line says.
+    await expect(facts).not.toContainText("Template")
+    await expect(facts).not.toContainText("Fork of")
+    await expect(facts).not.toContainText("private")
+
+    const checkouts = about.locator("[data-slot=github-checkouts]")
+    await expect(checkouts.getByRole("link", { name: "/srv/northwind-api" })).toHaveAttribute(
+      "href",
+      "/git?repo=%2Fsrv%2Fnorthwind-api",
+    )
+    await expect(checkouts.getByRole("listitem")).toHaveCount(1)
+
+    const languages = about.locator("[data-slot=github-languages]")
+    await expect(languages.getByRole("img", { name: /^Go 8\d%/ })).toBeVisible()
+    await expect(languages).toContainText("TypeScript")
+
+    // Each workflow's latest run on main: CI's is the one running, Deploy's succeeded.
+    const checks = about.locator("[data-slot=github-checks-latest]")
+    await expect(checks.getByRole("listitem")).toHaveCount(2)
+    await expect(checks.getByRole("listitem").first()).toContainText("CI")
+    await expect(checks.getByRole("listitem").first()).toContainText("running")
+    await expect(checks.getByRole("listitem").nth(1)).toContainText("Deploy")
+    await expect(checks.getByRole("listitem").nth(1)).toContainText("succeeded")
+    await oneHeight(checks.getByRole("listitem"))
+
+    // No picture, no tiles, and what you may do is the Access view's.
+    const overview = page.locator("[data-slot=github-repo-overview]")
+    await expect(overview.locator("[data-slot=wire-flow]")).toHaveCount(0)
+    await expect(overview.locator("[data-slot=stat-tile]")).toHaveCount(0)
+    await expect(page.locator("[data-slot=github-abilities]")).toHaveCount(0)
+    // GitHub's pages open in the same tab, with no arrow out (the README's own
+    // links are drawn by the shared Markdown renderer).
+    await expect(about.locator("a[target=_blank]")).toHaveCount(0)
+    await expect(
+      overview.locator("[data-slot=github-recent-commits] a[target=_blank]"),
+    ).toHaveCount(0)
+  })
+
+  test("Overview: the recent commits, the open pull requests and the README in the main column", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    const recent = page.locator("[data-slot=github-recent-commits]")
+    const rows = recent.locator("[data-slot=github-commit-row]")
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText(commits[0].message.split("\n")[0])
+    await expect(rows.first()).not.toContainText("The old date drifted")
+    await expect(rows.first().getByLabel("Verified signature")).toBeVisible()
+    await expect(rows.nth(1)).toContainText("Sam K")
+    await oneHeight(rows)
+
+    const pulls = page.locator("[data-slot=github-open-pulls]")
+    await expect(pulls.locator("[data-slot=choice-row]")).toHaveCount(2)
+    await expect(pulls).toContainText("Send invoices as PDF")
+    await expect(pulls).toContainText("feature/invoices → main")
+    await expect(pulls).not.toContainText("Old refactor")
+    await oneHeight(pulls.locator("[data-slot=choice-row]"))
+
     const readme = page.locator("[data-slot=github-readme]")
     await expect(readme.getByRole("heading", { name: "api" })).toBeVisible()
     await expect(readme.getByRole("heading", { name: "Getting started" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible()
     // A link beside the README goes to GitHub's page of that file.
     await expect(readme.getByRole("link", { name: "CONTRIBUTING.md" })).toHaveAttribute(
       "href",
       "https://github.com/northwind/api/blob/main/CONTRIBUTING.md",
     )
-    await expect(readme).toContainText(commits[0].message.split("\n")[0])
-    const languages = page.locator("[data-slot=github-languages]")
-    await expect(languages.getByRole("img", { name: /^Go 8\d%/ })).toBeVisible()
-    await expect(languages).toContainText("TypeScript")
-    // The side column stands beside the README on a desk and above it on a phone.
+
+    // The side column stands beside the main one on a desk and above it on a phone.
     const about = page.getByRole("complementary", { name: "About this repository" })
     const aside = (await about.boundingBox())!
-    const pane = (await readme.boundingBox())!
-    expect(aside.x).toBeGreaterThan(pane.x + pane.width - 1)
+    const main = (await recent.boundingBox())!
+    expect(aside.x).toBeGreaterThan(main.x + main.width - 1)
+    expect(Math.abs(aside.y - main.y)).toBeLessThan(60)
     await page.setViewportSize({ width: 390, height: 844 })
+    await risen(page)
     const phoneAside = (await about.boundingBox())!
-    const phonePane = (await readme.boundingBox())!
-    expect(phoneAside.y + phoneAside.height).toBeLessThanOrEqual(phonePane.y)
+    const phoneMain = (await recent.boundingBox())!
+    expect(phoneAside.y + phoneAside.height).toBeLessThanOrEqual(phoneMain.y)
+  })
+
+  test("Overview: All commits and a pull request open their views, and Back returns", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    await page.getByRole("link", { name: "All commits" }).click()
+    await expect(page).toHaveURL(/[?&]tab=commits(&|$)/)
+    await page.goBack()
+    await expect(page.locator("[data-slot=github-open-pulls]")).toBeVisible()
+
+    await page.getByRole("link", { name: "Open pull request #42" }).click()
+    await expect(page).toHaveURL(/[?&]tab=pulls&pull=42$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1$/)
+
+    await page.locator("[data-slot=github-checks-latest]").waitFor()
+    await page.getByRole("link", { name: "Actions", exact: true }).click()
+    await expect(page).toHaveURL(/[?&]tab=actions$/)
+  })
+
+  for (const width of [1440, 390]) {
+    test(`Overview holds still while its reads land at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await mockGitHubRepo(page)
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const hold = async (route: import("@playwright/test").Route) => {
+        await held
+        return route.fallback()
+      }
+      // Registered after the mock, so they answer first.
+      for (const each of ["commits", "pulls", "readme", "languages", "actions/runs"]) {
+        await page.route(`**/api/v1/github/connections/1/repos/northwind/api/${each}*`, hold)
+      }
+      await page.route("**/api/v1/git/", hold)
+      await page.goto(API)
+      const languages = page.getByRole("heading", { name: "Languages" })
+      const commitsHead = page.getByRole("heading", { name: "Recent commits" })
+      await expect(
+        page.locator("[data-slot=github-recent-commits] [data-slot=skeleton]").first(),
+      ).toBeVisible()
+      await risen(page)
+      const before = {
+        languages: (await languages.boundingBox())!.y,
+        commits: (await commitsHead.boundingBox())!.y,
+      }
+      release()
+      await expect(page.locator("[data-slot=github-commit-row]")).toHaveCount(2)
+      await expect(page.locator("[data-slot=github-checkouts]")).toBeVisible()
+      await expect(page.locator("[data-slot=github-languages]").getByRole("img")).toBeVisible()
+      await risen(page)
+      expect((await languages.boundingBox())!.y).toBe(before.languages)
+      expect((await commitsHead.boundingBox())!.y).toBe(before.commits)
+    })
+  }
+
+  test("Overview on a phone: one column, nothing sideways, commits cut to one line", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    await expect(page.locator("[data-slot=github-commit-row]")).toHaveCount(2)
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    )
+    expect(sideways).toBe(false)
+    await oneHeight(page.locator("[data-slot=github-commit-row]"))
   })
 
   test("a repository without a README or languages says so in one line", async ({ page }) => {
@@ -181,13 +305,11 @@ test.describe("the views", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: '{"found":false}' }),
     )
     await page.goto("/github/mira-dev/notes?account=1")
-    await expect(page.locator("[data-slot=github-readme]")).toContainText(
-      "mira-dev/notes has no README yet.",
-    )
+    await expect(page.locator("[data-slot=github-readme]")).toHaveText("No README yet.")
     await expect(page.locator("[data-slot=github-languages]")).toHaveCount(0)
   })
 
-  test("an empty README says it is empty, and a languages read that failed says so", async ({
+  test("an empty README says it is empty, and a read that failed says so with Try again", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
@@ -204,7 +326,7 @@ test.describe("the views", () => {
       }),
     )
     let failing = true
-    await page.route("**/api/v1/github/connections/1/repos/mira-dev/notes/languages", (route) =>
+    const answer = (route: import("@playwright/test").Route, body: unknown) =>
       failing
         ? route.fulfill({
             status: 502,
@@ -216,8 +338,13 @@ test.describe("the views", () => {
         : route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ languages: [{ name: "Go", bytes: 100 }] }),
-          }),
+            body: JSON.stringify(body),
+          })
+    await page.route("**/api/v1/github/connections/1/repos/mira-dev/notes/languages", (route) =>
+      answer(route, { languages: [{ name: "Go", bytes: 100 }] }),
+    )
+    await page.route("**/api/v1/github/connections/1/repos/mira-dev/notes/pulls*", (route) =>
+      answer(route, { pulls: [], hasMore: false }),
     )
     await page.goto("/github/mira-dev/notes?account=1")
     const readme = page.locator("[data-slot=github-readme]")
@@ -225,15 +352,21 @@ test.describe("the views", () => {
     await expect(readme).not.toContainText("too long")
     const languages = page.locator("[data-slot=github-languages]")
     await expect(languages).toContainText("GitHub did not hand over the languages.")
+    const pulls = page.locator("[data-slot=github-open-pulls]")
+    await expect(pulls).toContainText("GitHub did not hand over the pull requests.")
     failing = false
     await languages.getByRole("button", { name: "Try again" }).click()
     await expect(languages.getByRole("img", { name: /^Go 100%/ })).toBeVisible()
+    await pulls.getByRole("button", { name: "Try again" }).click()
+    await expect(pulls).toHaveText("No open pull requests.")
   })
 
   test("a repository with no checkout offers Clone", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto("/github/mira-dev/notes?account=1")
-    await expect(page.locator("[data-slot=github-no-checkout]")).toContainText("no checkout")
+    const none = page.locator("[data-slot=github-no-checkout]")
+    await expect(none).toContainText("No checkout yet.")
+    await expect(none.getByRole("button", { name: "Clone" })).toBeVisible()
     await expect(
       page
         .locator("[data-slot=github-repo-identity]")
@@ -535,7 +668,7 @@ test.describe("the views", () => {
     ).toBeVisible()
 
     const runs = page.locator("[data-slot=github-runs]")
-    await expect(runs.getByRole("listitem")).toHaveCount(3)
+    await expect(runs.getByRole("listitem")).toHaveCount(4)
     await oneHeight(runs.locator("[data-slot=row] > *"))
     await expect(runs.getByText("running", { exact: true })).toBeVisible()
     await expect(runs.getByText("failed", { exact: true })).toBeVisible()

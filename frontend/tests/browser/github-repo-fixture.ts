@@ -234,6 +234,15 @@ export const runs: GitHubRun[] = [
   run(9103, { status: "in_progress", conclusion: undefined }),
   run(9102, { conclusion: "failure", title: "Retry the payment webhook twice" }),
   run(9101),
+  // The other workflow's last run on main, so the Overview's Checks names two.
+  run(9090, {
+    name: "Deploy",
+    workflowId: 701,
+    event: "workflow_dispatch",
+    title: "Deploy",
+    createdAt: minutes(400),
+    updatedAt: minutes(390),
+  }),
 ]
 
 export const collaborators: GitHubCollaborators = {
@@ -399,7 +408,9 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/actions/runs") {
-      await json(route, { runs: page1 ? runs : [], hasMore: false })
+      const branch = url.searchParams.get("branch")
+      const listed = runs.filter((r) => !branch || r.branch === branch)
+      await json(route, { runs: page1 ? listed : [], hasMore: false })
       return true
     }
     if (/^\/actions\/workflows\/\d+\/dispatch$/.test(rest)) {
