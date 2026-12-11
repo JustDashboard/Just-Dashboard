@@ -6,6 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { ForgeFace } from "@/components/git/marks"
 import { IdentityHeader } from "@/components/identity-header"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { useRepoActs } from "@/components/github/repo/acts"
 import { useNow } from "@/hooks/use-now"
@@ -27,17 +28,22 @@ import { cn } from "@/lib/utils"
  * About.
  *
  * The command is getting the code onto this server (**Clone**), or opening
- * it in Local Git once it is there; every other verb is behind `⋯`, Delete
+ * it in Local Git once it is there; until Local Git has said which, its
+ * place is held rather than offering Clone for a repository that may well be
+ * here already. Every other verb is behind `⋯`, Delete
  * last in the destructive ink. A verb the repository's abilities hold back
  * stays in the menu, off, with the reason on hover and focus, so the reader
  * learns what is missing rather than wondering where the verb went.
  */
 export function RepoIdentity({
   checkouts,
+  checkoutsLoading = false,
   onClone,
 }: {
   /** This repository's checkouts on this server, matched by remote. */
   checkouts: GitRepo[]
+  /** Local Git's list is still being read, so neither Open nor Clone is known yet. */
+  checkoutsLoading?: boolean
   onClone: () => void
 }) {
   const { repo, controlReason } = useRepo()
@@ -86,7 +92,12 @@ export function RepoIdentity({
         </>
       }
       command={
-        local ? (
+        checkoutsLoading ? (
+          <Skeleton
+            data-waiting="command"
+            className="h-(--control-compact) w-[4.5rem] rounded-md max-sm:size-8"
+          />
+        ) : local ? (
           <Button asChild size="sm" aria-label="Open in Local Git">
             <Link href={localGitHref(local.path)}>
               <FolderOpen className="size-3.5" />

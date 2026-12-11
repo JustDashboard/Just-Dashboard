@@ -88,6 +88,22 @@ export function useOpenParam(name: string): [string | null, (value: string | nul
 }
 
 /**
+ * Reads again when the page's Refresh bumps `round`, keeping what is drawn
+ * until the new answer lands (`usePoll`'s own `refresh`). A read that had
+ * `round` among its deps was a new resource each time: its answer was
+ * dropped and its ghosts drawn again for a moment, and everything under it
+ * moved twice.
+ */
+export function useReadAgain(round: number, refresh: () => void) {
+  const seen = useRef(round)
+  useEffect(() => {
+    if (seen.current === round) return
+    seen.current = round
+    refresh()
+  }, [round, refresh])
+}
+
+/**
  * A disabled control with the reason it cannot be used, on hover and on
  * focus. A disabled button takes neither, so the reason hangs on a wrapper
  * the keyboard can reach.

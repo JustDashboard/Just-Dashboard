@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { localRepos, repositories, repositoryDetail } from "./github-fixture-data"
 import { HEAD_SHA, commits, mockGitHubRepo } from "./github-repo-fixture"
 import { risen } from "./risen"
 
@@ -169,8 +170,150 @@ test.describe("the frame", () => {
   })
 })
 
+type OverviewRead = "commits" | "pulls" | "readme" | "runs" | "languages" | "git"
+
+/** Each section head on the Overview and where it stands, read once the page has risen. */
+async function headTops(page: Page): Promise<Record<string, number>> {
+  return page.locator("[data-slot=github-repo-overview] h2").evaluateAll((heads) =>
+    Object.fromEntries(
+      heads.map((head) => [
+        // The README's head is its file's name once read: one head all the same.
+        head.closest("section")?.querySelector("[data-slot=github-readme]")
+          ? "README"
+          : (head.textContent ?? ""),
+        head.getBoundingClientRect().top,
+      ]),
+    ),
+  )
+}
+
+/**
+ * Every read the Overview makes held until its release is called, then answered with the
+ * numbers asked for (the fixture's where none is given). Registered after the mock, so these
+ * answer first. A release settles once its answer has reached the page (at once for a read
+ * the page never made), since the held others keep the network from ever going quiet.
+ */
+async function holdOverview(
+  page: Page,
+  shape: {
+    language?: false
+    commits?: number
+    pulls?: number
+    runs?: false
+    readme?: "none" | "long"
+    checkouts?: number
+  },
+): Promise<Record<OverviewRead, () => Promise<void>>> {
+  const releases = {} as Record<OverviewRead, () => Promise<void>>
+  const held = {} as Record<OverviewRead, Promise<void>>
+  const asked = new Set<OverviewRead>()
+  const address: Record<OverviewRead, RegExp> = {
+    commits: /\/repos\/northwind\/api\/commits(\?|$)/,
+    pulls: /\/repos\/northwind\/api\/pulls(\?|$)/,
+    readme: /\/repos\/northwind\/api\/readme$/,
+    runs: /\/repos\/northwind\/api\/actions\/runs(\?|$)/,
+    languages: /\/repos\/northwind\/api\/languages$/,
+    git: /\/api\/v1\/git\/$/,
+  }
+  for (const read of ["commits", "pulls", "readme", "runs", "languages", "git"] as const) {
+    let open = () => {}
+    held[read] = new Promise<void>((resolve) => (open = resolve))
+    releases[read] = async () => {
+      const landed = asked.has(read)
+        ? page.waitForResponse((response) => address[read].test(response.url()))
+        : undefined
+      open()
+      await landed
+    }
+  }
+  const repoPath = "**/api/v1/github/connections/1/repos/northwind/api"
+  const answer = (route: Route, body: unknown) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
+  if (shape.language === false) {
+    const repo = repositories.find((each) => each.fullName === "northwind/api")!
+    await page.route(repoPath, (route) =>
+      route.request().method() === "GET"
+        ? answer(route, { ...repositoryDetail(repo), language: undefined })
+        : route.fallback(),
+    )
+  }
+  const commitsOf = (n: number) =>
+    Array.from({ length: n }, (_, index) => ({
+      ...commits[index % commits.length],
+      sha: index === 0 ? HEAD_SHA : `${String(index).padStart(2, "0")}${HEAD_SHA.slice(2)}`,
+    }))
+  await page.route(`${repoPath}/commits*`, async (route) => {
+    asked.add("commits")
+    await held.commits
+    if (shape.commits === undefined) return route.fallback()
+    return answer(route, { commits: commitsOf(shape.commits), hasMore: false })
+  })
+  await page.route(`${repoPath}/pulls*`, async (route) => {
+    asked.add("pulls")
+    await held.pulls
+    if (shape.pulls === undefined) return route.fallback()
+    const pulls = Array.from({ length: shape.pulls }, (_, index) => ({
+      number: 100 + index,
+      title: `Pull request ${100 + index}`,
+      state: "open",
+      draft: false,
+      author: "sam-k",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      head: { ref: "feature/invoices", sha: HEAD_SHA },
+      base: { ref: "main" },
+      fork: false,
+      htmlUrl: `https://github.com/northwind/api/pull/${100 + index}`,
+      labels: [],
+    }))
+    return answer(route, { pulls, hasMore: false })
+  })
+  await page.route(`${repoPath}/readme`, async (route) => {
+    asked.add("readme")
+    await held.readme
+    if (shape.readme === "none") return answer(route, { found: false })
+    if (shape.readme === "long") {
+      return answer(route, {
+        found: true,
+        path: "README.md",
+        htmlUrl: "https://github.com/northwind/api/blob/main/README.md",
+        content: Array.from({ length: 60 }, (_, n) => `## Part ${n}\n\nWords for part ${n}.`).join(
+          "\n\n",
+        ),
+      })
+    }
+    return route.fallback()
+  })
+  await page.route(`${repoPath}/actions/runs*`, async (route) => {
+    asked.add("runs")
+    await held.runs
+    if (shape.runs === false) return answer(route, { runs: [], hasMore: false })
+    return route.fallback()
+  })
+  await page.route(`${repoPath}/languages`, async (route) => {
+    asked.add("languages")
+    await held.languages
+    return route.fallback()
+  })
+  await page.route("**/api/v1/git/", async (route) => {
+    asked.add("git")
+    await held.git
+    if (shape.checkouts === undefined) return route.fallback()
+    const repos = Array.from({ length: shape.checkouts }, (_, index) => ({
+      ...localRepos[0],
+      path: index === 0 ? "/srv/northwind-api" : `/srv/northwind-api-wt${index}`,
+      worktree: index > 0,
+      main: index > 0 ? "/srv/northwind-api" : undefined,
+    }))
+    return answer(route, { available: true, repos })
+  })
+  // A repository without a language is never asked for its languages: nothing to hold.
+  if (shape.language === false) releases.languages = async () => {}
+  return releases
+}
+
 test.describe("the views", () => {
-  test("Overview: About, the checkouts, the languages and the checks beside the main column", async ({
+  test("Overview: About, the checkout and the languages beside the main column", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -191,33 +334,25 @@ test.describe("the views", () => {
       "href",
       "/git?repo=%2Fsrv%2Fnorthwind-api",
     )
-    await expect(checkouts.getByRole("listitem")).toHaveCount(1)
+    // One checkout: no count in the head.
+    await expect(about.getByRole("heading", { name: "On this server" })).toHaveText(
+      "On this server",
+    )
 
     const languages = about.locator("[data-slot=github-languages]")
     await expect(languages.getByRole("img", { name: /^Go 8\d%/ })).toBeVisible()
     await expect(languages).toContainText("TypeScript")
-
-    // Each workflow's latest run on main: CI's is the one running, and Deploy's newest failed
-    // (an older one that succeeded is not the one shown).
-    const checks = about.locator("[data-slot=github-checks-latest]")
-    await expect(checks.getByRole("listitem")).toHaveCount(2)
-    await expect(checks.getByRole("listitem").first()).toContainText("CI")
-    await expect(checks.getByRole("listitem").first()).toContainText("running")
-    await expect(checks.getByRole("listitem").nth(1)).toContainText("Deploy")
-    await expect(checks.getByRole("listitem").nth(1)).toContainText("failed")
-    await oneHeight(checks.getByRole("listitem"))
+    // How the checks stand is each commit's, in the main column, not a section of its own.
+    await expect(about.getByRole("heading", { name: "Checks" })).toHaveCount(0)
 
     // No picture, no tiles, and what you may do is the Access view's.
     const overview = page.locator("[data-slot=github-repo-overview]")
     await expect(overview.locator("[data-slot=wire-flow]")).toHaveCount(0)
     await expect(overview.locator("[data-slot=stat-tile]")).toHaveCount(0)
     await expect(page.locator("[data-slot=github-abilities]")).toHaveCount(0)
-    // GitHub's pages open in the same tab, with no arrow out (the README's own
-    // links are drawn by the shared Markdown renderer).
-    await expect(about.locator("a[target=_blank]")).toHaveCount(0)
-    await expect(
-      overview.locator("[data-slot=github-recent-commits] a[target=_blank]"),
-    ).toHaveCount(0)
+    // GitHub's pages open in the same tab, with no arrow out, the README's own links too.
+    await expect(overview.locator("[data-slot=github-readme] a").first()).toBeVisible()
+    await expect(page.getByRole("main").locator("a[target=_blank]")).toHaveCount(0)
   })
 
   test("Overview: the recent commits, the open pull requests and the README in the main column", async ({
@@ -234,6 +369,14 @@ test.describe("the views", () => {
     await expect(rows.first().getByLabel("Verified signature")).toBeVisible()
     await expect(rows.nth(1)).toContainText("Sam K")
     await oneHeight(rows)
+    // The head commit's checks as the worst of each workflow's latest run there (CI running,
+    // Deploy failed, an older Deploy that succeeded not counted), opening Deploy in Actions;
+    // the commit without a run says nothing.
+    const checks = rows.first().locator("[data-slot=github-commit-checks]")
+    await expect(checks).toHaveText("failed")
+    await expect(checks).toHaveAttribute("aria-label", "Checks: CI running · Deploy failed")
+    await expect(checks).toHaveAttribute("href", /[?&]tab=actions&workflow=701$/)
+    await expect(rows.nth(1).locator("[data-slot=github-commit-checks]")).toHaveCount(0)
 
     const pulls = page.locator("[data-slot=github-open-pulls]")
     await expect(pulls.locator("[data-slot=choice-row]")).toHaveCount(2)
@@ -246,11 +389,14 @@ test.describe("the views", () => {
     await expect(readme.getByRole("heading", { name: "api" })).toBeVisible()
     await expect(readme.getByRole("heading", { name: "Getting started" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible()
-    // A link beside the README goes to GitHub's page of that file.
-    await expect(readme.getByRole("link", { name: "CONTRIBUTING.md" })).toHaveAttribute(
+    // A link beside the README goes to GitHub's page of that file, in this tab.
+    const contributing = readme.getByRole("link", { name: "CONTRIBUTING.md" })
+    await expect(contributing).toHaveAttribute(
       "href",
       "https://github.com/northwind/api/blob/main/CONTRIBUTING.md",
     )
+    await expect(contributing).toHaveAttribute("rel", "noopener noreferrer")
+    await expect(readme.locator("a[target=_blank]")).toHaveCount(0)
 
     // The side column stands beside the main one on a desk and above it on a phone.
     const about = page.getByRole("complementary", { name: "About this repository" })
@@ -280,9 +426,9 @@ test.describe("the views", () => {
     await page.goBack()
     await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1$/)
 
-    await page.locator("[data-slot=github-checks-latest]").waitFor()
-    await page.getByRole("link", { name: "Actions", exact: true }).click()
-    await expect(page).toHaveURL(/[?&]tab=actions$/)
+    // A commit's checks open the workflow that said the worst of them.
+    await page.getByRole("link", { name: "Checks: CI running · Deploy failed" }).click()
+    await expect(page).toHaveURL(/[?&]tab=actions&workflow=701$/)
   })
 
   for (const width of [1440, 390]) {
@@ -321,6 +467,77 @@ test.describe("the views", () => {
     })
   }
 
+  // Every read held, then let go one at a time in an order, with the numbers a repository
+  // may have; after each, every section head drawn before stands where it stood.
+  const STILL: {
+    name: string
+    order: OverviewRead[]
+    language?: false
+    commits?: number
+    pulls?: number
+    runs?: false
+    readme?: "none" | "long"
+    checkouts?: number
+  }[] = [
+    {
+      name: "the fixture's numbers, the side column's reads last",
+      order: ["commits", "pulls", "readme", "runs", "languages", "git"],
+    },
+    {
+      name: "no runs, no languages, no README, one commit, no pull request, no checkout",
+      order: ["readme", "git", "pulls", "commits", "runs", "languages"],
+      language: false,
+      commits: 1,
+      pulls: 0,
+      runs: false,
+      readme: "none",
+      checkouts: 0,
+    },
+    {
+      name: "no commits, many pull requests, a long README, many checkouts",
+      order: ["pulls", "readme", "runs", "git", "languages", "commits"],
+      commits: 0,
+      pulls: 7,
+      readme: "long",
+      checkouts: 4,
+    },
+    {
+      name: "many commits, one pull request, the main column's reads last",
+      order: ["git", "languages", "runs", "readme", "pulls", "commits"],
+      commits: 9,
+      pulls: 1,
+    },
+  ]
+  for (const width of [390, 820, 1440]) {
+    for (const each of STILL) {
+      test(`Overview holds still at ${width}px with ${each.name}`, async ({ page }) => {
+        test.setTimeout(90_000)
+        await page.setViewportSize({ width, height: 900 })
+        await mockGitHubRepo(page)
+        const releases = await holdOverview(page, each)
+        await page.goto(API)
+        const overview = page.locator("[data-slot=github-repo-overview]")
+        await expect(overview.getByRole("heading", { name: "Recent commits" })).toBeVisible()
+        if (width === 820) await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+        await risen(page)
+        let seen = await headTops(page)
+        for (const read of each.order) {
+          await releases[read]()
+          await page.waitForTimeout(150)
+          await risen(page)
+          const now = await headTops(page)
+          for (const [head, top] of Object.entries(seen)) {
+            expect(now[head], `"${head}" after ${read} landed`).toBe(top)
+          }
+          seen = now
+        }
+        // Everything landed: the README's head is the last drawn, and nothing waits.
+        await expect(overview.locator("[data-slot=github-readme]")).toBeVisible()
+        await expect(overview.locator("[data-slot=skeleton]")).toHaveCount(0)
+      })
+    }
+  }
+
   test("Overview on a phone: one column, nothing sideways, commits cut to one line", async ({
     page,
   }) => {
@@ -350,7 +567,18 @@ test.describe("the views", () => {
     page,
   }) => {
     await mockGitHubRepo(page)
-    // Registered after the mock, so they answer first.
+    // Registered after the mock, so they answer first. GitHub gave this one a language, so its
+    // Languages section is drawn and its read can fail.
+    const notes = repositories.find((each) => each.fullName === "mira-dev/notes")!
+    await page.route("**/api/v1/github/connections/1/repos/mira-dev/notes", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ...repositoryDetail(notes), language: "Go" }),
+          })
+        : route.fallback(),
+    )
     await page.route("**/api/v1/github/connections/1/repos/mira-dev/notes/readme", (route) =>
       route.fulfill({
         status: 200,
@@ -396,6 +624,97 @@ test.describe("the views", () => {
     await expect(languages.getByRole("img", { name: /^Go 100%/ })).toBeVisible()
     await pulls.getByRole("button", { name: "Try again" }).click()
     await expect(pulls).toHaveText("No open pull requests.")
+  })
+
+  test("a README too long to read here says so, with the way to it on GitHub", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.route("**/api/v1/github/connections/1/repos/mira-dev/notes/readme", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          found: true,
+          path: "README.md",
+          truncated: true,
+          htmlUrl: "https://github.com/mira-dev/notes/blob/main/README.md",
+        }),
+      }),
+    )
+    await page.goto("/github/mira-dev/notes?account=1")
+    const readme = page.locator("[data-slot=github-readme]")
+    await expect(readme).toHaveText("The README is too long to read here; it is on GitHub.")
+    await expect(readme.getByRole("link", { name: "on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/mira-dev/notes/blob/main/README.md",
+    )
+  })
+
+  test("the line holds its command's place until Local Git says whether it is here", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let failing = true
+    await page.route("**/api/v1/git/", async (route) => {
+      await held
+      if (!failing) return route.fallback()
+      return route.fulfill({
+        status: 502,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "git_unavailable", message: "down" } }),
+      })
+    })
+    await page.goto(API)
+    const identity = page.locator("[data-slot=github-repo-identity]")
+    await expect(identity).toContainText("private")
+    // Neither Clone nor Open while it is not known which; the place is held.
+    await expect(identity.locator("[data-waiting=command]")).toBeVisible()
+    await expect(identity.getByRole("button", { name: "Clone to server" })).toHaveCount(0)
+    await expect(identity.getByRole("link", { name: "Open in Local Git" })).toHaveCount(0)
+    release()
+    // Local Git did not answer: said in one line with Try again, and no "No checkout yet."
+    const here = page.locator("[data-slot=github-on-this-server]")
+    await expect(here).toContainText("Local Git did not hand over the checkouts.")
+    await expect(here).not.toContainText("No checkout yet.")
+    failing = false
+    await here.getByRole("button", { name: "Try again" }).click()
+    await expect(here.getByRole("link", { name: "/srv/northwind-api" })).toBeVisible()
+    await expect(identity.getByRole("link", { name: "Open in Local Git" })).toBeVisible()
+  })
+
+  test("Refresh reads the Overview again with what it shows kept up", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    const rows = page.locator("[data-slot=github-commit-row]")
+    await expect(rows).toHaveCount(2)
+    await expect(page.locator("[data-slot=github-checkouts]")).toBeVisible()
+    await expect(page.locator("[data-slot=github-readme]")).toContainText("Getting started")
+    // Every read held from here: a Refresh that dropped what it showed would draw ghosts.
+    let asked = 0
+    const never = new Promise<void>(() => {})
+    for (const each of ["commits", "pulls", "readme", "languages", "actions/runs"]) {
+      await page.route(`**/api/v1/github/connections/1/repos/northwind/api/${each}*`, async () => {
+        asked++
+        await never
+      })
+    }
+    await page.route("**/api/v1/git/", async () => {
+      asked++
+      await never
+    })
+    await page.keyboard.press("F5")
+    await expect.poll(() => asked).toBe(6)
+    await expect(rows).toHaveCount(2)
+    await expect(page.locator("[data-slot=github-repo-overview] [data-slot=skeleton]")).toHaveCount(
+      0,
+    )
+    await expect(page.locator("[data-slot=github-checkouts]")).toBeVisible()
+    await expect(
+      page
+        .locator("[data-slot=github-repo-identity]")
+        .getByRole("link", { name: "Open in Local Git" }),
+    ).toBeVisible()
   })
 
   test("a repository with no checkout offers Clone", async ({ page }) => {

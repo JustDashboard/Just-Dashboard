@@ -1,5 +1,6 @@
 import type { RepoLanguage } from "@/lib/git-languages"
 import type { GitHubLanguages, GitHubRun } from "@/lib/github-types"
+import { runState, type RunTone } from "@/components/github/repo/model"
 import type { GitRepo } from "@/lib/types"
 
 /**
@@ -153,50 +154,56 @@ export function languageShares(answer: GitHubLanguages | undefined): RepoLanguag
     .sort((a, b) => b.share - a.share)
 }
 
-/** As many workflows as the Overview's Checks names; Actions has the rest. */
-export const OVERVIEW_CHECKS = 4
+/** How much a run's tone weighs when a commit's runs are said as one word. */
+const CHECK_WEIGHT: Record<RunTone, number> = {
+  danger: 4,
+  warning: 3,
+  notice: 2,
+  success: 1,
+  neutral: 0,
+}
 
 /**
- * Each workflow's latest run on the default branch, in the order GitHub
- * lists runs (newest first), as the Overview's Checks says them: the run
- * that says how that workflow stands now, a few workflows at most.
+ * How a commit's checks stand, as GitHub marks a commit in its history: the
+ * latest run of each workflow at that commit (runs come newest first), and
+ * the one word they say together, the worst of them (and its run, whose
+ * workflow the mark opens in Actions). A failed run outweighs
+ * one still running, which outweighs a success; a skipped or cancelled run
+ * says something only when nothing else ran. Undefined when no run was made
+ * at that commit, which is drawn as nothing.
  */
-export function overviewChecks(
+export function commitChecks(
   runs: GitHubRun[],
-  branch: string,
-  max = OVERVIEW_CHECKS,
-): GitHubRun[] {
+  sha: string,
+): { word: string; tone: RunTone; run: GitHubRun; runs: GitHubRun[]; says: string } | undefined {
   const seen = new Set<number>()
   const latest: GitHubRun[] = []
   for (const run of runs) {
-    if (run.branch !== branch || seen.has(run.workflowId)) continue
+    if (run.sha !== sha || seen.has(run.workflowId)) continue
     seen.add(run.workflowId)
     latest.push(run)
-    if (latest.length === max) break
   }
-  return latest
+  if (latest.length === 0) return undefined
+  let worst = latest[0]
+  for (const run of latest.slice(1)) {
+    if (CHECK_WEIGHT[runState(run).tone] > CHECK_WEIGHT[runState(worst).tone]) worst = run
+  }
+  const { word, tone } = runState(worst)
+  const says = latest.map((run) => `${run.name} ${runState(run).word}`).join(" · ")
+  return { word, tone, run: worst, runs: latest, says }
 }
 
-/** As many worktrees as the Overview names before it counts the rest. */
-export const OVERVIEW_WORKTREES = 3
-
 /**
- * The checkouts the Overview names: every checkout that is not a worktree,
- * then a few worktrees, and the rest counted in one line that opens the
- * main checkout in Local Git (where its worktrees are listed). Rows never
- * grow, so a repository with forty worktrees is still a short section.
+ * The one checkout the Overview names, and how many others there are: a
+ * checkout that is not a worktree before any worktree (`localCheckoutsOf`
+ * orders them so). One row whatever the server holds, so the section is one
+ * height before Local Git answers and after; the rest are in Local Git, one
+ * press away.
  */
-export function overviewCheckouts(
-  checkouts: GitRepo[],
-  max = OVERVIEW_WORKTREES,
-): { shown: GitRepo[]; more?: { count: number; main: string } } {
-  const mains = checkouts.filter((checkout) => !checkout.worktree)
-  const worktrees = checkouts.filter((checkout) => checkout.worktree)
-  const shown = [...mains, ...worktrees.slice(0, max)]
-  const rest = worktrees.slice(max)
-  if (rest.length === 0) return { shown }
-  return {
-    shown,
-    more: { count: rest.length, main: rest[0].main ?? mains[0]?.path ?? rest[0].path },
-  }
+export function overviewCheckout(checkouts: GitRepo[]): {
+  shown?: GitRepo
+  others: number
+} {
+  const shown = checkouts.find((checkout) => !checkout.worktree) ?? checkouts[0]
+  return { shown, others: Math.max(0, checkouts.length - 1) }
 }

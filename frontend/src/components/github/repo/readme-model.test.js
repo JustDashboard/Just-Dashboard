@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { absoluteReadme, languageShares, overviewCheckouts, overviewChecks } from "./readme-model"
+import { absoluteReadme, commitChecks, languageShares, overviewCheckout } from "./readme-model"
 
 describe("absoluteReadme", () => {
   const at = (source, path) => absoluteReadme(source, "northwind/api", "main", path)
@@ -109,31 +109,56 @@ test("languageShares turns bytes into shares, largest first, crumbs dropped", ()
   expect(languageShares(undefined)).toEqual([])
 })
 
-describe("overviewChecks", () => {
-  const run = (id, workflowId, branch = "main") => ({ id, workflowId, branch })
-  test("each workflow's newest run on the branch, in GitHub's order", () => {
-    const runs = [run(9, 1), run(8, 2, "feature"), run(7, 1), run(6, 2), run(5, 3)]
-    expect(overviewChecks(runs, "main").map((r) => r.id)).toEqual([9, 6, 5])
+describe("commitChecks", () => {
+  const run = (id, workflowId, sha, status, conclusion, name = `W${workflowId}`) => ({
+    id,
+    workflowId,
+    sha,
+    status,
+    conclusion,
+    name,
   })
-  test("a few workflows at most", () => {
-    const runs = [1, 2, 3, 4, 5, 6].map((n) => run(n, n))
-    expect(overviewChecks(runs, "main")).toHaveLength(4)
-    expect(overviewChecks([], "main")).toEqual([])
+  test("each workflow's latest run at the commit, said as the worst of them", () => {
+    const runs = [
+      run(9, 1, "a", "in_progress", undefined, "CI"),
+      run(8, 2, "a", "completed", "failure", "Deploy"),
+      run(7, 1, "a", "completed", "success", "CI"),
+      run(6, 3, "b", "completed", "failure"),
+    ]
+    expect(commitChecks(runs, "a")).toEqual({
+      word: "failed",
+      tone: "danger",
+      run: runs[1],
+      runs: [runs[0], runs[1]],
+      says: "CI running · Deploy failed",
+    })
+    expect(commitChecks(runs, "c")).toBeUndefined()
+  })
+  test("running outweighs a success, and a skipped run says nothing beside one", () => {
+    expect(
+      commitChecks([run(2, 1, "a", "completed", "success"), run(1, 2, "a", "queued")], "a")?.word,
+    ).toBe("queued")
+    expect(
+      commitChecks(
+        [run(2, 1, "a", "completed", "skipped"), run(1, 2, "a", "completed", "success")],
+        "a",
+      )?.word,
+    ).toBe("succeeded")
+    expect(commitChecks([run(1, 1, "a", "completed", "cancelled")], "a")?.word).toBe("cancelled")
   })
 })
 
-describe("overviewCheckouts", () => {
-  const checkout = (path, worktree) => ({ path, worktree, main: worktree ? "/srv/a" : undefined })
-  test("the checkouts first, then a few worktrees, the rest counted into the main one", () => {
-    const all = [
-      checkout("/srv/a"),
-      ...["w1", "w2", "w3", "w4", "w5"].map((name) => checkout(`/srv/${name}`, true)),
-    ]
-    const { shown, more } = overviewCheckouts(all)
-    expect(shown.map((c) => c.path)).toEqual(["/srv/a", "/srv/w1", "/srv/w2", "/srv/w3"])
-    expect(more).toEqual({ count: 2, main: "/srv/a" })
+describe("overviewCheckout", () => {
+  const checkout = (path, worktree) => ({ path, worktree })
+  test("a checkout before its worktrees, the rest counted", () => {
+    const all = [checkout("/srv/w1", true), checkout("/srv/a"), checkout("/srv/w2", true)]
+    expect(overviewCheckout(all)).toEqual({ shown: all[1], others: 2 })
   })
-  test("nothing counted when every worktree is named", () => {
-    expect(overviewCheckouts([checkout("/srv/a"), checkout("/srv/w1", true)]).more).toBeUndefined()
+  test("worktrees alone, one, and none", () => {
+    expect(overviewCheckout([checkout("/srv/w1", true)])).toEqual({
+      shown: checkout("/srv/w1", true),
+      others: 0,
+    })
+    expect(overviewCheckout([])).toEqual({ shown: undefined, others: 0 })
   })
 })

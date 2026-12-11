@@ -25,7 +25,12 @@ import {
 import { RepoOverview } from "@/components/github/repo/overview"
 import { RepoPullsWorkbench } from "@/components/github/repo/pulls"
 import { RepoSettings } from "@/components/github/repo/settings"
-import { REPO_VIEW_PARAMS, RepoProvider, repoPathOf } from "@/components/github/repo/shared"
+import {
+  REPO_VIEW_PARAMS,
+  RepoProvider,
+  repoPathOf,
+  useReadAgain,
+} from "@/components/github/repo/shared"
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
@@ -270,13 +275,18 @@ function RepoLoaded({
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [cloning, setCloning] = useState(false)
-  // Local Git's own list, matched by remote rather than by folder name.
+  // Local Git's own list, matched by remote rather than by folder name. The
+  // page's Refresh reads it again with the checkouts kept up, so the line's
+  // command does not flip to Clone and back while it does.
   const local = usePoll(
     (signal) => get<{ available: boolean; repos: GitRepo[] }>("/git/", undefined, signal),
     0,
-    [round],
+    [],
   )
+  useReadAgain(round, local.refresh)
   const checkouts = localCheckoutsOf(local.data?.repos, repo.fullName)
+  const checkoutsLoading = !local.data && local.loading
+  const checkoutsFailed = !local.data && local.error ? { retry: local.refresh } : undefined
   // The settings are mounted once opened and then kept, so an edit is
   // still held, and its bar still up, while another view is looked at.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
@@ -338,7 +348,13 @@ function RepoLoaded({
 
   return (
     <RepoProvider value={value}>
-      {head(<RepoIdentity checkouts={checkouts} onClone={() => setCloning(true)} />)}
+      {head(
+        <RepoIdentity
+          checkouts={checkouts}
+          checkoutsLoading={checkoutsLoading}
+          onClone={() => setCloning(true)}
+        />,
+      )}
       <Tabs value={tab} onValueChange={switchTab} className="flex min-h-0 flex-1 flex-col gap-0">
         <ViewTabList
           label={`Views of ${repo.fullName}`}
@@ -351,7 +367,8 @@ function RepoLoaded({
             <div className={READING}>
               <RepoOverview
                 checkouts={checkouts}
-                checkoutsLoading={!local.data && local.loading}
+                checkoutsLoading={checkoutsLoading}
+                checkoutsFailed={checkoutsFailed}
                 onClone={() => setCloning(true)}
               />
             </div>

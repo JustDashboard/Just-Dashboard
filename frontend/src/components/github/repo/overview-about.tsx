@@ -7,42 +7,41 @@ import { LanguageBar, LanguageList } from "@/components/git/languages"
 import { BranchChip } from "@/components/git/marks"
 import { LanguageMark } from "@/components/language-icon"
 import { Section } from "@/components/section"
-import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  languageShares,
-  overviewCheckouts,
-  overviewChecks,
-} from "@/components/github/repo/readme-model"
-import { runState, type RepoTab, type RunTone } from "@/components/github/repo/model"
-import { LabelTag, useRepo } from "@/components/github/repo/shared"
+import { languageShares, overviewCheckout } from "@/components/github/repo/readme-model"
+import type { RepoTab } from "@/components/github/repo/model"
+import { LabelTag, useReadAgain, useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
 import { get } from "@/lib/api"
 import { ago, calendarDate, compactCount, plural, timestamp } from "@/lib/format"
 import { githubRepoHref, localGitHref } from "@/lib/github"
-import type { GitHubLanguages, GitHubRunPage } from "@/lib/github-types"
+import type { GitHubLanguages } from "@/lib/github-types"
 import type { GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
- * The Overview's side column, from `lg` beside the main one and first on a
- * phone: what the repository is (About), whether it is on this server, what
- * it is written in, and how its checks last ran on the default branch.
+ * The Overview's side column, from `lg` beside the main one and first below
+ * it: what the repository is (About), whether it is on this server, and what
+ * it is written in.
  *
- * Sections that may not be drawn at all (Languages when GitHub measured
- * nothing, Checks when there are no runs) come last, so the ones above them
- * never move.
+ * Below `lg` it stands over the main column, so it is one height before its
+ * reads land and after, whatever the repository holds: About is the
+ * repository's own facts, the checkout is one row, and Languages is drawn
+ * only where GitHub gave the repository a language, at one height in every
+ * state.
  */
 export function RepoAbout({
   checkouts,
   checkoutsLoading,
+  checkoutsFailed,
   onClone,
   className,
 }: {
   checkouts: GitRepo[]
   checkoutsLoading: boolean
+  checkoutsFailed?: { retry: () => void }
   onClone: () => void
   className?: string
 }) {
@@ -53,9 +52,13 @@ export function RepoAbout({
       className={cn("flex min-w-0 flex-col gap-10", className)}
     >
       <About />
-      <OnThisServer checkouts={checkouts} loading={checkoutsLoading} onClone={onClone} />
-      <Languages key={repo.fullName} />
-      <Checks />
+      <OnThisServer
+        checkouts={checkouts}
+        loading={checkoutsLoading}
+        failed={checkoutsFailed}
+        onClone={onClone}
+      />
+      {repo.language && <Languages key={repo.fullName} />}
     </aside>
   )
 }
@@ -140,31 +143,35 @@ function About() {
   )
 }
 
-/** One checkout row's box, its ghost's too. */
+/** The checkout's row, its ghost's and every other state's too. */
 const CHECKOUT_ROW = "flex h-10 min-w-0 items-center gap-2"
 
 /**
- * Where the repository is on this server: each checkout's folder, opening it
- * in Local Git, its branch, and its changes when it has some. The checkouts
- * come before their worktrees, and past a few worktrees the rest are one
- * line into Local Git, so the section never grows past a screen. None is one
- * line and **Clone**.
+ * Where the repository is on this server: one checkout's folder, opening it
+ * in Local Git, its branch, and its changes when it has some; a checkout
+ * before a worktree, and how many there are in all as the head's count. One
+ * row whatever the server holds, so the section is one height before Local
+ * Git answers and after; the others are in Local Git, where the folder
+ * leads. None is one line and **Clone**; a list Local Git could not give is
+ * one line with Try again.
  */
 function OnThisServer({
   checkouts,
   loading,
+  failed,
   onClone,
 }: {
   checkouts: GitRepo[]
   loading: boolean
+  failed?: { retry: () => void }
   onClone: () => void
 }) {
   const { controlReason } = useRepo()
-  const { shown, more } = overviewCheckouts(checkouts)
+  const { shown, others } = overviewCheckout(checkouts)
   return (
     <Section
       title="On this server"
-      count={checkouts.length > 1 ? plural(checkouts.length, "checkout") : undefined}
+      count={others > 0 ? plural(others + 1, "checkout") : undefined}
       className="animate-rise"
     >
       <div data-slot="github-on-this-server" className="min-w-0">
@@ -173,7 +180,11 @@ function OnThisServer({
             <Skeleton className="h-4 w-40" />
             <Skeleton className="h-4 w-12" />
           </div>
-        ) : checkouts.length === 0 ? (
+        ) : failed && !shown ? (
+          <div className={CHECKOUT_ROW}>
+            <OverviewFailed what="checkouts" onRetry={failed.retry} by="Local Git" />
+          </div>
+        ) : !shown ? (
           <div data-slot="github-no-checkout" className={cn(CHECKOUT_ROW, "justify-between")}>
             <p className="min-w-0 truncate text-body text-muted-foreground">No checkout yet.</p>
             {!controlReason && (
@@ -184,73 +195,20 @@ function OnThisServer({
             )}
           </div>
         ) : (
-          <ul className="min-w-0 divide-y divide-hairline" data-slot="github-checkouts">
-            {shown.map((checkout) => (
-              <li key={checkout.path} className={CHECKOUT_ROW}>
-                <Link
-                  href={localGitHref(checkout.path)}
-                  title={checkout.worktree ? `A worktree of ${checkout.main}` : undefined}
-                  className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
-                >
-                  {checkout.path}
-                </Link>
-                <BranchChip
-                  branch={checkout.branch}
-                  detached={checkout.detached}
-                  className="shrink-0"
-                />
-                {checkout.dirty && checkout.changes > 0 && (
-                  <span className="numeric ml-auto shrink-0 text-hint text-warning">
-                    {plural(checkout.changes, "change")}
-                  </span>
-                )}
-              </li>
-            ))}
-            {more && (
-              <li className={CHECKOUT_ROW}>
-                <Link
-                  href={localGitHref(more.main)}
-                  className="min-w-0 truncate rounded-sm text-body text-muted-foreground focus-ring hover:text-foreground hover:underline"
-                >
-                  and {plural(more.count, "more worktree")}
-                </Link>
-              </li>
+          <div data-slot="github-checkouts" className={CHECKOUT_ROW}>
+            <Link
+              href={localGitHref(shown.path)}
+              title={shown.worktree ? `A worktree of ${shown.main}` : shown.path}
+              className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
+            >
+              {shown.path}
+            </Link>
+            <BranchChip branch={shown.branch} detached={shown.detached} className="shrink-0" />
+            {shown.dirty && shown.changes > 0 && (
+              <span className="numeric ml-auto shrink-0 text-hint text-warning">
+                {plural(shown.changes, "change")}
+              </span>
             )}
-          </ul>
-        )}
-      </div>
-    </Section>
-  )
-}
-
-/**
- * What it is written in: GitHub's bar in Linguist's colours, and under it
- * the largest few by their own logos and shares, on one line so the section
- * is one height whatever the repository holds (the rest on hover). Not drawn once GitHub has
- * measured nothing; a read GitHub refused is one line with Try again.
- */
-function Languages() {
-  const { repo, path, round } = useRepo()
-  const read = usePoll((signal) => get<GitHubLanguages>(path("/languages"), undefined, signal), 0, [
-    repo.fullName,
-    round,
-  ])
-  const shares = languageShares(read.data)
-  if (read.data && shares.length === 0) return null
-  return (
-    <Section title="Languages" className="animate-rise">
-      <div data-slot="github-languages" className="flex min-w-0 flex-col gap-3">
-        {read.data ? (
-          <>
-            <LanguageBar languages={shares} className="h-2" />
-            <LanguageList languages={shares} max={3} />
-          </>
-        ) : read.error ? (
-          <OverviewFailed what="languages" onRetry={read.refresh} slot="github-languages-failed" />
-        ) : (
-          <div aria-hidden className="space-y-3">
-            <Skeleton className="h-2 w-full rounded-full" />
-            <Skeleton className="h-4 w-3/4" />
           </div>
         )}
       </div>
@@ -258,68 +216,46 @@ function Languages() {
   )
 }
 
-const CHECK_DOT: Record<RunTone, DotTone> = {
-  success: "running",
-  danger: "danger",
-  warning: "warning",
-  notice: "notice",
-  neutral: "stopped",
-}
-
-/** One check row's box, its ghost's too. */
-const CHECK_ROW = "flex h-10 min-w-0 items-center gap-3"
+/** The languages' box in every state: the bar, a gap and the line of names. */
+const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between"
 
 /**
- * How each workflow last ran on the default branch, newest first: its name,
- * its state as a dot and a word, and when. Drawn only when GitHub let the
- * runs be read and there are some; the rest of a workflow's runs are in
- * Actions.
+ * What it is written in: GitHub's bar in Linguist's colours, and under it
+ * the largest few by their own logos and shares, on one line so the section
+ * is one height whatever the repository holds (the rest on hover). Drawn
+ * only for a repository GitHub gave a language (`RepoAbout`), which is one
+ * it has measured; should the list come back empty all the same, the
+ * language GitHub named stands alone in the same box. A read GitHub refused
+ * is one line with Try again.
  */
-function Checks() {
+function Languages() {
   const { repo, path, round } = useRepo()
-  const href = useViewHref()
-  const now = useNow(60_000)
-  const read = usePoll(
-    (signal) =>
-      get<GitHubRunPage>(path("/actions/runs"), { branch: repo.defaultBranch, page: 1 }, signal),
-    0,
-    [repo.fullName, repo.defaultBranch, round],
-  )
-  const checks = read.data ? overviewChecks(read.data.runs, repo.defaultBranch) : undefined
-  if (read.error || checks?.length === 0) return null
+  const read = usePoll((signal) => get<GitHubLanguages>(path("/languages"), undefined, signal), 0, [
+    repo.fullName,
+  ])
+  useReadAgain(round, read.refresh)
+  const shares = languageShares(read.data)
   return (
-    <Section
-      title="Checks"
-      link={{ href: href("actions"), label: "Actions" }}
-      className="animate-rise"
-    >
-      <ul className="min-w-0 divide-y divide-hairline" data-slot="github-checks-latest">
-        {checks
-          ? checks.map((run) => {
-              const state = runState(run)
-              return (
-                <li key={run.id} className={CHECK_ROW}>
-                  <span className="min-w-0 flex-1 truncate text-body font-medium" title={run.title}>
-                    {run.name}
-                  </span>
-                  <Status tone={CHECK_DOT[state.tone]} label={state.word} className="shrink-0" />
-                  <time
-                    dateTime={run.createdAt}
-                    title={timestamp(run.createdAt)}
-                    className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground"
-                  >
-                    {ago(new Date(run.createdAt).getTime(), now)}
-                  </time>
-                </li>
-              )
-            })
-          : Array.from({ length: 2 }, (_, index) => (
-              <li key={index} aria-hidden data-slot="skeleton" className={CHECK_ROW}>
-                <Skeleton className="h-4 flex-1" />
-                <Skeleton className="h-4 w-16" />
-              </li>
-            ))}
-      </ul>
+    <Section title="Languages" className="animate-rise">
+      <div data-slot="github-languages" className={LANGUAGES_BOX}>
+        {read.data && shares.length > 0 ? (
+          <>
+            <LanguageBar languages={shares} className="h-2" />
+            <LanguageList languages={shares} max={3} />
+          </>
+        ) : read.data ? (
+          <span className="mt-auto text-xs">
+            <LanguageMark language={repo.language!} />
+          </span>
+        ) : read.error ? (
+          <OverviewFailed what="languages" onRetry={read.refresh} slot="github-languages-failed" />
+        ) : (
+          <>
+            <Skeleton aria-hidden className="h-2 w-full rounded-full" />
+            <Skeleton aria-hidden className="h-4 w-3/4" />
+          </>
+        )}
+      </div>
     </Section>
   )
 }
@@ -334,23 +270,35 @@ export function useViewHref() {
   }
 }
 
-/** A read GitHub refused, in one line with the way to ask again. */
+/**
+ * A read that failed, in one line with the way to ask again: the words give
+ * way before **Try again** does, so it stays one line in the side column too.
+ */
 export function OverviewFailed({
   what,
   onRetry,
   slot,
+  by = "GitHub",
 }: {
   what: string
   onRetry: () => void
   slot?: string
+  /** Who did not answer: GitHub, or Local Git for the checkouts. */
+  by?: string
 }) {
+  const words = `${by} did not hand over the ${what}.`
   return (
-    <p data-slot={slot} className="text-body text-muted-foreground">
-      GitHub did not hand over the {what}.{" "}
+    <p
+      data-slot={slot}
+      className="flex min-w-0 items-baseline gap-1 text-body text-muted-foreground"
+    >
+      <span className="min-w-0 truncate" title={words}>
+        {words}
+      </span>
       <button
         type="button"
         onClick={onRetry}
-        className="rounded-sm font-medium text-foreground focus-ring hover:underline"
+        className="shrink-0 rounded-sm font-medium text-foreground focus-ring hover:underline"
       >
         Try again
       </button>
