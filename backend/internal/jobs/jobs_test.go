@@ -77,8 +77,8 @@ func TestStartRunsAndSucceeds(t *testing.T) {
 // Start answers with the job as it began, running, however fast its runner is.
 // A runner that returns at once can be over within a few hundred nanoseconds,
 // so the loop starts enough of them for an answer read back after the start to
-// be caught: every run on four cores, nearly every one on two, and about four
-// in five on one.
+// be caught: every run on four cores or more, about nine in ten on two, and
+// about four in five on one.
 func TestStartAnswersWithTheJobAsItBegan(t *testing.T) {
 	m := testManager(t)
 	for i := range 20000 {

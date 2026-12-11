@@ -20,12 +20,13 @@ again. A job inverts that — `context.Background()`, a ring buffer with a seque
 running and the transcript complete.
 
 - `Manager.Start(spec, run)` returns immediately with the job as it began, running however fast its
-  runner, and `api.startJob` answers `202` with it. `StartExclusive(prefix, …)` starts nothing while a
-  job of that kind family runs and returns that job instead, checked and started under one lock.
-  The `certbot.` family also takes certbot's turn (`proxysvc.HoldCertbot`, wrapped
-  around every runner by `api.startCertbotJob`): a job that finds a deployment run ordering a
-  certificate starts as before and waits in its own console, naming the run, as the run's certificate
-  step waits for a job — one certbot across the dashboard, with certbot's own lock left to arbitrate
+  runner is, and `api.startJob` answers `202` with it. `StartExclusive(prefix, …)` starts nothing
+  while a job of that kind family runs and returns that job instead, checked and started under one
+  lock; when it does start one, it answers as `Start` does. The `certbot.` family also takes
+  certbot's turn (`proxysvc.HoldCertbot`, wrapped around every runner by `api.startCertbotJob`): a
+  job that finds a deployment run ordering a certificate starts as before and waits in its own
+  console, naming the run, as the run's certificate step waits for a job — one certbot across the
+  dashboard, with certbot's own lock left to arbitrate
   only against what the dashboard does not run (see the certificate step in
   [`deployments/implementation.md`](../deployments/implementation.md)). `Emitter` gives runners `Status`, `Line`, `Run`/`RunEnv` through
   `hostexec.CommandOnHost`, and `RunCmd` for a command the caller built on the side it chose. A slow subscriber is skipped rather than allowed to stall

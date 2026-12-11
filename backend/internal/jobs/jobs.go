@@ -212,10 +212,11 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 	// From Background, not from the request: the whole point is that this
 	// outlives the call that asked for it.
 	ctx, cancel := context.WithTimeout(context.Background(), spec.Timeout)
-	// Start answers with the job as it began, kept here rather than read back
-	// from the entry. Read back, a runner that returns at once could already be
-	// over, and a console handed a finished job never opens its stream, so it
-	// showed the outcome without a line of output.
+	// Answered with this value, not read back from the entry after the go
+	// below: a runner that returns at once could be over by then, and the job
+	// console (useJobConsole, frontend/src/components/job-console.tsx) opens a
+	// job's stream only while it runs, so a job handed over finished would show
+	// no output and never fire onSuccess.
 	job := Job{
 		ID: newID(), Kind: spec.Kind, Title: spec.Title, Target: spec.Target,
 		Status: StatusRunning, StartedAt: time.Now().UTC(), StartedBy: spec.StartedBy, Capability: spec.Capability,
