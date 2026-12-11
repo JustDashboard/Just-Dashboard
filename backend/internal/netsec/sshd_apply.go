@@ -456,7 +456,13 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	}
 	if !reloaded {
 		res.NotRunning = true
-		out.Status("sshd is not running, so nothing was reloaded: the settings apply when it starts.")
+		if readSSHSocket(ctx).Active() {
+			// Socket activation: sshd is started by the next connection and
+			// reads the new file then, so "not running" would mislead.
+			out.Status("sshd starts on the next connection and reads these settings then.")
+		} else {
+			out.Status("sshd is not running, so nothing was reloaded: the settings apply when it starts.")
+		}
 		return res, nil
 	}
 	res.Reloaded = true

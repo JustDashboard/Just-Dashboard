@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -404,6 +405,52 @@ func TestApplyDoesNotStartAStoppedSSHD(t *testing.T) {
 	res, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{})
 	if err != nil || !res.NotRunning || res.Reloaded || res.Failure() != nil {
 		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
+
+// statusLines keeps what an apply says, for a test that reads its words.
+type statusLines struct{ said []string }
+
+func (s *statusLines) Status(format string, args ...any) {
+	s.said = append(s.said, fmt.Sprintf(format, args...))
+}
+func (s *statusLines) Line(string, string) {}
+
+// Behind a socket an idle sshd.service is not "stopped": the next connection
+// starts it with the new file, and the apply says that instead.
+func TestApplyOnAnIdleSocketSaysWhenItApplies(t *testing.T) {
+	deploy, _ := edKey(t, "deploy")
+	for _, tc := range []struct {
+		name   string
+		socket SSHSocket
+		want   string
+	}{
+		{"stopped", SSHSocket{}, "sshd is not running"},
+		{"socket", SSHSocket{Unit: "ssh.socket", Ports: []string{"22"}}, "starts on the next connection"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeHost(t, map[string]string{
+				"/etc/ssh/sshd_config":              ubuntuMain,
+				"/etc/passwd":                       "deploy:x:1000:1000::/home/deploy:/bin/bash\n",
+				"/home/deploy/.ssh/authorized_keys": deploy + "\n",
+			})
+			stubSSHD(t, root, "")
+			reloadSSHD = func(context.Context) (bool, error) { return false, nil }
+			svc := New()
+			plan, err := svc.PlanSSHSettings(t.Context(), map[string]string{"x11forwarding": "no"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			readSSHSocket = func(context.Context) SSHSocket { return tc.socket }
+			out := &statusLines{}
+			res, err := svc.ApplySSHPlan(t.Context(), plan, out)
+			if err != nil || !res.NotRunning {
+				t.Fatalf("res=%+v err=%v", res, err)
+			}
+			if last := out.said[len(out.said)-1]; !strings.Contains(last, tc.want) {
+				t.Fatalf("said %q, want %q", last, tc.want)
+			}
+		})
 	}
 }
 
