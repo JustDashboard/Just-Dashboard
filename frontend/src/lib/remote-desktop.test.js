@@ -4,7 +4,6 @@ import {
   defaultSessionMode,
   candidates,
   combosFor,
-  computerHues,
   desktopApp,
   displaySize,
   pathLabel,
@@ -17,6 +16,7 @@ import {
   streamOverscan,
   streamPageUrl,
   streamStage,
+  tailnetState,
 } from "./remote-desktop"
 
 const peer = (over) => ({
@@ -85,21 +85,27 @@ describe("candidates", () => {
     expect(offered.map((p) => p.id)).toEqual(["pc", "mac"])
     expect(peerOS("darwin")).toBe("macos")
     expect(peerOS("android")).toBeUndefined()
+
+    // Added by its full MagicDNS name, its host name, or matched by the
+    // backend to the device: each is taken, not offered again.
+    expect(
+      candidates(tailnet, [view({ host: "Workshop-PC.example.ts.net." })]).map((p) => p.id),
+    ).toEqual(["added", "mac"])
+    expect(candidates(tailnet, [view({ host: "studio" })]).map((p) => p.id)).toEqual([
+      "added",
+      "pc",
+    ])
+    expect(
+      candidates(tailnet, [view({ host: "10.0.0.4", peer: peer({ id: "pc" }) })]).map((p) => p.id),
+    ).toEqual(["added", "mac"])
   })
 })
 
-describe("computerHues", () => {
-  test("deals hues in the order computers were added, so a new one moves nobody", () => {
-    const first = computerHues([view({ id: "b", createdAt: 2 }), view({ id: "a", createdAt: 1 })])
-    const later = computerHues([
-      view({ id: "a", createdAt: 1 }),
-      view({ id: "b", createdAt: 2 }),
-      view({ id: "c", createdAt: 3 }),
-    ])
-    expect(later.get("a")).toBe(first.get("a"))
-    expect(later.get("b")).toBe(first.get("b"))
-    expect(new Set(later.values()).size).toBe(3)
-    expect([...later.values()]).not.toContain("var(--tag-slate)")
+describe("tailnetState", () => {
+  test("says a tailnet that cannot carry a session apart from one that can", () => {
+    expect(tailnetState({ installed: true, running: true })).toBe("on")
+    expect(tailnetState({ installed: true, running: false })).toBe("off")
+    expect(tailnetState({ installed: false, running: false })).toBe("absent")
   })
 })
 
@@ -137,6 +143,8 @@ describe("overviewVerdict", () => {
     expect(overviewVerdict(overview([view()], "missing")).label).toBe("Engine not running")
     expect(overviewVerdict(overview([view({ live: 2 })])).label).toBe("2 sessions open")
     expect(overviewVerdict(overview([view(), view({ id: "b" })])).label).toBe("All 2 ready")
+    // One computer is not "All 1".
+    expect(overviewVerdict(overview([view()])).label).toBe("Ready")
     const half = overviewVerdict(
       overview([view(), view({ id: "b", reach: { state: "offline", checkedAt: 0 } })]),
     )
@@ -189,9 +197,9 @@ describe("pathLabel", () => {
 
 describe("defaultSessionMode", () => {
   test("opens a Mac paired with Sunshine in Stream and everything else in Control", () => {
-    expect(defaultSessionMode({ os: "macos", streamHostId: 41 })).toBe("stream")
-    expect(defaultSessionMode({ os: "macos", streamHostId: 0 })).toBe("control")
-    expect(defaultSessionMode({ os: "windows", streamHostId: 41 })).toBe("control")
+    expect(defaultSessionMode({ os: "macos", streamPaired: true })).toBe("stream")
+    expect(defaultSessionMode({ os: "macos", streamPaired: false })).toBe("control")
+    expect(defaultSessionMode({ os: "windows", streamPaired: true })).toBe("control")
   })
 })
 

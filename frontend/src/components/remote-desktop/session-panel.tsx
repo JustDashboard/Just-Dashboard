@@ -140,7 +140,7 @@ export function SessionPanel({
             onClick={() => onMode("stream")}
           >
             <ProductGlyph id="sunshine" className="size-3" />
-            {computer.streamHostId ? "Switch to Stream" : "Set up Stream"}
+            {computer.streamPaired ? "Switch to Stream" : "Set up Stream"}
           </Button>
         </div>
       )}
