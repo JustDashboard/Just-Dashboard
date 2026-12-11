@@ -5,11 +5,26 @@ import { Markdown } from "./markdown"
 
 // Where the links of a body open: a new tab unless the caller asks for this one.
 
+// Every kind of link a body draws: written, a reference, a mention, an address in angle
+// brackets and a bare one, an HTML anchor, and a picture left as its link, in a line and alone.
 const SOURCE = [
   "See [the guide](https://example.com/guide), #12 and @mira-dev.",
+  'Also <https://example.com/auto>, https://example.com/bare and <a href="https://example.com/html">html</a>.',
+  "A ![dot](https://example.com/dot.png) in words.",
   "",
   "![a chart](https://example.com/chart.png)",
 ].join("\n")
+
+const HREFS = [
+  "https://example.com/guide",
+  "https://github.com/northwind/api/issues/12",
+  "https://github.com/mira-dev",
+  "https://example.com/auto",
+  "https://example.com/bare",
+  "https://example.com/html",
+  "https://example.com/dot.png",
+  "https://example.com/chart.png",
+]
 
 const draw = (props = {}) =>
   renderToStaticMarkup(
@@ -25,25 +40,18 @@ const anchors = (html) => [...html.matchAll(/<a\b[^>]*>/g)].map((match) => match
 describe("Markdown's links", () => {
   test("open a new tab by default, as every surface had them", () => {
     const links = anchors(draw())
-    // The guide, the reference, the mention and the picture left as its link.
-    expect(links).toHaveLength(4)
+    expect(links.map((link) => /href="([^"]*)"/.exec(link)?.[1])).toEqual(HREFS)
     for (const link of links) expect(link).toContain('target="_blank"')
   })
 
   test("open in this tab for a caller that asks, with no opener and no arrow out", () => {
     const html = draw({ sameTab: true })
     const links = anchors(html)
-    expect(links).toHaveLength(4)
+    expect(links.map((link) => /href="([^"]*)"/.exec(link)?.[1])).toEqual(HREFS)
     for (const link of links) {
       expect(link).not.toContain("target=")
       expect(link).toContain('rel="noopener noreferrer"')
     }
-    expect(links.map((link) => /href="([^"]*)"/.exec(link)?.[1])).toEqual([
-      "https://example.com/guide",
-      "https://github.com/northwind/api/issues/12",
-      "https://github.com/mira-dev",
-      "https://example.com/chart.png",
-    ])
     // The picture that stays a link says its words, without the outward glyph.
     expect(html).not.toContain("<svg")
   })

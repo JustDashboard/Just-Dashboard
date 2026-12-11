@@ -147,8 +147,9 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
   language as shares; a commit's
   checks as each workflow's latest run there and the worst of them (`commitChecks`); the one
   checkout named and the rest counted (`overviewCheckout`).
-- `frontend/src/components/markdown.test.js` (`bun test`): `Markdown`'s links, references,
-  mentions and a picture left as its link open a new tab by default and this tab with `sameTab`.
+- `frontend/src/components/markdown.test.js` (`bun test`): `Markdown`'s links (written, in angle
+  brackets, bare, an HTML anchor), references, mentions and a picture left as its link (in a line and
+  alone) open a new tab by default and this tab with `sameTab`.
 - `frontend/tests/browser/github-repo.spec.ts` with `github-repo-fixture.ts` (every route of the
   views through `mockGitHub`'s `handle`, writes recorded in `calls`): the frame (no rail, no walk, the
   views, the strip on the gutter, old addresses, an unknown view, a view's place dropped on leaving,
