@@ -76,10 +76,7 @@ test.describe("the frame", () => {
       "true",
     )
     await page.goto(`${API}&tab=collaborators`)
-    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    )
+    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true")
   })
 
   test("moving to another view leaves the last view's place in the address behind", async ({
@@ -243,47 +240,156 @@ test.describe("the views", () => {
     ).toBeVisible()
   })
 
-  test("Branches: the default and protected marked, protection in a popover, one height", async ({
+  test("Commits: the branches beside the default's history, the default picked and first, rows one height", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=branches`)
-    const list = page.locator("[data-slot=github-branches]")
-    await expect(list.getByRole("listitem")).toHaveCount(3)
-    // The default branch comes first.
-    await expect(list.getByRole("listitem").first()).toHaveAttribute("data-branch", "main")
-    await oneHeight(list.locator("[data-slot=row] > *"))
-    await list.getByRole("button", { name: "Protection of main" }).click()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits`)
+    const branchPane = page
+      .getByLabel("Branches", { exact: true })
+      .and(page.locator("[data-slot=pane]"))
+    const commitPane = page
+      .getByLabel("Commits", { exact: true })
+      .and(page.locator("[data-slot=pane]"))
+    const branchList = page.locator("[data-slot=github-branches]")
+    const commitList = page.locator("[data-slot=github-commits]")
+    await expect(branchList.getByRole("listitem")).toHaveCount(3)
+    await expect(commitList.getByRole("listitem")).toHaveCount(2)
+
+    // Side by side, their head strips one height so the hairlines meet.
+    const left = (await branchPane.boundingBox())!
+    const right = (await commitPane.boundingBox())!
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x + 1)
+    expect(Math.abs(left.y - right.y)).toBeLessThan(1)
+    const heads = await heights(page.locator("[data-slot=pane] > [data-slot=pane-header]"))
+    expect(new Set(heads).size, `head heights ${heads.join(", ")}`).toBe(1)
+
+    // The default branch is first and picked, as the accent fill.
+    const main = branchList.getByRole("listitem").first()
+    await expect(main).toHaveAttribute("data-branch", "main")
+    await expect(main.getByRole("button", { name: /^main/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
+    await expect(commitPane.getByRole("heading", { name: "main" })).toBeVisible()
+    await oneHeight(branchList.getByRole("listitem"))
+    await oneHeight(commitList.getByRole("listitem"))
+
+    // A row is the commit's link, in the same tab, the full message on hover.
+    const first = commitList.getByRole("listitem").first()
+    await expect(first).toContainText("Bill annual plans on the renewal date")
+    await expect(first).not.toContainText("The old date drifted")
+    const link = first.getByRole("link")
+    await expect(link).toHaveAttribute(
+      "href",
+      `https://github.com/northwind/api/commit/${HEAD_SHA}`,
+    )
+    await expect(link).toHaveAttribute("title", /The old date drifted/)
+    await expect(page.locator("[data-slot=pane] [target=_blank]")).toHaveCount(0)
+    await expect(commitList.getByLabel("Verified signature")).toHaveCount(1)
+    await expect(first.getByRole("button", { name: `Copy ${HEAD_SHA.slice(0, 7)}` })).toBeVisible()
+
+    // Protected branches carry the shield; the rules are read when it opens.
+    await expect(branchList.getByRole("button", { name: /^Protection of / })).toHaveCount(2)
+    await branchList.getByRole("button", { name: "Protection of main" }).click()
     const rules = page.locator("[data-slot=github-protection]")
     await expect(rules).toContainText("1 approving review before merging")
     await expect(rules).toContainText("Checks must pass: build, test")
     await expect(rules).toContainText("Deletion is blocked")
+    await page.keyboard.press("Escape")
+
+    // Older pages, the rows still one height with them.
+    await commitPane.getByRole("button", { name: "Show older" }).click()
+    await expect(commitPane.getByRole("button", { name: "Show older" })).toBeHidden()
+    await oneHeight(commitList.getByRole("listitem"))
+  })
+
+  test("a branch picked reads its own history, moves the address, and Back returns", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits`)
+    const commitList = page.locator("[data-slot=github-commits]")
+    await expect(commitList).toContainText("Bill annual plans on the renewal date")
+
+    const read = page.waitForRequest(
+      (request) =>
+        request.url().includes("/commits?") &&
+        new URL(request.url()).searchParams.get("sha") === "release/2.4",
+    )
+    await page.getByRole("button", { name: /^release\/2\.4/ }).click()
+    await read
+    await expect(page).toHaveURL(/[?&]branch=release%2F2\.4/)
+    await expect(commitList).toContainText("Pin the 2.4 tax tables")
+    await expect(commitList).not.toContainText("Bill annual plans")
+    await expect(page.locator("[data-branch='release/2.4'] button").first()).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
+    // Only the default branch's history runs to a second page.
+    await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0)
+
+    await page.goBack()
+    await expect(page).not.toHaveURL(/branch=/)
+    await expect(commitList).toContainText("Bill annual plans on the renewal date")
+
+    // The address alone picks it, too.
+    const direct = page.waitForRequest(
+      (request) =>
+        request.url().includes("/commits?") &&
+        new URL(request.url()).searchParams.get("sha") === "release/2.4",
+    )
+    await page.goto(`${API}&tab=commits&branch=release%2F2.4`)
+    await direct
+    await expect(commitList).toContainText("Pin the 2.4 tax tables")
+    await expect(
+      page.getByLabel("Commits", { exact: true }).getByRole("heading", { name: "release/2.4" }),
+    ).toBeVisible()
   })
 
   test("a branch is created from another and deleted, and the default is refused", async ({
     page,
   }) => {
     const mock = await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=branches`)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits`)
     const list = page.locator("[data-slot=github-branches]")
     await expect(list.getByRole("listitem")).toHaveCount(3)
 
     await page.getByRole("button", { name: "New branch" }).click()
     const dialog = page.getByRole("dialog", { name: "New branch" })
+    await dialog.getByLabel("Name").fill("main")
+    await expect(dialog).toContainText("That name is taken.")
     await dialog.getByLabel("Name").fill("fix/rounding")
+    await dialog.getByLabel("From").click()
+    await page.getByRole("option", { name: "release/2.4" }).click()
     await dialog.getByRole("button", { name: "Create" }).click()
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.method === "POST")).toMatchObject({
       path: "/branches",
-      body: { name: "fix/rounding", from: "main" },
+      body: { name: "fix/rounding", from: "release/2.4" },
     })
+    // The new branch is the one picked.
+    await expect(page).toHaveURL(/[?&]branch=fix%2Frounding/)
 
-    // The default branch's delete is off, with the reason.
-    const held = list.locator("[data-branch=main] [data-slot=blocked]")
-    await expect(held).toHaveAttribute("aria-label", /default branch cannot be deleted/)
-    await expect(list.getByRole("button", { name: "Delete main" })).toBeDisabled()
+    // The default branch's delete is held, with the reason.
+    await list.locator("[data-branch=main]").hover()
+    await list.getByRole("button", { name: "More for main" }).click()
+    const held = page.getByRole("menuitem", { name: "Delete" })
+    await expect(held).toHaveAttribute("aria-disabled", "true")
+    await expect(held).toHaveAttribute("aria-description", /default branch cannot be deleted/)
+    // A menu of words, with Open on GitHub in the same tab.
+    const github = page.getByRole("menuitem", { name: "Open on GitHub" })
+    await expect(github).toHaveAttribute("href", "https://github.com/northwind/api/tree/main")
+    await expect(github).not.toHaveAttribute("target", /.+/)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
 
-    await list.getByRole("button", { name: "Delete feature/invoices" }).click()
+    await list.locator("[data-branch='feature/invoices']").hover()
+    await list.getByRole("button", { name: "More for feature/invoices" }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
     await page
       .getByRole("dialog", { name: "Delete feature/invoices" })
       .getByRole("button", { name: "Delete" })
@@ -296,18 +402,49 @@ test.describe("the views", () => {
       })
   })
 
-  test("Commits: the subject line, the author, the verified mark and older pages", async ({
+  test("Commits on a phone: one pane over the bar, a branch pressed shows its history", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`${API}&tab=commits`)
-    const list = page.locator("[data-slot=github-commits]")
-    await expect(list.getByRole("listitem")).toHaveCount(2)
-    await expect(list).toContainText("Bill annual plans on the renewal date")
-    await expect(list).not.toContainText("The old date drifted")
-    await expect(list.getByLabel("Verified signature")).toHaveCount(1)
-    await page.getByRole("button", { name: "Show older" }).click()
-    await expect(page.getByRole("button", { name: "Show older" })).toBeHidden()
+    const bar = page.getByRole("navigation", { name: "Commits" })
+    const commitList = page.locator("[data-slot=github-commits]")
+    const branchList = page.locator("[data-slot=github-branches]")
+    await expect(commitList).toContainText("Bill annual plans on the renewal date")
+    await expect(bar.getByRole("button", { name: "Commits" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    await expect(branchList).toBeHidden()
+
+    await bar.getByRole("button", { name: "Branches" }).click()
+    await expect(branchList).toBeVisible()
+    await expect(commitList).toBeHidden()
+    await expect(bar.getByRole("button", { name: "Branches" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    // The bar sits at the foot of the window, the pane above it the whole height.
+    const foot = (await bar.boundingBox())!
+    expect(Math.abs(foot.y + foot.height - 844)).toBeLessThan(2)
+    await oneHeight(branchList.getByRole("listitem"))
+
+    await page.getByRole("button", { name: /^release\/2\.4/ }).click()
+    await expect(commitList).toContainText("Pin the 2.4 tax tables")
+    await expect(branchList).toBeHidden()
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    )
+    expect(sideways).toBe(false)
+
+    // The old Branches address opens on the Branches stop.
+    await page.goto(`${API}&tab=branches`)
+    await expect(branchList.getByRole("listitem")).toHaveCount(3)
+    await expect(bar.getByRole("button", { name: "Branches" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
   })
 
   test("Pull requests: chips, cards of one height, a request opened in place and merged with the sha shown", async ({
@@ -456,6 +593,15 @@ test.describe("abilities", () => {
       /Your role on acme-labs\/design-system is read/,
     )
     await expect(page.getByRole("button", { name: "New branch" })).toBeDisabled()
+    await page.locator("[data-branch='feature/invoices']").hover()
+    await page.getByRole("button", { name: "More for feature/invoices" }).click()
+    const remove = page.getByRole("menuitem", { name: "Delete" })
+    await expect(remove).toHaveAttribute("aria-disabled", "true")
+    await expect(remove).toHaveAttribute(
+      "aria-description",
+      /Your role on acme-labs\/design-system/,
+    )
+    await page.keyboard.press("Escape")
 
     await page.goto("/github/acme-labs/design-system?account=1&tab=settings")
     const form = page.getByRole("form", { name: "Repository settings" })
