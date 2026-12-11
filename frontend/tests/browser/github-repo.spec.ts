@@ -1332,13 +1332,19 @@ test.describe("the views", () => {
     await dialog.getByLabel("replicas").fill("three")
     await expect(dialog).toContainText("A number.")
     await expect(run).toBeDisabled()
-    await dialog.getByLabel("replicas").fill("")
+    // A number the backend's ParseFloat refuses is said here too, not after Run.
+    await dialog.getByLabel("replicas").fill("0x10")
+    await expect(dialog).toContainText("A number.")
+    await expect(run).toBeDisabled()
+    await dialog.getByLabel("replicas").fill(" 3 ")
+    await expect(dialog).not.toContainText("A number.")
     await run.click()
     await expect(dialog).toBeHidden()
-    // The blank ones are left to their defaults; "" for a number was refused by the backend.
+    // The blank ones are left to their defaults ("" for a number was refused
+    // by the backend), and a number goes without the spaces it refuses.
     expect(mock.calls.find((c) => c.path === "/actions/workflows/701/dispatch")?.body).toEqual({
       ref: "main",
-      inputs: { environment: "staging", dry_run: "true" },
+      inputs: { environment: "staging", dry_run: "true", replicas: "3" },
     })
   })
 

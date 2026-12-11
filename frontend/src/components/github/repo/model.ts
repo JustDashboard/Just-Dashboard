@@ -639,28 +639,68 @@ export function workflowNoRun(workflow: Pick<GitHubWorkflow, "state" | "dispatch
 }
 
 /**
- * What one dispatch input's value would be refused for, said before **Run**:
- * a required one left empty, or a number that is not one. The backend refuses
- * both (`checkInputs`).
+ * A number as the backend reads one (`strconv.ParseFloat`), in decimal: an
+ * optional sign, digits with an optional fraction, an optional exponent.
+ * `Number` took `0x10`, `0b1` and `0o7`, which the backend refuses. Linear:
+ * no part of it can match the same text two ways.
+ */
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+/**
+ * Each input's value as the Run dialog opens: its default, a boolean's as
+ * the switch reads it, a choice's first option. A boolean's default is the
+ * file's own word, and `True` is as much YAML's true as `true`: read as
+ * written, the switch drew it off and the backend refused the "True" sent.
+ */
+export function dispatchStart(inputs: GitHubWorkflowInput[]): Record<string, string> {
+  return Object.fromEntries(
+    inputs.map((input) => [
+      input.name,
+      input.type === "boolean"
+        ? String(input.default?.trim().toLowerCase() === "true")
+        : (input.default ?? (input.type === "choice" ? (input.options?.[0] ?? "") : "")),
+    ]),
+  )
+}
+
+/**
+ * What one dispatch input's value would be refused for, said before **Run**,
+ * rule for rule as the backend's `checkInputs`: a required one left empty
+ * when the file gives it no default (with one, GitHub applies it), a number
+ * that is not one, and a choice that is not one of its options.
  */
 export function dispatchInputProblem(
-  input: Pick<GitHubWorkflowInput, "required" | "type">,
+  input: Pick<GitHubWorkflowInput, "required" | "type" | "default" | "options">,
   value: string | undefined,
 ): string | undefined {
   const text = value?.trim() ?? ""
-  if (!text) return input.required ? "Required." : undefined
-  if (input.type === "number" && !Number.isFinite(Number(text))) return "A number."
+  if (!text) return input.required && !input.default ? "Required." : undefined
+  if (input.type === "number" && !(DECIMAL.test(text) && Number.isFinite(Number(text)))) {
+    return "A number."
+  }
+  if (input.type === "choice" && !(input.options ?? []).includes(value ?? "")) {
+    return "Not one of its options."
+  }
   return undefined
 }
 
 /**
  * What a dispatch sends: the inputs with a value, the blank ones left out so
- * GitHub applies their defaults. A blank sent as "" was a value, and the
- * backend refuses it for a number or a choice ("is a number, not \"\""), so
- * a workflow with an optional number input left blank could not be started.
+ * GitHub applies their defaults, and a number without the spaces around it
+ * (the backend reads " 3" as no number). A blank sent as "" was a value, and
+ * the backend refuses it for a number or a choice ("is a number, not \"\""),
+ * so a workflow with an optional number input left blank could not be started.
  */
-export function dispatchValues(values: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ""))
+export function dispatchValues(
+  values: Record<string, string>,
+  inputs: Pick<GitHubWorkflowInput, "name" | "type">[] = [],
+): Record<string, string> {
+  const numbers = new Set(inputs.filter((i) => i.type === "number").map((i) => i.name))
+  return Object.fromEntries(
+    Object.entries(values)
+      .filter(([, value]) => value.trim() !== "")
+      .map(([name, value]) => [name, numbers.has(name) ? value.trim() : value]),
+  )
 }
 
 /**
@@ -732,7 +772,10 @@ export function branchProblem(name: string): string | undefined {
   }
   for (const ch of value) {
     const code = ch.codePointAt(0) ?? 0
-    if (code < 0x20 || code === 0x7f || ch === "\uFFFD") return "No control characters."
+    // A surrogate left alone (a half-pasted emoji) reaches the backend as
+    // U+FFFD, which it refuses as it refuses invalid UTF-8.
+    const lone = code >= 0xd800 && code <= 0xdfff
+    if (code < 0x20 || code === 0x7f || ch === "\uFFFD" || lone) return "No control characters."
     if (ch === " ") return "No spaces."
     if ("~^:?*[\\".includes(ch)) return `No '${ch}'.`
   }

@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { dispatchInputProblem, dispatchValues } from "@/components/github/repo/model"
+import { dispatchInputProblem, dispatchStart, dispatchValues } from "@/components/github/repo/model"
 import { useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
@@ -49,17 +49,7 @@ export function ActionsDispatchDialog({
   ]
   const [ref, setRef] = useState(repo.defaultBranch)
   const [inputs, setInputs] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      workflow.dispatch.inputs.map((input) => [
-        input.name,
-        input.default ??
-          (input.type === "boolean"
-            ? "false"
-            : input.type === "choice"
-              ? (input.options?.[0] ?? "")
-              : ""),
-      ]),
-    ),
+    dispatchStart(workflow.dispatch.inputs),
   )
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
@@ -77,7 +67,7 @@ export function ActionsDispatchDialog({
     try {
       await post(path(`/actions/workflows/${workflow.id}/dispatch`), {
         ref,
-        inputs: dispatchValues(inputs),
+        inputs: dispatchValues(inputs, workflow.dispatch.inputs),
       })
       notify.success(`Started ${workflow.name}`)
       onStarted()
