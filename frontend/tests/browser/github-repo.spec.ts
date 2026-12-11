@@ -36,15 +36,44 @@ async function holdClock(page: Page) {
 }
 
 /**
- * Waits for the page to have read the runs `count` times and for the last
- * answer to have landed, so the re-read it arms is armed before the test
- * moves the held clock past it. Nothing on the page says a timer is armed,
- * so it waits a real second (the page's clock is held), room for a loaded
- * machine.
+ * Waits for the page to have read the runs `count` times and drawn that
+ * answer (the spec's routes title each answer's first run `<titled> <n>`),
+ * then for React to have run that drawing's effects, so the re-read it arms
+ * is armed before the test moves the held clock past it. A real second's
+ * wait stood here, which a loaded machine could outrun.
  */
-async function readTimes(reads: () => number, count: number, page: Page) {
+async function readTimes(reads: () => number, count: number, page: Page, titled = "Read") {
   await expect.poll(reads).toBe(count)
-  await page.waitForTimeout(1_000)
+  await expect(
+    page
+      .locator("[data-slot=github-runs]")
+      .getByRole("link", { name: `${titled} ${count}`, exact: true }),
+  ).toBeVisible()
+  await settle(page)
+}
+
+/**
+ * Lets the page's scheduled work run: React runs a drawing's effects in a
+ * task it posts through a MessageChannel, which the held clock does not hold,
+ * and a message posted after it lands after it. Twice, for an effect's own
+ * drawing.
+ */
+async function settle(page: Page) {
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => done()
+          channel.port2.postMessage(null)
+        }),
+    )
+  }
+}
+
+/** The fixture's runs as the `n`th read answers them, its first run titled `<titled> <n>`. */
+function runsRead(n: number, shown = fixtureRuns, titled = "Read") {
+  return shown.map((run, i) => (i === 0 ? { ...run, title: `${titled} ${n}` } : run))
 }
 
 async function oneHeight(rows: Locator) {
@@ -1407,12 +1436,12 @@ test.describe("the views", () => {
       const url = new URL(route.request().url())
       if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
         return route.fallback()
-      reads++
+      const n = ++reads
       if (slow) await slow
       const shown = live
         ? fixtureRuns
         : fixtureRuns.map((r) => ({ ...r, status: "completed", conclusion: "success" }))
-      await json(route, { runs: shown, hasMore: false })
+      await json(route, { runs: runsRead(n, shown), hasMore: false })
     })
     await page.clock.install()
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -1438,7 +1467,7 @@ test.describe("the views", () => {
     expect(reads).toBe(4)
     slow = undefined
     answer()
-    await page.waitForTimeout(1_000)
+    await readTimes(() => reads, 4, page)
 
     // A hidden tab is not read for; its return reads at once.
     const seen = (state: string) =>
@@ -1482,11 +1511,9 @@ test.describe("the views", () => {
       const url = new URL(route.request().url())
       if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
         return route.fallback()
-      if (url.searchParams.get("page") === "1") reads++
-      await json(route, {
-        runs: url.searchParams.get("page") === "1" ? fixtureRuns : [],
-        hasMore: url.searchParams.get("page") === "1",
-      })
+      const first = url.searchParams.get("page") === "1"
+      if (first) reads++
+      await json(route, { runs: first ? runsRead(reads) : [], hasMore: first })
     })
     await page.clock.install()
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -1508,13 +1535,14 @@ test.describe("the views", () => {
     // Deploy's runs are all finished; a run started here is looked for a few
     // times soon after, as GitHub makes it a moment after it answers.
     let deployReads = 0
-    page.on("request", (request) => {
-      const url = new URL(request.url())
-      if (url.pathname.endsWith("/actions/runs") && url.searchParams.get("workflow") === "701")
-        deployReads++
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("workflow") !== "701")
+        return route.fallback()
+      const deploys = fixtureRuns.filter((run) => run.workflowId === 701)
+      await json(route, { runs: runsRead(++deployReads, deploys, "Deploy read"), hasMore: false })
     })
     await page.getByRole("button", { name: /^Deploy/ }).click()
-    await readTimes(() => deployReads, 1, page)
+    await readTimes(() => deployReads, 1, page, "Deploy read")
     await page.clock.runFor(30_000)
     expect(deployReads).toBe(1)
     await page.getByRole("button", { name: "Run Deploy" }).click()
@@ -1525,14 +1553,52 @@ test.describe("the views", () => {
     await expect
       .poll(() => mock.calls.some((c) => c.path === "/actions/workflows/701/dispatch"))
       .toBe(true)
-    await readTimes(() => deployReads, 2, page)
+    await readTimes(() => deployReads, 2, page, "Deploy read")
     // Three more, 5 s apart, each once the last answer is in; then it rests.
     for (const read of [3, 4, 5]) {
       await page.clock.runFor(5_500)
-      await readTimes(() => deployReads, read, page)
+      await readTimes(() => deployReads, read, page, "Deploy read")
     }
     await page.clock.runFor(30_000)
     expect(deployReads).toBe(5)
+  })
+
+  test("Actions: after Cancel beside a live run the runs are read again 5 s on, not at the live run's 15 s", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    let reads = 0
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
+        return route.fallback()
+      await json(route, { runs: runsRead(++reads), hasMore: false })
+    })
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    await readTimes(() => reads, 1, page)
+    await holdClock(page)
+    const runs = page.locator("[data-slot=github-runs]")
+    await runs.getByRole("button", { name: "Cancel run 103" }).click()
+    await page
+      .getByRole("dialog", { name: "Cancel run 103" })
+      .getByRole("button", { name: "Cancel run" })
+      .click()
+    await expect
+      .poll(() => mock.calls.some((c) => c.path === "/actions/runs/9103/cancel"))
+      .toBe(true)
+    await readTimes(() => reads, 2, page)
+    // The three reads owed come 5 s apart, though a run is still live...
+    for (const read of [3, 4, 5]) {
+      await page.clock.runFor(5_500)
+      await readTimes(() => reads, read, page)
+    }
+    // ...and then at the live run's own pace.
+    await page.clock.runFor(10_000)
+    expect(reads).toBe(5)
+    await page.clock.runFor(5_500)
+    await readTimes(() => reads, 6, page)
   })
 })
 
