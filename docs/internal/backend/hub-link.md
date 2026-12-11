@@ -295,11 +295,13 @@ dashboard's only reboot and the one a page should share: `Supported` (systemd is
 (`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
 being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
 `packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
-upgrade is refused `busy` on the same jobs; the other way, while a reboot job runs, those handlers refuse a
-person's change with `409 hub_reboot_pending` (`refuseWhileHubReboots`). `rebootInTurn` waits
+upgrade is refused `busy` on the same jobs (`rebooting` while a reboot job runs); the other way, while a reboot job
+runs, those handlers refuse a person's change with `409 hub_reboot_pending` (`refuseWhileHubReboots`). Each of these
+checks fails, rather than lets the change through, when it cannot look for the running job. `rebootInTurn` waits
 for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
 bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
-begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
+begun, failing the job instead of rebooting when either changed (`upgradingFailure`: `busy` for a package job, no
+reason when the look failed), keeps `askedAt`, and asks. `resumeReboot`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
 that names no boot: the boot time moves when the clock is set. A job failed as still up keeps `stillUp` in its resume
 state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
@@ -393,7 +395,28 @@ which calls what the deployment and backup pages call.
   room and free inodes (`entriesRoom`), and reads the archive only while its context lasts
   (`ArchiveFile.entriesWhile`), so an entry it passes over cannot outlast the job's limit. `mayRewrite` lets a labelled volume be made or written again only while
   the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
-  sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
+  sender owns each restored project name, by the project's id, is in `hub.apps.restores`. `StartRestore` refuses
+  a live project of the asked name that no record of this sender holds as `invalid`; one another sender's record
+  holds is "opened by a restore from another sender", with nothing to delete. `restoreDefine` commits the project,
+  or takes one of the name its hub made since the job began, before its record names it, so it holds the name
+  (`hubApps.naming`, one lock for every name, which a waiter gives up on with its context) from then until the
+  record names the project or `restoreDefine` returns. `appRequest.Naming` takes it in `openApp` just before
+  `Commit`, or in `alreadyOpened` before a project it found is answered. `StartRestore` reads the name under the same
+  lock (`restoreName`): an ask never reads that project as nobody's restore. On a fresh run an ask waits for the
+  commit and what follows it up to the record's write, not for the preflight. A restart may have cut
+  `restoreDefine` short in between, leaving the project unnamed, so `ResumeRestore` takes the lock for every restore
+  it resumes that imported and did not define, before the link takes a command, and hands it to `restoreDefine`.
+  That lets it go once it has looked when nothing of the name is open, to take it again at a commit; with a project
+  of the name open it keeps it until the record names what it took, through `openApp` (a commit there, should a
+  person have deleted the project since the look, is made under the lock it already holds). `runRestore` lets it go
+  if the run fails before, ahead of the job's end being heard. The running restore is read before the name
+  (`RunningJob`, which fails the ask when it cannot look rather than read that as none running); if it has ended by
+  the time the ask would start a job or answer a finished one (`settled`), the ask reads everything again, once. An
+  ask cut short while it reads the name (its command's 10 minutes, a relink or a shutdown) as a restore runs is
+  answered `busy`, ahead of 7.10.7's taken name and the refusals after it, not with the context's error. No
+  restore can begin while an ask is read, since one begins only from a command and the link runs one command at a
+  time, even across a relink; should that change, a second ending makes the ask `busy` with "ask again" rather than
+  act on what it read. 7.10.7 leaves that answer out, since it cannot happen.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
   (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
@@ -460,7 +483,7 @@ func JobStarted(output string) accountlink.Answer
 func (j *Job) Phase(ctx context.Context, phase string) error
 func (j *Job) Succeed(ctx context.Context, data map[string]any) error
 func (j *Job) Fail(ctx context.Context, reason, format string, a ...any) error
-func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool)
+func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool, error) // an error when it could not look
 func (s *Service) ResultSent(ctx context.Context, commandID string) bool
 func BudgetSpent(err error) error
 
