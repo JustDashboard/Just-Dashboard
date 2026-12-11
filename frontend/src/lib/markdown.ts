@@ -85,16 +85,22 @@ function attributeOf(tag: string, name: string): string | undefined {
 /** A tag's attribute with a value, or none. */
 const attribute = (tag: string, name: string) => attributeOf(tag, name) || undefined
 
+/** An address as a browser reads one from an attribute: wrapped lines and tabs dropped. */
+const address = (value: string | undefined) => value?.replace(/[\t\n\r]/g, "") || undefined
+
 /**
  * What may stand between a tag's name and its `>`: attributes, a quoted
- * value held whole (a `>` in it too, and a line end, as a long `alt` wraps),
- * and line ends, but never a blank line (a tag in Markdown does not cross
- * one), never a `<`, and no `>` outside a quote. Each part starts with a
- * different character and none passes a `<`, so a tag that never closes is
- * read once, not from each start.
+ * value held whole (a `>` in it too, and after `=` a line end, as a long
+ * `alt` wraps), and line ends, but never a blank line (a tag in Markdown
+ * does not cross one), never a `<`, and no `>` outside a quote. Each part
+ * starts with a different character and none passes a `<`, so a tag that
+ * never closes is read once, not from each start.
  */
 const LINE_END = String.raw`\n(?![ \t]*\n)`
-const TAG_BODY = String.raw`(?:[^<>"'\n]|"(?:[^"<\n]|${LINE_END})*"|'(?:[^'<\n]|${LINE_END})*'|${LINE_END})*`
+// Only a value after `=` may wrap; a quote standing alone stays on its line,
+// so an apostrophe in words never pairs with one lines below.
+const WRAPS = String.raw`=[ \t]*(?:"(?:[^"<\n]|${LINE_END})*"|'(?:[^'<\n]|${LINE_END})*'|(?![ \t"']))`
+const TAG_BODY = String.raw`(?:[^<>"'\n=]|${WRAPS}|"[^"<\n]*"|'[^'<\n]*'|${LINE_END})*`
 /** The same on one line: a break is never written across one. */
 const LINE_TAG_BODY = String.raw`(?:[^<>"'\n]|"[^"<\n]*"|'[^'<\n]*')*`
 
@@ -125,14 +131,15 @@ function readHtml(text: string): string {
   return text
     .replace(BR_TAG, "\n")
     .replace(MEDIA_TAG, (tag) => {
-      const src = attribute(tag, "src")
-      return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
+      const src = address(attribute(tag, "src"))
+      const alt = (attribute(tag, "alt") ?? "").replace(/[[\]]/g, "").replace(/\s+/g, " ")
+      return src ? `![${alt}](${src})` : ""
     })
     .replace(CODE_TAG, "`$1`")
     .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
     .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
     .replace(LINK_TAG, (tag, label: string) => {
-      const href = attribute(tag, "href")
+      const href = address(attribute(tag, "href"))
       return href ? `[${label}](${href})` : label
     })
     .replace(LAYOUT_TAG, "")

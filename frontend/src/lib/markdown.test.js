@@ -186,10 +186,27 @@ describe("the HTML a description is written in", () => {
     expect(images('<img\n  src="https://x.test/o.png"\n  width="200">')).toEqual([
       "https://x.test/o.png",
     ])
-    // A long alt wraps inside its quotes; a break is never written across a line.
+    // A long alt or address wraps inside its quotes, never across a blank line, and a
+    // browser drops the line end from an address; a break is never written across a line.
     expect(
       parseMarkdown('<img src="https://x.test/p.png" alt="A long\ndescription">')[0].c,
-    ).toEqual([{ t: "image", src: "https://x.test/p.png", alt: "A long\ndescription" }])
+    ).toEqual([{ t: "image", src: "https://x.test/p.png", alt: "A long description" }])
+    expect(images('<img src="https://x.test/q.png" alt="a\n\nb">')).toEqual([])
+    expect(images('<img src="https://x.test/badge/a-b-\ngreen" alt="x">')).toEqual([
+      "https://x.test/badge/a-b-green",
+    ])
+    expect(parseMarkdown('<a href="https://x.test/very/long\n/url">label</a>')[0].c).toEqual([
+      { t: "link", href: "https://x.test/very/long/url", c: [{ t: "text", v: "label" }] },
+    ])
+    // An apostrophe in words never pairs with one lines below to make a tag.
+    expect(
+      parseMarkdown("Use the <details element if it's long.\nHere's the thing\n> Note").map(
+        (b) => b.t,
+      ),
+    ).toEqual(["paragraph", "quote"])
+    expect(
+      JSON.stringify(parseMarkdown("The <p in the docs isn't right.\nIt's -> here.")),
+    ).toContain("It's -")
     expect(parseMarkdown("use <br or two spaces.\n## Install\n> quote").map((b) => b.t)).toEqual([
       "paragraph",
       "heading",
