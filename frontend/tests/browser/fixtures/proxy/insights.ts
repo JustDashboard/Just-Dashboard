@@ -72,8 +72,27 @@ export function metricsOn(samples: MetricsSample[], extra: Record<string, unknow
   }
 }
 
+/**
+ * GET /proxy/requests on a host where no site keeps a request record: the
+ * three-site host's answer, so the overview's Logs say there is nothing to
+ * read rather than that the read failed.
+ */
+export const noRequestRecord = () => ({
+  status: "unavailable",
+  reason:
+    "No site keeps a request record. Turn a site's access log on in its form to record its requests here.",
+  latency: false,
+  complete: false,
+  observedAt: new Date().toISOString(),
+  entries: [],
+  summary: { total: 0, classes: {}, buckets: [] },
+  coverage: { exists: false, held: 0, complete: false, cursor: 0 },
+  sites: [],
+})
+
 export const routes: ProxyRoutes = {
   "/proxy/metrics": (route) => json(route, metricsOff()),
+  "/proxy/requests": (route) => json(route, noRequestRecord()),
 }
 
 export const showcase: ProxyRoutes = {

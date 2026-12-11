@@ -117,16 +117,16 @@ begins with a row of tiles since 0.8.7; each opens on its identity line. The ove
 in 0.7.1 (pass 2 has the paragraph): it opens on the engine identity, its facts ending on the sites,
 certificates, streams and internet-facing ports, each a link, the routes' verdict beside the name
 with the engine's state, and its one command at the end with the rest behind `⋯` (pass 2's fifth
-pass); then the route picture, Live traffic, the band of traffic, certificates
-and recent errors, and the routes in the main column with attention in a narrower one. Live traffic
-is the edge's hour added up from every site's access record — nginx's files and the Docker Caddy
-ingress's routes alike, so a host where the ingress holds 80 and 443 is not drawn as idle — as a
-`ChartPanel` of requests a minute with its Min/Mean/Max/Now legend and 4xx and 5xx lines (0.9.0
-dropped the four tiles over it, which restated the legend and the band). The site and stream
+pass); then, since the 0.9.3 overhaul (*The proxy overview*, the last pass), the sites as cards,
+the certificates beside the recent changes, and the logs at the foot: every site's requests as one
+record, every error log grouped, and the engine's own files. The route picture, the Live traffic
+chart and the band of traffic, certificates and recent errors are gone from it; the edge's hour as
+a chart is the Traffic page's. The site and stream
 pages use `DetailPage`, `IdentityVerbs` and `useDetailTab` with `remember`; Settings is never the
 remembered view. A site's Traffic chart has the legend table and "a point a minute, every site" in
 its head. nginx's
-own stub_status counters are a one-line strip under the chart, because they count only what nginx
+own stub_status counters are a one-line strip at the foot of the Traffic page (they stood under the
+overview's chart until 0.9.3), because they count only what nginx
 answers: its switch is a `Switch` beside a `Status` rather than a button, because whether nginx is
 counting is a state of the engine; a switch in flight reads "Switching on…", readings that stop lose
 their figures and say why, and nothing on it breathes as live, since it is a poll. The nginx modules
@@ -307,7 +307,10 @@ boundary; forms and sections remain plain.
 navigation, site-kind choices and read-only access; `proxy-engine-overview.spec.ts` covers the
 overview's failure states, its freshness and Refresh, its routes by role and the engine controls,
 including a stopped, failed, masked and boot-disabled unit, a refused start, restart or reload, and
-the config test panel; `proxy-insights.spec.ts` covers Live traffic, the ingress's routes in it, Recent errors, the nginx counters' switch (pressed on the card as well as the switch) and a phone;
+the config test panel; `proxy-overview.spec.ts` covers the overview's order, its cards (worst first, their columns, one
+height while the readings land), the certificates beside the changes, a reader's page and the three
+log views; `proxy-insights.spec.ts` covers the nginx counters on the Traffic page, their switch
+(pressed on the card as well as the switch) and a phone;
 `proxy-alerts.spec.ts` covers the Alerts page — its picture, what fires, the rule form — and the
 overview bar's firing count.
 
@@ -533,6 +536,53 @@ account that only reads is told the page is an administrator's rather than shown
 The Streams form's field help is behind each label (`Field`'s `info`), a line staying under a
 field only where it says what is wrong with what was entered. `proxy-opening-lines.spec.ts`
 walks the section at 1280 and 390.
+
+A sixth pass on 2026-12-11 (0.9.3) rebuilt the page under the identity line, at the operator's
+request: the picture "just looks bad", the band of bars was "fancy stuff" that put nothing
+important first, the cards ended on an arrow, and the engine log was "a container showing logs that
+nobody would understand or use" (it opened on nginx's own error log, which is empty on a healthy
+host). What the page says now, in order:
+
+- **Sites** (`overview-sites.tsx`, over the pure `site-card.ts`). One card a site, a `ChoiceRow`
+  with no arrow: the application's mark with the engine in its corner, the name over who writes the
+  route, what answers behind it where the listeners name it (`cardAnswering`) and where its requests
+  go, then three readings in columns of a fixed width so they line up down the list. *State* is one
+  word with its dot over its evidence (`siteStanding`): Serving · answers in 2 ms, Not answering ·
+  upstream refused, Partly down, Leftover, Maintenance, Disabled, Broken link. *Encryption* is TLS
+  over what the certificate has left, or Plain HTTP, amber only where the site is on and forwards to
+  an application (`siteEncryption`). *The hour* is its requests and the share that failed
+  (`siteHour`), a dash where the site keeps no record, never a zero. The cards are worst first
+  (`worstFirst`: what fails, what wants a look, what serves, what is off; the Sites page's order
+  within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
+  as the section's verb for an administrator. A card is one height in every state and while the
+  upstream check and the hour land; the columns leave from the right as the section narrows (a
+  container query), and on a phone the state is a toned word on the line under the name.
+- **Certificates** beside **Recent changes** (`overview-certificates.tsx` over
+  `certificate-digest.ts`; `activity.tsx`). Both are `RowList`s of one-line rows. Certificates are
+  the five that need a look or run out first, each its issuer's mark, where it came from and what it
+  has left in its tone, opening the certificate's page; the head says the one thing to know (*1 due
+  for renewal*, *2 not valid*, or *next expiry in 61 days*). Recent changes is an administrator's
+  (the audit read), so a reader's Certificates take the row's width.
+- **Logs** (`overview-logs.tsx`, views from `overview-logs-model.ts`). One pane as tall as the
+  window less the header (40rem at the least), with three views in a `ViewTabs` strip, remembered
+  for the session. *Requests* is `RequestsWorkspace` over `GET /proxy/requests`, the request record
+  of every site read as one window with a Site column (`originOf`), the same console a site's own
+  page and a project's Logs draw; it has no live tail and no export, which are a single record's,
+  and says which sites are not in it and why. *Errors* is `ErrorLog` over
+  `GET /proxy/errors?scope=all`: every error log nginx writes (its own and each site's), grouped by
+  what went wrong, worst first, each group naming its site and opening it, with the window as
+  `Segments` (24 hours by default) and the count of failures on the tab. *Log files* is the old
+  engine log (`ServiceLogs` over `useEngineLogSources`), for the raw lines. A host with only the
+  Docker Caddy ingress has Requests alone. On a phone the pane is not drawn (D12): the section is
+  three kinds of card, Requests and Errors leading to the Traffic page with the hour and the count
+  as their line, and each log file opening as a page.
+
+What left: `route-picture.tsx` (no illustrations, at the operator's word), `overview-band.tsx`
+(`BarReading` is retired), the Live traffic chart and `live-metrics.tsx` (the nginx counters are
+`nginx-counters.tsx` at the foot of the Traffic page), `front-door.ts` and `overview-routes.ts`.
+`route-map.ts` kept only what names a site's far end and is `site-backend.ts`. The Traffic page's
+*Every site* errors read the same `scope=all`, where they read nginx's main log alone and so
+showed nothing on a host whose sites each write their own.
 
 ## Security's second pass (§15 pass 2)
 

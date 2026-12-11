@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  cardAnswering,
   cardKind,
   siteEncryption,
   siteHour,
@@ -191,9 +192,11 @@ describe("a site card's hour", () => {
   test("failures are a share in the tone the rate earns", () => {
     expect(siteHour(hour({ errorRate: 0.02 }))).toEqual({
       word: "1.3k req/h",
-      detail: "2.0% failed",
+      detail: "2% failed",
       tone: "warning",
     })
+    expect(siteHour(hour({ errorRate: 0.162 })).detail).toBe("16.2% failed")
+    expect(siteHour(hour({ errorRate: 1 })).detail).toBe("100% failed")
     expect(siteHour(hour({ errorRate: 0.2 })).tone).toBe("danger")
   })
 
@@ -206,6 +209,29 @@ describe("a site card's hour", () => {
 test("the card's kind drops the word its state column already says", () => {
   expect(cardKind("Leftover · its deployment was deleted")).toBe("Its deployment was deleted")
   expect(cardKind("shop · production")).toBe("shop · production")
+})
+
+// The address says where; the name says what, and only where the address
+// does not already.
+test("the card names what answers behind the site once", () => {
+  const app = (name, address = "127.0.0.1:3000") => ({ kind: "app", name, address })
+  const beside = { kind: "nginx site", destination: "http://127.0.0.1:3000" }
+  expect(cardAnswering(app("node"), beside)).toBe("node")
+  expect(
+    cardAnswering(app("grafana", "grafana:3000"), {
+      kind: "nginx site",
+      destination: "http://grafana:3000",
+    }),
+  ).toBeUndefined()
+  // A deployment's route is already called by its project.
+  expect(cardAnswering(app("api"), { ...beside, kind: "api · production" })).toBeUndefined()
+  // Nothing found on the port: the name is the address again.
+  expect(cardAnswering(app("127.0.0.1:3000"), beside)).toBeUndefined()
+  // What holds a published port for a container names nothing that answers.
+  expect(cardAnswering(app("docker-proxy"), beside)).toBeUndefined()
+  expect(
+    cardAnswering({ kind: "files", name: "html", address: "/var/www/html" }, beside),
+  ).toBeUndefined()
 })
 
 test("the cards lead with what fails and end with what is switched off", () => {

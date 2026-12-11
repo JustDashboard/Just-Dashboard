@@ -25,7 +25,10 @@ test("one that browsers refuse leads, and the head counts it", () => {
     cert("due.example.com", { daysLeft: 9, expiring: true }),
     cert("gone.example.com", { daysLeft: -2, expired: true }),
   ])
-  expect(digest.head).toEqual({ text: "1 not valid", tone: "danger" })
+  expect(digest.head).toEqual({ text: "1 not valid, 1 due for renewal", tone: "danger" })
+  expect(
+    certificateDigest([cert("gone.example.com", { daysLeft: -2, expired: true })]).head,
+  ).toEqual({ text: "1 not valid", tone: "danger" })
   expect(digest.shown[0].name).toBe("gone.example.com")
   expect(digest.shown[1].name).toBe("due.example.com")
 })

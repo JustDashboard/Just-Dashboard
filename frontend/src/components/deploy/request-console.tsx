@@ -291,6 +291,9 @@ export function RequestConsole({
               // pressed against the band's top edge.
               <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
                 <span className="w-16 shrink-0">Time</span>
+                {/* The origin's column, as wide as its cells: without it every
+                    heading after Time stood one column to the left of its figures. */}
+                {originOf && <span className="hidden w-44 shrink-0 md:block">Site</span>}
                 <span className="w-12 shrink-0">Method</span>
                 <span className="w-9 shrink-0 text-right">Code</span>
                 {latencyKnown && <span className="w-20 shrink-0 text-right">Took</span>}

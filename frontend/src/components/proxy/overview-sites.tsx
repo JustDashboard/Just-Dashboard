@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { siteBackend } from "@/components/proxy/site-backend"
 import {
   SITES_SHOWN,
+  cardAnswering,
   cardKind,
   siteEncryption,
   siteHour,
@@ -228,6 +229,8 @@ function SiteCard({
   const target = siteTarget(vhost)
   const kind = cardKind(siteKind(vhost))
   const destination = siteDestination(vhost)
+  const answering = cardAnswering(backend, { kind, destination })
+  const line = [kind, answering, destination].filter(Boolean).join(" · ")
   return (
     <ChoiceRow
       href={target.href}
@@ -246,11 +249,8 @@ function SiteCard({
             {" · "}
             {kind}
           </span>
-          <span
-            className="flex min-w-0 items-center gap-1.5 @max-xl:hidden"
-            title={destination ? `${kind} · ${destination}` : kind}
-          >
-            <span className="shrink-0">{kind}</span>
+          <span className="flex min-w-0 items-center gap-1.5 @max-xl:hidden" title={line}>
+            <span className="shrink-0">{answering ? `${kind} · ${answering}` : kind}</span>
             {destination && (
               <>
                 <span aria-hidden className="shrink-0">

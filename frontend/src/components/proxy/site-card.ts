@@ -2,7 +2,7 @@ import { certificateTone, certificateWords } from "@/lib/certificates"
 import { compactCount } from "@/lib/format"
 import type { Certificate, SiteTrafficReading, UpstreamTarget, VHost } from "@/lib/types"
 import type { DotTone } from "@/components/status-dot"
-import type { BackendKind } from "@/components/proxy/site-backend"
+import type { Backend, BackendKind } from "@/components/proxy/site-backend"
 import { isLeftover, siteTitle } from "@/components/proxy/site-details"
 import { sitePath } from "@/components/proxy/site-verbs"
 import { errorRateTone, share } from "@/components/proxy/site-traffic"
@@ -131,7 +131,9 @@ export function siteHour(hour: SiteTrafficReading | undefined): CardReading | un
   const tone = errorRateTone(hour.errorRate)
   return {
     word: `${compactCount(hour.requests)} req/h`,
-    detail: hour.errorRate > 0 ? `${share(hour.errorRate)} failed` : undefined,
+    // "100.0%" says no more than "100%".
+    detail:
+      hour.errorRate > 0 ? `${share(hour.errorRate).replace(/\.0%$/, "%")} failed` : undefined,
     tone: tone === "danger" ? "danger" : tone === "warning" ? "warning" : undefined,
   }
 }
@@ -144,6 +146,27 @@ export function siteHour(hour: SiteTrafficReading | undefined): CardReading | un
 export function cardKind(kind: string): string {
   const rest = kind.replace(/^Leftover · /, "")
   return rest === kind ? kind : rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
+/** Programs that hold a port for something else, and so name nothing that answers. */
+const FORWARDERS = new Set(["docker-proxy"])
+
+/**
+ * What answers behind the site, where the listeners or the upstream check
+ * name it: the container or the program that holds the port. It is said only
+ * where it adds to the words beside it, so a site that forwards to
+ * `grafana:3000` is not told twice that Grafana answers, nor a deployment's
+ * route that its project does.
+ */
+export function cardAnswering(
+  backend: Backend,
+  { kind, destination }: { kind: string; destination: string },
+): string | undefined {
+  if (backend.kind !== "app") return undefined
+  const name = backend.name.trim()
+  if (!name || name === backend.address || FORWARDERS.has(name)) return undefined
+  const said = `${kind} ${destination}`.toLowerCase()
+  return said.includes(name.toLowerCase()) ? undefined : name
 }
 
 /** How many sites the overview draws; the Sites page lists every one. */

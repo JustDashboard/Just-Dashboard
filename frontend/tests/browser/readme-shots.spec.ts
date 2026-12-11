@@ -10,7 +10,7 @@ import { PG, mockLensLogs } from "./logs-lens-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockOverview } from "./overview-fixture"
 import { mockHost as mockPackagesHost } from "./packages-fixture"
-import { mockShowcase, scan } from "./proxy-fixtures"
+import { mockOverview as mockProxyOverview, mockShowcase, scan } from "./proxy-fixtures"
 import { mockRemoteDesktop, overview as remoteOverview } from "./remote-desktop-fixture"
 import { mockIntrusion } from "./security-intrusion-fixture"
 import { mockServerMap } from "./server-map-fixture"
@@ -174,9 +174,11 @@ const frames: { name: string; take: (page: Page) => Promise<void> }[] = [
   {
     name: "proxy",
     take: async (page) => {
-      await mockShowcase(page)
-      await proxyTraffic(page)
+      // The overview's own host: nine sites with their hour, the upstream
+      // check and the certificates, which the showcase's three do not fill.
+      await mockProxyOverview(page)
       await page.goto("/proxy")
+      await expect(page.locator("[data-site-reading=hour]").first()).toContainText("req/h")
     },
   },
   {

@@ -3,7 +3,7 @@ import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
-import { mockShowcase } from "./proxy-fixtures"
+import { mockOverview, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
 
 /**
@@ -337,17 +337,23 @@ test.describe("under a finger at 390", () => {
     await expectTargets(strip, "window strip")
   })
 
-  for (const [path, slot] of [
-    ["/proxy", "overview-band"],
-    ["/proxy/sites", "site-band"],
-  ] as const) {
-    test(`the proxy's ${slot}`, async ({ page }) => {
-      await mockShowcase(page)
-      await page.goto(path)
-      await risen(page)
-      await expectTargets(page.locator(`[data-slot=${slot}]`), slot)
-    })
-  }
+  test("the proxy's site-band", async ({ page }) => {
+    await mockShowcase(page)
+    await page.goto("/proxy/sites")
+    await risen(page)
+    await expectTargets(page.locator("[data-slot=site-band]"), "site-band")
+  })
+
+  // The overview's band went on 11 Dec 2026; a thumb presses its site cards,
+  // its two short lists and the cards its logs are on a phone.
+  test("the proxy overview's sites, certificates, changes and logs", async ({ page }) => {
+    await mockOverview(page)
+    await page.goto("/proxy")
+    await risen(page)
+    for (const name of ["Sites", "Certificates", "Logs"]) {
+      await expectTargets(page.getByRole("region", { name, exact: true }), name)
+    }
+  })
 })
 
 /* ------------------------------------------------------------- fixtures -- */

@@ -117,7 +117,7 @@ taking a frame:
   Security section's exposure facts, findings, probe forms and the Auth log, Firewall
   log and Activity sections — each a title over the log's `Pane` (its tables, dashboard access
   picture and Tools workbench retain frames), every block on the proxy pages (the overview's engine
-  facts, route picture, traffic, certificate and error band, attention list, sites and Engine log;
+  facts, sites, certificates, recent changes and logs;
   the sites, certificates and
   streams inventories and the ports list with their toolbars; the Renewal view's sections on
   Certificates and a certificate's own page; a site's own page, its route picture on the page's

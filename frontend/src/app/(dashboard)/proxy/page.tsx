@@ -6,7 +6,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Bell } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
-import { certWatched } from "@/lib/certificates"
 import { ago, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -49,6 +48,7 @@ import { RecentChanges } from "@/components/proxy/activity"
 import { foldDualStack, privateNetworksHint, tallyReach } from "@/components/proxy/ports"
 import { portsHref } from "@/components/proxy/ports-list"
 import { routeVerdict } from "@/components/proxy/site-backend"
+import { certificateDigest } from "@/components/proxy/certificate-digest"
 import { OverviewCertificates } from "@/components/proxy/overview-certificates"
 import { OverviewLogs } from "@/components/proxy/overview-logs"
 import { OverviewSites } from "@/components/proxy/overview-sites"
@@ -247,15 +247,10 @@ export default function ProxyOverviewPage() {
   const disabled = hosts.filter(isParked).length
   // The ports page's own split, so the figure clicked through is on that page.
   const reach = useMemo(() => tallyReach(foldDualStack(listeners ?? [])), [listeners])
-  // As the Certificates page counts them: a certificate Caddy holds for a
-  // name nothing routes lapses as expected and is unused there, not refused.
-  const badCerts = useMemo(
-    () =>
-      (certificates ?? []).filter(
-        (c) => (c.expired || c.expiring || c.error || c.staging) && certWatched(c),
-      ),
-    [certificates],
-  )
+  // The line says of the certificates what the Certificates section's head
+  // says under it (`certificateDigest`): "1 not valid" for one that is only
+  // due for renewal contradicted the section a few rows down.
+  const certificateHead = useMemo(() => certificateDigest(certificates ?? []).head, [certificates])
   const verdict = routeVerdict(sites ?? [], upstreamReport)
   const renewal = readable(certbot)?.value
 
@@ -276,11 +271,6 @@ export default function ProxyOverviewPage() {
 
   // The four figures the tiles held, as facts after the engine's own: each
   // opens its page, and one whose source failed says so with the reason.
-  const certTone: InventoryFact["tone"] = badCerts.some((c) => c.expired || c.error || c.staging)
-    ? "danger"
-    : badCerts.length > 0
-      ? "warning"
-      : undefined
   const facts: InventoryFact[] = [
     {
       key: "sites",
@@ -304,10 +294,10 @@ export default function ProxyOverviewPage() {
       error: certs.error,
       text:
         certificates &&
-        (badCerts.length > 0
-          ? `${plural(certificates.length, "certificate")}, ${badCerts.length} not valid`
+        (certificateHead?.tone
+          ? `${plural(certificates.length, "certificate")}, ${certificateHead.text}`
           : plural(certificates.length, "certificate")),
-      tone: certTone,
+      tone: certificateHead?.tone,
     },
     {
       key: "streams",

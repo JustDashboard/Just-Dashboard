@@ -1331,8 +1331,8 @@
   a deployment's. The rest of the proxy's logs are read on
   the pages they are about, through the `/logs` routes: a site's own page (its access and error files,
   nginx's shared error log narrowed to its names, the ingress container or `journal:caddy.service`),
-  the overview's Engine log (nginx's two files and unit, a host Caddy's unit, and the Docker Caddy
-  ingress once `GET /logs/source` finds its container) and Certificates' Renewals (`letsencrypt.log`
+  the overview's Log files view (nginx's two files and unit, a host Caddy's unit, and the Docker Caddy
+  ingress once `GET /logs/source` finds its container; `useEngineLogSources`) and Certificates' Renewals (`letsencrypt.log`
   and the renewal unit's journal, through the `certbot` lens).
 - **Every site's requests as one window** (`api/handlers_proxy_edge_requests.go`,
   `accesslog/merge.go`). `GET /proxy/requests` takes exactly a site's query (`requestFilterFrom`) and
@@ -1739,8 +1739,8 @@
   Without this a route outlived its project, serving its domain, with nothing on any page to remove it.
   The overview draws such a route's application as its owner when no socket names its upstream — a
   deployment's container is dialled at its network address (`10.0.0.3:3000`), which no listener holds —
-  so the route list, the route map and the traffic band carry the project's name and website icon
-  (`ownedBackend`, `route-map.ts`), as the Sites cards already did.
+  so the overview's site cards carry the project's name and website icon
+  (`ownedBackend`, `site-backend.ts`), as the Sites cards already did.
   listing and `SetVHostEnabled`) reads sites-available where it exists and conf.d where it does not
   (every RPM distro, Alpine, Arch — most of the servers this runs on); the difference reaches the UI as an
   empty `EnabledPath`, because conf.d has no symlink and a switch that can only error is worse than none. `confdPath` stops `app.conf` becoming `app.conf.conf`, and `ReadSiteSpec` reads the listing's `app.conf` back as a spec called `app`, the name a save writes to — the spec kept `.conf` once, and the next save renamed the site's logs to `app.conf.access.log`. The listing

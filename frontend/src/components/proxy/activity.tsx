@@ -2,8 +2,9 @@
 
 import { useEffect } from "react"
 import { get } from "@/lib/api"
-import { relativeTime } from "@/lib/format"
+import { ago } from "@/lib/format"
 import type { AuditEntry } from "@/lib/types"
+import { useNow } from "@/hooks/use-now"
 import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -46,6 +47,9 @@ export function RecentChanges() {
     60_000,
   )
   const entries = activity.data?.entries
+  // To the minute: "14m 11s ago" is a precision no reader of a change wants.
+  const now = useNow(30_000)
+  const when = (entry: AuditEntry) => ago(new Date(entry.ts).getTime(), now)
   // It waits as the number of rows it drew last time: a host with one change
   // on record does not wait as five and pull the log under it up.
   const [waiting, rememberWaiting] = useViewState("proxy.overview.changes.rows", LIMIT)
@@ -82,23 +86,28 @@ export function RecentChanges() {
               <Row
                 key={entry.id}
                 leading={<ActionMark action={entry.action} />}
-                title={<ActionName action={entry.action} />}
+                // A block, so the mono face sets the line's height rather than
+                // standing 2px over the sans line it would be inline in; the
+                // rows are then the height of the certificates' beside them.
+                title={<ActionName action={entry.action} className="block" />}
                 subtitle={
                   <span title={entry.target ? `${entry.target} · ${actorName(entry)}` : undefined}>
                     {entry.target && (
-                      <span className={cn("font-mono", !entry.success && "text-foreground")}>
+                      <span
+                        className={cn("align-top font-mono", !entry.success && "text-foreground")}
+                      >
                         {entry.target}
                       </span>
                     )}
                     {entry.target && " · "}
                     {actorName(entry)}
-                    {!entry.success && ` · ${relativeTime(entry.ts)}`}
+                    {!entry.success && ` · ${when(entry)}`}
                   </span>
                 }
                 trailing={
                   entry.success ? (
                     <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
-                      {relativeTime(entry.ts)}
+                      {when(entry)}
                     </span>
                   ) : (
                     <Status
