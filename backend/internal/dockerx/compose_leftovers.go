@@ -34,7 +34,7 @@ func (c *Client) TakeDownComposeByLabel(ctx context.Context, project string, own
 	if !validComposeProjectName(project) {
 		return out, fmt.Errorf("%w: %q is not a compose project name", ErrComposeProject, project)
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return out, err
 	}

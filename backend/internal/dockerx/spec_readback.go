@@ -26,7 +26,7 @@ func (c *Client) chosenHealth(ctx context.Context, imageID string, check *contai
 		return nil
 	}
 	if imageID != "" {
-		if cli, err := c.api(); err == nil {
+		if cli, err := c.api(ctx); err == nil {
 			if img, err := cli.ImageInspect(ctx, imageID); err == nil && img.Config != nil &&
 				sameHealth(img.Config.Healthcheck, check) {
 				return nil

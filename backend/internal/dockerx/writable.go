@@ -481,7 +481,7 @@ func migrationComposePatch(service, volume, target string) string {
 // symbolic link is judged by where it leads, as the copy's "PATH/." follows
 // it; a stat that fails for any other reason leaves the plan to be written.
 func (c *Client) planableDirectory(ctx context.Context, id, path string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil
 	}

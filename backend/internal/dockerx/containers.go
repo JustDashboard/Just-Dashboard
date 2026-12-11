@@ -146,7 +146,7 @@ func (c *Client) listContainers(ctx context.Context, options container.ListOptio
 // Membership joins and samplers need only the Engine summary. Keeping those
 // reads separate avoids inspecting every running container for unused fields.
 func (c *Client) listContainerSummaries(ctx context.Context, options container.ListOptions) ([]Container, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +586,7 @@ const (
 )
 
 func (c *Client) Lifecycle(ctx context.Context, id string, action LifecycleAction, timeoutSec *int) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -619,7 +619,7 @@ func errUnknownAction(a LifecycleAction) error { return unknownActionError(a) }
 // its configuration on SIGHUP, as PgBouncer does, takes a changed file without
 // the restart that would drop every connection through it.
 func (c *Client) Signal(ctx context.Context, id, signal string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -627,7 +627,7 @@ func (c *Client) Signal(ctx context.Context, id, signal string) error {
 }
 
 func (c *Client) RemoveContainer(ctx context.Context, id string, force, removeVolumes bool) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -658,7 +658,7 @@ type LogLine struct {
 // Logs returns a reader of demultiplexed log lines. The caller must drain it;
 // closing the returned closer stops the follow.
 func (c *Client) Logs(ctx context.Context, id string, opts LogOptions) (<-chan LogLine, io.Closer, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -727,7 +727,7 @@ func (c *Client) Logs(ctx context.Context, id string, opts LogOptions) (<-chan L
 }
 
 func (c *Client) PruneContainers(ctx context.Context) (uint64, []string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return 0, nil, err
 	}

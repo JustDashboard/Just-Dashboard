@@ -431,7 +431,7 @@ func (c *Client) PullImmutable(
 	reference, registryAuth string,
 	out chan<- LogLine,
 ) (ImmutableImage, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return ImmutableImage{}, err
 	}

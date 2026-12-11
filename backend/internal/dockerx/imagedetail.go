@@ -108,7 +108,7 @@ type ImageUser struct {
 // (library/sha256…) must be lowercase` for every attempt to open an image by
 // its id — including every dangling image, which has no other handle.
 func (c *Client) InspectImage(ctx context.Context, ref string) (*ImageDetail, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +268,7 @@ func cleanHistoryLine(s, shell string) string {
 // caller about to remove it: the reference is resolved to the image's id
 // first, and a listing that fails is an error rather than nobody.
 func (c *Client) ImageUsers(ctx context.Context, ref string) ([]ImageUser, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -386,7 +386,7 @@ func (c *Client) CheckUpdate(ctx context.Context, ref string, force bool) Update
 		out.Reason = "this image has no registry name, so there is nothing to compare it against"
 		return out
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		out.Reason = err.Error()
 		return out
@@ -613,7 +613,7 @@ func (c *Client) CheckUpdates(ctx context.Context, refs []string, force bool) ma
 }
 
 func (c *Client) TagImage(ctx context.Context, source, target string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -741,7 +741,7 @@ type PullResult struct {
 func (c *Client) PullAndReport(ctx context.Context, ref string, out chan<- PullProgress) (*PullResult, error) {
 	ref = ImageRef(ref)
 	res := &PullResult{Ref: ref}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -778,7 +778,7 @@ func (c *Client) PullAndReport(ctx context.Context, ref string, out chan<- PullP
 // figure this dashboard reports is the second one, so the button that quotes
 // that figure passes true.
 func (c *Client) PruneBuildCache(ctx context.Context, all bool) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}
@@ -824,7 +824,7 @@ func (c *Client) containerImageRefs(ctx context.Context) []string {
 // the floor — including whatever a newer Engine adds after this code was
 // written.
 func (c *Client) InspectRaw(ctx context.Context, id string) (map[string]any, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -844,7 +844,7 @@ func (c *Client) InspectRaw(ctx context.Context, id string) (map[string]any, err
 // type for is still shown. The reference is normalised as InspectImage
 // normalises it, so an id, a digest and a name each mean what they say.
 func (c *Client) InspectImageRaw(ctx context.Context, ref string) (map[string]any, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -875,7 +875,7 @@ type FileChange struct {
 // shows it, which is why "I updated the image and lost my database" is a genre
 // of support question rather than a rare accident.
 func (c *Client) Changes(ctx context.Context, id string) ([]FileChange, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

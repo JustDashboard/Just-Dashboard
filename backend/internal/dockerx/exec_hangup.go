@@ -72,12 +72,12 @@ func (s *ExecSession) hangUp() {
 	if s.client == nil {
 		return
 	}
-	cli, err := s.client.api()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cli, err := s.client.api(ctx)
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	insp, err := cli.ContainerExecInspect(ctx, s.ID)
 	if err != nil || !insp.Running || insp.Pid <= 0 || !fullContainerID(insp.ContainerID) {
 		return

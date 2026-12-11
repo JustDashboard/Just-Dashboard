@@ -39,7 +39,7 @@ func (c *Client) ReadContainerFile(ctx context.Context, id, target string) ([]by
 	if err := validContainerPath(target); err != nil {
 		return nil, err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (c *Client) WriteContainerFileOwned(ctx context.Context, id, target string,
 	if mode <= 0 {
 		mode = 0o644
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}

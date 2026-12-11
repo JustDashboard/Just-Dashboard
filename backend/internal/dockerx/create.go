@@ -380,7 +380,7 @@ type BeforeStart func(ctx context.Context, id string) error
 
 func (c *Client) create(ctx context.Context, spec ContainerSpec, progress chan<- PullProgress, before BeforeStart) (*CreateResult, error) {
 	defer c.forgetDiskUsage()
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +553,7 @@ func (c *Client) ensureImage(ctx context.Context, ref string, always bool, progr
 }
 
 func (c *Client) imagePresent(ctx context.Context, ref string) bool {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return false
 	}
@@ -1016,7 +1016,7 @@ func restartPolicy(name string, retries int) (container.RestartPolicy, error) {
 // so every one of those features starts by reading a container back into the
 // shape the create form speaks.
 func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1248,7 +1248,7 @@ var ErrBeingReplaced = errors.New("this container is being replaced already")
 // in its place: running, or created and left stopped (KeepRunState).
 func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, progress chan<- PullProgress) (*CreateResult, error) {
 	defer c.forgetDiskUsage()
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1458,7 +1458,7 @@ func (c *Client) UpdateResources(ctx context.Context, id string, limits Resource
 	if err := ValidateResourceUpdate(limits); err != nil {
 		return nil, err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1570,7 +1570,7 @@ func (c *Client) UpdateRestartPolicy(ctx context.Context, id, name string, retri
 		return nil, err
 	}
 	policy, _ := restartPolicy(name, retries)
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1592,7 +1592,7 @@ func (c *Client) UpdateRestartPolicy(ctx context.Context, id, name string, retri
 }
 
 func (c *Client) Rename(ctx context.Context, id, name string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}

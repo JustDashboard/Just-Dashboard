@@ -84,7 +84,7 @@ var systemDrivers = []string{"host", "null", "none"}
 
 // NetworkDrivers reads the Engine's drivers and its installed plugins.
 func (c *Client) NetworkDrivers(ctx context.Context) (NetworkDriverCatalogue, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return NetworkDriverCatalogue{}, err
 	}
