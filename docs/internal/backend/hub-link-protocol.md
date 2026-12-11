@@ -2494,7 +2494,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
 | No finished archive of job `jobId` whose run began at or after `notBefore`: "The final backup has not arrived yet" | `not_found` |
 | The final backup is not encrypted; or, with a sealed key, it is sealed to another key than that one; or, without one, it is sealed to this server's own archive key | `invalid` |
-| A restore is running (and, rarely, below) | `busy` |
+| A restore is running | `busy` |
 
 - **What a restore refuses of a template, a move's export refuses first.** A Compose template names its volumes
   per service, which a restore does not map. The rule is `movableTemplate` (`api/hub_apps_restore.go`:
@@ -2525,9 +2525,8 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 - **An ask while a restore runs reads around it.** A restore commits its project and then records it as its
   own; the name is read only before the one or after the other, after a restart too, so the project a running
   restore opened is never answered to its sender as a name another took. When the restore that ran as the command
-  arrived ends before the job would start, everything is read again, once, and the answer is the one to what it
-  left; so is it when a restore begins and ends while the command is read. Should either happen again during the
-  second reading, which only overlapping commands of a relink can do, the answer is `busy`, "ask again".
+  arrived ends before the job would start, or before a finished move is answered, everything is read again, once,
+  and the answer is the one to what it left.
 
 Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
 hub's words, in order:

@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
@@ -41,12 +40,10 @@ type hubApps struct {
 	restore hubRestoreDeps
 	// apps keeps what the apps key read of each live release (hub_apps_key.go).
 	apps hubAppsCache
-	// naming and restoresBegun are what an ask for project.restore reads
-	// around a running restore (hub_apps_restore.go): the name held from the
-	// commit of a restore's project until its record names it, and how many
-	// restores have begun here.
-	naming        nameHold
-	restoresBegun atomic.Int64
+	// naming is the name a restore holds from the commit of its project
+	// until its record names it, and an ask for project.restore reads under
+	// (hub_apps_restore.go).
+	naming nameHold
 }
 
 // hubAppsHost is the host, or none on a build without deployments. It also

@@ -220,8 +220,9 @@ type hubRestoreDeps struct {
 	waitRun func(ctx context.Context, runID int64) (deploy.RunState, error)
 	// done, when set, hears each job end. Tests only.
 	done func()
-	// opened, when set, hears a restore open its project, before its record
-	// names it, and waiting hears an ask find the name held. Tests only.
+	// opened, when set, hears openApp answer for a restore, with a committed
+	// project or a draft, before its record names what it opened; waiting
+	// hears anyone find the name held. Tests only.
 	opened  func()
 	waiting func()
 }
@@ -721,10 +722,10 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	err := h.startRestore(ctx, c, a)
 	if errors.Is(err, errRestoreEnded) {
 		// What was read was read while a restore ran: read it again now that
-		// it has ended. A restore starts only from a command, and a command
-		// waits for the one before it on its link, so one that runs and ends
-		// during this second reading came from another link's, as only a
-		// relink overlaps; that ask is busy, to be asked again.
+		// it has ended. A restore begins only from a command, and the link
+		// runs one command at a time, so none can be running at this second
+		// reading's first look. Should that ever change, an ask that met one
+		// again is busy, to be asked again, rather than acting on what it read.
 		err = h.startRestore(ctx, c, a)
 	}
 	if errors.Is(err, errRestoreEnded) {
@@ -734,8 +735,8 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	return err
 }
 
-// errRestoreEnded is startRestore's word that a restore that ran, or began,
-// while the ask read has ended before the ask would act on what it read.
+// errRestoreEnded is startRestore's word that the restore that ran as the ask
+// began has ended before the ask would act on what it read.
 var errRestoreEnded = errors.New("the restore that ran when this was asked has ended")
 
 func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext, a hublink.RestoreArgs) error {
@@ -752,11 +753,10 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 		return accountlink.RefuseWith(accountlink.ReasonNotFound, "this server keeps no backups for %s", a.Sender)
 	}
 
-	// The name, and what an earlier restore of it left. The running restore,
-	// and how many have begun, are read first, so that one ending, or one
-	// beginning and ending, after them sends the ask back to read again
-	// (settled, below).
-	began := h.restoresBegun.Load()
+	// The name, and what an earlier restore of it left. The running restore
+	// is read first, so that one ending after it sends the ask back to read
+	// again (settled, below). None can begin meanwhile: a restore begins
+	// only from a command, and the link runs one at a time.
 	_, restoring := d.jobs().RunningJob(ctx, c.Kind)
 	record, recorded, projectID, err := h.restoreName(ctx, a.Name)
 	if err != nil {
@@ -783,13 +783,13 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	}
 
 	jobs := d.jobs()
-	// settled is busy while a restore runs, and errRestoreEnded once one ran
-	// as this was read and has ended: what was read is not what it left.
+	// settled is busy while a restore runs, and errRestoreEnded once the one
+	// that ran as this was read has ended: what was read is not what it left.
 	settled := func() error {
 		if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
 			return restoreBusy(j)
 		}
-		if restoring || h.restoresBegun.Load() != began {
+		if restoring {
 			return errRestoreEnded
 		}
 		return nil
@@ -800,7 +800,7 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 		if err := settled(); err != nil {
 			return err
 		}
-		j, err := h.startRestoreJob(ctx, jobs, c, nil, "", nil)
+		j, err := startRestoreJob(ctx, jobs, c, nil, "", nil)
 		if err != nil {
 			return err
 		}
@@ -877,7 +877,7 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 			state.Restored, state.Bytes = true, record.Bytes
 		}
 	}
-	j, err := h.startRestoreJob(ctx, jobs, c, func() error { return h.s.hubSpend(c) }, hublink.RestoreImporting, state)
+	j, err := startRestoreJob(ctx, jobs, c, func() error { return h.s.hubSpend(c) }, hublink.RestoreImporting, state)
 	if err != nil {
 		return err
 	}
@@ -890,9 +890,8 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 var restoreStarting sync.Mutex
 
 // startRestoreJob starts the job unless one runs, spending first when spend
-// is set. It counts the restore as begun before the job is there to be seen
-// running, so an ask reading meanwhile misses neither.
-func (h *hubApps) startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.CommandContext, spend func() error, phase string, state any) (*hublink.Job, error) {
+// is set.
+func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.CommandContext, spend func() error, phase string, state any) (*hublink.Job, error) {
 	restoreStarting.Lock()
 	defer restoreStarting.Unlock()
 	if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
@@ -903,7 +902,6 @@ func (h *hubApps) startRestoreJob(ctx context.Context, jobs restoreJobs, c accou
 			return nil, err
 		}
 	}
-	h.restoresBegun.Add(1)
 	return jobs.StartJob(ctx, c, phase, state)
 }
 
@@ -990,7 +988,9 @@ func (h *hubApps) ResumeRestore(ctx context.Context, j *hublink.Job) error {
 		// The restart may have cut restoreDefine short between the commit
 		// of its project and its record naming it. The name is held from
 		// here, before the link takes a command, until restoreDefine has
-		// looked; nothing runs before it on the way there.
+		// looked, and when a project of the name is open, until its record
+		// names it; nothing long runs before restoreDefine on the way there,
+		// and runRestore lets it go if the run fails first.
 		release, err := h.holdRestoreNaming(ctx)
 		if err != nil {
 			return err
