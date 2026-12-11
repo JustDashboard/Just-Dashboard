@@ -4,13 +4,19 @@ import {
   actionsWorkflowState,
   abilityList,
   accessSummary,
+  archivedReason,
   branchProblem,
   changeCount,
+  collaboratorRole,
+  collaboratorRoleWord,
   draftOf,
   grantWords,
+  invitationLine,
   nameProblem,
   parseTopics,
+  peopleReason,
   reasonFor,
+  repoActReasons,
   repoFailure,
   runState,
   runVerbs,
@@ -193,11 +199,86 @@ describe("abilities", () => {
     const viewer = accessSummary(all, { controlReason: "Read only." })
     expect(viewer.sentence).toBe("You can only read here.")
     expect(viewer.held).toEqual([{ key: "control", words: "Every change", reason: "Read only." }])
+    // Without `destructive` every act that needs it is held, not only deleting
+    // the repository: its visibility, removing people and deleting branches.
     const careful = accessSummary(all, { destructiveReason: "No destructive acts." })
     expect(careful.held).toEqual([
-      { key: "delete", words: "Delete the repository", reason: "No destructive acts." },
+      {
+        key: "destructive",
+        words: "Delete the repository, change its visibility, remove people and delete branches",
+        reason: "No destructive acts.",
+      },
     ])
     expect(careful.sentence).not.toContain("delete")
+    expect(careful.sentence).toContain("change settings")
+    // A write role has only its branches to lose that way.
+    const writer = accessSummary(can, { destructiveReason: "No destructive acts." })
+    expect(writer.held.at(-1)).toEqual({
+      key: "destructive",
+      words: "Delete branches",
+      reason: "No destructive acts.",
+    })
+  })
+
+  test("an archived repository holds its settings and people, and can be unarchived", () => {
+    const archived = archivedReason("northwind/api")
+    const admin = {
+      administer: true,
+      delete: true,
+      push: false,
+      merge: false,
+      pulls: false,
+      issues: false,
+      createIssues: false,
+      actions: false,
+      reasons: Object.fromEntries(
+        ["push", "merge", "pulls", "issues", "createIssues", "actions"].map((k) => [k, archived]),
+      ),
+    }
+    const summary = accessSummary(admin, { archivedReason: archived })
+    expect(summary.sentence).toBe("You can unarchive it and delete it.")
+    // Its settings join the acts the archive holds, all for one reason: one row.
+    expect(summary.held).toEqual([{ key: "rest", words: "Everything else", reason: archived }])
+    // Without `destructive` only the deletion waits for it; the rest waits for the unarchive.
+    const careful = accessSummary(admin, { archivedReason: archived, destructiveReason: "No." })
+    expect(careful.held).toEqual([
+      { key: "rest", words: "Everything else", reason: archived },
+      { key: "destructive", words: "Delete the repository", reason: "No." },
+    ])
+    expect(careful.sentence).toBe("You can unarchive it.")
+    // Without the App's grant to administer, those rows keep their own reason
+    // and the archive's acts are one row after them.
+    const grant = "The GitHub App was not granted Administration: write on acme-labs."
+    const ungranted = accessSummary(
+      {
+        ...admin,
+        administer: false,
+        delete: false,
+        reasons: { ...admin.reasons, administer: grant, delete: grant },
+      },
+      { archivedReason: archived },
+    )
+    expect(ungranted.sentence).toBe("You can only read here.")
+    expect(ungranted.held.map((h) => [h.key, h.reason])).toEqual([
+      ["administer", grant],
+      ["delete", grant],
+      ["rest", archived],
+    ])
+    expect(ungranted.held.at(-1).words).toBe("Everything else")
+  })
+
+  test("acts held all for one reason are one row", () => {
+    const suspended = "The GitHub App is suspended on northwind."
+    const none = Object.fromEntries(
+      Object.keys(can)
+        .filter((k) => k !== "reasons")
+        .map((k) => [k, false]),
+    )
+    none.reasons = Object.fromEntries(Object.keys(none).map((k) => [k, suspended]))
+    expect(accessSummary(none)).toEqual({
+      sentence: "You can only read here.",
+      held: [{ key: "rest", words: "Every change", reason: suspended }],
+    })
   })
 
   test("nothing allowed reads as reading only", () => {
@@ -207,7 +288,81 @@ describe("abilities", () => {
         .map((k) => [k, false]),
     )
     expect(accessSummary(none).sentence).toBe("You can only read here.")
+    // Every act held for GitHub's one default sentence is one row of it.
+    expect(accessSummary(none).held).toHaveLength(1)
+    // Reasons that differ keep their rows.
+    none.reasons = Object.fromEntries(Object.keys(none).map((k) => [k, `No ${k}.`]))
     expect(accessSummary(none).held).toHaveLength(8)
+  })
+
+  test("the danger acts are held where the backend or GitHub would refuse them", () => {
+    const all = Object.fromEntries(
+      Object.keys(can)
+        .filter((k) => k !== "reasons")
+        .map((k) => [k, true]),
+    )
+    const repo = { can: all, archived: false, fork: false, fullName: "northwind/api" }
+    expect(repoActReasons(repo)).toEqual({})
+    // GitHub refuses an archived repository's visibility, and so does the backend.
+    expect(repoActReasons({ ...repo, archived: true })).toEqual({
+      visibility: archivedReason("northwind/api"),
+    })
+    expect(repoActReasons({ ...repo, fork: true }).visibility).toMatch(/fork's visibility/)
+    // Deleting is refused to a session Just Hub opened.
+    expect(repoActReasons(repo, { hub: true }).remove).toMatch(/Just Hub/)
+    expect(repoActReasons(repo, { hub: true }).visibility).toBeUndefined()
+    // The dashboard account's own rights first, then GitHub's.
+    expect(repoActReasons({ ...repo, fork: true }, { destructiveReason: "No." })).toEqual({
+      visibility: "No.",
+      remove: "No.",
+    })
+    expect(repoActReasons({ ...repo, archived: true }, { controlReason: "Read." })).toEqual({
+      archive: "Read.",
+      visibility: "Read.",
+      remove: "Read.",
+    })
+    const writer = { ...repo, can }
+    expect(repoActReasons(writer).archive).toBe("Your role is write; this needs admin.")
+  })
+
+  test("the people are held on an archived repository, removing also without destructive", () => {
+    const all = Object.fromEntries(
+      Object.keys(can)
+        .filter((k) => k !== "reasons")
+        .map((k) => [k, true]),
+    )
+    const repo = { can: all, archived: false, fullName: "northwind/api" }
+    expect(peopleReason(repo)).toBeUndefined()
+    expect(peopleReason({ ...repo, archived: true })).toBe(archivedReason("northwind/api"))
+    expect(peopleReason(repo, { destructiveReason: "No." })).toBeUndefined()
+    expect(peopleReason(repo, { destructiveReason: "No." }, { destructive: true })).toBe("No.")
+    expect(peopleReason({ ...repo, can })).toBe("Your role is write; this needs admin.")
+  })
+
+  test("a collaborator's role in GitHub's words, an organisation's own role as it is", () => {
+    expect(collaboratorRole("push")).toBe("write")
+    expect(collaboratorRole("pull")).toBe("read")
+    expect(collaboratorRole("maintain")).toBe("maintain")
+    expect(collaboratorRole("security-manager")).toBeUndefined()
+    expect(collaboratorRoleWord("write")).toBe("Write")
+    expect(collaboratorRoleWord("security-manager")).toBe("security-manager")
+  })
+
+  test("an invitation's line says only what GitHub gave", () => {
+    const now = Date.parse("2026-12-11T12:00:00Z")
+    const invitation = {
+      id: 1,
+      invitee: "lee-ops",
+      role: "read",
+      createdAt: "2026-12-10T12:00:00Z",
+      inviter: "mira-dev",
+    }
+    expect(invitationLine(invitation, now)).toBe("Read · by mira-dev · 1d ago")
+    expect(invitationLine({ ...invitation, expired: true }, now)).toBe(
+      "Read · by mira-dev · expired",
+    )
+    // No time and no inviter (GitHub left them out): neither is said, nothing reads "—".
+    expect(invitationLine({ id: 2, invitee: "lee-ops", role: "write" }, now)).toBe("Write")
   })
 
   test("the grant in words, metadata left out", () => {
