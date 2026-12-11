@@ -432,7 +432,7 @@ same `GET /ssh/config` the SSH page reads (an administrator's; anybody else's ti
 nothing): *Keys only*, *Passwords allowed* in the warning tone, or *Root can sign in* in the danger tone
 when `PermitRootLogin yes` stands beside password authentication, with the ports sshd listens on as its
 hint (`components/security/ssh-reading.ts`, unit-tested). An absent directive is read as sshd's own
-default, as the SSH page's picture reads it. The Firewall reading says *inbound policy unknown* where
+default, as the SSH page reads it. The Firewall reading says *inbound policy unknown* where
 the backend reports none, rather than a dash.
 
 The Security overview's Intrusion reading describes fail2ban only: its current bans and jails,
@@ -513,42 +513,95 @@ judgements. Its lockout guards, preview, confirmation, audit and recovery still 
 `netsec/sshd.go` reads the **effective** config (`sshd -T`, falling back to parsing) — a file setting
 `PasswordAuthentication` twice does not behave the way it reads. Two sshd semantics are load-bearing and
 get read backwards by anyone treating the file as an ini: the **first** value wins, and everything after
-a `Match` is conditional. So the parser never overwrites an earlier value, a `Match` ends the file for
-it, and its existence is reported rather than dropped.
+a `Match` is conditional **until the end of the file it is in** (checked on Debian 13 and Fedora: an
+`Include`d file starts unconditional again). `Port` and the four `Allow`/`Deny` lists are the exceptions
+that accumulate across every line and file. The parser (`sshd_layout.go`) reads the whole tree — the main
+file, its `Include`s (relative to `/etc/ssh`) and their globs — records where each value is set
+(`SSHSetting.Origin`/`OriginLine`) and every `Match` block with its file and line (`SSHDConfig.MatchBlocks`;
+`Own` marks the backup partners' drop-in).
 
-`sshd_apply.go` writes in the proxy editor's order: refuse certain lockouts → write → `sshd -t` →
-restore on failure → reload only then.
+Where sshd lives differs by distribution, and every variant is a fixture under
+`netsec/testdata/sshd/<distro>/` (`sshd -T`, `sshd -V`, `os-release`, the default config tree, captured
+from the official images of Debian 12/13, Ubuntu 22.04/24.04/26.04, Rocky 9, Alma 8, Fedora, openSUSE
+Leap 15.6 and Tumbleweed, and Arch; `sshd_distro_test.go` reads them all):
 
-- The write target is a drop-in under `sshd_config.d` **only if the main file includes that directory
-  before setting anything itself**. First-value-wins means a drop-in included at the bottom is a file we
-  wrote and sshd ignored — the worst outcome for a security setting. Otherwise the directive is replaced
-  in place and later duplicates commented out.
-- `guardSSHLockout` refuses only the certain cases: passwords off with no key anywhere, both passwords
-  and keys off, root the only keyed account with passwords off. Disabling passwords where somebody has a
-  key is correct and must never be blocked.
-- The directive list is **closed** — an open set makes this a config editor that can take the machine off
-  the network.
-- `Port` is bounded by `LegalMin`/`LegalMax`. `guardSSHPort` refuses a move to a port a
-  default-deny firewall has no rule for.
-- `AllowUsers`/`DenyUsers` are `kind: "list"`: the value is explicitly checked for a newline (one would
-  write a directive of the caller's choosing on the next line) and normalised through `strings.Fields`.
-  An emptied list is commented out — sshd refuses to start behind a bare keyword.
+- The binary is `/usr/sbin/sshd`, or `/usr/bin/sshd` on Arch. `sshd -T` prints lowercase keys before
+  OpenSSH 10.6 and CamelCase after (Fedora, Arch, Tumbleweed); lists one name per line.
+- The main file is `/etc/ssh/sshd_config`, or Tumbleweed's vendor `/usr/etc/ssh/sshd_config`, which
+  includes both `/etc/ssh/sshd_config.d/*.conf` and `/usr/etc/ssh/sshd_config.d/*.conf`. Alma/RHEL 8 and
+  Leap 15.6 include no drop-in directory at all.
+- OpenSSH before 10 refuses `-T` and `-t` while `/run/sshd` is missing (Debian 12, Ubuntu 22.04/24.04
+  in a fresh container, or a host where the unit never started): `ensurePrivsep` creates it and asks
+  again, instead of reading the file and failing every apply as "rejected".
+- Arch's `AuthorizedKeysCommand /usr/bin/userdbctl ssh-authorized-keys %u` reads the same files; any
+  other command (`sss_ssh_authorizedkeys`, LDAP) hands out keys no file holds, so
+  `SSHKeySources.Partial` says the key list may be short and the lockout guard does not claim nobody
+  has a key.
+
+`GET /ssh/config` (`SSHDView`) adds what only the SSH page reads: the unit and whether it runs
+(`systemctl show` on `ssh.service` and `sshd.service`; a socket holding the port counts as running), the
+version (`sshd -V`, which pre-9 releases answer with a usage error that still carries it), the host keys'
+public halves with their SHA256 fingerprints, and sshd's own message when `sshd -t` refuses the
+configuration (`Invalid`). With no sshd it sends the package and command that install one, read from
+`/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
+are offered: offering one it does not know writes a line that stops it starting. Every account in
+`/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
+relative to the home), each file at most 1 MiB and 500 keys; a key is sent as its type, bits,
+fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
+`NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
+are not seen.
+
+`sshd_apply.go` writes in the proxy editor's order: refuse certain lockouts → simulate → write →
+`sshd -t` → check `sshd -T` took the value → label the port for SELinux → move the socket → reload.
+
+- The write target is `sshd_config.d/00-just-dashboard.conf` **when the tree includes that directory
+  anywhere**; otherwise the main file, where the directive is replaced in place and later duplicates
+  commented out. The name sorts first because the first value wins: as `99-just-dashboard.conf` it lost
+  to cloud-init's `50-cloud-init.conf` and an apply reported success while changing nothing. A legacy
+  `99-just-dashboard.conf` is folded into the new file and removed in the same apply.
+- The plan is simulated against the tree before anything is written; a value another file still sets
+  first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
+  open is refused the same way. After the write `sshd -T` must report every changed value, or the file is
+  put back and the job fails with *the previous file was restored*.
+- `guardSSHLockout` refuses the certain cases: no way in that a keyed account can still use. Passwords
+  count when `PasswordAuthentication` or keyboard-interactive with `UsePAM yes` is on (PAM asks for the
+  same password). A key counts only for an account that `PermitRootLogin`, `AllowUsers`/`AllowGroups`
+  (wildcards included) and `DenyUsers`/`DenyGroups` let in and whose shell allows a login, and only when
+  some `AuthenticationMethods` list can be satisfied. Disabling passwords where somebody has a usable key
+  is correct and must never be blocked.
+- The directive list is **closed** (`sshd_directives.go`) — an open set makes this a config editor that
+  can take the machine off the network. It has four groups (Authentication, Access, Sessions,
+  Forwarding): `KbdInteractiveAuthentication` is written as `ChallengeResponseAuthentication` on an sshd
+  that knows no other, `AuthenticationMethods`, `MaxStartups` (`start:rate:full`), `LoginGraceTime`,
+  `ClientAlive*`, `AllowGroups`, `DenyUsers`, `DenyGroups`, `X11Forwarding` and several ports joined the
+  list in 0.9.3. Every value is checked for a newline.
+- `Port` takes one to eight distinct ports, written one line each. `guardSSHPort` refuses a move to a port
+  a default-deny firewall has no rule for. On an SELinux host in enforcing mode the new port is labelled
+  `ssh_port_t` with `semanage port -a` (then `-m` where it is already defined); without `semanage` the
+  move is refused as `409 selinux_port` with the exact command to run.
+- `AllowUsers`/`DenyUsers` are `kind: "list"`, normalised through `strings.Fields`. An emptied list is
+  commented out — sshd refuses to start behind a bare keyword.
 - The bastion directives (`allowtcpforwarding`, `gatewayports`, `allowagentforwarding`, `permittunnel`,
-  `maxsessions`) are in the closed list for the SSH page's jump-host section. Forwarding choices
+  `maxsessions`) lead the SSH page's Forwarding section. Forwarding choices
   do not enter `guardSSHLockout`: forwarding cannot cost access to SSH itself. They can cost access
   to the dashboard, though: a request arriving on loopback came through an SSH tunnel,
   which rides on TCP forwarding, so `handleSSHApply` refuses `allowtcpforwarding no` or `remote` from
   one with `409 would_lock_you_out` (the current tunnel would stay up and the next would be refused).
 - `permitrootlogin` folds `without-password` onto `prohibit-password`, because `sshd -T` still prints the
   deprecated spelling distributions ship as default and a dropdown missing it renders empty.
-- `reloadSSH` tries systemd units, then `rc-service`, then `service`.
+- The reload is `systemctl try-reload-or-restart`, which never starts a stopped sshd: a save on a host
+  whose sshd is stopped writes and tests the file and says it is not running (`NotRunning`). The page
+  offers Start through `POST /systemd/{unit}/start` behind `service.control`. `rc-service` and `service`
+  remain the fallbacks. A read-only `/etc` or an immutable file is explained in words.
 - **A pending apply is kept only once this session returns a fresh dashboard response.** With
   `X-JD-Network-Apply: pending` (the SSH page sends it wherever `GET /network/changes/current` says the
   independent watchdog is available, behind a "Restore unless confirmed" switch), `handleSSHApply`
   plans as before, then `netx.BeginSSHChange` snapshots every file the plan writes
-  (`SSHApplyPlan.Files`: the managed file and, for a socket port move, the socket drop-in) into the
-  network journal with subsystem `sshd`, arms the ninety-second `systemd-run` timer and only then
-  starts the job. The journal accepts only `sshd_config`, `sshd_config.d/99-just-dashboard.conf` and
+  (`SSHApplyPlan.Files`: the managed file, the legacy drop-in it removes and, for a socket port move,
+  the socket drop-in) into the network journal with subsystem `sshd`, arms the ninety-second
+  `systemd-run` timer and only then starts the job. The journal accepts only `sshd_config`,
+  `sshd_config.d/00-just-dashboard.conf`, `sshd_config.d/99-just-dashboard.conf` (the legacy name, so
+  a recovery can put it back) and
   `<ssh|sshd>.socket.d/10-just-dashboard.conf` beside the boot unit, and an undo vocabulary of
   `reload` (`systemctl reload-or-restart ssh`, then `sshd`) and `socket <unit>` (`daemon-reload`,
   `restart`); any other file, command or subsystem is refused before recovery touches anything. A

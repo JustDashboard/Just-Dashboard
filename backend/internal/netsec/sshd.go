@@ -2,9 +2,11 @@ package netsec
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -34,8 +36,12 @@ type SSHDConfig struct {
 	// trustworthy: "sshd -T" is what the daemon computed, a file path is our
 	// own reading of it.
 	Source string `json:"source"`
+	// ConfigFile is the main file sshd reads on this host: /etc/ssh/sshd_config,
+	// or openSUSE's vendor /usr/etc/ssh/sshd_config where /etc has none.
+	ConfigFile string `json:"configFile,omitempty"`
 	// Settings are the ones worth a control, each with what it is set to,
-	// what it should be, and why.
+	// what it should be, and why. Only the directives the installed sshd
+	// understands are here.
 	Settings []SSHSetting `json:"settings"`
 	Ports    []string     `json:"ports"`
 	// ManagedFile is where a change would be written. Naming it up front is
@@ -43,18 +49,36 @@ type SSHDConfig struct {
 	// somebody else may be managing.
 	ManagedFile string `json:"managedFile,omitempty"`
 	// KeyedAccounts is who could still get in with password authentication
-	// switched off. Turning it off with this list empty is a lockout, and it
-	// is the commonest way people lock themselves out of a server.
+	// switched off, with every key each one holds. Turning passwords off with
+	// this list empty is a lockout, and it is the commonest way people lock
+	// themselves out of a server.
 	KeyedAccounts []KeyedAccount `json:"keyedAccounts"`
+	// KeySources says where those keys were looked for.
+	KeySources SSHKeySources `json:"keySources"`
 	// HasMatchBlocks warns that some of these values are overridden for some
-	// users, which this page does not attempt to render.
-	HasMatchBlocks bool `json:"hasMatchBlocks"`
+	// users; MatchBlocks says which and where.
+	HasMatchBlocks bool       `json:"hasMatchBlocks"`
+	MatchBlocks    []SSHMatch `json:"matchBlocks,omitempty"`
 	// Socket is a systemd socket unit holding SSH's listener. Where one is
 	// active it owns the port and sshd_config's does nothing, which is the
 	// difference between the port control working and reporting success while
 	// changing nothing.
 	Socket SSHSocket `json:"socket"`
-	Error  string    `json:"error,omitempty"`
+	// Facts are directives the page reads and does not offer to change.
+	Facts SSHFacts `json:"facts"`
+	// Service is the unit that runs sshd and whether it is running.
+	Service *SSHService `json:"service,omitempty"`
+	// Version is the OpenSSH release, as sshd prints it.
+	Version string `json:"version,omitempty"`
+	// HostKeys are the server's own public keys.
+	HostKeys []HostKey `json:"hostKeys,omitempty"`
+	// Invalid is sshd's own message when it refuses the configuration, so
+	// the page can show it while the reader fixes it.
+	Invalid string `json:"invalid,omitempty"`
+	// Install says how to install an SSH server on this distribution, when
+	// there is none.
+	Install *SSHInstall `json:"install,omitempty"`
+	Error   string      `json:"error,omitempty"`
 }
 
 // SSHSetting is one directive, carrying the reasoning next to the value the
@@ -66,26 +90,61 @@ type SSHSetting struct {
 	Detail  string   `json:"detail"`
 	Risk    string   `json:"risk,omitempty"`
 	Options []string `json:"options,omitempty"`
-	// Kind is "choice" for a fixed set and "number" for a bounded integer,
-	// so the UI knows which control to draw.
+	// Kind is "choice" for a fixed set, "number" for a bounded integer,
+	// "list" for account or group names, "ports" for one or more ports,
+	// "methods" for AuthenticationMethods and "startups" for MaxStartups, so
+	// the UI knows which control to draw.
 	Kind string `json:"kind"`
+	// Group is the settings section the directive belongs to.
+	Group string `json:"group"`
+	// Default is sshd's own value when nothing sets it.
+	Default string `json:"default"`
+	// Origin is the file that sets the value sshd uses, and OriginLine its
+	// line; empty when the value is sshd's default.
+	Origin     string `json:"origin,omitempty"`
+	OriginLine int    `json:"originLine,omitempty"`
+	// keyword is what the installed sshd calls it, which is what a change
+	// writes: ChallengeResponseAuthentication on an sshd that knows no other.
+	keyword string
 }
 
-// KeyedAccount is an account with at least one authorized key.
-type KeyedAccount struct {
-	User string `json:"user"`
-	Keys int    `json:"keys"`
+// SSHFacts are what sshd does that the page reads but does not offer to
+// change: changing them from a web page is a way to lose the machine with
+// nothing gained.
+type SSHFacts struct {
+	// UsePAM decides whether keyboard-interactive asks for the account's
+	// password, which makes it a second way a password gets in.
+	UsePAM string `json:"usePam,omitempty"`
+	// ListenAddresses are where sshd binds, when it binds itself.
+	ListenAddresses []string `json:"listenAddresses,omitempty"`
+}
+
+// SSHInstall is the package that brings sshd on this distribution.
+type SSHInstall struct {
+	Distribution string `json:"distribution,omitempty"`
+	Package      string `json:"package"`
+	Command      string `json:"command"`
 }
 
 // sshdCandidates are where sshd lives. The binary is in sbin, which is not on
 // this process's PATH, and nsenter resolves the name with the PATH it inherits
 // rather than the host's — so the absolute paths are tried first and the bare
-// name is the fallback for a host that keeps it somewhere else.
-var sshdCandidates = []string{"/usr/sbin/sshd", "/sbin/sshd", "/usr/local/sbin/sshd", "sshd"}
+// name is the fallback for a host that keeps it somewhere else. Arch installs
+// it in /usr/bin, which /usr/sbin points at there, but not on every merged-usr
+// host.
+var sshdCandidates = []string{"/usr/sbin/sshd", "/sbin/sshd", "/usr/bin/sshd", "/usr/local/sbin/sshd", "sshd"}
 
-func sshdBinary() (string, bool) {
+// sshdBinary finds sshd on the host. Only the host's: the dashboard's own image
+// carrying an sshd would say nothing about the server.
+var sshdBinary = func() (string, bool) {
 	for _, c := range sshdCandidates {
-		if hostexec.Available(c) {
+		if filepath.IsAbs(c) {
+			if sshdHost.exists(c) {
+				return c, true
+			}
+			continue
+		}
+		if hostexec.AvailableOnHost(c) {
 			return c, true
 		}
 	}
@@ -98,51 +157,115 @@ const sshConfigDir = "/etc/ssh"
 
 // managedDropIn is where this dashboard writes. A separate file rather than
 // edits scattered through sshd_config: it can be read, diffed and deleted as
-// one thing, and it says plainly which lines came from here.
-const managedDropIn = "99-just-dashboard.conf"
+// one thing, and it says plainly which lines came from here. It is named to
+// sort before every drop-in a distribution or cloud-init ships (50-cloud-init,
+// 50-redhat, 40-redhat-crypto…), because sshd keeps the first value it reads.
+const managedDropIn = "00-just-dashboard.conf"
 
-// SSHDStatus reads the effective configuration.
-func (s *Service) SSHDStatus(ctx context.Context) *SSHDConfig {
-	cfg := &SSHDConfig{Settings: []SSHSetting{}, Ports: []string{}, KeyedAccounts: []KeyedAccount{}}
-	bin, ok := sshdBinary()
-	if !ok {
-		if _, err := os.Stat(filepath.Join(sshConfigDir, "sshd_config")); err != nil {
-			return cfg
+// legacyDropIn is where 0.9.2 and earlier wrote. It sorted last, so a
+// cloud-init drop-in setting the same keyword beat it; a change moves its
+// lines into managedDropIn and removes it.
+const legacyDropIn = "99-just-dashboard.conf"
+
+// sshdDump runs `sshd -T` and says why it could not, when it could not.
+var sshdDump = func(ctx context.Context, bin string, args ...string) (string, string, bool) {
+	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	cmd := hostexec.CommandOnHost(runCtx, bin, append([]string{"-T"}, args...)...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
 		}
+		return "", msg, false
+	}
+	return stdout.String(), "", true
+}
+
+// privsepRe is the one refusal of `sshd -T` and `sshd -t` that is about the
+// machine and not the configuration: OpenSSH before 10 checks that its
+// privilege-separation directory exists, and Debian and Ubuntu create it only
+// when ssh.service starts. A stopped sshd, or Ubuntu's socket before its first
+// connection, made every read fall back to the file and every apply fail as
+// "rejected".
+var privsepRe = regexp.MustCompile(`Missing privilege separation directory: (/(?:var/)?run/sshd)\b`)
+
+// ensurePrivsep creates the directory the message names, as the unit's
+// RuntimeDirectory would, and reports whether it did.
+var ensurePrivsep = func(ctx context.Context, msg string) bool {
+	m := privsepRe.FindStringSubmatch(msg)
+	if m == nil {
+		return false
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return hostexec.CommandOnHost(runCtx, "mkdir", "-p", "-m", "0755", m[1]).Run() == nil
+}
+
+// SSHDStatus reads the effective configuration: what every caller that needs
+// sshd's port or its lockout facts reads.
+func (s *Service) SSHDStatus(ctx context.Context) *SSHDConfig {
+	return readSSHD(ctx, sshdHost, false)
+}
+
+// SSHDView is SSHDStatus with what only the SSH page reads: the unit and
+// whether it runs, the version, the host keys and sshd's verdict on its
+// configuration.
+func (s *Service) SSHDView(ctx context.Context) *SSHDConfig {
+	return readSSHD(ctx, sshdHost, true)
+}
+
+func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
+	cfg := &SSHDConfig{Settings: []SSHSetting{}, Ports: []string{}, KeyedAccounts: []KeyedAccount{}, KeySources: SSHKeySources{Files: []string{}}}
+	bin, ok := sshdBinary()
+	cfg.ConfigFile = h.mainConfig()
+	if !ok && !h.exists(cfg.ConfigFile) {
+		if view {
+			cfg.Install = sshInstallHint(h)
+		}
+		return cfg
 	}
 	cfg.Available = true
 
 	var values map[string][]string
+	var refused string
 	if ok {
-		runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		if out, err := hostexec.CommandOnHost(runCtx, bin, "-T").Output(); err == nil {
-			values = parseSSHDDump(string(out))
+		out, msg, ran := sshdDump(ctx, bin)
+		if !ran && ensurePrivsep(ctx, msg) {
+			out, msg, ran = sshdDump(ctx, bin)
+		}
+		if ran {
+			values = parseSSHDDump(out)
 			cfg.Source = bin + " -T"
+		} else {
+			refused = msg
 		}
 	}
+	// The files are read whichever source supplied the values: they say
+	// where each value was set and which blocks are conditional, which
+	// `sshd -T` does not.
+	tree, err := h.readTree(cfg.ConfigFile, nil)
 	if values == nil {
 		// sshd -T needs root and a valid config; neither is guaranteed. The
 		// file is a worse answer — it does not resolve defaults — but it is
 		// an answer, and saying which one this is matters more than hiding it.
-		parsed, match, err := parseSSHDFiles(sshConfigDir)
 		if err != nil {
 			cfg.Error = err.Error()
 			return cfg
 		}
-		values, cfg.HasMatchBlocks = parsed, match
-		cfg.Source = filepath.Join(sshConfigDir, "sshd_config")
-	}
-
-	// A Match block makes some of these values conditional. `sshd -T` reports
-	// the global answer and says nothing about the exceptions, so the files
-	// are read for that fact whichever source supplied the values — reading it
-	// only on the fallback path meant the warning never appeared on the host
-	// where it mattered, since that is the path that almost never runs.
-	if !cfg.HasMatchBlocks {
-		if _, match, err := parseSSHDFiles(sshConfigDir); err == nil {
-			cfg.HasMatchBlocks = match
+		values = tree.flat()
+		cfg.Source = cfg.ConfigFile
+		if refused != "" && ok {
+			// sshd would not read it: say why in its own words, so the page
+			// can show the line to fix while still offering the controls.
+			cfg.Invalid = clipText(refused, 600)
 		}
+	}
+	if tree != nil {
+		cfg.MatchBlocks = tree.Matches
+		cfg.HasMatchBlocks = len(tree.Matches) > 0
 	}
 
 	cfg.Socket = readSSHSocket(ctx)
@@ -154,33 +277,181 @@ func (s *Service) SSHDStatus(ctx context.Context) *SSHDConfig {
 	if len(cfg.Socket.Ports) > 0 {
 		cfg.Ports = cfg.Socket.Ports
 	}
+	fromDump := strings.HasSuffix(cfg.Source, " -T")
 	for _, def := range sshDirectives {
-		value := def.canonical(first(values[def.Key], def.Default))
-		if def.Key == "port" && len(cfg.Socket.Ports) > 0 {
-			// On a socket-activated host sshd_config's Port is read, resolved,
-			// reported by `sshd -T` and ignored. Showing it in the control
-			// meant the header said "Port 2222 · held by ssh.socket" while the
-			// field beneath it said 22 — and the apply path, which compares
-			// against the socket, then read a save of that displayed value as
-			// a request to move SSH back onto it.
-			value = cfg.Socket.Ports[0]
+		key, present := def.readKey(values)
+		if fromDump && !present && !def.unprintedWhenUnset() {
+			// The installed sshd does not know this directive: offering it
+			// would write a line that stops sshd from starting.
+			continue
 		}
-		if def.Kind == "list" {
+		value := def.canonical(first(values[key], def.Default))
+		switch def.Kind {
+		case "list":
 			// sshd accumulates these across every line that sets them, so the
 			// first value alone would silently hide the rest.
-			value = strings.Join(values[def.Key], " ")
+			value = strings.Join(strings.Fields(strings.Join(values[key], " ")), " ")
+		case "ports":
+			value = strings.Join(cfg.Ports, " ")
 		}
-		cfg.Settings = append(cfg.Settings, SSHSetting{
-			Key: def.Key, Label: def.Label, Value: value,
-			Detail: def.Detail, Risk: def.Risk, Options: def.Options, Kind: def.Kind,
-		})
+		setting := SSHSetting{
+			Key: def.Key, Label: def.Label, Value: value, Default: def.Default,
+			Detail: def.Detail, Risk: def.Risk, Options: def.Options, Kind: def.Kind, Group: def.Group,
+			keyword: key,
+		}
+		if tree != nil {
+			if v, ok := tree.first(def.Key); ok {
+				setting.Origin, setting.OriginLine = v.File, v.Line
+			}
+		}
+		cfg.Settings = append(cfg.Settings, setting)
 	}
+	cfg.Facts = SSHFacts{UsePAM: first(values["usepam"], "no"), ListenAddresses: values["listenaddress"]}
+
 	cfg.ManagedFile = filepath.Join(sshConfigDir, "sshd_config.d", managedDropIn)
-	if !includesDropIns(sshConfigDir) {
-		cfg.ManagedFile = filepath.Join(sshConfigDir, "sshd_config")
+	if tree == nil || !tree.IncludesDropIns {
+		cfg.ManagedFile = cfg.ConfigFile
 	}
-	cfg.KeyedAccounts = keyedAccounts()
+
+	cfg.KeySources.Files = keyFilePatterns(values)
+	if cmd := first(values["authorizedkeyscommand"], "none"); !strings.EqualFold(cmd, "none") {
+		cfg.KeySources.Command = clipText(cmd, 200)
+		cfg.KeySources.Partial = commandIsPartial(cmd)
+	}
+	if f, err := os.Open(h.path("/etc/passwd")); err == nil {
+		cfg.KeyedAccounts, cfg.KeySources.Unreadable = keyedAccountsFrom(f, cfg.KeySources.Files, h.path)
+		f.Close()
+		addGroups(h, cfg.KeyedAccounts)
+	}
+
+	if view {
+		cfg.Service = readSSHService(ctx)
+		cfg.Version = sshdVersion(ctx, bin)
+		cfg.HostKeys = readHostKeys(values["hostkey"], h.path)
+		if cfg.Invalid == "" && ok && fromDump {
+			// `sshd -T` reads the files without every check `-t` makes (a
+			// host key it cannot load, a bad Match): ask the stricter one.
+			if valid, msg := sshdTest(ctx); !valid && !privsepRe.MatchString(msg) {
+				cfg.Invalid = clipText(msg, 600)
+			}
+		}
+	}
 	return cfg
+}
+
+// keyFilePatterns are AuthorizedKeysFile's patterns, as sshd -T prints them on
+// one line or the files set them.
+func keyFilePatterns(values map[string][]string) []string {
+	raw := values["authorizedkeysfile"]
+	if len(raw) == 0 {
+		return append([]string{}, defaultAuthorizedKeysFiles...)
+	}
+	out := []string{}
+	for _, line := range raw {
+		out = append(out, strings.Fields(line)...)
+	}
+	return out
+}
+
+// addGroups fills each keyed account's groups, for AllowGroups and DenyGroups.
+func addGroups(h sshHost, accounts []KeyedAccount) {
+	if len(accounts) == 0 {
+		return
+	}
+	g, err := os.Open(h.path("/etc/group"))
+	if err != nil {
+		return
+	}
+	members, byGID := groupMembers(g)
+	g.Close()
+	p, err := os.Open(h.path("/etc/passwd"))
+	if err != nil {
+		return
+	}
+	gids := map[string]string{}
+	for _, e := range parsePasswd(p) {
+		gids[e.User] = e.GID
+	}
+	p.Close()
+	memberOf := map[string][]string{}
+	for group, users := range members {
+		for _, u := range users {
+			memberOf[u] = append(memberOf[u], group)
+		}
+	}
+	for i := range accounts {
+		user := accounts[i].User
+		groups := append([]string{}, memberOf[user]...)
+		if name, ok := byGID[gids[user]]; ok {
+			groups = append(groups, name)
+		}
+		sort.Strings(groups)
+		accounts[i].Groups = dedupe(groups)
+	}
+}
+
+func dedupe(in []string) []string {
+	out := in[:0]
+	for i, s := range in {
+		if i > 0 && in[i-1] == s {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+var sshdVersionRe = regexp.MustCompile(`OpenSSH_[0-9]+\.[0-9]+(?:p[0-9]+)?`)
+
+// sshdVersion asks sshd for its release. `-V` arrived in OpenSSH 9.x; an older
+// sshd refuses the flag and prints its version in the usage that follows,
+// which is read the same way.
+func sshdVersion(ctx context.Context, bin string) string {
+	if bin == "" {
+		return ""
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, _ := hostexec.CommandOnHost(runCtx, bin, "-V").CombinedOutput()
+	return parseSSHDVersion(string(out))
+}
+
+func parseSSHDVersion(out string) string {
+	return sshdVersionRe.FindString(out)
+}
+
+// sshInstallHint names the package that brings sshd, from /etc/os-release.
+func sshInstallHint(h sshHost) *SSHInstall {
+	f, err := os.Open(h.path("/etc/os-release"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	return installHintFrom(f)
+}
+
+func installHintFrom(r interface{ Read([]byte) (int, error) }) *SSHInstall {
+	fields := map[string]string{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		k, v, ok := strings.Cut(sc.Text(), "=")
+		if ok {
+			fields[k] = strings.Trim(v, `"'`)
+		}
+	}
+	family := " " + fields["ID"] + " " + fields["ID_LIKE"] + " "
+	name := fields["PRETTY_NAME"]
+	switch {
+	case strings.Contains(family, " arch "):
+		return &SSHInstall{Distribution: name, Package: "openssh", Command: "pacman -S openssh"}
+	case strings.Contains(family, " debian ") || strings.Contains(family, " ubuntu "):
+		return &SSHInstall{Distribution: name, Package: "openssh-server", Command: "apt install openssh-server"}
+	case strings.Contains(family, " suse ") || strings.Contains(family, " opensuse ") || strings.HasPrefix(fields["ID"], "opensuse"):
+		return &SSHInstall{Distribution: name, Package: "openssh-server", Command: "zypper install openssh-server"}
+	case strings.Contains(family, " rhel ") || strings.Contains(family, " fedora ") || strings.Contains(family, " centos "):
+		return &SSHInstall{Distribution: name, Package: "openssh-server", Command: "dnf install openssh-server"}
+	}
+	return nil
 }
 
 func first(values []string, fallback string) string {
@@ -190,154 +461,13 @@ func first(values []string, fallback string) string {
 	return values[0]
 }
 
-// sshDirective describes one setting this page offers.
-type sshDirective struct {
-	Key      string
-	Label    string
-	Default  string
-	LegalMax int
-	LegalMin int
-	Detail   string
-	Risk     string
-	Options  []string
-	Kind     string
-	// Aliases maps a spelling sshd still prints onto the one this page's
-	// control offers. They are the same setting; a value the dropdown has no
-	// entry for renders as an empty control, which reads as "not set" for a
-	// setting that very much is.
-	Aliases map[string]string
-}
-
-// canonical folds a spelling sshd prints onto the one this page offers.
-func (d sshDirective) canonical(value string) string {
-	if to, ok := d.Aliases[strings.ToLower(strings.TrimSpace(value))]; ok {
-		return to
-	}
-	return value
-}
-
-// sshDirectives is the closed set. Closed because every entry here becomes a
-// line this dashboard is willing to write into sshd_config, and an open set
-// would make this endpoint a config editor with extra steps — one that can
-// take the machine off the network.
-var sshDirectives = []sshDirective{
-	{
-		Key: "permitrootlogin", Label: "Root login", Default: "prohibit-password",
-		Kind: "choice", Options: []string{"no", "prohibit-password", "forced-commands-only", "yes"},
-		// `sshd -T` on OpenSSH 9.9 — Ubuntu 25.04, which is to say a current
-		// mainstream server — still prints the deprecated spelling for the
-		// value the distributions actually ship as their default. The two are
-		// the same setting.
-		Aliases: map[string]string{"without-password": "prohibit-password"},
-		Detail:  "Whether root may log in over SSH at all, and if so how.",
-		Risk:    "\"yes\" lets every bot on the internet guess at the one account that already has full control. Every one of them tries root first.",
-	},
-	{
-		Key: "passwordauthentication", Label: "Password authentication", Default: "yes",
-		Kind: "choice", Options: []string{"no", "yes"},
-		Detail: "Whether a password alone is enough to get a shell.",
-		Risk:   "With this on, your server's security is whatever the weakest password on it is. Keys cannot be guessed.",
-	},
-	{
-		Key: "pubkeyauthentication", Label: "Public key authentication", Default: "yes",
-		Kind: "choice", Options: []string{"yes", "no"},
-		Detail: "Whether keys are accepted. This is the way in that replaces passwords.",
-		Risk:   "Turning this off with passwords already disabled leaves nobody a way in.",
-	},
-	{
-		Key: "permitemptypasswords", Label: "Empty passwords", Default: "no",
-		Kind: "choice", Options: []string{"no", "yes"},
-		Detail: "Whether an account with a blank password may log in.",
-		Risk:   "There is no legitimate reason for this on a server reachable from anywhere.",
-	},
-	{
-		Key: "x11forwarding", Label: "X11 forwarding", Default: "no",
-		Kind: "choice", Options: []string{"no", "yes"},
-		Detail: "Lets a remote session open windows on your desktop.",
-		Risk:   "Rarely wanted on a server, and it widens what a compromised session can reach.",
-	},
-	{
-		Key: "allowtcpforwarding", Label: "TCP forwarding", Default: "yes",
-		// Not graded: a jump host exists to forward TCP, and "no" there takes
-		// the host's one job away. Everywhere else it is the setting that
-		// turns a stolen key into a tunnel into the internal network, which
-		// is what the recommendation says. "local" is the middle answer for
-		// a bastion: ProxyJump needs it, remote forwards (-R) do not.
-		Kind: "choice", Options: []string{"no", "local", "remote", "all", "yes"},
-		Detail: "Whether a login may open TCP tunnels through this server (ssh -L and -R, and ProxyJump).",
-		Risk:   "With forwarding on, anyone holding a key can reach whatever this server can reach, from outside the firewall. A jump host needs yes or local; a server that is not one should say no.",
-	},
-	{
-		Key: "gatewayports", Label: "Forwarded ports on all interfaces", Default: "no",
-		Kind: "choice", Options: []string{"no", "clientspecified", "yes"},
-		Detail: "Whether a port forwarded with -R listens on this server's public addresses or only on loopback.",
-		Risk:   "With yes, a remote forward is open to the whole network instead of the one session that asked for it.",
-	},
-	{
-		Key: "allowagentforwarding", Label: "Agent forwarding", Default: "yes",
-		Kind: "choice", Options: []string{"no", "yes"},
-		Detail: "Whether a login may use the SSH agent on the machine it came from, from this server.",
-		Risk:   "Anyone with root here can use the forwarded agent to sign in as you elsewhere for as long as you are connected. ProxyJump reaches the same hosts without lending out the agent.",
-	},
-	{
-		Key: "permittunnel", Label: "Tunnel devices", Default: "no",
-		Kind: "choice", Options: []string{"no", "point-to-point", "ethernet", "yes"},
-		Detail: "Whether a login may create a tun or tap device on this server, which is a VPN over SSH.",
-		Risk:   "A tunnel device puts the client on this server's network at layer 3 or 2, past anything that filters TCP forwards.",
-	},
-	{
-		Key: "maxsessions", Label: "Sessions per connection", Default: "10",
-		// A multiplexed connection (ControlMaster) shares one login across its
-		// sessions, so a bastion serving many people through one master
-		// wants more and a hardened server fewer; neither is wrong.
-		LegalMin: 1, LegalMax: 64, Kind: "number", Detail: "How many shells, forwards and file transfers one login may have open at once.",
-		Risk: "Lowering it below what automation multiplexes over one connection makes the extra sessions fail with an error that does not mention this setting.",
-	},
-	{
-		Key: "maxauthtries", Label: "Attempts per connection", Default: "6",
-		Kind:   "number",
-		Detail: "How many guesses one connection gets before it is dropped.",
-		Risk:   "The default of six lets a bot try six passwords per handshake instead of one.",
-	},
-	{
-		Key: "logingracetime", Label: "Login grace time", Default: "120",
-		Kind:   "number",
-		Detail: "How long an unauthenticated connection may stay open.",
-		Risk:   "A long grace time lets a small number of connections hold every available slot.",
-	},
-	{
-		Key: "clientaliveinterval", Label: "Idle check interval", Default: "0",
-		Kind:   "number",
-		Detail: "How often the server checks a quiet session is still there.",
-		Risk:   "At zero, a session whose client vanished stays open indefinitely.",
-	},
-	{
-		Key: "port", Label: "Port", Default: "22",
-		// Any port is as secure as any other. Moving off 22 removes the
-		// background noise of untargeted scanning and nothing else, which is
-		// worth saying rather than dressing up as hardening — so it is not
-		// graded, only bounded.
-		LegalMin: 1, LegalMax: 65535,
-		Kind: "number", Detail: "Where sshd listens. Moving off 22 quiets the logs; it does not make the server harder to break into.",
-		Risk: "Change this and the firewall must already allow the new port, or the next connection has nowhere to land.",
-	},
-	{
-		Key: "allowusers", Label: "Only these accounts may log in", Default: "",
-		Kind: "list", Detail: "A space-separated list. Leave empty to allow every account that is otherwise permitted.",
-		Risk: "An account left off this list cannot log in at all, however good its key is.",
-	},
-	{
-		Key: "denyusers", Label: "These accounts may never log in", Default: "",
-		Kind: "list", Detail: "A space-separated list, applied before the allow list.",
-	},
-}
-
 // parseSSHDDump reads `sshd -T`, whose output is one lowercase directive per
 // line. Repeated keys accumulate in order — port and hostkey are the usual
 // ones — so the value is a slice and callers take the first.
 func parseSSHDDump(out string) map[string][]string {
 	values := map[string][]string{}
 	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(make([]byte, 0, 8192), 1<<20)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -353,7 +483,8 @@ func parseSSHDDump(out string) map[string][]string {
 	return values
 }
 
-// parseSSHDFiles reads sshd_config and whatever it includes.
+// parseSSHDFiles reads sshd_config in dir and whatever it includes, for a
+// caller that has only a directory.
 //
 // Two things about sshd's own semantics are load-bearing and get read
 // backwards by anyone parsing this file as if it were an ini: the **first**
@@ -363,138 +494,17 @@ func parseSSHDDump(out string) map[string][]string {
 // because "there are conditional overrides" is information, not something to
 // silently drop.
 func parseSSHDFiles(dir string) (map[string][]string, bool, error) {
-	values := map[string][]string{}
-	matched := false
-	main := filepath.Join(dir, "sshd_config")
-	if err := readSSHDFile(main, dir, values, &matched, 0); err != nil {
+	t, err := sshHost{}.readTree(filepath.Join(dir, "sshd_config"), nil)
+	if err != nil {
 		return nil, false, err
 	}
-	return values, matched, nil
+	return t.flat(), len(t.Matches) > 0, nil
 }
 
-func readSSHDFile(path, dir string, values map[string][]string, matched *bool, depth int) error {
-	// sshd itself refuses deeply nested includes; the bound here is against a
-	// loop rather than against depth being meaningful.
-	if depth > 8 {
-		return nil
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 8192), 1<<20)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		key, value, ok := strings.Cut(line, " ")
-		if !ok {
-			// sshd also accepts "Key=value".
-			key, value, ok = strings.Cut(line, "=")
-			if !ok {
-				continue
-			}
-		}
-		key = strings.ToLower(strings.TrimSpace(key))
-		value = strings.TrimSpace(strings.Trim(strings.TrimSpace(value), `"`))
-		if key == "match" {
-			*matched = true
-			return nil
-		}
-		if key == "include" {
-			for _, pattern := range strings.Fields(value) {
-				if !filepath.IsAbs(pattern) {
-					pattern = filepath.Join(dir, pattern)
-				}
-				includes, _ := filepath.Glob(pattern)
-				sort.Strings(includes)
-				for _, inc := range includes {
-					readSSHDFile(inc, dir, values, matched, depth+1)
-				}
-			}
-			continue
-		}
-		values[key] = append(values[key], value)
-	}
-	return sc.Err()
-}
-
-// includesDropIns reports whether sshd_config pulls in sshd_config.d before it
-// sets anything itself.
-//
-// Position is the whole question. First value wins, so a drop-in included at
-// the top of the file overrides everything below it — which is what the
-// distributions arrange and why writing there is clean. A drop-in included at
-// the *bottom*, or not at all, would be a file this dashboard wrote and sshd
-// ignored, which is the worst possible outcome for a security setting.
+// includesDropIns reports whether sshd_config pulls in sshd_config.d at all.
+// Where it sits is the plan's question: it reads the files as sshd will and
+// refuses a value some earlier line would beat.
 func includesDropIns(dir string) bool {
-	f, err := os.Open(filepath.Join(dir, "sshd_config"))
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		key, value, _ := strings.Cut(line, " ")
-		if strings.EqualFold(key, "include") && strings.Contains(value, "sshd_config.d") {
-			return true
-		}
-		// Any other directive reached first means a drop-in would lose.
-		return false
-	}
-	return false
-}
-
-// keyedAccounts lists the accounts that have an authorized_keys file with
-// something in it. This is what makes disabling password authentication safe
-// or catastrophic, so it is read from the host rather than assumed.
-func keyedAccounts() []KeyedAccount {
-	out := []KeyedAccount{}
-	for _, base := range []string{"", "/host"} {
-		f, err := os.Open(base + "/etc/passwd")
-		if err != nil {
-			continue
-		}
-		sc := bufio.NewScanner(f)
-		for sc.Scan() {
-			fields := strings.Split(sc.Text(), ":")
-			if len(fields) < 6 || fields[5] == "" {
-				continue
-			}
-			keys := countAuthorizedKeys(base + filepath.Join(fields[5], ".ssh", "authorized_keys"))
-			if keys > 0 {
-				out = append(out, KeyedAccount{User: fields[0], Keys: keys})
-			}
-		}
-		f.Close()
-		break
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].User < out[j].User })
-	return out
-}
-
-func countAuthorizedKeys(path string) int {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0
-	}
-	defer f.Close()
-	n := 0
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 8192), 1<<20)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line != "" && !strings.HasPrefix(line, "#") {
-			n++
-		}
-	}
-	return n
+	t, err := sshHost{}.readTree(filepath.Join(dir, "sshd_config"), nil)
+	return err == nil && t.IncludesDropIns
 }

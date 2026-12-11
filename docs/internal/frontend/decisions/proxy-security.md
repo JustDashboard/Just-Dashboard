@@ -20,15 +20,16 @@ and their states, not the reach of every port. The strip of seven posture checks
 internet, through the firewall, out to each admitted port drawn as the product that answers there,
 or into the default (`firewall-reading.ts`, unit-tested) — and its rule table names each action in
 a `--tag-*` hue (drawn down the row's edge as well until 0.9.1), ending on the default as its last
-row. SSH's
-(`ssh-picture.tsx`) draws the port, password authentication, root login and the keyed accounts as
-the doors a login can take, following the draft as it is edited; it replaced four tiles that said
-the same facts one at a time. Firewall's defaults are a settings section under its rule table,
+row. SSH's doors (`ssh-picture.tsx`) were removed in 0.9.3 at the operator's request: the same
+facts are its Overview's findings and the table of how a login gets in, which say what is wrong and
+open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
-sets its directives in one centred column of `SettingSection`s behind the product's save bar, and
+sets its directives in one centred column of `SettingSection`s behind the product's save bar (its
+Settings view since 0.9.3), and
 Intrusion's jail choices carry their watched service's mark, state and comparable readings (both
-are described in the next paragraph). SSH, Firewall and
-Intrusion each end on their own log — the auth log, the firewall's log, fail2ban's Activity — read
+are described in the next paragraph). Firewall and
+Intrusion each end on their own log (SSH did until 0.9.3, when its auth log became the Log view, a
+workbench to the sheet's edges, and its day's counts moved to its Overview as presses into it) — the auth log, the firewall's log, fail2ban's Activity — read
 through its lens in one `Pane` under a title across the page, since a log needs the width a rail or a
 half row does not have; the last day's counts are on Firewall's picture's nodes and are `ReadingLine`s
 on SSH and Intrusion (0.8.7), and an attacker's address is blocked from the line it is on. Repeat offenders
@@ -555,7 +556,7 @@ still. The overview's figures count up as they land (`NumberTicker`) and Intrusi
 bans per day as its `TileTrend`; over them, the posture is its seven checks as a coloured strip;
 under them, the ways onto the machine are a wiring picture. SSH took the exit for four of its
 eight tiles — the port, passwords, root login and the keyed accounts went into the picture of
-sshd's doors, which reads them as one answer — and kept the auth log's four (lines since 0.8.7). Firewall kept its
+sshd's doors, which reads them as one answer — and kept the auth log's four (lines since 0.8.7; the doors went in 0.9.3). Firewall kept its
 tiles and gained the picture of its inbound path over them. The three pictures are described
 under *The Security section draws what it watches*.
 

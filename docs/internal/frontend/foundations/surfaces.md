@@ -177,9 +177,9 @@ taking a frame:
   one box on a page of hairlines, and the decision's sentence had sat in the section head's status
   slot at the page's 16px, louder than the head itself. Runtime's, Databases' and Automation's
   followed with the rest of the settings pages, through `SettingPicture`; Security's pictures — the
-  firewall's inbound path (`network/firewall-picture.tsx`) and sshd's doors
-  (`security/ssh-picture.tsx`) — stand on the same ground since 0.7.1. The overview's picture of the
-  ways onto the machine went in 0.9.3; its layers are the framed Protection table now. The
+  firewall's inbound path (`network/firewall-picture.tsx`) — stand on the same ground since 0.7.1.
+  The overview's picture of the ways onto the machine and sshd's doors went in 0.9.3; the overview's
+  layers are the framed Protection table now, and sshd's ways in are a framed table too. The
   preview beside it is the
   Overview's one framed block, a tile that *is* the website. Past the pictures, the build console
   and the two shells, Docker's and a game server's, are `Pane`s, the run page's Details is one frame

@@ -1201,6 +1201,7 @@ const ARRIVING: [path: string, mock: (page: Page) => Promise<unknown>][] = [
   ["/deploy/credentials", mockShell],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/security/intrusion", (page) => mockIntrusion(page)],
+  ["/security/ssh", (page) => mockIntrusion(page)],
   [
     "/network/firewall",
     // With a way in to preserve: the block that lists them is not on the page
@@ -1453,6 +1454,7 @@ const IDENTITY_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][
   ["/packages", (page) => mockPackages(page)],
   ["/packages/nginx", (page) => mockPackages(page)],
   ["/security/intrusion/jails/sshd", (page) => mockIntrusion(page)],
+  ["/security/ssh", (page) => mockIntrusion(page)],
   ["/proxy", (page) => mockShowcase(page)],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/network/interfaces/ens3", (page) => mockNetwork(page)],

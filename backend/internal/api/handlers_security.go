@@ -95,7 +95,7 @@ func (s *Server) handleFirewallApps(w http.ResponseWriter, r *http.Request) erro
 }
 
 func (s *Server) handleSSHConfig(w http.ResponseWriter, r *http.Request) error {
-	httpx.JSON(w, http.StatusOK, s.modules.netsec.SSHDStatus(r.Context()))
+	httpx.JSON(w, http.StatusOK, s.modules.netsec.SSHDView(r.Context()))
 	return nil
 }
 
@@ -140,9 +140,18 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	}
 	plan, err := s.modules.netsec.PlanSSHSettings(r.Context(), req.Settings)
 	if err != nil {
-		if errors.Is(err, netsec.ErrLockout) {
+		switch {
+		case errors.Is(err, netsec.ErrLockout):
 			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_lockout"})
 			return httpx.Err(http.StatusConflict, "would_lock_you_out", err.Error())
+		case errors.Is(err, netsec.ErrSSHNotInForce):
+			// Another file decides the directive: the change would report
+			// applied and change nothing, so it is refused with the line.
+			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_not_in_force"})
+			return httpx.Err(http.StatusConflict, "not_in_force", err.Error())
+		case errors.Is(err, netsec.ErrSELinuxPort):
+			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_selinux"})
+			return httpx.Err(http.StatusConflict, "selinux_port", err.Error())
 		}
 		return httpx.Refused(err)
 	}
@@ -162,6 +171,9 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			if errors.Is(err, netsec.ErrSSHInvalid) {
 				return fmt.Errorf("sshd rejected the configuration and the previous file was restored")
+			}
+			if errors.Is(err, netsec.ErrSSHNotInForce) {
+				return fmt.Errorf("%w; the previous file was restored", err)
 			}
 			return err
 		}

@@ -210,7 +210,7 @@ SSH fixes focus their directive and retain the full access preview, confirmation
 Firewall findings open enforcement review, and allowlist findings open Access in configuration.
 `rule-form.tsx` is why the catalogue lives on
 the server: picking "Redis" fills in 6379 *and* raises the warning at the moment of choosing, not in a
-report afterwards; the `ufw` line it would run is in the footer. `ssh-panel.tsx` stages every change and
+report afterwards; the `ufw` line it would run is in the footer. The SSH page stages every change and
 applies them together, and its dialog says to keep the session open and check a second terminal — the one
 piece of advice no error message can give afterwards. `site-form.tsx` shows the server-rendered nginx as
 the form's last part (same renderer that writes the file, so the form is not a black box), with the DNS checks
@@ -240,20 +240,42 @@ unknown, with "4 of 5 held" in its head; a broken one is also a finding. Automat
 and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.3 findings are not
 that route returning (see the decisions page).
 
-- **SSH:** the page opens on sshd's doors as a picture (`ssh-picture.tsx`) — the port, public keys
-  with the keyed accounts' faces, passwords and root — drawn from the draft, so a staged change
-  shows its effect before it is applied. The auth log's four readings are `ReadingLine`s
-  under it, each a press that narrows the log. Authentication, access, session limits and other
-  directives are one centred column of `SettingSection`s (0.8.7): a row is a directive's name with
-  why behind its ⓘ and its control at the far end (a switch, `Segments`, a list or a field), marked
-  while it holds a staged change with *sshd runs …* under the control, and the product's floating
-  save bar names what changed. Reverting a draft to its effective value removes it from the change
-  set. **Save** opens the review, which lists each old and new value; the backend tests and reloads
-  through its existing job. `?setting=<key>` lands on a directive. For an
-  administrator the page ends on the Auth log (`auth.log` or `secure`, else the journal's sshd, sudo,
-  su and logind lines); anyone else is told the page needs an administrator and no log is asked for.
-  The **Jump host** section reads the five forwarding directives the closed list gained in 0.7.1
-  (`AllowTcpForwarding`, `GatewayPorts`, `AllowAgentForwarding`, `PermitTunnel`, `MaxSessions`), stages
+- **SSH** (0.9.3, `ssh-panel.tsx` with its `ssh-*` parts) is a `Page fill="workspace"` with views in
+  the address, like a container's page. It opens on sshd's line (`ssh-identity.tsx`): the port in the
+  port hue, how a login gets in as its state (stopped, failed, *Root can sign in*, *Passwords
+  accepted* — keyboard-interactive with PAM counts as a password — or *Keys only*), and only the
+  unexpected facts (a socket unit holding the listener, Match blocks, values read from the file
+  because sshd would not print them, a service not started at boot). Its command is Add a key, or
+  Start when sshd is stopped and the reader holds `service.control`; Use it as a jump host and
+  Service details are behind `⋯`. sshd's own refusal of its configuration is a `Notice` under the line
+  with a way to Settings. Then three views (`?tab=`): **Overview**, one `max-w-[1440px]` column
+  (`ssh-overview.tsx`): findings (`FindingList`, one sentence each; Change opens the directive in
+  Settings, Add a key goes to the Users page; none drawn when nothing is wrong), **How a login gets
+  in** as a framed table (public keys, passwords, root, keyboard-interactive when on, forwarding,
+  who may sign in when a list narrows it — the state a word in its tone, the detail muted and left
+  out on a phone, Change on each row, *staged* beside a row the draft changes), the auth log's last
+  day as four `LensReadingLine`s, two across from `xl` (each keeps its trend's fixed width, so four
+  across left the figure a few pixels), each a press that opens Log narrowed to its lines (or
+  one line saying why the log cannot be read), **Authorized keys** (a row per key: type and bits,
+  SHA256 fingerprint, comment, file; twenty then Show all; adding and removing keys stays on
+  `/system-users`), **Signed in over SSH** only when somebody is, and **Host keys**
+  (`ssh-tables.tsx`). The rules behind the words are `ssh-model.ts`, unit-tested. **Settings**
+  (`ssh-settings.tsx`) is the D8 column: Authentication, Access, Sessions and Forwarding, only the
+  directives the installed sshd understands; a row is the directive's name, a risk word where the
+  value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
+  axis, and under them its key in mono beside *sshd runs …* while a change is staged. The draft is
+  held above the views, so it survives a switch, and the view strip marks Settings while it holds
+  one. Reverting a draft to its effective value removes it from the change set. **Save** opens the
+  review (`ssh-review.tsx`), which lists each old and new value, and for a port move says the
+  firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
+  port 22; the backend's refusals (`would_lock_you_out`, `not_in_force`, `selinux_port`) are shown
+  in its own words. `?setting=<key>` opens Settings on a directive. **Log** (`ssh-log.tsx`) is the
+  auth log as a workbench: `ServiceLogs … flush` to the sheet's edges, `auth.log` or `secure`, else
+  the journal's sshd, sudo, su and logind lines, with an attacker's address blocked from its line.
+  Anyone without `system.admin` is told the page needs an administrator and nothing is asked for; a
+  host with no sshd is told the package and command for its distribution. The **Forwarding**
+  section reads the forwarding directives (`AllowTcpForwarding`, `GatewayPorts`,
+  `AllowAgentForwarding`, `PermitTunnel`, `MaxSessions`, then `X11Forwarding`), stages
   a safe bastion profile into the same draft, and writes a ProxyJump snippet for the hosts behind this
   server (`bastion.tsx`). Where the host can run the independent recovery watchdog, the review
   carries a "Restore unless confirmed within 90 seconds" switch, on by default: the apply is sent pending, and
