@@ -220,6 +220,9 @@ type hubRestoreDeps struct {
 	waitRun func(ctx context.Context, runID int64) (deploy.RunState, error)
 	// done, when set, hears each job end. Tests only.
 	done func()
+	// opened, when set, hears a restore open its project, before its record
+	// names it. Tests only.
+	opened func()
 }
 
 // restoreDeps wires the kinds to this server's backups and Docker.
@@ -709,6 +712,27 @@ func noLinkedDatabase(definition *blueprint.Blueprint, raw string) error {
 // StartRestore refuses what 7.10.7 refuses before a job, in the hub's order,
 // then starts it.
 func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext, a hublink.RestoreArgs) error {
+	err := h.startRestore(ctx, c, a)
+	if errors.Is(err, errRestoreEnded) {
+		// What was read was read while that restore ran: read it again now
+		// that it has ended. A restore starts only from a command, and a
+		// command waits for the one before it on its link, so another restore
+		// to end during this reading came from another link; that ask is
+		// busy, to be asked again.
+		err = h.startRestore(ctx, c, a)
+	}
+	if errors.Is(err, errRestoreEnded) {
+		return accountlink.RefuseWith(accountlink.ReasonBusy,
+			"another restore ran here while this was asked, and has ended; ask again")
+	}
+	return err
+}
+
+// errRestoreEnded is startRestore's word that the restore running when the
+// ask began has ended before the ask would start a job.
+var errRestoreEnded = errors.New("the restore that ran when this was asked has ended")
+
+func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext, a hublink.RestoreArgs) error {
 	d := h.restore
 	if d.keys == nil || d.archives == nil || d.volumes == nil || d.keeper == nil || d.resolve == nil || d.jobs == nil || d.jobs() == nil {
 		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "this server cannot restore a project: it has no backups or no Docker")
@@ -723,36 +747,15 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	}
 
 	// The name, and what an earlier restore of it left. The running restore
-	// is read first: one that ends while the records are read has named its
-	// project in them by then.
-	running, runs := d.jobs().RunningJob(ctx, c.Kind)
-	records, err := h.restoreRecords(ctx)
+	// is read first: one that ends before the name is read has written what
+	// it leaves, and one that ends later sends the ask back to read again
+	// (settled, below).
+	_, ran := d.jobs().RunningJob(ctx, c.Kind)
+	record, holds, projectID, err := h.restoreName(ctx, a)
 	if err != nil {
 		return err
 	}
-	record, recorded := records[a.Name]
-	holds := false
-	if recorded && record.Sender == a.Sender {
-		if holds, err = h.recordHolds(ctx, a.Name, record); err != nil {
-			return err
-		}
-	}
-	projectID, err := h.liveProject(ctx, a.Name)
-	if err != nil {
-		return err
-	}
-	// A restore of this name from this sender opens its project before its
-	// record names it, so between the two the project reads as nobody's
-	// restore. Asked then, the name is not taken: the ask goes on through
-	// the refusals ordered before busy and is busy at the end, as it is
-	// before and after that moment.
-	opening := false
-	if projectID != 0 && !holds && runs {
-		if opening, err = h.openedByRestore(ctx, running, a, projectID); err != nil {
-			return err
-		}
-	}
-	if projectID != 0 && !holds && !opening {
+	if projectID != 0 && !holds {
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"a project named %s is already on this server and no restore from %s is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished",
 			a.Name, a.Sender)
@@ -766,9 +769,24 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	}
 
 	jobs := d.jobs()
+	// settled is busy while a restore runs, and errRestoreEnded once the one
+	// that ran as this was asked has ended: what was read before is not what
+	// it left.
+	settled := func() error {
+		if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
+			return restoreBusy(j)
+		}
+		if ran {
+			return errRestoreEnded
+		}
+		return nil
+	}
 	sameAsk := holds && record.JobID == a.JobID && record.NotBefore == a.NotBefore
 	// Asked again once it finished: the same answer, and nothing done twice.
 	if sameAsk && record.Done && h.doneStillHolds(ctx, record) {
+		if err := settled(); err != nil {
+			return err
+		}
 		j, err := startRestoreJob(ctx, jobs, c, nil, "", nil)
 		if err != nil {
 			return err
@@ -823,15 +841,8 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"the final backup is sealed to this server's own archive key, not the sender's; it is not restored")
 	}
-	if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
-		return restoreBusy(j)
-	}
-	if opening {
-		// The restore that was opening the project ended since: what it left
-		// is for the next ask to read, not for a new job begun on what this
-		// one read before.
-		return accountlink.RefuseWith(accountlink.ReasonBusy,
-			"the restore of %s that was opening it ended as this was asked; ask again", a.Name)
+	if err := settled(); err != nil {
+		return err
 	}
 
 	state := &hubRestoreResume{Actor: c.Actor, Sender: a.Sender, Project: a.Name, Template: a.Template,
@@ -881,15 +892,44 @@ func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.Comman
 	return jobs.StartJob(ctx, c, phase, state)
 }
 
-// openedByRestore says whether the running restore j, of a's name and from
-// a's sender, opened projectID: committed from its hub's draft since it
-// began, the test restoreDefine holds a project to.
-func (h *hubApps) openedByRestore(ctx context.Context, j *hublink.Job, a hublink.RestoreArgs, projectID int64) (bool, error) {
-	var st hubRestoreResume
-	if ok, err := j.ResumeState(&st); err != nil || !ok || st.Project != a.Name || st.Sender != a.Sender {
-		return false, nil
+// restoreNaming is held from before a restore opens its project until its
+// record names it, and while an ask reads the name. In between, the project
+// reads as nobody's restore, and an ask told then that the name is taken
+// would be advised to delete the very project the restore is opening.
+var restoreNaming = make(chan struct{}, 1)
+
+// holdRestoreNaming takes restoreNaming, or gives up with ctx.
+func holdRestoreNaming(ctx context.Context) (func(), error) {
+	select {
+	case restoreNaming <- struct{}{}:
+		return func() { <-restoreNaming }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-	return h.madeByHub(ctx, projectID, st.Actor, j.StartedAt)
+}
+
+// restoreName reads what a's name is now: the record of a restore of it,
+// whether that record is a's sender's and holds the name, and the live
+// project of the name. A restore opening the project is read before it opens
+// it or once its record names it, never in between.
+func (h *hubApps) restoreName(ctx context.Context, a hublink.RestoreArgs) (record hubRestoreRecord, holds bool, projectID int64, err error) {
+	release, err := holdRestoreNaming(ctx)
+	if err != nil {
+		return record, false, 0, err
+	}
+	defer release()
+	records, err := h.restoreRecords(ctx)
+	if err != nil {
+		return record, false, 0, err
+	}
+	record, recorded := records[a.Name]
+	if recorded && record.Sender == a.Sender {
+		if holds, err = h.recordHolds(ctx, a.Name, record); err != nil {
+			return record, false, 0, err
+		}
+	}
+	projectID, err = h.liveProject(ctx, a.Name)
+	return record, holds, projectID, err
 }
 
 func restoreBusy(j *hublink.Job) error {
@@ -1244,8 +1284,16 @@ func holdingIn(archive backups.CatalogueArchive, v blueprint.Volume, definition 
 // without its first deployment, or a draft left for a person. Either way the
 // volumes it will mount are named. A project of the name the record did not
 // already name, and that this job's hub did not make since the job began, is
-// a person's (or another's) and is refused, never adopted.
+// a person's (or another's) and is refused, never adopted. It holds
+// restoreNaming until the record names what it opened, so an ask never reads
+// the opened project as nobody's restore.
 func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume, definition *blueprint.Blueprint, since time.Time) error {
+	release, err := holdRestoreNaming(ctx)
+	if err != nil {
+		return err
+	}
+	unlock := sync.OnceFunc(release)
+	defer unlock()
 	named := st.ProjectID
 	if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
 		// The project an earlier ask of this sender made stays named until
@@ -1309,6 +1357,9 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 		if err != nil {
 			return err
 		}
+		if h.restore.opened != nil {
+			h.restore.opened()
+		}
 		if ok, err := ours(opened.ProjectID); err != nil {
 			return err
 		} else if !ok {
@@ -1328,6 +1379,7 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	}); err != nil {
 		return err
 	}
+	unlock()
 	mounts, err := h.plannedMounts(ctx, st.EnvironmentID)
 	if err != nil {
 		return err

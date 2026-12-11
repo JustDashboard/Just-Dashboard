@@ -2488,13 +2488,13 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
 | `sender` is this server | `unsafe` |
 | This server keeps no backups for `sender` | `not_found` |
-| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished". A project this sender's running restore of `name` opened and has not yet recorded is not refused here: the ask goes on to the refusals below and is `busy` at the end | `invalid` |
+| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished" | `invalid` |
 | `template` is refused as 7.10.2 refuses one, is a Compose template, uses a database of the sender's Databases page (`${{database.…}}`), or names as a volume's `from` a volume whose name does not begin with the moved project's slug and a dash | `invalid` |
 | No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
 | No finished archive of job `jobId` whose run began at or after `notBefore`: "The final backup has not arrived yet" | `not_found` |
 | The final backup is not encrypted; or, with a sealed key, it is sealed to another key than that one; or, without one, it is sealed to this server's own archive key | `invalid` |
-| A restore is running, or the restore that was opening `name` ended while this was asked: "ask again" | `busy` |
+| A restore is running; or the one running as this arrived ended, and another began and ended while all was read again (below): "ask again" | `busy` |
 
 - **What a restore refuses of a template, a move's export refuses first.** A Compose template names its volumes
   per service, which a restore does not map. The rule is `movableTemplate` (`api/hub_apps_restore.go`:
@@ -2522,6 +2522,10 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
   extracted only as the points here and below allow.
 - The check that no restore runs, the spend and the start of the job happen together: an ask refused as `busy`
   has spent nothing.
+- **An ask while a restore runs reads around it.** A restore opens its project and then records it as its own;
+  the name is read only before the one or after the other, so the project a running restore opened is never
+  answered as a name another took. When the restore that ran as the command arrived ends before the job would
+  start, everything is read again, once, and the answer is the one to what it left.
 
 Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
 hub's words, in order:

@@ -394,14 +394,13 @@ which calls what the deployment and backup pages call.
   (`ArchiveFile.entriesWhile`), so an entry it passes over cannot outlast the job's limit. `mayRewrite` lets a labelled volume be made or written again only while
   the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
   sender owns each restored project name, by the project's id, is in `hub.apps.restores`. `StartRestore` refuses
-  a live project of the asked name that no record holds as `invalid`, except one this sender's running restore of
-  that name opened (`openedByRestore`: the running job's resume names that name and sender, and `madeByHub` finds
-  the project committed from its actor's draft since the job began). `restoreDefine` opens the project before its
-  record names it, so an ask in between goes on through the refusals ordered before busy and is `busy` at the end,
-  as it is before and after; a project a person made meanwhile, or one another sender's restore would take, is
-  still `invalid`. The running job is read before the records, so a restore that ends between the two has named its
-  project in them; one that ends later answers the ask `busy` with "ask again" rather than starting a job on what
-  was read while it ran.
+  a live project of the asked name that no record of this sender holds as `invalid`. `restoreDefine` opens the
+  project before its record names it, so it holds `restoreNaming` from before it opens the project until the record
+  names it, and `StartRestore` reads the name under the same lock (`restoreName`): an ask never reads the opened
+  project as nobody's restore, and is never told to delete it. The running restore is read before the name. One
+  that ends before the name is read has written what it leaves; one that ends before the ask would start a job
+  (`settled`) sends the ask back to read everything again, once. A second restore ending during that reading, which
+  only another link could have started, makes the ask `busy` with "ask again".
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
   (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
