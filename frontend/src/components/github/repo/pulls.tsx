@@ -30,7 +30,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
-import { plural, relativeTime, timestamp } from "@/lib/format"
+import { useNow } from "@/hooks/use-now"
+import { ago, plural, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   GitHubCheck,
@@ -63,6 +64,7 @@ const asPull = (pull: GitHubPull) => ({
  */
 export function RepoPullsWorkbench() {
   const { path, round } = useRepo()
+  const now = useNow(60_000)
   const [filter, setFilter] = useState<PullFilter>("open")
   const pick = useListPick("pull")
   const pages = usePages<GitHubPull, GitHubPullPage>(
@@ -103,7 +105,7 @@ export function RepoPullsWorkbench() {
               mark={<PullStateMark pull={asPull(pull)} />}
               number={pull.number}
               title={pull.title}
-              time={relativeTime(pull.updatedAt)}
+              time={ago(Date.parse(pull.updatedAt), now)}
               meta={
                 <>
                   {pull.author} ·{" "}
@@ -306,6 +308,7 @@ function PullVerbs({
 
 /** Who wants what where, its size, and whether it merges: the facts not in the head. */
 function PullFacts({ pull }: { pull: GitHubPullDetail }) {
+  const now = useNow(60_000)
   return (
     <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
       <Fact>
@@ -331,7 +334,7 @@ function PullFacts({ pull }: { pull: GitHubPullDetail }) {
         </Fact>
       )}
       <Fact className="numeric" title={timestamp(pull.updatedAt)}>
-        updated {relativeTime(pull.updatedAt)}
+        updated {ago(Date.parse(pull.updatedAt), now)}
       </Fact>
     </FactLine>
   )
@@ -378,6 +381,7 @@ function PullChecks({ pull }: { pull: GitHubPullDetail }) {
 
 /** Who reviewed it and what they said; nothing while nobody has. */
 function PullReviews({ pull }: { pull: GitHubPullDetail }) {
+  const now = useNow(60_000)
   if (pull.reviews.length === 0) return null
   return (
     <Panel plain aria-label="Reviews">
@@ -400,8 +404,11 @@ function PullReviews({ pull }: { pull: GitHubPullDetail }) {
                 {REVIEW_WORD[review.state]}
               </span>
               {review.submittedAt && (
-                <span className="numeric shrink-0 text-hint text-muted-foreground">
-                  {relativeTime(review.submittedAt)}
+                <span
+                  className="numeric shrink-0 text-hint text-muted-foreground"
+                  title={timestamp(review.submittedAt)}
+                >
+                  {ago(Date.parse(review.submittedAt), now)}
                 </span>
               )}
             </li>

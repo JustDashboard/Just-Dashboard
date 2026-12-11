@@ -19,7 +19,8 @@ import {
 } from "@/components/github/repo/branches"
 import { ShowMore, useOpenParam, usePages, useRepo } from "@/components/github/repo/shared"
 import { useCopy } from "@/hooks/use-copy"
-import { relativeTime, timestamp } from "@/lib/format"
+import { useNow } from "@/hooks/use-now"
+import { ago, timestamp } from "@/lib/format"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import type { GitHubCommit, GitHubCommitPage } from "@/lib/github-types"
@@ -111,6 +112,7 @@ export function RepoCommitsWorkbench() {
  */
 function CommitsPane({ branch }: { branch: string }) {
   const { repo, path, round } = useRepo()
+  const now = useNow(60_000)
   const pages = usePages<GitHubCommit, GitHubCommitPage>(
     path("/commits"),
     { sha: branch },
@@ -149,7 +151,7 @@ function CommitsPane({ branch }: { branch: string }) {
             className="min-w-0 divide-y divide-hairline"
           >
             {pages.items.map((commit) => (
-              <CommitRow key={commit.sha} commit={commit} />
+              <CommitRow key={commit.sha} commit={commit} now={now} />
             ))}
           </ul>
         )}
@@ -161,7 +163,7 @@ function CommitsPane({ branch }: { branch: string }) {
   )
 }
 
-function CommitRow({ commit }: { commit: GitHubCommit }) {
+function CommitRow({ commit, now }: { commit: GitHubCommit; now: number }) {
   const subject = commit.message.split("\n")[0]
   const when = commit.author.date ?? commit.committer?.date
   const who = commit.author.login ?? commit.author.name
@@ -188,7 +190,7 @@ function CommitRow({ commit }: { commit: GitHubCommit }) {
             <>
               <span className="text-faint">·</span>
               <span className="numeric shrink-0" title={timestamp(when)}>
-                {relativeTime(when)}
+                {ago(Date.parse(when), now)}
               </span>
             </>
           )}

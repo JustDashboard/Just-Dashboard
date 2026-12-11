@@ -29,7 +29,8 @@ import {
 import { AbilityButton, Blocked, useActReason, useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, put } from "@/lib/api"
-import { plural, relativeTime } from "@/lib/format"
+import { useNow } from "@/hooks/use-now"
+import { ago, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   GitHubCollaborator,
@@ -351,6 +352,7 @@ function Invitations({
 }) {
   const manage = !useActReason("administer")
   const cancelReason = useActReason("administer", { destructive: true })
+  const now = useNow(60_000)
   return (
     <Panel plain aria-label="Invitations">
       <PanelHeader title="Invitations" count={invitations.length} />
@@ -366,7 +368,7 @@ function Invitations({
                 <>
                   {ROLES.find((r) => r.value === roleOf(invitation.role))?.label ?? invitation.role}
                   {invitation.inviter && ` · by ${invitation.inviter}`} ·{" "}
-                  {invitation.expired ? "expired" : relativeTime(invitation.createdAt)}
+                  {invitation.expired ? "expired" : ago(Date.parse(invitation.createdAt), now)}
                 </>
               }
               trailing={

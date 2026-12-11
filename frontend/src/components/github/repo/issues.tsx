@@ -51,7 +51,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, patch, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
-import { relativeTime, timestamp } from "@/lib/format"
+import { useNow } from "@/hooks/use-now"
+import { ago, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type {
@@ -105,6 +106,7 @@ export function RepoIssuesWorkbench() {
 
 function IssuesWorkbench() {
   const { path, round } = useRepo()
+  const now = useNow(60_000)
   const [filter, setFilter] = useState<IssueFilter>("open")
   const [label, setLabel] = useState(ANY_LABEL)
   const [creating, setCreating] = useState(false)
@@ -175,7 +177,7 @@ function IssuesWorkbench() {
                 mark={<IssueState issue={issue} />}
                 number={issue.number}
                 title={issue.title}
-                time={relativeTime(issue.updatedAt)}
+                time={ago(Date.parse(issue.updatedAt), now)}
                 meta={issue.author}
                 trailing={
                   <>
@@ -281,6 +283,7 @@ function IssueDetail({
   onChanged: () => void
 }) {
   const { repo, path, refresh } = useRepo()
+  const now = useNow(60_000)
   const read = usePoll(
     (signal) => get<GitHubIssue>(path(`/issues/${number}`), undefined, signal),
     0,
@@ -333,7 +336,7 @@ function IssueDetail({
               opened by <span className="text-foreground">{issue.author}</span>
             </Fact>
             <Fact className="numeric" title={timestamp(issue.updatedAt)}>
-              updated {relativeTime(issue.updatedAt)}
+              updated {ago(Date.parse(issue.updatedAt), now)}
             </Fact>
             {issue.labels.length > 0 && (
               <Fact>

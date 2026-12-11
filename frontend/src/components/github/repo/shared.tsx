@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ArrowUpRight } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { RowsSkeleton } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -158,26 +157,6 @@ export function useActReason(
   const { repo, controlReason, destructiveReason } = useRepo()
   return (
     controlReason ?? (destructive ? destructiveReason : undefined) ?? reasonFor(repo.can, ability)
-  )
-}
-
-/** The link that opens a thing on GitHub, as a small outline button. */
-export function OnGitHub({
-  href,
-  label = "GitHub",
-  className,
-}: {
-  href: string
-  label?: string
-  className?: string
-}) {
-  return (
-    <Button asChild size="sm" variant="outline" className={className}>
-      <a href={href} target="_blank" rel="noreferrer">
-        <ArrowUpRight className="size-3.5" />
-        {label}
-      </a>
-    </Button>
   )
 }
 

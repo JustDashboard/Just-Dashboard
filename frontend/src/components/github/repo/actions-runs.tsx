@@ -16,7 +16,8 @@ import {
 import { runState, runVerbs, type RunTone } from "@/components/github/repo/model"
 import { Blocked, ShowMore, useActReason, usePages, useRepo } from "@/components/github/repo/shared"
 import { post } from "@/lib/api"
-import { relativeTime, timestamp } from "@/lib/format"
+import { useNow } from "@/hooks/use-now"
+import { ago, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { GitHubRun, GitHubRunPage } from "@/lib/github-types"
@@ -56,6 +57,7 @@ export function ActionsRuns({
   bump: number
 }) {
   const { path, round } = useRepo()
+  const now = useNow(60_000)
   const runs = usePages<GitHubRun, GitHubRunPage>(
     path("/actions/runs"),
     { workflow: workflow ?? undefined },
@@ -88,6 +90,7 @@ export function ActionsRuns({
             <RunRow
               key={run.id}
               run={run}
+              now={now}
               workflow={workflow === null ? (names.get(run.workflowId) ?? run.name) : undefined}
               onChanged={runs.reload}
             />
@@ -111,10 +114,12 @@ export function ActionsRuns({
 
 function RunRow({
   run,
+  now,
   workflow,
   onChanged,
 }: {
   run: GitHubRun
+  now: number
   /** The workflow's name, where the list holds more than one workflow's runs. */
   workflow?: string
   onChanged: () => void
@@ -142,7 +147,7 @@ function RunRow({
           <span className="font-mono">{run.branch}</span> · {run.event}
           {run.actor && ` · ${run.actor}`} ·{" "}
           <span className="numeric" title={timestamp(run.createdAt)}>
-            {relativeTime(run.createdAt)}
+            {ago(Date.parse(run.createdAt), now)}
           </span>
         </span>
       </span>
