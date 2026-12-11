@@ -834,29 +834,69 @@ empty while ban decisions are in force; otherwise `degraded`. Proxy bouncers alo
 (HTTP only; their drop cannot be read here); an unreadable kernel or an unknown bouncer kind is
 `unverified`; no fresh pull is `stale`; none registered is `unenforced`; a stopped engine is
 `stopped`. An unreadable bouncer list is `unverified`, never `unenforced`. Every read is a listing.
-The panel claims protection only for `enforcing` and `partial`. Historical posture rules raised
+The view claims protection only for `enforcing` and `partial`. Historical posture rules raised
 `intrusion.crowdsec-unenforced` (warning), `-partial` or `-unverified` (notices) from the same
 verdict. The nft fixtures are nft's own JSON from a throwaway namespace; the ipset one follows
 `ipset list -t`'s format.
 
+The rest of the view is read as each cscli version writes it (fixtures for 1.4.6, 1.5.5, 1.6.4 and
+1.8.3 in `testdata/crowdsec-v*`): `cscli version`, `lapi status` (its success sentence, else the
+last meaningful line as the error), `console status` (1.7+ says whether the engine is enrolled;
+earlier versions print only the sharing options, and any version without Central API credentials
+is offline), `metrics -o json` (1.4's nine concatenated objects or one keyed object) for what each
+acquisition read and parsed and for the decisions in force by origin, and `hub list -o json` (kept
+five minutes) for items out of date or edited by hand. `acquis.yaml` and `acquis.d/` are read with
+yaml.v3; a known service log on the host that no acquisition names, or that is read without its
+collection, is a `logGaps` entry (sshd, nginx, apache, caddy, traefik; the journal counts for sshd).
+Bouncers carry `revoked`, not `valid`, from cscli 1.5 on, and 1.4/1.5 write a never-pulled
+bouncer's `last_pull` as its creation time, which is dropped. `--limit` on `decisions list` counts
+alerts, so the list is capped at 500 alerts and `decisionsCapped` says when that was reached.
+`yours` lists the decisions covering the reader's own address. A missing cscli gets an `install`
+hint for the distribution (`install_hint.go`, from `/etc/os-release`), and a running
+`crowdsecurity/crowdsec` container is named rather than called absent.
+
+Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
+`cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
+the service's collection if it is missing, writes `acquis.d/just-dashboard-<service>.yaml` (refused
+where that file exists), tests it with `crowdsec -t`, removes it on failure and reloads. A release
+(`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value, scope,
+origin and scenario, and answers 409 `decision_gone` when cscli deleted nothing.
+
 ## Suricata: setup after installing
 
+Where things are is read from Suricata itself, not assumed to be Debian's: `suricata --dump-config`
+for the rule directory, the rule files and the eve-log, and `systemctl show -p ExecStart -p
+EnvironmentFiles -p Environment` for the command line with its environment files expanded as
+systemd does (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
+`SURICATA_OPTIONS` on openSUSE). Debian's paths are the fallback where Suricata cannot answer.
+`testdata/suricata-<distro>-*` holds each distribution's own output.
+
 The view carries the setup evidence: the newest `stats` event in the eve.json tail (kernel packets,
-kernel drops, decoder packets, uptime — absent where there is none), the af-packet interfaces in
-`suricata.yaml` with the host's up, non-loopback interfaces as candidates, the rule file's age and
-the enabled `suricata-update` sources, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
+kernel drops, decoder packets, uptime — absent where there is none), where the interface is
+written (`suricata.yaml` or the environment variable) with the host's interfaces as the choice and
+any configured one that is missing or down, the loaded rule files with their counts and age, the
+enabled `suricata-update` sources, `unloaded` when suricata-update's output is newer than every
+loaded file and is not one of them, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
 `nft -j list ruleset`) with whether it bypasses when nothing reads the queue. The mode is read from
 the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a unit that runs
 `--af-packet` and never reads that file, so the defaults file decides only where the command line
-does not say.
+does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation;
+up to 200 alerts are listed and every distinct signature in the part read is counted.
+`GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files and returns its text,
+message, rev, classtype and references (https links for url, cve and bugtraq), 404
+`rule_not_found` where no loaded file holds it. A missing Suricata gets an `install` hint for the
+distribution.
 
-Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the first
-non-default af-packet `interface:` line in place (every other line kept), tests with
-`suricata -T`, restores the file on failure, and restarts a running Suricata — restoring the
-previous interface and restarting again if it does not come back; it is refused in inline mode, when
-the unit names its interface on its command line, and for an interface that is not up.
-`POST /security/suricata/rules/update` runs `suricata-update` (which tests the rule set with Suricata
-itself) and reloads a running Suricata; `POST /security/suricata/start` runs
+Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the interface
+where the service has it — the first non-default af-packet `interface:` line in `suricata.yaml`
+(every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
+file's variable — tests `suricata.yaml` with `suricata -T`, restores the file on failure, and
+restarts a running Suricata, restoring the previous interface and restarting again if it does not
+come back (for an environment file the restart is the test). It is refused in inline mode, where
+the unit's own command line names the interface, for a capture other than af-packet, for an
+interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
+directory `suricata.yaml` loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
+suricata-update's default) and reloads a running Suricata; `POST /security/suricata/start` runs
 `systemctl enable --now suricata` and checks it stayed up. Inline queue rules are read and never
 changed: a queue without bypass drops what it queues while Suricata is not reading, the dashboard's
 own traffic included if it is queued.

@@ -9,7 +9,9 @@ A verdict on how exposed the host is, and a map of everything that is not backed
 ## Security
 
 - A verdict on the host: exposure, SSH, logins and who is attacking
-- fail2ban, CrowdSec and Suricata where they run
+- fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
+- CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
+- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
 
 <table>
 <tr>

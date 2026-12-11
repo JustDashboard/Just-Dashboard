@@ -291,6 +291,8 @@ export type CrowdSecView = {
     alertId: number
     country?: string
     as?: string
+    /** Recorded and sent to no bouncer: its scenario runs in simulation. */
+    simulated?: boolean
   }[]
   alerts: {
     id: number
@@ -299,6 +301,9 @@ export type CrowdSecView = {
     eventsCount: number
     createdAt: string
     decisions: number
+    /** An alert cscli made for a ban by hand, not a detection. */
+    manual?: boolean
+    type?: string
   }[]
   bouncers: {
     name: string
@@ -307,10 +312,70 @@ export type CrowdSecView = {
     lastPull?: string
     type?: string
     version?: string
+    revoked?: boolean
   }[]
   /** Whether a bouncer verifiably turns decisions into dropped traffic. */
   enforcement?: CrowdSecEnforcement
   error?: string
+  version?: string
+  activeSince?: string
+  /** The list stopped at the read's cap; more of the engine's own are in force. */
+  decisionsCapped?: boolean
+  /** Every decision in force by origin, the community's included. */
+  counts?: CrowdSecCounts
+  lapi?: { url?: string; reachable: boolean; error?: string }
+  console?: { registered: boolean; enrolledKnown: boolean; enrolled: boolean }
+  acquisition?: CrowdSecAcquisition[]
+  logGaps?: CrowdSecLogGap[]
+  hub?: {
+    collections: string[]
+    scenarios: number
+    parsers: number
+    attention: { kind: string; name: string; version?: string; status: "outdated" | "tainted" }[]
+  }
+  firewallMode?: { config: string; mode: string; missing?: string }
+  install?: EngineInstallHint
+  /** Decisions covering the address this request came from. */
+  yours?: number[]
+  /** A running crowdsecurity/crowdsec container, where cscli is not on the host. */
+  container?: string
+}
+
+export type CrowdSecCounts = {
+  local: number
+  manual: number
+  community: number
+  lists: number
+  other: number
+  listNames: string[]
+}
+
+export type CrowdSecAcquisition = {
+  source: string
+  target: string
+  type?: string
+  file: string
+  exists?: boolean
+  read: boolean
+  lines: number
+  parsed: number
+  unparsed: number
+}
+
+export type CrowdSecLogGap = {
+  service: string
+  log: string
+  collection: string
+  problem: "unread" | "unparsed"
+}
+
+/** How a missing engine gets onto this server's distribution. */
+export type EngineInstallHint = {
+  distro?: string
+  package: string
+  inRepos: boolean
+  words: string
+  commands?: string[]
 }
 
 export type CrowdSecEnforcementState =
@@ -366,19 +431,30 @@ export type SuricataView = {
     appProto?: string
     signature: string
     signatureId: number
+    rev?: number
     category?: string
     severity: number
     action?: "allowed" | "blocked"
   }[]
   scanned: number
   bySeverity: { severity: number; label: string; count: number }[]
-  topSignatures: {
-    signature: string
-    signatureId: number
-    category?: string
-    severity: number
-    count: number
-  }[]
+  topSignatures: SuricataSignature[]
+  /** Every distinct signature in the part of the log read, most frequent first. */
+  signatures?: SuricataSignature[]
+  activeSince?: string
+  inlineVia?: "nfqueue" | "af-packet"
+  log?: {
+    path: string
+    size: number
+    modTime?: string
+    from?: string
+    to?: string
+    partial: boolean
+    rotated: boolean
+    logrotate: boolean
+  }
+  layout?: string
+  install?: EngineInstallHint
   rulesLoaded?: number
   logPath: string
   logRefused?: string
@@ -396,8 +472,22 @@ export type SuricataView = {
     candidates: string[]
     editable: boolean
     reason?: string
+    /** Where the interface is written: suricata.yaml, or OPTIONS in /etc/sysconfig/suricata. */
+    source?: string
+    host?: SuricataHostInterface[]
+    missing?: string[]
+    down?: string[]
   }
-  rules: { file: string; updatedAt?: string; sources: string[]; updater: boolean }
+  rules: {
+    file: string
+    updatedAt?: string
+    sources: string[]
+    updater: boolean
+    dir?: string
+    files?: { path: string; exists: boolean; rules: number }[]
+    /** suricata-update's output that suricata.yaml does not load. */
+    unloaded?: string
+  }
   /** Read only: the queue rules an inline deployment depends on. */
   inline: {
     queues: {
@@ -411,4 +501,38 @@ export type SuricataView = {
     words: string
     error?: string
   }
+}
+
+export type SuricataSignature = {
+  signature: string
+  signatureId: number
+  category?: string
+  severity: number
+  count: number
+  sources?: number
+  blocked?: number
+  firstSeen?: string
+  lastSeen?: string
+}
+
+export type SuricataHostInterface = {
+  name: string
+  up: boolean
+  addresses: string[]
+  defaultRoute?: boolean
+  kind: string
+}
+
+/** One rule as its file has it: GET /security/suricata/rules/{sid}. */
+export type SuricataRule = {
+  signatureId: number
+  rev?: number
+  message?: string
+  classtype?: string
+  action: string
+  enabled: boolean
+  text: string
+  file: string
+  line: number
+  references: { kind: string; value: string; url?: string }[]
 }
