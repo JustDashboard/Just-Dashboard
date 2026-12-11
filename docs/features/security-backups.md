@@ -18,7 +18,7 @@ A verdict on how exposed the host is, and a map of everything that is not backed
 <p align="center"><b>Intrusion</b><br><sub>What is blocked, by which engine, and why</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH daemon drawn with its ways in and its login readings"></a>
+<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH page: what is wrong, how a login gets in as a table, and the last day's logins"></a>
 <p align="center"><b>SSH</b><br><sub>Who knocks, how they get in, and what is allowed</sub></p>
 </td>
 </tr>

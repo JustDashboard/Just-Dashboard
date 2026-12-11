@@ -1822,7 +1822,7 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   ```
 
   A Match block captures every directive after it, so the blocks are never in the Settings page's managed
-  drop-in (`99-just-dashboard.conf`), where a later global directive would land inside one. sshd reads each
+  drop-in (`00-just-dashboard.conf`), where a later global directive would land inside one. sshd reads each
   included file with its own Match state, so nothing in another file can fall under these blocks either. The
   file is written whole, from every sender this server keeps, sorted by account, and removed when none is
   left. The change is tested and restored like the dashboard's other sshd changes: `sshd -t` first, then
