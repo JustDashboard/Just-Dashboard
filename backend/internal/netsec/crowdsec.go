@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -55,6 +57,9 @@ type CrowdSecDecision struct {
 	AlertID  int64  `json:"alertId"`
 	Country  string `json:"country,omitempty"`
 	AS       string `json:"as,omitempty"`
+	// Simulated is a decision the engine records and no bouncer receives:
+	// its scenario runs in simulation mode.
+	Simulated bool `json:"simulated,omitempty"`
 }
 
 // CrowdSecSource is who an alert was about.
@@ -75,6 +80,10 @@ type CrowdSecAlert struct {
 	CreatedAt   string         `json:"createdAt"`
 	// Decisions is how many decisions the alert led to.
 	Decisions int `json:"decisions"`
+	// Manual is an alert cscli made for a ban by hand, not a detection.
+	Manual bool `json:"manual,omitempty"`
+	// Type is the first decision's remediation, ban or captcha.
+	Type string `json:"type,omitempty"`
 }
 
 // CrowdSecBouncer is a component enforcing the decisions.
@@ -85,6 +94,8 @@ type CrowdSecBouncer struct {
 	LastPull  string `json:"lastPull,omitempty"`
 	Type      string `json:"type,omitempty"`
 	Version   string `json:"version,omitempty"`
+	// Revoked is a bouncer whose key was revoked.
+	Revoked bool `json:"revoked,omitempty"`
 }
 
 // CrowdSecView is what the page draws.
@@ -102,45 +113,124 @@ type CrowdSecView struct {
 	// Error is what cscli said when it could not answer; the lists it could
 	// not fill are empty.
 	Error string `json:"error,omitempty"`
+
+	Version string `json:"version,omitempty"`
+	// ActiveSince is when the service last started; zero where it is not
+	// running or systemd did not say.
+	ActiveSince time.Time `json:"activeSince,omitzero"`
+	// DecisionsCapped is the list having stopped at maxDecisions: more
+	// decisions of this engine's own are in force than are listed.
+	DecisionsCapped bool `json:"decisionsCapped,omitempty"`
+	// Counts are every decision in force by origin, the community's
+	// included; nil where the engine's metrics could not be read.
+	Counts      *CrowdSecCounts       `json:"counts,omitempty"`
+	LAPI        *CrowdSecLAPI         `json:"lapi,omitempty"`
+	Console     *CrowdSecConsole      `json:"console,omitempty"`
+	Acquisition []CrowdSecAcquisition `json:"acquisition"`
+	// LogGaps are service logs on this host the engine reads nothing of.
+	LogGaps      []CrowdSecLogGap      `json:"logGaps"`
+	Hub          *CrowdSecHub          `json:"hub,omitempty"`
+	FirewallMode *CrowdSecFirewallMode `json:"firewallMode,omitempty"`
+	// Install is how to get CrowdSec onto this distribution, where it is not.
+	Install *InstallHint `json:"install,omitempty"`
+	// Yours are the decisions covering the address the request came from,
+	// filled by the route.
+	Yours []int64 `json:"yours,omitempty"`
+	// Container names a running crowdsecurity/crowdsec container, filled by
+	// the route where there is no cscli on the host: this page reads a host
+	// install and says so, rather than calling a containerised CrowdSec
+	// absent.
+	Container string `json:"container,omitempty"`
 }
 
 // maxDecisions bounds the flattened list. A host under a scan accumulates
 // thousands of community decisions, and the page is for the ones to act on.
 const maxDecisions = 500
 
-// CrowdSec reads the engine's decisions, recent alerts and bouncers.
+// CrowdSec reads the engine's decisions, recent alerts and bouncers, and the
+// engine around them (crowdsec_engine.go). The cscli calls run in parallel:
+// each is a round trip to the local API, and one after another they made the
+// page's read seconds long.
 func (s *Service) CrowdSec(ctx context.Context) (*CrowdSecView, error) {
-	v := &CrowdSecView{Decisions: []CrowdSecDecision{}, Alerts: []CrowdSecAlert{}, Bouncers: []CrowdSecBouncer{}}
+	v := &CrowdSecView{
+		Decisions: []CrowdSecDecision{}, Alerts: []CrowdSecAlert{}, Bouncers: []CrowdSecBouncer{},
+		Acquisition: []CrowdSecAcquisition{}, LogGaps: []CrowdSecLogGap{},
+	}
 	if !hasTool("cscli") {
+		hint := CrowdSecInstallHint()
+		v.Install = &hint
 		return v, nil
 	}
 	v.Installed = true
-	out, _ := run(ctx, "systemctl", "is-active", "crowdsec")
-	v.Active = strings.TrimSpace(out) == "active"
+
+	var (
+		wg                                sync.WaitGroup
+		decisionsOut, alertsOut, bouncers string
+		decisionsErr, alertsErr, bErr     error
+		counts                            = CrowdSecCounts{ListNames: []string{}}
+		countsRead                        bool
+		acquired                          map[string]acquisitionMetric
+	)
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		v.Active, v.ActiveSince = unitActiveSince(ctx, "crowdsec")
+	}()
+	go func() {
+		defer wg.Done()
+		decisionsOut, decisionsErr = run(ctx, "cscli", "decisions", "list", "-o", "json", "--limit", strconv.Itoa(maxDecisions))
+	}()
+	go func() {
+		defer wg.Done()
+		alertsOut, alertsErr = run(ctx, "cscli", "alerts", "list", "-o", "json", "--limit", strconv.Itoa(maxAlertsRead))
+	}()
+	go func() {
+		defer wg.Done()
+		bouncers, bErr = run(ctx, "cscli", "bouncers", "list", "-o", "json")
+	}()
+	readCrowdSecEngine(ctx, v, &counts, &acquired)
+	wg.Wait()
+	if acquired != nil {
+		countsRead = true
+		v.Counts = &counts
+	}
 
 	var problems []string
 	note := func(what string, err error) { problems = append(problems, what+": "+err.Error()) }
-	if out, err := run(ctx, "cscli", "decisions", "list", "-o", "json", "--limit", "500"); err != nil {
+	if decisionsErr != nil {
+		note("decisions", decisionsErr)
+	} else if all, alerts, err := parseDecisionAlerts(decisionsOut, crowdsecNow()); err != nil {
 		note("decisions", err)
-	} else if v.Decisions, err = parseCrowdSecDecisions(out, crowdsecNow()); err != nil {
-		note("decisions", err)
-		v.Decisions = []CrowdSecDecision{}
+	} else {
+		v.Decisions, v.DecisionsCapped = all, alerts >= maxDecisions
+		if len(all) > maxDecisions {
+			v.Decisions, v.DecisionsCapped = all[:maxDecisions], true
+		}
 	}
-	if out, err := run(ctx, "cscli", "alerts", "list", "-o", "json", "--limit", "50"); err != nil {
+	if alertsErr != nil {
+		note("alerts", alertsErr)
+	} else if alerts, err := parseCrowdSecAlerts(alertsOut); err != nil {
 		note("alerts", err)
-	} else if v.Alerts, err = parseCrowdSecAlerts(out); err != nil {
-		note("alerts", err)
-		v.Alerts = []CrowdSecAlert{}
+	} else {
+		v.Alerts = alerts
 	}
 	bouncersRead := true
-	if out, err := run(ctx, "cscli", "bouncers", "list", "-o", "json"); err != nil {
+	if bErr != nil {
+		note("bouncers", bErr)
+		bouncersRead = false
+	} else if list, err := parseCrowdSecBouncers(bouncers); err != nil {
 		note("bouncers", err)
 		bouncersRead = false
-	} else if v.Bouncers, err = parseCrowdSecBouncers(out); err != nil {
-		note("bouncers", err)
-		v.Bouncers = []CrowdSecBouncer{}
-		bouncersRead = false
+	} else {
+		v.Bouncers = list
 	}
+	if !countsRead {
+		acquired = map[string]acquisitionMetric{}
+	}
+	v.Acquisition = readCrowdSecAcquisition(acquired)
+	v.LogGaps = crowdsecLogGaps(v.Acquisition, v.Hub)
+	v.FirewallMode = readFirewallMode()
+
 	now := crowdsecNow()
 	if bouncersRead {
 		e := s.crowdsecEnforcement(ctx, v, now)
@@ -156,6 +246,34 @@ func (s *Service) CrowdSec(ctx context.Context) (*CrowdSecView, error) {
 	}
 	v.Error = strings.Join(problems, "; ")
 	return v, nil
+}
+
+// maxAlertsRead is how many of the newest alerts are read. Bans made by hand
+// are alerts too, and they are among them.
+const maxAlertsRead = 100
+
+// DecisionsCovering are the ids of the decisions that cover an address: a ban
+// on it, or on a range holding it.
+func DecisionsCovering(decisions []CrowdSecDecision, addr string) []int64 {
+	a, err := netip.ParseAddr(strings.TrimSpace(addr))
+	if err != nil {
+		return nil
+	}
+	a = a.Unmap()
+	var ids []int64
+	for _, d := range decisions {
+		switch strings.ToLower(d.Scope) {
+		case "ip":
+			if b, err := netip.ParseAddr(d.Value); err == nil && b.Unmap() == a {
+				ids = append(ids, d.ID)
+			}
+		case "range":
+			if p, err := netip.ParsePrefix(d.Value); err == nil && p.Contains(a) {
+				ids = append(ids, d.ID)
+			}
+		}
+	}
+	return ids
 }
 
 // CrowdSecBans reads only the engine's decisions, up to limit, for the
@@ -232,14 +350,15 @@ type cscliAlert struct {
 		ASName string `json:"as_name"`
 	} `json:"source"`
 	Decisions []struct {
-		ID       int64  `json:"id"`
-		Origin   string `json:"origin"`
-		Scenario string `json:"scenario"`
-		Scope    string `json:"scope"`
-		Value    string `json:"value"`
-		Type     string `json:"type"`
-		Duration string `json:"duration"`
-		Until    string `json:"until"`
+		ID        int64  `json:"id"`
+		Origin    string `json:"origin"`
+		Scenario  string `json:"scenario"`
+		Scope     string `json:"scope"`
+		Value     string `json:"value"`
+		Type      string `json:"type"`
+		Duration  string `json:"duration"`
+		Until     string `json:"until"`
+		Simulated bool   `json:"simulated"`
 	} `json:"decisions"`
 }
 
@@ -256,21 +375,29 @@ func parseCrowdSecDecisions(out string, now time.Time) ([]CrowdSecDecision, erro
 // parseCrowdSecDecisionsUncapped is the flattening without the page's cap,
 // newest decision first.
 func parseCrowdSecDecisionsUncapped(out string, now time.Time) ([]CrowdSecDecision, error) {
+	decisions, _, err := parseDecisionAlerts(out, now)
+	return decisions, err
+}
+
+// parseDecisionAlerts flattens the decisions and says how many alerts held
+// them: cscli's --limit counts alerts, so a full page of alerts is a list
+// that stopped, however many decisions it carried.
+func parseDecisionAlerts(out string, now time.Time) ([]CrowdSecDecision, int, error) {
 	decisions := []CrowdSecDecision{}
 	body, err := cscliBody(out)
 	if err != nil || body == "" {
-		return decisions, err
+		return decisions, 0, err
 	}
 	var alerts []cscliAlert
 	if err := json.Unmarshal([]byte(body), &alerts); err != nil {
-		return nil, fmt.Errorf("unreadable output: %w", err)
+		return nil, 0, fmt.Errorf("unreadable output: %w", err)
 	}
 	for _, a := range alerts {
 		for _, d := range a.Decisions {
 			dec := CrowdSecDecision{
 				ID: d.ID, Origin: d.Origin, Scenario: firstNonEmpty(d.Scenario, a.Scenario),
 				Scope: d.Scope, Value: d.Value, Type: d.Type, Duration: d.Duration, Until: d.Until,
-				AlertID: a.ID, Country: a.Source.CN, AS: a.Source.ASName,
+				AlertID: a.ID, Country: a.Source.CN, AS: a.Source.ASName, Simulated: d.Simulated,
 			}
 			if dec.Until == "" {
 				if left, err := time.ParseDuration(d.Duration); err == nil {
@@ -282,7 +409,7 @@ func parseCrowdSecDecisionsUncapped(out string, now time.Time) ([]CrowdSecDecisi
 	}
 	// Newest decision first: ids only grow.
 	sort.Slice(decisions, func(i, j int) bool { return decisions[i].ID > decisions[j].ID })
-	return decisions, nil
+	return decisions, len(alerts), nil
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -305,9 +432,16 @@ func parseCrowdSecAlerts(out string) ([]CrowdSecAlert, error) {
 		return nil, fmt.Errorf("unreadable output: %w", err)
 	}
 	for _, a := range raw {
+		typ := ""
+		if len(a.Decisions) > 0 {
+			typ = a.Decisions[0].Type
+		}
 		alerts = append(alerts, CrowdSecAlert{
 			ID: a.ID, Scenario: a.Scenario, EventsCount: a.EventsCount, CreatedAt: a.CreatedAt,
-			Decisions: len(a.Decisions),
+			Decisions: len(a.Decisions), Type: typ,
+			// cscli names a ban by hand "manual 'ban' from 'machine'", and
+			// its decisions come from cscli.
+			Manual: strings.HasPrefix(a.Scenario, "manual ") || (len(a.Decisions) > 0 && strings.HasPrefix(a.Decisions[0].Origin, "cscli")),
 			Source: CrowdSecSource{
 				// A range alert has no single address; its value is the range.
 				IP: a.Source.IP, Scope: a.Source.Scope, Value: a.Source.Value,
@@ -328,7 +462,9 @@ func parseCrowdSecBouncers(out string) ([]CrowdSecBouncer, error) {
 	var raw []struct {
 		Name      string  `json:"name"`
 		IPAddress string  `json:"ip_address"`
-		Valid     bool    `json:"valid"`
+		Valid     *bool   `json:"valid"`
+		Revoked   bool    `json:"revoked"`
+		CreatedAt string  `json:"created_at"`
 		LastPull  *string `json:"last_pull"`
 		Type      string  `json:"type"`
 		Version   string  `json:"version"`
@@ -337,14 +473,37 @@ func parseCrowdSecBouncers(out string) ([]CrowdSecBouncer, error) {
 		return nil, fmt.Errorf("unreadable output: %w", err)
 	}
 	for _, b := range raw {
-		out := CrowdSecBouncer{Name: b.Name, IPAddress: b.IPAddress, Valid: b.Valid, Type: b.Type, Version: b.Version}
-		if b.LastPull != nil {
+		// cscli since 1.4 prints revoked and no valid; reading the absent
+		// valid as false called every bouncer's key invalid, and the page
+		// said nothing enforced the decisions on every host.
+		valid := !b.Revoked
+		if b.Valid != nil {
+			valid = *b.Valid && !b.Revoked
+		}
+		out := CrowdSecBouncer{Name: b.Name, IPAddress: b.IPAddress, Valid: valid, Revoked: b.Revoked, Type: b.Type, Version: b.Version}
+		if b.LastPull != nil && !neverPulled(b.CreatedAt, *b.LastPull, b.Type, b.Version) {
 			out.LastPull = *b.LastPull
 		}
 		bouncers = append(bouncers, out)
 	}
 	sort.Slice(bouncers, func(i, j int) bool { return bouncers[i].Name < bouncers[j].Name })
 	return bouncers, nil
+}
+
+// neverPulled reads 1.4 and 1.5, which set last_pull when a bouncer is
+// added: a bouncer that has not identified itself (no type, no version) and
+// whose last pull is its creation has never pulled. 1.6 prints null.
+func neverPulled(created, lastPull, typ, version string) bool {
+	if typ != "" || version != "" {
+		return false
+	}
+	c, err1 := time.Parse(time.RFC3339Nano, created)
+	l, err2 := time.Parse(time.RFC3339Nano, lastPull)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	d := l.Sub(c)
+	return d > -2*time.Second && d < 2*time.Second
 }
 
 const (
@@ -457,5 +616,19 @@ func (s *Service) DeleteDecision(ctx context.Context, id int) (string, error) {
 	if !hasTool("cscli") {
 		return "", ErrCrowdSecMissing
 	}
-	return run(ctx, "cscli", "decisions", "delete", "--id", strconv.Itoa(id))
+	out, err := run(ctx, "cscli", "decisions", "delete", "--id", strconv.Itoa(id))
+	if err != nil {
+		return out, err
+	}
+	// cscli succeeds having deleted nothing where the decision expired or
+	// was released meanwhile; the page must not say it released one.
+	if m := deletedRe.FindStringSubmatch(out); m != nil && m[1] == "0" {
+		return out, ErrDecisionGone
+	}
+	return out, nil
 }
+
+// ErrDecisionGone is a release of a decision no longer in force.
+var ErrDecisionGone = errors.New("that decision is no longer in force: it expired or was released meanwhile")
+
+var deletedRe = regexp.MustCompile(`(\d+) decision\(s\) deleted`)

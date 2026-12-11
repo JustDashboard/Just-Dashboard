@@ -1,0 +1,11 @@
+default-log-dir = /var/log/suricata
+stats.interval = 8
+outputs.1.eve-log.enabled = yes
+outputs.1.eve-log.filetype = regular
+outputs.1.eve-log.filename = eve.json
+af-packet.0.interface = eth0
+af-packet.1.interface = default
+default-rule-path = /var/lib/suricata/rules
+rule-files = (null)
+rule-files.0 = suricata.rules
+classification-file = /etc/suricata/classification.config

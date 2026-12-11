@@ -1,0 +1,3 @@
+time="11-12-2026 12:30:49" level=info msg="Loaded credentials from /etc/crowdsec/local_api_credentials.yaml"
+time="11-12-2026 12:30:49" level=info msg="Trying to authenticate with username localhost on http://0.0.0.0:8080/"
+time="11-12-2026 12:30:50" level=info msg="You can successfully interact with Local API (LAPI)"

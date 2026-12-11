@@ -7,37 +7,67 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 // cscliHost stands a recorded cscli behind run. Replies are looked up by the
-// command line's prefix, every command is kept in order, and one that nothing
-// answers fails the test.
+// command line's longest matching prefix, every command is kept, and one that
+// nothing answers fails the test — except the engine's own reads (version,
+// metrics, hub, console, LAPI), which answer as a cscli that cannot, unless a
+// test records them. The view reads in parallel, so the host is locked.
 type cscliHost struct {
 	t       *testing.T
+	mu      sync.Mutex
 	calls   []string
 	replies map[string]string
 	errs    map[string]error
 }
 
+// cscliOptional are the engine reads a test need not record.
+var cscliOptional = []string{"cscli version", "cscli lapi status", "cscli console status", "cscli metrics", "cscli hub list"}
+
 func newCscliHost(t *testing.T, installed bool) *cscliHost {
 	t.Helper()
 	h := &cscliHost{t: t, replies: map[string]string{}, errs: map[string]error{}}
 	prevRun, prevHas := run, hasTool
+	prevConfig, prevRoot := crowdsecConfigDir, crowdsecLogRoot
+	crowdsecConfigDir, crowdsecLogRoot = t.TempDir(), t.TempDir()
+	forgetCrowdSecHub()
 	run = func(_ context.Context, name string, args ...string) (string, error) {
 		call := name + " " + strings.Join(args, " ")
+		h.mu.Lock()
+		defer h.mu.Unlock()
 		h.calls = append(h.calls, call)
-		for prefix, out := range h.replies {
-			if strings.HasPrefix(call, prefix) {
-				return out, h.errs[prefix]
+		best := ""
+		for prefix := range h.replies {
+			if strings.HasPrefix(call, prefix) && len(prefix) > len(best) {
+				best = prefix
+			}
+		}
+		if best != "" {
+			return h.replies[best], h.errs[best]
+		}
+		// The unit's state and start, from what the test says is-active answers.
+		if unit, ok := strings.CutPrefix(call, "systemctl show -p ActiveState -p ActiveEnterTimestamp "); ok {
+			state := strings.TrimSpace(h.replies["systemctl is-active "+unit])
+			return "ActiveState=" + state + "\nActiveEnterTimestamp=Thu 2026-10-01 07:00:00 UTC\n", nil
+		}
+		for _, p := range cscliOptional {
+			if strings.HasPrefix(call, p) {
+				return "", errors.New("not recorded")
 			}
 		}
 		h.t.Errorf("unexpected command: %s", call)
 		return "", fmt.Errorf("unexpected command: %s", call)
 	}
 	hasTool = func(name string) bool { return installed }
-	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
+	t.Cleanup(func() {
+		run, hasTool = prevRun, prevHas
+		crowdsecConfigDir, crowdsecLogRoot = prevConfig, prevRoot
+		forgetCrowdSecHub()
+	})
 	return h
 }
 
@@ -54,7 +84,7 @@ func TestCrowdSecReadsDecisionsAlertsAndBouncers(t *testing.T) {
 	h := newCscliHost(t, true)
 	h.replies["systemctl is-active crowdsec"] = "active\n"
 	h.replies["cscli decisions list -o json"] = testdata(t, "crowdsec-decisions.json")
-	h.replies["cscli alerts list -o json --limit 50"] = testdata(t, "crowdsec-alerts.json")
+	h.replies["cscli alerts list -o json --limit 100"] = testdata(t, "crowdsec-alerts.json")
 	h.replies["cscli bouncers list -o json"] = testdata(t, "crowdsec-bouncers.json")
 	h.replies["nft -j list tables"] = testdata(t, "crowdsec-nft-tables.json")
 	h.replies["nft -j list table ip crowdsec"] = testdata(t, "crowdsec-nft-table-ip.json")

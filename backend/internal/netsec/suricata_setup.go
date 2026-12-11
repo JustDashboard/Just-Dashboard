@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,27 +44,68 @@ type SuricataCapture struct {
 	DecoderPackets uint64 `json:"decoderPackets"`
 }
 
-// SuricataInterfaces is where af-packet capture is configured and what the
-// host offers instead.
+// SuricataInterfaces is where capture is configured and what the host offers
+// instead.
 type SuricataInterfaces struct {
-	// Configured are suricata.yaml's af-packet interfaces, without the
-	// "default" template entry.
+	// Configured are the interfaces Suricata captures on: the one its command
+	// line names, or suricata.yaml's af-packet entries without the "default"
+	// template.
 	Configured []string `json:"configured"`
+	// Source is where Configured is written: suricata.yaml, or the
+	// environment file and variable the unit reads (OPTIONS in
+	// /etc/sysconfig/suricata), or the unit itself.
+	Source string `json:"source,omitempty"`
 	// Candidates are the host's interfaces that are up and not loopback.
 	Candidates []string `json:"candidates"`
+	// Host is every interface but loopback with what it carries, for the
+	// choice.
+	Host []HostInterface `json:"host"`
+	// Missing are configured interfaces the host does not have, and Down
+	// configured ones that exist and are down: either captures nothing.
+	Missing []string `json:"missing,omitempty"`
+	Down    []string `json:"down,omitempty"`
 	// Editable says the interface can be changed from here; Reason says why
 	// not where it cannot.
 	Editable bool   `json:"editable"`
 	Reason   string `json:"reason,omitempty"`
 }
 
-// SuricataRules is the rule set's provenance.
+// HostInterface is one of the host's interfaces as the choice shows it: up or
+// down, its addresses, whether the default route leaves through it, and what
+// it is (the network, containers, the tailnet, a VPN).
+type HostInterface struct {
+	Name         string   `json:"name"`
+	Up           bool     `json:"up"`
+	Addresses    []string `json:"addresses"`
+	DefaultRoute bool     `json:"defaultRoute,omitempty"`
+	Kind         string   `json:"kind"`
+}
+
+// SuricataRules is the rule set: the files suricata.yaml loads, how many
+// rules are enabled in them, when they were written and by what.
 type SuricataRules struct {
-	File      string   `json:"file"`
+	// File is the first rule file, kept for callers that know one.
+	File  string             `json:"file"`
+	Dir   string             `json:"dir,omitempty"`
+	Files []SuricataRuleFile `json:"files"`
+	// UpdatedAt is the newest rule file's time.
 	UpdatedAt string   `json:"updatedAt,omitempty"`
 	Sources   []string `json:"sources"`
 	// Updater says suricata-update is installed.
 	Updater bool `json:"updater"`
+	// Unloaded is a rule file suricata-update wrote that suricata.yaml does
+	// not load: Ubuntu 22.04's Suricata reads /etc/suricata/rules while
+	// suricata-update writes /var/lib/suricata/rules, and the fetched rules
+	// then sit unused.
+	Unloaded string `json:"unloaded,omitempty"`
+	loaded   *int
+}
+
+// SuricataRuleFile is one file suricata.yaml loads.
+type SuricataRuleFile struct {
+	Path   string `json:"path"`
+	Exists bool   `json:"exists"`
+	Rules  int    `json:"rules"`
 }
 
 // NFQueueRule is one rule sending packets to a userspace queue.
@@ -87,47 +130,133 @@ type SuricataInline struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// suricataSetup fills the setup evidence onto a view.
-func (s *Service) suricataSetup(ctx context.Context, v *SuricataView, eve []byte) {
-	v.Capture = latestCapture(eve)
-	v.Interfaces = s.suricataInterfaces(ctx, v.Mode)
-	v.Rules = suricataRules()
-	v.Inline = readInline(ctx)
-}
-
-func (s *Service) suricataInterfaces(ctx context.Context, mode string) SuricataInterfaces {
-	in := SuricataInterfaces{Configured: []string{}, Candidates: hostCandidates()}
-	if b, err := os.ReadFile(suricataYAML); err == nil {
-		in.Configured = afPacketInterfaces(string(b))
-	} else {
-		in.Reason = suricataYAML + " could not be read"
-		return in
+// suricataInterfaces says where Suricata captures, whether that can be
+// changed from here, and what the host has.
+func suricataInterfaces(svc suricataService, layout suricataLayout, mode string) SuricataInterfaces {
+	host := hostInterfaces()
+	in := SuricataInterfaces{Configured: []string{}, Candidates: []string{}, Host: []HostInterface{}}
+	for _, h := range host {
+		if h.Up {
+			in.Candidates = append(in.Candidates, h.Name)
+		}
+		// A container's end of a veth pair is one container's traffic, and a
+		// host with forty of them would bury the choice.
+		if h.Kind != "virtual" {
+			in.Host = append(in.Host, h)
+		}
 	}
 	switch {
-	case mode == "ips":
+	case svc.Iface != "":
+		in.Configured = []string{svc.Iface}
+		in.Source = "the service's command line"
+		if svc.IfaceFile != "" {
+			in.Source = svc.IfaceVar + " in " + svc.IfaceFile
+		}
+	default:
+		in.Configured = append(in.Configured, layout.AfPacket...)
+		in.Source = "suricata.yaml"
+	}
+	for _, name := range in.Configured {
+		found := false
+		for _, h := range host {
+			if h.Name == name {
+				found = true
+				if !h.Up {
+					in.Down = append(in.Down, name)
+				}
+			}
+		}
+		if !found && len(host) > 0 {
+			in.Missing = append(in.Missing, name)
+		}
+	}
+	switch {
+	case mode == "ips" && svc.Queue:
 		in.Reason = "Inline mode reads a netfilter queue, not an interface."
-	case explicitCaptureInterface(ctx):
+	case svc.Iface != "" && svc.IfaceFile == "":
 		in.Reason = "The service names its interface on its own command line, which overrides suricata.yaml."
+	case svc.Iface != "":
+		in.Editable = true
+	case svc.Capture != "" && svc.Capture != "af-packet":
+		in.Reason = "Suricata captures with " + svc.Capture + ", which this page does not change."
 	case len(in.Configured) == 0:
 		in.Reason = "suricata.yaml has no af-packet interface to change."
 	default:
-		in.Editable = true
+		if _, err := os.Stat(hostPath(suricataConfigOf(svc))); err != nil {
+			in.Reason = suricataConfigOf(svc) + " could not be read"
+		} else {
+			in.Editable = true
+		}
 	}
 	return in
 }
 
-func hostCandidates() []string {
-	out := []string{}
+func suricataConfigOf(svc suricataService) string {
+	if svc.Config != "" {
+		return svc.Config
+	}
+	return suricataYAML
+}
+
+// hostInterfaces is a variable so tests stand in their own host.
+var hostInterfaces = readHostInterfaces
+
+// readHostInterfaces lists the host's interfaces with what each is: the
+// backend shares the host's network namespace, so its own view is the
+// host's. The default route and the kind are read as the host network
+// reading reads them (netinfo.go).
+func readHostInterfaces() []HostInterface {
+	out := []HostInterface{}
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return out
 	}
+	root := "/proc"
+	if hostProc := os.Getenv("HOST_PROC"); hostProc != "" {
+		root = hostProc
+	}
+	route4, _ := os.ReadFile(filepath.Join(root, "net", "route"))
+	route6, _ := os.ReadFile(filepath.Join(root, "net", "ipv6_route"))
+	defaults := defaultRouteInterfaces(route4, route6)
+	kinds := readInterfaceKinds()
 	for _, i := range ifaces {
-		if i.Flags&net.FlagUp != 0 && i.Flags&net.FlagLoopback == 0 {
-			out = append(out, i.Name)
+		h := HostInterface{Name: i.Name, Up: i.Flags&net.FlagUp != 0, Addresses: []string{}, DefaultRoute: defaults[i.Name], Kind: kinds.of(i.Name)}
+		if h.Kind == "loopback" || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		if addrs, err := i.Addrs(); err == nil {
+			for _, a := range addrs {
+				if p, err := netip.ParsePrefix(a.String()); err == nil && !p.Addr().IsLinkLocalUnicast() {
+					h.Addresses = append(h.Addresses, p.Addr().String())
+				}
+			}
+		}
+		// IPv4 first: it is the address a reader recognises.
+		sort.SliceStable(h.Addresses, func(a, b int) bool {
+			return strings.Contains(h.Addresses[a], ".") && !strings.Contains(h.Addresses[b], ".")
+		})
+		out = append(out, h)
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		if out[a].DefaultRoute != out[b].DefaultRoute {
+			return out[a].DefaultRoute
+		}
+		if ra, rb := KindRank(out[a].Kind), KindRank(out[b].Kind); ra != rb {
+			return ra < rb
+		}
+		return out[a].Name < out[b].Name
+	})
+	return out
+}
+
+// hostCandidates are the host's interfaces that are up.
+func hostCandidates() []string {
+	out := []string{}
+	for _, h := range hostInterfaces() {
+		if h.Up {
+			out = append(out, h.Name)
 		}
 	}
-	sort.Strings(out)
 	return out
 }
 
@@ -181,21 +310,6 @@ func setAfPacketInterface(yaml, iface string) (string, string, error) {
 	return "", "", fmt.Errorf("suricata.yaml has no af-packet interface to change")
 }
 
-// explicitCaptureInterface reports a command line naming its own capture
-// interface (--af-packet=eth0, -i eth0), which suricata.yaml cannot override.
-func explicitCaptureInterface(ctx context.Context) bool {
-	out, err := run(ctx, "systemctl", "show", "-p", "ExecStart", "suricata")
-	if err != nil {
-		return false
-	}
-	for _, f := range strings.Fields(execArgv(out)) {
-		if strings.HasPrefix(f, "--af-packet=") || f == "-i" || strings.HasPrefix(f, "--pcap=") {
-			return true
-		}
-	}
-	return false
-}
-
 // execArgv is the argv of `systemctl show -p ExecStart`.
 func execArgv(out string) string {
 	_, after, ok := strings.Cut(out, "argv[]=")
@@ -206,12 +320,43 @@ func execArgv(out string) string {
 	return argv
 }
 
-func suricataRules() SuricataRules {
-	r := SuricataRules{File: suricataRulesFile, Sources: []string{}, Updater: hasTool("suricata-update")}
-	if st, err := os.Stat(suricataRulesFile); err == nil {
-		r.UpdatedAt = st.ModTime().UTC().Format(time.RFC3339)
+// suricataUpdateOutput is where suricata-update writes by default.
+var suricataUpdateOutput = "/var/lib/suricata/rules/suricata.rules"
+
+func suricataRules(layout suricataLayout) SuricataRules {
+	r := SuricataRules{Dir: layout.RuleDir, Files: []SuricataRuleFile{}, Sources: []string{}, Updater: hasTool("suricata-update")}
+	if len(layout.RuleFiles) > 0 {
+		r.File = layout.RuleFiles[0]
 	}
-	entries, err := os.ReadDir(suricataSources)
+	var newest time.Time
+	loaded, any := 0, false
+	for _, path := range layout.RuleFiles {
+		f := SuricataRuleFile{Path: path}
+		if n, mod, err := countRuleFile(path); err == nil {
+			f.Exists, f.Rules = true, n
+			loaded += n
+			any = true
+			if mod.After(newest) {
+				newest = mod
+			}
+		}
+		r.Files = append(r.Files, f)
+	}
+	if any {
+		r.loaded = &loaded
+	}
+	if !newest.IsZero() {
+		r.UpdatedAt = newest.UTC().Format(time.RFC3339)
+	}
+	// suricata-update's own output, newer than anything loaded, is rules
+	// fetched and then never read. Once an update writes where suricata.yaml
+	// loads, the old copy is the older one and stops being reported.
+	if !slices.Contains(layout.RuleFiles, suricataUpdateOutput) {
+		if st, err := os.Stat(hostPath(suricataUpdateOutput)); err == nil && st.ModTime().After(newest) {
+			r.Unloaded = suricataUpdateOutput
+		}
+	}
+	entries, err := os.ReadDir(hostPath(suricataSources))
 	if err != nil {
 		return r
 	}
@@ -379,13 +524,18 @@ func nftQueueNum(raw json.RawMessage) string {
 
 var suricataIfaceRe = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,15}$`)
 
-// SuricataInterfacePlan is a validated interface change.
+// SuricataInterfacePlan is a validated interface change: the file the
+// interface is written in (suricata.yaml, or the environment file the unit
+// reads it from) and the content it will have.
 type SuricataInterfacePlan struct {
 	Interface string
 	Previous  string
-	content   string
-	original  []byte
-	mode      os.FileMode
+	// File is the file that changes.
+	File     string
+	content  string
+	original []byte
+	mode     os.FileMode
+	config   string
 }
 
 // PlanSuricataInterface validates an interface change. Nothing is written.
@@ -397,50 +547,83 @@ func (s *Service) PlanSuricataInterface(ctx context.Context, iface string) (*Sur
 	if !hasTool("suricata") {
 		return nil, fmt.Errorf("suricata is not installed on this host")
 	}
-	mode, _ := suricataMode(ctx)
-	setup := s.suricataInterfaces(ctx, mode)
+	svc := readSuricataService(ctx)
+	layout := readSuricataLayout(ctx, svc.Config)
+	mode, _, _ := suricataModeOf(svc, layout)
+	setup := suricataInterfaces(svc, layout, mode)
 	if !setup.Editable {
 		return nil, fmt.Errorf("%s", setup.Reason)
 	}
-	found := false
-	for _, c := range setup.Candidates {
-		found = found || c == iface
-	}
-	if !found {
+	if !slices.Contains(setup.Candidates, iface) {
 		return nil, fmt.Errorf("%s is not an interface that is up on this host", iface)
 	}
-	original, err := os.ReadFile(suricataYAML)
+	plan := &SuricataInterfacePlan{Interface: iface, config: suricataConfigOf(svc)}
+	if svc.IfaceFile != "" {
+		plan.File = svc.IfaceFile
+	} else {
+		plan.File = suricataConfigOf(svc)
+	}
+	path := hostPath(plan.File)
+	original, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	st, err := os.Stat(suricataYAML)
+	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	content, previous, err := setAfPacketInterface(string(original), iface)
+	plan.original, plan.mode = original, st.Mode().Perm()
+	if svc.IfaceFile != "" {
+		plan.content, err = setEnvInterface(string(original), svc.IfaceVar, svc.Iface, iface)
+		plan.Previous = svc.Iface
+	} else {
+		plan.content, plan.Previous, err = setAfPacketInterface(string(original), iface)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if previous == iface {
+	if plan.Previous == iface {
 		return nil, fmt.Errorf("Suricata already captures on %s", iface)
 	}
-	return &SuricataInterfacePlan{Interface: iface, Previous: previous, content: content, original: original, mode: st.Mode().Perm()}, nil
+	return plan, nil
 }
 
-// ApplySuricataInterface writes the change, tests it with `suricata -T`,
-// puts the file back on failure, and restarts a running Suricata onto it —
-// restoring the previous interface if it does not come back.
+// setEnvInterface rewrites the interface after -i, --af-packet= or --pcap= in
+// one variable of an environment file, leaving every other line and word as
+// it was.
+func setEnvInterface(body, name, old, iface string) (string, error) {
+	re := regexp.MustCompile(`(^|[\s"'])(-i\s+|--af-packet=|--pcap=)` + regexp.QuoteMeta(old) + `($|[\s"'])`)
+	lines := strings.Split(body, "\n")
+	for i, line := range lines {
+		key, _, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
+		if !ok || strings.TrimSpace(key) != name || !re.MatchString(line) {
+			continue
+		}
+		lines[i] = re.ReplaceAllString(line, "${1}${2}"+iface+"${3}")
+		return strings.Join(lines, "\n"), nil
+	}
+	return "", fmt.Errorf("%s does not name %s in a way this page can change", name, old)
+}
+
+// ApplySuricataInterface writes the change, tests the configuration with
+// `suricata -T`, puts the file back on failure, and restarts a running
+// Suricata onto it — restoring the previous interface if it does not come
+// back. The environment file is not something -T reads, so for it the
+// restart is the test.
 func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInterfacePlan, out LineWriter) error {
-	out.Status("Writing %s", suricataYAML)
-	if err := writeFileKeepingMode(suricataYAML, []byte(plan.content), plan.mode); err != nil {
+	path := hostPath(plan.File)
+	out.Status("Writing %s", plan.File)
+	if err := writeFileKeepingMode(path, []byte(plan.content), plan.mode); err != nil {
 		return err
 	}
+	forgetSuricataLayout()
 	restore := func(why string) error {
 		out.Status("%s — putting the previous file back", why)
-		return writeFileKeepingMode(suricataYAML, plan.original, plan.mode)
+		defer forgetSuricataLayout()
+		return writeFileKeepingMode(path, plan.original, plan.mode)
 	}
 	out.Status("Testing the configuration with suricata -T")
-	if text, err := runLong(ctx, 2*time.Minute, "suricata", "-T", "-c", suricataYAML); err != nil {
+	if text, err := runLong(ctx, 2*time.Minute, "suricata", "-T", "-c", plan.config); err != nil {
 		lines(out, text)
 		if rerr := restore("Rejected"); rerr != nil {
 			return fmt.Errorf("suricata rejected the configuration and restoring it failed: %w", rerr)
@@ -468,21 +651,39 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 }
 
 // UpdateSuricataRules fetches the rule set with suricata-update — which tests
-// it with Suricata's own parser before installing it — and has a running
-// Suricata reload it.
+// it with Suricata's own parser before installing it — into the directory
+// suricata.yaml loads suricata.rules from, and has a running Suricata reload
+// it. suricata-update writes /var/lib/suricata/rules by default, and where
+// suricata.yaml loads from elsewhere (Ubuntu 22.04: /etc/suricata/rules) the
+// default would leave the new rules unread.
 func (s *Service) UpdateSuricataRules(ctx context.Context, out LineWriter) error {
 	if !hasTool("suricata-update") {
 		return fmt.Errorf("suricata-update is not installed on this host")
 	}
-	before, _ := countRules()
-	out.Status("Fetching rules with suricata-update")
-	text, err := runLong(ctx, 10*time.Minute, "suricata-update")
+	svc := readSuricataService(ctx)
+	layout := readSuricataLayout(ctx, svc.Config)
+	before := suricataRules(layout)
+	args := []string{}
+	if dir := suricataUpdateDir(layout); dir != "" && dir != filepath.Dir(suricataUpdateOutput) {
+		args = append(args, "-o", dir)
+		out.Status("Fetching rules with suricata-update into %s, where suricata.yaml loads them", dir)
+	} else {
+		out.Status("Fetching rules with suricata-update")
+	}
+	text, err := runLong(ctx, 10*time.Minute, "suricata-update", args...)
 	lines(out, text)
 	if err != nil {
 		return fmt.Errorf("suricata-update failed; the rules in force are unchanged")
 	}
-	after, _ := countRules()
-	out.Status("%d rules enabled (%+d)", after, after-before)
+	after := suricataRules(layout)
+	if after.loaded == nil {
+		return fmt.Errorf("suricata-update finished, and suricata.yaml loads no rule file it wrote")
+	}
+	was := 0
+	if before.loaded != nil {
+		was = *before.loaded
+	}
+	out.Status("%d rules enabled (%+d)", *after.loaded, *after.loaded-was)
 	if suricataActive(ctx) {
 		out.Status("Reloading the rules into the running Suricata")
 		if text, err := runLong(ctx, 2*time.Minute, "systemctl", "reload", "suricata"); err != nil {
@@ -491,6 +692,17 @@ func (s *Service) UpdateSuricataRules(ctx context.Context, out LineWriter) error
 		}
 	}
 	return nil
+}
+
+// suricataUpdateDir is the directory of the loaded rule file named
+// suricata.rules, which is the one file suricata-update writes.
+func suricataUpdateDir(layout suricataLayout) string {
+	for _, f := range layout.RuleFiles {
+		if filepath.Base(f) == "suricata.rules" {
+			return filepath.Dir(f)
+		}
+	}
+	return ""
 }
 
 // StartSuricata enables and starts the service, and says whether it stayed up.
@@ -503,12 +715,25 @@ func (s *Service) StartSuricata(ctx context.Context, out LineWriter) error {
 		lines(out, text)
 		return fmt.Errorf("suricata did not start")
 	}
+	// A unit that forks reports started before a bad configuration stops it;
+	// a moment later is when that shows.
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(suricataSettle):
+	}
 	if !suricataActive(ctx) {
-		return fmt.Errorf("suricata started and then stopped; its own log says why")
+		if text, err := runLong(ctx, 30*time.Second, "journalctl", "-u", "suricata", "-n", "12", "--no-pager", "-o", "cat"); err == nil {
+			lines(out, text)
+		}
+		return fmt.Errorf("suricata started and then stopped; its journal above says why")
 	}
 	out.Status("Suricata is running")
 	return nil
 }
+
+// suricataSettle is how long a start is given before it is believed.
+var suricataSettle = 3 * time.Second
 
 func suricataActive(ctx context.Context) bool {
 	out, _ := run(ctx, "systemctl", "is-active", "suricata")

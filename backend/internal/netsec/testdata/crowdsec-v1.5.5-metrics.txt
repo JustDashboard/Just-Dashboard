@@ -1,0 +1,120 @@
+{
+ "acquisition": {
+  "file:/var/log/test/auth.log": {
+   "parsed": 8,
+   "pour": 18,
+   "reads": 8
+  }
+ },
+ "alerts": {
+  "crowdsecurity/ssh-bf": 1,
+  "manual 'ban' from 'localhost'": 2,
+  "manual 'captcha' from 'localhost'": 1,
+  "manual test": 1
+ },
+ "buckets": {
+  "crowdsecurity/ssh-bf": {
+   "curr_count": 1,
+   "instantiation": 2,
+   "overflow": 1,
+   "pour": 8
+  },
+  "crowdsecurity/ssh-bf_user-enum": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 1
+  },
+  "crowdsecurity/ssh-slow-bf": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 8
+  },
+  "crowdsecurity/ssh-slow-bf_user-enum": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 1
+  }
+ },
+ "decisions": {
+  "crowdsecurity/ssh-bf": {
+   "crowdsec": {
+    "ban": 1
+   }
+  },
+  "manual 'ban' from 'localhost'": {
+   "cscli": {
+    "ban": 2
+   }
+  },
+  "manual 'captcha' from 'localhost'": {
+   "cscli": {
+    "captcha": 1
+   }
+  },
+  "manual test": {
+   "cscli": {
+    "ban": 1
+   }
+  }
+ },
+ "lapi": {
+  "/v1/alerts": {
+   "GET": 5,
+   "POST": 5
+  },
+  "/v1/decisions/stream": {
+   "GET": 1
+  },
+  "/v1/watchers/login": {
+   "POST": 10
+  }
+ },
+ "lapi_bouncer": {
+  "jd-test-firewall-bouncer": {
+   "/v1/decisions/stream": {
+    "GET": 1
+   }
+  }
+ },
+ "lapi_decisions": {},
+ "lapi_machine": {
+  "localhost": {
+   "/v1/alerts": {
+    "GET": 5,
+    "POST": 5
+   }
+  }
+ },
+ "parsers": {
+  "child-crowdsecurity/sshd-logs": {
+   "hits": 64,
+   "parsed": 8,
+   "unparsed": 56
+  },
+  "child-crowdsecurity/syslog-logs": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/dateparse-enrich": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/geoip-enrich": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/sshd-logs": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/syslog-logs": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/whitelists": {
+   "hits": 8,
+   "parsed": 8
+  }
+ },
+ "stash": {}
+}
