@@ -186,7 +186,7 @@ func TestInstallHintPerDistribution(t *testing.T) {
 		"opensuse-leap-15.6": "zypper install openssh-server", "arch": "pacman -S openssh",
 	}
 	for distro, cmd := range want {
-		hint := installHintFrom(strings.NewReader(sshdFixture(t, distro, "os-release")))
+		hint := sshInstallFor(parseOSRelease(sshdFixture(t, distro, "os-release")))
 		if hint == nil || hint.Command != cmd {
 			t.Errorf("%s: %+v", distro, hint)
 		}

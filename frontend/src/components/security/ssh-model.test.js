@@ -101,7 +101,10 @@ test("with no key anywhere the finding sends the reader to add one", () => {
   const noShell = { keyedAccounts: [{ user: "git", keys: 3, noShell: true }] }
   expect(sshFindings(config(KEYS_ONLY, noShell)).map((f) => f.id)).toEqual(["no-keys"])
   // Keys from a command cannot be counted: no claim either way.
-  const partial = { keyedAccounts: [], keySources: { files: [], command: "/usr/bin/userdbctl", partial: true } }
+  const partial = {
+    keyedAccounts: [],
+    keySources: { files: [], command: "/usr/bin/userdbctl", partial: true },
+  }
   expect(sshFindings(config(KEYS_ONLY, partial))).toEqual([])
   expect(sshWays(config(KEYS_ONLY, partial))[0].detail).toBe("from a command")
 })
@@ -148,7 +151,10 @@ test("the ways table reads root, forwarding and who may sign in in words", () =>
     }),
   )
   expect(ways.map((w) => w.id)).toEqual(["keys", "passwords", "root", "forwarding", "who"])
-  expect(ways.find((w) => w.id === "root")).toMatchObject({ state: "with a password", tone: "danger" })
+  expect(ways.find((w) => w.id === "root")).toMatchObject({
+    state: "with a password",
+    tone: "danger",
+  })
   expect(ways.find((w) => w.id === "forwarding")).toMatchObject({
     state: "jump host",
     tone: "warning",
@@ -162,7 +168,10 @@ test("the ways table reads root, forwarding and who may sign in in words", () =>
   const refused = sshWays(
     config({ ...KEYS_ONLY, allowtcpforwarding: "no", gatewayports: "yes", permittunnel: "yes" }),
   ).find((w) => w.id === "forwarding")
-  expect(refused).toMatchObject({ state: "refused", detail: "tunnel devices, agent forwarding still on" })
+  expect(refused).toMatchObject({
+    state: "refused",
+    detail: "tunnel devices, agent forwarding still on",
+  })
   // Root with a key only, once passwords are off.
   expect(sshWays(config({ ...KEYS_ONLY, permitrootlogin: "yes" }))[2].state).toBe("keys only")
   // A server that sends no forwarding directive has no forwarding row.

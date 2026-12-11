@@ -3,14 +3,11 @@ package netsec
 import (
 	"bufio"
 	"context"
-	"errors"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // An installed fail2ban that does not answer is one of a few things, and the
@@ -239,50 +236,16 @@ type Fail2banInstall struct {
 	EPEL bool `json:"epel,omitempty"`
 }
 
-// osRelease is /etc/os-release's ID and ID_LIKE.
-type osRelease struct{ id, like string }
-
-func readOSRelease() osRelease {
-	raw, err := os.ReadFile(hostexec.HostPath("/etc/os-release"))
-	if errors.Is(err, os.ErrNotExist) {
-		raw, err = os.ReadFile("/etc/os-release")
-	}
-	if err != nil {
-		return osRelease{}
-	}
-	return parseOSRelease(string(raw))
-}
-
-func parseOSRelease(raw string) osRelease {
-	var r osRelease
-	for line := range strings.Lines(raw) {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if !ok {
-			continue
-		}
-		value = strings.Trim(value, `"'`)
-		switch key {
-		case "ID":
-			r.id = strings.ToLower(value)
-		case "ID_LIKE":
-			r.like = strings.ToLower(value)
-		}
-	}
-	return r
-}
-
 // epelRepoFiles are where EPEL's repository is defined once it is set up.
 var epelRepoFiles = []string{"/etc/yum.repos.d/epel.repo"}
 
 func fail2banInstall(r osRelease) *Fail2banInstall {
-	words := " " + r.id + " " + r.like + " "
-	has := func(s string) bool { return strings.Contains(words, " "+s+" ") }
 	switch {
-	case has("debian") || has("ubuntu"):
+	case r.is("debian", "ubuntu"):
 		return &Fail2banInstall{Family: "debian", Packages: []string{"fail2ban"}, Command: "apt install fail2ban"}
 	case r.id == "fedora":
 		return &Fail2banInstall{Family: "fedora", Packages: []string{"fail2ban"}, Command: "dnf install fail2ban"}
-	case has("rhel") || has("centos") || has("fedora"):
+	case r.is("rhel", "centos", "fedora"):
 		in := &Fail2banInstall{Family: "rhel", Packages: []string{"fail2ban"}, Command: "dnf install fail2ban"}
 		epel := false
 		for _, p := range epelRepoFiles {
@@ -296,9 +259,9 @@ func fail2banInstall(r osRelease) *Fail2banInstall {
 			in.Command = "dnf install epel-release && dnf install fail2ban"
 		}
 		return in
-	case has("suse") || has("opensuse"):
+	case r.is("suse", "opensuse") || strings.HasPrefix(r.id, "opensuse"):
 		return &Fail2banInstall{Family: "suse", Packages: []string{"fail2ban"}, Command: "zypper install fail2ban"}
-	case has("arch"):
+	case r.is("arch"):
 		return &Fail2banInstall{Family: "arch", Packages: []string{"fail2ban"}, Command: "pacman -S fail2ban"}
 	}
 	return &Fail2banInstall{Packages: []string{"fail2ban"}, Command: "fail2ban from the distribution's packages"}

@@ -419,34 +419,12 @@ func resetLoginCaches() {
 	historyCache.mu.Unlock()
 }
 
-// osReleaseFields reads the host's /etc/os-release as key=value pairs, for the
-// callers that need more than the ID and ID_LIKE `readOSRelease` keeps.
-func osReleaseFields() map[string]string {
-	out := map[string]string{}
-	data, err := os.ReadFile(hostPathOf("/etc/os-release"))
-	if err != nil {
-		data, err = os.ReadFile(hostPathOf("/usr/lib/os-release"))
-		if err != nil {
-			return out
-		}
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if !ok {
-			continue
-		}
-		out[key] = strings.Trim(value, `"'`)
-	}
-	return out
-}
-
 // historyPackage names the package that brings `last` to a host without one.
 // Debian 13, Ubuntu 25.04 onwards and openSUSE replaced util-linux's wtmp
 // tools with wtmpdb; everywhere else they are util-linux's.
-func historyPackage(release map[string]string) string {
-	id := release["ID"]
-	like := " " + release["ID_LIKE"] + " "
-	version := release["VERSION_ID"]
+func historyPackage(release osRelease) string {
+	id, version := release.id, release.version
+	like := " " + strings.Join(release.like, " ") + " "
 	switch {
 	case strings.HasPrefix(id, "opensuse") || strings.Contains(like, " suse "):
 		return "wtmpdb"

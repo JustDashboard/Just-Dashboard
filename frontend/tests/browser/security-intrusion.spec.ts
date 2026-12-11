@@ -9,6 +9,7 @@ import {
   mockIntrusion,
   sshdPolicy,
   suricata,
+  suricataEngine,
   viewer,
   type Mutation,
 } from "./security-intrusion-fixture"
@@ -406,43 +407,39 @@ test("CrowdSec reads its decisions, alerts and bouncers", async ({ page }) => {
   const section = view(page)
 
   const head = section.locator("[data-slot=engine-head]")
-  await expect(head).toContainText("8 decisions in force")
-  await expect(head).toContainText("5 from the community list")
   // The claim is the verdict's: the engine running is not what the head says.
   await expect(head.getByText("enforcing", { exact: true })).toBeVisible()
-  // The two readings: whether decisions are dropped, and what fired in the
-  // last day (the alerts older than a day are on record and not counted).
-  const lines = section.locator("[data-slot=reading-line]")
-  await expect(lines.filter({ hasText: "Enforcement" })).toContainText(
-    "Decisions are being dropped",
-  )
-  await expect(lines.filter({ hasText: "Enforcement" })).toContainText("2 of 2 pulled within 3 min")
-  await expect(lines.filter({ hasText: "Alerts" })).toContainText(
-    "5 scenarios fired in the last day",
-  )
-  await expect(lines.filter({ hasText: "Alerts" })).toContainText("6 on record")
+  // An engine that enforces has nothing to fix, and no reading lines say it does.
+  await expect(section.locator("[data-slot=crowdsec-findings]")).toHaveCount(0)
+  await expect(section.locator("[data-slot=reading-line]")).toHaveCount(0)
 
   // The origin is said in words, and the community list is the one CAPI means.
-  const decisions = section.getByRole("list", { name: "Decisions" })
-  const rows = decisions.locator("[data-slot=line-row]")
-  await expect(rows.filter({ hasText: "203.0.113.141" })).toContainText("the community list")
-  await expect(rows.filter({ hasText: "192.0.2.77" })).toContainText("added by hand")
-  await expect(rows.filter({ hasText: "203.0.113.9" })).toContainText("detected on this server")
-  await expect(rows.filter({ hasText: "203.0.113.141" })).toContainText("🇨🇳")
-  await expect(rows.filter({ hasText: "203.0.113.0/24" })).toContainText("🇳🇱")
+  const rows = section.getByRole("table", { name: "Decisions in force" }).locator("tbody tr")
+  await expect(rows).toHaveCount(8)
+  await expect(rows.filter({ hasText: "203.0.113.141" })).toContainText("community")
+  await expect(rows.filter({ hasText: "192.0.2.77" })).toContainText("by hand")
+  await expect(rows.filter({ hasText: "203.0.113.9" })).toContainText("this server")
+  await expect(rows.filter({ hasText: "203.0.113.0/24" })).toContainText("range")
 
-  await section.getByRole("button", { name: /^Decided here/ }).click()
-  await expect(rows).toHaveCount(3)
-  await section.getByRole("button", { name: /^Community list/ }).click()
+  const who = section.getByRole("group", { name: "Who decided" })
+  await who.getByRole("button", { name: /^This server/ }).click()
+  await expect(rows).toHaveCount(2)
+  await who.getByRole("button", { name: /^By hand/ }).click()
+  await expect(rows).toHaveCount(1)
+  await who.getByRole("button", { name: /^Lists/ }).click()
   await expect(rows).toHaveCount(5)
 
-  await expect(section.getByText("firewall-bouncer-nftables", { exact: true })).toBeVisible()
-  await expect(section.getByText("caddy-bouncer", { exact: true })).toBeVisible()
-  const kernel = section.getByLabel("Kernel sets")
-  await expect(kernel).toContainText("nftables")
-  await expect(kernel).toContainText("crowdsec-blacklists-crowdsec")
-  await expect(kernel).toContainText("5 addresses")
-  await expect(kernel).toContainText("dropped on the input hook")
+  const alerts = section.getByRole("table", { name: "Alerts this server raised" })
+  await expect(alerts.locator("tbody tr")).toHaveCount(6)
+  const bouncers = section.getByRole("table", { name: "Bouncers" })
+  await expect(bouncers.getByText("firewall-bouncer-nftables", { exact: true })).toBeVisible()
+  await expect(bouncers.getByText("caddy-bouncer", { exact: true })).toBeVisible()
+  await expect(
+    bouncers.locator("tbody tr").filter({ hasText: "firewall-bouncer-nftables" }),
+  ).toContainText("every port")
+  await expect(bouncers.locator("tbody tr").filter({ hasText: "caddy-bouncer" })).toContainText(
+    "HTTP",
+  )
 })
 
 for (const width of [1280, 390]) {
@@ -455,8 +452,8 @@ for (const width of [1280, 390]) {
     await loaded(page)
     await risen(page)
     // 192.0.2.77 was added by hand and has no country or network owner.
-    const decisions = view(page).getByRole("list", { name: "Decisions" })
-    const rows = decisions.locator("[data-slot=line-row]")
+    const decisions = view(page).getByRole("table", { name: "Decisions in force" })
+    const rows = decisions.locator("tbody tr")
     await expect(rows).toHaveCount(8)
     expect((await heights(rows)).size).toBe(1)
     const tops = (await Promise.all((await rows.all()).map((row) => row.boundingBox()))).map(
@@ -465,22 +462,15 @@ for (const width of [1280, 390]) {
     const steps = new Set(tops.slice(1).map((y, i) => Math.round(y - tops[i])))
     expect(steps.size).toBe(1)
     expect(
-      (await heights(view(page).getByRole("list", { name: "Alerts" }).locator("li"))).size,
-    ).toBe(1)
-    // The bouncers: one with a unit beside its kind, one without. The row's
-    // face is what is measured: every item but the last carries the list's
-    // 1px divider under it as well.
-    expect(
       (
         await heights(
-          view(page)
-            .locator("[data-slot=panel]")
-            .filter({ hasText: "Bouncers" })
-            .locator("ul")
-            .first()
-            .locator("> li > *"),
+          view(page).getByRole("table", { name: "Alerts this server raised" }).locator("tbody tr"),
         )
       ).size,
+    ).toBe(1)
+    // The bouncers: one with a unit beside its kind, one without.
+    expect(
+      (await heights(view(page).getByRole("table", { name: "Bouncers" }).locator("tbody tr"))).size,
     ).toBe(1)
 
     // The merged list: an address held twice and inside a broader block, and one held once.
@@ -491,10 +481,10 @@ for (const width of [1280, 390]) {
     expect((await tableHeights(blocked)).size).toBe(1)
 
     await page.getByRole("tab", { name: "Suricata" }).click()
-    const alerts = view(page).getByRole("list", { name: "Latest alerts" })
-    await expect(alerts.locator("[data-slot=line-row]")).toHaveCount(20)
+    const alerts = view(page).getByRole("table", { name: "Alert events" })
+    await expect(alerts.locator("tbody tr")).toHaveCount(20)
     await risen(page)
-    expect((await heights(alerts.locator("[data-slot=line-row]"))).size).toBe(1)
+    expect((await heights(alerts.locator("tbody tr"))).size).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -505,18 +495,14 @@ test("a bouncer pulling into a flushed kernel table is not called protection", a
   await mockIntrusion(page, [], { overrides: { "/security/crowdsec/": crowdsecFlushed } })
   await page.goto("/security/intrusion?tab=crowdsec")
   const section = view(page)
+  // One finding says it, with the restart of the bouncer that would put its set back.
+  const finding = section.locator("[data-finding=enforcement]")
+  await expect(finding).toContainText("The firewall bouncer is pulling and nothing is dropped")
+  await expect(finding.getByRole("button", { name: "Restart" })).toBeVisible()
   await expect(
-    section.getByText("The bouncer is pulling and nothing is dropped", { exact: true }).first(),
+    section.locator("[data-slot=engine-head]").getByText("not dropping", { exact: true }),
   ).toBeVisible()
-  // The cause, named beside the bouncer it is about, as well as under the kernel sets.
-  await expect(
-    section
-      .getByRole("listitem")
-      .filter({ hasText: "no CrowdSec set exists in nftables or ipset" }),
-  ).toContainText("firewall-bouncer-nftables")
-  await expect(section.getByText("not dropping", { exact: true }).first()).toBeVisible()
   await expect(section.getByText(/enforced by/)).toHaveCount(0)
-  await expect(section.getByLabel("Kernel sets")).toContainText("No CrowdSec set exists")
   // The page's own state and the picture say it before the view is read.
   await expect(page.locator("[data-slot=intrusion-identity]")).toContainText(
     "CrowdSec not dropping",
@@ -651,11 +637,11 @@ test("with no valid bouncer CrowdSec says nothing is enforcing its decisions", a
   })
   await page.goto("/security/intrusion?tab=crowdsec")
   const section = view(page)
-  await expect(section.getByText("No bouncer enforces the decisions").first()).toBeVisible()
-  await expect(section.getByText(/nothing drops the traffic it names/)).toBeVisible()
-  await expect(
-    section.locator("[data-slot=reading-line]").filter({ hasText: "Enforcement" }),
-  ).toContainText("0 of 0 pulled")
+  const finding = section.locator("[data-finding=enforcement]")
+  await expect(finding).toContainText("No bouncer enforces the decisions")
+  // The fix is the firewall bouncer, installed from the finding.
+  await expect(finding.getByRole("button", { name: "Install" })).toBeVisible()
+  await expect(section.locator("[data-slot=engine-head]")).toContainText("not enforcing")
 })
 
 test("every engine's refused addresses are folded into one list by address", async ({ page }) => {
@@ -1036,42 +1022,40 @@ test("Suricata's setup moves the capture, fetches rules and reads the queue it d
 }) => {
   const mutations: Mutation[] = []
   await mockIntrusion(page, mutations, {
-    overrides: { "/security/suricata/": { ...suricata, active: false } },
+    overrides: { "/security/suricata/": { ...suricataEngine, active: false } },
   })
   await page.goto("/security/intrusion?tab=suricata")
   const section = view(page)
-  const setup = section.locator("[data-slot=panel]").filter({ hasText: "Setup" })
-  await expect(setup).toContainText("af-packet in suricata.yaml · eth0")
-  await expect(setup).toContainText("1,824,113 packets captured")
-  await expect(setup).toContainText("capturing")
-  await expect(setup).toContainText("47,213 rules enabled")
-  await expect(setup).toContainText("et/open")
+  const setup = section.getByRole("table", { name: "Suricata's set-up" })
+  await expect(setup.locator("[data-setting=seeing]")).toContainText("1,824,113 packets")
+  await expect(setup.locator("[data-setting=rules]")).toContainText("47,213 rules")
+  await expect(setup.locator("[data-setting=rules]")).toContainText("et/open")
 
-  await setup.getByRole("combobox", { name: "Capture interface" }).click()
-  await page.getByRole("option", { name: "ens4" }).click()
-  await setup.getByRole("button", { name: "Move capture" }).click()
+  await setup.getByRole("combobox", { name: "Interface to capture on" }).click()
+  await page.getByRole("option", { name: /^ens4/ }).click()
+  await setup.getByRole("button", { name: "Move" }).click()
   const dialog = page.getByRole("dialog", { name: "Capture on ens4" })
   await expect(dialog).toContainText("suricata -T")
   expect(mutations).toHaveLength(0)
-  await dialog.getByRole("button", { name: "Test and move" }).click()
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/security/suricata/interface")?.body)
     .toEqual({ interface: "ens4" })
 
-  await setup.getByRole("button", { name: "Update rules" }).click()
+  await setup.getByRole("button", { name: "Update" }).click()
   await expect
     .poll(() => mutations.some((m) => m.path === "/security/suricata/rules/update"))
     .toBe(true)
-  await setup.getByRole("button", { name: "Start Suricata" }).click()
+  await setup.getByRole("button", { name: "Start" }).click()
   await expect.poll(() => mutations.some((m) => m.path === "/security/suricata/start")).toBe(true)
 
-  const inline = section.locator("[data-slot=panel]").filter({ hasText: "Inline queue" })
-  await expect(inline).toContainText("A queue fails closed")
-  await expect(inline).toContainText("FORWARD → queue 0")
-  await expect(inline).toContainText("fails closed")
-  // That the rules are only read is behind the section's ⓘ, not a paragraph under it.
-  await inline.getByRole("button", { name: "About the inline queue" }).hover()
-  await expect(page.getByRole("tooltip")).toContainText("never changed")
+  // The queue rules are read and never written: which chain, and that it drops when Suricata stops.
+  const queue = section.getByRole("table", { name: "Queue rules" })
+  await expect(queue.locator("tbody tr")).toContainText("FORWARD")
+  await expect(queue.locator("tbody tr")).toContainText("drops")
+  await expect(section.locator("[data-slot=suricata-queue]")).toContainText(
+    "A queue rule without bypass drops what it queues",
+  )
   // A stopped Suricata is the page's state and its node's word.
   await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("Suricata not running")
 })
@@ -1083,46 +1067,35 @@ test("Suricata reads its mode, its severities, its signatures and its latest ale
   await page.goto("/security/intrusion?tab=suricata")
   const section = view(page)
 
-  await expect(section.getByText("only reads")).toBeVisible()
-  await expect(section.getByText("47,213 rules loaded")).toBeVisible()
-  await expect(section.getByText("from /etc/default/suricata")).toBeVisible()
+  const head = section.locator("[data-slot=engine-head]")
+  await expect(head.locator("[data-fact=mode]")).toHaveText("IDS, watching")
+  await expect(head.locator("[data-fact=rules]")).toHaveText("47,213 rules")
+  await expect(section.getByRole("table", { name: "Suricata's set-up" })).toContainText(
+    "/etc/default/suricata",
+  )
 
-  // The severities are one band with its figure, not four tiles.
+  // No tiles and no severity band: the severities are filters with their counts.
   await expect(section.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  const band = section.locator("[data-slot=bar-reading]")
-  await expect(band).toContainText("214")
-  await expect(band).toContainText("scanned from the tail of eve.json")
-  await expect(
-    band.getByRole("img", { name: "Alerts by severity: High 6, Medium 58, Low 150" }),
-  ).toBeVisible()
-  await expect(band.locator("[data-slot=reading-span]")).toHaveCount(3)
-
-  // Ranked by count, the likeliest noise first, as figures in columns: no
-  // bar under a name, every row one height, and the counts and their shares
-  // of the alerts scanned ending on one edge down the list.
+  await expect(section.locator("[data-slot=bar-reading]")).toHaveCount(0)
   await expect(section.locator("[data-slot=bar-list]")).toHaveCount(0)
-  const signatures = section.locator("[data-slot=rank-row]")
+  const severity = section.getByRole("group", { name: "Severity" })
+  await expect(severity.getByRole("button", { name: /^High/ })).toContainText("1")
+
+  // What fired, most first, as rows read down columns, every one one height.
+  const signatures = section
+    .getByRole("table", { name: "Signatures that fired" })
+    .locator("tbody tr")
   await expect(signatures).toHaveCount(6)
   await expect(signatures.first()).toContainText("ET SCAN Suspicious inbound to MSSQL port 1433")
   await risen(page)
-  const rows = await Promise.all((await signatures.all()).map((row) => row.boundingBox()))
-  expect(new Set(rows.map((box) => box!.height))).toEqual(new Set([32]))
-  const shares = await Promise.all(
-    (await section.locator("[data-slot=rank-share]").all()).map((cell) => cell.boundingBox()),
-  )
-  expect(shares).toHaveLength(6)
-  expect(new Set(shares.map((box) => Math.round(box!.x + box!.width))).size).toBe(1)
+  expect((await heights(signatures)).size).toBe(1)
 
-  const alerts = section
-    .getByRole("list", { name: "Latest alerts" })
-    .locator("[data-slot=line-row]")
+  const alerts = section.getByRole("table", { name: "Alert events" }).locator("tbody tr")
   await expect(alerts).toHaveCount(20)
   const first = alerts.first()
   await expect(first).toContainText("203.0.113.141")
   await expect(first).toContainText(":443")
   await expect(first).toContainText("ET EXPLOIT Apache Log4j RCE Attempt")
-  await expect(first).toContainText("High")
-  await expect(first).toContainText("allowed")
 })
 
 test("an IPS Suricata says it can drop, and a blocked alert says it was", async ({ page }) => {
@@ -1138,10 +1111,12 @@ test("an IPS Suricata says it can drop, and a blocked alert says it was", async 
   })
   await page.goto("/security/intrusion?tab=suricata")
   const section = view(page)
-  await expect(section.getByText("can drop what it matches")).toBeVisible()
+  await expect(section.locator("[data-slot=engine-head] [data-fact=mode]")).toContainText(
+    "IPS, dropping",
+  )
   await expect(
-    section.getByRole("list", { name: "Latest alerts" }).locator("[data-slot=line-row]").first(),
-  ).toContainText("blocked")
+    section.getByRole("table", { name: "Alert events" }).locator("tbody tr").first(),
+  ).toContainText("dropped")
   await page.getByRole("tab", { name: "Overview" }).click()
   await expect(view(page).locator("[data-slot=engine-row][data-engine=suricata]")).toContainText(
     "can drop",
@@ -1163,10 +1138,11 @@ test("a Suricata log it may not read names the path and why", async ({ page }) =
   })
   await page.goto("/security/intrusion?tab=suricata")
   const section = view(page)
-  await expect(section.getByText("Suricata's alert log could not be read")).toBeVisible()
-  await expect(section).toContainText("/var/log/suricata/eve.json")
-  await expect(section).toContainText("outside the log roots")
-  await expect(section.getByText("Alerts by severity")).toHaveCount(0)
+  const finding = section.locator("[data-finding=eve-refused]")
+  await expect(finding).toContainText(
+    "/var/log/suricata/eve.json is outside the logs this dashboard may read",
+  )
+  await expect(section.getByRole("table", { name: "Signatures that fired" })).toHaveCount(0)
 })
 
 test("engines that are not installed hand off to their packages, fail2ban included", async ({
@@ -1200,6 +1176,8 @@ test("engines that are not installed hand off to their packages, fail2ban includ
   await expect(view(page).getByRole("button", { name: "Install crowdsec" })).toBeVisible()
   await page.goto("/security/intrusion?tab=suricata")
   await expect(view(page).getByText("Suricata is not installed")).toBeVisible()
+  await expect(view(page)).toContainText("signatures")
+  await expect(view(page).getByRole("button", { name: "Install suricata" })).toBeVisible()
 })
 
 test("on the RHEL family fail2ban's install is EPEL first, with the line to type", async ({
@@ -1241,11 +1219,11 @@ test("a reader without the admin capability cannot ban, release or read Suricata
 
   await page.getByRole("tab", { name: "CrowdSec" }).click()
   await expect(
-    view(page).getByRole("list", { name: "Decisions" }).locator("[data-slot=line-row]").first(),
+    view(page).getByRole("table", { name: "Decisions in force" }).locator("tbody tr").first(),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: /^Release 203/ })).toHaveCount(0)
   await page.goto("/security/intrusion?tab=suricata")
-  await expect(page.getByText("Suricata needs the admin capability")).toBeVisible()
+  await expect(page.getByText("Suricata's alerts need an administrator")).toBeVisible()
 
   await page.goto("/security/intrusion/jails/sshd")
   await expect(page.locator("[data-slot=jail-identity]")).toContainText("2 banned now")
@@ -1262,7 +1240,7 @@ test("an administrator who may not destroy is not offered a release", async ({ p
   })
   await page.goto("/security/intrusion?tab=crowdsec")
   await expect(
-    view(page).getByRole("list", { name: "Decisions" }).locator("[data-slot=line-row]").first(),
+    view(page).getByRole("table", { name: "Decisions in force" }).locator("tbody tr").first(),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Ban an address" })).toBeVisible()
   await expect(page.getByRole("button", { name: /^Release 203/ })).toHaveCount(0)

@@ -62,10 +62,14 @@ sort in its `ListToolbar`, grouping by application heads a section with `GroupRu
 Firewall and Clients columns are drawn only when a socket fills them. Its tiles are
 `ReadingLine`s, a log lens's reading among them through `lens-reading-line.tsx`, which keeps the
 press that narrows the log (`ReadingLine`'s own `onPress`: a button laid over the line, named by
-`label`; `BarReading`'s line under a band has its own slot, `bar-reading-line`); Suricata's severities are one `BarReading`; repeat offenders are a
-`RankList`. A blocked address, a decision and an alert are one line a row at one height
+`label`; `BarReading`'s line under a band has its own slot, `bar-reading-line`); repeat offenders are a
+`RankList`. A blocked address is one line a row at one height
 (`line-list.tsx`: a grid every row shares where the list has 42rem of its own width, two fixed
-lines where it has not, measured on the list and not the window). A jail's detail is a page of its
+lines where it has not, measured on the list and not the window). CrowdSec and Suricata (0.9.3) are reading views on one
+column — their line, what needs attention with one verb each, then tables whose cells cut their words to one
+line — with no reading tiles, kernel-set list or severity band: CrowdSec's decisions, alerts,
+bouncers and reads, and Suricata's signatures with the events under them, since a log where one
+signature fires hundreds of times is read by signature first. A jail's detail is a page of its
 own, `/security/intrusion/jails/[jail]`, without a rail or Alt-walk since 0.9.3 (a host has one to
 three jails, and the jails table is one press back): its line (state, what it watches, banned now;
 Ban as its command, Release all and Tune behind `⋯`), its findings, who it holds as a table with

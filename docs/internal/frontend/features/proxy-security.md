@@ -311,16 +311,36 @@ that route returning (see the decisions page).
   log as `?tab=log`. The tuning form is a dialog: it shows the
   subject, groups the three policy numbers, and offers the browser's address for the allowlist; draft
   values use fail2ban's lowercase parameter names while the saved configuration uses camel case.
-  CrowdSec and Suricata each open on their install where they are missing (`components/install-handoff.tsx`):
-  CrowdSec's decisions with release and a ban form that refuses the reader's own address, its alerts
-  and bouncers (`crowdsec-panel.tsx`); Suricata's mode, rules and alerts by severity, read from
-  `eve.json` through the log roots (`suricata-panel.tsx`). Both ban forms say which engine already
-  holds the typed address (`blocks.ts`) and what the ban does to the access boundary, and send the
-  acknowledgement only after showing it. CrowdSec's head, readings and notice say the server's
-  enforcement verdict (`enforcement.ts`) rather than whether the engine runs, with each bouncer's
-  pull age and the kernel sets under the bouncers. Suricata adds **Setup** (`suricata-setup.tsx`:
-  capture interface with a tested move, whether the capture sees packets, rules with an update job,
-  start) and the read-only **Inline queue**, which says whether each queue rule fails open.
+  CrowdSec and Suricata (0.9.3) are each a reading view on one column: the engine's line
+  (`engine-head.tsx`, facts from `crowdsec-model.ts` / `suricata-model.ts`), the findings with one
+  button each, then tables. Where an engine is missing it installs from the page when the package
+  manager has it and otherwise says the distribution's own step with the commands to copy
+  (`engine-parts.tsx`, from the view's `install` hint); a CrowdSec in a container is named. While a
+  read is out the view holds its line and grey rows (`EngineHolding`). CrowdSec's line is the
+  server's enforcement verdict (`enforcement.ts`) rather than whether the engine runs, with version,
+  local API and console; its findings (`crowdsecFindings`) are the reader's own address in a
+  decision (Release), stopped (Start), local API down and a stale or flushed firewall bouncer
+  (Restart), no or only proxy bouncers and a firewall mode without its tool (Install), a log no
+  acquisition reads or reads without its parser (Read / Install, `POST
+  /security/crowdsec/logs/{service}`) and hub items out of date (Upgrade). Its tables
+  (`crowdsec-tables.tsx`) are Decisions (search past eight rows, who decided as filters, origin in
+  words, fifty rows until Show all, the read's cap said as a cap, the community blocklist and
+  subscribed lists as one line above it, Release as `system.admin` and `destructive`), Alerts (this
+  server's detections, not bans by hand), Bouncers and Reads side by side from `2xl`, and Hub items
+  only when one needs attention. Suricata's view is an administrator's (`NeedsAdmin` otherwise): its
+  line says version, IDS or IPS, the interface, the rules and their age (amber past seven days); its
+  findings (`suricataFindings`) cover stopped, no or unloaded or stale rules, a missing or down
+  interface, an inline mode nothing queues to, an unreadable or unrotated eve.json and kernel drops.
+  Alerts are the signatures that fired with their counts, a press narrowing the events under them,
+  one severity filter and one search over both, and the rule behind an id in a popover (`GET
+  /security/suricata/rules/{sid}`: text, sid, rev, references) (`suricata-tables.tsx`). **Set-up**
+  (`suricata-setup.tsx`) is a table of what Suricata needs — the interface from the host's own (Move,
+  confirmed, written where the service has it), whether it sees packets, the mode, the rules
+  (Update), the log, Start — first while Suricata is not running with rules and last after, with the
+  read-only **Queue rules** saying whether each queue rule drops when Suricata stops. Both ban forms
+  say which engine already holds the typed address (`blocks.ts`) and what the ban does to the access
+  boundary, and send the acknowledgement only after showing it. Checked by
+  `security-engines.spec.ts`.
 - **Each area reads its own log in place.** SSH, Firewall and Intrusion read the file an operator
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the

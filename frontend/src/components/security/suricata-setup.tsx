@@ -1,17 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { post } from "@/lib/api"
-import { plural, relativeTime } from "@/lib/format"
-import { notify } from "@/lib/toast"
-import type { Job, SuricataView } from "@/lib/types"
+import { bytes, plural, relativeTime } from "@/lib/format"
+import type { SuricataHostInterface, SuricataView } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/confirm-dialog"
 import { InfoTip } from "@/components/form"
-import { JobConsole, useJobConsole } from "@/components/job-console"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Row, RowList } from "@/components/row-list"
+import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
-import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -20,223 +16,303 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { useEngineJob } from "@/components/security/engine-parts"
+import { dropShare } from "@/components/security/suricata-model"
+
+/** What an interface carries, in the words the choice shows beside its name. */
+export function interfaceWords(i: SuricataHostInterface): string {
+  const parts: string[] = []
+  if (i.defaultRoute) parts.push("the internet")
+  else if (i.kind === "tunnel") parts.push("a tunnel")
+  else if (i.kind === "bridge") parts.push("containers")
+  else if (i.kind === "physical") parts.push("a network")
+  if (i.addresses.length > 0) parts.push(i.addresses[0])
+  if (!i.up) parts.push("down")
+  return parts.join(" · ")
+}
+
+const ONE_LINE = "max-w-0 truncate"
 
 /**
- * What installing Suricata leaves undone, in the order it has to be done: the
- * interface it captures on, whether that capture sees any packets, the rules
- * it matches them against, and the service running. Each step is a job whose
- * output streams beneath, and each reads again when it finishes.
+ * Suricata's set-up as a table of what it needs, each row a setting with its
+ * value and, where the page can change it, the one verb: the interface it
+ * captures on (moved where the service has it written, tested with
+ * `suricata -T`, put back if Suricata does not come back), whether that
+ * capture sees packets, IDS or IPS, the rules and their update, the log it
+ * writes, and the service. It is the view's first section until Suricata is
+ * running with rules, and its last after.
  *
- * The inline queue is the one part only read. A queue rule without bypass
- * drops whatever it queues while Suricata is not reading — a restart, a crash
- * — and that includes the dashboard's own traffic if it is queued, so the
- * page says which rules there are and whether they fail open, and changes
- * none of them.
+ * The inline queue is the one part only read: a queue rule without bypass
+ * drops what it queues whenever Suricata is not reading, the dashboard's own
+ * traffic included if it is queued, so the page names the rules and whether
+ * they fail open, and writes none.
  */
-export function SuricataSetup({ data, onChanged }: { data: SuricataView; onChanged: () => void }) {
-  const console_ = useJobConsole({ onSuccess: onChanged })
+export function SuricataSetup({
+  data,
+  onChanged,
+  admin,
+}: {
+  data: SuricataView
+  onChanged: () => void
+  admin: boolean
+}) {
+  const job = useEngineJob(onChanged)
   const { confirm, dialog } = useConfirm()
   const configured = data.interfaces.configured[0]
   const [iface, setIface] = useState<string>()
   const chosen = iface ?? configured
+  const host = data.interfaces.host ?? []
+  // A configured interface the host does not have is not a choice; the trigger names it instead.
+  const listed = host.some((i) => i.name === chosen) ? chosen : undefined
   const capture = data.capture
-  const seeing = capture ? capture.kernelPackets > 0 || capture.decoderPackets > 0 : undefined
+  const drops = dropShare(data)
+  const where = data.interfaces.source ?? "suricata.yaml"
 
-  const start = async (path: string, what: string, body?: unknown) => {
-    try {
-      console_.attach(await post<Job>(path, body ?? {}))
-    } catch (err) {
-      notify.error(`Could not start ${what}`, err)
-    }
-  }
-  const moveCapture = () =>
+  const move = () =>
+    chosen &&
     confirm({
       title: `Capture on ${chosen}`,
-      confirmLabel: "Test and move",
+      confirmLabel: "Move",
       description: (
         <p>
-          suricata.yaml&rsquo;s af-packet interface changes from{" "}
-          <span className="font-mono">{configured}</span> to{" "}
-          <span className="font-mono">{chosen}</span>, is tested with{" "}
-          <span className="font-mono">suricata -T</span> and, where Suricata runs, restarted onto
-          it. The previous file is put back if the test fails or Suricata does not come back.
+          {where} changes from <span className="font-mono">{configured ?? "nothing"}</span> to{" "}
+          <span className="font-mono">{chosen}</span>. The configuration is tested with{" "}
+          <span className="font-mono">suricata -T</span>, Suricata restarts onto it, and the
+          previous file is put back if it does not come back.
         </p>
       ),
-      action: async () => {
-        await start("/security/suricata/interface", "moving the capture", { interface: chosen })
-      },
+      action: () =>
+        job.start("interface", "/security/suricata/interface", { interface: chosen }, "the move"),
     })
 
-  return (
-    <>
-      <Panel plain>
-        <PanelHeader title="Setup" />
-        <PanelBody flush>
-          <RowList>
-            <Row
-              title="Captures on"
-              subtitle={
-                data.interfaces.editable
-                  ? `af-packet in suricata.yaml · ${data.interfaces.configured.join(", ")}`
-                  : (data.interfaces.reason ?? "")
-              }
-              className="py-2.5"
-              trailing={
-                data.interfaces.editable ? (
-                  <span className="flex items-center gap-2">
-                    <Select value={chosen} onValueChange={setIface}>
-                      <SelectTrigger className="w-36" aria-label="Capture interface">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[...new Set([configured, ...data.interfaces.candidates])].map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={chosen === configured || console_.running}
-                      onClick={moveCapture}
-                    >
-                      Move capture
-                    </Button>
-                  </span>
-                ) : (
-                  <span className="font-mono text-hint text-muted-foreground">
-                    {data.interfaces.configured.join(", ") || "—"}
-                  </span>
-                )
-              }
+  const rows: {
+    key: string
+    name: string
+    tip?: string
+    value: React.ReactNode
+    verb?: React.ReactNode
+  }[] = []
+  rows.push({
+    key: "interface",
+    name: "Captures on",
+    tip: `Written in ${where}.`,
+    value:
+      admin && data.interfaces.editable && host.length > 0 ? (
+        <Select value={listed} onValueChange={setIface}>
+          <SelectTrigger size="sm" aria-label="Interface to capture on" className="w-full max-w-md">
+            <SelectValue
+              placeholder={chosen ? `${chosen}, not on this server` : "Choose an interface"}
             />
-            <Row
-              title="Seeing packets"
-              subtitle={
-                capture
-                  ? `${plural(capture.kernelPackets, "packet")} captured, ${plural(capture.kernelDrops, "drop")} in the kernel, over ${Math.round(capture.uptimeSeconds / 60)} min · stats ${relativeTime(capture.at)}`
-                  : "No stats event in eve.json yet, so whether the capture sees anything is unknown."
-              }
-              className="py-2.5"
-              trailing={
-                <Status
-                  verdict={seeing === undefined ? "notice" : seeing ? "ok" : "warning"}
-                  label={
-                    seeing === undefined ? "unknown" : seeing ? "capturing" : "nothing captured"
-                  }
-                />
-              }
-            />
-            <Row
-              title="Rules"
-              subtitle={
-                data.rulesLoaded === undefined
-                  ? `${data.rules.file} could not be read`
-                  : `${plural(data.rulesLoaded, "rule")} enabled${data.rules.updatedAt ? ` · fetched ${relativeTime(data.rules.updatedAt)}` : ""}${data.rules.sources.length > 0 ? ` · ${data.rules.sources.join(", ")}` : ""}`
-              }
-              className="py-2.5"
-              trailing={
-                data.rules.updater ? (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={console_.running}
-                    onClick={() => void start("/security/suricata/rules/update", "the rule update")}
-                  >
-                    Update rules
-                  </Button>
-                ) : (
-                  <span className="text-hint text-muted-foreground">
-                    install <span className="font-mono">suricata-update</span>
-                  </span>
-                )
-              }
-            />
-            <Row
-              title="Running"
-              subtitle={
-                data.active ? "The service is active." : "The service is installed and stopped."
-              }
-              className="py-2.5"
-              trailing={
-                data.active ? (
-                  <Status tone="running" label="active" />
-                ) : (
-                  <Button
-                    size="xs"
-                    disabled={console_.running}
-                    onClick={() => void start("/security/suricata/start", "Suricata")}
-                  >
-                    Start Suricata
-                  </Button>
-                )
-              }
-            />
-          </RowList>
-          <JobConsole
-            job={console_.job}
-            lines={console_.lines}
-            onDismiss={console_.dismiss}
-            onCancel={console_.cancel}
-            className="mt-3"
-          />
-        </PanelBody>
-      </Panel>
-
-      <Panel plain>
-        <PanelHeader
-          title="Inline queue"
-          actions={
-            <InfoTip label="About the inline queue">
-              Queue rules are read here and never changed: switching to inline mode decides what
-              reaches every port on this host, the dashboard&rsquo;s included, and belongs to
-              Suricata&rsquo;s own configuration and the firewall that owns those rules.
-            </InfoTip>
+          </SelectTrigger>
+          <SelectContent>
+            {host.map((i) => (
+              <SelectItem key={i.name} value={i.name} disabled={!i.up}>
+                <span className="font-mono">{i.name}</span>
+                <span className="text-muted-foreground"> {interfaceWords(i)}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <span>
+          <span className="font-mono">{data.interfaces.configured.join(", ") || "nothing"}</span>
+          {data.interfaces.reason && (
+            <span className="text-muted-foreground"> · {data.interfaces.reason}</span>
+          )}
+        </span>
+      ),
+    verb:
+      admin && data.interfaces.editable && chosen && chosen !== configured ? (
+        <Button size="xs" onClick={move} disabled={job.busy} pending={job.starting === "interface"}>
+          Move
+        </Button>
+      ) : undefined,
+  })
+  rows.push({
+    key: "seeing",
+    name: "Sees packets",
+    value: !capture ? (
+      <span className="text-muted-foreground">no stats event read yet</span>
+    ) : capture.kernelPackets > 0 || capture.decoderPackets > 0 ? (
+      <span>
+        <Status tone="running" label={`${capture.kernelPackets.toLocaleString("en")} packets`} />
+        {drops !== undefined && drops > 0 && (
+          <span className="text-muted-foreground">
+            {" "}
+            · {drops < 0.001 ? "under 0.1%" : `${Math.round(drops * 1000) / 10}%`} dropped
+          </span>
+        )}
+      </span>
+    ) : (
+      <Status tone="warning" label={`none in ${plural(capture.uptimeSeconds, "second")}`} />
+    ),
+  })
+  rows.push({
+    key: "mode",
+    name: "Mode",
+    tip: "Changing between watching and dropping is a change of the service and the firewall together; the page reads it and changes neither.",
+    value: (
+      <span>
+        {data.mode === "ips"
+          ? "IPS: in the packet path, drops what its drop rules match"
+          : "IDS: watches a copy of the traffic and alerts"}
+        {data.modeSource && <span className="text-muted-foreground"> · {data.modeSource}</span>}
+      </span>
+    ),
+  })
+  const files = data.rules.files ?? []
+  rows.push({
+    key: "rules",
+    name: "Rules",
+    tip:
+      files.length > 0
+        ? files.map((f) => `${f.path}: ${f.exists ? f.rules : "missing"}`).join("\n")
+        : undefined,
+    value: (
+      <span>
+        {data.rulesLoaded !== undefined ? plural(data.rulesLoaded, "rule") : "none loaded"}
+        {data.rules.sources.length > 0 && (
+          <span className="text-muted-foreground"> · {data.rules.sources.join(", ")}</span>
+        )}
+        {data.rules.updatedAt && (
+          <span className="text-muted-foreground" title={data.rules.updatedAt}>
+            {" "}
+            · updated {relativeTime(data.rules.updatedAt)}
+          </span>
+        )}
+        {!data.rules.updater && (
+          <span className="text-muted-foreground"> · suricata-update is not installed</span>
+        )}
+      </span>
+    ),
+    verb:
+      admin && data.rules.updater ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={job.busy}
+          pending={job.starting === "rules"}
+          onClick={() =>
+            job.start("rules", "/security/suricata/rules/update", {}, "the rules update")
           }
-        />
-        <PanelBody flush className="pt-3">
-          {/* Only a queue that fails closed is a warning: one that fails open,
-              and no queue at all, are a sentence. */}
-          {data.inline.queues.length > 0 && !data.inline.failOpen ? (
-            <Notice tone="warning" title="A queue fails closed">
-              <p>{data.inline.words}</p>
-              {data.inline.error && <p className="mt-1">{data.inline.error}</p>}
-            </Notice>
-          ) : (
-            <p className="text-body text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {data.inline.queues.length === 0
-                  ? "Nothing is queued to Suricata."
-                  : "Every queue fails open."}
-              </span>{" "}
-              {data.inline.words}
-              {data.inline.error && ` ${data.inline.error}`}
-            </p>
-          )}
-          {data.inline.queues.length > 0 && (
-            <RowList className="mt-2">
-              {data.inline.queues.map((queue) => (
-                <Row
-                  key={`${queue.source}-${queue.rule}`}
-                  title={`${queue.chain} → queue ${queue.queue}`}
-                  subtitle={queue.rule}
-                  mono
-                  className="py-2"
-                  trailing={
-                    <Status
-                      verdict={queue.bypass ? "ok" : "warning"}
-                      label={queue.bypass ? "fails open" : "fails closed"}
-                    />
-                  }
-                />
-              ))}
-            </RowList>
-          )}
-        </PanelBody>
-      </Panel>
+        >
+          Update
+        </Button>
+      ) : undefined,
+  })
+  rows.push({
+    key: "log",
+    name: "Writes",
+    value: (
+      <span>
+        <span className="font-mono">{data.logPath}</span>
+        {data.log && (
+          <span className="text-muted-foreground">
+            {" "}
+            · {bytes(data.log.size)}
+            {data.log.logrotate ? " · rotated" : " · nothing rotates it"}
+          </span>
+        )}
+      </span>
+    ),
+  })
+  if (!data.active) {
+    rows.push({
+      key: "service",
+      name: "Service",
+      value: <Status tone="warning" label="stopped" />,
+      verb: admin ? (
+        <Button
+          size="xs"
+          disabled={job.busy}
+          pending={job.starting === "start"}
+          onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
+        >
+          Start
+        </Button>
+      ) : undefined,
+    })
+  }
+  const showQueue = data.mode === "ips" || data.inline.queues.length > 0
+
+  return (
+    <div
+      id="suricata-setup"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-3"
+      data-slot="suricata-setup"
+    >
       {dialog}
-    </>
+      <Panel framed>
+        <PanelHeader title="Set-up" />
+        <Table aria-label="Suricata's set-up">
+          <TableHeader className="sr-only">
+            <TableRow>
+              <TableHead>Setting</TableHead>
+              <TableHead>Value</TableHead>
+              <TableHead>Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              // One height whatever a row holds: a choice, a button or words.
+              <TableRow key={row.key} data-setting={row.key} className="h-12">
+                <TableCell className="w-32 py-0 pl-5 whitespace-nowrap text-muted-foreground sm:w-40">
+                  <span className="inline-flex items-center gap-1">
+                    {row.name}
+                    {row.tip && <InfoTip label={row.name}>{row.tip}</InfoTip>}
+                  </span>
+                </TableCell>
+                <TableCell className={cn("py-0", ONE_LINE)}>{row.value}</TableCell>
+                <TableCell className="w-20 py-0 pr-5 text-right sm:w-24">{row.verb}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Panel>
+      {job.panel}
+      {showQueue && <InlineQueue data={data} />}
+    </div>
+  )
+}
+
+/** The queue rules an inline deployment depends on, read and never written. */
+function InlineQueue({ data }: { data: SuricataView }) {
+  const { inline } = data
+  return (
+    <Panel framed data-slot="suricata-queue">
+      <PanelHeader title="Queue rules" count={inline.queues.length} />
+      <p className="px-5 pb-3 text-hint text-muted-foreground">{inline.words}</p>
+      {inline.queues.length > 0 && (
+        <Table aria-label="Queue rules">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Chain</TableHead>
+              <TableHead>Queue</TableHead>
+              <TableHead className="pr-5">When Suricata stops</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {inline.queues.map((q) => (
+              <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
+                <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE)}>{q.chain}</TableCell>
+                <TableCell className="py-2.5 font-mono">{q.queue}</TableCell>
+                <TableCell className="py-2.5 pr-5 whitespace-nowrap">
+                  {q.bypass ? "passes" : <Status tone="warning" label="drops" />}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {inline.error && <p className="px-5 pb-3 text-hint text-muted-foreground">{inline.error}</p>}
+    </Panel>
   )
 }

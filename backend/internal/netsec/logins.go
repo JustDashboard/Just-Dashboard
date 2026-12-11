@@ -152,7 +152,7 @@ func readHistory(ctx context.Context, limit int) (*LoginHistory, error) {
 	if scanErr != nil {
 		return nil, &RecordUnavailable{
 			Tried:   []string{"last", "wtmpdb", "the journal", "/var/log/auth.log", "/var/log/secure"},
-			Package: historyPackage(osReleaseFields()),
+			Package: historyPackage(readOSRelease()),
 		}
 	}
 	h = historyFromEvents(scan, limit)

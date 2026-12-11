@@ -845,12 +845,7 @@ func TestHistoryPackageByDistribution(t *testing.T) {
 		"arch":         "util-linux",
 	}
 	for distro, want := range cases {
-		release := map[string]string{}
-		for _, line := range strings.Split(string(fixture(t, distro, "os-release")), "\n") {
-			if k, v, ok := strings.Cut(line, "="); ok {
-				release[k] = strings.Trim(v, `"`)
-			}
-		}
+		release := parseOSRelease(string(fixture(t, distro, "os-release")))
 		if got := historyPackage(release); got != want {
 			t.Errorf("%s: %q, want %q", distro, got, want)
 		}

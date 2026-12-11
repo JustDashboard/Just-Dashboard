@@ -854,7 +854,10 @@ export async function mockIntrusion(
         )
       }
       if (/^\/fail2ban\/[^/]+\/journal$/.test(path))
-        return json(route, { file: "/etc/fail2ban/jail.d/99-just-dashboard.local", restarted: true })
+        return json(route, {
+          file: "/etc/fail2ban/jail.d/99-just-dashboard.local",
+          restarted: true,
+        })
       return json(route, { output: "ok" })
     }
     if (options.forbidden?.includes(path)) {
@@ -908,4 +911,319 @@ export async function mockIntrusion(
     }
   })
   return mockHostLogs(page)
+}
+
+/*
+ * The engines' reading views (security-engines.spec.ts): the fields the
+ * CrowdSec and Suricata views draw beyond what the page's shell reads.
+ */
+
+/** cscli without `--all` lists this server's own decisions: twelve, one of them by hand. */
+const ownDecisions = [
+  ...crowdsec.decisions.filter((d) => d.origin !== "CAPI"),
+  ...[
+    ["crowdsecurity/http-probing", "192.0.2.31"],
+    ["crowdsecurity/http-bad-user-agent", "192.0.2.32"],
+    ["crowdsecurity/ssh-bf", "198.51.100.41"],
+    ["crowdsecurity/ssh-bf", "198.51.100.42"],
+    ["crowdsecurity/http-crawl-non_statics", "203.0.113.61"],
+    ["crowdsecurity/http-sensitive-files", "203.0.113.62"],
+    ["crowdsecurity/ssh-slow-bf", "2001:db8:51::7"],
+    ["crowdsecurity/http-probing", "203.0.113.63"],
+    ["crowdsecurity/ssh-bf", "198.51.100.43"],
+  ].map(([scenario, value], i) =>
+    decision(30 + i, "crowdsec", scenario, value, [2 + i, 10], { country: "FR" }),
+  ),
+] satisfies Decision[]
+
+/** A CrowdSec that enforces and reads its logs: the engine's line, its tables, no findings. */
+export const crowdsecEngine = {
+  ...crowdsec,
+  decisions: ownDecisions,
+  version: "1.6.4",
+  activeSince: iso(60 * 24 * 3),
+  lapi: { url: "http://127.0.0.1:8080/", reachable: true },
+  console: { registered: true, enrolledKnown: false, enrolled: false },
+  counts: {
+    local: 11,
+    manual: 1,
+    community: 15002,
+    lists: 900,
+    other: 0,
+    listNames: ["firehol_l1"],
+  },
+  alerts: [
+    ...crowdsec.alerts,
+    {
+      ...alert(7, "manual 'ban' from 'operator'", "192.0.2.77", "", "", 1, 60 * 2),
+      manual: true,
+    },
+  ],
+  bouncers: [
+    ...crowdsec.bouncers.map((b) => ({ ...b, revoked: false })),
+    {
+      name: "old-nginx-bouncer",
+      ipAddress: "127.0.0.1",
+      valid: false,
+      revoked: true,
+      type: "crowdsec-nginx-bouncer",
+      version: "v1.0.8",
+    },
+  ],
+  acquisition: [
+    {
+      source: "file",
+      target: "/var/log/auth.log",
+      type: "syslog",
+      file: "/etc/crowdsec/acquis.yaml",
+      exists: true,
+      read: true,
+      lines: 18234,
+      parsed: 18100,
+      unparsed: 134,
+    },
+    {
+      source: "file",
+      target: "/var/log/caddy/access.log",
+      type: "caddy",
+      file: "/etc/crowdsec/acquis.d/caddy.yaml",
+      exists: true,
+      read: true,
+      lines: 92011,
+      parsed: 92011,
+      unparsed: 0,
+    },
+    {
+      source: "journalctl",
+      target: "_SYSTEMD_UNIT=ssh.service",
+      type: "syslog",
+      file: "/etc/crowdsec/acquis.d/ssh.yaml",
+      read: false,
+      lines: 0,
+      parsed: 0,
+      unparsed: 0,
+    },
+  ],
+  logGaps: [],
+  hub: {
+    collections: ["crowdsecurity/linux", "crowdsecurity/sshd", "crowdsecurity/caddy"],
+    scenarios: 14,
+    parsers: 9,
+    attention: [] as { kind: string; name: string; version?: string; status: string }[],
+  },
+}
+
+/** The same engine with everything a reader can fix wrong at once. */
+export const crowdsecTrouble = {
+  ...crowdsecEngine,
+  yours: [11],
+  lapi: {
+    url: "http://127.0.0.1:8080/",
+    reachable: false,
+    error: "dial tcp 127.0.0.1:8080: connect: connection refused",
+  },
+  enforcement: {
+    ...crowdsec.enforcement,
+    state: "stale",
+    summary: "firewall-bouncer-nftables last pulled 3 h ago; nothing pulled since is dropped.",
+    enforcedBy: [],
+  },
+  firewallMode: {
+    config: "/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml",
+    mode: "nftables",
+    missing: "nft",
+  },
+  logGaps: [
+    {
+      service: "nginx",
+      log: "/var/log/nginx/access.log",
+      collection: "crowdsecurity/nginx",
+      problem: "unread",
+    },
+    {
+      service: "caddy",
+      log: "/var/log/caddy/access.log",
+      collection: "crowdsecurity/caddy",
+      problem: "unparsed",
+    },
+  ],
+  hub: {
+    ...crowdsecEngine.hub,
+    attention: [
+      { kind: "parsers", name: "crowdsecurity/sshd-logs", version: "2.8", status: "outdated" },
+      { kind: "scenarios", name: "crowdsecurity/ssh-bf", version: "0.3", status: "outdated" },
+      { kind: "parsers", name: "crowdsecurity/caddy-logs", status: "tainted" },
+    ],
+  },
+}
+
+/** More decisions than one read returns: the list says it stops. */
+export const crowdsecCapped = {
+  ...crowdsecEngine,
+  decisionsCapped: true,
+  decisions: Array.from({ length: 60 }, (_, i) =>
+    decision(100 + i, "crowdsec", "crowdsecurity/ssh-bf", `198.51.100.${100 + i}`, [1 + i, 0]),
+  ),
+}
+
+/** CrowdSec missing on a distribution whose repositories do not carry it. */
+export const crowdsecMissing = {
+  installed: false,
+  active: false,
+  decisions: [],
+  alerts: [],
+  bouncers: [],
+  install: {
+    distro: "Rocky Linux 9",
+    package: "crowdsec",
+    inRepos: false,
+    words: "neither the base repositories nor EPEL carry CrowdSec; its own repository does.",
+    commands: ["curl -s https://install.crowdsec.net | sudo sh", "sudo dnf install crowdsec"],
+  },
+}
+
+const topOf = (key: keyof typeof SIGNATURES, count: number, sources: number, minutes: number) => {
+  const [signature, signatureId, category, severity] = SIGNATURES[key]
+  return {
+    signature,
+    signatureId,
+    category,
+    severity,
+    count,
+    sources,
+    firstSeen: iso(60 * 20),
+    lastSeen: iso(minutes),
+  }
+}
+
+/** A Suricata on a recent rule set, its log rotated, every signature in the part read. */
+export const suricataEngine = {
+  ...suricata,
+  version: "7.0.10",
+  activeSince: iso(60 * 5),
+  signatures: [
+    topOf("mssql", 61, 3, 5),
+    topOf("nmap", 47, 1, 14),
+    topOf("telnet", 39, 1, 33),
+    topOf("ssh", 33, 2, 9),
+    topOf("ua", 24, 1, 47),
+    topOf("shell", 4, 1, 26),
+    topOf("log4j", 6, 1, 2),
+  ],
+  interfaces: {
+    ...suricata.interfaces,
+    source: "suricata.yaml",
+    host: [
+      {
+        name: "eth0",
+        up: true,
+        addresses: ["198.51.100.10"],
+        defaultRoute: true,
+        kind: "physical",
+      },
+      { name: "ens4", up: true, addresses: ["192.0.2.10"], kind: "physical" },
+      { name: "tailscale0", up: true, addresses: ["100.100.1.10"], kind: "tunnel" },
+      { name: "docker0", up: false, addresses: [], kind: "bridge" },
+    ],
+    missing: [] as string[],
+    down: [] as string[],
+  },
+  rules: {
+    ...suricata.rules,
+    dir: "/var/lib/suricata/rules",
+    files: [{ path: "/var/lib/suricata/rules/suricata.rules", exists: true, rules: 47213 }],
+  },
+  log: {
+    path: "/var/log/suricata/eve.json",
+    size: 48_000_000,
+    partial: true,
+    rotated: false,
+    logrotate: true,
+  },
+}
+
+/**
+ * Set up on Rocky Linux: the interface written in /etc/sysconfig/suricata,
+ * one that does not exist, no rules fetched yet, and the service stopped.
+ */
+export const suricataSettingUp = {
+  ...suricataEngine,
+  active: false,
+  activeSince: undefined,
+  rulesLoaded: 0,
+  alerts: [],
+  scanned: 0,
+  bySeverity: [],
+  topSignatures: [],
+  signatures: [],
+  capture: undefined,
+  interfaces: {
+    ...suricataEngine.interfaces,
+    configured: ["eth1"],
+    source: "OPTIONS in /etc/sysconfig/suricata",
+    missing: ["eth1"],
+  },
+  rules: {
+    ...suricataEngine.rules,
+    updatedAt: undefined,
+    sources: [],
+    files: [{ path: "/var/lib/suricata/rules/suricata.rules", exists: false, rules: 0 }],
+  },
+  log: undefined,
+}
+
+/** Rules not updated for twelve days. */
+export const suricataStale = {
+  ...suricataEngine,
+  rules: { ...suricataEngine.rules, updatedAt: iso(60 * 24 * 12) },
+}
+
+/** Inline through NFQUEUE, the first alert dropped. */
+export const suricataIps = {
+  ...suricataEngine,
+  mode: "ips",
+  inlineVia: "nfqueue",
+  modeSource: "OPTIONS in /etc/sysconfig/suricata (-q 0)",
+  alerts: suricata.alerts.map((a, i) => (i === 0 ? { ...a, action: "blocked" } : a)),
+}
+
+/** Suricata missing on a distribution whose repositories carry it. */
+export const suricataMissing = {
+  installed: false,
+  active: false,
+  mode: "ids",
+  alerts: [],
+  scanned: 0,
+  bySeverity: [],
+  topSignatures: [],
+  logPath: "/var/log/suricata/eve.json",
+  interfaces: { configured: [], candidates: [], editable: false },
+  rules: { file: "", sources: [], updater: false },
+  inline: { queues: [], failOpen: true, words: "" },
+  install: {
+    distro: "Debian 12",
+    package: "suricata",
+    inRepos: false,
+    words: "Suricata is in bookworm-backports, not in the main archive.",
+    commands: [
+      "echo 'deb http://deb.debian.org/debian bookworm-backports main' | sudo tee /etc/apt/sources.list.d/backports.list",
+      "sudo apt update && sudo apt install -t bookworm-backports suricata",
+    ],
+  },
+}
+
+/** GET /security/suricata/rules/2034647 */
+export const suricataRule = {
+  signatureId: 2034647,
+  rev: 3,
+  message: "ET EXPLOIT Apache Log4j RCE Attempt (http ldap) (CVE-2021-44228)",
+  classtype: "attempted-admin",
+  action: "alert",
+  enabled: true,
+  text: 'alert http any any -> $HOME_NET any (msg:"ET EXPLOIT Apache Log4j RCE Attempt (http ldap) (CVE-2021-44228)"; content:"${jndi:ldap"; classtype:attempted-admin; reference:cve,2021-44228; sid:2034647; rev:3;)',
+  file: "/var/lib/suricata/rules/suricata.rules",
+  line: 31877,
+  references: [
+    { kind: "cve", value: "2021-44228", url: "https://nvd.nist.gov/vuln/detail/CVE-2021-44228" },
+  ],
 }

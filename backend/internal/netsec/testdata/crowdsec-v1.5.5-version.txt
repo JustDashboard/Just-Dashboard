@@ -1,0 +1,10 @@
+2026/12/11 12:30:37 version: v1.5.5-d2d788c5dc0a9e387635276623c6781774a9dfd4
+2026/12/11 12:30:37 Codename: alphaga
+2026/12/11 12:30:37 BuildDate: 2023-10-24_08:13:35
+2026/12/11 12:30:37 GoVersion: 1.21.3
+2026/12/11 12:30:37 Platform: docker
+2026/12/11 12:30:37 libre2: C++
+2026/12/11 12:30:37 Constraint_parser: >= 1.0, <= 2.0
+2026/12/11 12:30:37 Constraint_scenario: >= 1.0, < 3.0
+2026/12/11 12:30:37 Constraint_api: v1
+2026/12/11 12:30:37 Constraint_acquis: >= 1.0, < 2.0

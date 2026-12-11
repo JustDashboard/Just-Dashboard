@@ -420,36 +420,29 @@ func parseSSHDVersion(out string) string {
 	return sshdVersionRe.FindString(out)
 }
 
-// sshInstallHint names the package that brings sshd, from /etc/os-release.
+// sshInstallHint names the package that brings sshd, from the host's
+// os-release (a test's host has its own under its root).
 func sshInstallHint(h sshHost) *SSHInstall {
-	f, err := os.Open(h.path("/etc/os-release"))
+	if h.root == "" {
+		return sshInstallFor(readOSRelease())
+	}
+	b, err := os.ReadFile(h.path("/etc/os-release"))
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
-	return installHintFrom(f)
+	return sshInstallFor(parseOSRelease(string(b)))
 }
 
-func installHintFrom(r interface{ Read([]byte) (int, error) }) *SSHInstall {
-	fields := map[string]string{}
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		k, v, ok := strings.Cut(sc.Text(), "=")
-		if ok {
-			fields[k] = strings.Trim(v, `"'`)
-		}
-	}
-	family := " " + fields["ID"] + " " + fields["ID_LIKE"] + " "
-	name := fields["PRETTY_NAME"]
+func sshInstallFor(r osRelease) *SSHInstall {
 	switch {
-	case strings.Contains(family, " arch "):
-		return &SSHInstall{Distribution: name, Package: "openssh", Command: "pacman -S openssh"}
-	case strings.Contains(family, " debian ") || strings.Contains(family, " ubuntu "):
-		return &SSHInstall{Distribution: name, Package: "openssh-server", Command: "apt install openssh-server"}
-	case strings.Contains(family, " suse ") || strings.Contains(family, " opensuse ") || strings.HasPrefix(fields["ID"], "opensuse"):
-		return &SSHInstall{Distribution: name, Package: "openssh-server", Command: "zypper install openssh-server"}
-	case strings.Contains(family, " rhel ") || strings.Contains(family, " fedora ") || strings.Contains(family, " centos "):
-		return &SSHInstall{Distribution: name, Package: "openssh-server", Command: "dnf install openssh-server"}
+	case r.is("arch"):
+		return &SSHInstall{Distribution: r.pretty, Package: "openssh", Command: "pacman -S openssh"}
+	case r.is("debian", "ubuntu"):
+		return &SSHInstall{Distribution: r.pretty, Package: "openssh-server", Command: "apt install openssh-server"}
+	case r.is("suse", "opensuse") || strings.HasPrefix(r.id, "opensuse"):
+		return &SSHInstall{Distribution: r.pretty, Package: "openssh-server", Command: "zypper install openssh-server"}
+	case r.is("rhel", "fedora", "centos"):
+		return &SSHInstall{Distribution: r.pretty, Package: "openssh-server", Command: "dnf install openssh-server"}
 	}
 	return nil
 }
