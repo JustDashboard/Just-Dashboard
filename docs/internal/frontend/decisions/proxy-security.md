@@ -523,7 +523,8 @@ its own. The overview's command is the one the service calls for; its menu (`Eng
 with Test config and Alerts, then Refresh with the page's age beside it, counted only while the
 menu is open, then Service details and, last, Restart and Stop. What fires is a red link on the
 line ("1 alert firing"), since a way to the Alerts page with nothing beside it said nothing. A
-route is one line in every state: its upstream's reading is a word on the line (`UpstreamWord`,
+route is one line in every state: its upstream's reading is a word on the line (`UpstreamWord` (removed in 0.9.3, when the card's
+state column took its place),
 every address in its tooltip, shown at a phone's width only when something is down) where a
 list hung under the row; the rows are a plain `ChoiceRow`, the size Streams, Sites and
 Certificates draw; and the engine's log is the height every service's log takes. Each line has
