@@ -20,9 +20,9 @@ again. A job inverts that — `context.Background()`, a ring buffer with a seque
 running and the transcript complete.
 
 - `Manager.Start(spec, run)` returns immediately with the job as it began, running however fast its
-  runner, and the API answers `202` with it. `StartExclusive(prefix, …)`
-  starts nothing while a job of that kind family runs and returns that job instead, checked and started
-  under one lock. The `certbot.` family also takes certbot's turn (`proxysvc.HoldCertbot`, wrapped
+  runner, and `api.startJob` answers `202` with it. `StartExclusive(prefix, …)` starts nothing while a
+  job of that kind family runs and returns that job instead, checked and started under one lock.
+  The `certbot.` family also takes certbot's turn (`proxysvc.HoldCertbot`, wrapped
   around every runner by `api.startCertbotJob`): a job that finds a deployment run ordering a
   certificate starts as before and waits in its own console, naming the run, as the run's certificate
   step waits for a job — one certbot across the dashboard, with certbot's own lock left to arbitrate

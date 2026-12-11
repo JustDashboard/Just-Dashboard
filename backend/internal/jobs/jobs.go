@@ -212,16 +212,17 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 	// From Background, not from the request: the whole point is that this
 	// outlives the call that asked for it.
 	ctx, cancel := context.WithTimeout(context.Background(), spec.Timeout)
-	e := m.registerLocked(Job{
+	// Start answers with the job as it began, kept here rather than read back
+	// from the entry. Read back, a runner that returns at once could already be
+	// over, and a console handed a finished job never opens its stream, so it
+	// showed the outcome without a line of output.
+	job := Job{
 		ID: newID(), Kind: spec.Kind, Title: spec.Title, Target: spec.Target,
 		Status: StatusRunning, StartedAt: time.Now().UTC(), StartedBy: spec.StartedBy, Capability: spec.Capability,
-	}, cancel, exclusive != "")
+	}
+	e := m.registerLocked(job, cancel, exclusive != "")
 	m.mu.Unlock()
 
-	// Read before the runner starts. Read after, a runner that returns at once
-	// could already be over, and the caller that asked to start the job would
-	// be handed one that had ended before it began.
-	job := e.snapshotJob()
 	go m.run(ctx, cancel, e, run)
 	return job, true
 }
