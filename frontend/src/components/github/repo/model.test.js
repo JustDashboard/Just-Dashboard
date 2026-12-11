@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { ApiError } from "@/lib/api"
 import {
+  actionsWorkflowState,
   abilityList,
   branchProblem,
   changeCount,
@@ -122,6 +123,13 @@ describe("runs", () => {
     expect(runState({ status: "completed", conclusion: "success" }).word).toBe("succeeded")
     expect(runState({ status: "completed", conclusion: "failure" }).tone).toBe("danger")
     expect(runState({ status: "completed", conclusion: "cancelled" }).word).toBe("cancelled")
+  })
+
+  test("a workflow's state is said only where it is not active", () => {
+    expect(actionsWorkflowState("active")).toBeUndefined()
+    expect(actionsWorkflowState("disabled_manually")?.word).toBe("disabled")
+    expect(actionsWorkflowState("disabled_inactivity")?.reason).toContain("60 days")
+    expect(actionsWorkflowState("deleted")).toEqual({ word: "deleted" })
   })
 
   test("re-run once finished, cancel while waiting or running", () => {

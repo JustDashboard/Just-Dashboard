@@ -314,6 +314,25 @@ export function runState(run: Pick<GitHubRun, "status" | "conclusion">): {
   }
 }
 
+/**
+ * A workflow's state as a word, and GitHub's reason for it, only where it is
+ * not the expected answer: an active workflow says nothing.
+ */
+export function actionsWorkflowState(state: string): { word: string; reason?: string } | undefined {
+  switch (state) {
+    case "active":
+      return undefined
+    case "disabled_manually":
+      return { word: "disabled", reason: "Turned off on GitHub" }
+    case "disabled_inactivity":
+      return { word: "disabled", reason: "Turned off by GitHub after 60 days without activity" }
+    case "disabled_fork":
+      return { word: "disabled", reason: "Off in a fork until turned on there" }
+    default:
+      return { word: state.replace(/_/g, " ") }
+  }
+}
+
 /** A run that is finished can be run again; one waiting or running can be cancelled. */
 export function runVerbs(run: Pick<GitHubRun, "status" | "conclusion">): {
   rerun: boolean

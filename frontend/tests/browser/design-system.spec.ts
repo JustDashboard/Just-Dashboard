@@ -2291,6 +2291,12 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockImages(page),
     (page) => page.getByRole("heading", { name: "Names", exact: true }),
   ],
+  // A GitHub repository's Actions: its workflows beside their runs.
+  [
+    "/github/northwind/api?account=1&tab=actions",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-runs] [data-run='9101']"),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
