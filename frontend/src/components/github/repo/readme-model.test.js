@@ -178,6 +178,19 @@ describe("absoluteReadme", () => {
     }
     expect(performance.now() - started).toBeLessThan(2000)
   })
+  // The line under a row is tried as a table's rule; a hundred thousand spaces on it took
+  // the renderer's pattern, with two runs of spaces side by side, seconds per split.
+  test("a long line of spaces under a row is read in one pass", () => {
+    const started = performance.now()
+    for (const under of [" ", "|-", "| :--", "|---|"]) {
+      at(`a | [b](docs/b.md)\n${under}${" ".repeat(100_000)}x\n[c](docs/c.md)`)
+    }
+    expect(performance.now() - started).toBeLessThan(2000)
+    // And a rule is still a rule, a table's cells still read one at a time.
+    expect(at("a | `b\n --- | :-: \n[c](c.md) | `d")).toBe(
+      "a | `b\n --- | :-: \n[c](https://github.com/northwind/api/blob/main/c.md) | `d",
+    )
+  })
 })
 
 test("languageShares turns bytes into shares, largest first, crumbs dropped", () => {
