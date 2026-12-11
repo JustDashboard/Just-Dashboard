@@ -27,10 +27,8 @@ import (
 const jailOverrideFile = "99-just-dashboard.local"
 
 func jailOverridePath() string {
-	for _, base := range []string{"/etc/fail2ban", "/host/etc/fail2ban"} {
-		if st, err := os.Stat(base); err == nil && st.IsDir() {
-			return filepath.Join(base, "jail.d", jailOverrideFile)
-		}
+	if base := fail2banConfigDir(); base != "" {
+		return filepath.Join(base, "jail.d", jailOverrideFile)
 	}
 	return ""
 }
@@ -88,11 +86,16 @@ func (s *Service) SetJailParams(ctx context.Context, jail string, params map[str
 		res.Warning = "No /etc/fail2ban directory, so the change applies to the running server only and will be lost on restart."
 		return res, nil
 	}
+	defer s.forgetFail2ban(jail)
 	existing, _ := os.ReadFile(path)
 	merged := mergeJailOverrides(string(existing), jail, numeric(clean))
-	if err := writeJailOverride(path, merged); err != nil {
-		res.Warning = "Applied to the running server, but could not be written to disk: " + err.Error()
+	warn, err := s.writeTestedOverride(ctx, path, string(existing), merged)
+	if err != nil {
+		res.Warning = "Applied to the running server, but not written to disk: " + err.Error()
 		return res, nil
+	}
+	if warn != "" && res.Warning == "" {
+		res.Warning = warn
 	}
 	res.Persisted, res.File = true, path
 	return res, nil
@@ -115,17 +118,124 @@ func numeric(params map[string]int) map[string]string {
 // added to fix: fail2ban-client's addignoreip changes the running server and
 // nothing else, so the allowlist an operator adds after banning themselves is
 // gone at the next restart — silently, with the page still showing it.
-func (s *Service) PersistJailValue(jail, param, value string) (string, error) {
+func (s *Service) PersistJailValue(ctx context.Context, jail, param, value string) (string, error) {
 	path := jailOverridePath()
 	if path == "" {
 		return "", fmt.Errorf("no /etc/fail2ban directory")
 	}
 	existing, _ := os.ReadFile(path)
 	merged := mergeJailOverrides(string(existing), jail, map[string]string{param: value})
-	if err := writeJailOverride(path, merged); err != nil {
+	if _, err := s.writeTestedOverride(ctx, path, string(existing), merged); err != nil {
 		return "", err
 	}
 	return path, nil
+}
+
+// writeTestedOverride writes the drop-in and has fail2ban read its whole
+// configuration back (`fail2ban-client -t`, every supported release has it)
+// before the write is kept: a file the next start refuses is a server that
+// does not come back after a reboot, which is worse than a setting that did
+// not stick. A refused write is put back as it was.
+//
+// A configuration that already failed before this write is not this write's
+// fault — the Debian 12 host whose sshd jail names an auth.log it does not
+// keep fails the test whatever the drop-in says — so the old file is tested
+// too, and where it fails the same way the new one is kept with a warning.
+func (s *Service) writeTestedOverride(ctx context.Context, path, previous, next string) (warning string, err error) {
+	if err := writeJailOverride(path, next); err != nil {
+		return "", err
+	}
+	if !s.Fail2banAvailable() {
+		return "", nil
+	}
+	out, terr := run(ctx, fail2banClient, "-t")
+	if terr == nil {
+		return "", nil
+	}
+	said := testFailure(out, terr)
+	if err := restoreOverride(path, previous); err != nil {
+		return "", fmt.Errorf("fail2ban refused the new file (%s), and the old one could not be put back: %w", said, err)
+	}
+	if out, perr := run(ctx, fail2banClient, "-t"); perr != nil {
+		// It failed before this change as well: keep the change.
+		if err := writeJailOverride(path, next); err != nil {
+			return "", err
+		}
+		return "Written, though fail2ban's configuration does not load as it stands: " + testFailure(out, perr), nil
+	}
+	return "", fmt.Errorf("fail2ban refused it, so the file was put back as it was: %s", said)
+}
+
+// restoreOverride puts the drop-in back as it was, or removes it where there
+// was none.
+func restoreOverride(path, previous string) error {
+	if previous == "" {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return writeJailOverride(path, previous)
+}
+
+// testFailure is the line `fail2ban-client -t` failed on, without the logger
+// prefix and the closing "ERROR: test configuration failed".
+func testFailure(out string, err error) string {
+	for line := range strings.Lines(clientError(out, err)) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.Contains(line, "test configuration failed") || strings.Contains(line, "WARNING") {
+			continue
+		}
+		return strings.TrimPrefix(line, "Failed during configuration: ")
+	}
+	return "the configuration test failed"
+}
+
+// JournalResult is what switching a jail to the journal did.
+type JournalResult struct {
+	File string `json:"file"`
+	// Restarted says fail2ban was started again; Reloaded that only the jail
+	// was, which keeps every other jail's bans in place.
+	Restarted bool   `json:"restarted,omitempty"`
+	Reloaded  bool   `json:"reloaded,omitempty"`
+	Warning   string `json:"warning,omitempty"`
+}
+
+// ReadJournal points a jail at the journal (`backend = systemd`), for a
+// jail whose log file this host does not keep. It is written to the drop-in,
+// tested, and then the running server reloads that jail alone; a fail2ban
+// that could not start because of it is started.
+func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult, error) {
+	if !jailNameRe.MatchString(jail) {
+		return nil, fmt.Errorf("invalid jail name %q", jail)
+	}
+	if !filterReadsJournal(jail) {
+		return nil, fmt.Errorf("%s's filter names no journal match, so it cannot read the journal", jail)
+	}
+	path := jailOverridePath()
+	if path == "" {
+		return nil, fmt.Errorf("no /etc/fail2ban directory")
+	}
+	defer s.forgetFail2ban(jail)
+	existing, _ := os.ReadFile(path)
+	merged := mergeJailOverrides(string(existing), jail, map[string]string{"backend": "systemd"})
+	warn, err := s.writeTestedOverride(ctx, path, string(existing), merged)
+	if err != nil {
+		return nil, err
+	}
+	res := &JournalResult{File: path, Warning: warn}
+	if _, err := run(ctx, fail2banClient, "status", jail); err == nil {
+		if out, err := run(ctx, fail2banClient, "reload", jail); err != nil {
+			return res, fmt.Errorf("written to %s, but %s did not reload: %s", path, jail, clientError(out, err))
+		}
+		res.Reloaded = true
+		return res, nil
+	}
+	if out, err := run(ctx, "systemctl", "restart", "fail2ban.service"); err != nil {
+		return res, fmt.Errorf("written to %s, but fail2ban did not start: %s", path, headLine(clientError(out, err)))
+	}
+	res.Restarted = true
+	return res, nil
 }
 
 func sortedParams(params map[string]int) []string {

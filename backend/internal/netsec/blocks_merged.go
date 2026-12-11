@@ -79,7 +79,9 @@ func MergeBlocks(f2b *Fail2banStatus, decisions []CrowdSecDecision, crowdsecRead
 	entries := map[netip.Prefix]*held{}
 	add := func(value string, src BlockSource) bool {
 		p, ok := refusedPrefix(value)
-		if !ok {
+		// A rule from anywhere (iptables writes 0.0.0.0/0) is a port's
+		// policy, not an address refused: as a range it covered every entry.
+		if !ok || p.Bits() == 0 {
 			return false
 		}
 		h := entries[p]
@@ -134,7 +136,9 @@ func MergeBlocks(f2b *Fail2banStatus, decisions []CrowdSecDecision, crowdsecRead
 			if action != "DENY" && action != "REJECT" && action != "DROP" {
 				continue
 			}
-			if d := strings.ToUpper(r.Direction); d != "" && d != "IN" {
+			// ufw and firewalld say IN; raw iptables names its chain, and its
+			// INPUT drops were skipped as if they were outbound.
+			if d := strings.ToUpper(r.Direction); d != "" && d != "IN" && d != "INPUT" {
 				continue
 			}
 			detail := strings.ToLower(action)

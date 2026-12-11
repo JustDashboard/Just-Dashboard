@@ -1,0 +1,1 @@
+2026-12-11 12:32:02,658 fail2ban                [1801]: ERROR   Failed during configuration: Have not found any log file for sshd jail

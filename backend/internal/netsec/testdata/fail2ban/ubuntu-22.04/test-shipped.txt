@@ -1,0 +1,2 @@
+2026-12-11 12:30:40,534 fail2ban                [618]: ERROR   Failed during configuration: Have not found any log file for sshd jail
+2026-12-11 12:30:40,534 fail2ban                [618]: ERROR   ERROR: test configuration failed

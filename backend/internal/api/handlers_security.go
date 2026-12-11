@@ -485,18 +485,15 @@ func (s *Server) handleJailUnbanAll(w http.ResponseWriter, r *http.Request) erro
 // list cannot: a ban expires, so the address banned eleven times this week is
 // invisible the moment its eleventh ban lapses.
 func (s *Server) handleBanOffenders(w http.ResponseWriter, r *http.Request) error {
-	events, err := s.modules.netsec.BanHistory(r.Context(), 2000)
-	if err != nil {
-		return httpx.Internal(err)
-	}
-	if len(events) == 0 && !s.modules.netsec.Fail2banAvailable() {
-		return httpx.Err(http.StatusServiceUnavailable, "fail2ban_unavailable",
-			"fail2ban is not installed on this host")
-	}
 	top := atoiDefault(r.URL.Query().Get("top"), 10)
 	if top < 1 || top > 100 {
 		top = 10
 	}
-	httpx.JSON(w, http.StatusOK, netsec.SummariseBans(events, top))
+	sum := s.modules.netsec.BanOffenders(r.Context(), 2000, top)
+	if sum.Total == 0 && !s.modules.netsec.Fail2banAvailable() {
+		return httpx.Err(http.StatusServiceUnavailable, "fail2ban_unavailable",
+			"fail2ban is not installed on this host")
+	}
+	httpx.JSON(w, http.StatusOK, sum)
 	return nil
 }

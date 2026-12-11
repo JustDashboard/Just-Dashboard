@@ -96,3 +96,28 @@ func TestBlockPrefixCanonicalisesMappedAndHostForms(t *testing.T) {
 		}
 	}
 }
+
+// Raw iptables names its chain where ufw says IN, and its catch-all rules
+// are from 0.0.0.0/0: the INPUT drop of an address is merged, the catch-all
+// is not a range that covers every address.
+func TestMergeBlocksReadsIptablesInputDropsAndSkipsCatchAlls(t *testing.T) {
+	fw := &FirewallStatus{Available: true, Rules: []Rule{
+		{Number: 1, Action: "DROP", Direction: "INPUT", From: "198.51.100.23"},
+		{Number: 2, Action: "DROP", Direction: "INPUT", From: "0.0.0.0/0"},
+		{Number: 3, Action: "REJECT", Direction: "INPUT", From: "::/0"},
+		{Number: 4, Action: "DROP", Direction: "OUTPUT", From: "0.0.0.0/0", To: "192.0.2.9"},
+	}}
+	f2b := &Fail2banStatus{Available: true, Running: true, Jails: []Jail{{Name: "sshd", BannedIPs: []string{"203.0.113.9"}}}}
+	v := MergeBlocks(f2b, nil, false, fw)
+	if v.Distinct != 2 || v.Covered != 0 {
+		t.Fatalf("distinct %d covered %d: %+v", v.Distinct, v.Covered, v.Entries)
+	}
+	for _, e := range v.Entries {
+		if e.Value == "198.51.100.23" && e.Sources[0].Ref != "1" {
+			t.Errorf("drop = %+v", e)
+		}
+		if len(e.CoveredBy) > 0 {
+			t.Errorf("%s covered by %v", e.Value, e.CoveredBy)
+		}
+	}
+}
