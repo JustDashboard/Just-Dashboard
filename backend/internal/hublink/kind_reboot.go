@@ -78,6 +78,16 @@ func (p *patch) upgrading(ctx context.Context) error {
 	return nil
 }
 
+// upgradingFailure is how a reboot job fails when upgrading stops it right
+// before it asks: busy for a package change that has begun, and no reason
+// for a look that failed, since nothing was seen to begin.
+func upgradingFailure(err error) (reason, text string) {
+	if reason := accountlink.ReasonOf(err); reason != "" {
+		return reason, "the server stays up: " + err.Error()
+	}
+	return "", "whether packages are being changed could not be read, so the server stays up: " + err.Error()
+}
+
 func (p *patch) runReboot(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 	ifRequired := v.(bool)
 	if err := p.host.RebootSupported(ctx); err != nil {
@@ -156,7 +166,8 @@ func (p *patch) rebootInTurn(j *Job, keep rebootResume) {
 		return
 	}
 	if err := p.upgrading(ctx); err != nil {
-		_ = j.Fail(ctx, accountlink.ReasonBusy, "the server stays up: %v", err)
+		reason, text := upgradingFailure(err)
+		_ = j.Fail(ctx, reason, "%s", text)
 		return
 	}
 	keep.AskedAt = p.svc.now().Unix()

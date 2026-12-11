@@ -300,7 +300,8 @@ runs, those handlers refuse a person's change with `409 hub_reboot_pending` (`re
 checks fails, rather than lets the change through, when it cannot look for the running job. `rebootInTurn` waits
 for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
 bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
-begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
+begun, failing the job instead of rebooting when either changed (`upgradingFailure`: `busy` for a package job, no
+reason when the look failed), keeps `askedAt`, and asks. `resumeReboot`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
 that names no boot: the boot time moves when the clock is set. A job failed as still up keeps `stillUp` in its resume
 state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
@@ -411,8 +412,8 @@ which calls what the deployment and backup pages call.
   if the run fails before, ahead of the job's end being heard. The running restore is read before the name
   (`RunningJob`, which fails the ask when it cannot look rather than read that as none running); if it has ended by
   the time the ask would start a job or answer a finished one (`settled`), the ask reads everything again, once. An
-  ask that waits for the name past its command's time while a restore runs is answered `busy`, not with the
-  context's error. No restore can begin while an ask is read, since one begins only from a command and the link
+  ask cut short while it reads the name (its command's 10 minutes, a relink or a shutdown) as a restore runs is
+  answered `busy`, ahead of 7.10.7's taken name and the refusals after it, not with the context's error. No restore can begin while an ask is read, since one begins only from a command and the link
   runs one command at a time, even across a relink; should that change, a second ending makes the ask `busy` with
   "ask again" rather than act on what it read. 7.10.7 leaves that answer out, since it cannot happen.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,

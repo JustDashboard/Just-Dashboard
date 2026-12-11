@@ -1596,7 +1596,9 @@ The wait is also when the owner can still say no. Right before it asks, the dash
 when it took the command, and the job is `failed`, the server staying up, with `data.reason`
 
 - `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
-- `busy` when an upgrade, install or removal of packages has begun in the meantime.
+- `busy` when an upgrade, install or removal of packages has begun in the meantime;
+- no reason, with "whether packages are being changed could not be read, so the server stays up: …", when the
+  dashboard could not read whether one has.
 
 If `systemctl reboot`
 fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
@@ -2496,7 +2498,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
 | No finished archive of job `jobId` whose run began at or after `notBefore`: "The final backup has not arrived yet" | `not_found` |
 | The final backup is not encrypted; or, with a sealed key, it is sealed to another key than that one; or, without one, it is sealed to this server's own archive key | `invalid` |
-| A restore is running, including one that held the name past the command's time | `busy` |
+| A restore is running | `busy` |
 
 - **What a restore refuses of a template, a move's export refuses first.** A Compose template names its volumes
   per service, which a restore does not map. The rule is `movableTemplate` (`api/hub_apps_restore.go`:
@@ -2524,6 +2526,9 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
   extracted only as the points here and below allow.
 - The check that no restore runs, the spend and the start of the job happen together: an ask refused as `busy`
   has spent nothing.
+- **An ask cut short while it reads the name** (its command's 10 minutes, a relink or a shutdown) while a restore
+  runs is `busy`, ahead of the taken name and the rows after it, which it did not reach: the running restore holds
+  the name.
 - **An ask while a restore runs reads around it.** A restore commits its project, or takes one of the name its
   hub made since it began, and then records it as its own; the name is read only before the one or after the
   other, after a restart too, so the project a running restore opened is never answered to its sender as a name

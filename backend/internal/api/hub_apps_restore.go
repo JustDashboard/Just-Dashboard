@@ -766,9 +766,10 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	record, recorded, projectID, err := h.restoreName(ctx, a.Name)
 	if err != nil {
 		if restoring && ctx.Err() != nil {
-			// The restore that runs held the name past the command's time:
-			// busy is the answer the hub asks again on, where the context's
-			// own error would read as a failure with no reason.
+			// Cut short while a restore runs (the command's time, a relink,
+			// a shutdown), most likely waiting for the name it holds: busy
+			// is the answer the hub asks again on, where the context's own
+			// error would read as a failure with no reason.
 			return restoreBusy(running)
 		}
 		return err

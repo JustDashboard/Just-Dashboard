@@ -1058,10 +1058,10 @@ func TestARestoreThatTakesItsHubsProjectHoldsTheName(t *testing.T) {
 	}
 }
 
-// An ask that waits for the name past its command's time while a restore
-// runs is answered busy, which the hub asks again on; with none running it
-// fails with the wait's own error.
-func TestAnAskThatWaitsOutItsTimeForTheNameIsBusy(t *testing.T) {
+// An ask cut short while it waits for the name, by its command's time, a
+// relink or a shutdown, is answered busy while a restore runs, which the hub
+// asks again on; with none running it fails with the wait's own error.
+func TestAnAskCutShortWhileItWaitsForTheNameIsBusy(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
 	f.seal(t)

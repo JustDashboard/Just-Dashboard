@@ -952,6 +952,18 @@ func TestUpgradedCountsWhatChanged(t *testing.T) {
 	}
 }
 
+// A reboot stopped right before it asks says busy only for a package change
+// that has begun; a look that failed carries no reason.
+func TestARebootStoppedByAFailedLookIsNotBusy(t *testing.T) {
+	refused := accountlink.RefuseWith(accountlink.ReasonBusy, "packages are being upgraded here")
+	if reason, text := upgradingFailure(refused); reason != accountlink.ReasonBusy || !strings.Contains(text, "stays up") {
+		t.Fatalf("a package change = %q %q", reason, text)
+	}
+	if reason, text := upgradingFailure(context.Canceled); reason != "" || !strings.Contains(text, "could not be read") {
+		t.Fatalf("a failed look = %q %q", reason, text)
+	}
+}
+
 // A busy check that could not look for the running job fails, rather than
 // read that as none running and start an upgrade or a reboot beside one.
 func TestABusyCheckThatCouldNotLookFails(t *testing.T) {
