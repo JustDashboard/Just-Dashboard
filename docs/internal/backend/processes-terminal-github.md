@@ -537,20 +537,21 @@ the display options) are written in order (`optionWrites`, `manager.go`). `Creat
 options in the background and retries for about two seconds while tmux starts, and `Reattach` writes
 its display options the same way. `SetMeta` writes a change and hands any write that failed to the
 same retry: for about two seconds on a session this process holds, and for one try on one it does
-not, where the change still answers that it could not be stored. Every write and every retry sets
-the value last asked for, and waits its turn, which it holds across the `tmux set-option`. A retry
-still waiting, or a first write slow to reach tmux, therefore cannot put an older title back over a
-rename; tmux is what a restart reads, so the old name would otherwise have come back. Recording a
-change never waits on a write in flight, and a write waits for its turn only as long as its
-caller's context allows. The retry is also what lands a change whose writes gave up behind an older
-change's, which could otherwise leave tmux with the older title and the newer folder. It is best
-effort: each try waits up to ten seconds for its turn, and the retry ends after eight tries, or
-sooner once this process no longer holds the session. `SetMeta` changes the listing's copy in the
-step that records the values, so two changes at once cannot leave the listing on one and tmux on
-the other; an empty title is an older exception, which the listing ignores and tmux clears. No
-route reaches these writes today: the terminal API neither creates nor reattaches tmux sessions,
-and its renames go to held windows. The tests in `organise_test.go` that hold the order put a gate
-in front of tmux (`gateTmux`) to hold, refuse once and log a write.
+not, where the change still answers that it could not confirm it was stored. Every write and every
+retry sets the value last asked for, and waits its turn, which it holds across the
+`tmux set-option`. A retry still waiting, or a first write slow to reach tmux, therefore cannot put
+an older title back over a rename; tmux is what a restart reads, so the old name would otherwise
+have come back. Recording a change never waits on a write in flight, and a write waits for its turn
+only as long as its caller's context allows. The retry is also what lands a change whose writes gave
+up behind an older change's, which could otherwise leave tmux on parts of both, such as the older
+title and the newer folder. It is best effort: each write in a try has up to ten seconds to get its
+turn and run, and the retry ends after eight tries, or sooner once this process does not hold the
+session. `SetMeta` changes the listing's copy in the step that records the values, so two changes at
+once cannot leave the listing on one and tmux on the other; an empty title is an older exception,
+which the listing ignores and tmux clears. No route reaches these writes today: the terminal API
+neither creates nor reattaches tmux sessions, and its renames go to held windows. The tests in
+`organise_test.go` that hold the order put a gate in front of tmux (`gateTmux`) to hold, refuse once
+and log a write.
 
 **A line can be run to its end, with nobody at the keyboard.** The assistant's `run_command`
 (`term.Manager.RunCommand`, `command.go`) is the terminal's way of running one line rather than a window: the

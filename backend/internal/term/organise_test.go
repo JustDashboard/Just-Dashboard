@@ -251,9 +251,10 @@ func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
 
 // On a session this process does not hold, a change whose writes give up
 // behind an older change's is still landed whole, by the one try the retry
-// makes in the background. Otherwise the older change, part written, would
-// leave tmux with its own title and the newer change's folder, a pair nobody
-// asked for, whichever of its writes the newer change arrived during.
+// makes in the background. Otherwise tmux would end on parts of both: the
+// older change's title, its folder or the newer change's depending on which
+// write the newer change arrived during, and the newer change's favourite and
+// colour. The test runs for both of those writes.
 func TestAChangeThatGaveUpIsLandedWhole(t *testing.T) {
 	for _, during := range []string{"one", "f1"} {
 		t.Run("during "+during, func(t *testing.T) {
@@ -379,10 +380,10 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 		"for a in \"$@\"; do [ \"$a\" = '" + value + "' ] && gated=1; done\n" +
 		"if [ -n \"$gated\" ]; then\n" +
 		"  : > '" + g.path("reached") + "'\n" +
-		"  n=0\n" +
+		"  end=$(($(date +%s) + 60))\n" +
 		"  while [ ! -e '" + g.path("open") + "' ] && [ -d '" + g.dir + "' ] &&\n" +
-		"    [ $n -lt 6000 ]; do\n" +
-		"    sleep 0.01; n=$((n+1))\n" +
+		"    [ \"$(date +%s)\" -lt \"$end\" ]; do\n" +
+		"    sleep 0.01\n" +
 		"  done\n" +
 		"  [ -e '" + g.path("open") + "' ] || exit 1\n" +
 		"  if [ -e '" + g.path("refuse") + "' ] && [ ! -e '" + g.path("refused") + "' ]; then\n" +
@@ -405,9 +406,9 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 	// it: opening it lets them end. The script also gives up once the gate's
 	// folder is gone, which t.TempDir removes straight after, since a check
 	// every hundredth of a second can miss the gate opening in between; and
-	// after a minute or so in any case, past every test's own deadline, for a
-	// test binary that dies before its cleanups run. A script left waiting
-	// would outlive the binary.
+	// after a minute by the clock in any case, past every test's own deadline,
+	// for a test binary that dies before its cleanups run. A script left
+	// waiting would outlive the binary.
 	t.Cleanup(func() { _ = os.WriteFile(g.path("open"), nil, 0o644) })
 	t.Setenv("PATH", g.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return g

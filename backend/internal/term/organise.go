@@ -172,7 +172,8 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	// recording them again here could put this change back over a newer one
 	// made while these writes were failing. A session this process does not
 	// hold gets the retry's first try only, with a context of its own, and
-	// this change still answers that it could not be stored. That try is what
+	// this change still answers that it could not confirm it was stored,
+	// though that try usually lands it. That try is what
 	// lands it whole when its writes gave up behind an older change's: the
 	// older change, part written, could otherwise leave tmux with its own
 	// title and this change's folder.
@@ -181,7 +182,7 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	if len(live) > 0 {
 		return nil
 	}
-	return errors.New("could not store that on the tmux session")
+	return errors.New("could not confirm that was stored on the tmux session")
 }
 
 // WorkspaceMeta returns one metadata record per live direct-PTY workspace.

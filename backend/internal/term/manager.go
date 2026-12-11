@@ -904,8 +904,8 @@ func (m *Manager) rememberOptions(tmuxName string, opts ...option) {
 }
 
 // retryOptions writes the named options in the background until tmux takes
-// them, the tries run out, or, from the second try on, this process no longer
-// holds the session; then it lets go of w, which the caller hands over.
+// them, the tries run out, or, from the second try on, this process does not
+// hold the session; then it lets go of w, which the caller hands over.
 func (m *Manager) retryOptions(tmuxName string, w *optionWrites, names []string) {
 	pending := append([]string(nil), names...)
 	go func() {
