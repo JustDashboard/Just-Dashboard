@@ -154,6 +154,12 @@ page also decide "passwords get in" by one rule (`sshReading` and `passwordsWork
 keyboard-interactive counts when the server's own `facts.usePam` is yes), so the two never say
 different words about one server.
 
+**One left edge down each page (0.9.3).** The identity line and the view strip of sshd, Intrusion
+and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell), as the
+overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' do, and on a 2000px
+window that put the head 150px to the left of everything under it. A workbench view (a Log) still
+takes the sheet to its edges under the head, and the Settings view keeps D8's centred column.
+
 ## The proxy draws routes, engines and authorities (from §14)
 
 **The proxy section draws routes, engines and authorities.** All seven pages stay in the reading
