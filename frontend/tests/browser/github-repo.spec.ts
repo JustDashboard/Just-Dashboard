@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { HEAD_SHA, commits, mockGitHubRepo } from "./github-repo-fixture"
+import { apiError, json } from "./github-fixture-data"
+import { HEAD_SHA, branches, commits, mockGitHubRepo } from "./github-repo-fixture"
 import { risen } from "./risen"
 
 /**
@@ -580,6 +581,134 @@ test.describe("the views", () => {
       "aria-current",
       "page",
     )
+    // The pane is the whole width: no handle to widen it, and no stop for it in the Tab order.
+    await expect(page.getByRole("separator", { name: "Branches width" })).toBeHidden()
+  })
+
+  test("a branch the address names that GitHub does not know says so, with the way to the default", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.route(/\/repos\/northwind\/api\/commits\?/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("sha") === "gone/away") {
+        await apiError(route, 404, "github_not_found", "GitHub has no such thing.")
+      } else await route.fallback()
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits&branch=gone%2Faway`)
+    const missing = page.locator("[data-slot=github-no-branch]")
+    await expect(missing).toContainText("No branch gone/away.")
+    // Try again could never help, so it is not offered.
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0)
+    await missing.getByRole("button", { name: "Show main" }).click()
+    await expect(page).not.toHaveURL(/branch=/)
+    await expect(page.locator("[data-slot=github-commits]")).toContainText(
+      "Bill annual plans on the renewal date",
+    )
+  })
+
+  test("deleting the picked branch picks the default, out of the address, with the keyboard on it; a protected one is held", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits&branch=feature%2Finvoices`)
+    const list = page.locator("[data-slot=github-branches]")
+    await expect(list.locator("[data-branch='feature/invoices'] > button")).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
+
+    // GitHub refuses a protected branch's delete; it is held with why, not confirmed and refused.
+    await list.locator("[data-branch='release/2.4']").hover()
+    await list.getByRole("button", { name: "More for release/2.4" }).click()
+    const held = page.getByRole("menuitem", { name: "Delete" })
+    await expect(held).toHaveAttribute("aria-disabled", "true")
+    await expect(held).toHaveAttribute("aria-description", /protected/)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+
+    await list.locator("[data-branch='feature/invoices']").hover()
+    await list.getByRole("button", { name: "More for feature/invoices" }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    await page
+      .getByRole("dialog", { name: "Delete feature/invoices" })
+      .getByRole("button", { name: "Delete" })
+      .click()
+    await expect(list.locator("[data-branch='feature/invoices']")).toHaveCount(0)
+    expect(mock.calls.filter((c) => c.method === "DELETE")).toHaveLength(1)
+    // The default is picked, as the address without a branch rather than `?branch=main`.
+    await expect(page).not.toHaveURL(/branch=/)
+    const main = list.locator("[data-branch=main] > button").first()
+    await expect(main).toHaveAttribute("aria-current", "true")
+    await expect(main).toBeFocused()
+  })
+
+  test("New branch says what the server would refuse before Create, and its refusal goes with the name", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let refuse = true
+    await page.route(/\/repos\/northwind\/api\/branches$/, async (route) => {
+      if (route.request().method() === "POST" && refuse) {
+        refuse = false
+        await apiError(route, 422, "github_validation", "Reference already exists")
+      } else await route.fallback()
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits`)
+    await page.getByRole("button", { name: "New branch" }).click()
+    const dialog = page.getByRole("dialog", { name: "New branch" })
+    const name = dialog.getByLabel("Name")
+    const create = dialog.getByRole("button", { name: "Create" })
+    // The backend's rule, said here: a part starting with a dot was sent and refused.
+    await name.fill("feature/.hidden")
+    await expect(dialog).toContainText("No part may start with '.' or end with '.lock'.")
+    await expect(create).toBeDisabled()
+    await name.fill("HEAD")
+    await expect(dialog).toContainText("Git reads that as a revision.")
+
+    await name.fill("fix/taken-on-github")
+    await create.click()
+    await expect(dialog).toContainText("Reference already exists")
+    // A new name has not been asked about yet.
+    await name.fill("fix/rounding")
+    await expect(dialog).not.toContainText("Reference already exists")
+    await create.click()
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(/[?&]branch=fix%2Frounding/)
+  })
+
+  test("the branches' count says GitHub has more, and an empty repository holds New branch with why", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let empty = false
+    await page.route(/\/repos\/northwind\/api\/branches\?/, async (route) => {
+      if (empty) await json(route, { branches: [], hasMore: false })
+      else
+        await json(route, {
+          branches: new URL(route.request().url()).searchParams.get("page") === "1" ? branches : [],
+          hasMore: true,
+        })
+    })
+    await page.route(/\/repos\/northwind\/api\/commits\?/, async (route) => {
+      if (empty) await json(route, { commits: [], hasMore: false })
+      else await route.fallback()
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=commits`)
+    const head = page.getByLabel("Branches", { exact: true }).locator("[data-slot=pane-header]")
+    await expect(head).toContainText("3+")
+    await expect(page.getByRole("button", { name: "New branch" })).toBeEnabled()
+
+    empty = true
+    await page.goto(`${API}&tab=commits`)
+    await expect(page.getByText("No branches yet.")).toBeVisible()
+    await expect(page.getByRole("button", { name: "New branch" })).toBeDisabled()
+    await expect(
+      page.locator("[data-slot=blocked]").filter({ hasText: "New branch" }),
+    ).toHaveAttribute("aria-label", "The repository has no commits yet.")
   })
 
   test("Actions: the workflows beside their runs, held to the window, rows of one height", async ({

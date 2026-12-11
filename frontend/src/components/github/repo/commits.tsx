@@ -20,6 +20,7 @@ import {
 import { ShowMore, useOpenParam, usePages, useRepo } from "@/components/github/repo/shared"
 import { useCopy } from "@/hooks/use-copy"
 import { useNow } from "@/hooks/use-now"
+import { ApiError } from "@/lib/api"
 import { ago, timestamp } from "@/lib/format"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
@@ -54,8 +55,11 @@ export function RepoCommitsWorkbench() {
   const [width, setWidth, resetWidth] = usePanelSize("github.repo.branches", SIDE.base)
   const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
 
+  // The default branch is the address without `?branch=`, so picking it (or
+  // landing on it once the picked one is deleted) drops the parameter rather
+  // than writing `?branch=main`.
   const pick = (name: string) => {
-    if (name !== branch) setParam(name)
+    if (name !== branch) setParam(name === repo.defaultBranch ? null : name)
     setShown("commits")
   }
 
@@ -80,7 +84,7 @@ export function RepoCommitsWorkbench() {
             max={SIDE.max}
             onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
             onReset={resetWidth}
-            className="absolute inset-y-0 -right-1 z-sticky"
+            className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
           />
         </Pane>
         <Pane
@@ -88,7 +92,7 @@ export function RepoCommitsWorkbench() {
           aria-label="Commits"
           className={cn("min-w-0 flex-1", paneShown(shown === "commits"))}
         >
-          <CommitsPane key={branch} branch={branch} />
+          <CommitsPane key={branch} branch={branch} onDefault={() => pick(repo.defaultBranch)} />
         </Pane>
       </div>
       <PaneBar
@@ -105,12 +109,22 @@ export function RepoCommitsWorkbench() {
 }
 
 /**
+ * Whether a history's read failed because there is no such branch: GitHub's
+ * 404 for a name it does not know (deleted, or a link from before it was),
+ * or the backend's 400 for one that is not a name at all. Try again cannot
+ * help either.
+ */
+function noSuchBranch(error: Error | undefined) {
+  return error instanceof ApiError && (error.code === "github_not_found" || error.status === 400)
+}
+
+/**
  * One branch's history, newest first: the first line of each message (the
  * whole of it on hover), who wrote it and when, whether GitHub verified its
  * signature, and the sha to copy. A row is the commit's link on GitHub.
  * Thirty at a time, **Show older** for the next.
  */
-function CommitsPane({ branch }: { branch: string }) {
+function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => void }) {
   const { repo, path, round } = useRepo()
   const now = useNow(60_000)
   const pages = usePages<GitHubCommit, GitHubCommitPage>(
@@ -138,7 +152,17 @@ function CommitsPane({ branch }: { branch: string }) {
         />
       </PaneHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {pages.error && pages.items.length === 0 ? (
+        {pages.error &&
+        pages.items.length === 0 &&
+        branch !== repo.defaultBranch &&
+        noSuchBranch(pages.error) ? (
+          <EmptyNote
+            data-slot="github-no-branch"
+            action={{ label: `Show ${repo.defaultBranch}`, onClick: onDefault }}
+          >
+            No branch <span className="font-mono">{branch}</span>.
+          </EmptyNote>
+        ) : pages.error && pages.items.length === 0 ? (
           <ErrorState error={pages.error} onRetry={pages.reload} retryable className="m-3" />
         ) : pages.loading && pages.items.length === 0 ? (
           <CommitsRowsSkeleton rows={10} rowClass={COMMIT_ROW} />

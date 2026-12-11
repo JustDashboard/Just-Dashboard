@@ -289,6 +289,9 @@ export async function mockGitHubRepo(
   } = {},
 ): Promise<RepoMock> {
   const repos = repositories.map((repo) => ({ ...repo }))
+  // The branches as this page's writes leave them: one made is listed, one
+  // deleted is gone from the next read.
+  const branchList = branches.map((branch) => ({ ...branch }))
   const calls: RepoCall[] = []
   const handle = async (route: Route, path: string, url: URL) => {
     const match = path.match(/^\/github\/connections\/(\d+)\/repos\/([^/]+)\/([^/]+)(\/.*)?$/)
@@ -347,10 +350,16 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/branches") {
-      if (method === "GET") await json(route, { branches: page1 ? branches : [], hasMore: false })
+      if (method === "GET") await json(route, { branches: page1 ? branchList : [], hasMore: false })
       else if (method === "POST") {
-        await json(route, { name: body.name, sha: HEAD_SHA, protected: false, default: false })
-      } else await route.fulfill({ status: 204 })
+        const made = { name: body.name, sha: HEAD_SHA, protected: false, default: false }
+        branchList.push(made)
+        await json(route, made)
+      } else {
+        const gone = branchList.findIndex((b) => b.name === url.searchParams.get("name"))
+        if (gone >= 0) branchList.splice(gone, 1)
+        await route.fulfill({ status: 204 })
+      }
       return true
     }
     if (rest === "/branches/protection") {
