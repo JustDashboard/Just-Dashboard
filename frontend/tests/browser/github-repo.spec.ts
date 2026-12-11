@@ -1292,6 +1292,32 @@ test.describe("the views", () => {
     await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
   })
 
+  test("a refresh that finds the picked branch deleted on GitHub says so, not the last reading", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=commits&branch=feature%2Finvoices`)
+    const history = page.locator("[data-slot=pane][aria-label=Commits]")
+    await expect(history.locator("[data-slot=github-commits] > li").first()).toBeVisible()
+    await page.route(/\/repos\/northwind\/api\/commits\?/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("sha") === "feature/invoices") {
+        await apiError(route, 404, "github_not_found", "GitHub has no such thing.")
+      } else await route.fallback()
+    })
+    await page.keyboard.press("F5")
+    const missing = history.locator("[data-slot=github-no-branch]")
+    await expect(missing).toContainText("No branch feature/invoices.")
+    await expect(history.locator("[data-slot=stale]")).toHaveCount(0)
+    await expect(history.locator("[data-slot=github-commits]")).toHaveCount(0)
+    await expect(history.getByRole("button", { name: "Show older" })).toHaveCount(0)
+    await missing.getByRole("button", { name: "Show main" }).click()
+    await expect(page).not.toHaveURL(/branch=/)
+    await expect(history.locator("[data-slot=github-commits]")).toContainText(
+      "Bill annual plans on the renewal date",
+    )
+  })
+
   test("branches kept wide give way on a narrow desk, so the history keeps its room", async ({
     page,
   }) => {

@@ -139,6 +139,11 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
     (p) => p.commits,
     { round, keepRows: true },
   )
+  // A read again that finds the branch gone (deleted on GitHub since) is not
+  // a last reading to keep: Try again cannot help, so it says so as a first read does.
+  const gone =
+    branch !== repo.defaultBranch &&
+    noSuchBranch(pages.items.length === 0 ? pages.error : pages.stale)
   return (
     <>
       <PaneHeader className={COMMITS_HEAD}>
@@ -157,12 +162,14 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
           ]}
         />
       </PaneHeader>
-      <Stale form="strip" error={pages.stale} subject="the commits" onRetry={pages.reload} />
+      <Stale
+        form="strip"
+        error={gone ? undefined : pages.stale}
+        subject="the commits"
+        onRetry={pages.reload}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {pages.error &&
-        pages.items.length === 0 &&
-        branch !== repo.defaultBranch &&
-        noSuchBranch(pages.error) ? (
+        {gone ? (
           <EmptyNote
             data-slot="github-no-branch"
             action={{ label: `Show ${repo.defaultBranch}`, onClick: onDefault }}
@@ -186,9 +193,7 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
             ))}
           </ul>
         )}
-        <div className="pb-3">
-          <ShowMore pages={pages} label="Show older" />
-        </div>
+        <div className="pb-3">{!gone && <ShowMore pages={pages} label="Show older" />}</div>
       </div>
     </>
   )
