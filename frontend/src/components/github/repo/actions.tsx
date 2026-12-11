@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { VerbMenu } from "@/components/verbs"
 import { ActionsDispatchDialog } from "@/components/github/repo/actions-dispatch"
 import { ActionsRuns } from "@/components/github/repo/actions-runs"
-import { actionsWorkflowState } from "@/components/github/repo/model"
+import { actionsWorkflowState, workflowNoRun } from "@/components/github/repo/model"
 import { AbilityButton, useOpenParam, useRepo } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -52,9 +52,22 @@ export function RepoActionsWorkbench() {
 
   const list = workflows.data
   const picked = param ? list?.workflows.find((w) => String(w.id) === param) : undefined
+  // An address to a workflow GitHub does not list (deleted, a typo, another
+  // repository's): its runs' read was GitHub's 404 with a Try again that
+  // could never help.
+  const unknown = Boolean(param && list?.readable && !picked)
   const pick = (id: string | null) => {
     if (id !== param) setParam(id)
     setShown("runs")
+  }
+
+  // A repository with no workflows has nothing to list on either side.
+  if (list?.readable && list.workflows.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-slot="github-actions">
+        <EmptyNote data-slot="github-no-workflows">No workflows.</EmptyNote>
+      </div>
+    )
   }
 
   return (
@@ -69,7 +82,7 @@ export function RepoActionsWorkbench() {
           )}
           style={{ "--actions-side": `${side}px` } as React.CSSProperties}
         >
-          <PaneHeader className="min-h-11 justify-between px-3">
+          <PaneHeader className="min-h-11 gap-2 px-3">
             <h2 className="text-body font-semibold">Workflows</h2>
             {list?.readable && list.workflows.length > 0 && (
               <span className="numeric text-hint text-muted-foreground">
@@ -121,11 +134,20 @@ export function RepoActionsWorkbench() {
               ]}
             />
           </PaneHeader>
-          <ActionsRuns
-            workflow={param}
-            bump={started}
-            names={new Map((list?.workflows ?? []).map((w) => [w.id, w.name]))}
-          />
+          {unknown ? (
+            <EmptyNote
+              data-slot="github-workflow-unknown"
+              action={{ label: "All workflows", onClick: () => pick(null) }}
+            >
+              No workflow {param}.
+            </EmptyNote>
+          ) : (
+            <ActionsRuns
+              workflow={param}
+              bump={started}
+              names={new Map((list?.workflows ?? []).map((w) => [w.id, w.name]))}
+            />
+          )}
         </Pane>
       </div>
       <PaneBar
@@ -259,8 +281,9 @@ function WorkflowBones() {
 
 /**
  * What the picked workflow's head offers: **Run** where GitHub can start
- * it (held, with the reason, where this account may not), and otherwise
- * the quiet note that it runs on its triggers, GitHub's reason on hover.
+ * it (held, with the reason, where this account may not), and otherwise a
+ * quiet word for why not (it runs on its triggers, or it is switched off),
+ * GitHub's reason on hover.
  */
 function WorkflowCommand({ workflow, onRun }: { workflow: GitHubWorkflow; onRun: () => void }) {
   if (workflow.dispatch.available)
@@ -275,6 +298,7 @@ function WorkflowCommand({ workflow, onRun }: { workflow: GitHubWorkflow; onRun:
         Run
       </AbilityButton>
     )
+  const why = workflowNoRun(workflow)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -284,13 +308,10 @@ function WorkflowCommand({ workflow, onRun }: { workflow: GitHubWorkflow; onRun:
           data-slot="no-dispatch"
           className="shrink-0 rounded-sm text-hint text-faint focus-ring"
         >
-          Runs on its triggers
+          {why.word}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs">
-        {workflow.dispatch.message ??
-          "It has no workflow_dispatch trigger, so it runs only on the events it names."}
-      </TooltipContent>
+      <TooltipContent className="max-w-xs">{why.reason}</TooltipContent>
     </Tooltip>
   )
 }

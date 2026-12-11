@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { apiError, json } from "./github-fixture-data"
-import { HEAD_SHA, branches, commits, mockGitHubRepo } from "./github-repo-fixture"
+import {
+  HEAD_SHA,
+  branches,
+  commits,
+  mockGitHubRepo,
+  runs as fixtureRuns,
+} from "./github-repo-fixture"
 import { risen } from "./risen"
 
 /**
@@ -15,6 +21,25 @@ async function heights(rows: Locator) {
   return rows.evaluateAll((all) =>
     all.map((each) => Math.round(each.getBoundingClientRect().height)),
   )
+}
+
+/**
+ * The page's clock held still once it has loaded, so a timer fires only when
+ * the test moves it (`runFor`). Installed before the page opens; the hold
+ * jumps it two seconds on.
+ */
+async function holdClock(page: Page) {
+  await page.clock.pauseAt(Date.now() + 2_000)
+}
+
+/**
+ * Waits for the page to have read the runs `count` times and for the last
+ * answer to have landed, so the re-read it arms is armed before the test
+ * moves the held clock past it.
+ */
+async function readTimes(reads: () => number, count: number, page: Page) {
+  await expect.poll(reads).toBe(count)
+  await page.waitForTimeout(400)
 }
 
 async function oneHeight(rows: Locator) {
@@ -880,6 +905,250 @@ test.describe("the views", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(wide).toBeLessThanOrEqual(0)
+  })
+
+  test("Actions: a switched-off workflow says so, one GitHub does not list says so, and none at all is one line", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("workflow") === "999") {
+        await apiError(route, 404, "github_not_found", "GitHub has no such thing.")
+      } else await route.fallback()
+    })
+    const head = page.locator("[data-slot=pane][aria-label=Runs] [data-slot=pane-header]")
+
+    // Switched off, it runs on nothing; it said "Runs on its triggers".
+    await page.goto(`${API}&tab=actions&workflow=703`)
+    await expect(head.locator("[data-slot=no-dispatch]")).toHaveText("Disabled")
+    await head.locator("[data-slot=no-dispatch]").focus()
+    await expect(page.getByRole("tooltip")).toContainText("Turned off on GitHub")
+
+    // An address to a workflow the list does not hold: one line and the way to all of them.
+    await page.goto(`${API}&tab=actions&workflow=999`)
+    const unknown = page.locator("[data-slot=github-workflow-unknown]")
+    await expect(unknown).toContainText("No workflow 999.")
+    // GitHub's 404 for its runs is not drawn over it with a Try again that cannot help.
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0)
+    await unknown.getByRole("button", { name: "All workflows" }).click()
+    await expect(page).toHaveURL(/tab=actions$/)
+    await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(4)
+
+    // A repository with no workflows: no panes of nothing, no bar.
+    await page.route(/\/repos\/northwind\/api\/actions\/workflows$/, (route) =>
+      json(route, { workflows: [], readable: true }),
+    )
+    await page.goto(`${API}&tab=actions`)
+    await expect(page.locator("[data-slot=github-no-workflows]")).toHaveText("No workflows.")
+    await expect(page.locator("[data-slot=pane]")).toHaveCount(0)
+    await expect(page.getByRole("navigation", { name: "Actions" })).toHaveCount(0)
+  })
+
+  test("Actions: a number input is checked, and one left blank is not sent", async ({ page }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=actions&workflow=701`)
+    await page.getByRole("button", { name: "Run Deploy" }).click()
+    const dialog = page.getByRole("dialog", { name: "Run Deploy" })
+    const run = dialog.getByRole("button", { name: "Run", exact: true })
+    await dialog.getByLabel("replicas").fill("three")
+    await expect(dialog).toContainText("A number.")
+    await expect(run).toBeDisabled()
+    await dialog.getByLabel("replicas").fill("")
+    await run.click()
+    await expect(dialog).toBeHidden()
+    // The blank ones are left to their defaults; "" for a number was refused by the backend.
+    expect(mock.calls.find((c) => c.path === "/actions/workflows/701/dispatch")?.body).toEqual({
+      ref: "main",
+      inputs: { environment: "staging", dry_run: "true" },
+    })
+  })
+
+  test("Actions: a re-run pressed twice is asked once", async ({ page }) => {
+    const mock = await mockGitHubRepo(page)
+    let release = () => {}
+    await page.route(/\/actions\/runs\/9101\/rerun$/, async (route) => {
+      await new Promise<void>((done) => (release = done))
+      await route.fallback()
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    const rerun = page.getByRole("button", { name: "Re-run run 101" })
+    await rerun.dblclick()
+    await expect(rerun).toBeDisabled()
+    release()
+    await expect(rerun).toBeEnabled()
+    expect(mock.calls.filter((c) => c.path === "/actions/runs/9101/rerun")).toHaveLength(1)
+  })
+
+  test("Actions: a late page of one workflow's runs does not land on another's", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let release = () => {}
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get("workflow")) return route.fallback()
+      if (url.searchParams.get("page") === "2") {
+        await new Promise<void>((done) => (release = done))
+        return json(route, {
+          runs: [{ ...fixtureRuns[2], id: 8001, runNumber: 1 }],
+          hasMore: false,
+        })
+      }
+      return json(route, { runs: fixtureRuns, hasMore: true })
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    const list = page.locator("[data-slot=github-runs]")
+    await expect(list.getByRole("listitem")).toHaveCount(4)
+    await page.getByRole("button", { name: "Show more" }).click()
+    await page.getByRole("button", { name: /^Deploy/ }).click()
+    await expect(list.getByRole("listitem")).toHaveCount(2)
+    release()
+    await page.waitForTimeout(300)
+    // Deploy's two runs, not "loading" for good with All's page 2 added to them.
+    await expect(list.getByRole("listitem")).toHaveCount(2)
+    await expect(list.locator("[data-run='8001']")).toHaveCount(0)
+  })
+
+  test("Actions: a live run is read again every 15 s, and nothing is read once none is live or the view is left", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let reads = 0
+    let live = true
+    let slow: Promise<void> | undefined
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
+        return route.fallback()
+      reads++
+      if (slow) await slow
+      const shown = live
+        ? fixtureRuns
+        : fixtureRuns.map((r) => ({ ...r, status: "completed", conclusion: "success" }))
+      await json(route, { runs: shown, hasMore: false })
+    })
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(4)
+    await holdClock(page)
+    expect(reads).toBe(1)
+
+    // One read 15 s on, not before; and no second timer stacked on the first.
+    await page.clock.runFor(10_000)
+    expect(reads).toBe(1)
+    await page.clock.runFor(5_500)
+    await readTimes(() => reads, 2, page)
+    await page.clock.runFor(15_500)
+    await readTimes(() => reads, 3, page)
+
+    // A read slower than the interval is not read over: the next is armed once it lands.
+    let answer = () => {}
+    slow = new Promise<void>((done) => (answer = done))
+    await page.clock.runFor(15_500)
+    await expect.poll(() => reads).toBe(4)
+    await page.clock.runFor(31_000)
+    expect(reads).toBe(4)
+    slow = undefined
+    answer()
+    await page.waitForTimeout(400)
+
+    // A hidden tab is not read for; its return reads at once.
+    const seen = (state: string) =>
+      page.evaluate((state) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+        document.dispatchEvent(new Event("visibilitychange"))
+      }, state)
+    await seen("hidden")
+    await page.clock.runFor(60_000)
+    expect(reads).toBe(4)
+    await seen("visible")
+    await readTimes(() => reads, 5, page)
+    await page.clock.runFor(15_500)
+    await readTimes(() => reads, 6, page)
+
+    // The run ends: the next read shows it, and then nothing is read again.
+    live = false
+    await page.clock.runFor(15_500)
+    await readTimes(() => reads, 7, page)
+    await expect(page.locator("[data-slot=github-runs]").getByText("running")).toHaveCount(0)
+    await page.clock.runFor(60_000)
+    expect(reads).toBe(7)
+
+    // Live again, then the reader leaves for the Overview: the runs are not read behind it.
+    live = true
+    await page.getByRole("button", { name: /^CI/ }).click()
+    await expect(page).toHaveURL(/workflow=702$/)
+    await page.getByRole("button", { name: "All workflows", exact: true }).click()
+    await readTimes(() => reads, 8, page)
+    await page.getByRole("tab", { name: "Overview" }).click()
+    await page.clock.runFor(60_000)
+    expect(reads).toBe(8)
+  })
+
+  test("Actions: a list read further is left alone until it is read from its first page again, and a started run is looked for", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    let reads = 0
+    await page.route(/\/repos\/northwind\/api\/actions\/runs\?/, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get("branch") || url.searchParams.get("workflow"))
+        return route.fallback()
+      if (url.searchParams.get("page") === "1") reads++
+      await json(route, {
+        runs: url.searchParams.get("page") === "1" ? fixtureRuns : [],
+        hasMore: url.searchParams.get("page") === "1",
+      })
+    })
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(4)
+    await holdClock(page)
+    await page.getByRole("button", { name: "Show more" }).click()
+    await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0)
+    await page.clock.runFor(31_000)
+    expect(reads).toBe(1)
+    // Another workflow and back: the list starts at its first page and is watched again.
+    await page.getByRole("button", { name: /^CI/ }).click()
+    await expect(page).toHaveURL(/workflow=702$/)
+    await page.getByRole("button", { name: "All workflows", exact: true }).click()
+    await readTimes(() => reads, 2, page)
+    await page.clock.runFor(15_500)
+    await readTimes(() => reads, 3, page)
+
+    // Deploy's runs are all finished; a run started here is looked for a few
+    // times soon after, as GitHub makes it a moment after it answers.
+    let deployReads = 0
+    page.on("request", (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.endsWith("/actions/runs") && url.searchParams.get("workflow") === "701")
+        deployReads++
+    })
+    await page.getByRole("button", { name: /^Deploy/ }).click()
+    await readTimes(() => deployReads, 1, page)
+    await page.clock.runFor(30_000)
+    expect(deployReads).toBe(1)
+    await page.getByRole("button", { name: "Run Deploy" }).click()
+    await page
+      .getByRole("dialog", { name: "Run Deploy" })
+      .getByRole("button", { name: "Run", exact: true })
+      .click()
+    await expect
+      .poll(() => mock.calls.some((c) => c.path === "/actions/workflows/701/dispatch"))
+      .toBe(true)
+    await readTimes(() => deployReads, 2, page)
+    // Three more, 5 s apart, each once the last answer is in; then it rests.
+    for (const read of [3, 4, 5]) {
+      await page.clock.runFor(5_500)
+      await readTimes(() => deployReads, read, page)
+    }
+    await page.clock.runFor(30_000)
+    expect(deployReads).toBe(5)
   })
 })
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { RotateCounterClockwise, StopCircle } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -13,6 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { armReread } from "@/components/github/repo/live-reread"
 import { runState, runVerbs, type RunTone } from "@/components/github/repo/model"
 import { Blocked, ShowMore, useActReason, usePages, useRepo } from "@/components/github/repo/shared"
 import { post } from "@/lib/api"
@@ -32,6 +33,14 @@ const DOT: Record<RunTone, DotTone> = {
 
 /** How often the runs are read again while one of them is still going. */
 const LIVE_EVERY = 15_000
+/**
+ * After a run is started, run again or cancelled here, the list is read again
+ * this soon, this many times, whether or not a run is live yet: GitHub makes
+ * a dispatched run a moment after it answers, so the read straight after the
+ * press found nothing live and nothing was read again until Refresh.
+ */
+const SOON = 5_000
+const OWED = 3
 
 const ROW = "group flex h-14 min-w-0 items-center gap-3 px-3"
 /** The state's column: one width, so the titles beside it start on one line. */
@@ -64,17 +73,36 @@ export function ActionsRuns({
     (p) => p.runs,
     { round: round + bump },
   )
-  // A list the reader has read further than its first page is left where it
-  // is: reading it again would put them back at the top.
-  const [further, setFurther] = useState<string | null>(null)
-  const extended = further === (workflow ?? "")
+  // Reads owed after an act of the reader's, so its run shows without Refresh.
+  const [owed, setOwed] = useState(0)
+  const [seenBump, setSeenBump] = useState(bump)
+  if (bump !== seenBump) {
+    setSeenBump(bump)
+    setOwed(OWED)
+  }
   const live = runs.items.some((run) => runState(run).live || runVerbs(run).cancel)
-  const { reload } = runs
+  // A list read further than its first page is left where it is: reading it
+  // again would put the reader back at the top. Another workflow, or this one
+  // again, starts at its first page and is watched again.
+  const due = runs.page === 1 && !runs.loading && !runs.error && (live || owed > 0)
+  const delay = live ? LIVE_EVERY : SOON
+  const reload = useRef(runs.reload)
   useEffect(() => {
-    if (!live || extended) return
-    const timer = setInterval(reload, LIVE_EVERY)
-    return () => clearInterval(timer)
-  }, [live, extended, reload])
+    reload.current = runs.reload
+  })
+  // Armed afresh once each answer lands (`loading` turns false), so one timer
+  // at a time and no read on top of one in flight; gone with the view.
+  useEffect(() => {
+    if (!due) return
+    return armReread(() => {
+      setOwed((n) => Math.max(0, n - 1))
+      reload.current()
+    }, delay)
+  }, [due, delay])
+  const changed = () => {
+    setOwed(OWED)
+    runs.reload()
+  }
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -92,21 +120,13 @@ export function ActionsRuns({
               run={run}
               now={now}
               workflow={workflow === null ? (names.get(run.workflowId) ?? run.name) : undefined}
-              onChanged={runs.reload}
+              onChanged={changed}
             />
           ))}
         </ol>
       )}
       <div className="pb-3">
-        <ShowMore
-          pages={{
-            ...runs,
-            more: () => {
-              setFurther(workflow ?? "")
-              runs.more()
-            },
-          }}
-        />
+        <ShowMore pages={runs} />
       </div>
     </div>
   )
@@ -165,13 +185,19 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
   const { path, confirm } = useRepo()
   const reason = useActReason("actions")
   const verbs = runVerbs(run)
+  // Held while GitHub is asked, so a second press is not a second re-run.
+  const [busy, setBusy] = useState(false)
   const rerun = async (failedOnly: boolean) => {
+    if (busy) return
+    setBusy(true)
     try {
       await post(path(`/actions/runs/${run.id}/rerun`), { failedOnly })
       notify.success(failedOnly ? "Re-running the failed jobs" : "Re-running")
       onChanged()
     } catch (err) {
       notify.error("GitHub did not re-run it", err)
+    } finally {
+      setBusy(false)
     }
   }
   const cancel = () =>
@@ -207,7 +233,7 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
       ) : verbs.rerunFailed ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label={label}>
+            <Button size="icon-sm" variant="ghost" aria-label={label} disabled={busy}>
               {icon}
             </Button>
           </DropdownMenuTrigger>
@@ -219,7 +245,7 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <IconAction label={label} onClick={() => void rerun(false)}>
+        <IconAction label={label} disabled={busy} onClick={() => void rerun(false)}>
           {icon}
         </IconAction>
       )}

@@ -194,6 +194,8 @@ export const workflows: GitHubWorkflow[] = [
         { name: "environment", required: true, type: "choice", options: ["staging", "production"] },
         { name: "dry_run", required: false, type: "boolean", default: "true" },
         { name: "note", required: false, type: "string" },
+        // Left blank it is not sent: the backend refuses "" for a number.
+        { name: "replicas", required: false, type: "number" },
       ],
     },
   },
