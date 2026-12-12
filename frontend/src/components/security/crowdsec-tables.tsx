@@ -29,6 +29,7 @@ import {
   detections,
   filterDecisions,
   originGroup,
+  releaseEach,
   originWords,
   releaseWords,
   scopeWord,
@@ -67,16 +68,14 @@ export async function releaseDecisions(
   value: string,
   confirm: string | undefined,
 ): Promise<"reported"> {
-  let released = 0
-  let gone = 0
-  for (const id of ids) {
-    try {
-      await del(`/security/crowdsec/decisions/${encodeURIComponent(String(id))}`, { confirm })
-      released++
-    } catch (err) {
-      if (!decisionGone(err)) throw err
-      gone++
-    }
+  const { released, gone, error } = await releaseEach(ids, (id) =>
+    del(`/security/crowdsec/decisions/${encodeURIComponent(String(id))}`, { confirm }),
+  )
+  // A refusal is the dialog's to show; what was released before or after it
+  // is said here, so it is not taken for nothing having happened.
+  if (error !== undefined) {
+    if (released > 0) notify.success(releaseWords(value, released, gone))
+    throw error
   }
   const words = releaseWords(value, released, gone)
   if (released === 0) notify.info(words)
