@@ -241,14 +241,14 @@ func applySocketPort(ctx context.Context, sock SSHSocket, ports []string, out Li
 			return err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out.Status("Reloading systemd and restarting %s", sock.Unit)
-	if b, err := socketSystemctl(ctx, "daemon-reload"); err != nil {
-		return fmt.Errorf("systemctl daemon-reload: %s", commandSaid(b, err))
+	if b, err := socketSystemctl(sctx, "daemon-reload"); err != nil {
+		return fmt.Errorf("systemctl daemon-reload: %s", systemctlSaid(ctx, sctx, b, err))
 	}
-	if b, err := socketSystemctl(ctx, "restart", sock.Unit); err != nil {
-		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, commandSaid(b, err))
+	if b, err := socketSystemctl(sctx, "restart", sock.Unit); err != nil {
+		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, systemctlSaid(ctx, sctx, b, err))
 	}
 	return nil
 }

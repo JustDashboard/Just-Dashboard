@@ -173,7 +173,7 @@ func TestTheSocketPutBackRunsAfterTheJobIsCancelled(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	// A restart killed with nothing printed still says why the move failed.
-	if !strings.Contains(err.Error(), "restart ssh.socket: context canceled") {
+	if !strings.Contains(err.Error(), "restart ssh.socket: stopped because the job was cancelled") {
 		t.Fatalf("the move's reason is empty: %v", err)
 	}
 	if got := strings.Join(calls, "; "); got != "daemon-reload; restart ssh.socket; daemon-reload; restart ssh.socket" {
@@ -181,6 +181,32 @@ func TestTheSocketPutBackRunsAfterTheJobIsCancelled(t *testing.T) {
 	}
 	if _, err := os.Stat(dropIn); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a socket drop-in that was not there before is still there: %v", err)
+	}
+}
+
+// A systemctl call cut short says why, after what it printed: killed, it
+// says only "signal: killed", which names neither the cancel nor the clock.
+func TestACutShortSystemctlSaysWhy(t *testing.T) {
+	killed := errors.New("signal: killed")
+	live := context.Background()
+	cancelled, cancel := context.WithCancel(live)
+	cancel()
+	late, stop := context.WithDeadline(live, time.Now().Add(-time.Second))
+	defer stop()
+	for _, c := range []struct {
+		job, own  context.Context
+		out, want string
+	}{
+		{live, live, "Job for ssh.socket failed.", "Job for ssh.socket failed."},
+		{live, live, "", "signal: killed"},
+		{cancelled, cancelled, "", "stopped because the job was cancelled"},
+		{cancelled, cancelled, "Job for ssh.socket canceled.", "Job for ssh.socket canceled; stopped because the job was cancelled"},
+		{late, late, "", "stopped because the job ran out of time"},
+		{live, late, "", "stopped after 30 seconds without finishing"},
+	} {
+		if got := systemctlSaid(c.job, c.own, []byte(c.out), killed); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.out, got, c.want)
+		}
 	}
 }
 

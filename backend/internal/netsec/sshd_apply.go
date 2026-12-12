@@ -954,13 +954,13 @@ func (p *SSHApplyPlan) restoreSocket(ctx context.Context) error {
 	// Its own clock, not the job's: a job cancelled or timed out mid-move is
 	// the likeliest reason to be here, and a put-back that ran on that
 	// context would never start, leaving the socket on no port at all.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	if b, err := socketSystemctl(ctx, "daemon-reload"); err != nil {
-		return fmt.Errorf("systemctl daemon-reload: %s", commandSaid(b, err))
+	if b, err := socketSystemctl(sctx, "daemon-reload"); err != nil {
+		return fmt.Errorf("systemctl daemon-reload: %s", systemctlSaid(sctx, sctx, b, err))
 	}
-	if b, err := socketSystemctl(ctx, "restart", p.Socket.Unit); err != nil {
-		return fmt.Errorf("systemctl restart %s: %s", p.Socket.Unit, commandSaid(b, err))
+	if b, err := socketSystemctl(sctx, "restart", p.Socket.Unit); err != nil {
+		return fmt.Errorf("systemctl restart %s: %s", p.Socket.Unit, systemctlSaid(sctx, sctx, b, err))
 	}
 	return nil
 }
@@ -972,6 +972,29 @@ func commandSaid(out []byte, err error) string {
 		return said
 	}
 	return err.Error()
+}
+
+// systemctlSaid is what a failed systemctl call printed, and why it stopped
+// when it was cut short. A killed call prints nothing or only part, and its
+// error ("signal: killed") says neither that nor why. job is the job's
+// context, own the call's: own runs out at its 30 seconds, job when the job
+// is cancelled or runs out of time.
+func systemctlSaid(job, own context.Context, out []byte, err error) string {
+	var why string
+	switch {
+	case errors.Is(job.Err(), context.Canceled):
+		why = "stopped because the job was cancelled"
+	case job.Err() != nil:
+		why = "stopped because the job ran out of time"
+	case own.Err() != nil:
+		why = "stopped after 30 seconds without finishing"
+	default:
+		return commandSaid(out, err)
+	}
+	if said := strings.TrimRight(strings.TrimSpace(string(out)), "."); said != "" {
+		return said + "; " + why
+	}
+	return why
 }
 
 // verifyDump compares `sshd -T` with what was asked. Only the kinds sshd prints
