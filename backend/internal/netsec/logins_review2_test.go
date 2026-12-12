@@ -147,6 +147,23 @@ func TestLoginsAuthLogReadAgainStoppedKeepsNothing(t *testing.T) {
 	}
 }
 
+// A read cut before it reached a whole line kept nothing: its record begins
+// now. With no beginning it was taken for one that covers the window, and
+// the page showed a quiet week.
+func TestLoginsAuthLogCutBeforeAnyLineBeginsNow(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	loginsWriteAuthLog(t, hostPathOf("/var/log/auth.log"), []string{now.Format("2006-01-02T15:04:05.000000+00:00") + " web-1 sshd[8]: Failed password for root from 203.0.113.9 port 2 ssh2"}, now)
+	old := authLogMaxBytes
+	authLogMaxBytes = 10
+	t.Cleanup(func() { authLogMaxBytes = old })
+	began := time.Now()
+	scan, err := scanAuthLogs(context.Background(), now.Add(-24*time.Hour), time.Time{})
+	if err != nil || scan == nil || !scan.Capped || scan.Covered || scan.Oldest.Before(began) {
+		t.Fatalf("scan %+v err %v, want cut, not covering, beginning now", scan, err)
+	}
+}
+
 // A request that has gone stops the read, and nothing it half read is kept
 // or handed to the next request.
 func TestLoginsAuthLogStopsWithItsRequest(t *testing.T) {
