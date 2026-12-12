@@ -34,18 +34,27 @@ import (
 var hostRoots = []string{"", "/host"}
 
 // hostPath is where this process reaches a host path: under the host's root
-// where it is there (hostRootsHostFirst), never the container's file of the
-// same name, which is not the host's wherever the container has its own (its
-// /usr, its /var/lib). A path that is nowhere is given under the first root,
-// so what is then made or reported there is still the host's.
+// where it is there (hostRootsHostFirst), its links resolved as on the host
+// (resolveInRoot), never the container's file of the same name, which is not
+// the host's wherever the container has its own (its /usr, its /var/lib).
+// Stated or listed at /host with its links left in, an absolute link (a
+// suricata.yaml kept in /usr/share) led into the container: Set-up called a
+// file the interface write reads "could not be read". A path that is nowhere
+// is given under the first root where it would be made (resolveForNew: a
+// link to nothing on the host is where it points there, not a file of this
+// process's that a stat of the link would find), so what is then made or
+// reported there is still the host's.
 func hostPath(path string) string {
 	roots := hostRootsHostFirst()
 	for _, root := range roots {
-		if _, err := os.Stat(root + path); err == nil {
-			return root + path
+		if real, err := resolveInRoot(root, path); err == nil {
+			return root + real
 		}
 	}
 	if len(roots) > 0 {
+		if real, err := resolveForNew(roots[0], path); err == nil {
+			return roots[0] + real
+		}
 		return roots[0] + path
 	}
 	return path

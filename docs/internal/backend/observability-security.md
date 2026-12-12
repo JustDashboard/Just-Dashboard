@@ -1272,8 +1272,9 @@ followed if it is a link, since a link there now was put there since and only ev
 the suricata account owns `/var/log/suricata` on the RHEL family, and on Ubuntu the syslog account's
 group can swap `/var/log/suricata` itself. logrotate's entries are read inside the host's root, a link
 among them followed as on the host. A path the engines look for (`hostPath`: the sources, the
-configuration's age, the rotation entries) is the host's while `/host` is mounted, never the
-container's file of the same name;
+configuration's age, the rotation entries, Set-up's check that the configuration is there) is the
+host's while `/host` is mounted, its links followed as on the host, never the container's file of the
+same name;
 up to 200 alerts are listed and every distinct signature in the part read is counted.
 `GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
 followed as the host would (an absolute link from the host's root, `..` never above it:

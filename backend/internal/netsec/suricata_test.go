@@ -455,6 +455,56 @@ func TestHostPathNeverTakesTheContainersFileWhileTheHostIsMounted(t *testing.T) 
 	}
 }
 
+// A host link is followed as on the host, inside the host's root: stated at
+// /host with the link left in, an absolute one led into this process's own
+// files, so Set-up called a suricata.yaml kept elsewhere on the host "could
+// not be read" while the interface write read it.
+func TestHostPathFollowsAHostLinkInsideTheHostsRoot(t *testing.T) {
+	host := t.TempDir()
+	// A folder this machine has nowhere, so the link leads nowhere outside
+	// the host's root.
+	kept := "/jd-suricata-kept-" + filepath.Base(host)
+	if err := os.MkdirAll(host+kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host+kept+"/suricata.yaml", []byte("%YAML 1.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(host+"/etc/suricata", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(kept+"/suricata.yaml", host+"/etc/suricata/suricata.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{"", host}
+	t.Cleanup(func() { hostRoots = prev })
+	got := hostPath("/etc/suricata/suricata.yaml")
+	if got != host+kept+"/suricata.yaml" {
+		t.Fatalf("a host link = %q, want where it leads under the host's root", got)
+	}
+	if _, err := os.Stat(got); err != nil {
+		t.Fatalf("the file the link leads to on the host is not there: %v", err)
+	}
+	// A link that leads nowhere on the host is not there: it is named where
+	// it leads under the host's root, not at the link, which a stat would
+	// follow to this machine's /etc/passwd.
+	if err := os.Symlink("/etc/passwd", host+"/etc/suricata/gone.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	got = hostPath("/etc/suricata/gone.yaml")
+	if got != host+"/etc/passwd" {
+		t.Fatalf("a link to nothing on the host = %q", got)
+	}
+	if _, err := os.Stat(got); err == nil {
+		t.Fatalf("a link to nothing on the host was found at %q", got)
+	}
+	// Nothing at all: named under the host's root as asked.
+	if got := hostPath("/etc/suricata/never.yaml"); got != host+"/etc/suricata/never.yaml" {
+		t.Fatalf("a path that is nowhere = %q", got)
+	}
+}
+
 // A logrotate entry that is a link is followed as on the host, inside the
 // host's root: followed from this process it led into the container's files.
 func TestLogrotateEntriesAreFollowedOnTheHost(t *testing.T) {
