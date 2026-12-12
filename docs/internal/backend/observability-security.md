@@ -776,7 +776,10 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.
   The error names the file that changed. A put-back after a failed step writes each file whole
   (`replaceFile`) and a put-back that fails is reported as such (`ErrSSHRestore`, which the job's
-  error passes on as it is), never as *restored*.
+  error passes on as it is), never as *restored*. sshd's files, their `.bak`, the backup partners'
+  drop-in, the socket drop-in and fail2ban's jail drop-in are all written one way (`swapInFile`): a
+  temporary file beside the target, its mode set on the open file rather than by name after the
+  close, synced, then renamed over it.
   `matchesReordered` reads each block's whole criteria (the page's `Criteria` is clipped at 200
   characters) and its lines, so two blocks with the same criteria that set a keyword to different
   values are told apart. Two blocks cannot both match when a criterion both carry cannot hold for one

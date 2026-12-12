@@ -1476,7 +1476,8 @@ func writeSSHFile(path, content string) error {
 	}
 	mode := fileModeOr(path, 0o600)
 	if prev, err := os.ReadFile(path); err == nil {
-		os.WriteFile(path+".bak", prev, mode)
+		// The copy is a courtesy: one that cannot be written stops nothing.
+		_ = swapInFile(path+".bak", ".jd-sshd-*", prev, mode)
 	}
 	return replaceFile(path, content, mode)
 }
@@ -1484,28 +1485,43 @@ func writeSSHFile(path, content string) error {
 // replaceFile swaps content in whole: a reader sees the old file or the new
 // one, never half of either.
 func replaceFile(path, content string, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".jd-sshd-*")
+	return swapInFile(path, ".jd-sshd-*", []byte(content), mode)
+}
+
+// swapInFile is the one way this package's sshd, socket and jail files are
+// written: a temporary file beside path, its mode set on the open file
+// (never by name, which follows whatever link is put at that name once it is
+// closed), synced, then renamed over path. prefix names the temporary file,
+// starting with a dot and ending in no suffix a reader of the directory
+// globs.
+func swapInFile(path, prefix string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), prefix)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(content); err != nil {
-		tmp.Close()
+	err = func() error {
+		if _, err := tmp.Write(data); err != nil {
+			return err
+		}
+		if err := tmp.Chmod(mode); err != nil {
+			return err
+		}
+		return tmp.Sync()
+	}()
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
+	swapTempWritten(tmp.Name())
 	return os.Rename(tmp.Name(), path)
 }
+
+// swapTempWritten runs once the temporary file is written and closed, before
+// it is renamed over the file, for a test to swap a link in.
+var swapTempWritten = func(string) {}
 
 func fileModeOr(path string, fallback os.FileMode) os.FileMode {
 	if st, err := os.Stat(path); err == nil {

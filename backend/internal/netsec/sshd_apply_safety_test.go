@@ -217,6 +217,60 @@ func TestASocketThatWillNotMoveIsPutBack(t *testing.T) {
 	}
 }
 
+// Every sshd, socket and jail file is written the one way: the mode is set
+// on the open temporary file before it is renamed. Set by name after the
+// close, it followed a link swapped in at the temporary name and changed the
+// mode of whatever the link named. Each writer is tried with a link swapped
+// in, then without.
+func TestSSHFilesSetTheirModeOnTheOpenFile(t *testing.T) {
+	for _, w := range []struct {
+		name  string
+		write func(path string) error
+		mode  os.FileMode
+	}{
+		{"replaceFile", func(p string) error { return replaceFile(p, "after\n", 0o644) }, 0o644},
+		{"writeSSHFile", func(p string) error { return writeSSHFile(p, "after\n") }, 0o600},
+		{"writePeersFile", func(p string) error { return writePeersFile(p, "after\n") }, 0o644},
+		{"writeJailOverride", func(p string) error { return writeJailOverride(p, "after\n") }, 0o644},
+	} {
+		t.Run(w.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "00-just-dashboard.conf")
+			victim := filepath.Join(t.TempDir(), "shadow")
+			if err := os.WriteFile(victim, []byte("secret\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			prev := swapTempWritten
+			t.Cleanup(func() { swapTempWritten = prev })
+			swapTempWritten = func(tmp string) {
+				if err := os.Remove(tmp); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(victim, tmp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_ = w.write(path)
+			if st, err := os.Stat(victim); err != nil || st.Mode().Perm() != 0o600 {
+				t.Fatalf("the file a link named is now %v, %v", st.Mode().Perm(), err)
+			}
+			swapTempWritten = prev
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if err := w.write(path); err != nil {
+				t.Fatal(err)
+			}
+			st, err := os.Lstat(path)
+			if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != w.mode {
+				t.Fatalf("written as %v, %v", st.Mode(), err)
+			}
+			if body, _ := os.ReadFile(path); string(body) != "after\n" {
+				t.Fatalf("body %q", body)
+			}
+		})
+	}
+}
+
 // A ListenAddress with its own port is listened on whatever Port says: a
 // move would change nothing there and report it moved.
 func TestAPortMoveIsRefusedWhereListenAddressNamesItsOwnPort(t *testing.T) {
