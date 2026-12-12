@@ -391,7 +391,12 @@ test("the table and the boundary stand still while the findings' reads land", as
   await page.goto("/security")
   const table = page.locator("[data-section=overview-protection]")
   const boundary = page.locator("[data-section=access-boundary]")
-  await expect(boundary).toContainText("5 of 5 held")
+  // Until every read has answered, what is under the line waits as bones,
+  // so nothing a reader has read is moved when the findings land.
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await expect(boundary.locator("[data-check]")).toHaveCount(5)
+  await expect(boundary).not.toContainText("held")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "reading")
   await risen(page)
   const before = await tops([table, boundary])
 

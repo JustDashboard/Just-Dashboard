@@ -5,6 +5,7 @@ import {
   protectionLayers,
   settled,
   somethingUnread,
+  waitingLayers,
 } from "./overview-model"
 
 // Example data only: documentation ranges and made-up tailnet addresses.
@@ -292,7 +293,9 @@ describe("findings", () => {
     expect(somethingUnread(healthy({ connections: failed }))).toBe(true)
     expect(somethingUnread(healthy({ exposure: failed }))).toBe(true)
     // An answer held through a later failure is still read.
-    expect(somethingUnread(healthy({ firewall: { ...done(firewall()), stale: new Error("x") } }))).toBe(false)
+    expect(
+      somethingUnread(healthy({ firewall: { ...done(firewall()), stale: new Error("x") } })),
+    ).toBe(false)
   })
 
   test("reads still out or failed say nothing", () => {
@@ -419,11 +422,17 @@ describe("protection layers", () => {
       open: [{ text: "100.64.0.0/10", mono: true }],
     })
     const access = (allowlist, grade) =>
-      layer(healthy({ exposure: done({ grade, summary: "", allowlist, interfaces: [] }) }), "access")
+      layer(
+        healthy({ exposure: done({ grade, summary: "", allowlist, interfaces: [] }) }),
+        "access",
+      )
     expect(access(["100.64.0.0/10", "0.0.0.0/0"], "open")).toMatchObject({
       tone: "danger",
       word: "anyone",
-      open: [{ text: "100.64.0.0/10", tone: undefined }, { text: "0.0.0.0/0", tone: "danger" }],
+      open: [
+        { text: "100.64.0.0/10", tone: undefined },
+        { text: "0.0.0.0/0", tone: "danger" },
+      ],
     })
     // Two halves admit everyone between them: both are said in red.
     expect(access(["0.0.0.0/1", "128.0.0.0/1"], "open")).toMatchObject({
@@ -438,6 +447,18 @@ describe("protection layers", () => {
       tone: "running",
       open: [{ text: "loopback only" }],
     })
+  })
+
+  test("until every read has answered each row waits, but for one the reader may not read", () => {
+    const layers = protectionLayers(healthy({ sshd: closed, firewall: failed }))
+    expect(waitingLayers(layers).map((l) => l.state.kind)).toEqual([
+      "reading",
+      "reading",
+      "closed",
+      "reading",
+      "reading",
+      "reading",
+    ])
   })
 
   test("a layer whose read failed after it answered is its last reading, marked so", () => {

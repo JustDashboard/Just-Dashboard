@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import { get } from "@/lib/api"
 import type {
   AccessBoundary,
@@ -22,6 +23,7 @@ import {
   protectionLayers,
   settled,
   somethingUnread,
+  waitingLayers,
   type LayerId,
   type OverviewReads,
   type Read,
@@ -114,6 +116,8 @@ export default function SecurityOverviewPage() {
     attempts: read(attempts, !admin),
   }
 
+  const ready = settled(reads)
+
   const retry = (id: LayerId) => {
     const again: Record<LayerId, () => void> = {
       firewall: refreshFirewall,
@@ -141,14 +145,25 @@ export default function SecurityOverviewPage() {
         onRetry={refreshExposure}
       />
 
-      <OverviewFindings
-        findings={settled(reads) ? overviewFindings(reads) : undefined}
-        unread={somethingUnread(reads)}
-      />
+      {/* Until every read has answered the findings are not known, and what
+          is under them would be pushed down when they land: so everything
+          under the line waits as one skeleton and is drawn once, as a new
+          block rather than one that moves (D11). */}
+      <Fragment key={ready ? "read" : "reading"}>
+        <OverviewFindings
+          findings={ready ? overviewFindings(reads) : undefined}
+          unread={ready && somethingUnread(reads)}
+        />
 
-      <OverviewProtection layers={protectionLayers(reads)} onRetry={retry} />
+        <OverviewProtection
+          layers={ready ? protectionLayers(reads) : waitingLayers(protectionLayers(reads))}
+          onRetry={retry}
+        />
 
-      <BoundaryPanel boundary={boundary} />
+        <BoundaryPanel
+          boundary={ready ? boundary : { ...boundary, data: undefined, error: undefined }}
+        />
+      </Fragment>
     </Page>
   )
 }

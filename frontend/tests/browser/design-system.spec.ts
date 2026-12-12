@@ -8,6 +8,7 @@ import { SHIFT_BUDGET, watchShifts } from "./layout-shift"
 import { mockWorkbench } from "./workbench-fixture"
 import { mockProxy, mockShowcase } from "./proxy-fixtures"
 import { mockIntrusion } from "./security-intrusion-fixture"
+import { mockLogins } from "./security-logins-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
@@ -1210,6 +1211,8 @@ const ARRIVING: [path: string, mock: (page: Page) => Promise<unknown>][] = [
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/security/intrusion", (page) => mockIntrusion(page)],
   ["/security/ssh", (page) => mockIntrusion(page)],
+  ["/security", (page) => mockLogins(page)],
+  ["/security/logins", (page) => mockLogins(page)],
   [
     "/network/firewall",
     // With a way in to preserve: the block that lists them is not on the page
@@ -1463,6 +1466,10 @@ const IDENTITY_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][
   ["/packages/nginx", (page) => mockPackages(page)],
   ["/security/intrusion/jails/sshd", (page) => mockIntrusion(page)],
   ["/security/ssh", (page) => mockIntrusion(page)],
+  // Every Security page opens on an identity line, the overview's included.
+  ["/security", (page) => mockLogins(page)],
+  ["/security/intrusion", (page) => mockIntrusion(page)],
+  ["/security/logins", (page) => mockLogins(page)],
   ["/proxy", (page) => mockShowcase(page)],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/network/interfaces/ens3", (page) => mockNetwork(page)],

@@ -604,6 +604,19 @@ export function connectionsLayer(read: Read<Connections>): LayerState {
   })
 }
 
+/**
+ * The rows as they stand until every read has answered: each layer that
+ * would read, or say it is unreadable, waits with its bones. The findings
+ * above the table are not known until then, and a table drawn early was
+ * pushed down by them the moment they landed (D11); only "administrators
+ * only", which is known before anything is asked, is said at once.
+ */
+export function waitingLayers(layers: Layer[]): Layer[] {
+  return layers.map((layer) =>
+    layer.state.kind === "closed" ? layer : { ...layer, state: { kind: "reading" } },
+  )
+}
+
 /** The Protection table's rows, in the order a connection meets them. */
 export function protectionLayers(reads: OverviewReads): Layer[] {
   const states: Record<LayerId, LayerState> = {

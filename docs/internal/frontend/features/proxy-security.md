@@ -237,8 +237,11 @@ and nothing found the line is "Not every layer could be read" in amber instead (
 so an empty list is never an all-clear. **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
-word, then *through*, *now* and *open to*. A row whose read is out holds its height with bones, a
-failed one says "unreadable" with Retry, and one the reader may not read says "administrators only"
+word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table
+and the boundary wait as one skeleton (`waitingLayers`: each row's bones, at its height) and are then
+drawn at once, so a table drawn early is never pushed down by findings landing above it (D11;
+`design-system.spec.ts` lands the reads apart on `/security` and `/security/logins`). A failed row
+says "unreadable" with Retry, and one the reader may not read says "administrators only"
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
 and the cards switch by the panel's own width (`@3xl/protection`), not the window's, so beside an
