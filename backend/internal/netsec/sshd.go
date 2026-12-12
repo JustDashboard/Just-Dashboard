@@ -48,6 +48,10 @@ type SSHDConfig struct {
 	// the difference between a settings page and an unmarked edit of a file
 	// somebody else may be managing.
 	ManagedFile string `json:"managedFile,omitempty"`
+	// LegacyFile is the drop-in 0.9.2 and earlier wrote, when it is still
+	// there: the next change moves its lines into ManagedFile and removes it,
+	// and the review says so.
+	LegacyFile string `json:"legacyFile,omitempty"`
 	// KeyedAccounts is who could still get in with password authentication
 	// switched off, with every key each one holds. Turning passwords off with
 	// this list empty is a lockout, and it is the commonest way people lock
@@ -311,6 +315,8 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 	cfg.ManagedFile = filepath.Join(sshConfigDir, "sshd_config.d", managedDropIn)
 	if tree == nil || !tree.IncludesDropIns {
 		cfg.ManagedFile = cfg.ConfigFile
+	} else if legacy := filepath.Join(filepath.Dir(cfg.ManagedFile), legacyDropIn); h.exists(legacy) {
+		cfg.LegacyFile = legacy
 	}
 
 	cfg.KeySources.Files = keyFilePatterns(values)
@@ -340,17 +346,15 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 }
 
 // keyFilePatterns are AuthorizedKeysFile's patterns, as sshd -T prints them on
-// one line or the files set them.
+// one line or the first line of the files sets them.
 func keyFilePatterns(values map[string][]string) []string {
 	raw := values["authorizedkeysfile"]
 	if len(raw) == 0 {
 		return append([]string{}, defaultAuthorizedKeysFiles...)
 	}
-	out := []string{}
-	for _, line := range raw {
-		out = append(out, strings.Fields(line)...)
-	}
-	return out
+	// The first line that sets it decides it, as for any keyword sshd does
+	// not add up: read from the files, a second line is one sshd ignores.
+	return strings.Fields(raw[0])
 }
 
 // addGroups fills each keyed account's groups, for AllowGroups and DenyGroups.

@@ -152,6 +152,10 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		case errors.Is(err, netsec.ErrSELinuxPort):
 			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_selinux"})
 			return httpx.Err(http.StatusConflict, "selinux_port", err.Error())
+		case errors.Is(err, netsec.ErrSSHSideEffect):
+			// The write would move a directive the review never showed.
+			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_side_effect"})
+			return httpx.Err(http.StatusConflict, "would_also_change", err.Error())
 		}
 		return httpx.Refused(err)
 	}

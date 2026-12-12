@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -89,6 +90,9 @@ type SSHMatch struct {
 	// Own marks the dashboard's own blocks (the backup partners' drop-in),
 	// which are not an override somebody else left behind.
 	Own bool `json:"own,omitempty"`
+	// Keys are the keywords the block sets, lowercase, so a change to one of
+	// them can say that this block still decides it for whom it matches.
+	Keys []string `json:"keys,omitempty"`
 }
 
 // sshTree is the configuration as sshd reads it: every unconditional value in
@@ -178,11 +182,20 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 			})
 			for sc.Scan() {
 				n++
-				if k, v, ok := splitDirective(sc.Text()); ok && k == "match" {
+				k, v, ok := splitDirective(sc.Text())
+				if !ok {
+					continue
+				}
+				if k == "match" {
 					t.Matches = append(t.Matches, SSHMatch{
 						Criteria: clipText(v, 200), File: p, Line: n,
 						Own: filepath.Base(p) == peersDropIn,
 					})
+					continue
+				}
+				last := &t.Matches[len(t.Matches)-1]
+				if k = sshKeyword(k); !slices.Contains(last.Keys, k) && len(last.Keys) < 64 {
+					last.Keys = append(last.Keys, k)
 				}
 			}
 			break
@@ -205,14 +218,21 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 			}
 			continue
 		}
-		if key == "challengeresponseauthentication" {
-			// The old name of the same setting since OpenSSH 8.7: whichever
-			// of the two comes first decides it.
-			key = "kbdinteractiveauthentication"
-		}
+		key = sshKeyword(key)
 		t.Values[key] = append(t.Values[key], sshValue{Value: value, File: p, Line: n})
 	}
 	return sc.Err()
+}
+
+// sshKeyword folds a keyword onto the one name sshd keeps its value under.
+// ChallengeResponseAuthentication is the old name of
+// KbdInteractiveAuthentication since OpenSSH 8.7: whichever of the two comes
+// first decides it, so a reader of either has to count both.
+func sshKeyword(key string) string {
+	if key == "challengeresponseauthentication" {
+		return "kbdinteractiveauthentication"
+	}
+	return key
 }
 
 // glob expands an Include pattern in sshd's order (lexical), counting the

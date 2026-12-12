@@ -244,11 +244,16 @@ func applySocketPort(ctx context.Context, sock SSHSocket, ports []string, out Li
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out.Status("Reloading systemd and restarting %s", sock.Unit)
-	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "daemon-reload").CombinedOutput(); err != nil {
+	if b, err := socketSystemctl(ctx, "daemon-reload"); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %s", strings.TrimSpace(string(b)))
 	}
-	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "restart", sock.Unit).CombinedOutput(); err != nil {
+	if b, err := socketSystemctl(ctx, "restart", sock.Unit); err != nil {
 		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, strings.TrimSpace(string(b)))
 	}
 	return nil
+}
+
+// socketSystemctl runs systemctl for the socket's move and its put-back.
+var socketSystemctl = func(ctx context.Context, args ...string) ([]byte, error) {
+	return hostexec.CommandOnHost(ctx, "systemctl", args...).CombinedOutput()
 }

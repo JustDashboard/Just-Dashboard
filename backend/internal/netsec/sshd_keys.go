@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -179,15 +180,40 @@ func expandKeyFile(pattern string, acct passwdEntry) (string, bool) {
 // that exists and cannot be read is reported, so the caller can say the list
 // is short.
 func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
-	f, err := os.Open(opened)
+	f, err := openRegular(opened)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errNotRegular) {
 			return nil, nil
 		}
 		return nil, err
 	}
 	defer f.Close()
 	return parseAuthorizedKeys(io.LimitReader(f, maxKeyFileBytes), shown), nil
+}
+
+// errNotRegular is a key file that is a pipe, a device or a directory.
+var errNotRegular = errors.New("not a regular file")
+
+// openRegular opens a file an account controls the way sshd's auth_openfile
+// does: without blocking, and only if it is a regular file. Any account can
+// make ~/.ssh/authorized_keys a FIFO; opened plainly, that hangs every read of
+// this page and every SSH apply's plan until somebody writes to it. sshd
+// refuses such a file, so it holds no key here either.
+func openRegular(p string) (*os.File, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		f.Close()
+		return nil, errNotRegular
+	}
+	return f, nil
 }
 
 // parseAuthorizedKeys reads the lines sshd would accept, in one pass. A line
@@ -326,7 +352,12 @@ func readHostKeys(paths []string, open func(string) string) []HostKey {
 		}
 		seen[p] = true
 		pub := p + ".pub"
-		raw, err := os.ReadFile(open(pub))
+		f, err := openRegular(open(pub))
+		if err != nil {
+			continue
+		}
+		raw, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
+		f.Close()
 		if err != nil || len(raw) > 64<<10 {
 			continue
 		}
