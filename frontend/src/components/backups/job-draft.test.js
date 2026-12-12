@@ -169,6 +169,9 @@ describe("a new backup's draft", () => {
     )
     expect(resourceForFolder(resources, "/var/lib/docker/volumes")).toBeUndefined()
     expect(resourceForFolder(resources, "relative")).toBeUndefined()
+    // A folder two things share is the folder, not one of them.
+    const twin = { ...volume, id: "twin", name: "twin" }
+    expect(resourceForFolder([volume, twin], volume.suggest.sources[0])).toBeUndefined()
     // A volume kept elsewhere is not a pick, whatever its folder.
     expect(
       resourceForFolder([{ ...elsewhere, suggest: volume.suggest }], volume.suggest.sources[0]),

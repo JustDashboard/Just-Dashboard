@@ -84,7 +84,8 @@ export { key as resourceKey }
 
 /**
  * The thing on the server a folder is, when it is exactly the one folder a
- * job for that thing takes: a volume's data folder, a stack's. A link that
+ * job for that thing takes (a volume's data folder, a stack's) and no other
+ * thing's. A link that
  * names the folder (`?source=`, from a volume's menu or a deployment's
  * storage) then arrives with the thing picked, which brings the containers to
  * hold still and its name, as the coverage list's Back up does.
@@ -95,12 +96,15 @@ export function resourceForFolder(
 ): BackupResource | undefined {
   if (!folder.trim().startsWith("/")) return undefined
   const wanted = cleanPath(folder.trim())
-  return pickable(resources).find(
+  const things = pickable(resources).filter(
     (resource) =>
       resource.suggest.sources.length === 1 &&
       (resource.suggest.databaseDumps ?? []).length === 0 &&
       cleanPath(resource.suggest.sources[0]) === wanted,
   )
+  // Two things that share the folder leave nothing to choose between: the
+  // folder stays the job's own line.
+  return things.length === 1 ? things[0] : undefined
 }
 
 /**
