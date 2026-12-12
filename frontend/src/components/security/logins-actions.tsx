@@ -7,7 +7,7 @@ import type { LoginSession } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { blockAddress } from "@/components/security/address-verbs"
-import { sessionFrom } from "@/components/security/logins-reading"
+import { sessionEndPath, sessionFrom } from "@/components/security/logins-reading"
 import { InitialsMark } from "@/components/user-avatar"
 
 /**
@@ -58,8 +58,10 @@ export function useEndSession(onEnded: () => void) {
         </p>
       ),
       action: async () => {
+        const path = sessionEndPath(session)
+        if (!path) return
         try {
-          await post(`/ssh-sessions/${session.pid}/disconnect`, {})
+          await post(path, {})
         } catch (err) {
           // Refused or gone already (404), or still open (409): the list is
           // read again either way, so a row that has ended does not stay.

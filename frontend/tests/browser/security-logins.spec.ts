@@ -263,7 +263,7 @@ test.describe("logins", () => {
         body: JSON.stringify({
           error: {
             code: "session_not_found",
-            message: "No interactive login is running as that process; it may have ended already.",
+            message: "That login is no longer running; it may have ended already.",
           },
         }),
       }),
@@ -276,6 +276,31 @@ test.describe("logins", () => {
     await dialog.getByRole("button", { name: "End", exact: true }).click()
     await expect(page.getByText(/it may have ended already/).first()).toBeVisible()
     await expect.poll(() => reads).toBeGreaterThan(before)
+  })
+
+  test("a session whose leader has gone is ended by logind's id; one with neither has no End", async ({
+    page,
+  }) => {
+    const mutations: Mutation[] = []
+    const leaderless = { ...loginSessions[1], pid: undefined, id: "c7", tty: "pts/7" }
+    const neither = { ...loginSessions[1], pid: undefined, id: undefined, tty: "pts/8" }
+    await mock(page, mutations, {
+      overrides: { "/ssh-sessions": [...loginSessions, leaderless, neither] },
+    })
+    await page.goto(LOGINS)
+    await loaded(page)
+    await expect(rowOf(page, "Signed in now", "pts/8")).toBeVisible()
+    await expect(
+      rowOf(page, "Signed in now", "pts/8").getByRole("button", { name: /^End/ }),
+    ).toHaveCount(0)
+    await page.getByRole("button", { name: "End deploy's session on pts/7", exact: true }).click()
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+    await expect(dialog).toContainText("End deploy's session")
+    await dialog.getByRole("button", { name: "End", exact: true }).click()
+    await expect
+      .poll(() => mutations.map((m) => `${m.method} ${m.path}`))
+      .toEqual(["POST /ssh-sessions/logind/c7/disconnect"])
+    await expect(dialog).toHaveCount(0)
   })
 
   test("each finding has its one button: End, Block or the SSH setting", async ({ page }) => {

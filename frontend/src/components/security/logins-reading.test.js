@@ -14,6 +14,7 @@ import {
   methodWords,
   recordAccounts,
   refusedBy,
+  sessionEndPath,
   sessionFrom,
   signedInWords,
   sourceName,
@@ -285,4 +286,11 @@ test("the old ?failed=1 lands on Failed attempts", () => {
   expect(askedView(new URLSearchParams("tab=history&failed=1"))).toBe("history")
   expect(askedView(new URLSearchParams("tab=nope"))).toBeUndefined()
   expect(askedView(new URLSearchParams(""))).toBeUndefined()
+})
+
+test("a session is ended by its process, or by logind's id when its leader has gone", () => {
+  expect(sessionEndPath({ pid: 4242, id: "c4" })).toBe("/ssh-sessions/4242/disconnect")
+  expect(sessionEndPath({ id: "c7" })).toBe("/ssh-sessions/logind/c7/disconnect")
+  expect(sessionEndPath({ pid: 0, id: "12" })).toBe("/ssh-sessions/logind/12/disconnect")
+  expect(sessionEndPath({})).toBeUndefined()
 })
