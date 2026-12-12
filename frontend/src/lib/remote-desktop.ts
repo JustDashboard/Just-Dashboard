@@ -1,5 +1,4 @@
 import { API_BASE } from "@/lib/api"
-import { LANES } from "@/lib/hue"
 import { plural } from "@/lib/format"
 
 /**
@@ -29,7 +28,11 @@ export type RdComputer = {
   createdAt: number
   updatedAt: number
   lastSessionAt: number
-  /** The stream bridge's id for the computer once it is paired with Sunshine; 0 before. */
+  /**
+   * The stream bridge's id for the computer's Sunshine, saved when pairing
+   * starts; 0 before. It does not say the pairing finished: `streamPaired`
+   * on a computer's view does.
+   */
   streamHostId: number
   /**
    * Whether RDP's Graphics Pipeline is asked for. Off, guacd draws on the
@@ -58,7 +61,13 @@ export type RdPeer = {
   lastSeen: number
 }
 
-export type RdComputerView = RdComputer & { peer?: RdPeer; reach: RdReach; live: number }
+export type RdComputerView = RdComputer & {
+  peer?: RdPeer
+  reach: RdReach
+  live: number
+  /** The stream bridge holds a finished pairing with the computer's Sunshine, read just now. */
+  streamPaired: boolean
+}
 
 export type RdEngine = {
   state: "missing" | "running" | "stopped" | "unavailable" | "foreign"
@@ -73,7 +82,23 @@ export type RdEngine = {
   error?: string
 }
 
-export type RdTailnet = { installed: boolean; self?: RdPeer; peers: RdPeer[]; error?: string }
+/**
+ * This server's tailnet. `running` is tailscaled up and logged in: installed
+ * and stopped, it knows no device and reaches none.
+ */
+export type RdTailnet = {
+  installed: boolean
+  running: boolean
+  self?: RdPeer
+  peers: RdPeer[]
+  error?: string
+}
+
+/** Whether Remote Desktop can reach computers over the tailnet, in one word for the page. */
+export function tailnetState(tailnet: Pick<RdTailnet, "installed" | "running">) {
+  if (!tailnet.installed) return "absent" as const
+  return tailnet.running ? ("on" as const) : ("off" as const)
+}
 
 export type RdSession = {
   id: number
@@ -179,14 +204,29 @@ export function peerName(peer: Pick<RdPeer, "dnsName" | "name">) {
 
 /**
  * The tailnet's desktops not added yet, online ones first: what the add flow
- * offers and what the overview lists under the computers.
+ * offers and what the overview lists beside the computers.
+ *
+ * A device is taken when a computer was added from it, when the backend
+ * matched a computer to it (`peer`), or when a computer's address names it
+ * as the backend would (`peerNamed`): a computer added by its full MagicDNS
+ * name, or by its host name, was offered again as not added.
  */
-export function candidates(tailnet: RdTailnet, computers: readonly RdComputer[]) {
-  const taken = new Set(computers.map((computer) => computer.peerId).filter(Boolean))
-  const hosts = new Set(computers.map((computer) => computer.host.toLowerCase()))
+export function candidates(
+  tailnet: RdTailnet,
+  computers: readonly (RdComputer & { peer?: Pick<RdPeer, "id"> })[],
+) {
+  const taken = new Set(
+    computers
+      .flatMap((computer) => [
+        computer.peerId,
+        computer.peer?.id,
+        peerNamed(computer.host, tailnet.peers)?.id,
+      ])
+      .filter(Boolean),
+  )
   return tailnet.peers
     .filter((peer) => peerOS(peer.os) !== undefined)
-    .filter((peer) => !taken.has(peer.id) && !hosts.has(peer.address) && !hosts.has(peerName(peer)))
+    .filter((peer) => !taken.has(peer.id))
     .sort(
       (a, b) =>
         Number(b.online) - Number(a.online) ||
@@ -195,16 +235,36 @@ export function candidates(tailnet: RdTailnet, computers: readonly RdComputer[])
     )
 }
 
-/** The lane palette without slate, which a bar uses for "everything else". */
-export const COMPUTER_HUES = LANES.filter((hue) => hue !== "var(--tag-slate)")
-
 /**
- * Each computer's hue, dealt in the order the computers were added so a new
- * one never repaints the others: its card's edge, its wire, its key in a row.
+ * The tailnet device an address names, as the backend's `matchPeer` reads
+ * it: a tailnet address or full MagicDNS name, then a MagicDNS short name,
+ * then a device's host name, case and a trailing dot aside. The tailnet
+ * numbers MagicDNS names apart and not host names, so a name two devices
+ * share at one level names neither: a computer added as "desktop" took
+ * "desktop-1" off the list too when both machines were called DESKTOP.
  */
-export function computerHues(computers: readonly Pick<RdComputer, "id" | "createdAt">[]) {
-  const order = [...computers].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-  return new Map(order.map((c, index) => [c.id, COMPUTER_HUES[index % COMPUTER_HUES.length]]))
+export function peerNamed<P extends Pick<RdPeer, "address" | "dnsName" | "name">>(
+  host: string,
+  peers: readonly P[],
+): P | undefined {
+  const name = bareName(host)
+  if (!name) return undefined
+  const ways: ((peer: P) => boolean)[] = [
+    (peer) => name === peer.address || name === bareName(peer.dnsName),
+    (peer) => name === bareName(peer.dnsName).split(".")[0],
+    (peer) => name === peer.name.toLowerCase(),
+  ]
+  for (const way of ways) {
+    const found = peers.filter(way)
+    if (found.length === 1) return found[0]
+    if (found.length > 1) return undefined
+  }
+  return undefined
+}
+
+/** A host name as names compare: lower case, without DNS's trailing dot. */
+function bareName(name: string) {
+  return name.toLowerCase().replace(/\.$/, "")
 }
 
 export type Reachability = {
@@ -241,7 +301,10 @@ export function overviewVerdict(o: RdOverview) {
     return { tone: "success" as const, label: `${plural(live, "session")} open`, live: true }
   const ready = o.computers.filter((c) => c.reach.state === "open").length
   if (ready === o.computers.length)
-    return { tone: "success" as const, label: `All ${o.computers.length} ready` }
+    return {
+      tone: "success" as const,
+      label: ready === 1 ? "Ready" : `All ${o.computers.length} ready`,
+    }
   return {
     tone: ready === 0 ? ("warning" as const) : ("neutral" as const),
     label: `${ready} of ${o.computers.length} ready`,
@@ -401,10 +464,44 @@ export function sessionMode(raw: string | null | undefined): SessionMode {
  * paired with Sunshine opens in Stream: Apple's Screen Sharing serves
  * anything but Apple's own client a few frames a second, so Control on a
  * Mac is for signing in and setting up. Everything else opens in Control,
- * which needs nothing installed.
+ * which needs nothing installed, and so does a Mac whose pairing never
+ * finished or whose bridge is not running: Stream would open on a step.
  */
-export function defaultSessionMode(computer: Pick<RdComputer, "os" | "streamHostId">): SessionMode {
-  return computer.os === "macos" && computer.streamHostId > 0 ? "stream" : "control"
+export function defaultSessionMode(
+  computer: Pick<RdComputerView, "os" | "streamPaired">,
+): SessionMode {
+  return computer.os === "macos" && computer.streamPaired ? "stream" : "control"
+}
+
+/**
+ * The mode a session opened without one moves to, decided once, on the
+ * first reading of its computer: `undefined` to stay. `streamPaired` is read
+ * off the bridge on every poll, and a bridge slow to answer once reads as
+ * not paired, so a rule that followed every reading moved a Control session
+ * a Mac had settled into over to Stream, or back, under the reader.
+ */
+export function settledMode({
+  chosen,
+  settled,
+  preferred,
+  mode,
+}: {
+  /** The address or the reader chose the mode. */
+  chosen: boolean
+  /** The computer's own mode was already taken or kept. */
+  settled: boolean
+  /** The computer's own mode, once it has been read. */
+  preferred: SessionMode | undefined
+  mode: SessionMode
+}): { settled: boolean; to?: SessionMode } {
+  if (chosen || settled) return { settled: true }
+  if (!preferred) return { settled: false }
+  return preferred === mode ? { settled: true } : { settled: true, to: preferred }
+}
+
+/** Where a computer's card leads, and the other way into it: the menu's. */
+export function sessionModeHref(id: string, mode: SessionMode) {
+  return `${sessionHref(id)}?mode=${mode}`
 }
 
 /** Sunshine's port for pairing and the list of what it streams. */

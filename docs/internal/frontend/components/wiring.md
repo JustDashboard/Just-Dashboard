@@ -21,7 +21,8 @@ A picture that is the hub shape uses `WireFlow` and lays its nodes by hand only 
 shape. In 0.9.0 the account's access picture and the link picture (Settings → Connect, Settings →
 Hub) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
 pictures (`alerts/kit.tsx`), the proxy's route picture (`proxy/route-picture.tsx`), the stream
-picture (`proxy/stream-picture.tsx`) and Remote Desktop's (`remote-desktop/picture.tsx`). The
+picture (`proxy/stream-picture.tsx`) and Remote Desktop's, `remote-desktop/picture.tsx` (removed
+with the page's picture on 11 Dec 2026 under *No illustrations*). The
 others the 0.9.0 pass looked at stay laid by hand on purpose: the procs wiring picture, the stack
 map (many to many), a project's runtime lanes, the routing decision's two columns, the ports
 picture (networks to programs). Porting those would either lose what they show or grow `WireFlow`
@@ -114,8 +115,7 @@ still under reduced motion, while the tab is hidden and while the reader has pau
   are named (the Network overview, the link picture).
 - `marks`: `WireMarks` (below), a row of the start column's marks, the hub with its words under it, and a row of the end
   column's marks, the lines running down between them, for a picture whose nodes a list under it
-  names again (Notifications, Backups, the proxy's alerts, routes and streams, Remote Desktop, the
-  account). The lines to the end row
+  names again (Notifications, Backups, the proxy's alerts, routes and streams, the account). The lines to the end row
   leave from under the hub's words, so none runs through them. Until 0.9.0 the words were printed
   over the first row, which named that row (the not-found page's "?" read "This server"), and the
   account picture's own phone layout ran its lines through the account's name. A column with
@@ -148,8 +148,9 @@ button is named by `label`, else `name`, else a string `title`; on a phone the m
 **Enforced by** `wire-flow-model.test.js` (line states, the form, rows and level, columns,
 stagger, loading rows), `ui/beam-path.test.js` (the level line) and the
 specs of the pages that draw one (`[data-slot=wire-flow]`), among them `missing-page.spec.ts`,
-`account-ui.spec.ts`, `account-link.spec.ts`, `proxy-ui.spec.ts`, `proxy-streams.spec.ts` and
-`remote-desktop.spec.ts` (a column is a `region` named by its title). A picture that waits as
+`account-ui.spec.ts`, `account-link.spec.ts`, `proxy-ui.spec.ts` and `proxy-streams.spec.ts` (a
+column is a `region` named by its title); `remote-desktop.spec.ts` now holds that its page draws
+none. A picture that waits as
 itself is held to its place by `design-system.spec.ts` ("stands where it lands").
 
 ## WireLane
@@ -204,8 +205,9 @@ drawn, because a list under the picture says them.
 **Use.** `WireFlow phone="marks"` draws it for a hub-shaped picture. A hand-laid picture keeps its
 wide layout and draws `WireMarks` below `lg`, choosing between the two with `useBreakpoint("lg")`,
 not with `max-lg:hidden` on a second copy: the specs and a screen reader would find every node
-twice. Its users: the ports and tunnel pictures and a project's databases; the route, stream and
-Remote Desktop pictures drew it themselves until 0.9.1 and reach it through `WireFlow` now.
+twice. Its users: the ports and tunnel pictures and a project's databases; the route and stream
+pictures drew it themselves until 0.9.1 and reach it through `WireFlow` now (Remote Desktop's did
+too, until the page lost its picture on 11 Dec 2026).
 
 ## The parts
 
