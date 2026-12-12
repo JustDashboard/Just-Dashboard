@@ -158,11 +158,12 @@ func TestUpdatesApplyUsesOrdinaryConfirmation(t *testing.T) {
 // a job that fails a second later.
 func TestSSHApplyRefusesALockoutBeforeStartingAJob(t *testing.T) {
 	c, s := newClient(t)
+	boundaryHostFromDistroForTest(t, "ubuntu-24.04")
 	before := len(s.modules.jobs.List())
 	w := c.do(http.MethodPost, "/api/v1/ssh/config",
 		`{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`,
 		map[string]string{"X-Confirm": "change ssh"})
-	if w.Code != http.StatusConflict && w.Code != http.StatusBadRequest {
+	if w.Code != http.StatusConflict {
 		t.Fatalf("got %d: %s", w.Code, w.Body.String())
 	}
 	if len(s.modules.jobs.List()) != before {

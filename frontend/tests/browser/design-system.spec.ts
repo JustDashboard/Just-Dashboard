@@ -1211,6 +1211,7 @@ const ARRIVING: [path: string, mock: (page: Page) => Promise<unknown>][] = [
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/security/intrusion", (page) => mockIntrusion(page)],
   ["/security/ssh", (page) => mockIntrusion(page)],
+  ["/security", (page) => mockLogins(page)],
   ["/security/logins", (page) => mockLogins(page)],
   [
     "/network/firewall",
@@ -1465,6 +1466,9 @@ const IDENTITY_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][
   ["/packages/nginx", (page) => mockPackages(page)],
   ["/security/intrusion/jails/sshd", (page) => mockIntrusion(page)],
   ["/security/ssh", (page) => mockIntrusion(page)],
+  // Every Security page opens on an identity line, the overview's included.
+  ["/security", (page) => mockLogins(page)],
+  ["/security/intrusion", (page) => mockIntrusion(page)],
   ["/security/logins", (page) => mockLogins(page)],
   ["/proxy", (page) => mockShowcase(page)],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],

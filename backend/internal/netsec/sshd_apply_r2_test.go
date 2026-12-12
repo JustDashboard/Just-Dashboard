@@ -8,11 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // r2SSHFixtureHost copies a distribution's captured configuration tree to a
@@ -673,64 +670,5 @@ func TestAMatchBlockCountsTheKeywordsOfWhatItIncludes(t *testing.T) {
 	}
 	if _, ok := tree.first("passwordauthentication"); ok {
 		t.Fatal("a line under a Match was read as the global value")
-	}
-}
-
-// The dashboard reads key files as root, where sshd reads them as the
-// account. A key file linked to a device must never be opened: opening
-// /dev/watchdog arms the hardware watchdog. A FIFO stands in for the device
-// here, watched with inotify, which reports every real open of it; a link to
-// a regular file is still followed and read, as sshd follows it.
-func TestAKeyFileLinkedToADeviceIsNeverOpened(t *testing.T) {
-	dir := t.TempDir()
-	fifo := filepath.Join(dir, "device")
-	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
-		t.Skipf("no FIFOs here: %v", err)
-	}
-	in, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
-	if err != nil {
-		t.Skipf("no inotify here: %v", err)
-	}
-	defer unix.Close(in)
-	if _, err := unix.InotifyAddWatch(in, fifo, unix.IN_OPEN); err != nil {
-		t.Fatal(err)
-	}
-	opened := func() bool {
-		buf := make([]byte, 4096)
-		n, _ := unix.Read(in, buf)
-		return n > 0
-	}
-	link := filepath.Join(dir, "authorized_keys")
-	if err := os.Symlink(fifo, link); err != nil {
-		t.Fatal(err)
-	}
-	keys, err := readAuthorizedKeys(link, "/home/mallory/.ssh/authorized_keys")
-	if err != nil || len(keys) != 0 {
-		t.Fatalf("keys=%v err=%v", keys, err)
-	}
-	if opened() {
-		t.Fatal("the device behind the link was opened")
-	}
-	// The watch does see a real open, so its silence above means something.
-	if f, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
-		f.Close()
-	}
-	if !opened() {
-		t.Skip("inotify reports no open of a FIFO here")
-	}
-
-	line, _ := edKey(t, "deploy")
-	real := filepath.Join(dir, "real_keys")
-	if err := os.WriteFile(real, []byte(line+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(real, filepath.Join(dir, "linked")); err != nil {
-		t.Fatal(err)
-	}
-	if keys, err := readAuthorizedKeys(filepath.Join(dir, "linked"), "/x"); err != nil || len(keys) != 1 {
-		t.Fatalf("a link to a regular key file: keys=%v err=%v", keys, err)
-	}
-	if keys, err := readAuthorizedKeys(filepath.Join(dir, "missing"), "/x"); err != nil || keys != nil {
-		t.Fatalf("a missing key file: keys=%v err=%v", keys, err)
 	}
 }

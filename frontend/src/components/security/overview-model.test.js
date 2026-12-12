@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import {
   ATTEMPTS_WORTH_A_LOOK,
+  held,
+  overdue,
   overviewFindings,
   protectionLayers,
   settled,
+  unreadLine,
+  waitingLayers,
 } from "./overview-model"
 
 // Example data only: documentation ranges and made-up tailnet addresses.
@@ -95,6 +99,7 @@ const healthy = (over = {}) => ({
 })
 
 const ids = (reads) => overviewFindings(reads).map((finding) => finding.id)
+const layerOf = (reads, id) => protectionLayers(reads).find((l) => l.id === id).state
 
 describe("findings", () => {
   test("a healthy server has nothing to say", () => {
@@ -285,6 +290,90 @@ describe("findings", () => {
     expect(ids(healthy({ sessions: shell("::ffff:192.168.1.4") }))).toEqual([])
   })
 
+  test("a failed read is said, so an empty list is never an all-clear", () => {
+    const layers = "Not every layer could be read"
+    expect(unreadLine(healthy())).toBeUndefined()
+    expect(unreadLine(healthy({ suricata: closed, sshd: closed, attempts: closed }))).toBe(
+      undefined,
+    )
+    expect(unreadLine(healthy({ connections: failed }))).toBe(layers)
+    expect(unreadLine(healthy({ exposure: failed }))).toBe(layers)
+    expect(unreadLine(healthy({ boundary: failed }))).toBe(layers)
+    // An answer held through a later failure is still read.
+    expect(
+      unreadLine(healthy({ firewall: { ...done(firewall()), stale: new Error("x") } })),
+    ).toBeUndefined()
+  })
+
+  test("failed sign-ins that could not be read are said only when they could make a finding", () => {
+    // Keys only: the day's failures make no finding, and no row would say
+    // which layer was unread, so the page stays calm. A host with no sign-in
+    // record at all was amber for ever.
+    expect(unreadLine(healthy({ attempts: failed }))).toBeUndefined()
+    const passwords = done(sshd({ passwordauthentication: "yes" }))
+    expect(unreadLine(healthy({ sshd: passwords, attempts: failed }))).toBe(
+      "Failed sign-ins could not be read",
+    )
+    // Keyboard-interactive through PAM asks for the same password.
+    const kbd = (usePam) =>
+      done(sshd({ kbdinteractiveauthentication: "yes" }, { facts: { usePam } }))
+    expect(unreadLine(healthy({ sshd: kbd("yes"), attempts: failed }))).toBe(
+      "Failed sign-ins could not be read",
+    )
+    expect(unreadLine(healthy({ sshd: kbd("no"), attempts: failed }))).toBeUndefined()
+    // A layer that failed too is the general line: its row says which.
+    expect(unreadLine(healthy({ sshd: passwords, attempts: failed, connections: failed }))).toBe(
+      "Not every layer could be read",
+    )
+  })
+
+  test("a refused read is the reader's limit, not a layer that could not be read", () => {
+    const refused = Object.assign(new Error("forbidden"), { status: 403, code: "forbidden" })
+    expect(held(undefined, refused)).toEqual({
+      data: undefined,
+      failed: false,
+      closed: true,
+      stale: undefined,
+    })
+    expect(unreadLine(healthy({ connections: held(undefined, refused) }))).toBeUndefined()
+    expect(layerOf(healthy({ connections: held(undefined, refused) }), "connections").kind).toBe(
+      "closed",
+    )
+    // A 403 that is not about the role is a failure: an administrator whose
+    // address the allowlist stopped admitting is not told "administrators only".
+    for (const code of [
+      "network_denied",
+      "password_change_required",
+      "account_disabled",
+      undefined,
+    ]) {
+      const denied = Object.assign(new Error("denied"), { status: 403, code })
+      expect(held(undefined, denied)).toMatchObject({ failed: true, closed: false })
+      expect(layerOf(healthy({ connections: held(undefined, denied) }), "connections").kind).toBe(
+        "failed",
+      )
+    }
+    // Any other failure is one; an answer held through it is the last reading.
+    const down = Object.assign(new Error("unavailable"), { status: 503 })
+    expect(held(undefined, down)).toMatchObject({ failed: true, closed: false })
+    expect(held([], down)).toMatchObject({ data: [], failed: false, stale: down })
+    expect(held([], undefined, true)).toMatchObject({ data: undefined, closed: true })
+  })
+
+  test("past the wait a read still out is unreadable, and nothing else changes", () => {
+    const reads = healthy({ attempts: out, fail2ban: out, sshd: closed })
+    expect(settled(reads)).toBe(false)
+    const late = overdue(reads)
+    expect(settled(late)).toBe(true)
+    expect(late.attempts).toEqual({ data: undefined, failed: true })
+    expect(late.fail2ban.failed).toBe(true)
+    // Closed and answered reads are left as they were.
+    expect(late.sshd).toBe(reads.sshd)
+    expect(late.firewall).toBe(reads.firewall)
+    expect(layerOf(late, "intrusion").kind).toBe("failed")
+    expect(unreadLine(late)).toBe("Not every layer could be read")
+  })
+
   test("reads still out or failed say nothing", () => {
     const quiet = {
       exposure: out,
@@ -408,17 +497,62 @@ describe("protection layers", () => {
       now: [{ text: "tailscale0" }],
       open: [{ text: "100.64.0.0/10", mono: true }],
     })
-    const open = layer(
-      healthy({
-        exposure: done({ grade: "open", summary: "", allowlist: [], interfaces: [] }),
-      }),
-      "access",
-    )
-    expect(open).toMatchObject({
+    const access = (allowlist, grade) =>
+      layer(
+        healthy({ exposure: done({ grade, summary: "", allowlist, interfaces: [] }) }),
+        "access",
+      )
+    expect(access(["100.64.0.0/10", "0.0.0.0/0"], "open")).toMatchObject({
       tone: "danger",
       word: "anyone",
-      open: [{ text: "every address" }],
+      open: [
+        { text: "100.64.0.0/10", tone: undefined },
+        { text: "0.0.0.0/0", tone: "danger" },
+      ],
     })
+    // Two halves admit everyone between them: both are said in red.
+    expect(access(["0.0.0.0/1", "128.0.0.0/1"], "open")).toMatchObject({
+      open: [
+        { text: "0.0.0.0/1", tone: "danger" },
+        { text: "128.0.0.0/1", tone: "danger" },
+      ],
+    })
+    // The backend grades an empty list as loopback, so the row never says
+    // "every address" beside a green state.
+    expect(access([], "tunnel")).toMatchObject({
+      tone: "running",
+      open: [{ text: "loopback only" }],
+    })
+  })
+
+  test("until every read has answered each row waits, but for one the reader may not read", () => {
+    const layers = protectionLayers(healthy({ sshd: closed, firewall: failed }))
+    expect(waitingLayers(layers).map((l) => l.state.kind)).toEqual([
+      "reading",
+      "reading",
+      "closed",
+      "reading",
+      "reading",
+      "reading",
+    ])
+  })
+
+  test("a layer whose read failed after it answered is its last reading, marked so", () => {
+    const why = new Error("the host could not be read")
+    const stale = (data) => ({ data, failed: false, stale: why })
+    const reads = healthy({
+      firewall: stale(firewall()),
+      fail2ban: stale(fail2ban()),
+      sshd: stale(sshd()),
+      exposure: stale(healthy().exposure.data),
+      sessions: stale([]),
+      connections: stale({ peers: [], total: 3, listening: 4, loopback: 1 }),
+    })
+    for (const id of ["firewall", "intrusion", "ssh", "access", "signed-in", "connections"])
+      expect(layer(reads, id)).toMatchObject({ kind: "read", stale: why })
+    expect(layer(healthy(), "firewall").stale).toBeUndefined()
+    // The findings still read the last answer: a stale read is not a missing one.
+    expect(settled(reads)).toBe(true)
   })
 
   test("who is signed in, and peers from the internet now", () => {

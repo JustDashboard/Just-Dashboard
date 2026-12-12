@@ -93,6 +93,8 @@ func assertNativeMountedDenied(t *testing.T, actor *client, headers map[string]s
 }
 
 func TestNativeManagerMountedWriteEnforcesPendingAdmission(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	c, s := newClient(t)
 	dir := filepath.Join(t.TempDir(), "network")
 	s.modules.network = netx.New(netx.Options{Paths: netx.Paths{Dir: dir}})

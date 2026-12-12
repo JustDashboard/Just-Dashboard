@@ -178,9 +178,8 @@ available. SSH edits are reviewed and protected by lockout guards; intrusion con
 capabilities, confirmation and audit. Automatic posture findings and settings recommendation
 comparisons were removed in 0.7.5
 
-Since 0.8.7 the overview is its identity line, the picture of the ways in and the access-boundary
-report: the picture's nodes carry the readings (connections, firewall, fail2ban, sshd, who is signed
-in) and their marks link to Connections, Firewall, Intrusion, SSH and Logins. Logins
+From 0.8.7 to 0.9.3 the overview was its identity line, a picture of the ways in and the
+access-boundary report; what it is now is below. Logins
 (`/security/logins`, 0.9.3) opens on this server's identity line, then three views in the address:
 Sessions (`?tab=` absent: the findings, then Signed in now with End behind `system.admin` and
 `destructive`), History (`?tab=history`: the login record by day, searched as `?q=`, filtered by
@@ -229,18 +228,43 @@ described with it below; the overview's Firewall and Connections rows open them 
 (0.9.3, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
 (`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
 every address, and only *you* and *this host*'s tailnet address as facts; a failed read says
-"Unreadable" with Retry on the line. **Needs attention** lists what to fix, worst first, as the
+"Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
+with no Retry. **Needs attention** lists what to fix, worst first, as the
 section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
 that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
 Intrusion's engine tab, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes, wait until every one of them has
-landed, and are one quiet "Nothing needs attention" line when none applies. **Protection**
+landed, and are one quiet "Nothing needs attention" line when none applies; with a read failed
+and nothing found the line is "Not every layer could be read" in amber instead (`unreadLine`),
+so an empty list is never an all-clear. The day's failed sign-ins have no row, and their one finding
+needs sshd to take passwords: their failure is said only then, as "Failed sign-ins could not be
+read", so a host with no sign-in record is not amber for ever. A read the server refuses for the
+reader's role (403 `forbidden`) is the reader's limit, not an unreadable layer: it is "administrators
+only" (`held`), on its row and on the boundary, with no Retry. Any other 403 (an address the
+allowlist stopped admitting, a password that must be changed) is unreadable, with Retry. A Retry
+answered takes its button away, so the focus goes to the row's name, the boundary's checks or the
+identity line's grade, without scrolling, rather than the page (`useRetryFocus`); a reader who
+pressed or focused anything else since has moved on, and keeps their place. The grade's ring is
+drawn 4px round its words, which the cut title lets show (`data-ring-room`). **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
-word, then *through*, *now* and *open to*. A row whose read is out holds its height with bones, a
-failed one says "unreadable" with Retry, and one the reader may not read says "administrators only"
-and is never asked for; on a phone each layer is a card. The **Access boundary** (`BoundaryPanel`)
+word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table
+and the boundary wait as one skeleton (`waitingLayers`: each row's bones, at its height) and are then
+drawn at once, so a table drawn early is never pushed down by findings landing above it (D11;
+`design-system.spec.ts` lands the reads apart on `/security` and `/security/logins`). The wait is
+bounded (`OVERVIEW_PATIENCE_MS`, five seconds: the day's failed sign-ins read sshd's journal, a second
+or two on a busy host and up to 25 on a flooded one); past it a read still out is drawn as one that
+failed (`overdue`), and its answer lands in place when it comes. A failed row
+says "unreadable" with Retry, and one the reader may not read says "administrators only"
+and is never asked for; a row whose read failed after it answered keeps its words with "Not
+updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
+and the cards switch by the panel's own width (`@3xl/protection`), not the window's, so beside an
+open sidebar at 820px each layer is a card, as on a phone; the boundary's rows do the same. A card
+is a list row and keeps its height: while its read is out or unreadable it holds the fact lines its
+layer can fill (`CARD_LINES`, bones while waiting, blank when unreadable), so an answer that lands
+late takes them rather than pushing the cards below down; only a sparser answer, or a line that
+wraps, changes it. The **Access boundary** (`BoundaryPanel`)
 lists Caddy-only ingress, allowlist, tailnet, SSH tunnels and preview boundaries as held, broken or
 unknown, with "4 of 5 held" in its head; a broken one is also a finding. Automatic posture findings
 and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.3 findings are not
@@ -301,7 +325,8 @@ that route returning (see the decisions page).
   framed table (what each reads, its state, what it holds; an absent one is a row with Install, never
   a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
   until when, with Release, Look up and Block for good in each row's menu, a search and a holder
-  filter past eight rows, your own address marked "you" and never offered a block, and the 500-entry
+  filter past eight rows, your own address marked "your address" (two readers behind one NAT are
+  both "you"; Logins, a jail's bans and CrowdSec's decisions say the same) and never offered a block, and the 500-entry
   cap said. An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are one
   workbench (`?tab=log`, `intrusion-log.tsx`, a source picker per engine). fail2ban's view
   (`fail2ban-panel.tsx`) is its engine line (version, jails, since, where it logs), the jails as a
@@ -331,7 +356,12 @@ that route returning (see the decisions page).
   /security/crowdsec/logs/{service}`) and hub items out of date (Upgrade). Its tables
   (`crowdsec-tables.tsx`) are Decisions (search past eight rows, who decided as filters, origin in
   words, fifty rows until Show all, the read's cap said as a cap, the community blocklist and
-  subscribed lists as one line above it, Release as `system.admin` and `destructive`), Alerts (this
+  subscribed lists as one line above it, Release as `system.admin` and `destructive`; an address is
+  never cut: until `lg` the value takes what Type, Until and Release leave and where the decision came
+  from is its second line, an IPv4 address never breaks, a range may break before its prefix and an
+  IPv6 address after its colons, `DecisionValue`; nor is a word of that second line cut: a mark
+  with no room moves whole to a line of its own, so "your address · this server" takes two lines
+  on a 390px phone and only that row is taller, `DecisionMarks`), Alerts (this
   server's detections, not bans by hand), Bouncers and Reads side by side from `2xl`, and Hub items
   only when one needs attention. Suricata's view is an administrator's (`NeedsAdmin` otherwise): its
   line says version, IDS or IPS, the interface, the rules and their age (amber past seven days); its

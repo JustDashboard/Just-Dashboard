@@ -18,6 +18,7 @@ import {
 } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 
 /**
  * The CrowdSec and Suricata views of Intrusion against a mocked API: each is
@@ -275,7 +276,9 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   )
   await expect(finding(page, "yours")).toContainText("A decision bans the address you are using")
   await expect(
-    view(page).locator("[data-decision='11']").getByText("you", { exact: true }),
+    view(page)
+      .locator("[data-decision='11'] [data-slot=tag]")
+      .getByText("your address", { exact: true }),
   ).toBeVisible()
   await expect(finding(page, "lapi")).toContainText("CrowdSec's local API does not answer")
   await expect(finding(page, "enforcement")).toContainText("No bouncer is pulling decisions")
@@ -313,6 +316,162 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   // Releasing one's own address asks first, as every release does.
   await finding(page, "yours").getByRole("button", { name: "Release", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Release 203.0.113.9" })).toBeVisible()
+})
+
+test("on a phone a decision about your address says so whole, on every row's second line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mock(page, { "/security/crowdsec/": crowdsecTrouble })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  const yours = view(page).locator("[data-decision='11']")
+  // The value's third of the row holds the value; the mark is not a tag cut off after it.
+  await expect(yours.locator("[data-slot=tag]")).toBeHidden()
+  const mark = yours.locator(".text-destructive:not([data-slot=tag])", { hasText: "your address" })
+  await expect(mark).toBeVisible()
+  const whole = await mark.evaluate((el) => {
+    const line = el.parentElement!.getBoundingClientRect()
+    return el.getBoundingClientRect().right <= line.right + 0.5
+  })
+  expect(whole).toBe(true)
+  // "your address · this server" is wider than a 390px phone's column: the
+  // origin goes whole to a line of its own, so that row alone is taller, and
+  // every row whose marks fit one line is one height.
+  const rows = view(page).locator("[data-decision]")
+  const oneLine = view(page).locator("[data-decision]:not([data-decision='11'])")
+  expect(new Set(await rowHeights(oneLine)).size).toBe(1)
+  const lines = await yours
+    .locator("[data-slot=decision-marks]")
+    .evaluate(
+      (line) => line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight),
+    )
+  expect(Math.round(lines)).toBe(2)
+  // Every mark on every row's second line is whole, the words after "your
+  // address" included: none runs past its line or under an ellipsis.
+  const cutMarks = () =>
+    view(page)
+      .locator("[data-slot=decision-marks]")
+      .evaluateAll((lines) =>
+        lines.flatMap((line) => {
+          const box = line.getBoundingClientRect()
+          return [...line.querySelectorAll("span")]
+            .filter((mark) => {
+              const own = mark.getBoundingClientRect()
+              return own.right > box.right + 0.5 || mark.scrollWidth > mark.clientWidth + 0.5
+            })
+            .map((mark) => mark.textContent)
+        }),
+      )
+  expect(await cutMarks()).toEqual([])
+
+  // A list's name too long for the line beside "your address" goes to a line
+  // of its own, whole; only that row is taller.
+  const list = "lists:firehol_webclient_abuse_tracker"
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecTrouble,
+      decisions: crowdsecTrouble.decisions.map((d) =>
+        d.id === 11 ? { ...d, origin: list, scope: "Range" } : d,
+      ),
+    },
+  })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  await expect(yours).toContainText("list firehol_webclient_abuse_tracker")
+  expect(await cutMarks()).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  expect(new Set(await rowHeights(oneLine)).size).toBe(1)
+  expect(await rows.count()).toBeGreaterThan(await oneLine.count())
+})
+
+test("on a phone the decisions' count shares the search's line, and a bare row keeps its height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  // One decision with neither a scope word nor an origin: its second line is
+  // still a line, so the row is the height of every other.
+  const [first, ...rest] = crowdsecEngine.decisions
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecEngine,
+      decisions: [{ ...first, scope: "Ip", origin: "" }, ...rest],
+    },
+  })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await risen(page)
+  const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
+  const count = decisions.locator("[data-slot=panel-count]")
+  const search = decisions.getByLabel("Search the decisions")
+  await expect(count).toBeVisible()
+  const [a, b] = [(await count.boundingBox())!, (await search.boundingBox())!]
+  // On one line: the count's middle lies within the field's height.
+  expect(a.y + a.height / 2).toBeGreaterThan(b.y)
+  expect(a.y + a.height / 2).toBeLessThan(b.y + b.height)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  const rows = decisions.locator("[data-decision]")
+  expect(new Set(await rowHeights(rows)).size).toBe(1)
+})
+
+test("a decision's address is read whole: IPv4 on one line at a phone's width, IPv6 broken at its colons", async ({
+  page,
+}) => {
+  // The longest IPv4 address and range there are, and an IPv6 address far
+  // wider than a phone's column.
+  const [first, second, third, ...rest] = crowdsecEngine.decisions
+  const wide = "2001:db8:ffff:ffff:ffff:ffff:ffff:fff1"
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecEngine,
+      decisions: [
+        { ...first, value: "255.255.255.255" },
+        { ...second, value: "198.51.100.255/32", scope: "Range" },
+        { ...third, value: wide },
+        ...rest,
+      ],
+    },
+  })
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(CROWDSEC)
+    await loaded(page)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
+    const cells = decisions.locator("[data-decision] td:first-child")
+    // Nothing cut: no cell holds more than it shows.
+    const cut = await cells.evaluateAll((tds) =>
+      tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent),
+    )
+    expect(cut, `cut at ${width}`).toEqual([])
+    const ipv6 = decisions.locator(`[data-decision] td:first-child`, { hasText: wide })
+    await expect(ipv6).toContainText(wide)
+    if (width === 390) {
+      // An IPv4 address is one line, and its rows are one height; the IPv6
+      // address takes lines of its own.
+      // (The value's own span: the hidden scenario column holds slashes.)
+      const v4 = decisions.locator("[data-decision]").filter({
+        has: page.locator("td:first-child > span:first-child", { hasNotText: /[:/]/ }),
+      })
+      expect(await v4.count()).toBeGreaterThan(8)
+      expect(new Set(await rowHeights(v4)).size).toBe(1)
+      const lines = await decisions
+        .locator("[data-decision] td:first-child > span:first-child")
+        .evaluateAll((spans) =>
+          spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
+        )
+      expect(lines.filter(([text]) => !/[:/]/.test(text)).every(([, n]) => n === 1)).toBe(true)
+      expect(lines.find(([text]) => text === wide)![1]).toBeGreaterThan(1)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  }
 })
 
 test("a stopped CrowdSec is a state with Start", async ({ page }) => {

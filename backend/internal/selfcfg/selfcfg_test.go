@@ -297,6 +297,10 @@ func TestParseTailscaleStatus(t *testing.T) {
 	if id.IP4 != "100.110.34.31" {
 		t.Fatalf("ip4 = %q", id.IP4)
 	}
+	// Both, for finding the device that carries them (netsec).
+	if strings.Join(id.Addresses, " ") != "100.110.34.31 fd7a:115c:a1e0::9e37:2220" {
+		t.Fatalf("addresses = %v", id.Addresses)
+	}
 	if id.HTTPSEnabled {
 		t.Fatal("a tailnet with no CertDomains was reported as able to issue certificates")
 	}

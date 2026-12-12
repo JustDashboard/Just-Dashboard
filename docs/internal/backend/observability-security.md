@@ -441,7 +441,7 @@ blocks repeated failures from a missing fail2ban. CrowdSec and the combined engi
 on Intrusion; a failed overview read stays unknown rather than being described as no protection.
 
 `netsec` reads records the host already keeps rather than polling: the login record, sshd's own
-lines for the failed attempts, and fail2ban's log (`/fail2ban/history`). Polling a jail would invent
+lines for the failed attempts, and fail2ban's log (`handleBanHistory`). Polling a jail would invent
 events between samples and miss every ban shorter than the interval.
 
 ### The login record
@@ -514,7 +514,7 @@ the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-ses
 knows it, `kill -HUP` otherwise, then reads the list again for up to three seconds. A session still
 open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
 ended; an unknown PID is `404 session_not_found`. An account's page ends one sign-in
-(`DELETE /system-users/{name}/sessions?pid=`) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
+(`handleSysUserSessionsEnd`, by the session's PID) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
 the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
 13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 
@@ -524,9 +524,19 @@ its first address: `100.0.0.0/8` holds addresses outside the tailnet and is `pub
 entry (`::ffff:100.64.0.0/106`) is graded as the IPv4 range it is, and entries that together cover
 one family's whole space (`0.0.0.0/1` with `128.0.0.0/1`) are `open` as `0.0.0.0/0` is. The tailnet
 is `100.64.0.0/10` and Tailscale's IPv6 `fd7a:115c:a1e0::/48`; link-local ranges count as private.
-Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`) or by the kernel's
-`DEVTYPE=wireguard` in `/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is
-still found; `TailnetInterface` names the Tailscale device that is up, for the boundary. The setting lives in an env file nobody re-reads after
+Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`; not `tunl0`, the
+kernel's IP-in-IP device Calico brings up) or by the kernel's `DEVTYPE=wireguard` in
+`/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is still found. Tailscale's
+device is the one carrying an address Tailscale itself gives this node (`Self.TailscaleIPs` from
+`tailscale status --json`, read by `selfcfg.DetectTailscale`), so `tailscaled --tun=<name>` is found
+whatever it is called and with IPv6 off, and Cloudflare WARP's device, which holds a CGNAT address too,
+never is. The question is bounded (3 s) and its answer held for 30 s (`netsec/tailnet_self.go`): one
+request asks at a time and the rest take the last answer. Where Tailscale is absent or does not
+answer, the device is the one named `tailscale*` or holding an address in its `fd7a:115c:a1e0::/48`,
+which no other network hands out; an ISP's CGNAT address on an ordinary device is not a tailnet, and
+nor then is one on a renamed device of a host with IPv6 off. The kernel's own tunnels (`sit0`, `ip6tnl0`,
+`gre0`, `gretap0`, `erspan0`, `ip_vti0`, `ip6_vti0`, `ip6gre0`) are no overlay. The backend shares the
+host's network namespace (`network_mode: host`), so these are the host's devices. `TailnetInterface` names that device, for the boundary. The setting lives in an env file nobody re-reads after
 install day, which is exactly why it belongs on screen. The handler adds `Client`, the address the
 request arrived from — `DescribeExposure` stays pure — because every lockout guard on the Security
 pages compares against that address and the pages should say what it is; the jail tuning offers it to
@@ -665,12 +675,18 @@ configuration (`Invalid`). With no sshd it sends the package and command that in
 `/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
 are offered: offering one it does not know writes a line that stops it starting. Every account in
 `/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
-relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file
-resolved with `O_PATH` (which follows a link and opens nothing), judged a regular file on that
-descriptor and only then opened, non-blocking, through it (`openRegular`): a FIFO an account leaves as
-its `authorized_keys` holds no key instead of hanging every read, and a link to a device is never
-opened, since this runs as root where sshd opens the file as the account (opening `/dev/watchdog` arms
-the hardware watchdog) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
+relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file read
+through `readRegularWithoutWaiting`, which never opens what sshd would refuse. Links are followed, as
+sshd follows them, but the name is resolved with `O_PATH`, which opens nothing: the dashboard reads as
+root where sshd opens a key file as the account, and opening `/dev/watchdog`, which a key file can link
+to, would arm the hardware watchdog. That descriptor is judged first: `fstat` refuses anything but a
+regular file (a FIFO, a device, a directory), and `fstatfs` refuses a file on /proc, /sys or another
+filesystem the kernel makes up as it is read (`kernelMadeFS`: /proc/kmsg calls itself regular, and a
+read of it takes the host's kernel messages from rsyslog) or on FUSE, whose open and reads wait on its
+daemon whatever `O_NONBLOCK` says. Only then is the file opened, through `/proc/self/fd`, non-blocking,
+and checked to be the one judged (device, inode, still regular). Such a file holds no key instead of
+hanging every read or touching a device (`TestAKeyFileLinkedToADeviceIsNeverOpened`,
+`TestAFileOnFUSEIsRefusedBeforeItIsOpened`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
 `NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
@@ -1129,7 +1145,21 @@ engines' hints, the package that brings `last` back) reads os-release through on
 `netsec/osrelease.go`: `/etc/os-release`, then `/usr/lib/os-release`, through the host's root
 (`hostexec.HostPath`). The container mounts the host's `/etc` without its `/usr`, and on most
 distributions `/etc/os-release` is a relative link into `/usr/lib`, so read at its own path the
-link lands on the image's file and names the wrong distribution.
+link lands on the image's file and names the wrong distribution. The reader follows each link itself
+(`resolveUnderRoot`), one name at a time with the host's root as `/`: the kernel resolves an absolute
+link met under `/proc/1/root` against the dashboard's own root, and `..` stops at the host's root, so
+no link reaches a file outside it. It reads through `readRegularWithoutWaiting`, shared with the
+key-file reader: the resolved name is taken with `O_PATH|O_NOFOLLOW`, which opens nothing, so a link
+there now is a link descriptor and not regular; `fstat` on it refuses all but a regular file and
+`fstatfs` a file on /proc, /sys, the other filesystems the kernel makes up (whose kmsg would block, or
+hand over the host's kernel messages, while calling itself regular) or FUSE, all before anything is
+opened; only then is it opened through `/proc/self/fd`, `O_NONBLOCK`, and checked to be the file judged
+(device, inode, still regular); and the bare descriptor is read, so whatever else would wait fails with
+`EAGAIN` rather than waiting on Go's poller, as an `*os.File` would. It reads at most 64 KiB and
+unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in
+double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
+`osrelease.go`, whose strings name an os-release path, however the string is written (quoted, raw, or
+joined with `+`), and on any other file in the package that uses the file list or the parser directly.
 
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
@@ -1155,7 +1185,7 @@ systemd does, a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/
 
 The view carries the setup evidence: the newest `stats` event in the eve.json tail (kernel packets,
 kernel drops, decoder packets, uptime — absent where there is none), where the interface is
-written (`suricata.yaml` or the environment variable) with the host's interfaces as the choice and
+written (suricata.yaml or the environment variable) with the host's interfaces as the choice and
 any configured one that is missing or down, the loaded rule files with their counts and age, the
 enabled `suricata-update` sources, `unloaded` when suricata-update's output is newer than every
 loaded file and is not one of them, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
@@ -1173,16 +1203,16 @@ message, rev, classtype and references (https links for url, cve and bugtraq), 4
 distribution.
 
 Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the interface
-where the service has it — the first non-default af-packet `interface:` line in `suricata.yaml`
+where the service has it — the first non-default af-packet `interface:` line in suricata.yaml
 (every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
-file's variable — tests `suricata.yaml` with `suricata -T`, reads back where Suricata will capture
+file's variable — tests suricata.yaml with `suricata -T`, reads back where Suricata will capture
 (the command line with its environment, else `--dump-config`) and puts the file back where that is
 not the new interface, restores the file on failure, and restarts a running Suricata, believed
 after a settle, restoring the previous interface and restarting again if it does not come back
 (for an environment file the restart is the test). It is refused in inline mode, where
 the unit's own command line names the interface, for a capture other than af-packet, for an
 interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
-directory `suricata.yaml` loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
+directory suricata.yaml loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
 suricata-update's default) and reloads a running Suricata; `POST /security/suricata/start` runs
 `systemctl enable --now suricata` and checks it stayed up. Inline queue rules are read and never
 changed: a queue without bypass drops what it queues while Suricata is not reading, the dashboard's
@@ -1217,6 +1247,14 @@ boundary that held and does not), and the confirmation notice lists it and words
 "Confirm anyway" when one was lost. The before-picture is held in memory for ten minutes; after a
 backend restart the verification says it has none. Firewall, gateway and other Network forms can
 ask the check route; wiring their own forms to it belongs with those owners.
+
+The boundary's evidence comes from the host (`sshd -T`, `systemctl is-active` on sshd's socket unit,
+`ss` for the tunnel peer, `tailscale status` and `tailscale serve status`, every account's key files),
+so a handler test that reads it, `/exposure` or the SSH configuration, or posts a change the boundary
+judges, takes `boundaryHostForTest` (`internal/api/boundary_host_test.go`): a stand-in sshd over a
+configuration tree of its own, or none (`netsec.UseBoundaryHostForTest`, which panics outside a test
+binary), no Tailscale address, and a `PATH` of its own so no tool is found by name.
+`TestTheBoundaryReadsTheStandInSSHD` fails if the boundary reads this machine's sshd instead.
 
 ## Packages: six managers, one interface
 
