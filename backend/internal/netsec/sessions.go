@@ -569,6 +569,41 @@ var ErrSessionNotFound = errors.New("no interactive login is running as that pro
 // ErrSessionStillOpen is a session that was asked to end and did not.
 var ErrSessionStillOpen = errors.New("the session was asked to end and is still open")
 
+// ErrSessionHoldsDashboard is a session the dashboard itself runs inside: one
+// started from a shell, as a development run or an install without the
+// container is. Ending it stops the dashboard, and with it the page that would
+// say so; it is refused.
+var ErrSessionHoldsDashboard = errors.New("the dashboard runs inside this session")
+
+// selfPID is this process as the host numbers it (the dashboard shares the
+// host's PID namespace). A variable so the guard can be tested.
+var selfPID = os.Getpid
+
+// holdsDashboard reports whether a session contains this process: its leader
+// is one of the dashboard's ancestors, or logind put the dashboard in the
+// session's scope.
+func holdsDashboard(sess LoginSession) bool {
+	self := selfPID()
+	if sess.ID != "" {
+		if data, err := os.ReadFile(procRoot + "/" + strconv.Itoa(self) + "/cgroup"); err == nil &&
+			strings.Contains(string(data), "/session-"+sess.ID+".scope") {
+			return true
+		}
+	}
+	pid := self
+	for depth := 0; pid > 1 && depth < 64; depth++ {
+		if pid == int(sess.PID) {
+			return true
+		}
+		st, ok := readProcStat(pid)
+		if !ok {
+			return false
+		}
+		pid = st.ppid
+	}
+	return false
+}
+
 // Disconnect ends one interactive login.
 //
 // The guard is the whole feature: the PID is looked up in the session list
@@ -588,7 +623,7 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 	if pid <= 1 {
 		return LoginSession{}, fmt.Errorf("invalid process id")
 	}
-	if int(pid) == os.Getpid() {
+	if int(pid) == selfPID() {
 		return LoginSession{}, ErrSessionNotFound
 	}
 	sessions, err := listSessions(ctx)
@@ -598,6 +633,9 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 	target, ok := findSession(sessions, pid)
 	if !ok {
 		return LoginSession{}, fmt.Errorf("%w (%d)", ErrSessionNotFound, pid)
+	}
+	if holdsDashboard(target) {
+		return target, ErrSessionHoldsDashboard
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
