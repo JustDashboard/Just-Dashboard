@@ -145,6 +145,37 @@ func TestMatchBlocksKeepTheirOwnSettings(t *testing.T) {
 	}
 }
 
+// A file Included under a Match block sets the block's values too, in the
+// order sshd reads them, so the guard sees a block whose Include turns keys
+// off and refuses the change that would leave it no way in.
+func TestAMatchBlocksIncludeCountsForTheGuard(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":    "Port 22\nMatch User alice\n  Include /etc/ssh/alice.conf\n  PubkeyAuthentication yes\n",
+		"/etc/ssh/alice.conf":     "ChallengeResponseAuthentication no\nPubkeyAuthentication no\n",
+		"/etc/ssh/unrelated.conf": "PubkeyAuthentication no\n",
+	})
+	tree, err := sshHost{root: root}.readTree("/etc/ssh/sshd_config", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Matches) != 1 {
+		t.Fatalf("matches = %+v", tree.Matches)
+	}
+	alice := tree.Matches[0].settings
+	if alice["pubkeyauthentication"] != "no" || alice["kbdinteractiveauthentication"] != "no" {
+		t.Fatalf("alice = %v", alice)
+	}
+	cfg := &SSHDConfig{
+		Settings:      []SSHSetting{{Key: "kbdinteractiveauthentication", Value: "no"}},
+		KeyedAccounts: []KeyedAccount{{User: "deploy", Keys: 1}},
+		MatchBlocks:   tree.Matches,
+	}
+	err = guardSSHLockout(cfg, map[string]string{"passwordauthentication": "no"})
+	if !errors.Is(err, ErrLockout) || !strings.Contains(err.Error(), "Match User alice") {
+		t.Fatalf("a block whose Include turns keys off: %v", err)
+	}
+}
+
 // A plan is a whole file built on what was there at review: applying it over a
 // file changed since would silently undo that change.
 func TestApplyRefusesAFileChangedSinceReview(t *testing.T) {
