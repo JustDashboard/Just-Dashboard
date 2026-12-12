@@ -153,7 +153,7 @@ browser ──HTTPS / WebSocket──▶ backend ──HTTP 127.0.0.1──▶ M
   guacd (`bridgeSpec`): container `just-dashboard-remote-stream`, labelled
   `io.justdashboard.remote-desktop=stream`, on the engine's network, its 8080 published on
   `127.0.0.1` from 4823, volume `just-dashboard-remote-stream-data` for its pairings, the same
-  hardening with 1 GiB. Its `config.json` is copied into the container before its first start
+  hardening with 1 GiB. Its config file (`bridgeConfig`) is copied into the container before its first start
   (`bridgeSeed`): the URL prefix the proxy serves it at, the account header it trusts, pairing as
   *Just Dashboard*.
 - **The picture goes over WebRTC on the tailnet, else over the dashboard's own connection.** On a
@@ -167,7 +167,7 @@ browser ──HTTPS / WebSocket──▶ backend ──HTTP 127.0.0.1──▶ M
   tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48): only such a browser can reach the block,
   and any other would wait out a failed connection first. The page then asks the bridge for
   `auto`, WebRTC with the WebSocket as its fallback. WebRTC carries the picture over UDP with no
-  jitter buffer (`playoutDelayHint` 0), so a lost packet costs that packet rather than stalling
+  jitter buffer (the receiver's playout delay hint is 0), so a lost packet costs that packet rather than stalling
   the frames behind it the way TCP does; the signalling still rides the authenticated WebSocket,
   so a tailnet device without a dashboard session gets nothing from the ports. Off a tailnet the
   picture rides the dashboard's own HTTPS connection (`websocket`), and the column says what that
