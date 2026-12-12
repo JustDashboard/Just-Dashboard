@@ -443,6 +443,30 @@ test("Retry pressed from the keyboard leaves the focus on the row when the read 
   ).toBeFocused()
 })
 
+test("a Retry answered after the reader clicked elsewhere leaves the focus where they left it", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  const open = await heldBack(page, "/fail2ban/", jails)
+  await page.goto("/security")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(5_100)
+  const retry = layer(page, "intrusion").getByRole("button", { name: "Retry Intrusion prevention" })
+  await retry.focus()
+  await page.keyboard.press("Enter")
+  // A click on a panel's bare title leaves the focus on the body, as the answer's
+  // removal of Retry does: only the click says the reader moved on.
+  await page.getByRole("heading", { name: "Protection" }).click()
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+  open()
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "read")
+  await expect(
+    layer(page, "intrusion").getByRole("link", { name: "Intrusion prevention" }),
+  ).not.toBeFocused()
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+})
+
 test("a Retry answered after the reader scrolled on leaves the scroll where it is", async ({
   page,
 }) => {
@@ -782,6 +806,16 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   await line.getByRole("button", { name: "Retry how the dashboard is reached" }).focus()
   await page.keyboard.press("Enter")
   await expect(line.locator("[data-slot=exposure-grade]")).toBeFocused()
+
+  // Refused for the reader's role, the line is unreadable for good, with no
+  // Retry that would be refused the same.
+  await mockLogins(page, [], {
+    overrides: { "/exposure": failure(403, "forbidden", "not yours") },
+  })
+  await page.goto("/security")
+  await settledPage(page)
+  await expect(line).toContainText("Unreadable")
+  await expect(line.getByRole("button", { name: /^Retry/ })).toHaveCount(0)
 })
 
 /**
