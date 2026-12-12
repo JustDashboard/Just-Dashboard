@@ -234,6 +234,35 @@ func TestCrowdSecReleaseRefusedIsAuditedByItsNumber(t *testing.T) {
 	}
 }
 
+// The release's audit lookup has a deadline of its own, ten seconds, so a
+// slow list leaves the release most of the request's thirty. Given the
+// request's own deadline, a list that hung would take the release's time.
+func TestCrowdSecReleaseLookupHasItsOwnDeadline(t *testing.T) {
+	bareHostForTest(t)
+	c, s := newClient(t)
+	old := crowdsecReleaseLookup
+	t.Cleanup(func() { crowdsecReleaseLookup = old })
+	var left time.Duration
+	crowdsecReleaseLookup = func(_ *Server, ctx context.Context) (bool, []netsec.CrowdSecDecision, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Error("the lookup has no deadline")
+		}
+		left = time.Until(deadline)
+		return true, []netsec.CrowdSecDecision{{ID: 7, Value: "203.0.113.9", Scope: "Ip", Origin: "cscli"}}, nil
+	}
+	if w := c.do(http.MethodDelete, "/api/v1/security/crowdsec/decisions/7", "", nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("got %d: %s", w.Code, w.Body.String())
+	}
+	if left <= 0 || left > 10*time.Second {
+		t.Fatalf("the lookup had %s left, want at most ten seconds", left)
+	}
+	// What the lookup read names the release in the audit.
+	if entry := lastAudit(t, s, "crowdsec.decision.delete"); entry.Target != "203.0.113.9" {
+		t.Fatalf("audit = %+v", entry)
+	}
+}
+
 // An engine's jobs run one at a time: each ends in a reload or a restart of
 // that engine, and a second one started meanwhile is refused with what holds
 // it, while the other engine's jobs are not held by it.
