@@ -4009,6 +4009,12 @@ export type RequestEntry = {
   release?: string
   /** The edge rule that decided this request instead of the application. */
   edgeRule?: string
+  /**
+   * The site that answered, in the record read across every site
+   * (`GET /proxy/requests`): its name as `/proxy/sites/<name>` takes it.
+   * Absent on one route's own record.
+   */
+  site?: string
 }
 
 /** One header as the proxy recorded it; a credential's value is withheld. */
@@ -4209,6 +4215,23 @@ export type DeploymentRequests = {
   coverage: RequestCoverage
   /** The kept history, where the server reports it beside the coverage rather than in it. */
   history?: RequestHistory
+  /**
+   * Every site considered for the record read across all of them
+   * (`GET /proxy/requests`), with the ones that keep no record and why.
+   * Absent on one route's own record.
+   */
+  sites?: RequestSite[]
+}
+
+/** One site's part in the record read across every site. */
+export type RequestSite = {
+  /** Its name as `/proxy/sites/<name>` takes it. */
+  site: string
+  engine: "nginx" | "caddy-ingress"
+  status: "available" | "unavailable"
+  reason?: string
+  /** How many of the window's matching requests it answered. */
+  requests: number
 }
 
 /** A project's last hour on a card: alive, failing, and a line to draw. */

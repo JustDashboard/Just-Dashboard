@@ -1,31 +1,21 @@
 "use client"
 
 import { INLINE_LINK } from "@/components/inline-link"
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Bell, Globe } from "@/components/icons"
+import { Bell, RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
-import { certWatched } from "@/lib/certificates"
 import { ago, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import type {
-  CertbotState,
-  ErrorReport,
-  ProxyAlerts,
-  SiteTrafficSummary,
-  UpstreamReport,
-  UpstreamTarget,
-} from "@/lib/types"
+import type { CertbotState, ProxyAlerts, SiteTrafficSummary, UpstreamReport } from "@/lib/types"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { Page, PageContext, PageState } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
-import { Status, type DotTone } from "@/components/status-dot"
-import { EmptyState, ErrorState } from "@/components/state"
+import { Status } from "@/components/status-dot"
+import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
 import type { Verb } from "@/components/verbs"
@@ -39,14 +29,10 @@ import {
   usePackageInstall,
   useEngineUnit,
 } from "@/components/proxy/engine"
-import { EngineLog } from "@/components/proxy/engine-log"
 import { useEngineControl } from "@/components/proxy/engine-control"
 import { EngineFailure } from "@/components/proxy/engine-failure"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { PARTICIPLE, engineRun } from "@/components/proxy/engine-lifecycle"
-import { LiveTraffic } from "@/components/proxy/live-metrics"
-import { engineProduct } from "@/components/proxy/marks"
-import { HourWords, RouteMark, ServingStatus, SiteTLS } from "@/components/proxy/site-marks"
 import { siteTitle } from "@/components/proxy/site-details"
 import { isParked } from "@/components/proxy/site-order"
 import {
@@ -58,27 +44,22 @@ import {
   type Answer,
   type Reading,
 } from "@/components/proxy/freshness"
-import {
-  isDefaultServer,
-  listenPorts,
-  overviewRoutes,
-  routeKind,
-  routeNames,
-  routeTarget,
-} from "@/components/proxy/overview-routes"
-import {
-  isDown,
-  upstreamLabel,
-  upstreamsOf,
-  upstreamTone,
-} from "@/components/proxy/upstream-health"
 import { RecentChanges } from "@/components/proxy/activity"
-import { frontDoorLine, frontDoors } from "@/components/proxy/front-door"
 import { foldDualStack, privateNetworksHint, tallyReach } from "@/components/proxy/ports"
 import { portsHref } from "@/components/proxy/ports-list"
-import { routeMap, routeVerdict, siteBackend } from "@/components/proxy/route-map"
-import { RoutePicture } from "@/components/proxy/route-picture"
-import { OverviewBand } from "@/components/proxy/overview-band"
+import { routeVerdict } from "@/components/proxy/site-backend"
+import { certificateDigest } from "@/components/proxy/certificate-digest"
+import { OverviewCertificates } from "@/components/proxy/overview-certificates"
+import { OverviewLogs } from "@/components/proxy/overview-logs"
+import { OverviewSites } from "@/components/proxy/overview-sites"
+import { checkCanMove } from "@/components/proxy/site-card"
+
+/**
+ * How long the sites wait for the upstream check's first answer: a cold
+ * check connects for at most 1.5 s and waits 3 s for an answer
+ * (`upstreamConnectTimeout`, `upstreamAnswerTimeout` in upstreams.go).
+ */
+const UPSTREAM_WAIT_MS = 5_000
 
 /**
  * What a poll last answered, or nothing when its last read failed. A source
@@ -100,31 +81,24 @@ type InventoryFact = {
   error?: Error
 }
 
-const RUN_TONE: Record<ReturnType<typeof engineRun>, DotTone> = {
-  running: "running",
-  stopped: "stopped",
-  changing: "warning",
-}
-
 /**
- * The engine first, as the line a project opens on — its mark, its name, its
- * state, one command and the rest behind `⋯` — then the proxy drawn as what
- * it does: the domains it answers for wired through it to the
- * applications behind them, each the product it is, the wires carrying the
- * hour's traffic. Under the picture the readings — where the hour's requests
- * went, how long every certificate has left, what nginx complained about, and
- * nginx's own counters — then the configured routes. The engine's own log closes the page, read here
- * rather than on the Logs page, because this is where "why is the proxy
- * unhappy" is asked.
+ * The proxy, in the order its reader asks about it: the engine on one line
+ * (its mark, its name, its state, what wants action, one command and the
+ * rest behind `⋯`), then the sites it answers for as cards, worst first,
+ * then the certificates that run out soonest beside what was changed lately,
+ * and at the foot what came through and what went wrong (`OverviewLogs`).
  *
- * It opened on four tiles — sites, certificates, streams, internet-facing
- * ports — over a column of routes that each drew the engine's logo, and the
- * operator found it still. Each figure went where it is said better (§15,
- * pass 2): all four are facts in the engine's line, each a link to its page
- * and each saying "couldn't read" with the reason when its source failed;
- * the sites are the picture's Domains lane and the Routes head's count, the
- * certificates the Certificates block's runway, and the internet-facing ports the front door under the
- * engine in the picture.
+ * It opened on a picture of the domains wired through the engine to their
+ * applications, a chart of the hour and a band of three bars, with the sites
+ * fourth. The operator asked for the picture and the band to go and for what
+ * matters first, with a clear hierarchy (11 Dec 2026): the sites are what
+ * the page is opened for, so they lead; the hour's chart and its ranking are
+ * the Traffic page's, where they already stood.
+ *
+ * The four figures the first overview drew as tiles (sites, certificates,
+ * streams, internet-facing ports) stay facts in the engine's line, each a
+ * link to its page and each saying "couldn't read" with the reason when its
+ * source failed.
  */
 export default function ProxyOverviewPage() {
   const {
@@ -163,24 +137,31 @@ export default function ProxyOverviewPage() {
     [],
     { enabled: Boolean(status?.nginx) },
   )
-  // Each site's last hour — nginx's files and the Docker Caddy ingress's
-  // routes — and nginx's recent errors. A digest beside the routes rather
-  // than a source of findings: a failed read says so in its own panel and
-  // nowhere else. The server reads only what each log gained since the last
-  // ask, so Live traffic's quarter-minute cadence is cheap.
+  // Each site's last hour, for its card: nginx's files and the Docker Caddy
+  // ingress's routes. A reading beside the site rather than a finding: where
+  // it fails the cards say no hour and nothing else. The server reads only
+  // what each log gained since the last ask.
   const traffics = Boolean(status?.nginx || status?.ingressContainer)
   const traffic = usePoll(
     (signal) => get<SiteTrafficSummary>("/proxy/traffic", undefined, signal),
-    15_000,
+    30_000,
     [],
     { enabled: traffics },
   )
-  const nginxErrors = usePoll(
-    (signal) => get<ErrorReport>("/proxy/errors", { window: "1h" }, signal),
-    60_000,
-    [],
-    { enabled: Boolean(status?.nginx) },
-  )
+  // The cards are ordered by what the upstream check says (`worstFirst`), so
+  // they wait for its first answer rather than land in one order and change
+  // places under the pointer when it comes. Not for longer than a check of an
+  // upstream that answers slowly takes: past that they are drawn, and move
+  // once, when it lands. Only where its answer can move a card
+  // (`checkCanMove`): a stopped engine, one site or a host of switched-off
+  // sites is drawn as soon as it is read.
+  const [checkAwaited, setCheckAwaited] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setCheckAwaited(false), UPSTREAM_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  const upstreamsPending =
+    checkAwaited && Boolean(status?.nginx) && !upstreams.data && !upstreams.error
   const [checking, setChecking] = useState(false)
   const checkUpstreams = async () => {
     setChecking(true)
@@ -271,7 +252,6 @@ export default function ProxyOverviewPage() {
     ports.refresh()
     upstreams.refresh()
     traffic.refresh()
-    nginxErrors.refresh()
     configTest.refreshLast()
   }
 
@@ -284,41 +264,16 @@ export default function ProxyOverviewPage() {
   const trafficBySite = new Map(
     (siteTraffic ?? []).filter((t) => t.status === "available").map((t) => [t.site, t]),
   )
-  const errorReport = nginxErrors.error ? undefined : nginxErrors.data
   const hosts = sites ?? []
-  const routes = useMemo(() => overviewRoutes(sites ?? []), [sites])
-  const doors = useMemo(() => (listeners ? frontDoors(listeners) : undefined), [listeners])
   const onTls = hosts.filter((v) => v.tls).length
   const disabled = hosts.filter(isParked).length
   // The ports page's own split, so the figure clicked through is on that page.
   const reach = useMemo(() => tallyReach(foldDualStack(listeners ?? [])), [listeners])
-  // As the Certificates page counts them: a certificate Caddy holds for a
-  // name nothing routes lapses as expected and is unused there, not refused.
-  const badCerts = useMemo(
-    () =>
-      (certificates ?? []).filter(
-        (c) => (c.expired || c.expiring || c.error || c.staging) && certWatched(c),
-      ),
-    [certificates],
-  )
-  // The proxy drawn as what it does, and each route's far end as the thing
-  // that answers there. A port list that failed only leaves those unnamed.
-  const picture = useMemo(
-    () =>
-      routeMap({
-        vhosts: sites ?? [],
-        listeners: listeners ?? [],
-        upstreams: upstreamReport,
-        traffic: siteTraffic,
-      }),
-    [sites, listeners, upstreamReport, siteTraffic],
-  )
-  const backends = useMemo(
-    () =>
-      new Map((sites ?? []).map((v) => [v.name, siteBackend(v, listeners ?? [], upstreamReport)])),
-    [sites, listeners, upstreamReport],
-  )
-  const verdict = useMemo(() => routeVerdict(sites ?? [], upstreamReport), [sites, upstreamReport])
+  // The line says of the certificates what the Certificates section's head
+  // says under it (`certificateDigest`): "1 not valid" for one that is only
+  // due for renewal contradicted the section a few rows down.
+  const certificateHead = useMemo(() => certificateDigest(certificates ?? []).head, [certificates])
+  const verdict = routeVerdict(sites ?? [], upstreamReport)
   const renewal = readable(certbot)?.value
 
   // Loading until the status first answers, and its error once it fails —
@@ -333,23 +288,11 @@ export default function ProxyOverviewPage() {
     control.pending === "start" || control.pending === "restart" || control.pending === "stop"
       ? PARTICIPLE[control.pending]
       : undefined
-  // The engine's state in its tile's corner in the picture: a unit's, or a
-  // running ingress container's, and nothing claimed for one not read.
-  const engineTone: DotTone = engine.unit
-    ? engine.unit.activeState === "failed"
-      ? "danger"
-      : RUN_TONE[engineRun(engine.unit)]
-    : status.ingressContainer && !engine.error
-      ? "running"
-      : "unknown"
+  // An engine that is not running serves nothing, whatever its files say.
+  const stopped = Boolean(engine.unit) && engineRun(engine.unit!) === "stopped"
 
   // The four figures the tiles held, as facts after the engine's own: each
   // opens its page, and one whose source failed says so with the reason.
-  const certTone: InventoryFact["tone"] = badCerts.some((c) => c.expired || c.error || c.staging)
-    ? "danger"
-    : badCerts.length > 0
-      ? "warning"
-      : undefined
   const facts: InventoryFact[] = [
     {
       key: "sites",
@@ -373,10 +316,10 @@ export default function ProxyOverviewPage() {
       error: certs.error,
       text:
         certificates &&
-        (badCerts.length > 0
-          ? `${plural(certificates.length, "certificate")}, ${badCerts.length} not valid`
+        (certificateHead?.tone
+          ? `${plural(certificates.length, "certificate")}, ${certificateHead.text}`
           : plural(certificates.length, "certificate")),
-      tone: certTone,
+      tone: certificateHead?.tone,
     },
     {
       key: "streams",
@@ -404,8 +347,8 @@ export default function ProxyOverviewPage() {
   // With no engine, "0 sites, 0 on TLS · 0 certificates · 0 streams" says
   // what the setup under the line says better; the open ports still matter.
   // With one, a zero count of certificates or streams is dropped too: the
-  // Certificates block says "No certificates yet" with the way to issue one,
-  // and a host with no streams has nothing to open on Streams.
+  // Certificates section says there are none with the way to issue one, and
+  // a host with no streams has nothing to open on Streams.
   const none = (fact: InventoryFact) =>
     (fact.key === "certificates" && certificates?.length === 0) ||
     (fact.key === "streams" && streamStatus?.streams.length === 0)
@@ -455,7 +398,7 @@ export default function ProxyOverviewPage() {
     ? [{ key: "alerts", label: "Alerts", icon: Bell, run: () => router.push("/proxy/alerts") }]
     : []
   // A route's file name is the dashboard's; the name its visitors type is
-  // what the Traffic and Errors rows lead with.
+  // what a request's row and a failure say.
   const labelOf = (site: string) => {
     const host = hosts.find((v) => v.name === site)
     return host ? siteTitle(host) : site
@@ -527,254 +470,63 @@ export default function ProxyOverviewPage() {
         <EngineSetup status={status} admin={admin} onInstalled={refreshAll} />
       ) : (
         <>
-          {/* The picture needs the sites; while they are read it waits at the
-          shape it will have (a grey block of a guessed height stood here, and
-          everything under it moved when they landed), and a failure is said
-          once, where the routes are. */}
-          {hasEngine && (vhosts.loading || picture.domains.length > 0) && (
-            <RoutePicture
-              map={picture}
-              loading={vhosts.loading}
-              engine={status.nginx ? "nginx" : "Caddy"}
-              engineMark={engineProduct(status)}
-              engineTone={engineTone}
-              engineHint={
-                doors && (
-                  // A block, so the line is the height of the grey one that
-                  // waits for it: mono set inline in the sans stood 2px taller.
-                  <span className="block font-mono">
-                    {frontDoorLine(doors, status.nginx ? "nginx" : "caddy")}
-                  </span>
-                )
-              }
-            />
-          )}
-
-          {traffics && (
-            <LiveTraffic
-              admin={admin}
-              nginx={status.nginx}
-              sites={siteTraffic}
-              error={traffic.error}
-              onRetry={traffic.refresh}
-            />
-          )}
-
-          <OverviewBand
-            traffics={traffics}
+          <OverviewSites
             nginx={status.nginx}
-            traffic={{ sites: siteTraffic, error: traffic.error }}
-            certificates={{
-              list: certificates,
-              loading: certs.loading,
-              error: certs.error,
-              onRetry: certs.refresh,
-              certbot: status.certbot,
-            }}
-            errors={{ report: errorReport, error: nginxErrors.error }}
-            appOf={(site) => backends.get(site)}
-            labelOf={labelOf}
+            admin={admin}
+            stopped={stopped}
+            sites={sites}
+            loading={vhosts.loading || (upstreamsPending && checkCanMove(sites, stopped))}
+            error={vhosts.error}
+            onRetry={vhosts.refresh}
+            certificates={certificates}
+            listeners={listeners}
+            upstreams={upstreamReport}
+            traffic={trafficBySite}
+            actions={
+              // Drawn from the first frame, so the head's count does not step
+              // aside when the check lands. Pressed before then it joins the
+              // check under way (`UpstreamMonitor.Report`), so there is nothing
+              // to hold it for. Gone only where the check has never answered,
+              // a host it cannot check; a later failure keeps it, as asking
+              // again is what there is to do.
+              admin &&
+              status?.nginx &&
+              !(upstreams.error && !upstreams.data) && (
+                // The glyph is what the spinner takes the place of while the
+                // check runs, so the button keeps its width and the count
+                // beside it stays put.
+                <Button size="xs" variant="outline" onClick={checkUpstreams} pending={checking}>
+                  <RefreshClockwise />
+                  Check upstreams
+                </Button>
+              )
+            }
           />
 
-          {/* Route destinations need room for both ends; verdicts fit in the rail. */}
-          <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] [&>*]:min-w-0">
-            <Panel plain>
-              {/* The section's one verb as a small outline button on the
-                  title line (D6), the count, and the way on. The head keeps
-                  a control's height before the upstream check answers, so
-                  the rows under it do not step down when the button lands. */}
-              <PanelHeader
-                title="Routes"
-                className="[&>div:last-child]:min-h-7"
-                count={
-                  // The eight that need the reader most, and how many the Sites page has.
-                  hosts.length > 0 &&
-                  routes.total > routes.shown.length &&
-                  `Showing ${routes.shown.length} of ${routes.total}`
-                }
-                actions={
-                  hosts.length > 0 &&
-                  admin &&
-                  upstreamReport && (
-                    <Button size="xs" variant="outline" onClick={checkUpstreams} pending={checking}>
-                      Check upstreams
-                    </Button>
-                  )
-                }
-                link={hosts.length > 0 ? { href: "/proxy/sites", label: "All sites" } : undefined}
-              />
-              <PanelBody flush>
-                {vhosts.loading ? (
-                  // Rows of a route's own height, so the log under the list
-                  // moves by the difference in their number and not by a list
-                  // arriving where two lines of text stood.
-                  <ChoiceListSkeleton rows={3} mark="md" lines={2} />
-                ) : vhosts.error ? (
-                  <ErrorState error={vhosts.error} onRetry={vhosts.refresh} className="mt-2" />
-                ) : hosts.length === 0 ? (
-                  <EmptyState
-                    icon={Globe}
-                    title="Nothing configured yet"
-                    description={
-                      status.nginx
-                        ? "Add a site to put a domain in front of an app, a container or a folder on this machine."
-                        : "No nginx sites, Caddyfile or shared Caddy ingress was found on this host."
-                    }
-                    action={
-                      admin &&
-                      status.nginx && (
-                        <Button asChild size="sm">
-                          <Link href="/proxy/sites">
-                            Add a site <ArrowRight />
-                          </Link>
-                        </Button>
-                      )
-                    }
-                    className="mt-2"
-                  />
-                ) : (
-                  // Every row here is a site to open, which is the case §16 names:
-                  // a list of destinations becomes a `ChoiceList` and gets the edge,
-                  // on a reading page as much as on a flow one. Each leads with
-                  // what its visitors reach, the engine in the tile's corner.
-                  <ChoiceList aria-label="Sites" className="animate-rise">
-                    {routes.shown.map((vhost) => {
-                      const target = routeTarget(vhost)
-                      const reached = upstreamsOf(upstreamReport, vhost.path)
-                      const load = trafficBySite.get(vhost.name)
-                      const backend = backends.get(vhost.name) ?? siteBackend(vhost, [])
-                      const ports = listenPorts(vhost.listen)
-                      // The names are said once: where they are the route's own
-                      // name, the title already says them.
-                      const names = routeNames(vhost)
-                      const title = siteTitle(vhost)
-                      const kind = routeKind(vhost)
-                      const sayNames = names !== title
-                      const destination =
-                        vhost.upstreams.join(", ") ||
-                        (backend.kind === "files" ? backend.address : "served by configuration")
-                      return (
-                        <ChoiceRow
-                          key={`${vhost.kind}:${vhost.name}:${vhost.path}`}
-                          href={target.href}
-                          verb={target.verb}
-                          leading={<RouteMark vhost={vhost} backend={backend} />}
-                          title={title}
-                          description={
-                            // One line: what serves it, then the way a request
-                            // goes. The route sat on a second line of its own
-                            // with the listen addresses pushed to the far edge,
-                            // a card twice the height of what it said.
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="shrink-0">
-                                {/* The application by name, where it has one the
-                                    address after it does not already say. */}
-                                {backend.kind === "app" &&
-                                !destination.includes(backend.name) &&
-                                // A deployment's route already says its project.
-                                !kind.includes(backend.name)
-                                  ? `${kind} → ${backend.name}`
-                                  : kind}
-                              </span>
-                              <span aria-hidden className="shrink-0">
-                                ·
-                              </span>
-                              <span
-                                className="flex min-w-0 items-center gap-1.5 font-mono"
-                                title={`${names} → ${destination}`}
-                              >
-                                {sayNames && (
-                                  <>
-                                    <span
-                                      className={cn(
-                                        "truncate",
-                                        // nginx's catch-all, said in words rather than as its `_`.
-                                        isDefaultServer(vhost) &&
-                                          names === "any host" &&
-                                          "font-sans",
-                                      )}
-                                    >
-                                      {names}
-                                    </span>
-                                    <ArrowRight aria-hidden className="size-3 shrink-0" />
-                                  </>
-                                )}
-                                <span className="truncate text-foreground">{destination}</span>
-                              </span>
-                            </span>
-                          }
-                          trailing={
-                            <span className="flex shrink-0 items-center gap-4">
-                              {load && <HourWords hour={load} className="max-md:hidden" />}
-                              <UpstreamWord targets={reached} />
-                              {ports.length > 0 && (
-                                <span
-                                  className="font-mono text-hint text-muted-foreground max-lg:hidden"
-                                  title={vhost.listen.join(" · ")}
-                                >
-                                  {ports.map((port) => `:${port}`).join(" ")}
-                                </span>
-                              )}
-                              <span className="max-sm:hidden">
-                                <SiteTLS vhost={vhost} />
-                              </span>
-                              <ServingStatus vhost={vhost} />
-                            </span>
-                          }
-                        />
-                      )
-                    })}
-                  </ChoiceList>
-                )}
-              </PanelBody>
-            </Panel>
-
-            <div className="min-w-0 space-y-8">
-              {/* A titled list on the page, not a box, for the reason the host
-          overview's health list is: a frame around it would open the rail
-          with a container. */}
-
-              {admin && <RecentChanges />}
-            </div>
+          {/* Two short lists side by side: what runs out next, and what was
+              done lately. The changes are the audit log's, which only an
+              administrator reads; without them the certificates take the row. */}
+          <div className={cn("grid items-start gap-8 [&>*]:min-w-0", admin && "lg:grid-cols-2")}>
+            <OverviewCertificates
+              list={certificates}
+              loading={certs.loading}
+              error={certs.error}
+              onRetry={certs.refresh}
+              certbot={status.certbot}
+            />
+            {admin && <RecentChanges />}
           </div>
 
-          <EngineLog status={status} />
+          {/* The pane's view is in the address (`useViewTab`), which a page
+              prerendered without one reads under a boundary of its own. */}
+          <Suspense>
+            <OverviewLogs status={status} labelOf={labelOf} traffic={siteTraffic} />
+          </Suspense>
         </>
       )}
       {control.dialog}
       {commands.dialog}
     </Page>
-  )
-}
-
-/**
- * Whether what a route forwards to answers, on the route's own line: the
- * one address's reading, or how many of several are down, each of them in
- * the tooltip. They were a list under the row, so a route nginx forwards
- * stood a line taller than one a folder or the ingress serves, and the rows
- * under it moved when the check answered.
- */
-function UpstreamWord({ targets }: { targets: UpstreamTarget[] }) {
-  if (targets.length === 0) return null
-  const down = targets.filter(isDown)
-  // Worst first, so the first is the one to say.
-  const worst = targets[0]
-  const label =
-    targets.length === 1
-      ? upstreamLabel(worst)
-      : down.length > 0
-        ? `${down.length} of ${targets.length} down`
-        : `${targets.length} up`
-  return (
-    <span
-      // On a phone the line has room for what is wrong, not for what is fine.
-      className={down.length === 0 ? "max-sm:hidden" : undefined}
-      title={targets
-        .map((t) => [t.address, upstreamLabel(t), t.owner].filter(Boolean).join(" "))
-        .join("\n")}
-    >
-      <Status tone={upstreamTone(worst.state)} label={label} />
-    </span>
   )
 }
 

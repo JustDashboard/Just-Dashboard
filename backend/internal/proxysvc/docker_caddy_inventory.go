@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 func caddyHostnames(value any) []string {
@@ -117,8 +119,75 @@ func caddyRouteServesTLS(content string) bool {
 // IngressRouteNames lists the routes the Docker Caddy ingress holds for
 // deployments, by the name their request record is kept under, or none on a
 // host without the ingress. One listing of the routes directory rather than
-// the inventory's adapt per route, because the overview asks every poll.
+// the inventory's adapt per route, because the overview asks every poll —
+// and that listing is an exec in the ingress container, which the overview's
+// request record asks for every ten seconds a tab, so a listing stands for
+// ingressRoutesFor. A route the dashboard adds, puts back or takes away
+// forgets it (forgetIngressRoutes), so the next ask lists it again; only a
+// route written into the container by hand waits out the rest of it.
 func (s *Service) IngressRouteNames(ctx context.Context) ([]string, error) {
+	if names, ok := s.ingressRoutes.get(time.Now()); ok {
+		return names, nil
+	}
+	asked := s.ingressRoutes.generation()
+	names, err := s.listIngressRoutes(ctx)
+	if err == nil {
+		s.ingressRoutes.put(names, time.Now(), asked)
+	}
+	return names, err
+}
+
+// forgetIngressRoutes drops the listing once a route has changed. Deferred
+// by every verb that writes or removes a route, so it runs after the change,
+// whether the change went through or failed half way.
+func (s *Service) forgetIngressRoutes() { s.ingressRoutes.forget() }
+
+// ingressRoutesFor is how long a listing of the ingress's routes stands.
+const ingressRoutesFor = 15 * time.Second
+
+type ingressRouteCache struct {
+	mu    sync.Mutex
+	names []string
+	at    time.Time
+	// gen counts the forgets, so a listing that began before a route
+	// changed is not kept as if it were read after.
+	gen uint64
+}
+
+func (c *ingressRouteCache) generation() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gen
+}
+
+func (c *ingressRouteCache) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.names, c.at = nil, time.Time{}
+	c.gen++
+}
+
+func (c *ingressRouteCache) get(now time.Time) ([]string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at.IsZero() || now.Sub(c.at) >= ingressRoutesFor || now.Before(c.at) {
+		return nil, false
+	}
+	return append([]string{}, c.names...), true
+}
+
+// put keeps a listing that began at generation asked, unless a route has
+// changed since then.
+func (c *ingressRouteCache) put(names []string, now time.Time, asked uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != asked {
+		return
+	}
+	c.names, c.at = append([]string{}, names...), now
+}
+
+func (s *Service) listIngressRoutes(ctx context.Context) ([]string, error) {
 	edge, err := s.dockerCaddy(ctx)
 	if err != nil || edge == nil {
 		return nil, err

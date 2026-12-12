@@ -60,7 +60,7 @@ Live topology, firewall, WireGuard and Tailscale, DNS, traffic per program and 2
 <td width="50%" valign="top">
 <a href="docs/features/proxy-tls.md"><img src="docs/readme/proxy.png" alt="The proxy overview"></a>
 <h3><a href="docs/features/proxy-tls.md">Proxy & TLS</a></h3>
-Every domain drawn through nginx or Caddy to its app, with certificates and a live TLS report.
+Every domain nginx or Caddy serves with its app, whether it answers, certificates and a live TLS report.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/security-backups.md"><img src="docs/readme/backups.png" alt="Backups and what they cover"></a>

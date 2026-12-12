@@ -90,9 +90,13 @@ type Service struct {
 
 	recorder  ChangeRecorder
 	effective effectiveCache
-	pending   pendingTracker
-	tested    testMemory
-	http2     http2Spelling
+	allErrors allErrorsCache
+	// ingressRoutes is the last listing of the ingress's routes
+	// (IngressRouteNames).
+	ingressRoutes ingressRouteCache
+	pending       pendingTracker
+	tested        testMemory
+	http2         http2Spelling
 
 	// trustedProxies are the dashboard's JD_TRUSTED_PROXIES, which a
 	// deployment route's limits and edge rules believe (deployment_crowdsec.go).

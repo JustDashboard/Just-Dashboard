@@ -1,4 +1,5 @@
-import type { RequestEntry, RequestSummary } from "@/lib/types"
+import type { RequestEntry, RequestSite, RequestSummary } from "@/lib/types"
+import { plural } from "@/lib/format"
 import { requestURI } from "@/lib/requests"
 
 /**
@@ -108,4 +109,22 @@ export function standingOf(entry: RequestEntry, summary: RequestSummary) {
   )
   const path = summary.paths.find((facet) => facet.value === entry.path)
   return { client, visitor, path }
+}
+
+/**
+ * The sites a record merged across sites did not read, as its foot says it:
+ * how many of how many, and each with its reason on a pointer, named as the
+ * rest of the page names it (the name its visitors type, not its file's).
+ * Nothing where every site was read, or for one route's own record.
+ */
+export function unreadSites(
+  sites: RequestSite[] | undefined,
+  labelOf: (site: string) => string = (site) => site,
+): { text: string; title: string } | undefined {
+  const unread = (sites ?? []).filter((site) => site.status !== "available")
+  if (!sites || unread.length === 0) return undefined
+  return {
+    text: `${unread.length} of ${plural(sites.length, "site")} not in this record`,
+    title: unread.map((site) => `${labelOf(site.site)}: ${site.reason ?? "no record"}`).join("\n"),
+  }
 }

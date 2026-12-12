@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -269,12 +270,32 @@ func readTrafficWindow(reading *siteTrafficReading, window accesslog.Window, err
 
 func (s *Server) handleSiteErrors(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
+	site := q.Get("site")
+	switch q.Get("scope") {
+	case "":
+	case "all":
+		if site != "" {
+			return httpx.BadRequest("scope=all reads every error log; it takes no site.")
+		}
+	default:
+		return httpx.BadRequest("scope must be all or left out.")
+	}
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
-	report, err := s.modules.proxy.SiteErrors(ctx, q.Get("site"), windowSince(q, time.Now()))
+	var report proxysvc.ErrorReport
+	var err error
+	if q.Get("scope") == "all" {
+		report, err = s.modules.proxy.AllErrors(ctx, windowSince(q, time.Now()))
+	} else {
+		report, err = s.modules.proxy.SiteErrors(ctx, site, windowSince(q, time.Now()))
+	}
 	switch {
 	case errors.Is(err, proxysvc.ErrSiteNotFound):
 		return httpx.Err(http.StatusNotFound, "site_not_found", err.Error())
+	case errors.Is(err, context.DeadlineExceeded) && r.Context().Err() == nil:
+		// The read of every log waits for one already under way, and ran
+		// out of time before it could start: nothing was wrong with a log.
+		return httpx.Err(http.StatusServiceUnavailable, "busy", "The error logs are being read for another request. Try again in a moment.").Retry()
 	case err != nil:
 		return httpx.Err(http.StatusBadGateway, "log_unreadable", "The error log could not be read.")
 	}

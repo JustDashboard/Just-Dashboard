@@ -1331,9 +1331,47 @@
   a deployment's. The rest of the proxy's logs are read on
   the pages they are about, through the `/logs` routes: a site's own page (its access and error files,
   nginx's shared error log narrowed to its names, the ingress container or `journal:caddy.service`),
-  the overview's Engine log (nginx's two files and unit, a host Caddy's unit, and the Docker Caddy
-  ingress once `GET /logs/source` finds its container) and Certificates' Renewals (`letsencrypt.log`
+  the overview's Log files view (nginx's two files and unit, a host Caddy's unit, and the Docker Caddy
+  ingress once `GET /logs/source` finds its container; `useEngineLogSources`) and Certificates' Renewals (`letsencrypt.log`
   and the renewal unit's journal, through the `certbot` lens).
+- **Every site's requests as one window** (`api/handlers_proxy_edge_requests.go`,
+  `accesslog/merge.go`). `GET /proxy/requests` takes exactly a site's query (`requestFilterFrom`) and
+  answers it over every record the edge keeps: each nginx site resolved as its own page resolves it
+  (`SiteRequestRoute` with `logs.Allow`), then each Docker Caddy ingress route (`IngressRouteNames`),
+  all from the one shared store. It is a read like each site's record, open to every signed-in account,
+  not audited. `Store.Merged` reads the records one at a time, each exactly as a single read does — its
+  own lock, refreshed at most every five seconds (`edgeRequestAge`, so a ten-second poll costs what
+  each file gained), its history for what memory no longer holds — into one `Collector`. A window
+  long enough to read the history (six hours or more) is kept for thirty seconds as a single site's
+  is (`windowCache`), keyed on the filter with its ends rounded and on the ordered sources, and only
+  when every record was read. The store's cap (`storeCap`, 300,000 requests) is not kept by
+  `enforceCap` during a merged read: dropping the least recently used record would drop the one the
+  next poll reads first, and every poll re-read every record. After each record `settleMerged` keeps
+  the store under nine tenths of the cap without dropping any of the answer's records whole: records
+  outside the answer go first, least recently asked-about first, as far as the answer's set leaves
+  room (it gets at least half), then the set's largest records are trimmed of their oldest requests
+  to an even share of what the smaller ones leave, and marked incomplete. A trimmed record keeps its place in its file, so a poll with
+  nothing new reads nothing, and the history answers what was trimmed. While one record is read the
+  store can briefly hold the cap plus that record (at most `routeCap`). A single site's read keeps the
+  cap with `enforceCap` exactly as before. In
+  the `Collector` every reading is a fold that ignores feed order, so the summary (totals, classes,
+  facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
+  The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded
+  min-heap by instant, and `entries` are the newest `limit` across every record, newest first. Each
+  row in `entries` and `slowest` carries `site`, the name `GET /proxy/traffic` gives it in
+  `sites[].site` and `/proxy/sites/{name}` takes, stamped on a copy as it is fed; a single site's
+  window leaves it out. The answer is a `RequestWindow` plus `sites`: `[{site, engine: "nginx" |
+  "caddy-ingress", status, reason?, requests}]`, one per site considered, `requests` being how many
+  of the window's matches came from it. A site whose record the answer's time ran out inside is
+  `available` with a `reason` saying its count is partial, its requests stay in the window, and the
+  window is not `complete`. A site with no record of its own, one outside the log roots,
+  one not yet written or one that could not be read is `unavailable` with `siteRecordReason`'s
+  sentence rather than an error; two sites writing one file are one record, read for the first and
+  counted there, the second saying so. `status` is `available` when any record exists and was read,
+  `complete` only when every one read was whole and none failed, `latency` when any has it,
+  `driver`/`format` only when every record agrees, and `coverage` spans the earliest to the latest
+  any record reaches with the stalest `refreshedAt`. Its `cursor` is zero: there is no tail across
+  records yet, and a page that follows one site's requests does so on that site's own routes.
 - **`SetVHostEnabled` changes a link only if nginx still loads.** Enabling a site whose `sites-enabled`
   entry already existed but pointed elsewhere returned success and changed nothing; it goes through
   `linkEnabled` now, so the switch saying on means nginx reads the file. Enabling also used to make the
@@ -1715,8 +1753,8 @@
   Without this a route outlived its project, serving its domain, with nothing on any page to remove it.
   The overview draws such a route's application as its owner when no socket names its upstream — a
   deployment's container is dialled at its network address (`10.0.0.3:3000`), which no listener holds —
-  so the route list, the route map and the traffic band carry the project's name and website icon
-  (`ownedBackend`, `route-map.ts`), as the Sites cards already did.
+  so the overview's site cards carry the project's name and website icon
+  (`ownedBackend`, `site-backend.ts`), as the Sites cards already did.
   listing and `SetVHostEnabled`) reads sites-available where it exists and conf.d where it does not
   (every RPM distro, Alpine, Arch — most of the servers this runs on); the difference reaches the UI as an
   empty `EnabledPath`, because conf.d has no symlink and a switch that can only error is worse than none. `confdPath` stops `app.conf` becoming `app.conf.conf`, and `ReadSiteSpec` reads the listing's `app.conf` back as a spec called `app`, the name a save writes to — the spec kept `.conf` once, and the next save renamed the site's logs to `app.conf.access.log`. The listing
@@ -2477,7 +2515,11 @@
   open to every signed-in account like a deployment's request record: `GET /proxy/traffic` (each site's
   last hour with its minutes as `points` — every nginx site from the log its file names, then every
   route on the Docker Caddy ingress, `engine: "caddy-ingress"`, from the shared request record its
-  deployment's Logs page reads, listed by `IngressRouteNames` in one `find` inside the container;
+  deployment's Logs page reads, listed by `IngressRouteNames` in one `find` inside the container,
+  a listing standing 15 seconds (`ingressRoutesFor`) since `GET /proxy/requests` asks every ten,
+  and forgotten by every verb that applies, restores, removes or retires a deployment's route and by
+  the certificate step, whose preparation route is a file there while it orders
+  (`forgetIngressRoutes`, with a listing that began before the change never kept);
   each record refreshed at most every fifteen seconds, which costs only the bytes appended since), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
   plus the deployment filter params (a `RequestWindow` with `logs`), `GET /proxy/traffic/{name}/tail?after=`
   (polled tail from the window's cursor), `GET /proxy/traffic/{name}/export` (CSV), and
@@ -2486,7 +2528,38 @@
   `server_name`s by each line's `server:`/`host:`, grouped by level, message with quoted values and
   numbers replaced, and upstream; recognised lines carry a plain title and advice (refused upstream,
   timeouts, too-large bodies with the size to raise `client_max_body_size` to, missing files, TLS
-  handshakes and so on).
+  handshakes and so on). With no `site`, `scope=all` (`proxysvc.AllErrors`, `site_errors_all.go`)
+  reads nginx's main error log and every site's own (`AllSiteLogs`, each `logs.Error` confined again,
+  each resolved file once, a site naming the main log covered by it; two sites naming one file split
+  its lines by `server_name`), since the dashboard's deployment routes and many hand-written sites
+  write only their own and leave the main log empty. Groups keep the site in their key and carry it as
+  `site` (empty for the main log), and body advice uses that site's limit. `maxErrorGroups` (60) caps
+  every report, chosen once every line is read: the most severe groups, then the most frequent, the
+  rest's lines counted in `ungrouped` — so sixty kinds of `warn` in an early log cannot push a later
+  site's `error` out of sight. That ordering holds for a single log's report too, which is unchanged
+  whenever it has sixty groups or fewer; `maxCollectedGroups` (4,096) bounds what is held while
+  reading. `sources` lists each file (main first) with `exists`, its window `lines`, its own
+  `complete` and a `note` when it could not be read; `complete` is every file's, and the request fails
+  only when no file could be read. A file last modified before the window opens is not opened: it is
+  a source that exists with no lines, complete. One report reads at most `errorReportBudget` (32 MB)
+  across its files, shared out smallest file first (`errorShares`: each file at most 8 MB, a file
+  under its share leaving the rest to the larger ones) and held to what was really read, so every
+  file written in the window is read from its end as far as its share reaches rather than the first
+  few by name in full; a file cut by its share is not complete and the report's `note` says the
+  budget cut it, and a file with no share left is listed unread. A report is kept for 25 seconds
+  (`allErrorsCacheFor`, under the page's 30-second poll) and answers a window starting within as much
+  of its own while every file's size and modification time are unchanged, so two tabs share one
+  read; and reports are read one at a time (`allErrorsCache.acquire`), so requests that arrive
+  together wait for the one under way and are answered from its report (`sharedSince`: the same files
+  and window, whatever their sizes, since a written log has grown by the time a waiter is let in; at
+  most one read's length older than the waiter's own would be), and
+  one whose time runs out while it waits is a 503 `busy`, which the page waits out with the last
+  report still drawn for 45 seconds at most (`useErrorReport`, `askWhileBusy`). A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
+  a regular file (`tailRead`), so a link put where a confined path was is refused and a FIFO under
+  the log root cannot hold the read open; a line's head alone is matched for its time and level, and
+  its pattern is made from its message's first 2 KB and clipped to 600 bytes, so a megabyte-long line
+  costs its bytes once and no group or answer carries it whole. It stops between files once the
+  request's context is done and says so. `scope=all` with a `site`, or any other `scope`, is a 400.
 - **Proxy alerts** (`api/proxy_alerts.go`, `api/handlers_proxy_alerts.go`; tables `proxy_alert_rules`,
   `proxy_alert_state`, `proxy_alert_events` in `store/schema_proxy.go`): rules of kind `cert_expiring`
   (`params.days` from 21/7/3/1), `cert_expired`, `renewal_failed` (the last certbot run or its reload

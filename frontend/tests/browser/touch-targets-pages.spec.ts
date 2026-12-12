@@ -3,7 +3,7 @@ import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
-import { mockShowcase } from "./proxy-fixtures"
+import { mockOverview, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
 
 /**
@@ -337,17 +337,32 @@ test.describe("under a finger at 390", () => {
     await expectTargets(strip, "window strip")
   })
 
-  for (const [path, slot] of [
-    ["/proxy", "overview-band"],
-    ["/proxy/sites", "site-band"],
-  ] as const) {
-    test(`the proxy's ${slot}`, async ({ page }) => {
-      await mockShowcase(page)
-      await page.goto(path)
-      await risen(page)
-      await expectTargets(page.locator(`[data-slot=${slot}]`), slot)
-    })
-  }
+  test("the proxy's site-band", async ({ page }) => {
+    await mockShowcase(page)
+    await page.goto("/proxy/sites")
+    await risen(page)
+    await expectTargets(page.locator("[data-slot=site-band]"), "site-band")
+  })
+
+  // The overview's band went on 11 Dec 2026; a thumb presses its site cards,
+  // its two short lists and the cards its logs are on a phone.
+  test("the proxy overview's sites, certificates, changes and logs", async ({ page }) => {
+    await mockOverview(page)
+    await page.goto("/proxy")
+    await risen(page)
+    // A card's name is its link for the keyboard and a reader; a thumb presses
+    // the card around it (`ChoiceRow` takes the press itself), so the card is
+    // what is measured, and the 20px line inside it is not a second target.
+    const cardNames = [/^a "Open /]
+    for (const name of ["Sites", "Certificates", "Logs"]) {
+      const region = page.getByRole("region", { name, exact: true })
+      await expectTargets(region, name, cardNames)
+      const cards = await region
+        .locator("[data-slot=choice-row]")
+        .evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().height)))
+      expect(Math.min(44, ...cards), `${name}: a card shorter than a thumb`).toBe(44)
+    }
+  })
 })
 
 /* ------------------------------------------------------------- fixtures -- */

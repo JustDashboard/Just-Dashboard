@@ -144,8 +144,8 @@ test("a source that fails after answering is not judged from its last answer", a
   await expect(plainText).toHaveCount(0)
   await expect(identity.getByText("couldn't read sites")).toBeVisible()
   await expect(sitesFact).toHaveCount(0)
-  // Nor is the picture drawn from the sites it last had.
-  await expect(page.locator("[data-slot='route-picture']")).toHaveCount(0)
+  // Nor are the cards drawn from the sites it last had.
+  await expect(page.getByRole("list", { name: "Sites" })).toHaveCount(0)
   await expect(
     page.getByRole("alert").filter({ hasText: "could not determine Docker ingress ownership" }),
   ).toBeVisible()
@@ -888,7 +888,12 @@ test("the routes lead with what needs attention and say how many there are", asy
   const cards = routes.locator("[data-slot='choice-row']")
   await expect(cards).toHaveCount(8)
   // The list was the first eight by name and never said there were more.
-  await expect(page.getByText("Showing 8 of 10", { exact: true })).toBeVisible()
+  const sites = page.getByRole("region", { name: "Sites" })
+  await expect(sites.getByText("8 of 10", { exact: true })).toBeVisible()
+  await expect(sites.getByRole("link", { name: "All sites" })).toHaveAttribute(
+    "href",
+    "/proxy/sites",
+  )
   await expect(cards.first()).toContainText("zz-plain.example.com")
   // A Caddyfile site and an ingress route are told apart, and neither names
   // the engine, which is the mark in the tile's corner.
@@ -908,7 +913,7 @@ test("the routes lead with what needs attention and say how many there are", asy
 
   // The count and the freshness line fit a phone beside what they sit with.
   await page.setViewportSize({ width: 390, height: 900 })
-  await expect(page.getByText("Showing 8 of 10", { exact: true })).toBeVisible()
+  await expect(sites.getByText("8 of 10", { exact: true })).toBeVisible()
   await expect(page.getByText(/^Updated (just now|\d+s ago)$/)).toBeVisible()
   const overflow = await page
     .locator("[data-slot='page']")
@@ -1182,11 +1187,15 @@ test("a source that never answers a refresh is named, and Refresh asks it again"
   release()
 })
 
-test("an expiry bar leads to its certificate", async ({ page }) => {
+test("a certificate's row leads to its certificate", async ({ page }) => {
   await mockProxy(page, { included: true })
   await page.goto("/proxy")
 
-  await page.getByRole("button", { name: "Show old.example.com in Certificates" }).click()
+  await page
+    .getByRole("region", { name: "Certificates" })
+    .locator("[data-slot='row']")
+    .filter({ hasText: "old.example.com" })
+    .click()
   // The certificate's own page, not the list with the sheet's old `?cert=`.
   await expect(page).toHaveURL(/\/proxy\/certificates\/old\.example\.com(\?|$)/)
 })
@@ -2275,7 +2284,7 @@ test("a host with no reverse proxy is asked to install nginx, certbot riding alo
   expect(overflow).toBe(false)
 })
 
-test("a host whose sites keep no access log says so once and claims no zero", async ({ page }) => {
+test("a host whose sites keep no access log claims no zero on any card", async ({ page }) => {
   await mockProxy(page, { included: true })
   await page.route("**/api/v1/proxy/traffic", (route) =>
     json(route, {
@@ -2296,88 +2305,44 @@ test("a host whose sites keep no access log says so once and claims no zero", as
         })),
     }),
   )
-  await page.route("**/api/v1/proxy/errors?**", (route) =>
-    json(route, {
-      scope: "main",
-      path: "/var/log/nginx/error.log",
-      exists: true,
-      since: new Date().toISOString(),
-      complete: true,
-      lines: 0,
-      groups: [],
-    }),
-  )
   await page.goto("/proxy")
 
-  await expect(
-    page.getByRole("region", { name: "Live traffic" }).getByText("No traffic to count yet"),
-  ).toBeVisible()
-  // Traffic stays where it stands, so nothing moves when a reading lands, and
-  // says in one line that it has nothing to count.
-  await expect(page.getByRole("region", { name: "Traffic", exact: true })).toContainText(
-    "No site writes an access log the dashboard can read.",
-  )
-  const errors = page.getByRole("region", { name: "Recent errors" })
-  await expect(errors).toContainText("nginx logged no errors this hour")
-  await expect(errors).not.toContainText("server errors this hour")
-  await expect(errors.getByText("Nothing failed in the last hour")).toHaveCount(0)
-  await expect(errors.getByText("No problems found", { exact: false })).toHaveCount(0)
+  // A site whose record cannot be read has no hour, which is not a quiet one:
+  // its column holds a dash, never "0 req/h".
+  const cards = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
+  await expect(cards).toHaveCount(3)
+  const hours = page.locator("[data-site-reading='hour']")
+  await expect(hours).toHaveCount(3)
+  for (const hour of await hours.all()) await expect(hour).toHaveText("—")
+  await expect(page.getByText("0 req/h")).toHaveCount(0)
+  // And no band is drawn to say so a second time.
+  await expect(page.getByRole("region", { name: "Live traffic" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Recent errors" })).toHaveCount(0)
 })
 
-test("one site without a log of its own is told why, and the quiet header drops its zeros", async ({
+test("a quiet host's header drops its zeros, and the certificates say there are none", async ({
   page,
 }) => {
   await mockProxy(page, { included: true })
   const site = vhosts.find((v) => v.name === "legacy.example.com")!
   await page.route("**/api/v1/proxy/vhosts", (route) => json(route, [site]))
   await page.route("**/api/v1/certificates/", (route) => json(route, []))
-  await page.route("**/api/v1/proxy/traffic", (route) =>
-    json(route, {
-      observedAt: new Date().toISOString(),
-      sites: [
-        {
-          site: site.name,
-          file: site.path,
-          engine: "nginx",
-          status: "unavailable",
-          reason:
-            "This site writes no access log of its own, so its requests are mixed into nginx's shared one, which does not say which site each was for.",
-          requests: 0,
-          errorRate: 0,
-          bytes: 0,
-          complete: true,
-          points: [],
-        },
-      ],
-    }),
-  )
-  await page.route("**/api/v1/proxy/errors?**", (route) =>
-    json(route, {
-      scope: "main",
-      path: "/var/log/nginx/error.log",
-      exists: true,
-      since: new Date().toISOString(),
-      complete: true,
-      lines: 0,
-      groups: [],
-    }),
-  )
   await page.goto("/proxy")
 
-  // The server's reason is the why, not a contradiction of our own sentence.
-  const live = page.getByRole("region", { name: "Live traffic" })
-  await expect(live).toContainText("mixed into nginx's shared one")
-  await expect(live).not.toContainText("writes no access log the dashboard can read")
-  await expect(live.getByRole("link", { name: "Open the legacy.example.com site" })).toBeVisible()
-  // Zero certificates and zero streams are the blocks' to say, not the line's.
+  // Zero certificates and zero streams are the sections' to say, not the line's.
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByRole("link", { name: /^1 site, 0 on TLS$/ })).toBeVisible()
   await expect(identity.getByText(/^0 certificates/)).toHaveCount(0)
   await expect(identity.getByText(/^0 streams/)).toHaveCount(0)
-  // The error log's zero is said once, for the hour.
-  const errors = page.getByRole("region", { name: "Recent errors" })
-  await expect(errors.getByText("nginx logged no errors this hour")).toHaveCount(1)
-  await expect(errors.getByText("nginx logged nothing this hour")).toHaveCount(0)
+  // The section says it once, in one line with the way to a certificate.
+  const certificates = page.getByRole("region", { name: "Certificates" })
+  await expect(certificates.locator("[data-slot='row']")).toHaveCount(0)
+  await expect(certificates.getByRole("link", { name: "All certificates" })).toHaveCount(0)
+  await expect(certificates.getByRole("link")).toHaveCount(1)
+  // The one site is on plain HTTP in front of an application, which its card says.
+  const card = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
+  await expect(card).toHaveCount(1)
+  await expect(card.locator("[data-site-reading='tls']")).toContainText("Plain HTTP")
 })
 
 test("a clean config test is a toast, and Show output opens the panel on it", async ({ page }) => {
@@ -2480,10 +2445,13 @@ for (const width of [1280, 390]) {
       12,
     )
     expect(name!.x + name!.width).toBeLessThanOrEqual(command!.x)
-    // The picture is the first block under it; the tiles that carry the
-    // hour's trends come after.
-    const picture = await page.locator("[data-slot='route-picture']").boundingBox()
-    expect(picture!.y).toBeGreaterThan(command!.y)
+    // The sites are the first block under it: what the engine serves, before
+    // anything about how it has been doing.
+    const sites = await page.getByRole("region", { name: "Sites" }).boundingBox()
+    const line = await identity.boundingBox()
+    expect(sites!.y).toBeGreaterThan(command!.y)
+    expect(sites!.y - (line!.y + line!.height)).toBeLessThan(64)
+    await expect(page.locator("[data-slot='route-picture']")).toHaveCount(0)
     const overflow = await page
       .locator("[data-slot='page']")
       .evaluate((element) => element.scrollWidth > element.clientWidth + 1)
@@ -2503,33 +2471,47 @@ for (const width of [1280, 390]) {
     })
     await page.goto("/proxy")
 
-    const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
-    await expect(rows).toHaveCount(3)
+    // The sites have landed and the cards wait for the check as their ghosts,
+    // one a card, so none changes places when it answers (0.9.3).
+    const ghosts = page.locator("[data-slot=choice-list-skeleton] > li")
+    await expect(ghosts).toHaveCount(3)
     await risen(page)
-    const before = await Promise.all((await rows.all()).map((row) => row.boundingBox()))
-    // One height: a route nginx forwards, and the ingress's, which names no upstream to check.
-    expect(new Set(before.map((box) => box!.height)).size).toBe(1)
+    const before = await Promise.all((await ghosts.all()).map((row) => row.boundingBox()))
 
     release()
+    const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
+    await expect(rows).toHaveCount(3)
+    // One height: a route nginx forwards, and the ingress's, which names no upstream to check.
+    expect(
+      new Set(
+        (await Promise.all((await rows.all()).map((row) => row.boundingBox()))).map(
+          (b) => b!.height,
+        ),
+      ).size,
+    ).toBe(1)
     const legacy = rows.filter({ hasText: "legacy.example.com" })
-    // The reading is on the route's own line, in words at every width when it is wrong.
-    await expect(legacy.getByText("refused", { exact: true })).toBeVisible()
+    // The reading is the card's own state, in words at every width when it is wrong.
+    await expect(
+      legacy.getByText("Not answering", { exact: true }).locator("visible=true"),
+    ).toHaveCount(1)
     await expect(page.getByRole("list", { name: "Upstreams" })).toHaveCount(0)
     await risen(page)
     const after = await Promise.all((await rows.all()).map((row) => row.boundingBox()))
-    // Nothing hangs under a row, so no row grew and none under it moved.
+    // The cards stand where their ghosts stood: nothing hangs under a row, so
+    // no row grew and none under it moved.
     expect(after.map((box) => [box!.y, box!.height])).toEqual(
       before.map((box) => [box!.y, box!.height]),
     )
     if (width >= 640) {
-      await expect(rows.filter({ hasText: "app.example.com" }).getByText("up 2 ms")).toBeVisible()
+      await expect(legacy.getByText("upstream refused", { exact: true })).toBeVisible()
+      await expect(
+        rows.filter({ hasText: "app.example.com" }).getByText("answers in 2 ms"),
+      ).toBeVisible()
     }
   })
 }
 
-test("the engine's line and the picture keep their place while the sites are read", async ({
-  page,
-}) => {
+test("the engine's line keeps its place while the sites are read", async ({ page }) => {
   await mockProxy(page, { included: true })
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -2544,21 +2526,12 @@ test("the engine's line and the picture keep their place while the sites are rea
   const loading = await identity.boundingBox()
 
   release()
-  await expect(page.locator("[data-slot='route-picture']")).toBeVisible()
+  await expect(
+    page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']"),
+  ).toHaveCount(3)
   await expect(identity.getByRole("link", { name: "3 sites, 2 on TLS" })).toBeVisible()
   await risen(page)
   const loaded = await identity.boundingBox()
   expect(loaded?.y).toBe(loading?.y)
   expect(loaded?.height).toBe(loading?.height)
-})
-
-test("the engine log takes the height every service's log takes", async ({ page }) => {
-  await mockProxy(page, { included: true })
-  await page.goto("/proxy")
-  const log = page.getByRole("region", { name: "Engine log" })
-  await expect(log.getByRole("combobox", { name: "Engine log" })).toBeVisible()
-  // It was nine tenths of the window and forty rem at the least: on a log
-  // that is not streaming, the lower half of the page was an empty pane.
-  const box = await log.boundingBox()
-  expect(box!.height).toBeLessThanOrEqual(900 * 0.75 + 80)
 })

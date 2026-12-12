@@ -32,6 +32,12 @@ export type ComputerDraft = {
   layout: string
   peerId: string
   gfx: boolean
+  /**
+   * On an edit, forget the password saved for it: sessions then ask for it.
+   * An empty password field keeps the saved one, so forgetting is its own
+   * choice rather than a field left empty.
+   */
+  forgetPassword?: boolean
 }
 
 export function draftOf(computer: RdComputer): ComputerDraft {
@@ -53,7 +59,8 @@ export function draftOf(computer: RdComputer): ComputerDraft {
 
 /**
  * The draft as the API takes it. An empty password on an edit keeps the one
- * saved, which the backend reads as the field being left out.
+ * saved, which the backend reads as the field being left out; forgetting it
+ * sends the empty password, which the backend clears.
  */
 export function inputOf(draft: ComputerDraft, editing: boolean): RdComputerInput {
   const port = Number.parseInt(draft.port, 10)
@@ -65,7 +72,13 @@ export function inputOf(draft: ComputerDraft, editing: boolean): RdComputerInput
     port: Number.isFinite(port) ? port : defaultPort(draft.protocol),
     username: draft.username.trim(),
     domain: draft.domain.trim(),
-    password: editing && draft.password === "" ? undefined : draft.password,
+    password: !editing
+      ? draft.password
+      : draft.forgetPassword
+        ? ""
+        : draft.password === ""
+          ? undefined
+          : draft.password,
     security: draft.protocol === "rdp" ? draft.security : "",
     layout: draft.protocol === "rdp" ? draft.layout : "",
     peerId: draft.peerId,
@@ -90,12 +103,15 @@ export function ComputerFields({
   onChange,
   layouts,
   editing,
+  saved = false,
   id = "computer",
 }: {
   draft: ComputerDraft
   onChange: (next: Partial<ComputerDraft>) => void
   layouts: string[]
   editing: boolean
+  /** On an edit, a password is saved for the computer, which can be forgotten. */
+  saved?: boolean
   id?: string
 }) {
   const rdp = draft.protocol === "rdp"
@@ -135,22 +151,38 @@ export function ComputerFields({
           label={mac ? "Mac login password" : "Password"}
           htmlFor={`${id}-password`}
           hint={
-            editing
-              ? "Leave empty to keep the saved one."
-              : mac
-                ? "The password you log in to this Mac with."
-                : draft.os === "windows"
-                  ? "The account's password, not its PIN."
-                  : "Sealed on this server and never shown again."
+            editing && draft.forgetPassword ? (
+              <>
+                Forgotten on save: sessions will ask for it.{" "}
+                <ForgetToggle onClick={() => onChange({ forgetPassword: false })}>
+                  Keep it
+                </ForgetToggle>
+              </>
+            ) : editing && saved ? (
+              <>
+                Leave empty to keep the saved one.{" "}
+                <ForgetToggle onClick={() => onChange({ forgetPassword: true, password: "" })}>
+                  Forget it
+                </ForgetToggle>
+              </>
+            ) : editing ? (
+              "None is saved: sessions ask for it."
+            ) : mac ? (
+              "The password you log in to this Mac with."
+            ) : draft.os === "windows" ? (
+              "The account's password, not its PIN."
+            ) : (
+              "Sealed on this server and never shown again."
+            )
           }
         >
           <Input
             id={`${id}-password`}
             type="password"
             value={draft.password}
-            onChange={(event) => onChange({ password: event.target.value })}
+            onChange={(event) => onChange({ password: event.target.value, forgetPassword: false })}
             autoComplete="new-password"
-            placeholder={editing ? "••••••••" : undefined}
+            placeholder={editing && saved && !draft.forgetPassword ? "••••••••" : undefined}
           />
         </Field>
       </FieldRow>
@@ -257,5 +289,18 @@ export function ComputerFields({
         </div>
       </Disclosure>
     </div>
+  )
+}
+
+/** The link-faced press in the password's hint that forgets or keeps the saved one. */
+function ForgetToggle({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-sm font-medium text-foreground underline-offset-2 focus-ring hover:underline"
+    >
+      {children}
+    </button>
   )
 }

@@ -1502,6 +1502,10 @@ func (s *Service) ensureDockerCaddyCertificate(ctx context.Context, c *dockerCad
 }
 
 func (s *Service) ensureDockerCaddyName(ctx context.Context, c *dockerCaddy, hostname string, log func(string, string)) (DeploymentCertificate, error) {
+	// The route a certificate is issued through is a file in the ingress's
+	// routes for as long as the order takes, outside the route verbs: a
+	// listing taken meanwhile would name it for its whole stand after it went.
+	defer s.forgetIngressRoutes()
 	names := []string{hostname}
 	directory := acmeDirectory()
 	if err := directory.validate(); err != nil {

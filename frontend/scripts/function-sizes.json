@@ -11,9 +11,6 @@
     "src/app/(dashboard)/packages/page.tsx": {
       "PackagesPage": 651
     },
-    "src/app/(dashboard)/proxy/page.tsx": {
-      "ProxyOverviewPage": 620
-    },
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1153
     },
@@ -135,7 +132,7 @@
       "SitesPage": 1208
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 771
+      "RemoteSession": 764
     },
     "src/components/shell/command-palette.tsx": {
       "Palette": 626
