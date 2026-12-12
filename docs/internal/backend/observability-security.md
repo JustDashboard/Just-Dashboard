@@ -543,8 +543,8 @@ ended; an unknown PID is `404 session_not_found`. A session whose leader has gon
 `POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`)
 ends it by logind's id (letters and digits, at most 64) with the same guard, the same answers and
 the same three-second check, by `loginctl terminate-session` alone. An account's page ends one sign-in
-(`DELETE /system-users/{name}/sessions` with `pid`, or `session` with logind's id for one whose leader
-has gone) through the same check, the session the account's own (another account's is `400`, one no
+(`DELETE` on the account's `/sessions`, `handleSysUserSessionsEnd`, with `pid`, or `session` with
+logind's id for one whose leader has gone) through the same check, the session the account's own (another account's is `400`, one no
 longer listed `404 session_not_found`, a PID of 0 or 1 `400 invalid process id` as on the Logins
 route), and gets the same answers; the page reads the account's sign-ins again whatever the answer. A host with no source for a read answers `503 login_history_unavailable` with
 the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
