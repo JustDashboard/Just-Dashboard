@@ -35,6 +35,12 @@ imported job and its runs ([importing](../backend/git-backups-users.md#importing
 are another server's: they cover nothing in the coverage report, and their dumps never answer when a
 connection here was last dumped, since the connection ids they record are that server's.
 
+The coverage report on `/backups` (`coverResource`) counts a job as covering a thing only when one
+of its sources holds every path of it and none of its exclusions leaves a path out, on the way down
+from the source included (`backups.Covers`): what a run passes over, the report does not call
+protected. It lists no connection that names no database (there is nothing a dump could take), and
+its suggested pause lists never name one of the dashboard's own containers.
+
 Full persistent-data coverage rejects any exclusion filter. Every requested path must be under a recorded
 source and present in the verified tar archive. Checking actual entries prevents a directory created after
 the backup from being considered covered merely because its parent was backed up. Missing, incomplete,

@@ -331,6 +331,18 @@ const DAY = 24 * HOUR
 
 const zoneFormats = new Map<string, Intl.DateTimeFormat>()
 
+/**
+ * A zone as a reader names it. The `Etc/GMT` zones are POSIX's, whose sign is
+ * the other way round (`Etc/GMT-2` is two hours ahead of UTC), so they are
+ * said as the offset they are: "UTC+2".
+ */
+export function zoneName(timeZone: string): string {
+  const posix = /^Etc\/GMT([+-])(\d{1,2})$/.exec(timeZone)
+  if (!posix) return timeZone
+  const hours = Number(posix[2])
+  return hours === 0 ? "UTC" : `UTC${posix[1] === "-" ? "+" : "−"}${hours}`
+}
+
 export function supportsCronTimeZone(timeZone: string): boolean {
   return zoneFormat(timeZone) !== undefined
 }

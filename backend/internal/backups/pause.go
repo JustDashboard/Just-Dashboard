@@ -27,6 +27,13 @@ func (r *Runner) WithContainerPauser(pauser ContainerPauser) *Runner {
 // than archiving a volume the job promised would be quiet.
 var ErrPauseUnavailable = errors.New("Docker is unavailable, so the containers this job pauses cannot be paused")
 
+// ErrOwnContainer is the pauser's answer for one of the dashboard's own
+// containers. Paused, the backend could not resume it, nor itself, and the
+// proxy would take the dashboard offline for the archive step; a run leaves
+// it running and says so. A save refuses to name one; a job saved before
+// that is what reaches here.
+var ErrOwnContainer = errors.New("it is one of the dashboard's own containers")
+
 // pauseContainers freezes every container the job names and returns the
 // function that thaws them. A container that is not running needs no pause
 // and is logged as such; one that was already paused is left paused, because
@@ -60,6 +67,12 @@ func (r *Runner) pauseContainers(ctx context.Context, job *Job, logBuf io.Writer
 		case err == nil:
 			paused = append(paused, name)
 			fmt.Fprintf(logBuf, "paused %s for the archive step\n", name)
+		case errors.Is(err, ErrOwnContainer):
+			fmt.Fprintf(logBuf, "left %s running: it is one of the dashboard's own containers\n", name)
+		case pauseGone(err):
+			// A renamed project leaves its old names behind; what is not
+			// there writes nothing the archive could catch half-done.
+			fmt.Fprintf(logBuf, "left %s out of the pause: Docker has no container of that name\n", name)
 		case pauseSkippable(err):
 			fmt.Fprintf(logBuf, "%s needs no pause: %s\n", name, pauseReason(err))
 		default:
@@ -75,6 +88,11 @@ func (r *Runner) pauseContainers(ctx context.Context, job *Job, logBuf io.Writer
 func pauseSkippable(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "is not running") || strings.Contains(msg, "already paused")
+}
+
+// pauseGone is Docker's answer for a container it does not have.
+func pauseGone(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "no such container")
 }
 
 func pauseReason(err error) string {

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
@@ -55,6 +56,9 @@ func (s *Server) mountBackupRoutes(r chi.Router) {
 			// server sealed. POSTs, because each carries a destination's keys
 			// or a backup key, never in a URL.
 			r.Method(http.MethodPost, "/catalogue", s.handle(s.handleBackupCatalogue))
+			// A destination as typed, tried before any job is saved: its keys
+			// are used for the request and never kept.
+			r.Method(http.MethodPost, "/test", s.handle(s.handleBackupTestDestination))
 			r.With(httpx.RefuseHubSession).Method(http.MethodPost, "/import", s.handle(s.handleBackupImport))
 			r.With(httpx.RefuseHubSession).Method(http.MethodPost, "/key/import", s.handle(s.handleBackupKeyImport))
 			// The key opens every encrypted archive this server wrote, wherever
@@ -101,6 +105,75 @@ type jobRequest struct {
 	// ForgetHostKey drops an SFTP destination's pinned host key, for a
 	// server that was reinstalled; it is pinned again when next reached.
 	ForgetHostKey bool `json:"forgetHostKey,omitempty"`
+	// DestinationFrom names another job whose destination this one writes
+	// to: its kind, its target with any pinned host key, and its sealed keys,
+	// which never leave the server. TargetKind, Target and Secrets are
+	// ignored when it is set.
+	DestinationFrom int64 `json:"destinationFrom,omitempty"`
+}
+
+// maxBackupJobName is the longest name a job is given here.
+const maxBackupJobName = 120
+
+// takeDestinationFrom points the request at the destination of the job it
+// names, and answers that job's keys as the ones to seal. self is the job
+// being edited, which naming changes nothing; zero on create.
+func (s *Server) takeDestinationFrom(ctx context.Context, req *jobRequest, self int64) (*backups.TargetSecrets, error) {
+	if req.DestinationFrom <= 0 || req.DestinationFrom == self {
+		return req.Secrets, nil
+	}
+	from, err := s.modules.backupStore.Get(ctx, req.DestinationFrom)
+	if err != nil {
+		return nil, mapBackupError(err)
+	}
+	if from.Peer != "" {
+		return nil, httpx.BadRequest("a backup partner's destination belongs to its pairing in Just Hub")
+	}
+	secrets, err := s.modules.backupStore.Secrets(ctx, from.ID)
+	if err != nil {
+		return nil, httpx.Internal(err)
+	}
+	req.TargetKind, req.Target, req.ForgetHostKey = from.TargetKind, from.Target, false
+	return secrets, nil
+}
+
+// refuseBackupJobName refuses a name this server's own jobs cannot be told
+// apart by. An imported job and a partner copy are named by where they came
+// from, and are left out; the store still refuses an exact repeat of theirs.
+func (s *Server) refuseBackupJobName(ctx context.Context, name string, self int64) error {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > maxBackupJobName {
+		return httpx.BadRequest("A name is at most %d characters.", maxBackupJobName)
+	}
+	if name == "" {
+		return nil
+	}
+	jobs, err := s.modules.backupStore.List(ctx)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	for _, job := range jobs {
+		if job.ID == self || job.Imported || job.Peer != "" {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(job.Name), name) {
+			return backupNameTaken(name)
+		}
+	}
+	return nil
+}
+
+func backupNameTaken(name string) error {
+	return httpx.BadRequest("A backup called %s already exists.", strings.TrimSpace(name))
+}
+
+// mapBackupSaveError is mapBackupError for a create or an edit, where the
+// store's own refusal of a repeated name is said in the same words.
+func mapBackupSaveError(err error, name string) error {
+	if strings.Contains(err.Error(), "UNIQUE constraint failed: backup_jobs.name") {
+		return backupNameTaken(name)
+	}
+	return mapBackupError(err)
 }
 
 func (req *jobRequest) toJob() *backups.Job {
@@ -341,15 +414,28 @@ func (s *Server) handleBackupJobCreate(w http.ResponseWriter, r *http.Request) e
 	if err := backups.ValidateSchedule(req.Schedule); err != nil {
 		return httpx.BadRequest("schedule is not a valid cron expression: %v", err)
 	}
-	job, err := s.modules.backupStore.Create(r.Context(), req.toJob(), req.Secrets)
+	if err := s.refuseBackupJobName(r.Context(), req.Name, 0); err != nil {
+		return err
+	}
+	if err := s.refuseOwnContainerPause(r.Context(), req.PauseContainers); err != nil {
+		return err
+	}
+	secrets, err := s.takeDestinationFrom(r.Context(), &req, 0)
 	if err != nil {
-		return mapBackupError(err)
+		return err
+	}
+	job, err := s.modules.backupStore.Create(r.Context(), req.toJob(), secrets)
+	if err != nil {
+		return mapBackupSaveError(err, req.Name)
 	}
 	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
 		s.Log.Warn("backup schedule reload failed", "err", err)
 	}
-	httpx.SetAudit(r, "backup.job.create", job.Name,
-		map[string]any{"target": job.TargetKind, "schedule": job.Schedule, "sources": len(job.Sources), "recoveryCheck": job.Recovery != nil, "sqliteSnapshots": len(job.SQLitePaths), "databaseDumps": len(job.DatabaseDumps), "encrypt": job.Encrypt})
+	detail := map[string]any{"target": job.TargetKind, "schedule": job.Schedule, "sources": len(job.Sources), "recoveryCheck": job.Recovery != nil, "sqliteSnapshots": len(job.SQLitePaths), "databaseDumps": len(job.DatabaseDumps), "encrypt": job.Encrypt}
+	if req.DestinationFrom > 0 {
+		detail["destinationFrom"] = req.DestinationFrom
+	}
+	httpx.SetAudit(r, "backup.job.create", job.Name, detail)
 	httpx.JSON(w, http.StatusCreated, job)
 	return nil
 }
@@ -369,6 +455,16 @@ func (s *Server) handleBackupJobUpdate(w http.ResponseWriter, r *http.Request) e
 	if err := backups.ValidateSchedule(req.Schedule); err != nil {
 		return httpx.BadRequest("schedule is not a valid cron expression: %v", err)
 	}
+	if err := s.refuseBackupJobName(r.Context(), req.Name, id); err != nil {
+		return err
+	}
+	if err := s.refuseOwnContainerPause(r.Context(), req.PauseContainers); err != nil {
+		return err
+	}
+	secrets, err := s.takeDestinationFrom(r.Context(), &req, id)
+	if err != nil {
+		return err
+	}
 	update := req.toJob()
 	if req.Encrypt == nil {
 		current, err := s.modules.backupStore.Get(r.Context(), id)
@@ -377,15 +473,18 @@ func (s *Server) handleBackupJobUpdate(w http.ResponseWriter, r *http.Request) e
 		}
 		update.Encrypt = current.Encrypt
 	}
-	job, err := s.modules.backupStore.Update(r.Context(), id, update, req.Secrets)
+	job, err := s.modules.backupStore.Update(r.Context(), id, update, secrets)
 	if err != nil {
-		return mapBackupError(err)
+		return mapBackupSaveError(err, req.Name)
 	}
 	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
 		s.Log.Warn("backup schedule reload failed", "err", err)
 	}
-	httpx.SetAudit(r, "backup.job.update", job.Name,
-		map[string]any{"target": job.TargetKind, "schedule": job.Schedule, "enabled": job.Enabled, "recoveryCheck": job.Recovery != nil, "sqliteSnapshots": len(job.SQLitePaths), "databaseDumps": len(job.DatabaseDumps), "encrypt": job.Encrypt})
+	detail := map[string]any{"target": job.TargetKind, "schedule": job.Schedule, "enabled": job.Enabled, "recoveryCheck": job.Recovery != nil, "sqliteSnapshots": len(job.SQLitePaths), "databaseDumps": len(job.DatabaseDumps), "encrypt": job.Encrypt}
+	if req.DestinationFrom > 0 && req.DestinationFrom != id {
+		detail["destinationFrom"] = req.DestinationFrom
+	}
+	httpx.SetAudit(r, "backup.job.update", job.Name, detail)
 	httpx.JSON(w, http.StatusOK, job)
 	return nil
 }
@@ -465,7 +564,7 @@ func (s *Server) handleBackupTestTarget(w http.ResponseWriter, r *http.Request) 
 	// An SFTP server's key is said with every answer, and once as newly
 	// pinned, so the operator can compare it with the server's own.
 	if job.Target.HostKeyFingerprint != "" {
-		result["hostKeyFingerprint"] = job.Target.HostKeyFingerprint
+		result["hostKey"], result["hostKeyFingerprint"] = job.Target.HostKey, job.Target.HostKeyFingerprint
 		if pinned == "" {
 			result["hostKeyPinned"] = true
 			httpx.SetAudit(r, "backup.target.pin", job.Name, map[string]any{"fingerprint": job.Target.HostKeyFingerprint})

@@ -47,7 +47,16 @@ export function backupStates(jobs: BackupJob[]): BackupState[] {
   return states
 }
 
-/** The jobs, what they hold and when the next one runs: the page's line of facts. */
+/**
+ * The jobs, what they hold, when the next one runs and whether every copy
+ * stays on this server: the page's line of facts.
+ *
+ * The last is said only when it is true. A server whose every backup is
+ * written to its own disk loses the data and the copies together, and the
+ * wiring picture that used to open the page was the one place that showed
+ * it; a copy that does leave is on its job's card, so there is nothing to
+ * add for it here.
+ */
 export function backupFacts(jobs: BackupJob[]) {
   const stored = jobs.reduce((sum, job) => sum + job.stored.bytes, 0)
   const archives = jobs.reduce((sum, job) => sum + job.stored.runs, 0)
@@ -63,6 +72,10 @@ export function backupFacts(jobs: BackupJob[]) {
       ? `next backup ${relativeTime(next)}`
       : jobs.some(own)
         ? "nothing scheduled"
+        : undefined,
+    offsite:
+      jobs.some(own) && jobs.filter(own).every((job) => job.targetKind === "local")
+        ? "no copy leaves this server"
         : undefined,
   }
 }

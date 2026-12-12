@@ -127,12 +127,7 @@ func TestTarget(ctx context.Context, job *Job, secrets *TargetSecrets, pin HostK
 		if err := os.MkdirAll(job.Target.Path, 0o700); err != nil {
 			return err
 		}
-		probe, err := os.CreateTemp(job.Target.Path, ".vpsd-probe-*")
-		if err != nil {
-			return fmt.Errorf("%s is not writable: %w", job.Target.Path, err)
-		}
-		probe.Close()
-		return os.Remove(probe.Name())
+		return probeLocalFolder(job.Target.Path)
 	}
 	client, err := s3Client(ctx, job, secrets)
 	if err != nil {
@@ -145,6 +140,16 @@ func TestTarget(ctx context.Context, job *Job, secrets *TargetSecrets, pin HostK
 		return fmt.Errorf("cannot reach bucket %s: %w", job.Target.Bucket, err)
 	}
 	return nil
+}
+
+// probeLocalFolder writes a file in folder and takes it away again.
+func probeLocalFolder(folder string) error {
+	probe, err := os.CreateTemp(folder, ".vpsd-probe-*")
+	if err != nil {
+		return fmt.Errorf("%s is not writable: %w", folder, err)
+	}
+	probe.Close()
+	return os.Remove(probe.Name())
 }
 
 // remoteKey is where an archive named name lands at a remote destination:

@@ -61,6 +61,7 @@ export function SettingForm({
   applies = "next-deployment",
   note,
   error,
+  held,
   children,
 }: {
   name: string
@@ -76,11 +77,16 @@ export function SettingForm({
   note?: React.ReactNode
   /** A refusal that belongs to the whole form rather than to one field. */
   error?: React.ReactNode
+  /**
+   * Why the bar's Save is held while nothing in the form is wrong: said in
+   * the bar in place of "a value is out of range".
+   */
+  held?: string
   children: React.ReactNode
 }) {
   const saveAll = useSaveBarEntry(
     canEdit,
-    { name, dirty, changes, saving, invalid, applies },
+    { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held },
     { save: onSave, discard: onDiscard },
   )
   return (

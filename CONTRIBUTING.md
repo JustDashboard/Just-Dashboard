@@ -78,8 +78,9 @@ never into `docs/audits/`.
   browser specs that open a page the change renders. A change to `install.sh`, `scripts/`,
   `docker-compose.yml`, `deploy/`, `.env.example` or a Dockerfile runs `bash -n` and the
   `scripts/test_*.py` that name the file; a file under `backend/` that is not Go, `go.mod`, and the
-  frontend's `package.json`, lock and build configuration each pick the packages or specs they reach
-  (the script's header has the rules, and `JD_TEST_CHANGED_PLAN=1` prints the picking alone).
+  frontend's `package.json`, lock and build configuration each pick the packages or specs they reach,
+  and a JSON file under `frontend/src` runs `bun test src` (the script's header has the rules, and
+  `JD_TEST_CHANGED_PLAN=1` prints the picking alone).
   A new worktree has no `tsconfig.tsbuildinfo`, and a cold type-check is three minutes and 2.4 GB, so
   the script starts it from the copy the last passing check left in the git directory the clone's
   worktrees share (`jd-cache/`). Do not

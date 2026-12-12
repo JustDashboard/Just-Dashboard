@@ -79,7 +79,13 @@ export const jobs = [
     excludes: [],
     databaseDumps: [1, 2],
     targetKind: "b2",
-    target: { bucket: "operator-backups", prefix: "db/" },
+    // B2 is reached through its S3 endpoint, which the server will not save a
+    // job without, so the edit page holds a job that has none as unsaveable.
+    target: {
+      bucket: "operator-backups",
+      prefix: "db/",
+      endpoint: "s3.us-west-004.backblazeb2.com",
+    },
     schedule: "30 2 * * *",
     retention: 14,
     retentionDays: 30,
@@ -135,7 +141,13 @@ const res = (
   id,
   name,
   detail,
-  suggest: { name, sources: [] },
+  // What a job for it takes, as the server suggests one: its folders, or a
+  // saved connection's native dump. Picking it on a new backup brings these.
+  suggest: {
+    name,
+    sources: (extra.paths as string[] | undefined) ?? [],
+    ...(extra.connectionId ? { databaseDumps: [extra.connectionId as number] } : {}),
+  },
   coveredBy: [],
   protected: false,
   ...extra,
@@ -221,6 +233,8 @@ const containers = [
   networks: [],
   composeStack: stack || undefined,
   exposure: [],
+  // The dashboard's own containers, which a backup must never pause.
+  own: stack === "just-dashboard" || undefined,
 }))
 const sessions = [
   {
@@ -435,6 +449,14 @@ const pulls = [
 ]
 const readme = "# Just Dashboard\n\nA control panel for one Linux server.\n"
 
+/**
+ * A new backup's pick card by the thing's name. The card is named by its verb
+ * and then every word it shows (WCAG 2.5.3), so the name is matched up to the
+ * first comma: "Back up LOL" is not "Back up LOL-data".
+ */
+export const pickName = (name: string) =>
+  new RegExp(`^Back up ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`)
+
 export type WorkbenchMutation = { method: string; path: string; query: string; body: unknown }
 
 async function json(route: Route, body: unknown) {
@@ -442,6 +464,7 @@ async function json(route: Route, body: unknown) {
 }
 export async function mockWorkbench(page: Page, tab = "git") {
   const mutations: WorkbenchMutation[] = []
+  const created: Record<string, unknown>[] = []
   await page.addInitScript((tab) => {
     localStorage.setItem(
       "jd.view.state",
@@ -461,7 +484,32 @@ export async function mockWorkbench(page: Page, tab = "git") {
       })
     }
     if (path === "/auth/session") return json(route, user)
-    if (path === "/backups/") return json(route, jobs)
+    // A new job is made of what was sent, as the server answers one, and is
+    // then read back like the rest, so making one lands on its page.
+    if (path === "/backups/" && method === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      const made = {
+        ...jobs[0],
+        ...body,
+        id: 4,
+        revision: 1,
+        hasCredentials: Boolean(body.secrets),
+        lastRun: undefined,
+        lastSuccessAt: undefined,
+        stored: { runs: 0, bytes: 0 },
+      }
+      delete (made as Record<string, unknown>).secrets
+      created.push(made)
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify(made),
+      })
+    }
+    if (path === "/backups/") return json(route, [...jobs, ...created])
+    // Trying a destination before it is saved: the place answers.
+    if (path === "/backups/test" || /^\/backups\/\d+\/test$/.test(path))
+      return json(route, { ok: true })
     if (path === "/backups/resources") return json(route, resources)
     const m = path.match(/^\/backups\/(\d+)\/runs$/)
     if (m) return json(route, { runs: runsFor(Number(m[1])), running: false })
@@ -469,7 +517,7 @@ export async function mockWorkbench(page: Page, tab = "git") {
     if (one)
       return json(
         route,
-        jobs.find((job) => job.id === Number(one[1])),
+        [...jobs, ...created].find((job) => job.id === Number(one[1])),
       )
     if (path === "/docker/containers/") return json(route, containers)
     if (path === "/terminal/")

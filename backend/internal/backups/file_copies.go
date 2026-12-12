@@ -118,7 +118,7 @@ func (m *Manifest) fileEntry(path string) (string, bool) {
 		// The walk skips an excluded directory whole, so the file and each
 		// folder between it and the source are asked.
 		for at := path; ; at = filepath.Dir(at) {
-			if excluded(at, m.Excludes) {
+			if Excluded(at, m.Excludes) {
 				return "", false
 			}
 			if at == root || at == filepath.Dir(at) {

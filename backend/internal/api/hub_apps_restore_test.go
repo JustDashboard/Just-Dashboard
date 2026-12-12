@@ -415,7 +415,7 @@ func TestTheSealIsTheArchiveKeySealedToTheRecipientTheKeeperNames(t *testing.T) 
 	// A server that has never encrypted a backup has no key to seal.
 	bare := testServer(t)
 	plain := bare.Cfg.FileRoots[0]
-	if _, err := bare.modules.backupStore.Create(ctx, &backups.Job{Name: "Plain", Sources: []string{plain},
+	if _, err := bare.modules.backupStore.Create(ctx, &backups.Job{Name: "Plain", Sources: []string{filepath.Join(plain, "app")},
 		TargetKind: backups.TargetLocal, Target: backups.TargetConfig{Path: filepath.Join(plain, "out")}}, nil); err != nil {
 		t.Fatal(err)
 	}

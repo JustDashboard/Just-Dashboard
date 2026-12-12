@@ -154,6 +154,8 @@ const SURFACES = [
   "/packages",
   "/security",
   "/backups",
+  // A new backup's three questions: the flow register, on an empty server.
+  "/backups/new",
   "/deploy",
   "/deploy?view=archived",
   "/deploy/notifications",
@@ -573,6 +575,8 @@ const ITEM_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = 
   ["/github/northwind/api?account=1&tab=access", (page) => mockGitHubRepo(page)],
   ["/github/northwind/api?account=1&tab=settings", (page) => mockGitHubRepo(page)],
   ["/github", (page) => mockGitHubPage(page)],
+  // A backup job's settings: three sections under the save bar, a page to read and change.
+  ["/backups/1/edit", (page) => mockWorkbench(page)],
   // A stack project's page, with something for the person to do on it, so
   // its notices, its service cards and its accounts are all drawn.
   ["/deploy/7/stack", (page) => mockStackProject(page, { state: stackState("action_required") })],
@@ -681,6 +685,59 @@ for (const [label, viewport] of [
     expect(await unnamedControls(page), "unlabelled controls in Connect").toEqual([])
     expect(await offCentreText(page), "text off its centre line in Connect").toEqual([])
     expect(await filledPills(page), "a filled chip in Connect").toEqual([])
+  })
+}
+
+/**
+ * A new backup is §17's flow page, three questions in `?step=`: each step is
+ * walked with a server that has things to pick and places in use, its folds
+ * open, and held to the rules with one foreground and one brand command.
+ */
+for (const [label, viewport] of [
+  ["", { width: 1280, height: 900 }],
+  [" at a phone's width", { width: 390, height: 844 }],
+] as const) {
+  test(`a new backup keeps the rules at every step${label}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(viewport)
+    await mockWorkbench(page)
+    await page.goto("/backups/new?resource=proxy%3Acaddy")
+    const asked = page.getByRole("heading", { level: 1 })
+    for (const [step, question, fold] of [
+      ["what", "What do you want to back up?", /^Options/],
+      ["where", "Where should the copies go?", null],
+      ["when", "When should it run?", /^Recovery check/],
+    ] as const) {
+      await expect(asked, step).toHaveText(question)
+      if (fold) await page.getByRole("button", { name: fold }).click()
+      await page.waitForLoadState("networkidle")
+      await risen(page)
+      const what = `/backups/new at ${step}${label}`
+      expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
+      expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
+      expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+      const seen = await registers(page)
+      expectOneRegister(what, seen)
+      expect(seen.registers, `${what} is a flow page`).toEqual(["flow"])
+      expect(seen.panels, `${what} has its one foreground`).toBe(1)
+      await expect(
+        page.locator("[data-slot=page] [data-slot=button][data-variant=default]:visible"),
+        `${what} has one brand command`,
+      ).toHaveCount(1)
+      expect(await headings(page).then((all) => all.filter((h) => h.level === 1).length)).toBe(1)
+      const sideways = await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll("[data-slot=page]")]
+          .map((el) => el.parentElement ?? el)
+          .some((el) => el.scrollWidth > el.clientWidth + 1),
+      )
+      expect(sideways, `${what} scrolls sideways`).toBe(false)
+      if (step !== "when") {
+        await page
+          .locator("[data-slot=flow-actions]")
+          .getByRole("button", { name: "Continue", exact: true })
+          .click()
+      }
+    }
   })
 }
 

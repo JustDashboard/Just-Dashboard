@@ -75,7 +75,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | `JD_NGINX_DIR` | `/etc/nginx` | nginx configuration root. |
 | `JD_CADDYFILE` | `/etc/caddy/Caddyfile` | Caddy configuration file. |
 | `JD_INGRESS_CONTAINER` | — | Name of the Caddy container deployment domains are served through, when it is not one publishing 80 and 443 on every address (discovered otherwise). |
-| `JD_BACKUP_DIR` | `/var/backups/just-dashboard` | Local backup destination and staging. |
+| `JD_BACKUP_DIR` | `/var/backups/just-dashboard` | Local backup destination and staging. A backup job may also write to any folder `docker-compose.yml` shares with the server at its own path (`/srv`, `/opt`, `/home`, `/root`); a folder that exists only inside the dashboard's container is refused when the job is saved, since it is lost when the dashboard updates. |
 | `JD_DB_UPLOAD_MAX_MB` | `2048` | Largest file one database import or uploaded dump may be, in MiB. |
 | `JD_DATA_DIR` | `/var/lib/just-dashboard` | The dashboard's own database. **Back this up.** `docker-compose.yml` sets it and mounts that path, and does not read it from `.env`; it is an override only when you run the binary yourself. |
 

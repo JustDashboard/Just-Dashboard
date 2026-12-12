@@ -112,7 +112,7 @@ export function contentsLabel(job: BackupJob): string {
   return parts.join(" · ")
 }
 
-export function retentionLabel(job: BackupJob): string {
+export function retentionLabel(job: Pick<BackupJob, "retention" | "retentionDays">): string {
   const parts: string[] = []
   if (job.retention > 0) parts.push(`last ${plural(job.retention, "archive")}`)
   if (job.retentionDays > 0) parts.push(`${plural(job.retentionDays, "day")}`)

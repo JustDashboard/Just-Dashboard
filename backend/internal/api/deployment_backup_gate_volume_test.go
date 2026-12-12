@@ -269,8 +269,8 @@ func TestDeploymentBackupGateNamesTheBindVolumeAMountpointJobMisses(t *testing.T
 			map[string]string{"type": "none", "o": "bind", "device": filepath.Join(filepath.Dir(root), "elsewhere")})
 	}
 	job, err := server.modules.backupStore.Create(t.Context(), &backups.Job{
-		Name: "Everything", Sources: []string{root}, TargetKind: backups.TargetLocal,
-		Target: backups.TargetConfig{Path: filepath.Join(root, "archives")},
+		Name: "Everything", Sources: []string{root}, Excludes: []string{filepath.Join(root, "archives")},
+		TargetKind: backups.TargetLocal, Target: backups.TargetConfig{Path: filepath.Join(root, "archives")},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -65,7 +65,7 @@ Every domain nginx or Caddy serves with its app, whether it answers, certificate
 <td width="50%" valign="top">
 <a href="docs/features/security-backups.md"><img src="docs/readme/backups.png" alt="Backups and what they cover"></a>
 <h3><a href="docs/features/security-backups.md">Security & backups</a></h3>
-A verdict on the host, fail2ban and CrowdSec, encrypted backups and a map of what is not covered.
+A verdict on the host, fail2ban and CrowdSec, encrypted backups and a list of what is not covered.
 </td>
 </tr>
 <tr>

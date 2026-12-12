@@ -58,7 +58,10 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
     "href",
     "/docker/stacks/shop",
   )
-  await expect(line.getByText(/^backed up 3h/)).toBeVisible()
+  // The fixtures read the clock once per worker, so the hours grow with a long
+  // run: three in a fresh worker, more in one that has been up a while, and
+  // never fewer than the fixture's three.
+  await expect(line.getByText(/^backed up (?:[3-9]|\d{2,})h/)).toBeVisible()
   // Only what is not the expected answer: a local volume on this server's
   // disk says nothing about where it is kept, and its age is Configuration's.
   await expect(line.getByText("on this server")).toHaveCount(0)
@@ -102,7 +105,7 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   await expect(job.getByRole("link", { name: "Shop data" })).toHaveAttribute("href", "/backups/3")
   await expect(job).toContainText("Backblaze B2 · acme-backups")
   await expect(job).toContainText("Every day at 03:00")
-  await expect(job).toContainText(/3h/)
+  await expect(job).toContainText(/\b(?:[3-9]|\d{2,})h/)
 
   // Nothing to warn about while something mounts it.
   await expect(attention(page)).toHaveCount(0)
@@ -275,28 +278,22 @@ test("a volume whose containers could not be listed says so, and nothing about a
   await expect(dialog.getByText(/^Nothing mounts it/)).toHaveCount(0)
 })
 
-test("Back up… hands the volume's directory to the Backups form", async ({ page }) => {
+test("Back up… hands the volume's directory to a new backup", async ({ page }) => {
   await open(page, "/docker/volumes/nextcloud_db")
-
-  // The Backups page takes the source into its form and out of its address,
-  // so what it was sent is read from the navigation itself.
-  const asked: string[] = []
-  page.on("request", (request) => {
-    const url = new URL(request.url())
-    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
-  })
   await identity(page, "nextcloud_db").getByRole("button", { name: "Back up…" }).click()
-  await expect(page).toHaveURL(/\/backups/)
-  expect(asked).toContain("/var/lib/docker/volumes/nextcloud_db/_data")
+  await expect(page).toHaveURL(/\/backups\/new\?/)
+  expect(new URL(page.url()).searchParams.get("source")).toBe(
+    "/var/lib/docker/volumes/nextcloud_db/_data",
+  )
 })
 
 /**
  * A bind volume's files are the folder it binds, there at every moment; its
  * mountpoint is an empty folder until a container starts, and a job of it
- * archived nothing and reported success. Back up… hands the Backups form the
+ * archived nothing and reported success. Back up… hands a new backup the
  * folder, from the line and from ⋯ alike.
  */
-test("Back up… hands a bind volume's folder to the Backups form, not its mountpoint", async ({
+test("Back up… hands a bind volume's folder to a new backup, not its mountpoint", async ({
   page,
 }) => {
   const bound = volumeLike("photos_library", {
@@ -320,14 +317,9 @@ test("Back up… hands a bind volume's folder to the Backups form, not its mount
     "title",
     "The backup Volume photos_library takes its mountpoint, an empty folder while no container uses it.",
   )
-  const asked: string[] = []
-  page.on("request", (request) => {
-    const url = new URL(request.url())
-    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
-  })
   await line.getByRole("button", { name: "Back up…" }).click()
-  await expect(page).toHaveURL(/\/backups/)
-  expect(asked).toEqual(["/srv/photos"])
+  await expect(page).toHaveURL(/\/backups\/new\?/)
+  expect(new URL(page.url()).searchParams.get("source")).toBe("/srv/photos")
 })
 
 /**

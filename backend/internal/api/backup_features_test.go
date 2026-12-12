@@ -47,6 +47,8 @@ func fileBackupJob(t *testing.T, s *Server, admin *client, name string, extra ma
 func TestBackupJobPauseAndResumeIsItsOwnAuditedRoute(t *testing.T) {
 	s := testServer(t)
 	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "pause-admin", auth.RoleAdmin)}
+	// A job that pauses a container is saved once Docker says whose it is.
+	engineListing(t, s, []listed{{ID: "0123456789abcdef", Name: "web", Project: "shop", Service: "web"}})
 	job, _ := fileBackupJob(t, s, admin, "nightly", map[string]any{"retentionDays": 30, "pauseContainers": []string{"web"}})
 	if job.RetentionDays != 30 || len(job.PauseContainers) != 1 || job.PauseContainers[0] != "web" {
 		t.Fatalf("new fields not stored: %+v", job)
