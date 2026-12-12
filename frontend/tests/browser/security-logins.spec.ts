@@ -582,6 +582,15 @@ test.describe("logins", () => {
     await loaded(page)
     await expect(table(page, "Signed in now").getByRole("row")).toHaveCount(5)
     await expect(page.getByRole("button", { name: /^End / })).toHaveCount(0)
+    // With no End, the session in from the internet leads to the SSH page:
+    // ListenAddress is not a setting it edits, so no directive is named.
+    const exposed = page
+      .locator("[data-slot=login-findings] [data-finding]")
+      .filter({ hasText: "deploy is in from the internet" })
+    await expect(exposed.getByRole("link", { name: "SSH" })).toHaveAttribute(
+      "href",
+      "/security/ssh",
+    )
   })
 
   test("nobody in and nobody trying is said in the rows' own place", async ({ page }) => {

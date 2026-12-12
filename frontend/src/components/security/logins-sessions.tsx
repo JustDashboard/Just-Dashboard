@@ -129,12 +129,11 @@ function findingRow(
     switch (finding.kind) {
       case "breach":
         return end || block || undefined
-      // ListenAddress is not a setting the page edits, so the SSH page itself
-      // is where its listeners are read.
+      // SSH's configuration is an administrator's read: a reader without it
+      // is not sent to a page that refuses it. ListenAddress is not a setting
+      // the page edits, so the SSH page itself is where its listeners are read.
       case "public":
-        return end || { label: "SSH", href: "/security/ssh" }
-      // SSH's settings are an administrator's: a reader without them is not
-      // sent to a page that refuses them.
+        return end || (admin ? { label: "SSH", href: "/security/ssh" } : undefined)
       case "root-password":
         return admin ? { label: "Settings", href: SSH_SETTING("permitrootlogin") } : undefined
       case "first":
