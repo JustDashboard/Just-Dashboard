@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -50,6 +51,10 @@ type TriedAccount struct {
 	// Exists reports that the host has an account by this name, filled in by
 	// the caller that can read the host's accounts.
 	Exists bool `json:"exists,omitempty"`
+	// NoLogin reports that the account exists and its shell (nologin, false)
+	// refuses a login: a service account a guess at the password cannot turn
+	// into a shell.
+	NoLogin bool `json:"noLogin,omitempty"`
 }
 
 // Breach is a login from an address that had been refused before it in the
@@ -159,10 +164,12 @@ func readBtmpReport(since time.Time) (*failureReport, bool) {
 	covered, oldest, ok := readBtmp(since, func(rec utmpRecord) {
 		r.attempts = append(r.attempts, Attempt{At: rec.At, User: rec.User, Address: rec.Address})
 	})
-	if !ok {
+	// A btmp with no record in it says nothing about the window: logrotate
+	// leaves an empty one behind on hosts whose sshd no longer writes it.
+	if !ok || (!covered && oldest.IsZero()) {
 		return nil, false
 	}
-	if !covered && !oldest.IsZero() {
+	if !covered {
 		r.begins = oldest
 	}
 	// Read newest first; the fold wants them oldest first.
@@ -337,6 +344,15 @@ func summariseAttempts(attempts []Attempt, window time.Duration, now time.Time, 
 	return sum
 }
 
+// guessable reports whether a login was let in by something a run of
+// failures could have guessed: a password, PAM's keyboard-interactive, or a
+// method the record does not name. A key cannot be guessed, and a client
+// offering three keys before the right one is logged as failing with the
+// first three: that is somebody's own agent, not a breach.
+func guessable(method string) bool {
+	return method == "" || method == "password" || strings.HasPrefix(method, "keyboard-interactive")
+}
+
 // breaches joins the accepted logins to the failures before them from the
 // same address, inside the window. attempts are oldest first.
 func breaches(attempts []Attempt, accepted []AuthEvent, cutoff time.Time) []Breach {
@@ -349,7 +365,7 @@ func breaches(attempts []Attempt, accepted []AuthEvent, cutoff time.Time) []Brea
 	out := []Breach{}
 	for _, ev := range accepted {
 		times := failures[ev.Address]
-		if len(times) == 0 || ev.At.Before(cutoff) {
+		if len(times) == 0 || ev.At.Before(cutoff) || !guessable(ev.Method) {
 			continue
 		}
 		n := sort.Search(len(times), func(k int) bool { return times[k].After(ev.At) })

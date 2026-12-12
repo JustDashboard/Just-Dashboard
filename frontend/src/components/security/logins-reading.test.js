@@ -16,6 +16,8 @@ import {
   refusedBy,
   sessionFrom,
   signedInWords,
+  sourceName,
+  triedAccountWords,
   triedWords,
   unexpectedSession,
   windowWords,
@@ -136,6 +138,43 @@ test("the source is said only when it is not wtmp", () => {
   expect(historySourceWords({ source: "wtmpdb" })).toBeUndefined()
   expect(historySourceWords({ source: "journal" })).toContain("journal")
   expect(historySourceWords({ source: "auth.log" })).toContain("auth.log")
+})
+
+test("a source is named as a sentence names it", () => {
+  expect(sourceName("journal")).toBe("the journal")
+  expect(sourceName("btmp")).toBe("btmp")
+  expect(historySourceWords({ source: "journal" })).toBe(
+    "Read from the journal: this server keeps no wtmp",
+  )
+})
+
+test("a name tried that is an account says whether a right guess opens a shell", () => {
+  expect(triedAccountWords({ exists: true })).toEqual({ label: "real account", tone: "warning" })
+  expect(triedAccountWords({ exists: true, noLogin: true })).toEqual({
+    label: "cannot log in",
+    tone: "faint",
+  })
+  expect(triedAccountWords({ invalid: true })).toEqual({ label: "no such account", tone: "faint" })
+  expect(triedAccountWords({})).toBeUndefined()
+})
+
+test("failures before a key login are no breach: a key cannot be guessed", () => {
+  const found = (method) =>
+    loginFindings({
+      sessions: [],
+      history: {
+        source: "wtmp",
+        more: false,
+        records: [login("deploy", "203.0.113.7", hoursAgo(1), { failedBefore: 3, method })],
+      },
+      exposure: undefined,
+      now: NOW,
+    }).map((f) => f.kind)
+  expect(found("publickey")).toEqual([])
+  expect(found("password")).toEqual(["breach"])
+  expect(found("keyboard-interactive/pam")).toEqual(["breach"])
+  // wtmp alone does not say how; a run of failures before it is still worth a look.
+  expect(found(undefined)).toEqual(["breach"])
 })
 
 test("an address is refused by a deny for it or a range it sits in", () => {

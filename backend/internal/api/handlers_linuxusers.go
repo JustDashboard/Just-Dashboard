@@ -673,8 +673,14 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 		if !owned {
 			return httpx.BadRequest("%s has no sign-in running as process %d", name, pid)
 		}
-		if _, err := s.modules.netsec.Disconnect(ctx, int32(pid)); err != nil {
-			return httpx.Refused(err)
+		// The same answers the Logins page's End gets: a session asked to end
+		// that stays is audited and said to be open, not reported ended.
+		_, err = s.modules.netsec.Disconnect(ctx, int32(pid))
+		if errors.Is(err, netsec.ErrSessionStillOpen) {
+			httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"pid": pid, "result": "still_open"})
+		}
+		if err != nil {
+			return disconnectRefusal(err)
 		}
 		httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"pid": pid})
 		httpx.NoContent(w)

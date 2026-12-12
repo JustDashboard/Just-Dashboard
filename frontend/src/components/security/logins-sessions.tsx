@@ -19,6 +19,7 @@ import {
   loginFindings,
   refusedBy,
   sessionFrom,
+  YOUR_ADDRESS,
   type LoginFinding,
 } from "@/components/security/logins-reading"
 import {
@@ -87,7 +88,8 @@ export function SessionsView({
   return (
     <div className={READING}>
       <NeedsAttention findings={findings} slot="login-findings" />
-      <Section title="Signed in now" count={sessions.data?.length}>
+      {/* No count: the tab and the line's state both carry it. */}
+      <Section title="Signed in now">
         <SessionsTable poll={sessions} end={ending} />
       </Section>
       {ending.dialog}
@@ -126,10 +128,14 @@ function findingRow(
     switch (finding.kind) {
       case "breach":
         return end || block || undefined
+      // SSH's settings are an administrator's: a reader without them is not
+      // sent to a page that refuses them.
       case "public":
-        return end || { label: "Settings", href: SSH_SETTING("listenaddress") }
+        return (
+          end || (admin ? { label: "Settings", href: SSH_SETTING("listenaddress") } : undefined)
+        )
       case "root-password":
-        return { label: "Settings", href: SSH_SETTING("permitrootlogin") }
+        return admin ? { label: "Settings", href: SSH_SETTING("permitrootlogin") } : undefined
       case "first":
         return end || block || undefined
       case "record":
@@ -218,7 +224,7 @@ function Account({ session }: { session: LoginSession }) {
     <span className="flex min-w-0 items-center gap-2.5">
       <InitialsMark name={session.user} className="size-6" />
       <span className="truncate font-mono text-body text-foreground">{session.user}</span>
-      {session.you && <Tag>you</Tag>}
+      {session.you && <Tag className="shrink-0">{YOUR_ADDRESS}</Tag>}
     </span>
   )
 }
@@ -226,7 +232,7 @@ function Account({ session }: { session: LoginSession }) {
 function From({ session }: { session: LoginSession }) {
   const from = sessionFrom(session)
   return isAddress(from) ? (
-    <Address ip={from} />
+    <Address ip={from} className="max-w-full" />
   ) : (
     <span className="truncate text-muted-foreground">{from}</span>
   )
@@ -271,7 +277,7 @@ function SessionRow({
       <div role="cell" className="min-w-0">
         <Account session={session} />
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="min-w-0 truncate">
         <From session={session} />
       </div>
       <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">

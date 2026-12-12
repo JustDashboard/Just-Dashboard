@@ -11,6 +11,7 @@ import type {
   LoginHistory,
   LoginRecord,
   LoginSession,
+  TriedAccount,
 } from "@/lib/types"
 
 /**
@@ -135,6 +136,37 @@ export function lastedWords(record: LoginRecord) {
   return record.duration || "—"
 }
 
+/**
+ * Whether a login was let in by something a run of failures could have
+ * guessed: a password, PAM's keyboard-interactive, or a method the record does
+ * not name. A key cannot be guessed; failures before a key login are the
+ * client's agent offering its other keys first.
+ */
+export function guessable(record: Pick<LoginRecord, "method">) {
+  return !record.method || record.method === "password" || record.method.startsWith("keyboard")
+}
+
+/** A source of the login record as a sentence names it: "the journal", "btmp". */
+export function sourceName(source: string) {
+  return source === "journal" ? "the journal" : source
+}
+
+/** Where a session's address is the reader's own, in the words that are true of it. */
+export const YOUR_ADDRESS = "your address"
+
+/**
+ * What a name tried is on this server: an account a right guess opens, an
+ * account whose shell refuses a login, or nothing by that name.
+ */
+export function triedAccountWords(
+  account: Pick<TriedAccount, "exists" | "noLogin" | "invalid">,
+): { label: string; tone: "warning" | "faint" } | undefined {
+  if (account.exists && account.noLogin) return { label: "cannot log in", tone: "faint" }
+  if (account.exists) return { label: "real account", tone: "warning" }
+  if (account.invalid) return { label: "no such account", tone: "faint" }
+  return undefined
+}
+
 /** The way an account proved who it was: a key with its fingerprint, or a password. */
 export function methodWords(record: Pick<LoginRecord, "method" | "key">) {
   if (!record.method) return undefined
@@ -225,10 +257,8 @@ export function historySourceWords(history: Pick<LoginHistory, "source">) {
     case "wtmp":
     case "wtmpdb":
       return undefined
-    case "journal":
-      return "Read from the journal: this server keeps no wtmp"
     default:
-      return `Read from ${history.source}: this server keeps no wtmp`
+      return `Read from ${sourceName(history.source)}: this server keeps no wtmp`
   }
 }
 
@@ -324,7 +354,7 @@ export function loginFindings({
       now - new Date(r.loginTime).getTime() <= FINDING_WINDOW_MS,
   )
 
-  const breach = recent.find((r) => (r.failedBefore ?? 0) > 0 && isAddress(r.from))
+  const breach = recent.find((r) => (r.failedBefore ?? 0) > 0 && isAddress(r.from) && guessable(r))
   if (breach) {
     findings.push({
       id: `breach:${breach.from}:${breach.loginTime}`,
@@ -396,7 +426,7 @@ export function loginFindings({
         id: "record",
         kind: "record",
         level: "notice",
-        title: `Login record read from ${history.source === "journal" ? "the journal" : history.source}`,
+        title: `Login record read from ${sourceName(history.source)}`,
         sentence: `${source}.`,
       })
   }

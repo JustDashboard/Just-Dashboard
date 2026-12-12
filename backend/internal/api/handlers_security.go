@@ -271,24 +271,37 @@ func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request)
 		return httpx.BadRequest("invalid process id")
 	}
 	session, err := s.modules.netsec.Disconnect(r.Context(), int32(pid))
-	switch {
-	case errors.Is(err, netsec.ErrSessionNotFound):
-		return httpx.Err(http.StatusNotFound, "session_not_found",
-			"No interactive login is running as that process; it may have ended already.")
-	case errors.Is(err, netsec.ErrSessionStillOpen):
+	if errors.Is(err, netsec.ErrSessionStillOpen) {
 		// Asked, and it did not go: the audit says so, and the page does not
 		// say it ended.
 		httpx.SetAudit(r, "ssh.session.disconnect", session.User,
 			map[string]any{"pid": pid, "tty": session.TTY, "from": session.From, "result": "still_open"})
-		return httpx.Err(http.StatusConflict, "session_still_open",
-			"The session was asked to end and is still open.")
-	case err != nil:
-		return httpx.Refused(err)
+	}
+	if err != nil {
+		return disconnectRefusal(err)
 	}
 	httpx.SetAudit(r, "ssh.session.disconnect", session.User,
 		map[string]any{"pid": pid, "tty": session.TTY, "from": session.From})
 	httpx.JSON(w, http.StatusOK, session)
 	return nil
+}
+
+// disconnectRefusal is the answer for a session that was not ended, the same
+// from the Logins page and from an account's page: gone already (404), the
+// dashboard's own (409), or asked and still open (409).
+func disconnectRefusal(err error) error {
+	switch {
+	case errors.Is(err, netsec.ErrSessionNotFound):
+		return httpx.Err(http.StatusNotFound, "session_not_found",
+			"No interactive login is running as that process; it may have ended already.")
+	case errors.Is(err, netsec.ErrSessionHoldsDashboard):
+		return httpx.Err(http.StatusConflict, "session_holds_dashboard",
+			"The dashboard itself runs inside this session; ending it would stop the dashboard.")
+	case errors.Is(err, netsec.ErrSessionStillOpen):
+		return httpx.Err(http.StatusConflict, "session_still_open",
+			"The session was asked to end and is still open.")
+	}
+	return httpx.Refused(err)
 }
 
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) error {

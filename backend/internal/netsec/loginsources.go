@@ -119,18 +119,40 @@ var hostLocation = sync.OnceValue(func() *time.Location {
 // what is wanted; past this the read stops and says it was cut.
 var authLogMaxBytes int64 = 256 << 20
 
+// authLogPart is one file of an auth log and where its reading starts.
+type authLogPart struct {
+	path string
+	info os.FileInfo
+	// from is the byte the read starts at: past zero only for the oldest file
+	// read, when the budget reaches into it partway.
+	from int64
+	// unpacked is how much of a compressed file's text is read.
+	unpacked int64
+}
+
+// gzipAllowance is what a compressed rotation is charged against the bound for
+// each byte it takes on disk: syslog text packs to about a tenth of its size.
+const gzipAllowance = 10
+
 // readAuthLog folds sshd's lines from one auth log and its rotations, oldest
 // file first, skipping files that end before since. It reports whether the
 // log exists at all, the oldest instant it holds, and whether the byte bound
 // cut it.
+//
+// The bound is spent from the newest file back, so a cut drops the oldest
+// part of the window and keeps the newest: a host taking tens of thousands of
+// attempts a day fills the bound within the month, and a read that spent it
+// on the first weeks reported the last day as quiet. A compressed rotation is
+// read whole or not at all (its size unpacked is not known before reading),
+// a plain one from the byte the budget reaches back to.
 func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, oldest time.Time, capped bool) {
 	host := hostPathOf(path)
 	files := append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...)
-	// Newest first from rotations; read oldest first so a connection's lines
-	// arrive in order.
-	var read int64
-	for i := len(files) - 1; i >= 0; i-- {
-		info, err := os.Stat(files[i])
+	// Newest first, as rotations lists them: the budget goes to the newest.
+	parts := []authLogPart{}
+	budget := authLogMaxBytes
+	for _, name := range files {
+		info, err := os.Stat(name)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
@@ -138,40 +160,91 @@ func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, olde
 		if info.ModTime().Before(since) {
 			// Everything in it is older than the window, but its first
 			// line still says how far back the record reaches.
-			if first := firstSyslogTime(files[i], info.ModTime()); !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
+			if first := firstSyslogTime(name, info.ModTime()); !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
 				oldest = first
 			}
 			continue
 		}
-		if read >= authLogMaxBytes {
-			capped = true
+		if capped {
 			continue
 		}
-		file, err := os.Open(files[i])
-		if err != nil {
-			continue
-		}
-		var r io.Reader = file
-		if strings.HasSuffix(files[i], ".gz") {
-			gz, err := gzip.NewReader(file)
-			if err != nil {
-				file.Close()
+		size := info.Size()
+		switch {
+		case strings.HasSuffix(name, ".gz"):
+			// Packed text is several times its size on disk; a file whose
+			// text would not fit what is left is not started.
+			cost := size * gzipAllowance
+			if cost > budget {
+				capped = true
 				continue
 			}
-			r = gz
-		}
-		counted := &countingReader{r: io.LimitReader(r, authLogMaxBytes-read)}
-		_, first, _ := readSyslogSSHD(counted, syslogClock{loc: hostLocation(), ref: info.ModTime()}, f)
-		read += counted.n
-		file.Close()
-		if !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
-			oldest = first
-		}
-		if read >= authLogMaxBytes {
-			capped = true
+			parts = append(parts, authLogPart{path: name, info: info, unpacked: cost})
+			budget -= cost
+		case size > budget:
+			parts = append(parts, authLogPart{path: name, info: info, from: size - budget})
+			budget, capped = 0, true
+		default:
+			parts = append(parts, authLogPart{path: name, info: info})
+			budget -= size
 		}
 	}
-	return exists, oldest, capped
+	// Oldest first, so a connection's lines arrive in order.
+	var read time.Time
+	for i := len(parts) - 1; i >= 0; i-- {
+		first, cut := readAuthLogPart(parts[i], f)
+		if !first.IsZero() && (read.IsZero() || first.Before(read)) {
+			read = first
+		}
+		capped = capped || cut
+	}
+	if capped {
+		// The record begins where the read did, not at the first line of a
+		// file whose head the bound skipped, nor in a rotation never opened.
+		return exists, read, true
+	}
+	if !read.IsZero() && (oldest.IsZero() || read.Before(oldest)) {
+		oldest = read
+	}
+	return exists, oldest, false
+}
+
+// readAuthLogPart folds one file from its start byte, the first line after it
+// when the start falls inside a line, and reports the first instant read and
+// whether a compressed file held more text than it was allowed.
+func readAuthLogPart(part authLogPart, f *sshdFolder) (first time.Time, cut bool) {
+	file, err := os.Open(part.path)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer file.Close()
+	var r io.Reader
+	var counted *countingReader
+	switch {
+	case part.unpacked > 0:
+		gz, err := gzip.NewReader(file)
+		if err != nil {
+			return time.Time{}, false
+		}
+		counted = &countingReader{r: io.LimitReader(gz, part.unpacked)}
+		r = counted
+	case part.from > 0:
+		if _, err := file.Seek(part.from, io.SeekStart); err != nil {
+			return time.Time{}, false
+		}
+		br := bufio.NewReader(file)
+		// The byte the budget reached is partway through a line: start at
+		// the next one.
+		if _, err := br.ReadString('\n'); err != nil {
+			return time.Time{}, false
+		}
+		r = br
+	default:
+		// Read to the size it had when the budget was counted: a log still
+		// being written does not stretch the bound.
+		r = io.LimitReader(file, part.info.Size())
+	}
+	_, first, _ = readSyslogSSHD(r, syslogClock{loc: hostLocation(), ref: part.info.ModTime()}, f)
+	return first, counted != nil && counted.n >= part.unpacked
 }
 
 type countingReader struct {
@@ -305,10 +378,35 @@ func scanJournal(ctx context.Context, since time.Time) (*sshdScan, error) {
 		scan.Oldest = first
 	case journalReaches(ctx, since):
 		scan.Covered = true
-	default:
+	case !first.IsZero():
 		scan.Oldest = first
+	default:
+		// sshd said nothing in a journal that does not reach back across
+		// the window: it begins where its first boot does. Without that the
+		// window was read as covered and quiet, and a btmp holding the week
+		// lost to a journal holding nothing.
+		scan.Oldest = journalStart(ctx)
+		if scan.Oldest.IsZero() {
+			scan.Oldest = time.Now()
+		}
 	}
 	return scan, nil
+}
+
+// journalStart is where the journal begins: the first entry of the oldest
+// boot it lists.
+func journalStart(ctx context.Context) time.Time {
+	out, err := runJournal(ctx, "--list-boots", "-o", "json", "--no-pager")
+	if err != nil {
+		return time.Time{}
+	}
+	var start time.Time
+	for _, boot := range parseJournalBoots(out, time.Time{}) {
+		if boot.LoginTime != nil && (start.IsZero() || boot.LoginTime.Before(start)) {
+			start = *boot.LoginTime
+		}
+	}
+	return start
 }
 
 // chronological turns journalctl's newest-first answer back into the order

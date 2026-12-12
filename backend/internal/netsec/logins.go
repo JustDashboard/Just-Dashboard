@@ -515,11 +515,19 @@ func parseJournalBoots(out []byte, since time.Time) []LoginRecord {
 // record, where the record reaches at least two weeks before it: "an account
 // signed in that never has before" is worth a look, and every account is new
 // in a record that began on Tuesday.
+//
+// An answer cut at its limit (More) reaches only as far back as its oldest
+// row, whatever the file's own start says: the logins past the cut are not
+// here to have been seen, and an account whose last login was the 201st row
+// was called new.
 func markFirstLogins(h *LoginHistory) {
 	oldest := h.Begins
-	if oldest.IsZero() && len(h.Records) > 0 && !h.More {
-		if at := h.Records[len(h.Records)-1].LoginTime; at != nil {
-			oldest = *at
+	if oldest.IsZero() || h.More {
+		oldest = time.Time{}
+		for _, rec := range h.Records {
+			if rec.LoginTime != nil && (oldest.IsZero() || rec.LoginTime.Before(oldest)) {
+				oldest = *rec.LoginTime
+			}
 		}
 	}
 	if oldest.IsZero() {

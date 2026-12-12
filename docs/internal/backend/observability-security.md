@@ -464,7 +464,9 @@ failures made inside them) and tested table-driven over every capture. Every too
   paged by asking for a longer read, up to 2,000), and for every login sshd's "Accepted" line for it
   (same account, within 5 s, the same address) joins `method` and the key's fingerprint, `failedBefore`
   (refused attempts from that address in the day before: a guessed password is a run of failures and
-  then an accept), and `first` (no earlier login in a record reaching two weeks further back).
+  then an accept), and `first` (no earlier login in a record reaching two weeks further back; an
+  answer cut at its limit reaches only as far as its oldest row, so an account whose last login is
+  past the cut is not called new).
 - **Who is trying** (`GET /logins/attackers?hours=&top=` and `/logins/failed`, both `system.admin`:
   a name typed at a login prompt is sometimes a password, so neither is logged nor audited): sshd's
   lines from the journal (`SYSLOG_IDENTIFIER=sshd`, `sshd-session`, `sshd-auth`, `--since` the window,
@@ -472,16 +474,26 @@ failures made inside them) and tested table-driven over every capture. Every too
   back over the window (probed with one line `--until` its start). A public host's month can be
   hundreds of thousands of lines and journalctl reads a few thousand a second when the host is busy,
   so the read is bounded at 25 s and what it had by then is kept: newest first, that is the end of
-  the window, with `capped` and `begins` at the oldest line read. Otherwise btmp read directly (384-byte records, backwards from the end to the window's
-  start, never the whole file), when it reaches further; otherwise the journal or `/var/log/auth.log` /
+  the window, with `capped` and `begins` at the oldest line read. A journal that does not reach back
+  and holds no sshd line begins at its first boot (`--list-boots`), never "covered and quiet".
+  Otherwise btmp read directly (384-byte records, backwards from the end to the window's start, never
+  the whole file; a torn last record is left out, an IPv6 peer is read from `ut_host` where the
+  address bytes cannot tell it from IPv4), when it reaches further and holds a record (logrotate
+  leaves an empty btmp where sshd no longer writes one); otherwise the journal or `/var/log/auth.log` /
   `/var/log/secure` with rotations (`.1`, `.2.gz`, `-YYYYMMDD`, yearless stamps dated against the
-  file's mtime in the host's zone and never in the future) with `begins` set where the source starts
-  inside the window. The sources are never summed. Each "Failed …" line is one attempt; a connection
+  file's mtime in the host's zone and never in the future, Feb 29 in the last leap year) with `begins`
+  set where the source starts inside the window. The auth log is bounded at 256 MiB, spent from the
+  newest file back (a compressed rotation is charged ten times its size), so a cut drops the oldest
+  part and `begins` is the oldest line read. Every reader passes over a line longer than 64 KiB
+  rather than stopping at it: sshd logs what a client sends as the account name. The sources are never summed. Each "Failed …" line is one attempt; a connection
   that named an account and left without one is one more; PAM's lines are never counted (they repeat
   sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
   page says when it is the source. A bound that stopped the read sets `capped`, and every figure is a
   floor. The summary folds by address (with `accounts`, how many names) and by account tried
-  (`invalid` from sshd, `exists` from the host's accounts) and lists the `breaches`; the scan is
+  (`invalid` from sshd, `exists` from the host's accounts, and `noLogin` for one whose shell is
+  `nologin` or `false`) and lists the `breaches`: an accept by password, keyboard-interactive or an
+  unnamed method after failures from the same address (a key cannot be guessed, and failures before
+  a key login are the client's agent offering its other keys); the scan is
   cached 30 s, the history 15 s, so three panels opening at once read once (an account's History
   reads the failures before the record for the same reason: the method join narrows that month). A console attempt has no
   address; it is counted and not listed.
@@ -491,14 +503,18 @@ failures made inside them) and tested table-driven over every capture. Every too
   pid). `/proc` gives the terminal from the leader's descendants, the foreground command (`running`),
   and the idle time from the terminal's access time. `how` is `ssh`, `console`, `local` or
   `dashboard`: the handler names this dashboard's own terminals by their process, and marks `you` on
-  the session from the request's own address (never for loopback).
+  the session from the request's own address (never for loopback). The address is all it knows, so
+  two people behind one NAT both match; the page says "your address", never "you".
 
 `POST /ssh-sessions/{pid}/disconnect` (`system.admin`, inside `s.destructive`, ordinary confirmation,
 audited as `ssh.session.disconnect`) acts only on a PID on the list just built (never 1 or the
-backend's own): `loginctl terminate-session` where logind knows it, `kill -HUP` otherwise, then reads
-the list again for up to three seconds. A session still open answers `409 session_still_open` and is
-audited with `result: still_open`, rather than reported ended; an unknown PID is `404
-session_not_found`. A host with no source for a read answers `503 login_history_unavailable` with
+backend's own) and never on the session the dashboard runs inside (its leader is one of the
+backend's ancestors, or logind put the backend in its scope: a development run or an install without
+the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-session` where logind
+knows it, `kill -HUP` otherwise, then reads the list again for up to three seconds. A session still
+open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
+ended; an unknown PID is `404 session_not_found`. An account's page ends one sign-in
+(`DELETE /system-users/{name}/sessions?pid=`) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
 the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
 13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 

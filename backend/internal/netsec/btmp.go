@@ -60,8 +60,15 @@ func decodeUtmp(b []byte) (utmpRecord, bool) {
 	case !bytes.Equal(addr, make([]byte, 16)):
 		rec.Address = net.IP(addr).String()
 	}
-	if rec.Address == "" {
+	// sshd writes ut_host as the peer's address unless UseDNS names it. When
+	// it is an address it is the truer of the two: an IPv6 peer whose last
+	// twelve bytes are zero (2001:db8::) has the same ut_addr_v6 as the IPv4
+	// address in its first four, and the bytes alone cannot tell them apart.
+	if ip := net.ParseIP(rec.Host); ip != nil || rec.Address == "" {
 		rec.Address = rec.Host
+		if ip != nil {
+			rec.Address = ip.String()
+		}
 	}
 	return rec, true
 }
@@ -78,8 +85,13 @@ const btmpChunk = 4096
 // day the file runs to gigabytes, and `lastb -n 5000` had read the newest five
 // thousand of them and called the week's count that. Reading back to the
 // cutoff makes the count the count.
+//
+// A file that ends partway through a record (a write cut short by a full
+// disk, or one landing as the file is read) keeps every whole record before
+// it: the torn tail is left out, as glibc's own reader does, rather than the
+// whole record refused. A file smaller than one record is not btmp.
 func readBtmpWindow(f io.ReaderAt, size int64, cutoff time.Time, visit func(utmpRecord)) (reached bool, oldest time.Time, err error) {
-	if size%utmpRecordSize != 0 {
+	if size > 0 && size < utmpRecordSize {
 		return false, time.Time{}, errUtmpShape
 	}
 	records := size / utmpRecordSize
@@ -135,7 +147,10 @@ func readBtmp(cutoff time.Time, visit func(utmpRecord)) (covered bool, oldest ti
 		reached, first, err := readBtmpWindow(f, st.Size(), cutoff, visit)
 		f.Close()
 		if err != nil {
-			return false, oldest, false
+			// A rotation this reader cannot read ends the walk where it is:
+			// what the newer files held still counts, and the record is said
+			// to begin where they did.
+			return false, oldest, ok
 		}
 		ok = true
 		if !first.IsZero() {
