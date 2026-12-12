@@ -459,6 +459,64 @@ func TestSuricataRuleLookup(t *testing.T) {
 	}
 }
 
+// A rule-files entry, or a link among the rules, that leads out of the rule
+// directory and the configuration's is not opened: the route returns a line
+// of what it opens.
+func TestSuricataRuleLookupStaysInTheRuleDirectories(t *testing.T) {
+	h := newSuricataHost(t)
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret.rules")
+	if err := os.WriteFile(secret, []byte(`alert ip any any -> any any (msg:"outside"; sid:7700001; rev:1;)`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, suricataRulesFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New().SuricataRule(t.Context(), 7700001); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("a linked file outside was read: %v", err)
+	}
+	// An entry naming a file outside, as --dump-config would print it.
+	h.dump = "default-log-dir = /var/log/suricata/\ndefault-rule-path = " + h.dir + "\nrule-files.0 = " + secret + "\n"
+	forgetSuricataLayout()
+	if _, err := New().SuricataRule(t.Context(), 7700001); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("an entry outside was read: %v", err)
+	}
+	// A link that stays inside is followed, and the rule names the entry.
+	if err := os.Remove(suricataRulesFile); err != nil {
+		t.Fatal(err)
+	}
+	h.file("real.rules", `alert ip any any -> any any (msg:"inside"; sid:7700002; rev:3;)`+"\n")
+	if err := os.Symlink(filepath.Join(h.dir, "real.rules"), suricataRulesFile); err != nil {
+		t.Fatal(err)
+	}
+	h.dump = ""
+	forgetSuricataLayout()
+	if r, err := New().SuricataRule(t.Context(), 7700002); err != nil || r.File != suricataRulesFile || r.Rev != 3 {
+		t.Fatalf("rule = %+v, %v", r, err)
+	}
+}
+
+// The lookup is one pass over the file whatever it holds: a file whose every
+// line contains the id's digits and is no rule of it is read in well under a
+// second.
+func TestSuricataRuleLookupIsLinear(t *testing.T) {
+	h := newSuricataHost(t)
+	var b strings.Builder
+	line := `alert tcp 111.111.111.111 any -> 111.111.111.111 1111 (msg:"` + strings.Repeat("1;", 40) + `"; sid:11111; rev:1; gid:1;)` + "\n"
+	for b.Len() < 24<<20 {
+		b.WriteString(line)
+	}
+	b.WriteString(strings.Repeat("1", maxRuleLine-1) + "\n")
+	h.file("suricata.rules", b.String())
+	start := time.Now()
+	if _, err := New().SuricataRule(t.Context(), 1); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("took %s over %d bytes", took, b.Len())
+	}
+}
+
 func TestStartSuricataShowsWhyItStopped(t *testing.T) {
 	h := newSuricataHost(t)
 	h.active = "failed\n"
