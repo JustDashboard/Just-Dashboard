@@ -43,6 +43,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldRow, FormSection } from "@/components/form"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { useConfirm } from "@/components/confirm-dialog"
 
 /** A jail's own page. */
 export const jailHref = (name: string) => `/security/intrusion/jails/${encodeURIComponent(name)}`
@@ -60,23 +61,43 @@ export function JailMark({ name, className }: { name: string; className?: string
 
 /**
  * Releasing every address a jail holds. Not destructive on the server by
- * design: whoever earned a ban earns the next one within minutes.
+ * design: whoever earned a ban earns the next one within minutes. It asks
+ * first all the same, naming how many go: one press in a menu let a
+ * campaign's thousands back in. Render `dialog` beside the menu.
  */
 export function useJailRelease(onChanged: () => void) {
   const [busy, setBusy] = useState(false)
-  const releaseAll = async (jail: string) => {
-    setBusy(true)
-    try {
-      await post(`/fail2ban/${encodeURIComponent(jail)}/unban-all`, {})
-      notify.success(`Released every ban in ${jail}`)
-      onChanged()
-    } catch (err) {
-      notify.error("Could not apply", err)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, releaseAll }
+  const { confirm, dialog } = useConfirm()
+  const releaseAll = (jail: string, count: number) =>
+    confirm({
+      title: `Release all in ${jail}`,
+      confirmLabel: "Release all",
+      description: (
+        <p>
+          {count === 1 ? "1 address" : `${count.toLocaleString()} addresses`} may connect again
+          until they earn a ban.
+        </p>
+      ),
+      action: async () => {
+        setBusy(true)
+        try {
+          const res = await post<{ unbanned: number }>(
+            `/fail2ban/${encodeURIComponent(jail)}/unban-all`,
+            {},
+          )
+          const released = res?.unbanned ?? count
+          notify.success(
+            released === 1
+              ? `Released 1 ban in ${jail}`
+              : `Released ${released.toLocaleString()} bans in ${jail}`,
+          )
+          onChanged()
+        } finally {
+          setBusy(false)
+        }
+      },
+    })
+  return { busy, releaseAll, dialog }
 }
 
 /** Watches, Failing and Total as columns of their own only where the table has the width. */
@@ -107,7 +128,7 @@ export function JailsTable({
   onChanged: () => void
 }) {
   const [tuning, setTuning] = useState<string | null>(null)
-  const { busy, releaseAll } = useJailRelease(onChanged)
+  const { busy, releaseAll, dialog } = useJailRelease(onChanged)
 
   return (
     <Section title="Jails" count={jails.length}>
@@ -151,7 +172,7 @@ export function JailsTable({
                               label: "Release all",
                               icon: LockOpen,
                               disabled: busy || jail.currentlyBanned === 0,
-                              run: () => void releaseAll(jail.name),
+                              run: () => releaseAll(jail.name, jail.currentlyBanned),
                             },
                           ]
                         : undefined
@@ -164,6 +185,7 @@ export function JailsTable({
         </div>
       )}
 
+      {dialog}
       {tuning && (
         <JailTuning
           jail={tuning}

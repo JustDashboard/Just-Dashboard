@@ -41,6 +41,7 @@ import { BanDialog } from "@/components/security/ban-dialog"
 import { covers } from "@/components/security/blocks"
 import { FAIL2BAN_LOG } from "@/components/security/host-logs"
 import {
+  jailState,
   readsNothing,
   watchWords,
   type Fail2banStatus,
@@ -161,12 +162,13 @@ function JailBody() {
       label: "Release all",
       icon: LockOpen,
       disabled: release.busy || !jail || jail.currentlyBanned === 0,
-      run: () => void release.releaseAll(name),
+      run: () => release.releaseAll(name, jail?.currentlyBanned ?? 0),
     },
   ]
   const line = admin && jail ? IdentityVerbs({ verbs, name }) : {}
   const gone = Boolean(status.data && !jail)
   const watch = jail ? watchWords(jail) : undefined
+  const state = jail ? jailState(jail) : undefined
 
   return (
     <>
@@ -180,24 +182,7 @@ function JailBody() {
             loading={!jail}
             logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
             title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state={
-              jail ? (
-                readsNothing(jail) ? (
-                  <Status tone="danger" label="reads nothing" />
-                ) : (
-                  <Status
-                    tone={jail.currentlyBanned > 0 ? "warning" : "running"}
-                    label={
-                      jail.currentlyBanned > 0
-                        ? `${jail.currentlyBanned.toLocaleString()} banned now`
-                        : "watching"
-                    }
-                  />
-                )
-              ) : (
-                true
-              )
-            }
+            state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
             facts={
               jail && watch ? (
                 <>
@@ -290,6 +275,7 @@ function JailBody() {
         </Tabs>
       )}
 
+      {release.dialog}
       <BanDialog
         open={banning}
         onOpenChange={setBanning}
@@ -498,8 +484,7 @@ function BannedNow({
           </Panel>
           {bans.data?.capped && total !== undefined && (
             <span className="numeric text-hint text-muted-foreground">
-              {list.length.toLocaleString()} of {total.toLocaleString()}; the list stops at{" "}
-              {list.length.toLocaleString()}
+              {list.length.toLocaleString()} of {total.toLocaleString()} listed
             </span>
           )}
         </div>
