@@ -4,9 +4,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,9 +33,45 @@ func TestABackupDestinationIsTriedBeforeItIsSaved(t *testing.T) {
 		return response.Code, answer
 	}
 
-	folder := filepath.Join(s.Cfg.FileRoots[0], "tried")
+	// A try makes the folder to write its probe in, and takes away what it
+	// made: a path typed wrong leaves nothing on the server.
+	folder := filepath.Join(s.Cfg.FileRoots[0], "tried", "deeper")
 	if code, answer := try(admin, map[string]any{"targetKind": "local", "target": map[string]string{"path": folder}}); code != http.StatusOK || answer["ok"] != true {
 		t.Fatalf("a writable folder = %d %v", code, answer)
+	}
+	if _, err := os.Stat(filepath.Join(s.Cfg.FileRoots[0], "tried")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a try left the folders it made: %v", err)
+	}
+	existing := filepath.Join(s.Cfg.FileRoots[0], "kept")
+	if err := os.MkdirAll(existing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, answer := try(admin, map[string]any{"targetKind": "local", "target": map[string]string{"path": existing}}); code != http.StatusOK || answer["ok"] != true {
+		t.Fatalf("an existing folder = %d %v", code, answer)
+	}
+	if entries, err := os.ReadDir(existing); err != nil || len(entries) != 0 {
+		t.Fatalf("a try left something in a folder that was there: %v %v", entries, err)
+	}
+	// Outside the file roots is refused before anything is made.
+	if code, _ := try(admin, map[string]any{"targetKind": "local", "target": map[string]string{"path": filepath.Join(t.TempDir(), "outside")}}); code != http.StatusBadRequest && code != http.StatusForbidden {
+		t.Fatalf("a folder outside the roots = %d", code)
+	}
+
+	// A bucket that refuses: the keys are sent to it, and are in neither the
+	// answer nor the audit entry.
+	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer bucket.Close()
+	const keyID, secret = "AKIAFIXTUREKEYID0001", "fixture-secret-never-kept-0001"
+	code, refused := try(admin, map[string]any{"targetKind": "s3", "target": map[string]any{"bucket": "fixture", "endpoint": bucket.URL},
+		"secrets": map[string]string{"accessKeyId": keyID, "secretAccessKey": secret}})
+	if code != http.StatusOK || refused["ok"] != false || strings.Contains(fmt.Sprint(refused), secret) {
+		t.Fatalf("a refusing bucket = %d %v", code, refused)
+	}
+	var leaked int
+	if err := s.Store.DB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE detail LIKE ? OR detail LIKE ? OR target LIKE ?`, "%"+secret+"%", "%"+keyID+"%", "%"+secret+"%").Scan(&leaked); err != nil || leaked != 0 {
+		t.Fatalf("the audit log holds the keys: %d %v", leaked, err)
 	}
 	if code, answer := try(admin, map[string]any{"targetKind": "local", "target": map[string]string{"path": "backups"}}); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(answer), "Use a full path, starting with /.") {
 		t.Fatalf("a relative folder = %d %v", code, answer)
@@ -334,7 +372,7 @@ func TestAForgottenConnectionLeavesTheBackupsThatDumpedIt(t *testing.T) {
 		t.Fatalf("the dump-only job lost what it was for: %+v", kept)
 	}
 	run, err := s.modules.backupRunner.Execute(t.Context(), only.ID, "test")
-	if err != nil || !strings.Contains(run.Log, fmt.Sprintf("this backup dumps database connection %d, which has been removed; edit it and take the connection off", shop)) {
+	if err != nil || !strings.Contains(run.Log, fmt.Sprintf("this backup dumps only database connection %d, which has been removed; give it something else to back up, or delete it", shop)) {
 		t.Fatalf("run %+v %v", run, err)
 	}
 	// The edit that takes it off saves.
@@ -344,6 +382,70 @@ func TestAForgottenConnectionLeavesTheBackupsThatDumpedIt(t *testing.T) {
 	encoded, _ = json.Marshal(edit)
 	if response := admin.do(http.MethodPut, fmt.Sprintf("/api/v1/backups/%d", only.ID), string(encoded), nil); response.Code != http.StatusOK {
 		t.Fatalf("the edit taking it off = %d %s", response.Code, response.Body.String())
+	}
+}
+
+// Two forgets of one connection at once: the row and the jobs' dumps go
+// together, so one of them removes both and the other finds nothing, and each
+// job's revision moves on once.
+func TestBackupsForgettingAConnectionTwiceAtOnceChangesEachJobOnce(t *testing.T) {
+	s := testServer(t)
+	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "forget-twice", auth.RoleAdmin)}
+	sealed, err := s.Sealer.Seal("postgres://fixture:fixture@127.0.0.1:1/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.Store.DB.Exec(`INSERT INTO db_connections(name,driver,dsn_enc,created_at) VALUES('shop','postgres',?,1)`, sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop, _ := result.LastInsertId()
+	job, _ := fileBackupJob(t, s, admin, "files-and-shop", map[string]any{"databaseDumps": []int64{shop}})
+
+	// A forget that cannot change the jobs removes nothing.
+	if _, err := s.Store.DB.Exec(`CREATE TRIGGER refuse_backup_edit BEFORE UPDATE ON backup_jobs BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if forgotten, err := s.forgetConnection(t.Context(), shop, "operator"); err == nil || forgotten.removed {
+		t.Fatalf("a forget whose jobs could not change = %+v %v", forgotten, err)
+	}
+	var left int
+	if err := s.Store.DB.QueryRow(`SELECT COUNT(*) FROM db_connections WHERE id = ?`, shop).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("the connection went without its jobs' dumps: %d %v", left, err)
+	}
+	if _, err := s.Store.DB.Exec(`DROP TRIGGER refuse_backup_edit`); err != nil {
+		t.Fatal(err)
+	}
+
+	answers := make(chan forgottenConnection, 2)
+	failures := make(chan error, 2)
+	for range 2 {
+		go func() {
+			forgotten, err := s.forgetConnection(t.Context(), shop, "operator")
+			answers <- forgotten
+			failures <- err
+		}()
+	}
+	removed := 0
+	for range 2 {
+		if err := <-failures; err != nil {
+			t.Fatal(err)
+		}
+		if forgotten := <-answers; forgotten.removed {
+			removed++
+			if !slices.Equal(forgotten.backupJobs, []string{"files-and-shop"}) {
+				t.Fatalf("the forget that removed it named %v", forgotten.backupJobs)
+			}
+		} else if len(forgotten.backupJobs) != 0 {
+			t.Fatalf("the forget that found nothing changed jobs: %v", forgotten.backupJobs)
+		}
+	}
+	if removed != 1 {
+		t.Fatalf("%d forgets removed the row", removed)
+	}
+	got, _ := s.modules.backupStore.Get(t.Context(), job.ID)
+	if len(got.DatabaseDumps) != 0 || got.Revision != job.Revision+1 {
+		t.Fatalf("job after two forgets: dumps %v revision %d, was %d", got.DatabaseDumps, got.Revision, job.Revision)
 	}
 }
 

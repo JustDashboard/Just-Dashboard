@@ -430,6 +430,21 @@ func (s *Store) DropDatabaseDump(ctx context.Context, connectionID int64) (chang
 		return nil, nil, err
 	}
 	defer tx.Rollback()
+	changed, kept, err = DropDatabaseDumpIn(ctx, tx, connectionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return changed, kept, nil
+}
+
+// DropDatabaseDumpIn is DropDatabaseDump inside a transaction the caller
+// holds, so the connection's own removal and the jobs' change commit as one:
+// a forget that fails leaves both, and two forgets of one connection take it
+// off each job once.
+func DropDatabaseDumpIn(ctx context.Context, tx *sql.Tx, connectionID int64) (changed, kept []string, err error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, sources, database_dumps FROM backup_jobs WHERE imported = 0 AND database_dumps != '' AND database_dumps != '[]'`)
 	if err != nil {
 		return nil, nil, err
@@ -472,9 +487,6 @@ func (s *Store) DropDatabaseDump(ctx context.Context, connectionID int64) (chang
 		if _, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET database_dumps = ?, revision = revision + 1 WHERE id = ?`, encodeJSON(u.dumps), u.id); err != nil {
 			return nil, nil, err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, nil, err
 	}
 	return changed, kept, nil
 }

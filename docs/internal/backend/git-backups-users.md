@@ -256,9 +256,13 @@ keyless Amazon S3, and the save is refused where the new kind needs keys.
 
 Forgetting a database connection (`forgetConnection`, every road that removes one) takes it off every job
 of this server that dumps it and keeps another source or dump, moving each one's revision on
-(`Store.DropDatabaseDump`); the audit entry names the jobs as `backupJobs`. A job that dumped only that
-connection keeps it, as `backupJobsKept`: its runs fail saying "this backup dumps database connection N,
-which has been removed; edit it and take the connection off", and an edit without it saves.
+(`backups.DropDatabaseDumpIn`, in the same transaction as the connection's row, so a forget that cannot
+change the jobs removes nothing and two forgets at once change each job once); the audit entry names the
+jobs as `backupJobs`. A job that dumped only that connection keeps it, as `backupJobsKept`: its runs fail
+saying "this backup dumps only database connection N, which has been removed; give it something else to
+back up, or delete it", and an edit that gives it a source and takes the dump off saves. A job with
+something else still to take that names a removed connection (one saved by an older version) says "edit it
+and take the connection off" instead.
 
 `Scheduler` rebuilds its in-memory robfig/cron entries from enabled jobs at start and after edits. Manual
 and scheduled runs share `Runner.Execute`; a per-job running set prevents overlap. Execution records a run,

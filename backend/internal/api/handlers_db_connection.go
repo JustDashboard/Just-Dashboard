@@ -20,6 +20,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -292,7 +293,15 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 		// once the row, and the string with it, has gone.
 		poolerConn, poolerDSN, _ = s.dbConnRow(ctx, id)
 	}
-	result, err := s.Store.DB.ExecContext(ctx,
+	// The row and every backup job's dump of it go in one transaction: a job
+	// left dumping a connection that is gone fails every run, and a forget
+	// that cannot change the jobs is better refused than half done.
+	tx, err := s.Store.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return forgottenConnection{}, httpx.Internal(err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx,
 		`DELETE FROM db_connections WHERE id=? AND NOT EXISTS (SELECT 1 FROM deploy_database_bindings WHERE connection_id=?)`, id, id)
 	if err != nil {
 		return forgottenConnection{}, httpx.Internal(err)
@@ -300,21 +309,21 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 	if affected, _ := result.RowsAffected(); affected != 1 {
 		return forgottenConnection{}, nil
 	}
+	// A backup job that dumps it would fail every run, its files with it;
+	// one that keeps something else to back up stops dumping it instead.
+	backupJobs, backupJobsKept, err := backups.DropDatabaseDumpIn(ctx, tx, id)
+	if err != nil {
+		return forgottenConnection{}, httpx.Internal(fmt.Errorf("taking the connection off the backup jobs that dump it: %w", err))
+	}
+	if err := tx.Commit(); err != nil {
+		return forgottenConnection{}, httpx.Internal(err)
+	}
 	s.modules.dbs.Close(id)
 	s.dbConns.forget(id)
 	// Its assistant's chats go with it, as a deployment's do with the deployment:
 	// they are about something that is no longer there, and quote what was in it.
 	if _, err := s.Store.DB.ExecContext(ctx, `DELETE FROM assistant_chats WHERE scope_kind = 'database' AND database_id = ?`, id); err != nil {
 		s.Log.Warn("a forgotten connection's assistant chats could not be removed", "connection", id, "err", err)
-	}
-	// A backup job that dumps it would fail every run, its files with it;
-	// one that keeps something else to back up stops dumping it instead.
-	var backupJobs, backupJobsKept []string
-	if s.modules.backupStore != nil {
-		backupJobs, backupJobsKept, err = s.modules.backupStore.DropDatabaseDump(ctx, id)
-		if err != nil {
-			s.Log.Warn("a forgotten connection could not be taken off the backup jobs that dump it", "connection", id, "err", err)
-		}
 	}
 	return forgottenConnection{
 		removed: true, origin: origin,

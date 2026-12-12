@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
@@ -79,6 +80,10 @@ func TestSaveRefusesWhatEveryRunWouldGetWrong(t *testing.T) {
 			"[abc is not a pattern that can be matched"},
 		{"relative pattern", &Job{Name: "job", Sources: []string{source}, Excludes: []string{"cache/*"}, TargetKind: TargetLocal, Target: TargetConfig{Path: filepath.Join(shared, "out")}},
 			"cache/*: leave out a full path, such as /srv/app/cache, or a bare name such as node_modules, which is left out wherever it appears"},
+		{"pattern that leaves out everything", &Job{Name: "job", Sources: []string{source}, Excludes: []string{"*"}, TargetKind: TargetLocal, Target: TargetConfig{Path: filepath.Join(shared, "out")}},
+			"* leaves out the whole of " + source + ", so the backup would take nothing from it."},
+		{"pattern that leaves out the source", &Job{Name: "job", Sources: []string{source}, Excludes: []string{"*.log", source}, TargetKind: TargetLocal, Target: TargetConfig{Path: filepath.Join(shared, "out")}},
+			source + " leaves out the whole of " + source},
 		{"schedule that never fires", &Job{Name: "job", Sources: []string{source}, Schedule: "0 3 30 2 *", TargetKind: TargetLocal, Target: TargetConfig{Path: filepath.Join(shared, "out")}},
 			"0 3 30 2 * never comes round. Choose a day that exists."},
 	}
@@ -96,12 +101,12 @@ func TestSaveRefusesWhatEveryRunWouldGetWrong(t *testing.T) {
 	// What an exclusion leaves out is no longer inside: a destination or the
 	// staging folder under an excluded folder saves.
 	job, err := s.Create(t.Context(), &Job{Name: "data", Sources: []string{shared},
-		Excludes:   []string{filepath.Join(shared, "data") + "/", "node_modules/", "**"},
+		Excludes:   []string{filepath.Join(shared, "data") + "/", "node_modules/", "*.tmp"},
 		TargetKind: TargetLocal, Target: TargetConfig{Path: filepath.Join(shared, "data", "archives")}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(shared, "data"), "node_modules", "**"}
+	want := []string{filepath.Join(shared, "data"), "node_modules", "*.tmp"}
 	if strings.Join(job.Excludes, ",") != strings.Join(want, ",") {
 		t.Fatalf("exclusions not trimmed: %q", job.Excludes)
 	}
@@ -109,6 +114,27 @@ func TestSaveRefusesWhatEveryRunWouldGetWrong(t *testing.T) {
 	// container's own.
 	if _, err := saveCheckStore(t).Create(t.Context(), local([]string{private}, filepath.Join(private, "..", "elsewhere")), nil); err != nil {
 		t.Fatalf("without a host root: %v", err)
+	}
+}
+
+// A schedule is read once per save: a long one, or one whose days never
+// come round, is answered in time linear in its length, never by a search
+// without end.
+func TestSaveScheduleCheckIsBoundedOnAdversarialInput(t *testing.T) {
+	long := "0 3 " + strings.Repeat("1,", 50_000) + "1 * *"
+	never := "59 23 31 2,4,6,9,11 *"
+	started := time.Now()
+	if err := ValidateSchedule(long); err != nil {
+		t.Fatalf("a long list of days: %v", err)
+	}
+	if _, ok := NextScheduled(long, started); !ok {
+		t.Fatal("a long list of days never fires")
+	}
+	if _, ok := NextScheduled(never, started); ok {
+		t.Fatalf("%s fires", never)
+	}
+	if took := time.Since(started); took > time.Second {
+		t.Fatalf("reading the schedules took %v", took)
 	}
 }
 
@@ -184,9 +210,14 @@ func TestDumpOfAServerConnectionIsRefusedAtSave(t *testing.T) {
 	if _, err := s.Create(t.Context(), &Job{Name: "b", DatabaseDumps: []int64{2, 3}, TargetKind: TargetLocal, Target: TargetConfig{Path: dest}}, nil); err != nil {
 		t.Fatalf("redis and a named database: %v", err)
 	}
-	_, err = s.Create(t.Context(), &Job{Name: "c", DatabaseDumps: []int64{9}, TargetKind: TargetLocal, Target: TargetConfig{Path: dest}}, nil)
+	_, err = s.Create(t.Context(), &Job{Name: "c", Sources: []string{t.TempDir()}, DatabaseDumps: []int64{9}, TargetKind: TargetLocal, Target: TargetConfig{Path: dest}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "database connection 9, which has been removed; edit it and take the connection off") {
 		t.Fatalf("removed connection: %v", err)
+	}
+	// Taking it off a job of nothing else would leave a job of nothing.
+	_, err = s.Create(t.Context(), &Job{Name: "d", DatabaseDumps: []int64{9}, TargetKind: TargetLocal, Target: TargetConfig{Path: dest}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "this backup dumps only database connection 9, which has been removed; give it something else to back up, or delete it") {
+		t.Fatalf("removed only connection: %v", err)
 	}
 }
 

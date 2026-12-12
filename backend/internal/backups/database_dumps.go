@@ -94,7 +94,7 @@ func (s *Store) checkDatabaseDumps(ctx context.Context, job *Job, also func(int6
 		if s.describeDatabase != nil {
 			description, err := s.describeDatabase(ctx, id)
 			if err != nil {
-				return fmt.Errorf("this backup dumps database connection %d, which has been removed; edit it and take the connection off", id)
+				return removedDumpError(job, id)
 			}
 			if also != nil {
 				if err := also(id, description); err != nil {
@@ -454,4 +454,14 @@ func walkArchive(ctx context.Context, archive ArchiveFile, visit func(*tar.Heade
 			return err
 		}
 	}
+}
+
+// removedDumpError says what to do about a dump of a connection that has been
+// forgotten. Taking it off a job that backs up nothing else would leave a job
+// of nothing, which a save refuses, so that job is told so.
+func removedDumpError(job *Job, id int64) error {
+	if len(job.Sources) == 0 && len(job.DatabaseDumps) == 1 {
+		return fmt.Errorf("this backup dumps only database connection %d, which has been removed; give it something else to back up, or delete it", id)
+	}
+	return fmt.Errorf("this backup dumps database connection %d, which has been removed; edit it and take the connection off", id)
 }
