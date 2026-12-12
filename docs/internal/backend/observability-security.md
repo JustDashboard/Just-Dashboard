@@ -539,14 +539,30 @@ jails are asked four at a time. An installed fail2ban that does not answer carri
 `missing-log` (a jail's log file is not on this host, Debian 12 without rsyslog being the common
 case), `config`, `socket` or `permission` — with the line that said so. `POST /fail2ban/{jail}/journal`
 (admin, audited) answers `missing-log`: it points that jail at the journal in the dashboard's drop-in,
-tests the configuration with `fail2ban-client -t` (a refused write is put back) and reloads the jail,
-or starts fail2ban where it could not start. A ban takes an IPv4 or IPv6 address or network
-(`IsBanTarget`), and the boundary gate refuses one that covers the caller. Release all names the
-addresses in batches, since the jail-level `--all` releases nothing. Where fail2ban
+then reloads the jail, reloads the configuration where the server runs without it, or starts
+fail2ban where it could not start, and is done only once the jail answers its status. It refuses
+first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line)
+cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
+fail2ban installed without `python3-systemd` passed the test, then started with no jails at all
+("Failed to initialize any backend"). Every drop-in write (`updateOverride`) is tested in a copy of
+the configuration directory (`fail2ban-client -c <dir>/.jd-test-* -t`, a copy that is not whole is
+never tested, since fail2ban calls an empty directory valid) and only then renamed over the live
+file, so the live file is never one fail2ban refused, even when the request is cancelled or the
+process dies part way; where the live configuration already fails on the same line the change is
+kept with a warning, and on any other line it is refused. Writes take one lock, so two changes cannot
+merge into the file the other replaces. A jail's name from the address is never one of the
+configuration's own sections (`[DEFAULT]` there would set every jail), never starts with a dash or
+a dot (`writableJail`, on every fail2ban mutation, before the host's client runs), and no section is
+written for a jail the running server says it does not have. A ban takes an IPv4 or IPv6 address or
+network (`IsBanTarget`), and the boundary gate refuses one that covers the caller; a release of an
+address written another way than fail2ban holds it (`::ffff:192.0.2.6`, upper case) is asked again
+in the form the ban route writes. Release all names the addresses in batches, since the jail-level
+`--all` releases nothing, and its audit entry carries how many went even when a later batch failed;
+the page asks first, naming how many. Where fail2ban
 writes no log file the ban record (`/fail2ban/offenders`) is read from the unit's journal, and
 `source` says which was read, or is empty where fail2ban kept no record.
 
-`GET /fail2ban/{jail}/bans` (admin) is who the jail holds with when each ban began and ends, from
+`GET /fail2ban/{jail}/bans` (any reader of `/fail2ban/`, whose status already lists the addresses) is who the jail holds with when each ban began and ends, from
 `fail2ban-client get <jail> banip --with-time` (`fail2ban_bans.go`). Every release prints the same
 `IP \tstart + seconds = end`, in the host's local zone, with `+ -1 = 9999-12-31 23:59:59` for a
 ban that never ends (`permanent`); a line it cannot read keeps the address without times, and the
@@ -854,7 +870,7 @@ Cross-cutting:
 - **fail2ban jail tuning writes `jail.d/99-just-dashboard.local` as well as the running server** —
   fail2ban reads that directory last and a runtime change is gone at the next restart.
   `mergeJailOverrides` rewrites one section and leaves every other jail, and any hand-written line inside
-  its own section, alone.
+  its own section, alone. The write is tested in a copy before it replaces the live file (above).
 - **fail2ban-client does not print a list.** 1.x draws a tree under a heading and answers an empty set in
   a sentence (`No IP address/network is ignored`); `parseClientList` knew only the two shapes 0.x
   printed, so the allowlist panel showed entries reading "These", "IP", "addresses/networks". All four
@@ -878,7 +894,8 @@ Cross-cutting:
   banned addresses, CrowdSec's `ban` decisions on an address or range (`CrowdSecDecisions`, the
   decision list alone) and the firewall's inbound `DENY`/`REJECT`/`DROP` sources concurrently, and
   `MergeBlocks` keys them by canonical prefix: each entry names every source holding it and the
-  broader blocks (any engine) that already contain it. Community decisions no local source touches
+  broader blocks (any engine) that already contain it, found by asking each prefix length the ranges
+  use once rather than every range, so thousands of banned networks fold in linear time. Community decisions no local source touches
   are counted, not listed; an engine that was not read is reported as such. The Intrusion page draws
   it first, and both ban forms say which engine already holds the address being typed. The posture verdict used `len()`
   of a 500-record btmp listing, which made the 2000-attempt threshold unreachable and the 200-attempt

@@ -599,6 +599,10 @@ test("a ban that would lock the operator out is refused beside its field", async
   await expect(refusal).toContainText("covers your own address")
   // The dialog stays open on the field it is about, with what was typed.
   await expect(field).toHaveValue("198.51.100.0/24")
+  // The refusal was about the value sent: another value clears it.
+  await field.fill("203.0.113.77")
+  await expect(dialog.getByText("covers your own address")).toHaveCount(0)
+  await expect(dialog.getByRole("button", { name: "Ban", exact: true })).toBeEnabled()
   expect(
     mutations.filter((m) => (m.body as { value?: string })?.value === "100.64.0.0/10"),
   ).toEqual([])
@@ -816,9 +820,15 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
     .toEqual({ ip: "198.51.100.4", add: true })
 
   // The rest of its verbs are behind the line's menu.
+  // Release all asks first, naming how many go, and sends nothing until it is answered.
   await page.getByRole("button", { name: "More actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Release all" }).click()
+  const asked = page.getByRole("dialog", { name: "Release all in sshd" })
+  await expect(asked).toContainText("2 addresses may connect again")
+  expect(mutations.some((m) => m.path === "/fail2ban/sshd/unban-all")).toBe(false)
+  await asked.getByRole("button", { name: "Release all" }).click()
   await expect.poll(() => mutations.some((m) => m.path === "/fail2ban/sshd/unban-all")).toBe(true)
+  await expect(asked).toHaveCount(0)
   await page.getByRole("button", { name: "More actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Tune" }).click()
   const tuning = page.getByRole("dialog", { name: "Tune sshd" })
@@ -863,9 +873,40 @@ test("a jail that reads nothing says so first, and a name fail2ban lacks is said
   await expect(page.getByText("/var/log/nginx/error.log is not on this host")).toBeVisible()
   await expect(page.getByText("Nobody is banned right now.")).toBeVisible()
 
+  // A jail fail2ban would not report on is not watching, whatever its zeros say.
+  await mockIntrusion(page, [], {
+    overrides: {
+      "/fail2ban/": {
+        ...jails,
+        jails: [
+          {
+            ...jails.jails[0],
+            currentlyBanned: 0,
+            bannedIps: [],
+            error: "Sorry but the jail 'sshd' does not exist",
+          },
+        ],
+      },
+    },
+  })
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.locator("[data-slot=jail-identity]")).toContainText("not answering")
+  await expect(page.locator("[data-slot=jail-identity]")).not.toContainText("watching")
+  await expect(page.getByText("fail2ban would not report on it")).toBeVisible()
+
   await page.goto("/security/intrusion/jails/postfix")
   await expect(page.getByText("fail2ban has no jail named postfix")).toBeVisible()
   await expect(page.getByRole("link", { name: "Intrusion" }).last()).toBeVisible()
+})
+
+test("a jail's page says nothing about its bans until fail2ban has answered", async ({ page }) => {
+  await mockIntrusion(page)
+  // fail2ban's status never lands: the bans are not asked for, and nobody is said to be free.
+  await page.route("**/api/v1/fail2ban/", () => new Promise(() => {}))
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  await page.waitForTimeout(800)
+  await expect(page.getByText("Nobody is banned right now.")).toHaveCount(0)
 })
 
 test("a ban across the access boundary is shown first and sent acknowledged", async ({ page }) => {
@@ -992,6 +1033,12 @@ test("a fail2ban that runs and does not answer is not offered Start", async ({ p
   await page.goto("/security/intrusion?tab=fail2ban")
   const state = view(page).locator("[data-slot=missing-thing]")
   await expect(state).toContainText("fail2ban is running and not answering")
+  await expect(page.locator("[data-slot=intrusion-identity]")).toContainText(
+    "fail2ban not answering",
+  )
+  // Its unit is up: the engine is not answering, which is not "not running".
+  await expect(view(page).locator("[data-slot=engine-head]")).toContainText("not answering")
+  await expect(view(page).locator("[data-slot=engine-head]")).not.toContainText("not running")
   await expect(state.getByRole("button", { name: "Start" })).toHaveCount(0)
   await expect(state.getByRole("button", { name: "Log" })).toBeVisible()
 })

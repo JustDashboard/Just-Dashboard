@@ -512,6 +512,9 @@ func (s *Server) handleJailUnbanAll(w http.ResponseWriter, r *http.Request) erro
 	jail := chi.URLParam(r, "jail")
 	count, err := s.modules.netsec.UnbanAll(r.Context(), jail)
 	if err != nil {
+		// Released in batches: a batch that failed after others went through
+		// still released those, and the trail says how many.
+		httpx.SetAudit(r, "fail2ban.unban.all", jail, map[string]any{"count": count, "result": "failed"})
 		return httpx.Refused(err)
 	}
 	httpx.SetAudit(r, "fail2ban.unban.all", jail, map[string]any{"count": count})

@@ -95,7 +95,8 @@ export function fail2banStanding(status: Fail2banStatus | undefined): EngineStan
   const base = { id: "fail2ban" as const, name: ENGINE_NAME.fail2ban }
   if (!status) return { ...base, kind: "unknown", tone: "unknown", word: "reading" }
   if (!status.available) return { ...base, kind: "absent", tone: "unknown", word: "not installed" }
-  if (!status.running) return { ...base, kind: "stopped", tone: "warning", word: "not running" }
+  if (!status.running)
+    return { ...base, kind: "stopped", tone: "warning", word: fail2banSilentWord(status) }
   const banned = status.jails.reduce((n, jail) => n + jail.currentlyBanned, 0)
   const jails = plural(status.jails.length, "jail")
   // Running with no jail, or with every jail reading nothing, bans nobody.
@@ -114,6 +115,34 @@ export function fail2banStanding(status: Fail2banStatus | undefined): EngineStan
     word: "running",
     count: `${banned.toLocaleString()} banned now · ${jails}`,
   }
+}
+
+/**
+ * An installed fail2ban whose status could not be read, in a word: a unit
+ * systemd says is up is not answering, which is not the same as not running
+ * and is not mended by Start.
+ */
+export function fail2banSilentWord(status: Fail2banStatus): string {
+  const unit = status.fault?.unit
+  return unit === "active" || unit === "activating" || unit === "reloading"
+    ? "not answering"
+    : "not running"
+}
+
+/**
+ * A jail's state on its line, from the worst thing true of it: fail2ban would
+ * not report on it, it reads nothing, it holds addresses, or it is watching.
+ * A jail fail2ban would not report on read "watching" with its counts at 0.
+ */
+export function jailState(jail: Fail2banJail): {
+  tone: "danger" | "warning" | "running"
+  word: string
+} {
+  if (jail.error) return { tone: "warning", word: "not answering" }
+  if (readsNothing(jail)) return { tone: "danger", word: "reads nothing" }
+  if (jail.currentlyBanned > 0)
+    return { tone: "warning", word: `${jail.currentlyBanned.toLocaleString()} banned now` }
+  return { tone: "running", word: "watching" }
 }
 
 /** A jail every file of which this host does not keep: running, and banning nobody. */
@@ -243,7 +272,9 @@ export function posture(all: EngineStanding[]): { tone: DotTone; label: string }
           : `${unreadable.length} engines not read`,
     }
   const stopped = all.filter((engine) => engine.kind === "stopped")
-  if (stopped.length === 1) return { tone: "warning", label: `${stopped[0].name} not running` }
+  // One engine says its own word: a fail2ban whose unit is up is "not answering".
+  if (stopped.length === 1)
+    return { tone: "warning", label: `${stopped[0].name} ${stopped[0].word}` }
   if (stopped.length > 1) return { tone: "warning", label: `${stopped.length} engines not running` }
   const watching = all.filter((engine) => engine.kind === "watching")
   if (watching.length === 0) return { tone: "stopped", label: "No engine installed" }
