@@ -155,11 +155,11 @@ func TestLoginsAuthLogStopsWithItsRequest(t *testing.T) {
 	loginsWriteAuthLog(t, hostPathOf("/var/log/auth.log"), []string{now.Format("2006-01-02T15:04:05.000000+00:00") + " web-1 sshd[8]: Failed password for root from 203.0.113.9 port 2 ssh2"}, now)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := sshdEvents(ctx, now.Add(-time.Hour)); !errors.Is(err, context.Canceled) {
-		t.Fatalf("err %v, want the request's own", err)
+	if events, _, _, _, err := readAuthLog(ctx, "/var/log/auth.log", now.Add(-time.Hour), time.Time{}); !errors.Is(err, context.Canceled) || events != nil {
+		t.Fatalf("events %+v err %v, want nothing and the request's own error", events, err)
 	}
-	if freshSSHDScan() != nil {
-		t.Fatal("a stopped read was kept for the next request")
+	if scan, err := scanAuthLogs(ctx, now.Add(-time.Hour), time.Time{}); !errors.Is(err, context.Canceled) || scan != nil {
+		t.Fatalf("scan %+v err %v, want nothing and the request's own error", scan, err)
 	}
 }
 
