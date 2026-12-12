@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 )
 
@@ -91,17 +92,26 @@ func (s *Server) handleFailedLoginSummary(w http.ResponseWriter, r *http.Request
 	}
 	// The summary is cached and shared; the marks go on a copy.
 	out := *summary
-	out.Accounts = make([]netsec.TriedAccount, len(summary.Accounts))
-	copy(out.Accounts, summary.Accounts)
 	if s.modules.linuxUsers != nil {
-		for i := range out.Accounts {
-			if _, err := s.modules.linuxUsers.Lookup(out.Accounts[i].User); err == nil {
-				out.Accounts[i].Exists = true
-			}
-		}
+		out.Accounts = markTriedAccounts(summary.Accounts, s.modules.linuxUsers.Lookup)
 	}
 	httpx.JSON(w, http.StatusOK, out)
 	return nil
+}
+
+// markTriedAccounts copies the names tried and marks each that is an account
+// on this host, and of those the ones whose shell refuses a login: "real
+// account" is worth a second look only where a right guess opens a shell.
+func markTriedAccounts(accounts []netsec.TriedAccount, lookup func(string) (*linuxusers.User, error)) []netsec.TriedAccount {
+	out := make([]netsec.TriedAccount, len(accounts))
+	copy(out, accounts)
+	for i := range out {
+		if u, err := lookup(out[i].User); err == nil && u != nil {
+			out[i].Exists = true
+			out[i].NoLogin = !linuxusers.IsLoginShell(u.Shell)
+		}
+	}
+	return out
 }
 
 // handleSSHSessions lists who is signed in, with this dashboard's own
