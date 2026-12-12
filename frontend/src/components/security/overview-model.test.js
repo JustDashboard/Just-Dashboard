@@ -4,6 +4,7 @@ import {
   overviewFindings,
   protectionLayers,
   settled,
+  somethingUnread,
 } from "./overview-model"
 
 // Example data only: documentation ranges and made-up tailnet addresses.
@@ -285,6 +286,15 @@ describe("findings", () => {
     expect(ids(healthy({ sessions: shell("::ffff:192.168.1.4") }))).toEqual([])
   })
 
+  test("a failed read is said, so an empty list is never an all-clear", () => {
+    expect(somethingUnread(healthy())).toBe(false)
+    expect(somethingUnread(healthy({ suricata: closed, sshd: closed }))).toBe(false)
+    expect(somethingUnread(healthy({ connections: failed }))).toBe(true)
+    expect(somethingUnread(healthy({ exposure: failed }))).toBe(true)
+    // An answer held through a later failure is still read.
+    expect(somethingUnread(healthy({ firewall: { ...done(firewall()), stale: new Error("x") } }))).toBe(false)
+  })
+
   test("reads still out or failed say nothing", () => {
     const quiet = {
       exposure: out,
@@ -408,17 +418,44 @@ describe("protection layers", () => {
       now: [{ text: "tailscale0" }],
       open: [{ text: "100.64.0.0/10", mono: true }],
     })
-    const open = layer(
-      healthy({
-        exposure: done({ grade: "open", summary: "", allowlist: [], interfaces: [] }),
-      }),
-      "access",
-    )
-    expect(open).toMatchObject({
+    const access = (allowlist, grade) =>
+      layer(healthy({ exposure: done({ grade, summary: "", allowlist, interfaces: [] }) }), "access")
+    expect(access(["100.64.0.0/10", "0.0.0.0/0"], "open")).toMatchObject({
       tone: "danger",
       word: "anyone",
-      open: [{ text: "every address" }],
+      open: [{ text: "100.64.0.0/10", tone: undefined }, { text: "0.0.0.0/0", tone: "danger" }],
     })
+    // Two halves admit everyone between them: both are said in red.
+    expect(access(["0.0.0.0/1", "128.0.0.0/1"], "open")).toMatchObject({
+      open: [
+        { text: "0.0.0.0/1", tone: "danger" },
+        { text: "128.0.0.0/1", tone: "danger" },
+      ],
+    })
+    // The backend grades an empty list as loopback, so the row never says
+    // "every address" beside a green state.
+    expect(access([], "tunnel")).toMatchObject({
+      tone: "running",
+      open: [{ text: "loopback only" }],
+    })
+  })
+
+  test("a layer whose read failed after it answered is its last reading, marked so", () => {
+    const why = new Error("the host could not be read")
+    const stale = (data) => ({ data, failed: false, stale: why })
+    const reads = healthy({
+      firewall: stale(firewall()),
+      fail2ban: stale(fail2ban()),
+      sshd: stale(sshd()),
+      exposure: stale(healthy().exposure.data),
+      sessions: stale([]),
+      connections: stale({ peers: [], total: 3, listening: 4, loopback: 1 }),
+    })
+    for (const id of ["firewall", "intrusion", "ssh", "access", "signed-in", "connections"])
+      expect(layer(reads, id)).toMatchObject({ kind: "read", stale: why })
+    expect(layer(healthy(), "firewall").stale).toBeUndefined()
+    // The findings still read the last answer: a stale read is not a missing one.
+    expect(settled(reads)).toBe(true)
   })
 
   test("who is signed in, and peers from the internet now", () => {

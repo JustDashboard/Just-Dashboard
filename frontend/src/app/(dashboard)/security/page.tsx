@@ -21,6 +21,7 @@ import {
   overviewFindings,
   protectionLayers,
   settled,
+  somethingUnread,
   type LayerId,
   type OverviewReads,
   type Read,
@@ -28,11 +29,18 @@ import {
 import { OverviewFindings } from "@/components/security/overview-findings"
 import { OverviewProtection } from "@/components/security/overview-protection"
 
-const read = <T,>(poll: PollState<T>, closed = false): Read<T> => ({
-  data: closed ? undefined : poll.data,
-  failed: !closed && Boolean(poll.error && !poll.data),
-  closed,
-})
+const read = <T,>(poll: PollState<T>, closed = false): Read<T> =>
+  held(poll.data, poll.error, closed)
+
+/** A read as the overview holds it: an answer that outlived a failure is the last reading. */
+function held<T>(data: T | undefined, error: Error | undefined, closed = false): Read<T> {
+  return {
+    data: closed ? undefined : data,
+    failed: !closed && Boolean(error && data === undefined),
+    closed,
+    stale: !closed && data !== undefined ? error : undefined,
+  }
+}
 
 /**
  * Is this server safe, what is wrong, what to do about it, and where each
@@ -94,8 +102,8 @@ export default function SecurityOverviewPage() {
   )
 
   const reads: OverviewReads = {
-    exposure: { data: exposure, failed: Boolean(exposureError && !exposure) },
-    firewall: { data: firewall, failed: Boolean(firewallError && !firewall) },
+    exposure: held(exposure, exposureError),
+    firewall: held(firewall, firewallError),
     fail2ban: read(fail2ban),
     crowdsec: read(crowdsec),
     suricata: read(suricata, !admin),
@@ -129,10 +137,14 @@ export default function SecurityOverviewPage() {
       <ExposureIdentity
         exposure={exposure}
         failed={reads.exposure.failed}
+        stale={reads.exposure.stale}
         onRetry={refreshExposure}
       />
 
-      <OverviewFindings findings={settled(reads) ? overviewFindings(reads) : undefined} />
+      <OverviewFindings
+        findings={settled(reads) ? overviewFindings(reads) : undefined}
+        unread={somethingUnread(reads)}
+      />
 
       <OverviewProtection layers={protectionLayers(reads)} onRetry={retry} />
 
