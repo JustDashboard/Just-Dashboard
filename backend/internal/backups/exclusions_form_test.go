@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -62,22 +63,25 @@ func TestBackupsFormExclusionMatchCasesAreGoAnswers(t *testing.T) {
 	}
 }
 
-// exclusionPathRow is one row of the path file: pattern, source, path, the
-// path cleaned, whether the path is within the source, whether the cleaned
-// path is excluded, whether a walk of the source passes over it, and whether
-// a save refuses the pattern as one that cannot be matched.
+// exclusionPathRow is one row of the path file: the pattern as typed, source,
+// path, the path cleaned, whether the path is within the source, whether the
+// cleaned path is excluded, whether a walk of the source passes over it, and
+// whether a save refuses the pattern as one that cannot be matched. The
+// answers are for the pattern as a save keeps it (normaliseExclude), which
+// is what a run is given; the form reads the line as typed.
 func exclusionPathRow(pattern, source, path string) []any {
 	clean := filepath.Clean(path)
 	in := within(source, path)
-	_, bad := filepath.Match(pattern, "")
-	return []any{pattern, source, path, clean, in, Excluded(clean, []string{pattern}),
-		in && excludedUnder(source, path, []string{pattern}), bad != nil}
+	saved, matchable := normaliseExclude(pattern)
+	return []any{pattern, source, path, clean, in, Excluded(clean, []string{saved}),
+		in && excludedUnder(source, path, []string{saved}), !matchable}
 }
 
 // drawExclusionPaths draws rows from pieces that reach every branch of the
 // matcher: stars, classes (negated, ranged, escaped, unclosed), escapes, a
-// trailing backslash, letters past U+FFFF, and paths with ., .., // and a
-// trailing slash, half of them under the source. A third of the patterns are
+// trailing backslash, letters past U+FFFF, spaces and slashes at either end
+// of the line, and paths with ., .., // and a trailing slash, half of them
+// under the source. A third of the patterns are
 // made from the path itself, with letters turned to ? and stars added, so
 // that many rows match.
 func drawExclusionPaths(rows int, seed uint64) [][]any {
@@ -86,6 +90,9 @@ func drawExclusionPaths(rows int, seed uint64) [][]any {
 	good := []string{"a", "b", "x.log", "data", "log", "é", "😀", "*", "*", "?", "[a-c]", "[^b]",
 		"[\\]a]", "[é-😀]", "\\*", "]", "-", "/", "*.log"}
 	bad := []string{"[", "[]", "[a-]", "[-a]", "[^]", "\\"}
+	// What a line may carry at either end: Go's spaces, and two that one of
+	// Go and JavaScript takes as space and the other does not.
+	spaces := []string{" ", "\t", " /", "\u00a0", "\u0085", "\ufeff", "\u3000"}
 	segments := []string{"a", "b", "ab", "é", "😀", "x.log", "data", "log", "*", ".", "..", "", "a[b", "c\\d"}
 	segmentsOf := func(n int) string {
 		parts := make([]string, n)
@@ -146,7 +153,14 @@ func drawExclusionPaths(rows int, seed uint64) [][]any {
 				}
 			}
 		}
-		out = append(out, exclusionPathRow(pattern.String(), source, path))
+		typed := pattern.String()
+		if r.IntN(8) == 0 {
+			typed = pick(spaces) + typed
+		}
+		if r.IntN(8) == 0 {
+			typed += pick(spaces)
+		}
+		out = append(out, exclusionPathRow(typed, source, path))
 	}
 	return out
 }
@@ -189,21 +203,9 @@ func TestBackupsFormExclusionPathCasesAreGoAnswers(t *testing.T) {
 			t.Fatalf("a row of %d fields: %v", len(row), row)
 		}
 		pattern, source, path := row[0].(string), row[1].(string), row[2].(string)
-		clean, in, excluded, under := row[3].(string), row[4].(bool), row[5].(bool), row[6].(bool)
-		if _, err := filepath.Match(pattern, ""); (err != nil) != row[7].(bool) {
-			t.Errorf("Match(%q, \"\") refused: %v, the file says %v", pattern, err != nil, row[7])
-		}
-		if got := filepath.Clean(path); got != clean {
-			t.Errorf("Clean(%q) = %q, the file says %q", path, got, clean)
-		}
-		if got := within(source, path); got != in {
-			t.Errorf("within(%q, %q) = %v, the file says %v", source, path, got, in)
-		}
-		if got := Excluded(clean, []string{pattern}); got != excluded {
-			t.Errorf("Excluded(%q, %q) = %v, the file says %v", clean, pattern, got, excluded)
-		}
-		if got := in && excludedUnder(source, path, []string{pattern}); got != under {
-			t.Errorf("excludedUnder(%q, %q, %q) = %v, the file says %v", source, path, pattern, got, under)
+		// Every answer is Go's for the line as a save keeps it.
+		if want := exclusionPathRow(pattern, source, path); fmt.Sprint(want) != fmt.Sprint(row) {
+			t.Errorf("the file says %q, Go says %q", row, want)
 		}
 	}
 }

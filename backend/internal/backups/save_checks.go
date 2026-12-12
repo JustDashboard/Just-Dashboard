@@ -163,14 +163,11 @@ func (s *Store) sharedWithHost(path string) bool {
 func normaliseExcludes(j *Job) error {
 	out := make([]string, 0, len(j.Excludes))
 	for _, pattern := range j.Excludes {
-		pattern = strings.TrimSpace(pattern)
+		pattern, matchable := normaliseExclude(pattern)
 		if pattern == "" {
 			continue
 		}
-		if pattern != "/" {
-			pattern = strings.TrimRight(pattern, "/")
-		}
-		if _, err := filepath.Match(pattern, ""); err != nil {
+		if !matchable {
 			return fmt.Errorf("%s is not a pattern that can be matched", pattern)
 		}
 		if strings.Contains(pattern, "/") && !strings.HasPrefix(pattern, "/") {
@@ -180,6 +177,19 @@ func normaliseExcludes(j *Job) error {
 	}
 	j.Excludes = out
 	return nil
+}
+
+// normaliseExclude is one exclusion as a save keeps it, trimmed and without a
+// folder's trailing slash, and whether the runner can match it at all. The
+// form's normalisePattern and its exclusionProblem are held to it by the
+// rows TestBackupsFormExclusionPathCasesAreGoAnswers draws.
+func normaliseExclude(pattern string) (string, bool) {
+	pattern = strings.TrimSpace(pattern)
+	if pattern != "/" {
+		pattern = strings.TrimRight(pattern, "/")
+	}
+	_, err := filepath.Match(pattern, "")
+	return pattern, err == nil
 }
 
 // dumpsNameADatabase refuses a dump of a connection to a server rather than

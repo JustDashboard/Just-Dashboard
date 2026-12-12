@@ -227,9 +227,16 @@ function parent(path: string): string {
  * (`normaliseExcludes`). Empty lines are dropped.
  */
 export function normalisePattern(line: string): string {
-  const pattern = line.trim()
+  const pattern = line.replace(GO_SPACE, "")
   return pattern === "/" ? pattern : pattern.replace(/\/+$/, "")
 }
+
+/**
+ * What Go's `strings.TrimSpace` takes off either end (`unicode.IsSpace`). It
+ * is not JavaScript's `trim()`: Go takes U+0085 and keeps U+FEFF.
+ */
+const GO_SPACE =
+  /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g
 
 /**
  * `backups.Excluded`: the base name, then the whole path, then a folder an

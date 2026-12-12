@@ -79,9 +79,9 @@ describe("excludedUnder", () => {
 })
 
 describe("paths, as Go reads them", () => {
-  // Rows of pattern, source, path, path cleaned, within, excluded, under, and
-  // whether a save refuses the pattern: every answer is Go's, drawn from a
-  // seed (backend TestBackupsFormExclusionPathCasesAreGoAnswers says how to
+  // Rows of the line as typed, source, path, path cleaned, within, excluded,
+  // under, and whether a save refuses the line: every answer is Go's for the
+  // line as a save keeps it, drawn from a seed (backend TestBackupsFormExclusionPathCasesAreGoAnswers says how to
   // draw them again, or many more).
   test("clean, within, excluded, excludedUnder and a save's refusal answer as Go does", () => {
     const wrong = goPaths.filter(
@@ -90,7 +90,8 @@ describe("paths, as Go reads them", () => {
         within(source, path) !== inside ||
         excluded(clean, [pattern]) !== left ||
         (inside && excludedUnder(source, path, [pattern])) !== under ||
-        (match(pattern, "") === null) !== bad,
+        /is not a pattern that can be matched\.$/.test(exclusionProblem([pattern], []) ?? "") !==
+          bad,
     )
     expect(wrong).toEqual([])
     expect(goPaths.length).toBeGreaterThan(300)
