@@ -91,6 +91,15 @@ test("CrowdSec is watching only where its verdict says decisions are dropped", (
   expect(crowdsecStanding(absent).kind).toBe("absent")
 })
 
+test("CrowdSec's count holds the community and a cut list is said as one", () => {
+  const counts = { local: 2, manual: 1, community: 15002, lists: 900, other: 0, listNames: [] }
+  expect(crowdsecStanding(crowdsec({ counts })).count).toBe("15,905 decisions · 1 bouncer")
+  const cut = Array.from({ length: 500 }, () => ({}))
+  expect(crowdsecStanding(crowdsec({ decisions: cut, decisionsCapped: true })).count).toBe(
+    "500+ decisions · 1 bouncer",
+  )
+})
+
 test("Suricata says whether it can drop, and is closed to a reader", () => {
   expect(suricataStanding(suricata(), true)).toMatchObject({
     kind: "watching",
