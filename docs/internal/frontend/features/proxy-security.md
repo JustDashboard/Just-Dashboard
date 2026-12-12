@@ -194,7 +194,8 @@ Intrusion (0.9.3) is an identity line and a view strip: the Overview (findings, 
 table, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata` for each installed
 engine and `?tab=log` for their logs; `?tab=blocked` lands on the Overview. A jail is a page,
 `/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
-Release and Never ban on each address, its policy, and Ban, Tune and Release all as its verbs. One
+Release and Never ban on each address, its policy, and Ban, Tune and Release all as its verbs
+(Release all asks first, naming how many go). One
 form bans through CrowdSec or a jail, and refuses your own address and a malformed one as it is
 typed. A stopped fail2ban is started from the page (`POST /systemd/fail2ban.service/start`,
 `service.control`), one that failed on a jail's missing log is pointed at the journal
@@ -290,7 +291,7 @@ that route returning (see the decisions page).
   would cut the way in, and confirming it acknowledges it.
 - **Intrusion** (0.9.3) opens on an identity line whose state is the worst thing true of any engine
   and whose command bans an address through either engine (`ban-dialog.tsx`), then a view strip
-  (`intrusion-panels.tsx`). The picture that stood under the line (`intrusion-picture.tsx`) is gone.
+  (`intrusion-panels.tsx`). The picture that stood under the line is gone (`intrusion-picture.tsx` (removed)).
   The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix, the engines as a
   framed table (what each reads, its state, what it holds; an absent one is a row with Install, never
   a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
