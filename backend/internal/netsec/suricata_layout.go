@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -415,6 +416,10 @@ func environmentPairs(value string) []string {
 	return pairs
 }
 
+// envNameRe is a name systemd takes from an environment file
+// (env_name_is_valid).
+var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 var envVarRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
 
 // expandArgv splits a command line and expands its variables. complete is
@@ -459,12 +464,23 @@ func expandArgv(argv string, vars, fileOf map[string]string) ([]expandedArg, boo
 const envFileMax = 1 << 20
 
 // readEnvFile reads an environment file from the host, at most envFileMax.
+// Its links resolve as on the host (`hostResolved`): one into /usr/share, as
+// packages leave, lands on the host's file and not the dashboard's own. Only
+// a regular file is read, opened without waiting, so a pipe at the path
+// cannot hold the page.
 func readEnvFile(path string) (string, error) {
-	f, err := os.Open(hostPath(path))
+	open := hostPath(path)
+	if _, at, ok := hostResolved(path); ok {
+		open = at
+	}
+	f, err := os.OpenFile(open, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a regular file", path)
+	}
 	b, err := io.ReadAll(io.LimitReader(f, envFileMax+1))
 	if err != nil {
 		return "", err
@@ -483,8 +499,11 @@ func readEnvFile(path string) (string, error) {
 // inside "…" it does so only before " \ ` $ or a newline; leading and
 // trailing whitespace is dropped; a line without = is passed over; \r ends
 // a line as \n does. A comment ending in a backslash ends at its newline, as
-// it has since systemd 254 (before, the next line was comment too). `export `
-// before a name is dropped, for os-release(5), which shells read too.
+// it has since systemd 254 (before, the next line was comment too). A name
+// that is not one (letters, digits and _, not starting with a digit) is
+// passed over as systemd passes it over: `export NAME=…` is the name
+// "export NAME" there, and sets nothing. Checked against systemd 252 and 259
+// running a unit with EnvironmentFile=.
 func parseEnvFile(body string) map[string]string {
 	const (
 		preKey = iota
@@ -513,7 +532,9 @@ func parseEnvFile(body string) map[string]string {
 		if chomp && valueSpace >= 0 {
 			v = v[:valueSpace]
 		}
-		vars[strings.TrimPrefix(string(k), "export ")] = string(v)
+		if envNameRe.Match(k) {
+			vars[string(k)] = string(v)
+		}
 		key, value = key[:0], value[:0]
 	}
 	for i := 0; i < len(body); i++ {

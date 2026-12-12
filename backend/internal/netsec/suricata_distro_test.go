@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -304,13 +305,12 @@ func TestSuricataEnvFileContinuesAndIsBounded(t *testing.T) {
 		{`K="a"'b'c`, "K", "abc"},
 		// Spaces around the name and after = go.
 		{"  L  =  1\n", "L", "1"},
-		{"export M=1\n", "M", "1"},
 	} {
 		if got := parseEnvFile(tc.body); got[tc.name] != tc.want {
 			t.Errorf("%q: %s = %q, want %q (all %q)", tc.body, tc.name, got[tc.name], tc.want, got)
 		}
 	}
-	if got := parseEnvFile("no equals here\n=x\n"); len(got) != 0 {
+	if got := parseEnvFile("no equals here\n=x\nexport M=1\n1BAD=x\nA-B=x\nR S=x\n"); len(got) != 0 {
 		t.Errorf("lines without a name and = read as %q", got)
 	}
 	big := strings.Repeat("A=\\\n", 200000) + strings.Repeat("\\", 300000) + "\n" + strings.Repeat(`B="\"'`, 200000)
@@ -331,6 +331,96 @@ func TestSuricataEnvFileContinuesAndIsBounded(t *testing.T) {
 	}
 	if _, err := readEnvFile("/etc/default/suricata"); err == nil {
 		t.Fatal("a file past the bound was read")
+	}
+}
+
+// One file through systemd 259 (Ubuntu 26.04) and 252 (Debian 12), each
+// running a unit with EnvironmentFile= and ExecStart=/usr/bin/env in a
+// throwaway machine; want is what env printed. 252 differs only in H: before
+// 254 a comment ending in a backslash ran on to the next line.
+func TestSuricataEnvFileAsSystemdReadsIt(t *testing.T) {
+	body := strings.Join([]string{
+		`A=plain`,
+		`B = spaced   `,
+		`C="dq \" \\ \` + "`" + ` \$ \x end"`,
+		`D='sq \ " $x'`,
+		`E=un\x\\y`,
+		`F=cont\`,
+		`inued`,
+		`G="multi`,
+		`line"`,
+		`# comment \`,
+		`H=after_comment_escape`,
+		`export I=exported`,
+		`J="a"b'c'd`,
+		`K=`,
+		`L`,
+		`M=trail   # not comment`,
+		` N=leadspace`,
+		`1BAD=x`,
+		`A-B=x`,
+		`R S=x`,
+		`T="a" "b"`,
+		`U=a "b"`,
+		`V=x\ `,
+		`W=\`,
+		`X=last`,
+		"P=cr\rQ=x",
+		`Y="unterminated`,
+	}, "\n")
+	want := map[string]string{
+		"A": "plain", "B": "spaced", "C": "dq \" \\ ` $ \\x end", "D": `sq \ " $x`,
+		"E": `unx\y`, "F": "continued", "G": "multi\nline", "H": "after_comment_escape",
+		"J": "ab'c'd", "K": "", "M": "trail   # not comment", "N": "leadspace",
+		"T": "ab", "U": `a "b"`, "V": "x ", "W": "X=last", "P": "cr", "Q": "x", "Y": "unterminated",
+	}
+	got := parseEnvFile(body)
+	for name, v := range want {
+		if got[name] != v {
+			t.Errorf("%s = %q, systemd gives %q", name, got[name], v)
+		}
+	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			t.Errorf("%s = %q, which systemd does not set", name, got[name])
+		}
+	}
+}
+
+// The environment file is read where the host's links lead: an absolute
+// link resolves under the host's root, never in the dashboard's own files,
+// and a pipe at the path is refused rather than waited on.
+func TestSuricataEnvFileThroughTheHostRoot(t *testing.T) {
+	dir := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{dir}
+	t.Cleanup(func() { hostRoots = prev })
+	for _, d := range []string{"etc/default", "usr/share/suricata"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "usr/share/suricata/defaults"), []byte("IFACE=eth1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/share/suricata/defaults", filepath.Join(dir, "etc/default/suricata")); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := readEnvFile("/etc/default/suricata"); err != nil || body != "IFACE=eth1\n" {
+		t.Fatalf("read %q, %v: want the host's file behind its absolute link", body, err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "etc/default/piped"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := readEnvFile("/etc/default/piped"); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a pipe was read as an environment file")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a pipe at the path held the read")
 	}
 }
 
