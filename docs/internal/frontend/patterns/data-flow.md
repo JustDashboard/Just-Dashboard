@@ -92,7 +92,9 @@ or failed native cleanup remains a warning, including outside Network. Further j
 remain blocked; the applying owner can explicitly retry cleanup. The warning cannot be dismissed
 until cleanup succeeds. A change recovered only in part (`degraded`) blocks the same way, an SSH save
 included, and boot recovery runs it again; the notice says so and offers the applying owner
-"Restore again" (the recover route). Read accounts do not request administrator-only native profiles.
+"Restore again" (the recover route), reading the status again however the restore ends. A change
+settled before it wrote anything (`recovered` with runtime `not_applied`) reads "not applied", never
+"restored". Read accounts do not request administrator-only native profiles.
 The route form exposes an optional preferred source and shows returned sources in the routes
 table. Policy rules include an outgoing-interface selector and validated note. The routing diagram selects
 IPv4 or IPv6 rules and family-specific table routes, starting with the browser path's family and

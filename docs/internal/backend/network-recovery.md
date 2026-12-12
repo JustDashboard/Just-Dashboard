@@ -45,7 +45,9 @@ The serialized snapshot has a 32 MiB limit and refuses an oversized change befor
 
 `PersistenceStatus.change` exposes phase evidence without the private snapshots or argv:
 
-- `prepared`, `runtime_applied`, `persisted`, `saved` record actual apply/save progress.
+- `prepared`, `runtime_applied`, `persisted`, `saved` record actual apply/save progress. A pending
+  SSH change reads `begun` until its apply reaches its write; recovery settles a `begun` change
+  without restoring anything, since it wrote nothing (see [sshd](observability-security.md#sshd)).
 - `awaiting_confirmation` means a temporary apply is waiting for a fresh dashboard response and an
   explicit owner confirmation; `confirmed` records that interactive transport confirmation.
 - `recovering`, `recovered`, `degraded` describe recovery attempts; failed steps remain visible and an

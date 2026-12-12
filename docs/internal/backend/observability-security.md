@@ -574,8 +574,10 @@ copied as that file with its mode, and a dangling one is left out; a configurati
 itself a link is walked through its real name. The live write renames over the drop-in, so a drop-in
 that is a link is replaced by a file, never written through. Each test is capped at runOnHost's 30
 seconds; copies a dead process left are cleared by the next write and by the status reads after a
-restart until none is left (those older than a write's two-minute clock, and never while a write of
-this process holds the lock). Where the live configuration
+restart until none is left (those older than a write's two-minute clock, so a copy another backend
+on the host may still be reading is kept, and never while a write of this process holds the lock).
+A link loop under the configuration is followed four levels and then refuses the change as
+untested, rather than testing a copy that leaves the loop out. Where the live configuration
 already fails on the same named line the change is kept with a warning; on any other line, or where
 neither test named a line (a killed test), it is refused. Writes take one lock, so two changes cannot
 merge into the file the other replaces. A jail's name from the address is never one of the
@@ -704,6 +706,11 @@ keeps the first).
   each other: the later one fails with *review it again* (`ErrSSHChanged`). A pending apply refused
   that way wrote nothing, so its change is settled without restoring its snapshot
   (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.
+  `matchesReordered` reads each block's whole criteria (the page's `Criteria` is clipped at 200
+  characters) and its lines, so two blocks with the same criteria that set a keyword to different
+  values are told apart; a quoted, escaped or patterned name, a list past 64 names, a second `User`
+  or an unknown criterion reads as anybody, and the pairing stops at 256 blocks, past which any
+  change of order counts.
 - The plan is simulated against the tree before anything is written; a value another file still sets
   first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
   open is refused the same way, and so is a port move where a `ListenAddress` names its own port
@@ -750,7 +757,14 @@ keeps the first).
   plans as before, then `netx.BeginSSHChange` snapshots every file the plan writes
   (`SSHApplyPlan.Files`: the managed file, the legacy drop-in it removes and, for a socket port move,
   the socket drop-in) into the network journal with subsystem `sshd`, arms the ninety-second
-  `systemd-run` timer and only then starts the job. The journal accepts only `sshd_config`,
+  `systemd-run` timer and only then starts the job. The change reads `begun` until the job reaches
+  its write: there, under `sshdWriteMu` and once the plan is found current,
+  `netx.HoldSSHChange` (`SSHApplyPlan.HoldWrite`) moves it to `prepared` under the journal lock and
+  holds that lock until the files are written. The timer settles a `begun` change without restoring
+  anything (it wrote nothing, and its snapshot would undo a save another apply made while this one
+  waited for the lock), the hold then refuses it (`ErrSSHChangeSettled`, nothing written), and a
+  `prepared` change, from this release or a journal 0.9.2 left, is put back whole. A change the timer
+  settled before its job finished is never reported as applied. The journal accepts only `sshd_config`,
   `sshd_config.d/00-just-dashboard.conf`, `sshd_config.d/99-just-dashboard.conf` (the legacy name, so
   a recovery can put it back) and
   `<ssh|sshd>.socket.d/10-just-dashboard.conf` beside the boot unit, and an undo vocabulary of
