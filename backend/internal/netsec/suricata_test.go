@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -551,6 +552,21 @@ func TestSuricataRuleFileThroughAnAbsoluteLinkInTheHostRoot(t *testing.T) {
 	}
 	if n, _, err := countRuleFile("/etc/suricata/rules/et.rules"); err != nil || n != 1 {
 		t.Fatalf("counted %d, %v: a linked file read as missing", n, err)
+	}
+	// A pipe where a rule file is named is a file that cannot be counted,
+	// at once, not a read that waits for a writer.
+	if err := syscall.Mkfifo(root+"/usr/share/suricata/rules/piped.rules", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	counted := make(chan error, 1)
+	go func() { _, _, err := countRuleFile("/etc/suricata/rules/piped.rules"); counted <- err }()
+	select {
+	case err := <-counted:
+		if err == nil {
+			t.Fatal("a pipe was counted as a rule file")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a pipe at a rule path held the count")
 	}
 	for _, name := range []string{"up.rules", "relative.rules", "absolute.rules", "loop-a.rules"} {
 		if open, ok := ruleFileWithin("/etc/suricata/rules/"+name, roots); ok {

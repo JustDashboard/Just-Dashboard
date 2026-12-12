@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -329,7 +330,9 @@ func countRuleFile(path string) (int, time.Time, error) {
 	if _, at, ok := hostResolved(path); ok {
 		open = at
 	}
-	f, err := os.Open(open)
+	// Opened without waiting and taken only as a regular file: a pipe at a
+	// rule path would have held the engines page's poll.
+	f, err := os.OpenFile(open, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return 0, time.Time{}, err
 	}
@@ -337,6 +340,9 @@ func countRuleFile(path string) (int, time.Time, error) {
 	st, err := f.Stat()
 	if err != nil {
 		return 0, time.Time{}, err
+	}
+	if !st.Mode().IsRegular() {
+		return 0, time.Time{}, fmt.Errorf("%s is not a regular file", path)
 	}
 	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
 	ruleCounts.Lock()
