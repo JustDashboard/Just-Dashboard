@@ -401,6 +401,94 @@ test("your own address blocked is the first finding, marked in the list and neve
   expect(fits).toBe(true)
 })
 
+test("your own address's Release is offered only where it can act, and a refused one reads the list again", async ({
+  page,
+}) => {
+  const held = (sources: { engine: string; ref: string }[]) => ({
+    "/security/blocks": {
+      ...blocks,
+      entries: [
+        ...blocks.entries,
+        {
+          value: "100.110.34.0/24",
+          range: true,
+          engines: sources.map((source) => source.engine),
+          sources,
+        },
+      ],
+    },
+  })
+  const byCrowdSec = held([{ engine: "crowdsec", ref: "21" }])
+  // An administrator without destructive cannot release a CrowdSec decision:
+  // the finding offers nothing rather than a Release that would be refused.
+  const narrowed = {
+    ...viewer,
+    capabilities: ["read", "service.control", "file.write", "terminal", "system.admin"],
+    user: { ...viewer.user, username: "operator", role: "admin" },
+  }
+  const yours = () =>
+    view(page).locator("[data-slot=finding-list] li").filter({ hasText: "Your address is blocked" })
+  const mutations: Mutation[] = []
+  await mockIntrusion(page, mutations, { session: narrowed, overrides: byCrowdSec })
+  await page.goto("/security/intrusion")
+  await expect(yours()).toBeVisible()
+  await expect(yours().getByRole("button", { name: "Release", exact: true })).toHaveCount(0)
+
+  // Held by a jail alone, the same account releases it.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockIntrusion(page, mutations, {
+    session: narrowed,
+    overrides: held([{ engine: "fail2ban", ref: "sshd" }]),
+  })
+  await page.reload()
+  await yours().getByRole("button", { name: "Release", exact: true }).click()
+  await expect
+    .poll(() => mutations.find((m) => m.path === "/fail2ban/sshd/unban")?.body)
+    .toEqual({ ip: "100.110.34.0/24" })
+
+  // A release the server refuses says why and still reads the list again,
+  // from the finding and from the row's menu alike.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockIntrusion(page, mutations, {
+    overrides: byCrowdSec,
+    refuse: {
+      "DELETE /security/crowdsec/decisions/21": {
+        status: 502,
+        code: "crowdsec_failed",
+        message: "cscli could not reach the local API",
+      },
+    },
+  })
+  let reads = 0
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname.endsWith("/security/blocks"))
+      reads++
+  })
+  await page.reload()
+  const refused = async () => {
+    const dialog = page.getByRole("dialog", { name: "Release 100.110.34.0/24" })
+    await expect(dialog).toBeVisible()
+    // Settled before the press: the open itself reads the list again.
+    await page.waitForLoadState("networkidle")
+    const before = reads
+    await dialog.getByRole("button", { name: "Release", exact: true }).click()
+    await expect(
+      page.locator("[data-sonner-toast]").filter({ hasText: "could not reach the local API" }),
+    ).toHaveCount(1)
+    await expect.poll(() => reads).toBeGreaterThan(before)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: /close/i }).click()
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
+  }
+  await yours().getByRole("button", { name: "Release", exact: true }).click()
+  await refused()
+  const mine = view(page).locator("[data-slot=blocked-row]").filter({ hasText: "100.110.34.0/24" })
+  await mine.getByRole("button", { name: "Actions for 100.110.34.0/24" }).click()
+  await page.getByRole("menuitem", { name: "Release from CrowdSec" }).click()
+  await refused()
+})
+
 test("a jail holding your own address marks it, whole on a phone, every row one height", async ({
   page,
 }) => {
