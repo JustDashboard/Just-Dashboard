@@ -662,6 +662,11 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			return httpx.BadRequest("pid must be a number")
 		}
+		// No sign-in leads from PID 0 or 1: one that has lost its leader
+		// lists with PID 0, and is ended by its session id.
+		if pid <= 1 {
+			return httpx.BadRequest("invalid process id")
+		}
 		sessions, err := s.modules.netsec.Sessions(ctx)
 		if err != nil {
 			return httpx.Internal(err)

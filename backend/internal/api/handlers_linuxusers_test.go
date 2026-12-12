@@ -790,6 +790,11 @@ func TestEndingALeaderlessSessionFromItsAccount(t *testing.T) {
 	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=4242", "", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("a process not listed: %d %s", w.Code, w.Body.String())
 	}
+	// PID 0 is how a leaderless sign-in lists: it is no process, and never
+	// matches ion's leaderless session, as the Logins page's route refuses it.
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=0", "", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid process id") {
+		t.Fatalf("pid 0: %d %s", w.Code, w.Body.String())
+	}
 	if slices.ContainsFunc(host.ran, func(c string) bool { return strings.HasPrefix(c, "loginctl terminate") }) {
 		t.Fatalf("a refused end ran %q", host.ran)
 	}

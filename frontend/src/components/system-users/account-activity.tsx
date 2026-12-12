@@ -46,8 +46,14 @@ export function ActivityPanel() {
       description: <p>The shell gets the same hangup a dropped connection would send it.</p>,
       action: async (typed) => {
         const which = session.pid ? { pid: session.pid } : { session: session.id }
-        await del(`${path}/sessions`, { confirm: typed, query: { ...query, ...which } })
-        refresh()
+        try {
+          await del(`${path}/sessions`, { confirm: typed, query: { ...query, ...which } })
+        } finally {
+          // Gone already (404) or still open (409): the list is read again
+          // either way, as the Logins page's End does, so a row that has
+          // ended does not stay until the next poll.
+          refresh()
+        }
       },
     })
 
