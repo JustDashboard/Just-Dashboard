@@ -145,6 +145,8 @@ export type AccountSession = {
   pid?: number
   command?: string
   isSsh: boolean
+  /** logind's session id: how a sign-in whose leader has gone is ended. */
+  id?: string
 }
 
 export type AccountProcess = {

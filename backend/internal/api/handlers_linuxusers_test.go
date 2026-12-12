@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -767,6 +768,53 @@ func TestGroupRoutes(t *testing.T) {
 	}
 	if w := h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/ghost", `{"members":[]}`, nil); w.Code != http.StatusNotFound {
 		t.Fatalf("ghost: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// One sign-in whose leader has gone, by logind's id: it lists with no
+// process, so the account's page names its session. The session has to be
+// the account's; one that stays is 409 and audited as such.
+func TestEndingALeaderlessSessionFromItsAccount(t *testing.T) {
+	h := newUsersHost(t)
+	host := &loginsLogind{user: "ion"}
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), host.tools))
+
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/mira/sessions?session=c7", "", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("another account's session: %d %s", w.Code, w.Body.String())
+	}
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c9", "", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("a session not listed: %d %s", w.Code, w.Body.String())
+	}
+	if slices.ContainsFunc(host.ran, func(c string) bool { return strings.HasPrefix(c, "loginctl terminate") }) {
+		t.Fatalf("a refused end ran %q", host.ran)
+	}
+	host.stay = true
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c7", "", nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "session_still_open") {
+		t.Fatalf("still open: %d %s", w.Code, w.Body.String())
+	}
+	host.stay = false
+	w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c7", "", nil)
+	if w.Code != http.StatusNoContent || !slices.Contains(host.ran, "loginctl terminate-session c7") {
+		t.Fatalf("end: %d %s, ran %q", w.Code, w.Body.String(), host.ran)
+	}
+	if slices.ContainsFunc(host.ran, func(c string) bool { return strings.HasPrefix(c, "pkill") }) {
+		t.Fatalf("one session's end ended them all: %q", host.ran)
+	}
+	rows, err := h.s.Store.DB.Query(`SELECT detail FROM audit_log WHERE action='system.user.session.end' AND target='ion' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var details []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, d)
+	}
+	if len(details) != 2 || !strings.Contains(details[0], "still_open") || !strings.Contains(details[1], `"session":"c7"`) || strings.Contains(details[1], "still_open") {
+		t.Fatalf("audit %q", details)
 	}
 }
 

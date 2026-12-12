@@ -72,6 +72,8 @@ type loginsLogind struct {
 	ended bool
 	stay  bool
 	ran   []string
+	// user is whose session it is; deploy when empty.
+	user string
 }
 
 func (l *loginsLogind) tools(name string, args []string) ([]byte, error) {
@@ -79,14 +81,18 @@ func (l *loginsLogind) tools(name string, args []string) ([]byte, error) {
 	defer l.mu.Unlock()
 	call := strings.TrimSpace(name + " " + strings.Join(args, " "))
 	l.ran = append(l.ran, call)
+	user := l.user
+	if user == "" {
+		user = "deploy"
+	}
 	switch {
 	case name == "loginctl" && len(args) > 0 && args[0] == "list-sessions":
 		if l.ended {
 			return nil, nil
 		}
-		return []byte("c7 1000 deploy - pts/3\n"), nil
+		return []byte("c7 1000 " + user + " - pts/3\n"), nil
 	case name == "loginctl" && len(args) > 0 && args[0] == "show-session":
-		return []byte("Id=c7\nName=deploy\nTTY=pts/3\nRemote=yes\nRemoteHost=203.0.113.9\nService=sshd\nClass=user\nType=tty\nLeader=0\nState=active\nTimestamp=Fri 2026-12-11 12:36:21 UTC\nScope=session-c7.scope\n"), nil
+		return []byte("Id=c7\nName=" + user + "\nTTY=pts/3\nRemote=yes\nRemoteHost=203.0.113.9\nService=sshd\nClass=user\nType=tty\nLeader=0\nState=active\nTimestamp=Fri 2026-12-11 12:36:21 UTC\nScope=session-c7.scope\n"), nil
 	case call == "loginctl terminate-session c7":
 		l.ended = !l.stay
 		return nil, nil

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
-import type { AccountActivity, AccountHistory, AuditEntry } from "@/lib/types"
+import type { AccountActivity, AccountHistory, AccountSession, AuditEntry } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
@@ -37,13 +37,16 @@ export function ActivityPanel() {
   const idle = data.sessions.length === 0 && data.processes === 0 && data.cronJobs === 0
   if (idle) return null
 
-  const end = (pid: number) =>
+  // By its process, or by logind's id for a sign-in whose leader has gone: it
+  // lists with no process, and logind still ends what its scope holds.
+  const end = (session: AccountSession) =>
     confirm({
       title: "End this sign-in",
       confirmLabel: "End",
       description: <p>The shell gets the same hangup a dropped connection would send it.</p>,
       action: async (typed) => {
-        await del(`${path}/sessions`, { confirm: typed, query: { ...query, pid } })
+        const which = session.pid ? { pid: session.pid } : { session: session.id }
+        await del(`${path}/sessions`, { confirm: typed, query: { ...query, ...which } })
         refresh()
       },
     })
@@ -82,7 +85,7 @@ export function ActivityPanel() {
           <RowList className="animate-rise">
             {data.sessions.map((session, index) => (
               <Row
-                key={session.pid ?? `${session.tty}-${index}`}
+                key={session.pid ?? session.id ?? `${session.tty}-${index}`}
                 leading={<ProductLogo size="sm" fallback={Terminal} />}
                 title={
                   <span className="flex flex-wrap items-center gap-x-2">
@@ -98,8 +101,8 @@ export function ActivityPanel() {
                   .join(" · ")}
                 trailing={
                   !readOnly &&
-                  session.pid && (
-                    <Button size="xs" variant="outline" onClick={() => end(session.pid as number)}>
+                  (session.pid || session.id) && (
+                    <Button size="xs" variant="outline" onClick={() => end(session)}>
                       End
                     </Button>
                   )

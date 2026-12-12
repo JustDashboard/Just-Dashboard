@@ -648,11 +648,15 @@ func loginsOf(records []netsec.LoginRecord, name string, limit int) []netsec.Log
 	return out
 }
 
-// handleSysUserSessionsEnd ends one sign-in by its process, or everything the
-// account is running when none is named.
+// handleSysUserSessionsEnd ends one sign-in by its process, one by logind's
+// session id (a sign-in whose leader has gone lists with no process), or
+// everything the account is running when none is named.
 func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request) error {
 	name := chi.URLParam(r, "name")
 	ctx := r.Context()
+	if id := r.URL.Query().Get("session"); id != "" && r.URL.Query().Get("pid") == "" {
+		return s.endSysUserSessionID(w, r, name, id)
+	}
 	if raw := r.URL.Query().Get("pid"); raw != "" {
 		pid, err := strconv.ParseInt(raw, 10, 32)
 		if err != nil {
@@ -690,6 +694,39 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 		return mapLinuxUserError(err)
 	}
 	httpx.SetAudit(r, "system.user.sessions.end", name, nil)
+	httpx.NoContent(w)
+	return nil
+}
+
+// endSysUserSessionID ends one of the account's sign-ins by logind's id, with
+// the guard, answers and audit the process form has: the session must be the
+// account's, and the dashboard's own is refused.
+func (s *Server) endSysUserSessionID(w http.ResponseWriter, r *http.Request, name, id string) error {
+	ctx := r.Context()
+	sessions, err := s.modules.netsec.Sessions(ctx)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	owned := false
+	for _, session := range sessions {
+		if session.User == name && session.ID == id {
+			owned = true
+		}
+	}
+	if !owned {
+		return httpx.BadRequest("%s has no sign-in in session %q", name, id)
+	}
+	_, err = s.modules.netsec.DisconnectSessionID(ctx, id)
+	if errors.Is(err, netsec.ErrInvalidSessionID) {
+		return httpx.BadRequest("invalid session id")
+	}
+	if errors.Is(err, netsec.ErrSessionStillOpen) {
+		httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id, "result": "still_open"})
+	}
+	if err != nil {
+		return disconnectRefusal(err)
+	}
+	httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id})
 	httpx.NoContent(w)
 	return nil
 }
