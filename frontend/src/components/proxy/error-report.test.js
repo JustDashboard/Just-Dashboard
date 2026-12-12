@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readFrom, readNotes } from "./error-report"
+import { askWhileBusy, readFrom, readNotes } from "./error-report"
 
 const report = (overrides = {}) => ({
   scope: "all",
@@ -91,4 +91,58 @@ test("what the counts leave out is said once", () => {
   ).toEqual([
     "Not every error log was read before the request ran out of time. Each count is a floor.",
   ])
+})
+
+const busy = () => Object.assign(new Error("busy"), { code: "busy", status: 503 })
+
+test("a busy answer is asked again rather than shown as a failure", async () => {
+  let asked = 0
+  const report = await askWhileBusy(
+    async () => {
+      asked++
+      if (asked < 3) throw busy()
+      return "report"
+    },
+    undefined,
+    { waitMs: 1 },
+  )
+  expect(report).toBe("report")
+  expect(asked).toBe(3)
+})
+
+test("a busy answer past the last try, and any other failure, is thrown at once", async () => {
+  let asked = 0
+  const always = async () => {
+    asked++
+    throw busy()
+  }
+  await expect(askWhileBusy(always, undefined, { tries: 2, waitMs: 1 })).rejects.toMatchObject({
+    code: "busy",
+  })
+  expect(asked).toBe(2)
+
+  asked = 0
+  const broken = async () => {
+    asked++
+    throw Object.assign(new Error("unreadable"), { code: "log_unreadable", status: 502 })
+  }
+  await expect(askWhileBusy(broken, undefined, { waitMs: 1 })).rejects.toMatchObject({
+    code: "log_unreadable",
+  })
+  expect(asked).toBe(1)
+})
+
+test("a wait for a busy server ends when the page stops asking", async () => {
+  const controller = new AbortController()
+  const waiting = askWhileBusy(
+    async () => {
+      throw busy()
+    },
+    controller.signal,
+    { waitMs: 60_000 },
+  )
+  // Once the first busy answer is in and the wait has begun.
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  controller.abort()
+  await expect(waiting).rejects.toMatchObject({ name: "AbortError" })
 })

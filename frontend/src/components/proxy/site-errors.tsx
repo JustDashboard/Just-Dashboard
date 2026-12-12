@@ -6,7 +6,7 @@ import { REQUEST_RANGES } from "@/lib/requests"
 import type { ErrorGroup, ErrorReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { readFrom, readNotes } from "@/components/proxy/error-report"
+import { askWhileBusy, readFrom, readNotes } from "@/components/proxy/error-report"
 import { upstreamEndpoint } from "@/components/proxy/site-apps"
 import { portsHref } from "@/components/proxy/ports-list"
 import { FindingList, type Finding } from "@/components/finding-list"
@@ -97,9 +97,13 @@ export function errorFinding(
 export function useErrorReport(site: string | undefined, range: string, enabled = true) {
   return usePoll(
     (signal) =>
-      get<ErrorReport>(
-        "/proxy/errors",
-        site ? { window: range, site } : { window: range, scope: "all" },
+      askWhileBusy(
+        () =>
+          get<ErrorReport>(
+            "/proxy/errors",
+            site ? { window: range, site } : { window: range, scope: "all" },
+            signal,
+          ),
         signal,
       ),
     30_000,

@@ -53,3 +53,42 @@ export function readNotes(report: ErrorReport): string[] {
       : report.note,
   ].filter((note): note is string => Boolean(note))
 }
+
+/** How often, and how far apart, a read of every log is asked again while another is read. */
+export const BUSY_TRIES = 4
+export const BUSY_WAIT_MS = 2_000
+
+/**
+ * Asks for the report, and asks again a moment later while the server says
+ * it is reading one for another request (503 `busy`). The server already
+ * waited for that read before it said so, and the one after it is answered
+ * from what that read found, so asking again is all a busy answer means: it
+ * is not a failure of the logs, and shown as one it took the findings off
+ * the screen for a poll's length. The poll's last report stays drawn while
+ * this waits. A busy answer past the last try is the error it is.
+ */
+export async function askWhileBusy<T>(
+  ask: () => Promise<T>,
+  signal: AbortSignal | undefined,
+  { tries = BUSY_TRIES, waitMs = BUSY_WAIT_MS } = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ask()
+    } catch (err) {
+      const busy = (err as { code?: unknown } | null)?.code === "busy"
+      if (!busy || attempt >= tries || signal?.aborted) throw err
+    }
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", stop)
+        resolve()
+      }, waitMs)
+      const stop = () => {
+        clearTimeout(timer)
+        reject(new DOMException("Aborted", "AbortError"))
+      }
+      signal?.addEventListener("abort", stop, { once: true })
+    })
+  }
+}
