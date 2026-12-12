@@ -83,6 +83,8 @@ export function NetworkChangeConfirmation() {
   const owned = state.data?.owned === true
   // Nobody can restore it as its owner any more, so anyone who may restore can.
   const orphaned = !owned && state.data?.orphaned === true
+  // An immediate change records no owner: there is no account to name.
+  const ownerAccount = Boolean(change?.ownerUserId)
   // An SSH apply rides the same journal and watchdog; only its words differ.
   const ssh = change?.subsystem === "sshd"
   const subject = ssh ? "SSH" : "Network"
@@ -303,7 +305,7 @@ export function NetworkChangeConfirmation() {
           {change.phase === "degraded" && (
             <p className="mt-1">
               {restorable
-                ? orphaned
+                ? orphaned && ownerAccount
                   ? "The host tries again at every boot. The account that applied it can no longer restore it, so restore again now."
                   : "The host tries again at every boot, or restore again now."
                 : owned

@@ -235,6 +235,7 @@ test("a change put back only in part whose owner is gone is offered to another a
     subsystem: "sshd",
     phase: "degraded",
     watchdog: "recovered",
+    ownerUserId: 7,
     recoveryErrors: ["systemctl restart ssh.socket: failed"],
   } as typeof state.change
   let recovered = 0
@@ -253,6 +254,25 @@ test("a change put back only in part whose owner is gone is offered to another a
     .click()
   await expect.poll(() => recovered).toBe(1)
   await expect(banner(page)).toContainText("Previous SSH configuration restored")
+})
+
+test("a change put back only in part that records no owner names no account", async ({ page }) => {
+  // An immediate change's journal records no owner, and any administrator
+  // who may can restore it: the words must not speak of an account.
+  const { state } = await setup(page, true)
+  Object.assign(state, { owned: false, orphaned: true })
+  state.change = {
+    ...pendingChange(),
+    phase: "degraded",
+    watchdog: "recovered",
+    recoveryErrors: ["ip route replace: failed"],
+  } as typeof state.change
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText(
+    "The host tries again at every boot, or restore again now.",
+  )
+  await expect(banner(page)).not.toContainText("The account that applied it")
+  await expect(banner(page).getByRole("button", { name: "Restore again" })).toBeVisible()
 })
 
 test("another administrator sees pending recovery evidence without owner actions", async ({
