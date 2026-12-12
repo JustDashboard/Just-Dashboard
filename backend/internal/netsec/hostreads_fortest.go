@@ -3,6 +3,7 @@ package netsec
 import (
 	"context"
 	"path/filepath"
+	"testing"
 )
 
 // UseHostReadsForTest answers every host command the login and session reads
@@ -10,8 +11,13 @@ import (
 // files (btmp, the auth logs, /proc) under root, until restore is called. It
 // forgets the cached reads on the way in and out. The account and Logins
 // routes reach these reads, and a handler test outside this package must
-// never run the machine's own tools. Production never calls this.
+// never run the machine's own tools. Outside a test binary it panics: it
+// swaps the package's host seams without a lock, and a call from production
+// code would answer every login read with a stand-in.
 func UseHostReadsForTest(root string, tools func(name string, args []string) ([]byte, error)) (restore func()) {
+	if !testing.Testing() {
+		panic("netsec.UseHostReadsForTest called outside a test")
+	}
 	prevHost, prevJournal, prevPath, prevProc := hostCommand, runJournal, hostPathOf, procRoot
 	hostCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		return tools(name, args)
