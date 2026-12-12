@@ -323,7 +323,13 @@ func suricataModeOf(svc suricataService, layout suricataLayout) (mode, source, v
 // file of the full ET set is tens of megabytes, so the count is kept for as
 // long as the file's size and time are unchanged.
 func countRuleFile(path string) (int, time.Time, error) {
-	f, err := os.Open(hostPath(path))
+	open := hostPath(path)
+	// A rule file the host reaches through an absolute link resolves on the
+	// host, not in the dashboard's own filesystem.
+	if _, at, ok := hostResolved(path); ok {
+		open = at
+	}
+	f, err := os.Open(open)
 	if err != nil {
 		return 0, time.Time{}, err
 	}

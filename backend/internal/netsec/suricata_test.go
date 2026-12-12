@@ -496,6 +496,73 @@ func TestSuricataRuleLookupStaysInTheRuleDirectories(t *testing.T) {
 	}
 }
 
+// A rule directory the host links absolutely (/etc/suricata/rules ->
+// /usr/share/suricata/rules) resolves inside the host's root, not in the
+// dashboard's own filesystem, so its files are found and counted. A link
+// never leaves the host's root, by ".." or by an absolute target, and what
+// it reaches must still be inside the rule directories.
+func TestSuricataRuleFileThroughAnAbsoluteLinkInTheHostRoot(t *testing.T) {
+	root := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{root}
+	t.Cleanup(func() { hostRoots = prev })
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(root+path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(root+path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, root+path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("/usr/share/suricata/rules/et.rules", `alert ip any any -> any any (msg:"linked"; sid:7700003; rev:1;)`+"\n")
+	write("/etc/suricata/suricata.yaml", "%YAML 1.1\n")
+	write("/etc/shadow-like", `alert ip any any -> any any (msg:"outside"; sid:7700004; rev:1;)`+"\n")
+	outside := filepath.Join(t.TempDir(), "outside.rules")
+	if err := os.WriteFile(outside, []byte(`alert ip any any -> any any (msg:"off the host"; sid:7700005; rev:1;)`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link("/usr/share/suricata/rules", "/etc/suricata/rules")
+	link("/../../../../etc/shadow-like", "/usr/share/suricata/rules/up.rules")
+	link("../../../../../../../../../../.."+outside, "/usr/share/suricata/rules/relative.rules")
+	link("/.."+outside, "/usr/share/suricata/rules/absolute.rules")
+	link("/usr/share/suricata/rules/loop-b.rules", "/usr/share/suricata/rules/loop-a.rules")
+	link("/usr/share/suricata/rules/loop-a.rules", "/usr/share/suricata/rules/loop-b.rules")
+
+	roots := ruleRoots("/etc/suricata/rules", "/etc/suricata/suricata.yaml")
+	open, ok := ruleFileWithin("/etc/suricata/rules/et.rules", roots)
+	if !ok || open != root+"/usr/share/suricata/rules/et.rules" {
+		t.Fatalf("roots %q: open %q %v, want the host's file under its root", roots, open, ok)
+	}
+	if rule, err := findRule(open, 7700003, []byte("7700003")); err != nil || rule == nil || rule.Message != "linked" {
+		t.Fatalf("rule %+v, %v", rule, err)
+	}
+	if n, _, err := countRuleFile("/etc/suricata/rules/et.rules"); err != nil || n != 1 {
+		t.Fatalf("counted %d, %v: a linked file read as missing", n, err)
+	}
+	for _, name := range []string{"up.rules", "relative.rules", "absolute.rules", "loop-a.rules"} {
+		if open, ok := ruleFileWithin("/etc/suricata/rules/"+name, roots); ok {
+			t.Errorf("%s: opened %q", name, open)
+		}
+	}
+	// ".." stops at the host's root: the escaping links land inside it.
+	if real, err := resolveInRoot(root, "/usr/share/suricata/rules/up.rules"); err != nil || real != "/etc/shadow-like" {
+		t.Errorf("up.rules resolved to %q, %v", real, err)
+	}
+	if _, err := resolveInRoot(root, "/usr/share/suricata/rules/relative.rules"); err == nil {
+		t.Error("a relative link left the host's root")
+	}
+	if _, err := resolveInRoot(root, "/usr/share/suricata/rules/loop-a.rules"); !errors.Is(err, errHostLinkLoop) {
+		t.Errorf("a loop: %v", err)
+	}
+}
+
 // The lookup is one pass over the file whatever it holds: a file whose every
 // line contains the id's digits and is no rule of it is read in well under a
 // second.

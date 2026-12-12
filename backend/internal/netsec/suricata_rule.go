@@ -93,14 +93,15 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 // ruleRoots are the directories a rule file is read from: the rule path
 // Suricata reports and the directory of its configuration (where an
 // absolute rule-files entry such as /etc/suricata/rules/local.rules lives),
-// with their links resolved.
+// with their links resolved as on the host (`hostResolved`). A directory that
+// resolves to the host's root is none: everything is inside it.
 func ruleRoots(ruleDir, config string) []string {
 	var roots []string
 	for _, dir := range []string{ruleDir, filepath.Dir(config)} {
 		if dir == "" || dir == "." || dir == "/" {
 			continue
 		}
-		if real, err := filepath.EvalSymlinks(hostPath(dir)); err == nil {
+		if real, _, ok := hostResolved(dir); ok && real != "/" {
 			roots = append(roots, real)
 		}
 	}
@@ -108,20 +109,20 @@ func ruleRoots(ruleDir, config string) []string {
 }
 
 // ruleFileWithin is the file to open for a rule-files entry, its links
-// resolved, where it is a regular file inside one of roots. The route hands
-// back a line of whatever it opens, so an entry, or a link in the rule
-// directory, that points elsewhere on the host is not opened.
+// resolved as on the host, where it is a regular file inside one of roots.
+// The route hands back a line of whatever it opens, so an entry, or a link in
+// the rule directory, that points elsewhere on the host is not opened.
 func ruleFileWithin(path string, roots []string) (string, bool) {
-	real, err := filepath.EvalSymlinks(hostPath(path))
-	if err != nil {
+	real, open, ok := hostResolved(path)
+	if !ok {
 		return "", false
 	}
-	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
+	if st, err := os.Stat(open); err != nil || !st.Mode().IsRegular() {
 		return "", false
 	}
 	for _, root := range roots {
 		if strings.HasPrefix(real, strings.TrimSuffix(root, "/")+"/") {
-			return real, true
+			return open, true
 		}
 	}
 	return "", false
