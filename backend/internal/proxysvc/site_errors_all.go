@@ -90,8 +90,10 @@ func (c *allErrorsCache) generation() uint64 {
 // caller's. Its sizes may differ from what the caller stat'ed: on a host
 // whose logs are being written they always do, and a waiter that insisted
 // on its own sizes would read the same files again, each in its turn, which
-// is what reading one at a time is there to prevent. What it holds was read
-// after the caller asked, so it is as current as the caller's own read.
+// is what reading one at a time is there to prevent. That read may have
+// begun before the caller asked, so what was written in between can be
+// missing from it: older than the caller's own read by at most one read's
+// length (the handler's 30 seconds), and the page's next poll reads it.
 func (c *allErrorsCache) sharedSince(asked uint64, files []errorFileStat, since time.Time) (ErrorReport, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

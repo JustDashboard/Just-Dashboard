@@ -67,6 +67,22 @@ func TestIngressRouteVerbsForgetTheListing(t *testing.T) {
 	}
 }
 
+// The certificate step writes the route a certificate is issued through into
+// the ingress's routes and takes it away again, outside the route verbs, so it
+// forgets the listing too, failing or not.
+func TestIngressCertificateRouteForgetsTheListing(t *testing.T) {
+	// A directory that is no URL: the step fails before it writes anything.
+	t.Setenv("JD_ACME_DIRECTORY", "not a directory")
+	s := &Service{dockerIngress: true, ingressContainer: "ingress"}
+	s.ingressRoutes.put([]string{"just-dashboard-certificate-0123"}, time.Now(), 0)
+	if _, err := s.ensureDockerCaddyCertificate(context.Background(), &dockerCaddy{}, []string{"shop.example.com"}, nil); err == nil {
+		t.Fatal("the certificate step went on without a directory")
+	}
+	if names, ok := s.ingressRoutes.get(time.Now()); ok {
+		t.Fatalf("the listing outlived the certificate step: %v", names)
+	}
+}
+
 // A listing that was under way when a route changed is not kept: it may have
 // been read before the change.
 func TestIngressRouteListingFromBeforeAChangeIsNotKept(t *testing.T) {

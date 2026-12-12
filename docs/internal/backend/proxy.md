@@ -2517,7 +2517,8 @@
   route on the Docker Caddy ingress, `engine: "caddy-ingress"`, from the shared request record its
   deployment's Logs page reads, listed by `IngressRouteNames` in one `find` inside the container,
   a listing standing 15 seconds (`ingressRoutesFor`) since `GET /proxy/requests` asks every ten,
-  and forgotten by every verb that applies, restores, removes or retires a deployment's route
+  and forgotten by every verb that applies, restores, removes or retires a deployment's route and by
+  the certificate step, whose preparation route is a file there while it orders
   (`forgetIngressRoutes`, with a listing that began before the change never kept);
   each record refreshed at most every fifteen seconds, which costs only the bytes appended since), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
   plus the deployment filter params (a `RequestWindow` with `logs`), `GET /proxy/traffic/{name}/tail?after=`
@@ -2550,7 +2551,8 @@
   of its own while every file's size and modification time are unchanged, so two tabs share one
   read; and reports are read one at a time (`allErrorsCache.acquire`), so requests that arrive
   together wait for the one under way and are answered from its report (`sharedSince`: the same files
-  and window, whatever their sizes, since a written log has grown by the time a waiter is let in), and
+  and window, whatever their sizes, since a written log has grown by the time a waiter is let in; at
+  most one read's length older than the waiter's own would be), and
   one whose time runs out while it waits is a 503 `busy`, which the page waits out with the last
   report still drawn (`useErrorReport`). A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
   a regular file (`tailRead`), so a link put where a confined path was is refused and a FIFO under
