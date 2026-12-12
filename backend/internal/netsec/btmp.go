@@ -102,10 +102,14 @@ func readBtmpWindow(f io.ReaderAt, size int64, cutoff time.Time, visit func(utmp
 			start = 0
 		}
 		chunk := buf[:(end-start)*utmpRecordSize]
-		if _, err := f.ReadAt(chunk, start*utmpRecordSize); err != nil && !errors.Is(err, io.EOF) {
+		n, err := f.ReadAt(chunk, start*utmpRecordSize)
+		if err != nil && !errors.Is(err, io.EOF) {
 			return reached, oldest, err
 		}
-		for i := end - start - 1; i >= 0; i-- {
+		// A file truncated since it was measured (logrotate's copytruncate)
+		// reads short: only the records read are decoded, never what the
+		// buffer held from the chunk before.
+		for i := int64(n)/utmpRecordSize - 1; i >= 0; i-- {
 			rec, ok := decodeUtmp(chunk[i*utmpRecordSize : (i+1)*utmpRecordSize])
 			if !ok {
 				continue

@@ -119,6 +119,11 @@ var hostLocation = sync.OnceValue(func() *time.Location {
 // what is wanted; past this the read stops and says it was cut.
 var authLogMaxBytes int64 = 256 << 20
 
+// authLogMaxTime bounds how long the auth log is read. The byte bound keeps it
+// to about ten seconds on a loaded host; this is the backstop for one slower
+// than that, and a read it stops is cut like one the bytes stopped.
+var authLogMaxTime = 20 * time.Second
+
 // authLogPart is one file of an auth log and where its reading starts.
 type authLogPart struct {
 	path string
@@ -144,7 +149,8 @@ const gzipAllowance = 10
 // attempts a day fills the bound within the month, and a read that spent it
 // on the first weeks reported the last day as quiet. A compressed rotation is
 // read whole or not at all (its size unpacked is not known before reading),
-// a plain one from the byte the budget reaches back to.
+// a plain one from the byte the budget reaches back to. authLogMaxTime stops a
+// read that is slower than the bytes allow for, and that read is cut too.
 func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, oldest time.Time, capped bool) {
 	host := hostPathOf(path)
 	files := append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...)
@@ -190,8 +196,9 @@ func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, olde
 	}
 	// Oldest first, so a connection's lines arrive in order.
 	var read time.Time
+	deadline := time.Now().Add(authLogMaxTime)
 	for i := len(parts) - 1; i >= 0; i-- {
-		first, cut := readAuthLogPart(parts[i], f)
+		first, cut := readAuthLogPart(parts[i], f, deadline)
 		if !first.IsZero() && (read.IsZero() || first.Before(read)) {
 			read = first
 		}
@@ -210,8 +217,9 @@ func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, olde
 
 // readAuthLogPart folds one file from its start byte, the first line after it
 // when the start falls inside a line, and reports the first instant read and
-// whether a compressed file held more text than it was allowed.
-func readAuthLogPart(part authLogPart, f *sshdFolder) (first time.Time, cut bool) {
+// whether a compressed file held more text than it was allowed or the
+// deadline stopped the read.
+func readAuthLogPart(part authLogPart, f *sshdFolder, deadline time.Time) (first time.Time, cut bool) {
 	file, err := os.Open(part.path)
 	if err != nil {
 		return time.Time{}, false
@@ -231,11 +239,19 @@ func readAuthLogPart(part authLogPart, f *sshdFolder) (first time.Time, cut bool
 		if _, err := file.Seek(part.from, io.SeekStart); err != nil {
 			return time.Time{}, false
 		}
-		br := bufio.NewReader(file)
-		// The byte the budget reached is partway through a line: start at
-		// the next one.
-		if _, err := br.ReadString('\n'); err != nil {
-			return time.Time{}, false
+		// Read to the size it had when the budget was counted, and start at
+		// the line after the byte the budget reached, passing over the rest
+		// of the line it falls in without holding it: that line can be as
+		// long as anybody made it.
+		br := bufio.NewReaderSize(io.LimitReader(file, part.info.Size()-part.from), 64<<10)
+		for {
+			_, err := br.ReadSlice('\n')
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, bufio.ErrBufferFull) {
+				return time.Time{}, false
+			}
 		}
 		r = br
 	default:
@@ -243,8 +259,25 @@ func readAuthLogPart(part authLogPart, f *sshdFolder) (first time.Time, cut bool
 		// being written does not stretch the bound.
 		r = io.LimitReader(file, part.info.Size())
 	}
+	timed := &deadlineReader{r: r, deadline: deadline}
+	r = timed
 	_, first, _ = readSyslogSSHD(r, syslogClock{loc: hostLocation(), ref: part.info.ModTime()}, f)
-	return first, counted != nil && counted.n >= part.unpacked
+	return first, timed.cut || (counted != nil && counted.n >= part.unpacked)
+}
+
+// deadlineReader ends its read once the deadline has passed, and says so.
+type deadlineReader struct {
+	r        io.Reader
+	deadline time.Time
+	cut      bool
+}
+
+func (d *deadlineReader) Read(p []byte) (int, error) {
+	if time.Now().After(d.deadline) {
+		d.cut = true
+		return 0, io.EOF
+	}
+	return d.r.Read(p)
 }
 
 type countingReader struct {

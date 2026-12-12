@@ -296,6 +296,11 @@ func (c syslogClock) date(month, day, clock string) (time.Time, bool) {
 // readSyslogSSHD folds an auth log in either of rsyslog's forms.
 func readSyslogSSHD(r io.Reader, clock syslogClock, f *sshdFolder) (lines int, first, last time.Time) {
 	eachLogLine(r, func(text string) {
+		// Every identifier sshd writes under names it: the other programs'
+		// lines, which are most of an auth log, skip both expressions.
+		if !strings.Contains(text, "sshd") {
+			return
+		}
 		var at time.Time
 		var ident, pidText, msg string
 		if m := syslogRFC3339Re.FindStringSubmatch(text); m != nil {
