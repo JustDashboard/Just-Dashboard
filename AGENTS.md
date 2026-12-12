@@ -76,7 +76,8 @@ under `sdk/`, and the browser specs that open a page the change renders, with `d
 for any UI change. A change that is not source has its checks too: the whole package for a file
 under `backend/` that is not Go or that a package's tests read from outside it, the packages a
 changed line of `go.mod` reaches, the whole lint and the two specs that open every page for the
-frontend's dependencies and build configuration, and `bash -n` with the `scripts/test_*.py` that name
+frontend's dependencies and build configuration, `bun test src` for a JSON file under `frontend/src`
+that a unit test reads, and `bash -n` with the `scripts/test_*.py` that name
 the file for `install.sh`, `scripts/`, `docker-compose.yml`, `deploy/`, `.env.example` and the
 Dockerfiles. The header of the script says how each is
 picked, and `JD_TEST_CHANGED_PLAN=1` prints what it picked without running it. Use it while working
