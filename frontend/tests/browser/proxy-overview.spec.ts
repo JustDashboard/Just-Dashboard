@@ -561,9 +561,7 @@ test("Log files is the engine's own logs, read as every service's log is", async
   ).toBeVisible()
 })
 
-test("the Logs pane's view is in the address, and the bare address opens on the last one chosen", async ({
-  page,
-}) => {
+test("the Logs pane's view is in the address, replaced rather than pushed", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockOverview(page)
   await page.goto("/proxy?tab=errors")
@@ -581,6 +579,19 @@ test("the Logs pane's view is in the address, and the bare address opens on the 
   await page.goto("/proxy/sites")
   await page.goBack()
   await expect(page).toHaveURL(/\/proxy\?tab=files$/)
+  await expect(tab(/^Log files/)).toHaveAttribute("aria-selected", "true")
+})
+
+// Apart from the test above, which loads the page three times already, so
+// neither nears the test's time on a loaded runner.
+test("a view the Logs pane does not have opens on the last one chosen, as the bare address does", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  await page.goto("/proxy?tab=files")
+  const pane = logs(page).locator("[data-slot=pane]")
+  const tab = (name: RegExp) => pane.getByRole("tab", { name })
   await expect(tab(/^Log files/)).toHaveAttribute("aria-selected", "true")
 
   // A view the address names that the pane does not have opens where the
