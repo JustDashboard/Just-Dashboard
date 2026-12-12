@@ -557,8 +557,8 @@ case), `config`, `socket` or `permission` — with the line that said so. `POST 
 (admin, audited) answers `missing-log`: it points that jail at the journal in the dashboard's drop-in,
 then reloads the jail, reloads the configuration where the server runs without it, or starts
 fail2ban where it could not start, and is done only once the jail answers its status. It refuses
-first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line)
-cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
+first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line,
+with its flags: Rocky's `-s` leaves out the user's site-packages) cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
 fail2ban installed without `python3-systemd` passed the test, then started with no jails at all
 ("Failed to initialize any backend"). Every drop-in write (`updateOverride`) is tested in a copy of
 the configuration directory (`fail2ban-client -c <dir>/.jd-test-* -t`, a copy that is not whole is
