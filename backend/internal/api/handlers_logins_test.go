@@ -4,8 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
@@ -58,5 +62,94 @@ func TestLoginsDisconnectRefusal(t *testing.T) {
 		if !errors.As(disconnectRefusal(c.err), &api) || api.Status != c.status || api.Code != c.code {
 			t.Errorf("%v: %+v, want %d %s", c.err, api, c.status, c.code)
 		}
+	}
+}
+
+// loginsLogind stands in for logind with one session whose leader has gone
+// (Leader=0, so it lists with no process), and records what was run.
+type loginsLogind struct {
+	mu    sync.Mutex
+	ended bool
+	stay  bool
+	ran   []string
+}
+
+func (l *loginsLogind) tools(name string, args []string) ([]byte, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	call := strings.TrimSpace(name + " " + strings.Join(args, " "))
+	l.ran = append(l.ran, call)
+	switch {
+	case name == "loginctl" && len(args) > 0 && args[0] == "list-sessions":
+		if l.ended {
+			return nil, nil
+		}
+		return []byte("c7 1000 deploy - pts/3\n"), nil
+	case name == "loginctl" && len(args) > 0 && args[0] == "show-session":
+		return []byte("Id=c7\nName=deploy\nTTY=pts/3\nRemote=yes\nRemoteHost=203.0.113.9\nService=sshd\nClass=user\nType=tty\nLeader=0\nState=active\nTimestamp=Fri 2026-12-11 12:36:21 UTC\nScope=session-c7.scope\n"), nil
+	case call == "loginctl terminate-session c7":
+		l.ended = !l.stay
+		return nil, nil
+	}
+	return nil, errors.New("no host tool in this test")
+}
+
+// A session whose leader has gone lists with no process and is ended by
+// logind's id: the id is checked against the list, logind is asked, the list
+// is read again, and the end is audited; one that stays is 409 and audited as
+// such, one gone already is 404, and an id that is not one runs nothing.
+func TestLoginsEndALeaderlessSessionByID(t *testing.T) {
+	c, s := newClient(t)
+	host := &loginsLogind{}
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), host.tools))
+
+	w := c.do(http.MethodPost, "/api/v1/ssh-sessions/logind/c7/disconnect", "{}", nil)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("end: %d %s", w.Code, w.Body.String())
+	}
+	if !slices.Contains(host.ran, "loginctl terminate-session c7") || slices.ContainsFunc(host.ran, func(c string) bool { return strings.HasPrefix(c, "kill") }) {
+		t.Fatalf("ran %q", host.ran)
+	}
+	var target, detail string
+	if err := s.Store.DB.QueryRow(`SELECT target, detail FROM audit_log WHERE action='ssh.session.disconnect' ORDER BY id DESC LIMIT 1`).Scan(&target, &detail); err != nil {
+		t.Fatalf("no audit entry: %v", err)
+	}
+	if target != "deploy" || !strings.Contains(detail, `"session":"c7"`) || strings.Contains(detail, "still_open") {
+		t.Fatalf("audit %q %q", target, detail)
+	}
+
+	// Gone already: 404, and logind is not asked.
+	host.ran = nil
+	if w := c.do(http.MethodPost, "/api/v1/ssh-sessions/logind/c7/disconnect", "{}", nil); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "session_not_found") {
+		t.Fatalf("gone: %d %s", w.Code, w.Body.String())
+	}
+	if slices.Contains(host.ran, "loginctl terminate-session c7") {
+		t.Fatalf("a session not listed was ended: %q", host.ran)
+	}
+
+	// Asked and still there: 409, audited as still open.
+	host.ended, host.stay = false, true
+	if w := c.do(http.MethodPost, "/api/v1/ssh-sessions/logind/c7/disconnect", "{}", nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "session_still_open") {
+		t.Fatalf("still open: %d %s", w.Code, w.Body.String())
+	}
+	if err := s.Store.DB.QueryRow(`SELECT detail FROM audit_log WHERE action='ssh.session.disconnect' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil || !strings.Contains(detail, `"result":"still_open"`) {
+		t.Fatalf("still open audit %q %v", detail, err)
+	}
+
+	// Not an id: refused before anything runs.
+	host.ran = nil
+	for _, id := range []string{"c7;id", "..", strings.Repeat("a", 65), "c%207"} {
+		if w := c.do(http.MethodPost, "/api/v1/ssh-sessions/logind/"+id+"/disconnect", "{}", nil); w.Code != http.StatusBadRequest && w.Code != http.StatusNotFound {
+			t.Errorf("%q: %d %s", id, w.Code, w.Body.String())
+		}
+	}
+	if len(host.ran) != 0 {
+		t.Fatalf("a bad id ran %q", host.ran)
+	}
+
+	// A reader without the capability is refused by the route.
+	viewer := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "viewer", auth.RoleReadOnly)}
+	if w := viewer.do(http.MethodPost, "/api/v1/ssh-sessions/logind/c7/disconnect", "{}", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("read-only: %d", w.Code)
 	}
 }

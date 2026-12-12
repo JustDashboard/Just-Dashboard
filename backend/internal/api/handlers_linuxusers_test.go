@@ -14,12 +14,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/term"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/ssh"
@@ -811,6 +813,24 @@ func TestEndingASessionHasToBeThatAccountsSession(t *testing.T) {
 
 func TestAccountReadsAnswerOnABareHost(t *testing.T) {
 	h := newUsersHost(t)
+	// The sign-ins and the record come from netsec's reads; they answer from
+	// an empty host here, never from this machine's own last, who, loginctl
+	// or journalctl.
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), func(name string, _ []string) ([]byte, error) {
+		mu.Lock()
+		asked[name] = true
+		mu.Unlock()
+		return nil, errors.New("no host tool in this test")
+	}))
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !asked["last"] && !asked["journalctl"] {
+			t.Errorf("the record was never asked through the stand-in (asked %v): the test would reach the host", asked)
+		}
+	}()
 	for _, path := range []string{"", "/activity", "/history", "/removal", "/limits", "/sudo", "/keys", "/disk"} {
 		w := h.admin.do(http.MethodGet, "/api/v1/system-users/ion"+path, "", nil)
 		// du on a made-up tool prints nothing, which is its one honest failure.

@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -101,5 +102,72 @@ func TestLoginsSyslogClockNewYear(t *testing.T) {
 	}
 	if at, ok := (syslogClock{loc: time.UTC, ref: time.Date(2028, 3, 1, 0, 0, 0, 0, time.UTC)}).date("Feb", "29", "10:00:00"); !ok || at.Year() != 2028 {
 		t.Errorf("Feb 29 read in a leap year's March: %v %v, want 2028", at, ok)
+	}
+}
+
+// A session whose leader has gone is ended by logind's id with the PID
+// route's guard: an id not on the list, or not an id at all, runs nothing;
+// the dashboard's own session is refused by its scope; anybody else's is
+// asked of logind and read back. A dashboard in a container sharing the
+// host's PIDs (pid: host) sits in docker's scope under the shim and holds no
+// session: nothing is refused for it.
+func TestLoginsDisconnectSessionID(t *testing.T) {
+	oldList, oldHost, oldWait, oldRoot, oldSelf := listSessions, hostCommand, endWait, procRoot, selfPID
+	t.Cleanup(func() {
+		listSessions, hostCommand, endWait, procRoot, selfPID = oldList, oldHost, oldWait, oldRoot, oldSelf
+	})
+	endWait = time.Millisecond
+	selfPID = func() int { return 500 }
+	procRoot = loginsProc(t, map[int]int{500: 1},
+		map[int]string{500: "0::/user.slice/user-1000.slice/session-7.scope\n"})
+	sessions := []LoginSession{
+		{User: "deploy", TTY: "pts/1", ID: "7", How: "ssh"},
+		{User: "ci", TTY: "pts/2", ID: "c8", How: "ssh"},
+	}
+	listSessions = func(context.Context) ([]LoginSession, error) { return sessions, nil }
+	var ran []string
+	hostCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		ran = append(ran, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	s := &Service{}
+	for _, id := range []string{"", "c8;reboot", "../7", "-7", strings.Repeat("a", 65)} {
+		if _, err := s.DisconnectSessionID(context.Background(), id); !errors.Is(err, ErrInvalidSessionID) {
+			t.Errorf("%q: %v", id, err)
+		}
+	}
+	if _, err := s.DisconnectSessionID(context.Background(), "c9"); !errors.Is(err, ErrSessionNotFound) {
+		t.Errorf("unlisted: %v", err)
+	}
+	if _, err := s.DisconnectSessionID(context.Background(), "7"); !errors.Is(err, ErrSessionHoldsDashboard) {
+		t.Errorf("own: %v", err)
+	}
+	if len(ran) != 0 {
+		t.Fatalf("refused ids ran %q", ran)
+	}
+	if _, err := s.DisconnectSessionID(context.Background(), "c8"); !errors.Is(err, ErrSessionStillOpen) {
+		t.Errorf("c8 still listed: %v", err)
+	}
+	if strings.Join(ran, "|") != "loginctl terminate-session c8" {
+		t.Errorf("ran %q", ran)
+	}
+	sessions = sessions[:1]
+	listSessions = func(context.Context) ([]LoginSession, error) {
+		out := sessions
+		sessions = nil
+		return out, nil
+	}
+	if _, err := s.DisconnectSessionID(context.Background(), "7"); !errors.Is(err, ErrSessionHoldsDashboard) {
+		t.Errorf("own, once more: %v", err)
+	}
+
+	// pid: host: the dashboard under the container's shim, in docker's scope.
+	procRoot = loginsProc(t, map[int]int{500: 450, 450: 1, 400: 1},
+		map[int]string{500: "0::/system.slice/docker-0123abcd.scope\n"})
+	listed := []LoginSession{{User: "deploy", PID: 400, ID: "7"}, {User: "ci", ID: "17"}}
+	for _, sess := range listed {
+		if holdsDashboard(sess) {
+			t.Errorf("%+v is refused for a dashboard in its container", sess)
+		}
 	}
 }

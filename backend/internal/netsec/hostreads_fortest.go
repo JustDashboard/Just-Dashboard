@@ -1,0 +1,36 @@
+package netsec
+
+import (
+	"context"
+	"path/filepath"
+)
+
+// UseHostReadsForTest answers every host command the login and session reads
+// make (who, last, lastb, loginctl, journalctl) with tools, and reads their
+// files (btmp, the auth logs, /proc) under root, until restore is called. It
+// forgets the cached reads on the way in and out. The account and Logins
+// routes reach these reads, and a handler test outside this package must
+// never run the machine's own tools. Production never calls this.
+func UseHostReadsForTest(root string, tools func(name string, args []string) ([]byte, error)) (restore func()) {
+	prevHost, prevJournal, prevPath, prevProc := hostCommand, runJournal, hostPathOf, procRoot
+	hostCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		return tools(name, args)
+	}
+	runJournal = func(_ context.Context, args ...string) ([]byte, error) {
+		return tools("journalctl", args)
+	}
+	hostPathOf = func(p string) string { return filepath.Join(root, p) }
+	procRoot = filepath.Join(root, "proc")
+	forgetLoginReads()
+	return func() {
+		hostCommand, runJournal, hostPathOf, procRoot = prevHost, prevJournal, prevPath, prevProc
+		forgetLoginReads()
+	}
+}
+
+func forgetLoginReads() {
+	resetLoginCaches()
+	summaryCache.mu.Lock()
+	summaryCache.summary = nil
+	summaryCache.mu.Unlock()
+}
