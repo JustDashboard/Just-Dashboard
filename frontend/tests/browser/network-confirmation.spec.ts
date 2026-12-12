@@ -158,8 +158,18 @@ test("a change put back only in part offers its owner the restore again", async 
     recoveryErrors: ["systemctl restart ssh.socket: failed"],
   } as typeof state.change
   let recovered = ""
+  let attempts = 0
   await page.route("**/api/v1/network/changes/*/recover", (route) => {
     recovered = new URL(route.request().url()).pathname
+    attempts += 1
+    if (attempts === 1) {
+      // Failing again rewrites the journal's errors: the notice reads them.
+      state.change = {
+        ...state.change!,
+        recoveryErrors: ["restart ssh.socket: failed again"],
+      } as typeof state.change
+      return json(route, { error: "SSH recovery needs attention", code: "internal" }, 500)
+    }
     state.change = { ...state.change!, phase: "recovered" } as typeof state.change
     return json(route, state.change)
   })
@@ -167,11 +177,14 @@ test("a change put back only in part offers its owner the restore again", async 
   await expect(banner(page)).toContainText("SSH recovery incomplete")
   await expect(banner(page)).toContainText("The host tries again at every boot")
   await banner(page).getByRole("button", { name: "Restore again" }).click()
-  await page
-    .getByRole("dialog", { name: "Restore previous SSH configuration" })
-    .getByRole("button", { name: "Restore settings" })
-    .click()
+  const dialog = page.getByRole("dialog", { name: "Restore previous SSH configuration" })
+  await expect(dialog).toContainText("Try the restore again")
+  await dialog.getByRole("button", { name: "Restore settings" }).click()
   await expect.poll(() => recovered).toBe("/api/v1/network/changes/pending-browser-one/recover")
+  // Failed again: the question stays open and the notice shows the new error.
+  await expect(dialog).toBeVisible()
+  await expect(banner(page)).toContainText("restart ssh.socket: failed again")
+  await dialog.getByRole("button", { name: "Restore settings" }).click()
   await expect(banner(page)).toContainText("Previous SSH configuration restored")
 
   // Another administrator is told who can, and offered nothing to press.
@@ -180,6 +193,23 @@ test("a change put back only in part offers its owner the restore again", async 
   await page.reload()
   await expect(banner(page)).toContainText("The administrator who applied it can restore again")
   await expect(banner(page).getByRole("button", { name: "Restore again" })).toHaveCount(0)
+})
+
+test("an SSH change that stopped before writing does not claim a restore", async ({ page }) => {
+  // The watchdog, or the apply itself, settled it with nothing written.
+  const { state } = await setup(page, true)
+  state.change = {
+    ...pendingChange(),
+    subsystem: "sshd",
+    phase: "recovered",
+    watchdog: "recovered",
+    runtime: "not_applied",
+    persistence: "not_written",
+  } as typeof state.change
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText("SSH change not applied")
+  await expect(banner(page)).toContainText("nothing needed restoring")
+  await expect(banner(page)).not.toContainText("restored")
 })
 
 test("another administrator sees pending recovery evidence without owner actions", async ({

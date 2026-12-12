@@ -167,8 +167,13 @@ export function NetworkChangeConfirmation() {
         : `${again ? "Try the restore again" : "Undo this pending change now"}. The host will restore the network and boot files captured before the apply.`,
       confirmLabel: "Restore settings",
       action: async () => {
-        await post(`/network/changes/${change.id}/recover`)
-        refresh()
+        // Read again however it ends: a restore that fails again rewrites
+        // the errors the notice lists.
+        try {
+          await post(`/network/changes/${change.id}/recover`)
+        } finally {
+          refresh()
+        }
       },
     })
   }
@@ -189,6 +194,10 @@ export function NetworkChangeConfirmation() {
   }
 
   if (!admin) return null
+  // Settled with nothing written: the apply stopped before its write, so
+  // nothing was put back either, and "restored" would be untrue.
+  const unapplied = change?.phase === "recovered" && change.runtime === "not_applied"
+  const restorable = owned && can("destructive")
   const outcome =
     change &&
     ["recovered", "degraded", "confirmed"].includes(change.phase) &&
@@ -259,17 +268,21 @@ export function NetworkChangeConfirmation() {
           title={
             change.phase === "confirmed"
               ? `${subject} change confirmed`
-              : change.phase === "recovered"
-                ? `Previous ${settings} restored`
-                : `${subject} recovery incomplete`
+              : unapplied
+                ? `${subject} change not applied`
+                : change.phase === "recovered"
+                  ? `Previous ${settings} restored`
+                  : `${subject} recovery incomplete`
           }
         >
           <p>
             {change.phase === "confirmed"
               ? "The applying session received and confirmed a fresh dashboard response. The settings are retained."
-              : change.phase === "recovered"
-                ? `The host restored the captured ${settings}.`
-                : "Recovery could not restore every step. Further changes remain blocked."}
+              : unapplied
+                ? "It stopped before writing anything, so nothing needed restoring."
+                : change.phase === "recovered"
+                  ? `The host restored the captured ${settings}.`
+                  : "Recovery could not restore every step. Further changes remain blocked."}
           </p>
           {change.recoveryErrors?.map((failure) => (
             <p key={failure} className="mt-1">
@@ -285,15 +298,17 @@ export function NetworkChangeConfirmation() {
           )}
           {change.phase === "degraded" && (
             <p className="mt-1">
-              {owned
+              {restorable
                 ? "The host tries again at every boot, or restore again now."
-                : "The host tries again at every boot. The administrator who applied it can restore again now."}
+                : owned
+                  ? "The host tries again at every boot."
+                  : "The host tries again at every boot. The administrator who applied it can restore again now."}
             </p>
           )}
           {/* A degraded change holds every later change until a restore
               succeeds (netx keeps it unsettled, and boot recovery runs it
               again), so its owner is offered the restore here too. */}
-          {change.phase === "degraded" && owned && can("destructive") && (
+          {change.phase === "degraded" && restorable && (
             <Button
               size="sm"
               variant="outline"

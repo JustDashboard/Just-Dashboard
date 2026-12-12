@@ -497,6 +497,8 @@ export type NetworkPath = {
 export type NetworkChangeStatus = {
   id: string
   phase:
+    /** An SSH change whose apply has not reached its write yet. */
+    | "begun"
     | "prepared"
     | "runtime_applied"
     | "persisted"
