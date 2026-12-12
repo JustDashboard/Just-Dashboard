@@ -84,6 +84,7 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		}
 		acqDir = dir
 	}
+	installed := false
 	if hub == nil || !slices.Contains(hub.Collections, c.collection) {
 		out.Status("Installing %s", c.collection)
 		text, err := runLong(ctx, 5*time.Minute, "cscli", "collections", "install", c.collection)
@@ -91,9 +92,15 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		if err != nil {
 			return fmt.Errorf("cscli could not install %s", c.collection)
 		}
+		installed = true
 	}
 	if gap.Problem == "unread" {
 		if err := writeCrowdSecAcquisition(ctx, acqDir, service, acquisitionFor(c, gap.Log), out); err != nil {
+			// The place is checked again just before the write, minutes
+			// after the install: a refusal then has a change behind it.
+			if installed {
+				return fmt.Errorf("%w; %s, installed by this job, stays installed", err, c.collection)
+			}
 			return err
 		}
 	}
@@ -173,7 +180,7 @@ func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string,
 	path := filepath.Join(acqDir, "just-dashboard-"+service+".yaml")
 	out.Status("Writing %s", path)
 	outside := func(why error) error {
-		return fmt.Errorf("%s, the acquisition_dir, %v; the page writes only inside CrowdSec's own directory, nothing was written",
+		return fmt.Errorf("%s, the acquisition_dir, %v; the page writes only inside CrowdSec's own directory, and the file was not written",
 			acqDir, why)
 	}
 	root, cfg, rel, err := crowdsecAcquisitionPlace(acqDir)
@@ -182,14 +189,16 @@ func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string,
 	}
 	dir, err := os.OpenRoot(root + cfg)
 	if err != nil {
-		return fmt.Errorf("%s could not be opened; nothing was written", crowdsecConfigDir)
+		return fmt.Errorf("%s could not be opened; the file was not written", crowdsecConfigDir)
 	}
 	defer dir.Close()
 	// Debian names acquis.d and ships none: the levels that are not there
-	// are made, and the highest of them remembered for a put-back.
-	made := firstMissingLevel(dir, rel)
-	if err := dir.MkdirAll(rel, 0o755); err != nil {
-		removeMadeDirs(dir, rel, made)
+	// are made one at a time, and each the job made remembered for a
+	// put-back.
+	made, err := makeAcquisitionLevels(dir, rel)
+	defer closeMadeLevels(made)
+	if err != nil {
+		removeMadeDirs(dir, made)
 		return outside(fmt.Errorf("which could not be made (%v)", err))
 	}
 	target := filepath.Join(rel, filepath.Base(path))
@@ -198,7 +207,7 @@ func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string,
 		return fmt.Errorf("%s already exists and does not name this log; it was left as it is", path)
 	}
 	if err != nil {
-		removeMadeDirs(dir, rel, made)
+		removeMadeDirs(dir, made)
 		return outside(fmt.Errorf("where %s could not be written (%v)", filepath.Base(path), err))
 	}
 	_, werr := file.WriteString(body)
@@ -210,7 +219,7 @@ func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string,
 	}
 	if werr != nil {
 		dir.Remove(target)
-		removeMadeDirs(dir, rel, made)
+		removeMadeDirs(dir, made)
 		return fmt.Errorf("%s could not be written (%v); nothing was left", path, werr)
 	}
 	out.Status("Testing the configuration with crowdsec -t")
@@ -219,51 +228,93 @@ func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string,
 		if rerr := dir.Remove(target); rerr != nil {
 			return fmt.Errorf("crowdsec rejected the configuration and removing %s failed: %w", path, rerr)
 		}
-		removeMadeDirs(dir, rel, made)
+		removeMadeDirs(dir, made)
 		return fmt.Errorf("crowdsec rejected the configuration; %s was removed", path)
 	}
 	return nil
 }
 
-// firstMissingLevel is the highest level of rel, under dir, that is not
-// there: the one MkdirAll will make first, so everything from rel up to it
-// is the job's own. Empty when every level is there.
-func firstMissingLevel(dir *os.Root, rel string) string {
+// madeLevel is a directory the job made, held open from then until the job
+// ends, so a put-back takes away that directory and nothing that took its
+// name: while it is held its inode cannot be given to another directory
+// made in its place, which an inode number alone could not tell apart.
+type madeLevel struct {
+	path string
+	held *os.File
+}
+
+func closeMadeLevels(made []madeLevel) {
+	for _, m := range made {
+		m.held.Close()
+	}
+}
+
+// crowdsecBeforeMkdir runs before each level is made, for a test to make the
+// level first, as somebody else might in between.
+var crowdsecBeforeMkdir = func(string) {}
+
+// makeAcquisitionLevels makes the levels of rel that are not there, under
+// dir, from the top down, one at a time, and returns the ones this job made.
+// A level somebody else made in between (mkdirat says it exists) is not the
+// job's and is not recorded, so a put-back never takes it away; MkdirAll
+// could not say which levels it made. A level that is there must be a
+// directory, not a link: the place was resolved as the host resolves it, so
+// a link there now was swapped in since.
+func makeAcquisitionLevels(dir *os.Root, rel string) ([]madeLevel, error) {
+	var made []madeLevel
 	at := ""
 	for _, name := range strings.Split(rel, "/") {
 		if name == "" || name == "." {
 			continue
 		}
 		at = filepath.Join(at, name)
-		if _, err := dir.Lstat(at); errors.Is(err, os.ErrNotExist) {
-			return at
+		if st, err := dir.Lstat(at); err == nil {
+			if !st.IsDir() {
+				return made, fmt.Errorf("%s is not a directory", at)
+			}
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return made, err
+		}
+		crowdsecBeforeMkdir(at)
+		err := dir.Mkdir(at, 0o755)
+		st, serr := dir.Lstat(at)
+		switch {
+		case err != nil && !errors.Is(err, os.ErrExist):
+			return made, err
+		case serr != nil:
+			return made, serr
+		case !st.IsDir():
+			return made, fmt.Errorf("%s is not a directory", at)
+		case err == nil:
+			held, err := dir.Open(at)
+			if err != nil {
+				return made, err
+			}
+			if hi, err := held.Stat(); err != nil || !os.SameFile(hi, st) {
+				held.Close()
+				return made, fmt.Errorf("%s changed as it was made", at)
+			}
+			made = append(made, madeLevel{path: at, held: held})
 		}
 	}
-	return ""
+	return made, nil
 }
 
-// removeMadeDirs takes away the directories the job made, from rel up to
-// top, each only while it is an empty directory: anything somebody put
-// there meanwhile stays, and a level that is now something else is left.
-// A level MkdirAll did not get to is not there and is stepped over.
-func removeMadeDirs(dir *os.Root, rel, top string) {
-	if top == "" {
-		return
-	}
-	for d := rel; ; d = filepath.Dir(d) {
-		st, err := dir.Lstat(d)
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-		case err != nil || !st.IsDir():
-			return
-		default:
-			if dir.Remove(d) != nil {
-				return
-			}
+// removeMadeDirs takes away the directories the job made, deepest first,
+// each only while it is the directory the job made and empty: anything
+// somebody put there meanwhile stays, a level that is now something else is
+// left, and a level somebody else made is not in the list.
+func removeMadeDirs(dir *os.Root, made []madeLevel) {
+	for i := len(made) - 1; i >= 0; i-- {
+		st, err := dir.Lstat(made[i].path)
+		if err != nil || !st.IsDir() {
+			continue
 		}
-		if d == top || d == "." || d == "/" {
-			return
+		if was, err := made[i].held.Stat(); err != nil || !os.SameFile(st, was) {
+			continue
 		}
+		dir.Remove(made[i].path)
 	}
 }
 

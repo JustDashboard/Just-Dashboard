@@ -204,12 +204,13 @@ func TestCrowdSecAcquisitionCheckedAgainWhereWritten(t *testing.T) {
 	}
 }
 
-// A put-back after MkdirAll stopped partway takes away the levels it made,
-// though the deepest was never made, and never a level that was there
-// before, one that is no longer a directory, or one with something in it.
+// The levels are made one at a time, and a put-back takes away only the ones
+// this job made, each only while it is still the directory made and empty. A
+// level somebody else makes in the window before the job's mkdir is theirs:
+// MkdirAll took it in silence, and the put-back took it away.
 func TestCrowdSecRemoveMadeDirsPartway(t *testing.T) {
 	base := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(base, "kept", "a", "b"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(base, "kept"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dir, err := os.OpenRoot(base)
@@ -217,29 +218,91 @@ func TestCrowdSecRemoveMadeDirsPartway(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dir.Close()
-	removeMadeDirs(dir, "kept/a/b/c", "kept/a")
-	if _, err := os.Lstat(filepath.Join(base, "kept", "a")); !os.IsNotExist(err) {
+	// Somebody makes kept/a/b just before the job would.
+	prev := crowdsecBeforeMkdir
+	crowdsecBeforeMkdir = func(level string) {
+		if level == "kept/a/b" {
+			if err := os.Mkdir(filepath.Join(base, level), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Cleanup(func() { crowdsecBeforeMkdir = prev })
+	made, err := makeAcquisitionLevels(dir, "kept/a/b/c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeMadeLevels(made)
+	var names []string
+	for _, m := range made {
+		names = append(names, m.path)
+	}
+	if strings.Join(names, ",") != "kept/a,kept/a/b/c" {
+		t.Fatalf("made %v, want the job's own levels and not the one made in between", names)
+	}
+	removeMadeDirs(dir, made)
+	if _, err := os.Lstat(filepath.Join(base, "kept/a/b/c")); !os.IsNotExist(err) {
 		t.Fatalf("a level the job made stayed: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(base, "kept")); err != nil {
-		t.Fatalf("the level above, there before, went: %v", err)
+	if _, err := os.Stat(filepath.Join(base, "kept/a/b")); err != nil {
+		t.Fatalf("the level somebody else made went: %v", err)
 	}
-	// A level that became a file, or holds something, stays.
-	if err := os.WriteFile(filepath.Join(base, "kept", "x"), nil, 0o644); err != nil {
+	if _, err := os.Stat(filepath.Join(base, "kept/a")); err != nil {
+		t.Fatalf("a level the job made, holding another's, went: %v", err)
+	}
+	// A level that became a file, a directory made again in its place, or
+	// one that holds something, stays.
+	crowdsecBeforeMkdir = prev
+	made, err = makeAcquisitionLevels(dir, "kept/x/y/z")
+	if err != nil || len(made) != 3 {
+		t.Fatalf("made %v %v", made, err)
+	}
+	defer closeMadeLevels(made)
+	if err := os.Remove(filepath.Join(base, "kept/x/y/z")); err != nil {
 		t.Fatal(err)
 	}
-	removeMadeDirs(dir, "kept/x", "kept/x")
-	if err := os.MkdirAll(filepath.Join(base, "kept", "full"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(base, "kept/x/y/z"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(base, "kept", "full", "f"), nil, 0o644); err != nil {
+	removeMadeDirs(dir, made)
+	if _, err := os.Lstat(filepath.Join(base, "kept/x/y/z")); err != nil {
+		t.Fatalf("a file that took a level's name went: %v", err)
+	}
+	made, err = makeAcquisitionLevels(dir, "kept/again")
+	if err != nil || len(made) != 1 {
+		t.Fatalf("made %v %v", made, err)
+	}
+	defer closeMadeLevels(made)
+	if err := os.Remove(filepath.Join(base, "kept/again")); err != nil {
 		t.Fatal(err)
 	}
-	removeMadeDirs(dir, "kept/full", "kept/full")
-	for _, kept := range []string{"kept/x", "kept/full/f"} {
+	if err := os.Mkdir(filepath.Join(base, "kept/again"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	removeMadeDirs(dir, made)
+	if _, err := os.Stat(filepath.Join(base, "kept/again")); err != nil {
+		t.Fatalf("a directory made again in a level's place went: %v", err)
+	}
+	made, err = makeAcquisitionLevels(dir, "kept/full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeMadeLevels(made)
+	if err := os.WriteFile(filepath.Join(base, "kept/full/f"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removeMadeDirs(dir, made)
+	for _, kept := range []string{"kept/full/f", "kept/x/y/z"} {
 		if _, err := os.Lstat(filepath.Join(base, kept)); err != nil {
 			t.Fatalf("%s went: %v", kept, err)
 		}
+	}
+	// A level that is a link now is refused, not followed.
+	if err := os.Symlink("full", filepath.Join(base, "kept/linked")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := makeAcquisitionLevels(dir, "kept/linked/deeper"); err == nil {
+		t.Fatal("a level that is a link was made through")
 	}
 }
 
