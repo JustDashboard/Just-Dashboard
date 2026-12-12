@@ -849,6 +849,23 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
   await expect(page).toHaveURL(/\/security\/intrusion\?tab=fail2ban$/)
 })
 
+test("an action's whole name is read on a jail's page, wide or narrow", async ({ page }) => {
+  // Its label column is the Policy list's: a name longer than it wraps
+  // rather than losing the part that tells actions apart.
+  await mockIntrusion(page, [])
+  for (const width of [2000, 820, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto("/security/intrusion/jails/sshd")
+    await loaded(page)
+    const name = page.locator("dt").filter({ hasText: /^iptables-multiport$/ })
+    await expect(name).toBeVisible()
+    const cut = await name
+      .locator("span")
+      .evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1)
+    expect(cut, `${width}`).toBe(false)
+  }
+})
+
 test("a Release all that fails part way reads the jail again", async ({ page }) => {
   // Released in batches: one that failed after others went through still
   // released those, so the list is read again rather than left as it was.

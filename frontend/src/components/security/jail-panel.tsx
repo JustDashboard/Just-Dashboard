@@ -355,11 +355,10 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
       {data.actions.map((action) => (
         <Detail
           key={action.name}
-          label={
-            <span className="block truncate font-mono" title={action.name}>
-              {action.name}
-            </span>
-          }
+          // The label column is the Policy list's, so the two line up; an
+          // action's name longer than it wraps (iptables-multiport at its
+          // hyphen) rather than losing the part that tells actions apart.
+          label={<span className="block font-mono break-words">{action.name}</span>}
           after={<span className="text-hint text-muted-foreground">{action.words}</span>}
         >
           <Status
