@@ -248,7 +248,12 @@ func stageFail2banConfig(dir, path, next string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = (&f2bCopier{scratch: scratch, skip: rel}).tree(dir, "", 0)
+	// Walked through its real name: a configuration directory that is itself
+	// a link is not descended into by WalkDir, and the copy came out empty.
+	root, err := filepath.EvalSymlinks(dir)
+	if err == nil {
+		err = (&f2bCopier{scratch: scratch, skip: rel, root: root}).tree(root, "", 0)
+	}
 	if err == nil {
 		err = writeCandidate(scratch, rel, next)
 	}
@@ -341,9 +346,9 @@ func writeCandidate(scratch, rel, next string) error {
 // every scratch copy. Each file keeps its permissions: action.d holds API
 // keys, and a copy is no more readable than what it copies.
 type f2bCopier struct {
-	scratch, skip string
-	files         int
-	size          int64
+	scratch, skip, root string
+	files               int
+	size                int64
 }
 
 // tree copies src into the copy at rel. A link to a directory is copied as a
@@ -383,24 +388,49 @@ func (c *f2bCopier) tree(src, rel string, depth int) error {
 		case d.IsDir():
 			return os.Mkdir(target, info.Mode().Perm()|0o700)
 		case d.Type()&os.ModeSymlink != 0:
-			if real, err := filepath.EvalSymlinks(p); err == nil {
-				if st, err := os.Stat(real); err == nil && st.IsDir() {
-					if err := os.Mkdir(target, st.Mode().Perm()|0o700); err != nil {
-						return err
-					}
-					return c.tree(real, name, depth+1)
-				}
-			}
-			link, err := os.Readlink(p)
-			if err != nil {
-				return err
-			}
-			return os.Symlink(link, target)
+			return c.link(p, name, target, depth)
 		case d.Type().IsRegular():
 			return c.file(p, target, info)
 		}
 		return nil
 	})
+}
+
+// link copies a link as fail2ban reads through it. Its text is never kept:
+// the copy sits a level deeper, so a relative link would name another file
+// there (jail.local -> ../shared/jail.local reads /etc/fail2ban/shared, not
+// /etc/shared) and the test would read a configuration that is not the one
+// in force. A link into the configuration names the same file in the copy,
+// so one to the drop-in reads the candidate; a link to a file elsewhere is
+// copied as that file; a dangling link, or one to anything but a file or a
+// directory, is left out, which fail2ban reads the same as missing.
+func (c *f2bCopier) link(p, name, target string, depth int) error {
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return nil
+	}
+	st, err := os.Stat(real)
+	if err != nil {
+		return nil
+	}
+	switch {
+	case st.IsDir():
+		if err := os.Mkdir(target, st.Mode().Perm()|0o700); err != nil {
+			return err
+		}
+		return c.tree(real, name, depth+1)
+	case !st.Mode().IsRegular():
+		return nil
+	}
+	if in, err := filepath.Rel(c.root, real); err == nil && in != "." && !strings.HasPrefix(in, "..") &&
+		!strings.HasPrefix(in, scratchPrefix) {
+		to, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.scratch, in))
+		if err != nil {
+			return err
+		}
+		return os.Symlink(to, target)
+	}
+	return c.file(real, target, st)
 }
 
 // file copies one regular file, counting it against the size bound before
@@ -409,11 +439,16 @@ func (c *f2bCopier) file(p, target string, info os.FileInfo) error {
 	if c.size += info.Size(); c.size > scratchMaxBytes {
 		return fmt.Errorf("more than %d MiB under the configuration", scratchMaxBytes>>20)
 	}
-	in, err := os.Open(p)
+	// Without blocking, and only a regular file once open: a name swapped
+	// for a FIFO after the listing would otherwise hold the write lock.
+	in, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
+	if st, err := in.Stat(); err != nil || !st.Mode().IsRegular() {
+		return fmt.Errorf("%s is no longer a regular file", p)
+	}
 	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
 	if err != nil {
 		return err

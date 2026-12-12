@@ -106,6 +106,89 @@ func TestARefusedCandidateNeverReachesTheLiveFilesThroughALink(t *testing.T) {
 	}
 }
 
+// The copy sits a level deeper than the files it copies, so a link's text
+// kept as it is names another file there: the test read a configuration
+// that was not the one in force. A link to a file elsewhere is copied as that
+// file, with that file's mode; a link into the configuration names the same
+// file in the copy (one to the drop-in reads the candidate); a dangling link
+// is left out; and a configuration directory that is itself a link is copied.
+func TestTheTestCopyReadsLinksAsFail2banDoes(t *testing.T) {
+	var seen map[string]string
+	var modes map[string]os.FileMode
+	dir, _ := f2bR2Setup(t, func(_ context.Context, _ string, args ...string) (string, error) {
+		if len(args) == 3 && args[0] == "-c" {
+			seen, modes = map[string]string{}, map[string]os.FileMode{}
+			for _, rel := range []string{"jail.local", "jail.d/zz-alias.local", "action.d/token.local", "jail.d/dangling.local", "jail.conf"} {
+				b, err := os.ReadFile(filepath.Join(args[1], rel))
+				if err != nil {
+					seen[rel] = "(none)"
+					continue
+				}
+				seen[rel] = string(b)
+				st, _ := os.Stat(filepath.Join(args[1], rel))
+				modes[rel] = st.Mode().Perm()
+			}
+		}
+		return "OK", nil
+	})
+	outside := filepath.Join(filepath.Dir(dir), "shared")
+	// What the copy would wrongly read through the relative text, one level
+	// down: files of the same names inside the configuration directory.
+	for _, d := range []string{outside, filepath.Join(dir, "shared")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, body := range map[string]string{
+		filepath.Join(outside, "jail.local"):           "[sshd]\nmaxretry = 4\n",
+		filepath.Join(dir, "shared/jail.local"):        "[sshd]\nmaxretry = 99\n",
+		filepath.Join(outside, "token.local"):          "[Init]\ntoken = secret\n",
+		filepath.Join(dir, "shared/token.local"):       "wrong\n",
+		filepath.Join(dir, "jail.d", jailOverrideFile): "[sshd]\nbantime = 300\n",
+	} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(filepath.Join(outside, "token.local"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, to := range map[string]string{
+		"jail.local":            "../shared/jail.local",
+		"action.d/token.local":  "../../shared/token.local",
+		"jail.d/zz-alias.local": jailOverrideFile,
+		"jail.d/dangling.local": "../../shared/missing.local",
+	} {
+		if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The configuration directory reached through a link of its own.
+	linked := filepath.Join(filepath.Dir(dir), "fail2ban-link")
+	if err := os.Symlink(dir, linked); err != nil {
+		t.Fatal(err)
+	}
+	fail2banDirs = []string{linked}
+	path := filepath.Join(linked, "jail.d", jailOverrideFile)
+	if _, err := New().updateOverride(t.Context(), path, func(string) string { return "[sshd]\nbantime = 600\n" }); err != nil {
+		t.Fatal(err)
+	}
+	for rel, body := range map[string]string{
+		"jail.local":            "[sshd]\nmaxretry = 4\n",
+		"action.d/token.local":  "[Init]\ntoken = secret\n",
+		"jail.d/zz-alias.local": "[sshd]\nbantime = 600\n",
+		"jail.d/dangling.local": "(none)",
+		"jail.conf":             "[INCLUDES]\nbefore = paths-debian.conf\n[sshd]\nenabled = false\n",
+	} {
+		if seen[rel] != body {
+			t.Errorf("%s in the copy = %q, want %q", rel, seen[rel], body)
+		}
+	}
+	if modes["action.d/token.local"] != 0o600 {
+		t.Errorf("a linked secret in the copy has mode %v", modes["action.d/token.local"])
+	}
+}
+
 // The size bound is read from the directory listing, before a byte of the
 // file is: a log left in /etc/fail2ban is not read whole into memory first.
 func TestAFileOverTheCopysBoundIsNotRead(t *testing.T) {
