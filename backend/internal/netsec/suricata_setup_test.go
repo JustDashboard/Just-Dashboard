@@ -204,6 +204,28 @@ func TestApplySuricataInterfaceTestsRestartsAndRestores(t *testing.T) {
 			t.Fatalf("calls=%q", *calls)
 		}
 	})
+	// Suricata resolving the old interface after the write (an include, a
+	// second entry) is a move that did not happen: put back, said, and
+	// nothing restarted.
+	t.Run("still captures on the old one", func(t *testing.T) {
+		plan, err := planOnHost(t, h, iface)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.dump = "default-log-dir = /var/log/suricata/\ndefault-rule-path = /var/lib/suricata/rules\naf-packet.0.interface = eth0\n"
+		defer func() { h.dump = "" }()
+		calls := longHost(t, h, nil, nil)
+		err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+		if err == nil || !strings.Contains(err.Error(), "would still capture on eth0") {
+			t.Fatalf("err = %v", err)
+		}
+		if got, _ := os.ReadFile(yamlPath); string(got) != original {
+			t.Fatal("the file was not put back")
+		}
+		if strings.Join(*calls, "\n") != "suricata -T -c "+yamlPath {
+			t.Fatalf("calls=%q", *calls)
+		}
+	})
 	t.Run("rejected by suricata -T", func(t *testing.T) {
 		plan, err := planOnHost(t, h, iface)
 		if err != nil {
