@@ -2516,7 +2516,9 @@
   last hour with its minutes as `points` — every nginx site from the log its file names, then every
   route on the Docker Caddy ingress, `engine: "caddy-ingress"`, from the shared request record its
   deployment's Logs page reads, listed by `IngressRouteNames` in one `find` inside the container,
-  a listing standing 15 seconds (`ingressRoutesFor`) since `GET /proxy/requests` asks every ten;
+  a listing standing 15 seconds (`ingressRoutesFor`) since `GET /proxy/requests` asks every ten,
+  and forgotten by every verb that applies, restores, removes or retires a deployment's route
+  (`forgetIngressRoutes`, with a listing that began before the change never kept);
   each record refreshed at most every fifteen seconds, which costs only the bytes appended since), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
   plus the deployment filter params (a `RequestWindow` with `logs`), `GET /proxy/traffic/{name}/tail?after=`
   (polled tail from the window's cursor), `GET /proxy/traffic/{name}/export` (CSV), and
