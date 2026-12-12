@@ -680,6 +680,11 @@ test("every engine's refused addresses are folded into one list by address", asy
     .getByRole("dialog", { name: "Release 203.0.113.9" })
     .getByRole("button", { name: "Release", exact: true })
     .click()
+  // One toast for one release: the dialog adds no "completed" of its own.
+  await expect(
+    page.locator("[data-sonner-toast]").filter({ hasText: "203.0.113.9 released" }),
+  ).toHaveCount(1)
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "completed" })).toHaveCount(0)
   await expect
     .poll(() => mutations.find((m) => m.method === "DELETE")?.path)
     .toBe("/security/crowdsec/decisions/11")

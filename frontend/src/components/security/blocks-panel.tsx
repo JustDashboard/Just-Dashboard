@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Globe, Inspect, LockOpen, Slash } from "@/components/icons"
-import { del, post } from "@/lib/api"
+import { post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -28,6 +28,7 @@ import {
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { blockAddress, toolHref } from "@/components/security/address-verbs"
 import { covers } from "@/components/security/blocks"
+import { releaseDecisions } from "@/components/security/crowdsec-tables"
 import { holderWords } from "@/components/security/intrusion-model"
 import { AddressLine } from "@/components/security/line-list"
 
@@ -155,11 +156,11 @@ export function BlocksPanel({
                   <p>The decision is deleted and the address may connect again at the next pull.</p>
                 ),
                 action: async (c) => {
-                  await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
-                    confirm: c,
-                  })
-                  notify.success(`${entry.value} released`)
-                  onChanged()
+                  try {
+                    return await releaseDecisions([source.ref], entry.value, c)
+                  } finally {
+                    onChanged()
+                  }
                 },
               }),
           })

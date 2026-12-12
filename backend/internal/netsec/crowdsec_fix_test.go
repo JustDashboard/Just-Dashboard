@@ -36,8 +36,22 @@ func cscliJobs(t *testing.T, fail map[string]bool, after func(string)) *[]string
 	return &calls
 }
 
+// crowdsecFixConfig writes a config.yaml naming an acquisition directory, as
+// Debian's 1.4.6 does, without making the directory: Debian ships none.
+func crowdsecFixConfig(t *testing.T, dir string) {
+	t.Helper()
+	body := "crowdsec_service:\n  acquisition_path: " + filepath.Join(crowdsecConfigDir, "acquis.yaml") + "\n"
+	if dir != "" {
+		body += "  acquisition_dir: " + dir + "\n"
+	}
+	if err := os.WriteFile(filepath.Join(crowdsecConfigDir, "config.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReadCrowdSecLogInstallsWritesTestsAndReloads(t *testing.T) {
 	h := newCscliHost(t, true)
+	crowdsecFixConfig(t, filepath.Join(crowdsecConfigDir, "acquis.d"))
 	h.replies["systemctl is-active crowdsec"] = "active\n"
 	h.replies["cscli hub list"] = testdata(t, "crowdsec-v1.6.4-hub.txt")
 	if err := os.MkdirAll(filepath.Join(crowdsecLogRoot, "var/log/nginx"), 0o755); err != nil {
@@ -68,6 +82,7 @@ func TestReadCrowdSecLogInstallsWritesTestsAndReloads(t *testing.T) {
 
 func TestReadCrowdSecLogRemovesARejectedFile(t *testing.T) {
 	h := newCscliHost(t, true)
+	crowdsecFixConfig(t, filepath.Join(crowdsecConfigDir, "acquis.d"))
 	h.replies["systemctl is-active crowdsec"] = "active\n"
 	h.replies["cscli hub list"] = testdata(t, "crowdsec-v1.6.4-hub.txt")
 	// sshd with no auth.log on disk: the journal.
@@ -84,6 +99,46 @@ func TestReadCrowdSecLogRemovesARejectedFile(t *testing.T) {
 	}
 	if err := New().ReadCrowdSecLog(t.Context(), "postfix", &recordingLines{}); !errors.Is(err, ErrUnknownLogService) {
 		t.Fatalf("postfix = %v", err)
+	}
+}
+
+// The file goes where config.yaml says the engine reads, and nowhere else: a
+// configuration naming no acquisition directory, or one that cannot be read,
+// is refused before anything is written, because crowdsec -t passes on a
+// file it never opens and the job would report a log read that is not.
+func TestReadCrowdSecLogWritesWhereTheEngineReads(t *testing.T) {
+	h := newCscliHost(t, true)
+	h.replies["systemctl is-active crowdsec"] = "active\n"
+	h.replies["cscli hub list"] = testdata(t, "crowdsec-v1.6.4-hub.txt")
+	// No config.yaml: where it reads is not known.
+	calls := cscliJobs(t, nil, nil)
+	if err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{}); err == nil || !strings.Contains(err.Error(), "could not be read") || len(*calls) != 0 {
+		t.Fatalf("unknown configuration: %v %q", err, *calls)
+	}
+	// A configuration with no acquisition_dir reads only acquis.yaml.
+	crowdsecFixConfig(t, "")
+	if err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{}); err == nil || !strings.Contains(err.Error(), "no acquisition_dir") || len(*calls) != 0 {
+		t.Fatalf("no directory: %v %q", err, *calls)
+	}
+	if entries, _ := os.ReadDir(crowdsecConfigDir); len(entries) != 1 {
+		t.Fatalf("something was written: %v", entries)
+	}
+	// A directory of its own, elsewhere, made where it is named and read back
+	// with a .yml beside it.
+	elsewhere := filepath.Join(t.TempDir(), "acquisition")
+	crowdsecFixConfig(t, elsewhere)
+	if err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "just-dashboard-sshd.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(elsewhere, "caddy.yml"), []byte("filenames:\n  - /var/log/caddy/access.log\nlabels:\n  type: caddy\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	acq := readCrowdSecAcquisition(nil)
+	if len(acq) != 2 || acq[0].Type != "caddy" || acq[1].Source != "journalctl" {
+		t.Fatalf("acquisition = %+v", acq)
 	}
 }
 

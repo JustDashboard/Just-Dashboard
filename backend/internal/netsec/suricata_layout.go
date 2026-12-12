@@ -301,6 +301,10 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 	var argv string
 	vars := map[string]string{}
 	fileOf := map[string]string{}
+	// systemd reads EnvironmentFile= over Environment=, whatever order
+	// `systemctl show` prints them in, so the unit's own values are kept
+	// apart and only fill what no file set.
+	own := map[string]string{}
 	for _, line := range strings.Split(show, "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
@@ -325,11 +329,16 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 				}
 			}
 		case "Environment":
-			for _, pair := range strings.Fields(value) {
+			for _, pair := range environmentPairs(value) {
 				if name, v, ok := strings.Cut(pair, "="); ok {
-					vars[name], fileOf[name] = v, ""
+					own[name] = v
 				}
 			}
+		}
+	}
+	for name, v := range own {
+		if _, set := vars[name]; !set {
+			vars[name], fileOf[name] = v, ""
 		}
 	}
 	svc := suricataService{}
@@ -378,6 +387,33 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 		}
 	}
 	return svc
+}
+
+// environmentPairs splits `systemctl show`'s Environment= line, which quotes
+// an assignment whose value has a space ("OPTIONS=-i eth0 --user suricata").
+func environmentPairs(value string) []string {
+	var pairs []string
+	var b strings.Builder
+	quoted, any := false, false
+	for _, r := range value {
+		switch {
+		case r == '"':
+			quoted, any = !quoted, true
+		case (r == ' ' || r == '\t') && !quoted:
+			if any {
+				pairs = append(pairs, b.String())
+			}
+			b.Reset()
+			any = false
+		default:
+			b.WriteRune(r)
+			any = true
+		}
+	}
+	if any {
+		pairs = append(pairs, b.String())
+	}
+	return pairs
 }
 
 var envVarRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)

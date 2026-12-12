@@ -252,6 +252,13 @@ func TestParseSuricataServiceExpandsAsSystemdDoes(t *testing.T) {
 			func(s suricataService) bool { return !s.Read && s.Config == "" }},
 		{"pcap is not af-packet", "ExecStart={ argv[]=/usr/bin/suricata --pcap=eth0 ; }\n", nil,
 			func(s suricataService) bool { return s.Capture == "pcap" && s.Iface == "eth0" }},
+		// systemd reads the file over the unit's Environment=, whichever
+		// systemctl prints last, and quotes an assignment with a space.
+		{"the environment file wins", "ExecStart={ argv[]=/sbin/suricata $OPTIONS ; }\nEnvironmentFiles=/etc/sysconfig/suricata (ignore_errors=yes)\nEnvironment=\"OPTIONS=-i ens9 --user suricata\"\n",
+			map[string]string{"/etc/sysconfig/suricata": `OPTIONS="-i eth0"`},
+			func(s suricataService) bool { return s.Iface == "eth0" && s.IfaceFile == "/etc/sysconfig/suricata" }},
+		{"a quoted Environment= alone", "ExecStart={ argv[]=/sbin/suricata $OPTIONS ; }\nEnvironment=A=1 \"OPTIONS=-i ens9 --user suricata\"\n", nil,
+			func(s suricataService) bool { return s.Read && s.Iface == "ens9" && s.IfaceFile == "" }},
 		{"no unit", "", nil, func(s suricataService) bool { return !s.Read && s.Capture == "" }},
 	}
 	for _, tc := range tests {

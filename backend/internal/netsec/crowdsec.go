@@ -617,11 +617,16 @@ func (s *Service) DeleteDecision(ctx context.Context, id int) (string, error) {
 		return "", ErrCrowdSecMissing
 	}
 	out, err := run(ctx, "cscli", "decisions", "delete", "--id", strconv.Itoa(id))
+	// Every cscli from 1.4 to 1.8 refuses an id the local API no longer
+	// holds ("decision with id '7' doesn't exist") and exits 1; that was read
+	// as a failed release. A count of nought is the same answer in the form
+	// a filter's delete gives it.
+	if decisionGoneRe.MatchString(out) || (err != nil && decisionGoneRe.MatchString(err.Error())) {
+		return out, ErrDecisionGone
+	}
 	if err != nil {
 		return out, err
 	}
-	// cscli succeeds having deleted nothing where the decision expired or
-	// was released meanwhile; the page must not say it released one.
 	if m := deletedRe.FindStringSubmatch(out); m != nil && m[1] == "0" {
 		return out, ErrDecisionGone
 	}
@@ -631,4 +636,7 @@ func (s *Service) DeleteDecision(ctx context.Context, id int) (string, error) {
 // ErrDecisionGone is a release of a decision no longer in force.
 var ErrDecisionGone = errors.New("that decision is no longer in force: it expired or was released meanwhile")
 
-var deletedRe = regexp.MustCompile(`(\d+) decision\(s\) deleted`)
+var (
+	deletedRe      = regexp.MustCompile(`(\d+) decision\(s\) deleted`)
+	decisionGoneRe = regexp.MustCompile(`decision with id '\d+' does(?:n't| not) exist`)
+)

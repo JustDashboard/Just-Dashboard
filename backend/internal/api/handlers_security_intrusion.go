@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -184,33 +185,47 @@ func (s *Server) handleCrowdSecDelete(w http.ResponseWriter, r *http.Request) er
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	// The audit names what was released, not only its number: the decision
-	// is read before it is gone.
-	detail := map[string]any{"id": id}
-	if installed, list, err := s.modules.netsec.CrowdSecBans(ctx, 10000); installed && err == nil {
-		for _, d := range list {
-			if d.ID == int64(id) {
-				detail["value"], detail["scope"], detail["origin"], detail["scenario"] = d.Value, d.Scope, d.Origin, d.Scenario
-				break
-			}
-		}
+	// is read before it is gone. The read has a deadline of its own, so a
+	// slow list leaves the release its time; a decision it does not find is
+	// audited by its number.
+	lookup, done := context.WithTimeout(ctx, 10*time.Second)
+	var list []netsec.CrowdSecDecision
+	if installed, l, err := s.modules.netsec.CrowdSecBans(lookup, 10000); installed && err == nil {
+		list = l
 	}
+	done()
+	target, detail := decisionAudit(id, list)
+	// Set before the release, so a release that is refused or finds the
+	// decision gone is audited under the same name as one that worked.
+	httpx.SetAudit(r, "crowdsec.decision.delete", target, detail)
 	out, err := s.modules.netsec.DeleteDecision(ctx, id)
 	if err != nil {
 		switch {
 		case errors.Is(err, netsec.ErrCrowdSecMissing):
 			return httpx.Err(http.StatusServiceUnavailable, "crowdsec_unavailable", err.Error())
 		case errors.Is(err, netsec.ErrDecisionGone):
+			detail["result"] = "gone"
+			httpx.SetAudit(r, "crowdsec.decision.delete", target, detail)
 			return httpx.Err(http.StatusConflict, "decision_gone", err.Error())
 		}
 		return httpx.Refused(err)
 	}
-	target := strconv.Itoa(id)
-	if v, ok := detail["value"].(string); ok {
-		target = v
-	}
-	httpx.SetAudit(r, "crowdsec.decision.delete", target, detail)
 	httpx.JSON(w, http.StatusOK, map[string]string{"output": out})
 	return nil
+}
+
+// decisionAudit is the audit entry's target and detail for a release: the
+// decision's value, scope, origin and scenario where the list read before the
+// release holds it, and its number otherwise.
+func decisionAudit(id int, list []netsec.CrowdSecDecision) (string, map[string]any) {
+	detail := map[string]any{"id": id}
+	for _, d := range list {
+		if d.ID == int64(id) {
+			detail["value"], detail["scope"], detail["origin"], detail["scenario"] = d.Value, d.Scope, d.Origin, d.Scenario
+			return d.Value, detail
+		}
+	}
+	return strconv.Itoa(id), detail
 }
 
 func (s *Server) handleSuricata(w http.ResponseWriter, r *http.Request) error {
@@ -238,10 +253,27 @@ func (s *Server) handleSuricata(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) handleSuricataRulesUpdate(w http.ResponseWriter, r *http.Request) error {
 	httpx.SetAudit(r, "suricata.rules.update", "", nil)
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.rules", Title: "Updating Suricata's rules", Timeout: 12 * time.Minute},
+	return s.startEngineJob(w, r, "suricata.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.rules", Title: "Updating Suricata's rules", Timeout: 12 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.UpdateSuricataRules(ctx, out)
 		})
+}
+
+// startEngineJob starts one of an engine's jobs unless another of the same
+// engine's is running. Each ends in a reload or a restart of the engine, and
+// a rule update reloading into an interface move's restart, or two
+// acquisition writes each testing the other's half-written configuration,
+// leave the engine in neither state; a second press, a second tab or a
+// second administrator is told what holds it instead.
+func (s *Server) startEngineJob(w http.ResponseWriter, r *http.Request, engine string, spec jobs.Spec, run jobs.Runner) error {
+	spec.StartedBy = httpx.MustPrincipal(r).Username()
+	job, ok := s.modules.jobs.StartExclusive(engine, spec, run)
+	if !ok {
+		httpx.AuditFailed(r)
+		return httpx.Err(http.StatusConflict, "engine_busy",
+			fmt.Sprintf("%s is already running (started by %s). Wait for it to finish.", job.Title, job.StartedBy))
+	}
+	httpx.JSON(w, http.StatusAccepted, job)
 	return nil
 }
 
@@ -260,45 +292,44 @@ func (s *Server) handleSuricataInterface(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return httpx.Refused(err)
 	}
-	httpx.SetAudit(r, "suricata.interface", plan.Interface, map[string]any{"previous": plan.Previous})
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.interface", Title: "Moving Suricata's capture to " + plan.Interface,
+	httpx.SetAudit(r, "suricata.interface", plan.Interface, map[string]any{"previous": plan.Previous, "file": plan.File})
+	return s.startEngineJob(w, r, "suricata.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.interface", Title: "Moving Suricata's capture to " + plan.Interface,
 		Target: plan.Interface, Timeout: 6 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.ApplySuricataInterface(ctx, plan, out)
 		})
-	return nil
 }
 
 func (s *Server) handleSuricataStart(w http.ResponseWriter, r *http.Request) error {
 	httpx.SetAudit(r, "suricata.start", "", nil)
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.start", Title: "Starting Suricata", Timeout: 3 * time.Minute},
+	return s.startEngineJob(w, r, "suricata.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.start", Title: "Starting Suricata", Timeout: 3 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.StartSuricata(ctx, out)
 		})
-	return nil
 }
 
 func (s *Server) handleCrowdSecHubUpgrade(w http.ResponseWriter, r *http.Request) error {
 	httpx.SetAudit(r, "crowdsec.hub.upgrade", "", nil)
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.hub", Title: "Upgrading CrowdSec's hub items", Timeout: 10 * time.Minute},
+	return s.startEngineJob(w, r, "crowdsec.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.hub", Title: "Upgrading CrowdSec's hub items", Timeout: 10 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.UpgradeCrowdSecHub(ctx, out)
 		})
-	return nil
 }
 
+// handleCrowdSecReadLog's job outlasts its steps (a collection install of up
+// to five minutes, crowdsec -t and the reload two each), so a slow hub ends
+// as the step's own failure rather than as the job cut off halfway.
 func (s *Server) handleCrowdSecReadLog(w http.ResponseWriter, r *http.Request) error {
 	service := chi.URLParam(r, "service")
 	if !netsec.CrowdSecLogService(service) {
 		return httpx.BadRequest("no log of that service is known to the page")
 	}
 	httpx.SetAudit(r, "crowdsec.log.read", service, nil)
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.log", Title: "Having CrowdSec read the " + service + " log",
-		Target: service, Timeout: 8 * time.Minute},
+	return s.startEngineJob(w, r, "crowdsec.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.log", Title: "Having CrowdSec read the " + service + " log",
+		Target: service, Timeout: 10 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.ReadCrowdSecLog(ctx, service, out)
 		})
-	return nil
 }
 
 func (s *Server) handleSuricataRule(w http.ResponseWriter, r *http.Request) error {

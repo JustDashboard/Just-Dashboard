@@ -630,18 +630,29 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 		}
 		return fmt.Errorf("suricata rejected the configuration; the previous interface %s was kept", plan.Previous)
 	}
+	// Read back as the page reads it: a drop-in's Environment=, an include
+	// in suricata.yaml or a second af-packet entry can still name the old
+	// interface, and a move that changed a file and not the capture is not
+	// one.
+	if now := suricataCapturesOn(ctx); !slices.Contains(now, plan.Interface) {
+		if rerr := restore("Suricata would still capture on " + strings.Join(now, ", ")); rerr != nil {
+			return fmt.Errorf("%s did not move the capture and restoring it failed: %w", plan.File, rerr)
+		}
+		return fmt.Errorf("%s was changed and Suricata would still capture on %s: something else names its interface, so the file was put back",
+			plan.File, strings.Join(now, ", "))
+	}
 	active, _ := run(ctx, "systemctl", "is-active", "suricata")
 	if strings.TrimSpace(active) != "active" {
 		out.Status("Suricata is not running; it captures on %s when it starts", plan.Interface)
 		return nil
 	}
 	out.Status("Restarting Suricata onto %s", plan.Interface)
-	if text, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataActive(ctx) {
+	if text, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !settledActive(ctx) {
 		lines(out, text)
 		if rerr := restore("Suricata did not come back"); rerr != nil {
 			return fmt.Errorf("suricata did not restart on %s and restoring the file failed: %w", plan.Interface, rerr)
 		}
-		if _, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataActive(ctx) {
+		if _, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !settledActive(ctx) {
 			return fmt.Errorf("suricata did not restart on %s, and did not come back on %s either", plan.Interface, plan.Previous)
 		}
 		return fmt.Errorf("suricata did not restart on %s; it is back on %s", plan.Interface, plan.Previous)
@@ -730,6 +741,29 @@ func (s *Service) StartSuricata(ctx context.Context, out LineWriter) error {
 	}
 	out.Status("Suricata is running")
 	return nil
+}
+
+// settledActive is Suricata running a settle after a restart: a unit that
+// forks reports started before a capture that cannot open stops it.
+func settledActive(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(suricataSettle):
+	}
+	return suricataActive(ctx)
+}
+
+// suricataCapturesOn is where Suricata will capture as the page reads it: the
+// interface its command line names, with the environment expanded, else
+// suricata.yaml's af-packet entries as Suricata resolves them.
+func suricataCapturesOn(ctx context.Context) []string {
+	forgetSuricataLayout()
+	svc := readSuricataService(ctx)
+	if svc.Iface != "" {
+		return []string{svc.Iface}
+	}
+	return readSuricataLayout(ctx, svc.Config).AfPacket
 }
 
 // suricataSettle is how long a start is given before it is believed.

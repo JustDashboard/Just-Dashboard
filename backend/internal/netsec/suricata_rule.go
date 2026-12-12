@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,11 +69,19 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 	svc := readSuricataService(ctx)
 	layout := readSuricataLayout(ctx, svc.Config)
 	needle := []byte(strconv.Itoa(sid))
+	within := ruleRoots(layout.RuleDir, suricataConfigOf(svc))
 	for _, path := range layout.RuleFiles {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		rule, err := findRule(path, sid, needle)
+		open, ok := ruleFileWithin(path, within)
+		if !ok {
+			continue
+		}
+		rule, err := findRule(open, sid, needle)
+		if rule != nil {
+			rule.File = path
+		}
 		if err != nil || rule == nil {
 			continue
 		}
@@ -81,8 +90,45 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 	return nil, ErrRuleNotFound
 }
 
+// ruleRoots are the directories a rule file is read from: the rule path
+// Suricata reports and the directory of its configuration (where an
+// absolute rule-files entry such as /etc/suricata/rules/local.rules lives),
+// with their links resolved.
+func ruleRoots(ruleDir, config string) []string {
+	var roots []string
+	for _, dir := range []string{ruleDir, filepath.Dir(config)} {
+		if dir == "" || dir == "." || dir == "/" {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(hostPath(dir)); err == nil {
+			roots = append(roots, real)
+		}
+	}
+	return roots
+}
+
+// ruleFileWithin is the file to open for a rule-files entry, its links
+// resolved, where it is a regular file inside one of roots. The route hands
+// back a line of whatever it opens, so an entry, or a link in the rule
+// directory, that points elsewhere on the host is not opened.
+func ruleFileWithin(path string, roots []string) (string, bool) {
+	real, err := filepath.EvalSymlinks(hostPath(path))
+	if err != nil {
+		return "", false
+	}
+	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
+		return "", false
+	}
+	for _, root := range roots {
+		if strings.HasPrefix(real, strings.TrimSuffix(root, "/")+"/") {
+			return real, true
+		}
+	}
+	return "", false
+}
+
 func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
-	f, err := os.Open(hostPath(path))
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -93,15 +139,41 @@ func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
 	for sc.Scan() {
 		n++
 		line := sc.Bytes()
-		if !bytes.Contains(line, needle) {
+		if !lineHasSid(line, needle) {
 			continue
 		}
 		if rule := parseRuleLine(string(line), sid); rule != nil {
-			rule.File, rule.Line = path, n
+			rule.Line = n
 			return rule, nil
 		}
 	}
 	return nil, sc.Err()
+}
+
+// lineHasSid is a line naming sid:<needle> as a whole number, found without a
+// regular expression: every line of the ET set holds the digits of a small id
+// somewhere, and only the one naming it is worth parsing.
+func lineHasSid(line, needle []byte) bool {
+	for i := 0; ; {
+		j := bytes.Index(line[i:], []byte("sid"))
+		if j < 0 {
+			return false
+		}
+		k := i + j + 3
+		for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+			k++
+		}
+		if k < len(line) && line[k] == ':' {
+			k++
+			for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+				k++
+			}
+			if bytes.HasPrefix(line[k:], needle) && (k+len(needle) == len(line) || line[k+len(needle)] < '0' || line[k+len(needle)] > '9') {
+				return true
+			}
+		}
+		i = i + j + 3
+	}
 }
 
 // parseRuleLine reads one line as a rule with this id, or nil where it is not.

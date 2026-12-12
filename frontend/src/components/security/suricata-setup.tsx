@@ -89,8 +89,17 @@ export function SuricataSetup({
           previous file is put back if it does not come back.
         </p>
       ),
-      action: () =>
-        job.start("interface", "/security/suricata/interface", { interface: chosen }, "the move"),
+      // The move is a job: its console says how it ends, and the dialog
+      // adds no "completed" of its own when it has only started.
+      action: async () => {
+        await job.start(
+          "interface",
+          "/security/suricata/interface",
+          { interface: chosen },
+          "the move",
+        )
+        return "reported" as const
+      },
     })
 
   const rows: {

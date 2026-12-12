@@ -79,6 +79,25 @@ export function filterDecisions(
   })
 }
 
+/**
+ * A release the server answered with 409 `decision_gone`: the decision expired
+ * or was released by somebody else meanwhile. The address is not banned by
+ * it, which is what the reader asked for, so it is said rather than failed.
+ */
+export function decisionGone(err: unknown): boolean {
+  return (
+    typeof err === "object" && err !== null && (err as { code?: unknown }).code === "decision_gone"
+  )
+}
+
+/** What a release of an address's decisions says once each has answered. */
+export function releaseWords(value: string, released: number, gone: number): string {
+  if (released === 0) return `${value} was no longer banned`
+  if (gone > 0)
+    return `${value} released; ${plural(gone, "decision was", "decisions were")} already gone`
+  return `${value} released`
+}
+
 /** The alerts this server's own scenarios raised: a ban by hand is not one. */
 export function detections(alerts: CrowdSecAlert[]): CrowdSecAlert[] {
   return alerts.filter((a) => !a.manual && !a.scenario.startsWith("manual "))

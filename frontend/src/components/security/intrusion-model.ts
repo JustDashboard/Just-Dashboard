@@ -159,12 +159,28 @@ export function crowdsecStanding(view: CrowdSecView | undefined): EngineStanding
   const state = enforcementOf(view)
   const words = ENFORCEMENT[state]
   const bouncers = view.bouncers?.length ?? 0
-  const count = `${plural(view.decisions.length, "decision")} · ${plural(bouncers, "bouncer")}`
+  const count = `${crowdsecDecisionCount(view)} · ${plural(bouncers, "bouncer")}`
   if (state === "stopped")
     return { ...base, kind: "stopped", tone: "warning", word: words.label, count }
   if (words.verdict === "critical")
     return { ...base, kind: "failing", tone: "danger", word: words.label, count }
   return { ...base, kind: "watching", tone: VERDICT_TONE[words.verdict], word: words.label, count }
+}
+
+/**
+ * Every decision in force, in words. The listed ones are this server's and
+ * the manual ones, cut at the newest few hundred; the engine's own count by
+ * origin, where it was read, holds the community blocklist and the lists as
+ * well, which are most of what CrowdSec refuses on a host that has them.
+ */
+export function crowdsecDecisionCount(view: CrowdSecView): string {
+  const c = view.counts
+  if (c) {
+    const total = c.local + c.manual + c.community + c.lists + c.other
+    return plural(Math.max(total, view.decisions.length), "decision")
+  }
+  if (view.decisionsCapped) return `${view.decisions.length.toLocaleString("en")}+ decisions`
+  return plural(view.decisions.length, "decision")
 }
 
 export function suricataStanding(view: SuricataView | undefined, admin: boolean): EngineStanding {

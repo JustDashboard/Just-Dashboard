@@ -1031,8 +1031,9 @@ last meaningful line as the error), `console status` (1.7+ says whether the engi
 earlier versions print only the sharing options, and any version without Central API credentials
 is offline), `metrics -o json` (1.4's nine concatenated objects or one keyed object) for what each
 acquisition read and parsed and for the decisions in force by origin, and `hub list -o json` (kept
-five minutes) for items out of date or edited by hand. `acquis.yaml` and `acquis.d/` are read with
-yaml.v3; a known service log on the host that no acquisition names, or that is read without its
+five minutes) for items out of date or edited by hand. The acquisition file and directory
+`/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`)
+are read with yaml.v3; a known service log on the host that no acquisition names, or that is read without its
 collection, is a `logGaps` entry (sshd, nginx, apache, caddy, traefik; the journal counts for sshd).
 Bouncers carry `revoked`, not `valid`, from cscli 1.5 on, and 1.4/1.5 write a never-pulled
 bouncer's `last_pull` as its creation time, which is dropped. `--limit` on `decisions list` counts
@@ -1050,17 +1051,23 @@ link lands on the image's file and names the wrong distribution.
 
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
-the service's collection if it is missing, writes `acquis.d/just-dashboard-<service>.yaml` (refused
-where that file exists), tests it with `crowdsec -t`, removes it on failure and reloads. A release
-(`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value, scope,
-origin and scenario, and answers 409 `decision_gone` when cscli deleted nothing.
+the service's collection if it is missing, writes `just-dashboard-<service>.yaml` into the
+`acquisition_dir` that file names (made under the host's root where Debian's 1.4.6 names one
+and ships none; refused where it names none or cannot be read, because `crowdsec -t`
+passes on a file the engine never opens, and where that file exists), tests it with `crowdsec -t`,
+removes it on failure and reloads. An engine's jobs run one at a time (`StartExclusive` on
+`crowdsec.` and `suricata.`): a second one answers 409 `engine_busy` naming what holds it. A
+release (`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value,
+scope, origin and scenario whatever came of it, and answers 409 `decision_gone` where the decision
+is gone: every cscli from 1.4.6 to 1.8.3 refuses such an id with "doesn't exist" and exit 1
+(captured in `testdata/crowdsec-v*-delete-gone.txt`).
 
 ## Suricata: setup after installing
 
 Where things are is read from Suricata itself, not assumed to be Debian's: `suricata --dump-config`
 for the rule directory, the rule files and the eve-log, and `systemctl show -p ExecStart -p
 EnvironmentFiles -p Environment` for the command line with its environment files expanded as
-systemd does (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
+systemd does, a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
 `SURICATA_OPTIONS` on openSUSE). Debian's paths are the fallback where Suricata cannot answer.
 `testdata/suricata-<distro>-*` holds each distribution's own output.
 
@@ -1075,7 +1082,10 @@ the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a uni
 `--af-packet` and never reads that file, so the defaults file decides only where the command line
 does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation;
 up to 200 alerts are listed and every distinct signature in the part read is counted.
-`GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files and returns its text,
+`GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
+followed, to a regular file inside the rule directory or the configuration's directory (it returns
+a line of what it opens), one pass over each file with the `sid:` checked before any parse, and
+returns its text,
 message, rev, classtype and references (https links for url, cve and bugtraq), 404
 `rule_not_found` where no loaded file holds it. A missing Suricata gets an `install` hint for the
 distribution.
@@ -1083,9 +1093,11 @@ distribution.
 Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the interface
 where the service has it — the first non-default af-packet `interface:` line in `suricata.yaml`
 (every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
-file's variable — tests `suricata.yaml` with `suricata -T`, restores the file on failure, and
-restarts a running Suricata, restoring the previous interface and restarting again if it does not
-come back (for an environment file the restart is the test). It is refused in inline mode, where
+file's variable — tests `suricata.yaml` with `suricata -T`, reads back where Suricata will capture
+(the command line with its environment, else `--dump-config`) and puts the file back where that is
+not the new interface, restores the file on failure, and restarts a running Suricata, believed
+after a settle, restoring the previous interface and restarting again if it does not come back
+(for an environment file the restart is the test). It is refused in inline mode, where
 the unit's own command line names the interface, for a capture other than af-packet, for an
 interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
 directory `suricata.yaml` loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
