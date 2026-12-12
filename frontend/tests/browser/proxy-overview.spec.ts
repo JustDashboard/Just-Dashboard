@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockOverview, mockProxy, user } from "./proxy-fixtures"
 import { noRequestRecord } from "./fixtures/proxy/insights"
-import { overviewSites } from "./fixtures/proxy/overview"
+import { overviewErrors, overviewRequests, overviewSites } from "./fixtures/proxy/overview"
 import { risen } from "./risen"
 
 /**
@@ -353,6 +353,74 @@ test("the logs open on every site's requests, each row naming its site", async (
   const box = (await pane.boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(640)
   expect(box.height).toBeLessThanOrEqual(900)
+})
+
+test("a site the merged record could not read is named as its visitors name it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  const record = overviewRequests()
+  await page.route("**/api/v1/proxy/requests**", (route) =>
+    json(route, {
+      ...record,
+      sites: record.sites.map((site: { site: string }) =>
+        site.site === "just-dashboard-env-6.conf"
+          ? { ...site, status: "unavailable", reason: "Its access log could not be read." }
+          : site,
+      ),
+    }),
+  )
+  await page.goto("/proxy")
+  const unread = logs(page).locator("[data-slot=pane]").getByText("3 of 9 sites not in this record")
+  await expect(unread).toBeVisible()
+  // A deployment's route by the address its visitors type, as its row and its card say it.
+  await expect(unread).toHaveAttribute(
+    "title",
+    /old-campaign\.example\.com: Its access log could not be read\./,
+  )
+  await expect(unread).not.toHaveAttribute("title", /just-dashboard-env-6/)
+})
+
+test("a busy error report is asked again, and the findings stay on the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  let asked = 0
+  await page.route("**/api/v1/proxy/errors**", (route) => {
+    asked++
+    // The second read finds another request's read under way.
+    if (asked === 2) {
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "busy",
+            message: "The error logs are being read for another request. Try again in a moment.",
+            retryable: true,
+          },
+        }),
+      })
+    }
+    return json(route, overviewErrors)
+  })
+  await page.clock.install()
+  await page.goto("/proxy?tab=errors")
+  const pane = logs(page).locator("[data-slot=pane]")
+  const findings = pane.locator("[data-slot=finding-list] > li")
+  await expect(findings).toHaveCount(3)
+  await expect(pane.getByRole("tab", { name: /^Errors/ })).toContainText("233")
+
+  // The next poll is answered busy, then asked again a moment later.
+  await page.clock.runFor(30_000)
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(2)
+  await expect(findings).toHaveCount(3)
+  await expect(pane.getByRole("alert")).toHaveCount(0)
+  await expect(pane).not.toContainText("being read for another request")
+  await page.clock.runFor(2_000)
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(3)
+  await expect(findings).toHaveCount(3)
+  await expect(pane.getByRole("tab", { name: /^Errors/ })).toContainText("233")
 })
 
 test("Errors reads every error log nginx writes and says whose each failure is", async ({
