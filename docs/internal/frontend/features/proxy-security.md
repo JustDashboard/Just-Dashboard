@@ -237,10 +237,12 @@ landed, and are one quiet "Nothing needs attention" line when none applies; with
 and nothing found the line is "Not every layer could be read" in amber instead (`unreadLine`),
 so an empty list is never an all-clear. The day's failed sign-ins have no row, and their one finding
 needs sshd to take passwords: their failure is said only then, as "Failed sign-ins could not be
-read", so a host with no sign-in record is not amber for ever. A read the server refuses (403) is
-the reader's limit, not an unreadable layer: it is "administrators only" (`held`), on its row and on
-the boundary, with no Retry. A Retry answered takes its button away, so the focus goes to the row's
-name, or the boundary's checks, rather than the page (`useRetryFocus`). **Protection**
+read", so a host with no sign-in record is not amber for ever. A read the server refuses for the
+reader's role (403 `forbidden`) is the reader's limit, not an unreadable layer: it is "administrators
+only" (`held`), on its row and on the boundary, with no Retry. Any other 403 (an address the
+allowlist stopped admitting, a password that must be changed) is unreadable, with Retry. A Retry
+answered takes its button away, so the focus goes to the row's name, the boundary's checks or the
+identity line's grade, without scrolling, rather than the page (`useRetryFocus`). **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
 word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table
@@ -254,7 +256,11 @@ says "unreadable" with Retry, and one the reader may not read says "administrato
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
 and the cards switch by the panel's own width (`@3xl/protection`), not the window's, so beside an
-open sidebar at 820px each layer is a card, as on a phone; the boundary's rows do the same. The **Access boundary** (`BoundaryPanel`)
+open sidebar at 820px each layer is a card, as on a phone; the boundary's rows do the same. A card
+is a list row and keeps its height: while its read is out or unreadable it holds the fact lines its
+layer can fill (`CARD_LINES`, bones while waiting, blank when unreadable), so an answer that lands
+late takes them rather than pushing the cards below down; only a sparser answer, or a line that
+wraps, changes it. The **Access boundary** (`BoundaryPanel`)
 lists Caddy-only ingress, allowlist, tailnet, SSH tunnels and preview boundaries as held, broken or
 unknown, with "4 of 5 held" in its head; a broken one is also a finding. Automatic posture findings
 and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.3 findings are not

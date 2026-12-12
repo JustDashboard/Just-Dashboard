@@ -10,6 +10,7 @@ import { Status, type Verdict } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Stale } from "@/components/stale"
+import { useRetryFocus } from "@/components/security/retry-focus"
 
 export const EXPOSURE_GRADE: Record<Exposure["grade"], { label: string; verdict: Verdict }> = {
   tailscale: { label: "Tailscale only", verdict: "ok" },
@@ -62,6 +63,11 @@ export function ExposureIdentity({
   onRetry?: () => void
   aside?: React.ReactNode
 }) {
+  // Answered, Retry goes away: the focus goes to the grade it brought.
+  const pressed = useRetryFocus(
+    () => exposure !== undefined,
+    () => document.querySelector<HTMLElement>("[data-slot=exposure-grade]"),
+  )
   if (!exposure && failed) {
     return (
       <IdentityHeader
@@ -76,7 +82,15 @@ export function ExposureIdentity({
             <span className="inline-flex items-center gap-2 align-top">
               <span>how the dashboard is reached</span>
               {onRetry && (
-                <Button size="xs" variant="outline" onClick={onRetry}>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-label="Retry how the dashboard is reached"
+                  onClick={() => {
+                    pressed("exposure")
+                    onRetry()
+                  }}
+                >
                   Retry
                 </Button>
               )}
@@ -115,7 +129,11 @@ export function ExposureIdentity({
         // A flex box of the name's own 24px line: inline, the grade's 22px
         // line stood on the name's baseline and made the line 26px, two more
         // than the bone it waits as.
-        <span className="flex h-6 min-w-0 items-center gap-2.5">
+        <span
+          data-slot="exposure-grade"
+          tabIndex={-1}
+          className="flex h-6 min-w-0 items-center gap-2.5 rounded-sm focus-ring"
+        >
           <Status verdict={grade.verdict} label={grade.label} className="text-title" />
           <Stale error={stale} />
         </span>

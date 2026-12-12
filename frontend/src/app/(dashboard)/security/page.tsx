@@ -156,7 +156,9 @@ export default function SecurityOverviewPage() {
 
       <ExposureIdentity
         exposure={exposure}
-        failed={reads.exposure.failed}
+        // Refused, the line has nothing to wait for: it says it is unreadable
+        // rather than standing as bones for good.
+        failed={reads.exposure.failed || reads.exposure.closed}
         stale={reads.exposure.stale}
         onRetry={refreshExposure}
       />

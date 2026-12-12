@@ -9,7 +9,8 @@ import { useCallback, useEffect, useRef } from "react"
  * Tab starting again from the top. Once the read for a key has answered and
  * the button pressed for it is gone with the focus on nothing, `target` takes
  * it: the row's own link, or the block that now holds the answer. Focus the
- * reader moved elsewhere in the meantime is left where it is.
+ * reader moved elsewhere in the meantime is left where it is, and so is the
+ * scroll: a reader who scrolled on while the read was out is not taken back.
  */
 export function useRetryFocus<K extends string>(
   answered: (key: K) => boolean,
@@ -22,7 +23,7 @@ export function useRetryFocus<K extends string>(
       pressed.current.delete(key)
       const active = document.activeElement
       if (button?.isConnected || (active && active !== document.body)) continue
-      target(key)?.focus()
+      target(key)?.focus({ preventScroll: true })
     }
   })
   return useCallback((key: K) => {

@@ -100,7 +100,7 @@ export function OverviewProtection({
               <LayerName layer={layer} />
               <LayerStatus layer={layer} onRetry={retry} />
             </span>
-            <CardFacts state={layer.state} />
+            <CardFacts layer={layer} />
           </li>
         ))}
       </ul>
@@ -190,25 +190,62 @@ function FactCells({ state }: { state: LayerState }) {
   )
 }
 
+type FactColumn = "through" | "now" | "open"
+
+const COLUMN_LABEL: Record<FactColumn, string> = { through: "Through", now: "Now", open: "Open to" }
+
+/**
+ * The fact lines each layer can fill on a phone's card. Intrusion prevention
+ * opens nothing, so it has no "Open to". A card waiting for its read, or
+ * unreadable with Retry, holds these lines, so the cards are a list whose
+ * rows keep their height: an answer that lands late, after the wait or a
+ * Retry, takes the lines held for it instead of pushing every card below it
+ * down. How many lines an answer fills is not known before it comes (a
+ * column can be empty, a long one wraps), so the lines held are the most it
+ * fills on one line each, the usual answer of a server that has the layer;
+ * a sparser answer can only make its card shorter, once.
+ */
+const CARD_LINES: Record<LayerId, readonly FactColumn[]> = {
+  firewall: ["through", "now", "open"],
+  intrusion: ["through", "now"],
+  ssh: ["through", "now", "open"],
+  access: ["through", "now", "open"],
+  "signed-in": ["through", "now", "open"],
+  connections: ["through", "now", "open"],
+}
+
+const CARD_GRID = "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-hint"
+
 /** A card's facts on a phone: each column a line, labelled, wrapping rather than cut. */
-function CardFacts({ state }: { state: LayerState }) {
-  if (state.kind === "reading")
+function CardFacts({ layer }: { layer: Layer }) {
+  const { state } = layer
+  // "administrators only" is known before anything is asked and never turns
+  // into an answer: nothing is held for one.
+  if (state.kind === "closed") return null
+  const columns = CARD_LINES[layer.id]
+  if (state.kind !== "read")
     return (
-      <span className="flex flex-col gap-1">
-        <Bone className="w-40" />
-      </span>
+      <dl
+        aria-hidden
+        data-slot="held-facts"
+        className={cn(CARD_GRID, state.kind === "failed" && "invisible")}
+      >
+        {columns.map((column) => (
+          <div key={column} className="contents">
+            <dt className="text-faint">{COLUMN_LABEL[column]}</dt>
+            <dd className="min-w-0">
+              {state.kind === "reading" ? <Bone className="w-32" /> : "\u00a0"}
+            </dd>
+          </div>
+        ))}
+      </dl>
     )
-  if (state.kind !== "read") return null
-  const lines = (
-    [
-      ["Through", state.through],
-      ["Now", state.now],
-      ["Open to", state.open],
-    ] as const
-  ).filter(([, facts]) => facts.length > 0)
+  const lines = columns
+    .map((column) => [COLUMN_LABEL[column], state[column]] as const)
+    .filter(([, facts]) => facts.length > 0)
   if (lines.length === 0) return null
   return (
-    <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-hint">
+    <dl className={CARD_GRID}>
       {lines.map(([label, facts]) => (
         <div key={label} className="contents">
           <dt className="text-faint">{label}</dt>

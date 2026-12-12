@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { exposure } from "./network-fixture"
 import { risen } from "./risen"
 import { rowHeights } from "./row-heights"
 import {
@@ -395,6 +396,33 @@ test("a read that answers after the wait lands in its row, and nothing moves", a
   expect((await layer(page, "intrusion").boundingBox())!.height).toBe(row)
 })
 
+test("on a phone a card that answers late takes the lines held for it, and the cards below stay", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  const open = await heldBack(page, "/fail2ban/", jails)
+  await page.goto("/security")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(5_100)
+  const card = page.locator("[data-section=overview-protection] li[data-layer=intrusion]")
+  const below = page.locator("[data-section=overview-protection] li[data-layer=ssh]")
+  await expect(card).toHaveAttribute("data-state", "failed")
+  // Held, not shown: an unreadable card says so on its own line, and its fact
+  // lines are kept blank for the answer.
+  await expect(card.locator("[data-slot=held-facts]")).toHaveCSS("visibility", "hidden")
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const [held, top] = [(await card.boundingBox())!.height, (await below.boundingBox())!.y]
+
+  open()
+  await expect(card).toHaveAttribute("data-state", "read")
+  await expect(card.locator("dl")).toContainText("fail2ban")
+  expect((await card.boundingBox())!.height).toBe(held)
+  expect((await below.boundingBox())!.y).toBe(top)
+})
+
 test("Retry pressed from the keyboard leaves the focus on the row when the read answers", async ({
   page,
 }) => {
@@ -413,6 +441,34 @@ test("Retry pressed from the keyboard leaves the focus on the row when the read 
   await expect(
     layer(page, "intrusion").getByRole("link", { name: "Intrusion prevention" }),
   ).toBeFocused()
+})
+
+test("a Retry answered after the reader scrolled on leaves the scroll where it is", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  const open = await heldBack(page, "/fail2ban/", jails)
+  await page.goto("/security")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(5_100)
+  const retry = layer(page, "intrusion").getByRole("button", { name: "Retry Intrusion prevention" })
+  await retry.focus()
+  await page.keyboard.press("Enter")
+  // The shell's scroller, not the window, holds the page.
+  const scroller = page.locator('[data-slot="sidebar-inset"] > div').last()
+  const scrolled = await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+    return element.scrollTop
+  })
+  expect(scrolled).toBeGreaterThan(0)
+  open()
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "read")
+  await expect(
+    layer(page, "intrusion").getByRole("link", { name: "Intrusion prevention" }),
+  ).toBeFocused()
+  expect(await scroller.evaluate((element) => element.scrollTop)).toBe(scrolled)
 })
 
 test("the boundary: Retry's answer takes the focus, and a refusal says who may read it", async ({
@@ -439,6 +495,22 @@ test("the boundary: Retry's answer takes the focus, and a refusal says who may r
   await expect(boundary).toContainText("administrators only")
   await expect(boundary.getByRole("button", { name: "Retry Access boundary" })).toHaveCount(0)
   await expect(page.locator("[data-slot=overview-findings]")).toHaveText("Nothing needs attention")
+
+  // A 403 that is not about the role (the allowlist stopped admitting this
+  // address) is a failure, never "administrators only" to an administrator.
+  await mockLogins(page, [], {
+    overrides: {
+      ...HEALTHY,
+      "/security/boundary": failure(403, "network_denied", "your network is not permitted"),
+    },
+  })
+  await page.goto("/security")
+  await settledPage(page)
+  await expect(boundary.getByRole("button", { name: "Retry Access boundary" })).toBeVisible()
+  await expect(boundary).not.toContainText("administrators only")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveText(
+    "Not every layer could be read",
+  )
 })
 
 test("failed sign-ins that cannot be read leave a keys-only server calm", async ({ page }) => {
@@ -703,6 +775,13 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   await expect(line).toContainText("Unreadable")
   await expect(line.getByRole("button", { name: "Retry" })).toBeVisible()
   await expect(layer(page, "access")).toHaveAttribute("data-state", "failed")
+
+  // Answered, Retry goes with the failure: the focus goes to the grade it
+  // brought, not to the page's body.
+  await page.route("**/api/v1/exposure", (route) => route.fulfill({ json: exposure }))
+  await line.getByRole("button", { name: "Retry how the dashboard is reached" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(line.locator("[data-slot=exposure-grade]")).toBeFocused()
 })
 
 /**
