@@ -518,7 +518,8 @@ failures made inside them) and tested table-driven over every capture. Every too
   that named an account and left without one is one more; PAM's lines are never counted (they repeat
   sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
   page says when it is the source. A bound that stopped the read sets `capped`, and every figure is a
-  floor. The summary folds by address (with `accounts`, how many names) and by account tried
+  floor; a bound cuts the oldest end, so a shorter window answered from that read (the overview's day
+  from the week's) that starts after its oldest line is whole and not `capped`. The summary folds by address (with `accounts`, how many names) and by account tried
   (`invalid` from sshd, `exists` from the host's accounts, and `noLogin` for one whose shell is
   `nologin` or `false`) and lists the `breaches`: an accept by password, keyboard-interactive or an
   unnamed method after failures from the same address (a key cannot be guessed, and failures before
