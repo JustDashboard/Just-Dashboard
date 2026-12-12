@@ -543,6 +543,12 @@ func TestSuricataRuleFileThroughAnAbsoluteLinkInTheHostRoot(t *testing.T) {
 	if rule, err := findRule(open, 7700003, []byte("7700003")); err != nil || rule == nil || rule.Message != "linked" {
 		t.Fatalf("rule %+v, %v", rule, err)
 	}
+	// What was resolved is opened as resolved: a link put in its place
+	// afterwards is not followed.
+	link("../../../../etc/shadow-like", "/usr/share/suricata/rules/swapped.rules")
+	if rule, err := findRule(root+"/usr/share/suricata/rules/swapped.rules", 7700004, []byte("7700004")); err == nil || rule != nil {
+		t.Fatalf("a link at the resolved path was followed: %+v, %v", rule, err)
+	}
 	if n, _, err := countRuleFile("/etc/suricata/rules/et.rules"); err != nil || n != 1 {
 		t.Fatalf("counted %d, %v: a linked file read as missing", n, err)
 	}

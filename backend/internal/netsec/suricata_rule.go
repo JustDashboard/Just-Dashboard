@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // A signature's detail is its rule: the text Suricata matched, where it is
@@ -129,7 +130,10 @@ func ruleFileWithin(path string, roots []string) (string, bool) {
 }
 
 func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
-	f, err := os.Open(path)
+	// The path is resolved already (ruleFileWithin): its last level is no
+	// link, and one swapped in since is not followed. Opened without
+	// waiting, so a pipe swapped in cannot hold the route.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
