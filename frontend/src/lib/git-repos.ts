@@ -1,4 +1,5 @@
 import type { GitPullRequest, GitPullRequestSummary, GitRepo } from "@/lib/types"
+import { decodeSegment } from "@/lib/route-params"
 
 /**
  * How the Git page arranges the checkouts on this host.
@@ -56,10 +57,12 @@ export function parseRemote(remote: string | undefined): RemoteOrigin | undefine
     }
   }
 
+  // A `%` that starts no escape (`50%`) is read as written: git allows it,
+  // and a throw here took down every page that lists checkouts.
   const segments = path
     .split("/")
     .filter(Boolean)
-    .map((s) => decodeURIComponent(s))
+    .map((segment) => decodeSegment(segment))
   if (segments.length === 0) return undefined
   const last = segments[segments.length - 1].replace(/\.git$/i, "")
   const name = last || segments[segments.length - 1]

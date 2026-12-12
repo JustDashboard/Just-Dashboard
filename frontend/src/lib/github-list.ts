@@ -19,7 +19,7 @@ export type GitHubListFilters = {
   sort: GitHubListSort
 }
 
-/** The `useSessionState` key both the list and the rail keep the filters under. */
+/** The `useSessionState` key the list keeps its filters under, for the reader's way back to it. */
 export const GITHUB_LIST_FILTERS_KEY = "github.list.filters"
 
 export const GITHUB_LIST_DEFAULTS: GitHubListFilters = {

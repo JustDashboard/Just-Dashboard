@@ -564,6 +564,14 @@ const ITEM_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = 
   ["/databases/1/performance/tables/public.orders", (page) => mockDatabases(page, LABELLED)],
   ["/databases/1/performance/sessions/52", (page) => mockDatabases(page, LABELLED)],
   ["/github/northwind/api?account=1", (page) => mockGitHubRepo(page)],
+  // Its Commits workbench: the branches beside the picked branch's history.
+  ["/github/northwind/api?account=1&tab=commits", (page) => mockGitHubRepo(page)],
+  // Its Actions workbench: the workflows beside their runs, the run verbs drawn.
+  ["/github/northwind/api?account=1&tab=actions&workflow=701", (page) => mockGitHubRepo(page)],
+  // Its Access, as a role that has acts held (each with its ⓘ) and as an admin's people.
+  ["/github/acme-labs/design-system?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=settings", (page) => mockGitHubRepo(page)],
   ["/github", (page) => mockGitHubPage(page)],
   // A stack project's page, with something for the person to do on it, so
   // its notices, its service cards and its accounts are all drawn.
@@ -2289,6 +2297,12 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockImages(page),
     (page) => page.getByRole("heading", { name: "Names", exact: true }),
   ],
+  // A GitHub repository's Actions: its workflows beside their runs.
+  [
+    "/github/northwind/api?account=1&tab=actions",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-runs] [data-run='9101']"),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
@@ -2330,6 +2344,23 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     "/databases/5/schema",
     mockLoadedDatabases,
     (page) => page.locator("[data-slot=collection-rail]").getByText("orders"),
+  ],
+  [
+    "/github/northwind/api?account=1&tab=commits",
+    (page) => mockGitHubRepo(page),
+    (page) =>
+      page.locator("[data-slot=github-commits]").getByText("Bill annual plans on the renewal date"),
+  ],
+  // A repository's Pull requests and Issues: the list beside the one read.
+  [
+    "/github/northwind/api?account=1&tab=pulls",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-pull]").getByText("Invoices go out as"),
+  ],
+  [
+    "/github/northwind/api?account=1&tab=issues",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-issue]").getByText("for a GBP refund"),
   ],
 ]
 

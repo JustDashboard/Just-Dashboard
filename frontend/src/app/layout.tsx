@@ -55,9 +55,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           {children}
           {/* Position and surface are sonner's defaults — bottom right, one
-              neutral popover for every type. `closeButton` is the one addition:
-              a failure carries its reason underneath it and stays up for
-              twelve seconds or until dismissed, which is too long to wait out. */}
+              neutral popover for every type — lifted above the bottom stack
+              (components/ui/sonner.tsx). `closeButton` is the one addition:
+              a failure carries its reason underneath it and stays up until
+              dismissed, which is too long to wait out. */}
           <Toaster closeButton />
         </AuthProvider>
       </body>

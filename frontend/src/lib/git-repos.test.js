@@ -64,6 +64,16 @@ describe("reading a remote", () => {
     expect(parseRemote("")).toBeUndefined()
     expect(parseRemote(undefined)).toBeUndefined()
   })
+
+  test("a % that starts no escape is read as written, not thrown at the page", () => {
+    expect(parseRemote("https://github.com/acme/%zz.git")).toEqual({
+      host: "github.com",
+      owner: "acme",
+      name: "%zz",
+    })
+    expect(parseRemote("git@github.com:acme/50%.git")?.name).toBe("50%")
+    expect(parseRemote("https://github.com/acme/%61pi.git")?.name).toBe("api")
+  })
 })
 
 describe("shelving checkouts", () => {

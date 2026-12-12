@@ -165,6 +165,8 @@ func gitErr(err error) error {
 		return httpx.Err(http.StatusForbidden, "outside_roots", err.Error())
 	case errors.Is(err, gitx.ErrProtected):
 		return httpx.Err(http.StatusConflict, "protected", err.Error())
+	case errors.Is(err, gitx.ErrRemoteMismatch):
+		return httpx.Err(http.StatusConflict, "remote_mismatch", err.Error())
 	case errors.Is(err, gitx.ErrNotARepo), errors.Is(err, gitx.ErrInvalidRef):
 		return httpx.Refused(err)
 	}
