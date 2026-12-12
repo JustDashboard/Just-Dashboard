@@ -189,6 +189,39 @@ func TestTheTestCopyReadsLinksAsFail2banDoes(t *testing.T) {
 	}
 }
 
+// A directory link that loops back up is followed a bounded number of
+// levels, within the copy's file bound, and then refuses the change as
+// untested; nothing is written live and no copy is left.
+func TestALinkLoopInTheConfigurationIsBounded(t *testing.T) {
+	tested := false
+	dir, path := f2bR2Setup(t, func(_ context.Context, _ string, args ...string) (string, error) {
+		if len(args) == 3 && args[0] == "-c" {
+			tested = true
+		}
+		return "OK", nil
+	})
+	if err := os.Symlink("..", filepath.Join(dir, "jail.d", "up")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".", filepath.Join(dir, "here")); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, err := New().updateOverride(t.Context(), path, func(string) string { return "[sshd]\nbantime = 600\n" })
+	if err == nil || !strings.Contains(err.Error(), "could not be tested") || tested {
+		t.Fatalf("err=%v tested=%v", err, tested)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the untested drop-in was written: %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*")); len(left) != 0 {
+		t.Fatalf("copies left: %v", left)
+	}
+}
+
 // The size bound is read from the directory listing, before a byte of the
 // file is: a log left in /etc/fail2ban is not read whole into memory first.
 func TestAFileOverTheCopysBoundIsNotRead(t *testing.T) {
