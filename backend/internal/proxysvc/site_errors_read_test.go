@@ -68,8 +68,10 @@ func TestTailReadCountsWhatItRead(t *testing.T) {
 // Parsing and grouping are linear in what was read, however a line is made:
 // a megabyte-long URI, a message of nothing but quotes and digits, the
 // request context repeated, and many distinct long lines. A whole 8 MB tail
-// of them is read and grouped in well under a second, and no pattern is
-// longer than its bound, so neither is the answer.
+// of them is read and grouped in under a fifth of a second (a second under the
+// race detector on a loaded runner), and no pattern is longer than its bound,
+// so neither is the answer. The five seconds allowed are as other linear-time
+// checks here allow: a quadratic pass over the megabyte line takes minutes.
 func TestErrorLinesAreGroupedInLinearTimeAndBounded(t *testing.T) {
 	h := newErrorLogHost(t)
 	at := nginxAt(time.Minute)
@@ -91,7 +93,7 @@ func TestErrorLinesAreGroupedInLinearTimeAndBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("grouped in %v", took)
-	if took > time.Second {
+	if took > 5*time.Second {
 		t.Fatalf("grouping %d lines took %v", len(lines), took)
 	}
 	if report.Lines != len(lines) {
