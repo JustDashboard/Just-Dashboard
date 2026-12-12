@@ -216,8 +216,9 @@ whether it worked and any host key fingerprint, never the keys or the error text
 destination as the form holds it, before anything is saved: `{targetKind, target, secrets?, jobId?,
 forgetHostKey?}`. A local path gets the checks a save makes of a destination (a full path, through
 `files.Resolve`, shared with the server; `Store.CheckLocalDestination`), and the folders the probe had to
-make to write in are removed again once it has run (`backups.TryLocalTarget`), so a try leaves nothing on
-the server. The probe runs under a two-minute limit (an S3 bucket's answer under 30 seconds of it). With no secrets and a `jobId` of the
+make to write in are removed again once it has run (`backups.TryLocalTarget`: by rmdir, deepest first, and
+each only while the path is still that same folder, so a folder someone wrote into meanwhile is theirs and
+stays; nothing is made again after the folders are made), so a try leaves nothing on the server. The probe runs under a two-minute limit (an S3 bucket's answer under 30 seconds of it). With no secrets and a `jobId` of the
 same kind that is not a partner job, that job's sealed keys are used. For SFTP, the same server as `jobId`'s
 job (`backups.SameSFTPServer`), with no `hostKey` typed and `forgetHostKey` false, is held to that job's
 pinned key, so a changed key is refused as its next run would refuse it; any other server is reached

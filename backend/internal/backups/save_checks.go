@@ -314,7 +314,13 @@ func TryLocalTarget(ctx context.Context, path string) error {
 			return err
 		}
 	}
-	return TestTarget(ctx, &Job{Name: "destination test", TargetKind: TargetLocal, Target: TargetConfig{Path: clean}}, nil, nil)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Not TestTarget, whose MkdirAll would make again, untracked and so left
+	// behind, a folder of the path taken away meanwhile: the try says the
+	// folder is not there to write to instead.
+	return probeLocalFolder(clean)
 }
 
 // tryLocalMkdir is os.Mkdir, a seam for a test that makes a folder at the

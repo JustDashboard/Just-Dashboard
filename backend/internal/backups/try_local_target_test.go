@@ -128,6 +128,39 @@ func TestBackupsTryLocalTargetTakesAwayOnlyWhatItMade(t *testing.T) {
 		}
 	}
 
+	// A try that fails halfway takes away what it had made by then.
+	halfway := filepath.Join(root, "halfway", "child", "leaf")
+	tryLocalMkdir = func(name string, perm os.FileMode) error {
+		if name == halfway {
+			return os.ErrPermission
+		}
+		return os.Mkdir(name, perm)
+	}
+	if err := TryLocalTarget(ctx, halfway); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("a try that could not make its folder said %v", err)
+	}
+	tryLocalMkdir = os.Mkdir
+	if _, err := os.Lstat(filepath.Join(root, "halfway")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the folders made before the failure were left: %v", err)
+	}
+
+	// The folder is taken away by someone else before the try writes in it:
+	// the try says so, and makes nothing again that it would then leave.
+	gone := filepath.Join(root, "gone", "child", "leaf")
+	tryLocalMkdir = func(name string, perm os.FileMode) error {
+		if err := os.Mkdir(name, perm); err != nil || name != gone {
+			return err
+		}
+		return os.Remove(name)
+	}
+	if err := TryLocalTarget(ctx, gone); err == nil {
+		t.Fatal("a folder taken away before the write was tried as fine")
+	}
+	tryLocalMkdir = os.Mkdir
+	if _, err := os.Lstat(filepath.Join(root, "gone")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a folder was made again and left: %v", err)
+	}
+
 	if err := TryLocalTarget(ctx, "relative/path"); !errors.Is(err, errRelativePath) {
 		t.Fatalf("a relative path was tried: %v", err)
 	}
