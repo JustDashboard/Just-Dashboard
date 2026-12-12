@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test"
-import { json } from "./host-fixture"
+import { json, user } from "./host-fixture"
 import {
   BRIDGE,
   computers,
   ENGINE,
+  PEERS,
   instruction,
   mockRemoteDesktop,
   overview,
@@ -18,21 +19,25 @@ import { risen } from "./risen"
 const computerRows = (page: Page) =>
   page.getByRole("list", { name: "Computers" }).locator("[data-slot=choice-row]")
 
-test("the overview draws the computers as the picture and one-line rows, without tiles, cards or a band", async ({
+test("the overview opens on the computers as cards, with no picture, tiles or arrows", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await mockRemoteDesktop(page)
   await page.goto("/remote-desktop")
 
   // The identity line is laid out as a project's header: the verdict beside
-  // the name, one command at the end and the rest in the menu after it.
+  // the name, one command at the end and the rest in the menu after it. How
+  // many are ready is the verdict's and how many there are the section's,
+  // not facts as well.
   const identity = page.locator("[data-slot=host-identity]")
   await expect(identity).toHaveAttribute("data-layout", "project")
   await expect(identity).toContainText("Remote Desktop")
-  await expect(identity).toContainText("4 computers")
-  await expect(identity).toContainText("2 ready now")
   await expect(identity).toContainText("1 session open")
+  await expect(identity).not.toContainText("4 computers")
   await expect(identity).toContainText("over Tailscale")
+  await expect(identity).not.toContainText("ready now")
+  await expect(identity).not.toContainText("nothing open to the internet")
   await expect(identity.getByRole("link", { name: "Add a computer" })).toHaveAttribute(
     "href",
     "/remote-desktop/new",
@@ -40,59 +45,88 @@ test("the overview draws the computers as the picture and one-line rows, without
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
-  const picture = page.locator("[data-slot=computer-picture]")
-  await expect(picture.getByText("This browser")).toBeVisible()
-  await expect(picture.getByRole("link", { name: "office-pc" })).toHaveAttribute(
-    "href",
-    `/remote-desktop/${OFFICE}`,
-  )
-  await expect(picture).toContainText("Screen Sharing not answering")
-  await expect(picture).toContainText("guacd 1.6.0 · Moonlight Web 2.10.0")
-
+  // No picture of how a session travels (the operator, 11 Dec 2026): what it
+  // drew is the cards' words and the line's facts.
+  await expect(page.locator("[data-slot=computer-picture]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByText("This browser")).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Time on each" })).toHaveCount(0)
 
-  // A computer is one line: its system's mark, its name over the server on it
-  // and where the dashboard signs in, its state, and how far and how lately.
+  const section = page.getByRole("region", { name: "Computers" })
+  await expect(section.locator("[data-slot=panel-header]")).toContainText("4 computers")
+  await expect(section.locator("[data-slot=panel-header]")).not.toContainText("ready")
+
+  // A computer is one card: its system's mark, its name over the ways in and
+  // where the dashboard signs in, its state over its line, and its round
+  // trip over its path.
   const rows = computerRows(page)
   await expect(rows).toHaveCount(4)
   const office = rows.filter({ hasText: "office-pc" })
   await expect(office.getByRole("img", { name: "Windows" })).toBeVisible()
   await expect(office).toContainText("Remote Desktop · operator@office-pc:3389")
   await expect(office.locator("[data-slot=computer-state]")).toHaveAttribute("data-state", "live")
-  // The fixture's clock is read when its worker starts, so "ten minutes ago"
-  // is older by however long the worker has run.
-  await expect(office.locator("[data-slot=computer-state]")).toHaveText(
-    /^In a session43 ms direct · used \d+[mh] ago$/,
-  )
-  const mac = rows.filter({ hasText: "studio-mac" })
-  await expect(mac.getByRole("img", { name: "macOS" })).toBeVisible()
-  await expect(mac).toContainText("Screen Sharing · studio-mac:5900")
-  await expect(mac.locator("[data-slot=computer-state]")).toHaveText("Not answeringnever used")
-  await expect(
-    rows.filter({ hasText: "kids-laptop" }).locator("[data-slot=computer-state]"),
-  ).toHaveText("Offlinenever used")
+  // The fixture's clock is read when its worker starts, so "ten minutes" is
+  // longer by however long the worker has run.
+  await expect(office.locator("[data-slot=computer-state]")).toHaveText(/^In a sessionfor \d+[mh]$/)
+  await expect(office.locator("[data-slot=computer-trip]")).toHaveText("43 msdirect")
+  // The card is the press: its name opens the screen, and nothing else in it
+  // says so again, neither an arrow nor a Connect button.
   await expect(office.getByRole("link", { name: "Connect to office-pc" })).toHaveAttribute(
     "href",
     `/remote-desktop/${OFFICE}`,
   )
-  // No card of figures is left: the three cells are one line of words.
-  await expect(page.locator("[data-card=computer]")).toHaveCount(0)
-  await expect(page.getByText("Round trip", { exact: true })).toHaveCount(0)
-  // Paired with Sunshine, the Mac offers Stream beside Connect; the others do not.
-  await expect(page.getByRole("link", { name: "Stream studio-mac with Sunshine" })).toHaveAttribute(
-    "href",
-    `/remote-desktop/${MAC}?mode=stream`,
-  )
-  await expect(page.getByRole("link", { name: /^Stream .* with Sunshine$/ })).toHaveCount(1)
+  await expect(page.locator("[data-slot=choice-row] span.shrink-0 > svg")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /^Connect$/ })).toHaveCount(0)
 
-  // A desktop on the tailnet that is not added yet is one press from the flow;
-  // the phone on the same tailnet is not offered.
+  // Paired with Sunshine, the Mac opens in Stream and says so first; what is
+  // not saved is said where the session would stop to ask for it.
+  const mac = rows.filter({ hasText: "studio-mac" })
+  await expect(mac.getByRole("img", { name: "macOS" })).toBeVisible()
+  await expect(mac).toContainText("Stream and Screen Sharing · studio-mac:5900 · no account saved")
+  await expect(mac.locator("[data-slot=computer-state]")).toHaveText("Not answeringnever used")
+  await expect(mac.locator("[data-slot=computer-trip]")).toHaveText("")
+  // An offline computer says when the tailnet last saw it.
+  await expect(
+    rows.filter({ hasText: "kids-laptop" }).locator("[data-slot=computer-state]"),
+  ).toHaveText(/^Offlineseen \d+h ago$/)
+  await expect(rows.filter({ hasText: "gaming-pc" })).toContainText(
+    "Remote Desktop · operator@gaming-pc:3389",
+  )
+
+  // A desktop on the tailnet that is not added yet is one press from the
+  // flow; the phone on the same tailnet is not offered.
   const tailnet = page.getByRole("list", { name: "Desktops on the tailnet" })
   await expect(tailnet.getByRole("link", { name: "Add workshop-pc" })).toHaveAttribute(
     "href",
     "/remote-desktop/new?peer=n06",
   )
   await expect(tailnet).not.toContainText("phone")
+  // Under the computers here, so a card keeps its whole line ("no account
+  // saved" was cut off it with a column beside); beside them on a wide screen.
+  const boxes = () =>
+    Promise.all([
+      section.boundingBox(),
+      page.getByRole("region", { name: "On your tailnet" }).boundingBox(),
+    ])
+  const [under, below] = await boxes()
+  expect(below!.y).toBeGreaterThan(under!.y + under!.height)
+  await expect
+    .poll(() =>
+      mac
+        .locator("[data-slot=computer-ways]")
+        .evaluate((line) => line.scrollWidth <= line.clientWidth),
+    )
+    .toBe(true)
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await expect
+    .poll(async () => {
+      const [computersBox, tailnetBox] = await boxes()
+      return (
+        tailnetBox!.x > computersBox!.x + computersBox!.width &&
+        Math.round(tailnetBox!.y) === Math.round(computersBox!.y)
+      )
+    })
+    .toBe(true)
 })
 
 for (const width of [1280, 390]) {
@@ -155,26 +189,24 @@ for (const width of [1280, 390]) {
       // No room for the columns: the state and the reading are the second
       // line, what is not saved takes the reading's place, and the row is
       // the press that opens the screen.
-      await expect(rows.first().getByRole("link", { name: "Connect to office-pc" })).toBeHidden()
+      await expect(rows.first().locator("[data-slot=computer-state]")).toBeHidden()
       await expect(rows.first().locator("[data-slot=computer-line]")).toHaveText(
-        /^In a session· 43 ms direct · used \d+[mh] ago$/,
+        /^In a session· for \d+[mh]$/,
       )
       await expect(rows.first().locator("[data-slot=computer-line]")).toBeVisible()
+      // The round trip ends the name's line.
+      await expect(rows.first()).toContainText("43 ms")
       await expect(unsaved.locator("[data-slot=computer-line]")).toHaveText(
         "Ready· no account saved, no password saved",
       )
-      await rows.first().getByRole("link", { name: "Open the screen of office-pc" }).click()
+      await rows.first().getByRole("link", { name: "Connect to office-pc" }).click()
       await expect(page).toHaveURL(new RegExp(`/remote-desktop/${OFFICE}$`))
     } else {
-      await expect(unsaved.locator("[data-slot=computer-state]")).toHaveText(
-        "Ready43 ms relay fra · used 1d ago",
-      )
+      await expect(unsaved.locator("[data-slot=computer-state]")).toHaveText("Readyused 1d ago")
+      await expect(unsaved.locator("[data-slot=computer-trip]")).toHaveText("43 msrelay fra")
       await expect(
-        rows
-          .filter({ hasText: "render-box" })
-          .locator("[data-slot=computer-state]")
-          .getByTitle("VNC is not answering (timeout)"),
-      ).toBeVisible()
+        rows.filter({ hasText: "render-box" }).locator("[data-slot=computer-state]"),
+      ).toHaveAttribute("title", "VNC is not answering (timeout)")
     }
   })
 
@@ -200,7 +232,7 @@ for (const width of [1280, 390]) {
     }
     const loading = await place()
     release()
-    await expect(identity).toContainText("4 computers")
+    await expect(identity).toContainText("1 session open")
     await risen(page)
     expect(await place()).toEqual(loading)
   })
@@ -215,7 +247,7 @@ for (const width of [320, 390]) {
     await mockRemoteDesktop(page)
     await page.goto("/remote-desktop")
     const line = page.locator("[data-slot=host-identity]")
-    await expect(line).toContainText("4 computers")
+    await expect(line).toContainText("1 session open")
     await risen(page)
     // Each control in the facts, and whether the line's clip shows it.
     const controls = await line.evaluate((root) => {
@@ -252,10 +284,9 @@ for (const width of [320, 390]) {
     }
     for (const control of controls)
       expect(reached.has(control.name), `${control.name} is a Tab stop`).toBe(control.shown)
-    if (width === 320) {
-      // The narrow phone has no room for the link to the tailnet, so it is left off whole.
-      expect(controls.find((control) => control.name === "over Tailscale")?.shown).toBe(false)
-    }
+    // With the computers counted in the section's head rather than here, the
+    // narrowest phone has room for the link to the tailnet too.
+    expect(controls.find((control) => control.name === "over Tailscale")?.shown).toBe(true)
   })
 }
 
@@ -543,6 +574,10 @@ test("removing a computer asks first and leaves the computer itself alone", asyn
   await expect(page.getByRole("dialog", { name: "Remove studio-mac" })).toContainText(
     "Nothing changes on the computer itself",
   )
+  // The files a session put in the computer's drive folder here go with it.
+  await expect(page.getByRole("dialog", { name: "Remove studio-mac" })).toContainText(
+    "the files its sessions left here",
+  )
   await page
     .getByRole("dialog", { name: "Remove studio-mac" })
     .getByRole("button", { name: "Remove" })
@@ -569,10 +604,22 @@ test("a computer is edited from its row's menu, and the line's menu reads every 
   expect(calls.updated[0].body).toMatchObject({ name: "front-desk", host: "office-pc" })
   await expect(dialog).toBeHidden()
 
-  // The row's menu also streams; the line's own menu holds what is not the one command.
+  // A card's menu holds the ways in the card does not take: both modes by
+  // name for a computer paired with Sunshine, its own first, and setting
+  // Stream up for one that is not.
   await page.getByRole("button", { name: "Actions for studio-mac" }).click()
-  await expect(page.getByRole("menuitem")).toHaveText(["Stream with Sunshine", "Edit", "Remove"])
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Open in Stream",
+    "Open in Control",
+    "Edit",
+    "Remove",
+  ])
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.getByRole("button", { name: "Actions for gaming-pc" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Set up Stream", "Edit", "Remove"])
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
   const before = reads
   await page
     .locator("[data-slot=host-identity]")
@@ -594,9 +641,197 @@ test("an account that may not administer the server is told so, with nothing to 
     }),
   )
   await page.goto("/remote-desktop")
-  await expect(page.locator("[data-slot=error-state]")).toBeVisible()
+  await expect(page.locator("[data-slot=needs-admin]")).toContainText(
+    "Remote Desktop needs an administrator",
+  )
+  await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Add a computer" })).toHaveCount(0)
   await expect(page.locator("[data-slot=choice-row]")).toHaveCount(0)
+})
+
+test("an account without the capability is told so before anything is asked", async ({ page }) => {
+  await mockRemoteDesktop(page)
+  await page.route("**/api/v1/auth/session", (route) =>
+    json(route, {
+      ...user,
+      capabilities: user.capabilities.filter((capability) => capability !== "system.admin"),
+    }),
+  )
+  let asked = 0
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/remote-desktop/") asked += 1
+  })
+  await page.goto("/remote-desktop")
+  await expect(page.locator("[data-slot=needs-admin]")).toBeVisible()
+  await expect(page.locator("[data-slot=choice-row]")).toHaveCount(0)
+  expect(asked).toBe(0)
+})
+
+// The session's socket takes only the terminal's capability, but every read
+// a session makes is the administrator's: a terminal-only account that opens
+// a session's or the add flow's address is told what the overview tells it.
+for (const path of [`/remote-desktop/${MAC}?mode=control`, "/remote-desktop/new"]) {
+  test(`a terminal-only account at ${path.split("?")[0]} is told so and asks nothing`, async ({
+    page,
+  }) => {
+    await mockRemoteDesktop(page)
+    await page.route("**/api/v1/auth/session", (route) =>
+      json(route, {
+        ...user,
+        capabilities: user.capabilities.filter((capability) => capability !== "system.admin"),
+      }),
+    )
+    const asked: string[] = []
+    const note = (address: string) => {
+      const { pathname } = new URL(address)
+      if (pathname.startsWith("/api/v1/remote-desktop")) asked.push(pathname)
+    }
+    page.on("request", (request) => note(request.url()))
+    page.on("websocket", (socket) => note(socket.url()))
+    await page.goto(path)
+    await expect(page.locator("[data-slot=needs-admin]")).toContainText(
+      "Remote Desktop needs an administrator",
+    )
+    await expect(page.locator("[data-slot=held-session]")).toHaveCount(0)
+    await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
+    await page.waitForLoadState("networkidle")
+    expect(asked).toEqual([])
+  })
+}
+
+test("beside the sidebar on a tablet, a card keeps what is not saved and cuts the address instead", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await expect(page.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute(
+    "data-state",
+    "expanded",
+  )
+  const mac = computerRows(page).filter({ hasText: "studio-mac" })
+  const line = mac.locator("[data-slot=computer-ways]")
+  await expect(line).toBeVisible()
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const gap = line.locator("[data-slot=computer-gap]")
+  await expect(gap).toHaveText(" · no account saved")
+  const [lineBox, gapBox] = await Promise.all([line.boundingBox(), gap.boundingBox()])
+  // The warning is whole and inside the line; the ways in are what give way.
+  expect(gapBox!.x + gapBox!.width).toBeLessThanOrEqual(lineBox!.x + lineBox!.width + 0.5)
+  expect(await gap.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(
+    await line
+      .locator("span.truncate")
+      .first()
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true)
+})
+
+test("a server off the tailnet says so in the line and beside the computers", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockRemoteDesktop(page, {
+    overview: overview({
+      tailnet: { installed: true, running: false, peers: [], error: "tailscaled is stopped" },
+    }),
+  })
+  await page.goto("/remote-desktop")
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity).toContainText("this server is off the tailnet")
+  await expect(identity).not.toContainText("over Tailscale")
+  const aside = page.getByRole("region", { name: "On your tailnet" })
+  await expect(aside.locator("[data-slot=missing-thing][data-thing=tailscale]")).toContainText(
+    "This server is off the tailnet",
+  )
+  await expect(aside.getByRole("link", { name: "Open Tailscale" })).toHaveAttribute(
+    "href",
+    "/network/vpn",
+  )
+  await expect(computerRows(page)).toHaveCount(4)
+})
+
+test("every desktop added leaves no tailnet column, and the computers take the width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const [, gaming] = computers() as Record<string, unknown>[]
+  await mockRemoteDesktop(page, {
+    overview: overview({
+      computers: [gaming],
+      sessions: [],
+      tailnet: { installed: true, running: true, peers: [PEERS[1]] },
+    }),
+  })
+  await page.goto("/remote-desktop")
+  await expect(computerRows(page)).toHaveCount(1)
+  await expect(page.getByRole("region", { name: "On your tailnet" })).toHaveCount(0)
+  const [section, line] = await Promise.all([
+    page.getByRole("region", { name: "Computers" }).boundingBox(),
+    page.locator("[data-slot=host-identity]").boundingBox(),
+  ])
+  expect(Math.round(section!.width)).toBe(Math.round(line!.width))
+  // Every computer is ready: the verdict says so without "All 1", and the
+  // head how many there are.
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("Ready")
+  await expect(page.locator("[data-slot=host-identity]")).not.toContainText("All 1")
+  await expect(page.getByRole("region", { name: "Computers" })).toContainText("1 computer")
+})
+
+test("a read that fails after the first keeps the cards and says they are not updating", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await expect(computerRows(page)).toHaveCount(4)
+  await page.route("**/api/v1/remote-desktop/", (route) =>
+    route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "bad_gateway", message: "the backend is restarting" },
+      }),
+    }),
+  )
+  await page
+    .locator("[data-slot=host-identity]")
+    .getByRole("button", { name: "More actions" })
+    .click()
+  await page.getByRole("menuitem", { name: "Check every computer again" }).click()
+  const head = page.getByRole("region", { name: "Computers" }).locator("[data-slot=panel-header]")
+  await expect(head.locator("[data-slot=stale]")).toContainText("Not updating")
+  await expect(computerRows(page)).toHaveCount(4)
+})
+
+test("a paired Mac's card menu opens it in Control by name", async ({ page }) => {
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await page.getByRole("button", { name: "Actions for studio-mac" }).click()
+  await page.getByRole("menuitem", { name: "Open in Control" }).click()
+  await expect(page).toHaveURL(new RegExp(`/remote-desktop/${MAC}\\?mode=control$`))
+})
+
+test("a saved password can be forgotten from Edit, and is kept unless asked", async ({ page }) => {
+  const { calls } = await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await page.getByRole("button", { name: "Actions for gaming-pc" }).click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  const dialog = page.getByRole("dialog", { name: "Edit gaming-pc" })
+  await dialog.getByRole("button", { name: "Forget it" }).click()
+  await expect(dialog).toContainText("Forgotten on save")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect.poll(() => calls.updated.length).toBe(1)
+  expect(calls.updated[0].body).toMatchObject({ password: "" })
+  await expect(dialog).toBeHidden()
+
+  await page.getByRole("button", { name: "Actions for gaming-pc" }).click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  await dialog.getByLabel("Name", { exact: true }).fill("")
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled()
+  await dialog.getByLabel("Name", { exact: true }).fill("gaming-rig")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect.poll(() => calls.updated.length).toBe(2)
+  // An untouched password field is left out, which keeps the saved one.
+  expect(calls.updated[1].body).not.toHaveProperty("password")
 })
 
 test("Stream pairs with Sunshine, keeps the PIN over Control while it is typed, then frames the stream", async ({

@@ -1,62 +1,66 @@
 "use client"
 
-import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { Pencil, Play, Trash } from "@/components/icons"
 import {
+  defaultSessionMode,
   osLabel,
-  protocolLabel,
   reachability,
   sessionHref,
+  sessionModeHref,
   type RdComputerView,
 } from "@/lib/remote-desktop"
 import { cn } from "@/lib/utils"
 import { ChoiceRow } from "@/components/choice-row"
 import { Status } from "@/components/status-dot"
-import { Button } from "@/components/ui/button"
-import { VerbMenu } from "@/components/verbs"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { ComputerMark, reachTone } from "@/components/remote-desktop/marks"
 import {
-  readingLine,
+  roundTrip,
   signInAddress,
   signInGap,
+  stateDetail,
   stateWord,
+  waysIn,
 } from "@/components/remote-desktop/computer-reading"
 
 /**
- * One computer on the Remote Desktop page: a one-line row you open, drawn as
- * its system.
+ * One computer on the Remote Desktop page, as a card you open: a press
+ * anywhere on it opens the screen, in the computer's own mode.
  *
- * Left to right it answers what the reader asks before connecting: which
- * machine (its system's mark, its name over the server on it and where the
- * dashboard signs in), whether it can be reached now (a dot and a word), how
- * far it is and when it was last used (one line), then Connect, Stream beside
- * it once the computer is paired with Sunshine, and the menu. It was a 200px
- * card with three figure cells under a picture that already draws every
- * computer; a row is one height whatever the computer's state, and its
- * columns line up down the list.
+ * Left to right it answers what the reader asks before connecting, in the
+ * columns the Docker overview's containers keep: which machine (its
+ * system's mark, its name over the ways the card opens it and where the
+ * dashboard signs in), whether it can be opened now (a dot and a word, over
+ * how long its session has run, when it was last used or when the tailnet
+ * last saw it), and how far it is (the round trip over its path).
  *
- * A press anywhere on the row opens the session, except on a control of its
- * own. A computer in a session runs a light round its edge. On a phone the
- * row is the mark, the name over its state and reading, and the menu: the
- * press that opens it is the row itself.
+ * No arrow and no Connect button: the operator found both said what the card
+ * already does (11 Dec 2026). The other way in, Control for a Mac that opens
+ * in Stream and Stream for a PC that opens in Control, or setting Stream up,
+ * is in the menu with Edit and Remove. A computer in a session runs a light
+ * round its edge.
+ *
+ * On a phone the round trip ends the name's line and the state is the line
+ * under it, with what is not saved in its place: it is what the session will
+ * stop to ask for.
  */
 export function ComputerRow({
   computer,
   index,
+  now,
   onEdit,
   onRemove,
 }: {
   computer: RdComputerView
   index: number
+  now: number
   onEdit: () => void
   onRemove: () => void
 }) {
-  const router = useRouter()
-  const href = sessionHref(computer.id)
   const reach = reachability(computer)
   const state = stateWord(reach)
-  const reading = readingLine(computer, reach)
+  const detail = stateDetail(computer, reach, now)
+  const trip = roundTrip(computer, reach)
   const gap = signInGap(computer)
   const off = reach.kind === "offline"
   const status = (
@@ -70,88 +74,123 @@ export function ComputerRow({
   return (
     <ChoiceRow
       index={index}
-      href={href}
-      verb={`Open the screen of ${computer.name}`}
+      href={sessionHref(computer.id)}
+      verb={`Connect to ${computer.name}`}
       busy={reach.kind === "live"}
+      // No arrow, at the operator's word: a card is plainly a press.
+      arrow={false}
       leading={
         <span role="img" aria-label={osLabel(computer.os)} title={osLabel(computer.os)}>
           <ComputerMark os={computer.os} size="sm" className={cn(off && "opacity-60")} />
         </span>
       }
-      title={computer.name}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate" title={computer.name}>
+            {computer.name}
+          </span>
+          {trip && (
+            <span className="numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal text-muted-foreground sm:hidden">
+              {trip.trip}
+            </span>
+          )}
+        </span>
+      }
       description={
         <>
-          <span className="block truncate max-sm:hidden">
-            {protocolLabel(computer.protocol, computer.os)} ·{" "}
-            <span className="font-mono">{signInAddress(computer)}</span>
-            {gap && <span className="text-warning"> · {gap}</span>}
+          {/* What is not saved keeps its place at the line's end, and the
+              ways in and the address give way: beside the sidebar on a
+              tablet the line has half a screen, and the warning was the
+              part cut off. */}
+          <span data-slot="computer-ways" className="flex min-w-0 max-sm:hidden">
+            <span className="min-w-0 truncate">
+              {waysIn(computer)} · <span className="font-mono">{signInAddress(computer)}</span>
+            </span>
+            {gap && (
+              <span data-slot="computer-gap" className="shrink-0 whitespace-pre text-warning">
+                {" · "}
+                {gap}
+              </span>
+            )}
           </span>
-          {/* A phone has no room for the columns: the state and the reading
-              are the second line, and what is not saved takes the reading's
-              place because it is what the session will stop to ask for. */}
           <span
             data-slot="computer-line"
             className="flex min-w-0 items-center gap-1.5 sm:hidden"
             title={reach.label}
           >
             {status}
-            <span className={cn("min-w-0 truncate", gap && "text-warning")}>
-              · {gap ?? reading}
-            </span>
+            <span className={cn("min-w-0 truncate", gap && "text-warning")}>· {gap ?? detail}</span>
           </span>
         </>
       }
       trailing={
-        <>
+        <span className="flex items-center gap-4 max-sm:hidden">
           <span
             data-slot="computer-state"
             data-state={reach.kind}
-            className="flex w-52 min-w-0 shrink-0 flex-col gap-0.5 max-sm:hidden xl:w-auto xl:flex-row xl:items-center xl:gap-4"
+            className="w-36 min-w-0"
+            title={reach.label}
           >
-            <span className="flex min-w-0 xl:w-28" title={reach.label}>
-              {status}
-            </span>
-            <span className="numeric min-w-0 truncate text-hint text-muted-foreground xl:w-52">
-              {reading}
+            {/* The word on a row of 20px and the line under it at 16, so the
+                column is as tall as the name over its line and the card
+                stands at its ghost's height. */}
+            <span className="flex h-5 items-center">{status}</span>
+            <span className="numeric block truncate text-hint leading-4 text-muted-foreground">
+              {detail}
             </span>
           </span>
-          {/* One width whether or not Stream is offered, so Connect stands on
-              one edge down the list. */}
-          <span className="flex w-36 shrink-0 items-center justify-end gap-1.5 max-sm:hidden">
-            {computer.streamHostId > 0 && (
-              <Button size="xs" variant="ghost" asChild>
-                <Link
-                  href={`${href}?mode=stream`}
-                  aria-label={`Stream ${computer.name} with Sunshine`}
-                >
-                  Stream
-                </Link>
-              </Button>
-            )}
-            <Button size="xs" variant="outline" asChild>
-              <Link href={href} aria-label={`Connect to ${computer.name}`}>
-                <Play className="size-3" />
-                Connect
-              </Link>
-            </Button>
+          <span data-slot="computer-trip" className="w-16 text-right">
+            <span className="numeric block font-mono text-body leading-5">{trip?.trip ?? " "}</span>
+            <span className="numeric block truncate text-hint leading-4 text-muted-foreground">
+              {trip?.path ?? " "}
+            </span>
           </span>
-        </>
+        </span>
       }
       actions={
         <VerbMenu
           label={`Actions for ${computer.name}`}
-          verbs={[
-            {
-              key: "stream",
-              label: "Stream with Sunshine",
-              icon: Play,
-              run: () => router.push(`${href}?mode=stream`),
-            },
-            { key: "edit", label: "Edit", icon: Pencil, run: onEdit },
-            { key: "remove", label: "Remove", icon: Trash, run: onRemove, danger: true },
-          ]}
+          verbs={computerVerbs(computer, onEdit, onRemove)}
         />
       }
     />
   )
+}
+
+/**
+ * The card's menu: the way in the card does not take, then Edit and Remove.
+ * A computer paired with Sunshine names both modes, so the one a press takes
+ * is there by name too; one that is not offers to set Stream up, which is
+ * where the session's Stream mode starts.
+ */
+export function computerVerbs(
+  computer: RdComputerView,
+  onEdit: () => void,
+  onRemove: () => void,
+): VerbSpec[] {
+  const ways: VerbSpec[] = computer.streamPaired
+    ? (defaultSessionMode(computer) === "stream"
+        ? (["stream", "control"] as const)
+        : (["control", "stream"] as const)
+      ).map((mode) => ({
+        key: mode,
+        label: mode === "stream" ? "Open in Stream" : "Open in Control",
+        icon: Play,
+        href: sessionModeHref(computer.id, mode),
+        internal: true,
+      }))
+    : [
+        {
+          key: "stream",
+          label: "Set up Stream",
+          icon: Play,
+          href: sessionModeHref(computer.id, "stream"),
+          internal: true,
+        },
+      ]
+  return [
+    ...ways,
+    { key: "edit", label: "Edit", icon: Pencil, run: onEdit },
+    { key: "remove", label: "Remove", icon: Trash, run: onRemove, danger: true },
+  ]
 }
