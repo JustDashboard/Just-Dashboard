@@ -557,7 +557,9 @@ host). What the page says now, in order:
   within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
   as the section's verb for an administrator. The cards wait as their ghosts, as many as they will
   be, for the upstream check's first answer (5 s at the most, what a cold check of a slow upstream
-  takes), so they land in their order rather than change places under the pointer when it comes. A
+  takes), so they land in their order rather than change places under the pointer when it comes;
+  only where its answer can move a card (`checkCanMove`), so a stopped engine, a single site or a
+  host of switched-off, broken, leftover or maintenance sites is drawn as soon as it is read. A
   card is one height in every state and while the hour lands; the columns leave from the right as the section narrows (a
   container query), and on a phone the state is a toned word on the line under the name. The card
   is the thing a thumb presses: `touch-targets-pages.spec.ts` measures it (44px at the least) and
@@ -575,10 +577,12 @@ host). What the page says now, in order:
   chosen. *Requests* is `RequestsWorkspace` over `GET /proxy/requests`, the request record
   of every site read as one window with a Site column (`originOf`), the same console a site's own
   page and a project's Logs draw; it has no live tail and no export, which are a single record's,
-  and says which sites are not in it and why. *Errors* is `ErrorLog` over
+  and says which sites are not in it and why, each by the name its visitors type. *Errors* is `ErrorLog` over
   `GET /proxy/errors?scope=all`: every error log nginx writes (its own and each site's), grouped by
   what went wrong, worst first, each group naming its site and opening it, with the window as
-  `Segments` (24 hours by default) and the count of failures on the tab. *Log files* is the old
+  `Segments` (24 hours by default) and the count of failures on the tab; a 503 `busy` (another
+  request's read under way) is asked again a moment later with the last report still drawn
+  (`askWhileBusy`), never shown as a failure of the logs. *Log files* is the old
   engine log (`ServiceLogs` over `useEngineLogSources`), for the raw lines. A host with only the
   Docker Caddy ingress has Requests alone. On a phone the pane is not drawn (D12): the section is
   three kinds of card, Requests and Errors leading to the Traffic page with the hour and the count

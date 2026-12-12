@@ -183,6 +183,19 @@ export function siteTarget(vhost: VHost): { href: string; verb: string } {
   return { href: sitePath(vhost.name), verb: `Open ${siteTitle(vhost)}` }
 }
 
+/**
+ * Whether the upstream check's answer can change where a card stands, so the
+ * cards are worth holding for it: some site whose state the check decides
+ * (switched on, linked, neither a leftover nor in maintenance, on an engine
+ * that serves) among more than one. The others keep their word whatever it
+ * says, so a host of only those, a stopped engine or a single site has no
+ * order for the check to change and is drawn as soon as it is read.
+ */
+export function checkCanMove(sites: VHost[] | undefined, stopped: boolean): boolean {
+  if (!sites || sites.length < 2 || stopped) return false
+  return sites.some((v) => v.enabled && !v.broken && !v.maintenance && !isLeftover(v))
+}
+
 /** Where a state stands in the overview's order: what fails, what wants a look, what serves, what is off. */
 const STANDING_RANK: Record<DotTone, number> = {
   danger: 0,

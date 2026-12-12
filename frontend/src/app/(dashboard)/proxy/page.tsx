@@ -52,6 +52,7 @@ import { certificateDigest } from "@/components/proxy/certificate-digest"
 import { OverviewCertificates } from "@/components/proxy/overview-certificates"
 import { OverviewLogs } from "@/components/proxy/overview-logs"
 import { OverviewSites } from "@/components/proxy/overview-sites"
+import { checkCanMove } from "@/components/proxy/site-card"
 
 /**
  * How long the sites wait for the upstream check's first answer: a cold
@@ -151,7 +152,9 @@ export default function ProxyOverviewPage() {
   // they wait for its first answer rather than land in one order and change
   // places under the pointer when it comes. Not for longer than a check of an
   // upstream that answers slowly takes: past that they are drawn, and move
-  // once, when it lands.
+  // once, when it lands. Only where its answer can move a card
+  // (`checkCanMove`): a stopped engine, one site or a host of switched-off
+  // sites is drawn as soon as it is read.
   const [checkAwaited, setCheckAwaited] = useState(true)
   useEffect(() => {
     const timer = setTimeout(() => setCheckAwaited(false), UPSTREAM_WAIT_MS)
@@ -472,8 +475,7 @@ export default function ProxyOverviewPage() {
             admin={admin}
             stopped={stopped}
             sites={sites}
-            // One site has no order to change.
-            loading={vhosts.loading || (upstreamsPending && (sites?.length ?? 0) > 1)}
+            loading={vhosts.loading || (upstreamsPending && checkCanMove(sites, stopped))}
             error={vhosts.error}
             onRetry={vhosts.refresh}
             certificates={certificates}

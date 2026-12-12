@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   cardAnswering,
   cardKind,
+  checkCanMove,
   siteEncryption,
   siteHour,
   siteStanding,
@@ -265,4 +266,22 @@ test("every card opens the site's own page, named for what its visitors type", (
       }),
     ),
   ).toEqual({ href: "/proxy/sites/just-dashboard-shop", verb: "Open shop.example.com" })
+})
+
+test("the cards wait for the upstream check only where its answer can move one", () => {
+  const app = vhost({})
+  const other = vhost({ name: "b.example.com" })
+  expect(checkCanMove([app, other], false)).toBe(true)
+  // Nothing read yet, one site, or an engine that serves nobody.
+  expect(checkCanMove(undefined, false)).toBe(false)
+  expect(checkCanMove([app], false)).toBe(false)
+  expect(checkCanMove([app, other], true)).toBe(false)
+  // Sites whose word the check does not decide.
+  const fixed = [
+    vhost({ enabled: false }),
+    vhost({ name: "b.example.com", broken: "dangling" }),
+    vhost({ name: "c.example.com", maintenance: true }),
+  ]
+  expect(checkCanMove(fixed, false)).toBe(false)
+  expect(checkCanMove([...fixed, app], false)).toBe(true)
 })
