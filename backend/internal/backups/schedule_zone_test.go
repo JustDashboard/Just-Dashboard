@@ -9,36 +9,70 @@ import (
 func TestScheduleTimeZoneNamesTheClockRunsFireOn(t *testing.T) {
 	noLink := func(string) (string, error) { return "", errors.New("not a link") }
 	noFile := func(string) ([]byte, error) { return nil, errors.New("no file") }
+	link := func(to string) func(string) (string, error) {
+		return func(string) (string, error) { return to, nil }
+	}
+	file := func(body string) func(string) ([]byte, error) {
+		return func(string) ([]byte, error) { return []byte(body), nil }
+	}
 	env := func(values map[string]string) func(string) (string, bool) {
 		return func(name string) (string, bool) {
 			value, ok := values[name]
 			return value, ok
 		}
 	}
-	utc := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
-	plusTwo := time.Date(2026, 12, 12, 3, 0, 0, 0, time.FixedZone("EET", 2*3600))
+	zone := func(name string) *time.Location {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loc
+	}
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
+	berlin, paris, newYork := zone("Europe/Berlin"), zone("Europe/Paris"), zone("America/New_York")
 	cases := []struct {
 		name     string
 		env      map[string]string
 		readlink func(string) (string, error)
 		readFile func(string) ([]byte, error)
-		now      time.Time
+		local    *time.Location
 		want     string
 	}{
-		{"TZ", map[string]string{"TZ": "Europe/Berlin"}, noLink, noFile, utc, "Europe/Berlin"},
-		{"TZ with a colon", map[string]string{"TZ": ":Europe/Berlin"}, noLink, noFile, utc, "Europe/Berlin"},
-		{"empty TZ is UTC", map[string]string{"TZ": ""}, noLink, noFile, plusTwo, "UTC"},
-		{"TZ wins over the link", map[string]string{"TZ": "Asia/Tokyo"}, func(string) (string, error) { return "/usr/share/zoneinfo/Europe/Paris", nil }, noFile, utc, "Asia/Tokyo"},
-		{"the link", nil, func(string) (string, error) { return "/usr/share/zoneinfo/Europe/Paris", nil }, noFile, utc, "Europe/Paris"},
-		{"/etc/timezone", nil, noLink, func(string) ([]byte, error) { return []byte("America/New_York\n"), nil }, utc, "America/New_York"},
-		{"nothing named, UTC", nil, noLink, noFile, utc, "UTC"},
-		{"nothing named, whole hours", nil, noLink, noFile, plusTwo, "Etc/GMT-2"},
-		{"nothing named, half an hour", nil, noLink, noFile, time.Date(2026, 12, 12, 3, 0, 0, 0, time.FixedZone("IST", 5*3600+1800)), ""},
-		{"an unknown TZ", map[string]string{"TZ": "Not/AZone"}, noLink, noFile, utc, "UTC"},
+		{"TZ", map[string]string{"TZ": "Europe/Berlin"}, noLink, noFile, berlin, "Europe/Berlin"},
+		{"TZ with a colon", map[string]string{"TZ": ":Europe/Berlin"}, noLink, noFile, berlin, "Europe/Berlin"},
+		{"TZ as a zone file", map[string]string{"TZ": "/usr/share/zoneinfo/Europe/Berlin"}, noLink, noFile, berlin, "Europe/Berlin"},
+		{"empty TZ is UTC", map[string]string{"TZ": ""}, noLink, noFile, time.UTC, "UTC"},
+		{"TZ wins over the link", map[string]string{"TZ": "Asia/Tokyo"}, link("/usr/share/zoneinfo/Europe/Paris"), noFile, zone("Asia/Tokyo"), "Asia/Tokyo"},
+		{"the link", nil, link("/usr/share/zoneinfo/Europe/Paris"), noFile, paris, "Europe/Paris"},
+		{"a relative link", nil, link("../usr/share/zoneinfo/Europe/Paris"), noFile, paris, "Europe/Paris"},
+		{"/etc/timezone", nil, noLink, file("America/New_York\n"), newYork, "America/New_York"},
+		// Go reads /etc/localtime, not /etc/timezone: a stale /etc/timezone
+		// beside a copied zone file, or one with no zone file at all (Go then
+		// runs on UTC), must not name a clock the runs do not fire on.
+		{"a stale /etc/timezone", nil, noLink, file("America/New_York\n"), berlin, "Etc/GMT-1"},
+		{"/etc/timezone without a zone file", nil, noLink, file("Europe/Berlin\n"), time.UTC, "UTC"},
+		{"a link time.Local did not follow", nil, link("/usr/share/zoneinfo/Europe/Paris"), noFile, time.UTC, "UTC"},
+		{"an unknown TZ leaves Go on UTC", map[string]string{"TZ": "Not/AZone"}, noLink, noFile, time.UTC, "UTC"},
+		{"nothing named, UTC", nil, noLink, noFile, time.UTC, "UTC"},
+		{"nothing named, whole hours", nil, noLink, noFile, time.FixedZone("EET", 2*3600), "Etc/GMT-2"},
+		{"nothing named, half an hour", nil, noLink, noFile, time.FixedZone("IST", 5*3600+1800), ""},
 	}
 	for _, c := range cases {
-		if got := scheduleTimeZone(env(c.env), c.readlink, c.readFile, c.now); got != c.want {
+		if got := scheduleTimeZone(env(c.env), c.readlink, c.readFile, c.local, now); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestScheduleTimeZoneTellsZonesApartByTheirChangesOfTheClocks(t *testing.T) {
+	// The same offset in December, not in July: a name is only taken for a
+	// clock that agrees all year.
+	london, _ := time.LoadLocation("Europe/London")
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
+	if sameClock(london, time.UTC, now) {
+		t.Fatal("London's summer time was read as UTC")
+	}
+	if !sameClock(time.UTC, time.UTC, now) {
+		t.Fatal("UTC is not its own clock")
 	}
 }

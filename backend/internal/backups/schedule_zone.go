@@ -4,51 +4,69 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
 // ScheduleTimeZone is the zone a schedule's times are read in, by a name a
 // browser can show times in: the backend's own clock (NextScheduled reads
 // time.Local), which in the shipped container is not the server's unless
-// the operator gave it TZ. It answers "" when no name can be told.
+// the operator gave it TZ. It answers "" when no name can be told. The
+// answer is worked out once: time.Local is read once too, at start.
 func ScheduleTimeZone() string {
-	return scheduleTimeZone(os.LookupEnv, os.Readlink, os.ReadFile, time.Now().In(time.Local))
+	scheduleZoneOnce.Do(func() {
+		scheduleZone = scheduleTimeZone(os.LookupEnv, os.Readlink, os.ReadFile, time.Local, time.Now())
+	})
+	return scheduleZone
 }
+
+var (
+	scheduleZoneOnce sync.Once
+	scheduleZone     string
+)
 
 func scheduleTimeZone(
 	env func(string) (string, bool),
 	readlink func(string) (string, error),
 	readFile func(string) ([]byte, error),
+	local *time.Location,
 	now time.Time,
 ) string {
-	known := func(zone string) bool {
-		_, err := time.LoadLocation(zone)
-		return zone != "" && err == nil
-	}
-	// Go reads TZ first: set and empty is UTC, and a leading colon is allowed.
+	// The names the system gives, in the order Go reads them: TZ (set and
+	// empty is UTC, a leading colon is allowed, a path names a zone file),
+	// then the zone file /etc/localtime links to, then /etc/timezone. Each
+	// is only a guess at what time.Local holds: /etc/localtime may be a copy
+	// rather than a link, /etc/timezone may be stale or present without
+	// /etc/localtime (Go then runs on UTC), and an unknown TZ leaves Go on
+	// UTC. So a name is taken only if its clock is time.Local's for the
+	// coming year, change of the clocks included.
+	var names []string
 	if tz, set := env("TZ"); set {
 		tz = strings.TrimPrefix(tz, ":")
+		if _, zone, ok := strings.Cut(tz, "/zoneinfo/"); ok {
+			tz = zone
+		}
 		if tz == "" {
-			return "UTC"
+			tz = "UTC"
 		}
-		if known(tz) {
-			return tz
-		}
-	} else {
-		if path, err := readlink("/etc/localtime"); err == nil {
-			if _, zone, ok := strings.Cut(path, "/zoneinfo/"); ok && known(zone) {
-				return zone
-			}
-		}
-		if raw, err := readFile("/etc/timezone"); err == nil {
-			if zone := strings.TrimSpace(string(raw)); known(zone) {
-				return zone
-			}
+		names = append(names, tz)
+	}
+	if path, err := readlink("/etc/localtime"); err == nil {
+		if _, zone, ok := strings.Cut(path, "/zoneinfo/"); ok {
+			names = append(names, zone)
 		}
 	}
-	// A zone with no name to find: its offset now, which is right until a
+	if raw, err := readFile("/etc/timezone"); err == nil {
+		names = append(names, strings.TrimSpace(string(raw)))
+	}
+	for _, name := range names {
+		if zone, err := time.LoadLocation(name); name != "" && err == nil && sameClock(zone, local, now) {
+			return name
+		}
+	}
+	// A clock with no name to find: its offset now, which is right until a
 	// change of the clocks, and only in whole hours, which Etc/ can name.
-	_, offset := now.Zone()
+	_, offset := now.In(local).Zone()
 	switch {
 	case offset == 0:
 		return "UTC"
@@ -57,4 +75,18 @@ func scheduleTimeZone(
 		return fmt.Sprintf("Etc/GMT%+d", -offset/3600)
 	}
 	return ""
+}
+
+// sameClock says whether two zones read the same wall time on each day of the
+// coming year.
+func sameClock(a, b *time.Location, now time.Time) bool {
+	for day := 0; day <= 366; day++ {
+		at := now.Add(time.Duration(day) * 24 * time.Hour)
+		_, x := at.In(a).Zone()
+		_, y := at.In(b).Zone()
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
