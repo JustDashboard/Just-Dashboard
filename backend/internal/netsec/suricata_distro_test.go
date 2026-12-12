@@ -276,10 +276,44 @@ func TestParseSuricataServiceExpandsAsSystemdDoes(t *testing.T) {
 // is linear and bounded however the file is made.
 func TestSuricataEnvFileContinuesAndIsBounded(t *testing.T) {
 	got := parseEnvFile("# a comment \\\n  that goes on\nOPTIONS=\"-i eth1 \\\n  --user suricata\"\nPATHS=C:\\\\\nLAST=1\n")
-	if got["OPTIONS"] != "-i eth1   --user suricata" || got["PATHS"] != "C:\\\\" || got["LAST"] != "1" || len(got) != 3 {
+	if got["OPTIONS"] != "-i eth1   --user suricata" || got["PATHS"] != "C:\\" || got["LAST"] != "1" || len(got) != 3 {
 		t.Fatalf("got %q", got)
 	}
-	big := strings.Repeat("A=\\\n", 200000) + strings.Repeat("\\", 300000) + "\n"
+	// systemd's env-file.c, case by case.
+	for _, tc := range []struct{ body, name, want string }{
+		// Since systemd 254 a comment ending in a backslash ends at its
+		// newline; the line after it is read.
+		{"# one \\\nA=1\n", "A", "1"},
+		// A quoted value spans lines; inside '…' a backslash is itself.
+		{"B='x\\\ny'\n", "B", "x\\\ny"},
+		{"C=\"p\nq\"\n", "C", "p\nq"},
+		// Inside "…" a backslash keeps \" \\ ` $ and stays before anything else.
+		{`D="a\"b\$c\qd"`, "D", `a"b$c\qd`},
+		// An unterminated quote runs to the end of the file.
+		{`E="abc`, "E", "abc"},
+		// Unquoted, a backslash keeps the next character, an escaped
+		// space too, and trailing whitespace is dropped.
+		{"F=a\\ b  \n", "F", "a b"},
+		{"G=v\\ \n", "G", "v "},
+		// \r ends a line.
+		{"H=1\r\nI=2", "I", "2"},
+		{"H=1\r\nI=2", "H", "1"},
+		// A backslash at the end of the file is dropped.
+		{"J=end\\", "J", "end"},
+		// The forms follow one another.
+		{`K="a"'b'c`, "K", "abc"},
+		// Spaces around the name and after = go.
+		{"  L  =  1\n", "L", "1"},
+		{"export M=1\n", "M", "1"},
+	} {
+		if got := parseEnvFile(tc.body); got[tc.name] != tc.want {
+			t.Errorf("%q: %s = %q, want %q (all %q)", tc.body, tc.name, got[tc.name], tc.want, got)
+		}
+	}
+	if got := parseEnvFile("no equals here\n=x\n"); len(got) != 0 {
+		t.Errorf("lines without a name and = read as %q", got)
+	}
+	big := strings.Repeat("A=\\\n", 200000) + strings.Repeat("\\", 300000) + "\n" + strings.Repeat(`B="\"'`, 200000)
 	began := time.Now()
 	parseEnvFile(big)
 	if took := time.Since(began); took > time.Second {

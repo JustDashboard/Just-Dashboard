@@ -475,46 +475,147 @@ func readEnvFile(path string) (string, error) {
 	return string(b), nil
 }
 
-// envFileLines joins a line ending in a backslash to the next, as systemd
-// does, and drops the backslash.
-func envFileLines(body string) []string {
-	var out []string
-	var b strings.Builder
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if trailing := len(line) - len(strings.TrimRight(line, "\\")); trailing%2 == 1 {
-			b.WriteString(line[:len(line)-1])
-			continue
-		}
-		b.WriteString(line)
-		out = append(out, b.String())
-		b.Reset()
-	}
-	if b.Len() > 0 {
-		out = append(out, b.String())
-	}
-	return out
-}
-
-// parseEnvFile reads KEY=value lines as systemd does, quotes removed and
-// continued lines joined.
+// parseEnvFile reads an environment file as systemd does (env-file.c's
+// parse_env_file_internal), in one pass: a line starting with # or ; is a
+// comment; a value is unquoted, '…' or "…", and the forms may follow one
+// another; a quoted value may span lines; unquoted, a backslash keeps the
+// character after it and a backslash before a newline joins the next line;
+// inside "…" it does so only before " \ ` $ or a newline; leading and
+// trailing whitespace is dropped; a line without = is passed over; \r ends
+// a line as \n does. A comment ending in a backslash ends at its newline, as
+// it has since systemd 254 (before, the next line was comment too). `export `
+// before a name is dropped, for os-release(5), which shells read too.
 func parseEnvFile(body string) map[string]string {
+	const (
+		preKey = iota
+		inKey
+		preValue
+		inValue
+		valueEscape
+		singleQuote
+		doubleQuote
+		doubleEscape
+		inComment
+		commentEscape
+	)
+	isNewline := func(c byte) bool { return c == '\n' || c == '\r' }
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || isNewline(c) }
 	vars := map[string]string{}
-	for _, line := range envFileLines(body) {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
+	var key, value []byte
+	keySpace, valueSpace := -1, -1
+	state := preKey
+	push := func(chomp bool) {
+		k := key
+		if keySpace >= 0 {
+			k = k[:keySpace]
 		}
-		line = strings.TrimPrefix(line, "export ")
-		name, value, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
+		v := value
+		if chomp && valueSpace >= 0 {
+			v = v[:valueSpace]
 		}
-		value = strings.TrimSpace(value)
-		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
-			value = value[1 : len(value)-1]
+		vars[strings.TrimPrefix(string(k), "export ")] = string(v)
+		key, value = key[:0], value[:0]
+	}
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		switch state {
+		case preKey:
+			switch {
+			case c == '#' || c == ';':
+				state = inComment
+			case !isSpace(c):
+				state, keySpace = inKey, -1
+				key = append(key, c)
+			}
+		case inKey:
+			switch {
+			case isNewline(c):
+				state, key = preKey, key[:0]
+			case c == '=':
+				state, valueSpace = preValue, -1
+			default:
+				if !isSpace(c) {
+					keySpace = -1
+				} else if keySpace < 0 {
+					keySpace = len(key)
+				}
+				key = append(key, c)
+			}
+		case preValue:
+			switch {
+			case isNewline(c):
+				state = preKey
+				push(false)
+			case c == '\'':
+				state = singleQuote
+			case c == '"':
+				state = doubleQuote
+			case c == '\\':
+				state = valueEscape
+			case !isSpace(c):
+				state = inValue
+				value = append(value, c)
+			}
+		case inValue:
+			switch {
+			case isNewline(c):
+				push(true)
+				state = preKey
+			case c == '\\':
+				state, valueSpace = valueEscape, -1
+			default:
+				if !isSpace(c) {
+					valueSpace = -1
+				} else if valueSpace < 0 {
+					valueSpace = len(value)
+				}
+				value = append(value, c)
+			}
+		case valueEscape:
+			state = inValue
+			if !isNewline(c) {
+				value = append(value, c)
+			}
+		case singleQuote:
+			if c == '\'' {
+				state = preValue
+			} else {
+				value = append(value, c)
+			}
+		case doubleQuote:
+			switch c {
+			case '"':
+				state = preValue
+			case '\\':
+				state = doubleEscape
+			default:
+				value = append(value, c)
+			}
+		case doubleEscape:
+			state = doubleQuote
+			switch {
+			case strings.IndexByte("\"\\`$", c) >= 0:
+				value = append(value, c)
+			case c != '\n':
+				value = append(value, '\\', c)
+			}
+		case inComment:
+			if c == '\\' {
+				state = commentEscape
+			} else if isNewline(c) {
+				state = preKey
+			}
+		case commentEscape:
+			if isNewline(c) {
+				state = preKey
+			} else {
+				state = inComment
+			}
 		}
-		vars[strings.TrimSpace(name)] = value
+	}
+	switch state {
+	case preValue, inValue, valueEscape, singleQuote, doubleQuote, doubleEscape:
+		push(state == inValue)
 	}
 	return vars
 }
