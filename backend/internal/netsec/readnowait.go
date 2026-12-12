@@ -82,6 +82,7 @@ var statfsMagic = func(fd int) (int64, error) {
 //     answers at once, and the read takes them) or of FUSE (`fuseSuperMagic`).
 //   - Only then is the file opened, through /proc/self/fd, O_NONBLOCK, and
 //     checked to be the one judged: same device and inode, still regular.
+//     These checks are `openJudged`, which the engines' reads share.
 //   - It is read from the bare descriptor rather than an *os.File: a read
 //     that would wait answers EAGAIN, which an *os.File does not return but
 //     waits out on Go's poller. Here EAGAIN is an error like any other.
@@ -95,38 +96,61 @@ func readRegularWithoutWaiting(name string, flags int, limit int64) ([]byte, err
 		return nil, err
 	}
 	defer unix.Close(path)
-	var judged unix.Stat_t
-	if err := retryingEINTR(func() error { return unix.Fstat(path, &judged) }); err != nil {
-		return nil, err
-	}
-	if judged.Mode&unix.S_IFMT != unix.S_IFREG {
-		return nil, errNotRegular
-	}
-	magic, err := statfsMagic(path)
-	if err != nil {
-		return nil, err
-	}
-	if refusedFS(magic) {
-		return nil, errNotRegular
-	}
-	var fd int
-	err = retryingEINTR(func() (err error) {
-		fd, err = unix.Open("/proc/self/fd/"+strconv.Itoa(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOCTTY, 0)
-		return err
-	})
+	fd, _, err := openJudged(path)
 	if err != nil {
 		return nil, err
 	}
 	defer unix.Close(fd)
-	var opened unix.Stat_t
-	if err := retryingEINTR(func() error { return unix.Fstat(fd, &opened) }); err != nil {
-		return nil, err
-	}
-	if opened.Mode&unix.S_IFMT != unix.S_IFREG || opened.Dev != judged.Dev || opened.Ino != judged.Ino {
-		return nil, errNotRegular
-	}
 	return readWithoutWaiting(fd, limit)
 }
+
+// openJudged is the one place a host file is judged and opened for reading,
+// from an O_PATH descriptor that reached it without opening it: this reader's
+// and the engines' (`regularFromPathFD`). It refuses all but a regular file,
+// and a file on a filesystem in `refusedFS`, before anything is opened; then
+// opens the same file through /proc/self/fd (`selfFDDir`), O_NONBLOCK and
+// O_NOCTTY, never the name again; and refuses it unless what was opened is
+// still a regular file of the same device and inode. Where /proc/self/fd
+// cannot be opened the file is not read. The caller closes the descriptor it
+// gets back and keeps its own.
+func openJudged(path int) (int, unix.Stat_t, error) {
+	var judged unix.Stat_t
+	if err := retryingEINTR(func() error { return unix.Fstat(path, &judged) }); err != nil {
+		return -1, judged, err
+	}
+	if judged.Mode&unix.S_IFMT != unix.S_IFREG {
+		return -1, judged, errNotRegular
+	}
+	magic, err := statfsMagic(path)
+	if err != nil {
+		return -1, judged, err
+	}
+	if refusedFS(magic) {
+		return -1, judged, errNotRegular
+	}
+	var fd int
+	err = retryingEINTR(func() (err error) {
+		fd, err = unix.Open(selfFDDir+strconv.Itoa(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOCTTY, 0)
+		return err
+	})
+	if err != nil {
+		return -1, judged, err
+	}
+	var opened unix.Stat_t
+	if err := retryingEINTR(func() error { return unix.Fstat(fd, &opened) }); err != nil {
+		unix.Close(fd)
+		return -1, judged, err
+	}
+	if opened.Mode&unix.S_IFMT != unix.S_IFREG || opened.Dev != judged.Dev || opened.Ino != judged.Ino {
+		unix.Close(fd)
+		return -1, judged, errNotRegular
+	}
+	return fd, opened, nil
+}
+
+// selfFDDir is where this process's descriptors are opened again by number;
+// a test points it where nothing is, as on a host without /proc.
+var selfFDDir = "/proc/self/fd/"
 
 // readWithoutWaiting reads at most limit bytes from fd, and gives up with
 // EAGAIN on one that would make it wait (`readRegularWithoutWaiting`).

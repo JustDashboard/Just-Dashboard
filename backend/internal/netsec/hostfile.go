@@ -8,16 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 
 	"golang.org/x/sys/unix"
 )
-
-// errHostNotRegular is a path that is there and is not a regular file: a pipe,
-// a socket, a device, a directory or, where links are not followed, a link.
-var errHostNotRegular = errors.New("not a regular file")
 
 // openRegularNoWait opens a file for reading only when it is a regular file,
 // without opening anything else first.
@@ -28,10 +22,12 @@ var errHostNotRegular = errors.New("not a regular file")
 // says it is a regular file, on a filesystem whose files are what they say
 // (`refusedFS`: not /proc, /sys or another filesystem the kernel makes up,
 // nor FUSE), is the same file opened through /proc/self/fd, so nothing
-// swapped in at the path between the check and the read is read instead. With follow false a link at the last level is refused rather than
-// followed; the levels above it are followed either way. Where /proc/self/fd
-// cannot be opened the file is not read: opening the path again by name
-// would open whatever had been put there since, a device among them.
+// swapped in at the path between the check and the read is read instead
+// (`openJudged`, shared with the key files' reader). With follow false a link
+// at the last level is refused rather than followed; the levels above it are
+// followed either way. Where /proc/self/fd cannot be opened the file is not
+// read: opening the path again by name would open whatever had been put there
+// since, a device among them.
 func openRegularNoWait(path string, follow bool) (*os.File, os.FileInfo, error) {
 	flags := unix.O_PATH | unix.O_CLOEXEC
 	if !follow {
@@ -55,7 +51,7 @@ func openRegularNoWait(path string, follow bool) (*os.File, os.FileInfo, error) 
 func openHostResolved(onHost, open string) (*os.File, os.FileInfo, error) {
 	root, ok := strings.CutSuffix(open, onHost)
 	if !ok || !filepath.IsAbs(onHost) {
-		return nil, nil, &os.PathError{Op: "open", Path: open, Err: errHostNotRegular}
+		return nil, nil, &os.PathError{Op: "open", Path: open, Err: errNotRegular}
 	}
 	if root == "" {
 		root = "/"
@@ -68,7 +64,7 @@ func openHostResolved(onHost, open string) (*os.File, os.FileInfo, error) {
 	for i, name := range levels {
 		if name == "" || name == "." || name == ".." {
 			unix.Close(fd)
-			return nil, nil, &os.PathError{Op: "open", Path: open, Err: errHostNotRegular}
+			return nil, nil, &os.PathError{Op: "open", Path: open, Err: errNotRegular}
 		}
 		next, err := openatNoFollow(fd, name)
 		unix.Close(fd)
@@ -102,55 +98,24 @@ func openatNoFollow(dir int, name string) (int, error) {
 }
 
 // regularFromPathFD opens for reading the file an O_PATH descriptor holds,
-// when it is a regular file on a filesystem whose files are what they say,
-// through /proc/self/fd, and closes the descriptor.
+// as `openJudged` judges and opens it, and closes the descriptor. The engines
+// read through an *os.File, unlike the key files: btmp is read at an offset
+// and eve.json from its end. Only a regular file on a filesystem whose files
+// are what they say gets this far, and a read of one does not wait, so the
+// *os.File's reads are the bare descriptor's.
 func regularFromPathFD(fd int, path string) (*os.File, os.FileInfo, error) {
 	defer unix.Close(fd)
-	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil {
-		return nil, nil, &os.PathError{Op: "stat", Path: path, Err: err}
-	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG {
-		return nil, nil, &os.PathError{Op: "open", Path: path, Err: errHostNotRegular}
-	}
-	magic, err := engineStatfsMagic(fd)
-	if err != nil {
-		return nil, nil, &os.PathError{Op: "statfs", Path: path, Err: err}
-	}
-	if refusedFS(magic) {
-		return nil, nil, &os.PathError{Op: "open", Path: path, Err: errHostNotRegular}
-	}
-	f, err := os.OpenFile(selfFDDir+strconv.Itoa(fd), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
+	opened, _, err := openJudged(fd)
 	if err != nil {
 		return nil, nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
+	f := os.NewFile(uintptr(opened), path)
 	info, err := f.Stat()
 	if err != nil {
 		f.Close()
 		return nil, nil, err
 	}
-	got, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || got.Dev != st.Dev || got.Ino != st.Ino {
-		f.Close()
-		return nil, nil, &os.PathError{Op: "open", Path: path, Err: errHostNotRegular}
-	}
 	return f, info, nil
-}
-
-// selfFDDir is where this process's descriptors are opened again by number;
-// a test points it where nothing is, as on a host without /proc.
-var selfFDDir = "/proc/self/fd/"
-
-// engineStatfsMagic is fstatfs's type of fd; a test swaps it to stand in for
-// a filesystem this machine cannot mount, such as FUSE.
-var engineStatfsMagic = func(fd int) (int64, error) {
-	var fs unix.Statfs_t
-	for {
-		err := unix.Fstatfs(fd, &fs)
-		if err != unix.EINTR {
-			return int64(fs.Type), err
-		}
-	}
 }
 
 // openHostRegular opens a host path as openRegularNoWait does, its links

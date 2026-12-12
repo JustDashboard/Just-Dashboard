@@ -1,6 +1,7 @@
 package netsec
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -208,5 +209,74 @@ func TestAFileOnFUSEIsRefusedBeforeItIsOpened(t *testing.T) {
 		if refusedFS(magic) {
 			t.Fatalf("ordinary filesystem %#x is refused", magic)
 		}
+	}
+}
+
+// The key files' reader and the engines' opener judge a file by the same
+// checks (openJudged), so the two cannot drift apart: each refuses a FIFO, a
+// directory, a file of /proc, a file on FUSE, and a file /proc/self/fd cannot
+// reopen, and each reads a plain file.
+func TestTheKeyReaderAndTheEngineOpenerJudgeAlike(t *testing.T) {
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain")
+	if err := os.WriteFile(plain, []byte("ok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	keyReader := func(p string) error { _, err := readRegularWithoutWaiting(p, 0, osReleaseCap); return err }
+	engineOpener := func(p string) error {
+		f, _, err := openRegularNoWait(p, true)
+		if err == nil {
+			f.Close()
+		}
+		return err
+	}
+	for name, read := range map[string]func(string) error{"key reader": keyReader, "engine opener": engineOpener} {
+		for _, p := range []string{fifo, dir, "/proc/self/status"} {
+			if err := read(p); !errors.Is(err, errNotRegular) {
+				t.Errorf("%s read %s: %v, want errNotRegular", name, p, err)
+			}
+		}
+		if err := read(plain); err != nil {
+			t.Errorf("%s refused a plain file: %v", name, err)
+		}
+		prevMagic := statfsMagic
+		statfsMagic = func(int) (int64, error) { return fuseSuperMagic, nil }
+		err := read(plain)
+		statfsMagic = prevMagic
+		if !errors.Is(err, errNotRegular) {
+			t.Errorf("%s read a file on FUSE: %v", name, err)
+		}
+		prevDir := selfFDDir
+		selfFDDir = filepath.Join(dir, "no-proc") + "/"
+		err = read(plain)
+		selfFDDir = prevDir
+		if err == nil {
+			t.Errorf("%s read a file without /proc/self/fd, so by name", name)
+		}
+	}
+}
+
+// openerFinishesInTestTime fails the test when read has not returned within
+// five seconds, as an open of a pipe with no writer never does, and then
+// opens fifo for writing so the stuck open returns.
+func openerFinishesInTestTime(t *testing.T, fifo string, read func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		read()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Errorf("the read of %s did not return: a pipe was opened", fifo)
+		if fd, err := syscall.Open(fifo, syscall.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			syscall.Close(fd)
+		}
+		<-done
 	}
 }

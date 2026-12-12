@@ -29,7 +29,7 @@ func TestEngineReadsOpenOnlyARegularFile(t *testing.T) {
 		}
 	}()
 	time.Sleep(50 * time.Millisecond)
-	if _, _, err := openRegularNoWait(fifo, true); !errors.Is(err, errHostNotRegular) {
+	if _, _, err := openRegularNoWait(fifo, true); !errors.Is(err, errNotRegular) {
 		t.Fatalf("a pipe: %v", err)
 	}
 	prev := hostRoots
@@ -66,11 +66,11 @@ func TestEngineReadsOpenOnlyARegularFile(t *testing.T) {
 	if b, err := readRegular(link, true, 64); err != nil || string(b) != "A=1\n" {
 		t.Fatalf("a link followed: %q %v", b, err)
 	}
-	if _, _, err := openRegularNoWait(dir, true); !errors.Is(err, errHostNotRegular) {
+	if _, _, err := openRegularNoWait(dir, true); !errors.Is(err, errNotRegular) {
 		t.Fatalf("a directory: %v", err)
 	}
 	if _, err := os.Stat("/dev/null"); err == nil {
-		if _, _, err := openRegularNoWait("/dev/null", true); !errors.Is(err, errHostNotRegular) {
+		if _, _, err := openRegularNoWait("/dev/null", true); !errors.Is(err, errNotRegular) {
 			t.Fatalf("a device: %v", err)
 		}
 	}
@@ -130,10 +130,10 @@ func TestEngineReadsRefuseKernelFilesAndNeverReopenByName(t *testing.T) {
 	} else {
 		f.Close()
 	}
-	prevMagic := engineStatfsMagic
-	engineStatfsMagic = func(int) (int64, error) { return fuseSuperMagic, nil }
+	prevMagic := statfsMagic
+	statfsMagic = func(int) (int64, error) { return fuseSuperMagic, nil }
 	_, _, err := openRegularNoWait(plain, false)
-	engineStatfsMagic = prevMagic
+	statfsMagic = prevMagic
 	if err == nil {
 		t.Fatal("a file on FUSE was opened")
 	}
@@ -242,7 +242,7 @@ func TestEngineReadsNeverFollowALevelSwappedAfterResolving(t *testing.T) {
 		if err := os.Symlink("/dev", devs); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := openRegularNoWait(devs+"/null", false); !errors.Is(err, errHostNotRegular) {
+		if _, _, err := openRegularNoWait(devs+"/null", false); !errors.Is(err, errNotRegular) {
 			t.Fatalf("a device behind a level that is a link: %v", err)
 		}
 		if _, _, err := openHostResolved("/devs/null", devs+"/null"); err == nil {
@@ -252,7 +252,7 @@ func TestEngineReadsNeverFollowALevelSwappedAfterResolving(t *testing.T) {
 		selfFDDir = filepath.Join(host, "no-proc") + "/"
 		_, _, err := openRegularNoWait(devs+"/null", false)
 		selfFDDir = prevDir
-		if !errors.Is(err, errHostNotRegular) {
+		if !errors.Is(err, errNotRegular) {
 			t.Fatalf("a device without /proc/self/fd: %v", err)
 		}
 	}
