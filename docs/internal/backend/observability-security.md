@@ -1351,7 +1351,10 @@ test that posts a destructive route or reads every security route takes `bareHos
 (`netsec.UseBareHostForTest`), which wraps the boundary's stand-in with no sshd and adds an empty
 host for the login reads, CrowdSec's and Suricata's files (`hostRoots`), fail2ban's configuration
 and its log, and no tool; it restores in reverse order, so a stand-in nested inside it goes back to
-the bare host's values (`TestTheBareHostReadsNoFileOfThisMachineAndRestoresInOrder`).
+the bare host's values (`TestTheBareHostReadsNoFileOfThisMachineAndRestoresInOrder`). `netsec`'s own
+tests start with no `/host` root (its `TestMain`), since the engines look there first and a machine
+that mounts one, such as the dashboard's container, would otherwise be read; a test that needs a host
+root sets `hostRoots` itself.
 
 ## Packages: six managers, one interface
 
