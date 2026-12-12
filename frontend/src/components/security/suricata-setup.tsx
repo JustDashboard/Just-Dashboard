@@ -252,20 +252,31 @@ export function SuricataSetup({
     ),
   })
   if (!data.active) {
+    // A start systemd refuses for the settings file would only fail: the row
+    // says why there is none.
+    const held = data.refused?.stops
     rows.push({
       key: "service",
       name: "Service",
-      value: <Status tone="warning" label="stopped" />,
-      verb: admin ? (
-        <Button
-          size="xs"
-          disabled={job.busy}
-          pending={job.starting === "start"}
-          onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
-        >
-          Start
-        </Button>
-      ) : undefined,
+      value: (
+        <span>
+          <Status tone="warning" label="stopped" />
+          {held && (
+            <span className="text-muted-foreground"> · starts once the settings file is fixed</span>
+          )}
+        </span>
+      ),
+      verb:
+        admin && !held ? (
+          <Button
+            size="xs"
+            disabled={job.busy}
+            pending={job.starting === "start"}
+            onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
+          >
+            Start
+          </Button>
+        ) : undefined,
     })
   }
   const showQueue = data.mode === "ips" || data.inline.queues.length > 0

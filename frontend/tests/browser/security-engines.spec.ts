@@ -650,6 +650,10 @@ test("an environment file systemd refuses is a row of the set-up, and only then"
   })
   await page.reload()
   await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
+  // No Start that systemd would refuse, in the set-up or Needs attention.
+  const service = setup.getByRole("row").filter({ hasText: "Service" })
+  await expect(service).toContainText("starts once the settings file is fixed")
+  await expect(view(page).getByRole("button", { name: "Start" })).toHaveCount(0)
   await mock(page, { "/security/suricata/": suricataEngine })
   await page.reload()
   await expect(setup.getByRole("row").filter({ hasText: "Captures on" })).toHaveCount(1)
