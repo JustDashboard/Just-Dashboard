@@ -452,6 +452,12 @@ func TestAFoldThatReordersMatchBlocksIsRefused(t *testing.T) {
 		"a quoted name for the same account": {strings.Replace(byUser, "deploy", `"backup"`, 1), "50-site.conf", "Match User backup\n  PasswordAuthentication no\n", true},
 		// Same criteria and keyword, other value: the earlier decides.
 		"the same criteria with another value": {byAddress, "50-site.conf", "Match Address 198.51.100.0/24\n  PasswordAuthentication no\n", true},
+		// Address ranges that cannot hold one client move freely; nested ones
+		// cannot.
+		"another network":        {byAddress, "50-site.conf", "Match Address 203.0.113.0/24\n  PasswordAuthentication no\n", false},
+		"a network inside it":    {byAddress, "50-site.conf", "Match Address 198.51.100.128/25\n  PasswordAuthentication no\n", true},
+		"another local port":     {"Match LocalPort 2222\n  PasswordAuthentication yes\n", "50-site.conf", "Match LocalPort 22\n  PasswordAuthentication no\n", false},
+		"groups always can meet": {"Match Group admins\n  PasswordAuthentication yes\n", "50-site.conf", "Match Group staff\n  PasswordAuthentication no\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stubSSHD(t, writeHost(t, map[string]string{
@@ -501,6 +507,90 @@ func TestMatchUsersReadsOnlyPlainNames(t *testing.T) {
 		if got := strings.Join(users, ","); (want == "") == ok || got != want {
 			t.Errorf("%q: %v %v, want %q", criteria, users, ok, want)
 		}
+	}
+}
+
+// Each criterion both blocks carry is read as sshd tests it (servconf.c's
+// match_cfg_line, addr_match_list, match_hostname); a block that cannot hold
+// for one connection in both is disjoint, and every form not read says they
+// can meet.
+func TestMatchBlocksThatCannotMeetOneConnection(t *testing.T) {
+	ids := map[string]int{}
+	read := func(criteria string) matchReading {
+		return readMatch(SSHMatch{criteria: criteria, Keys: []string{"passwordauthentication"}}, ids)
+	}
+	eight := "198.51.100.1,198.51.100.2,198.51.100.3,198.51.100.4,198.51.100.5,198.51.100.6,198.51.100.7,198.51.100.8"
+	for _, tc := range []struct {
+		a, b     string
+		disjoint bool
+	}{
+		{"Address 198.51.100.0/24", "Address 203.0.113.0/24", true},
+		{"Address 198.51.100.0/24", "Address 198.51.100.128/25", false},
+		{"Address 198.51.100.0/24", "Address 198.51.100.7", false},
+		{"Address 198.51.100.0/24,!198.51.100.128/25", "Address 198.51.100.128/25", true},
+		{"Address 198.51.100.0/24", "Address 198.51.100.0/23,!198.51.100.0/24", true},
+		// Two negations that only together cover the overlap count as shared.
+		{"Address 198.51.100.0/24,!198.51.100.0/25,!198.51.100.128/25", "Address 198.51.100.0/24", false},
+		{"Address 2001:db8::/32", "Address 198.51.100.0/24", true},
+		{"Address 2001:db8::/48", "Address 2001:db8::/32", false},
+		{"Address ::ffff:198.51.100.0/120", "Address 203.0.113.0/24", false},
+		{"Address 198.51.100.*", "Address 203.0.113.0/24", false},
+		{"Address 198.51.100.1/24", "Address 203.0.113.0/24", false},
+		{"Address " + eight + ",198.51.100.9", "Address 203.0.113.0/24", false},
+		{"Address " + eight, "Address 203.0.113.0/24", true},
+		{"Address !198.51.100.0/24", "Address 198.51.100.0/24", false},
+		// A negation not read as a range is left out, which only widens.
+		{"Address 198.51.100.0/24,!198.51.100.*", "Address 203.0.113.0/24", true},
+		{"LocalAddress 192.0.2.1", "LocalAddress 192.0.2.2", true},
+		{"LocalAddress 192.0.2.1", "Address 192.0.2.2", false},
+		{"LocalPort 22", "LocalPort 2222", true},
+		{"LocalPort 22", "LocalPort 22", false},
+		{"LocalPort 22,2222", "LocalPort 443", false},
+		{"LocalPort 022", "LocalPort 443", false},
+		{"Host a.example.com", "Host b.example.com", true},
+		{"Host A.example.com", "Host a.example.com", false},
+		{"Host *.example.com", "Host a.example.com", false},
+		{"Group admins", "Group staff", false},
+		{"User alice Address 198.51.100.0/24", "User bob Address 198.51.100.0/24", true},
+		{"User alice Address 198.51.100.0/24", "User alice Address 203.0.113.0/24", true},
+		{"User alice Address 198.51.100.0/24", "User alice Address 198.51.100.0/24", false},
+		{"Address 198.51.100.0/24", "User alice", false},
+		{"Address 198.51.100.0/24 Address 203.0.113.0/24", "Address 192.0.2.0/24", false},
+		{"Address 198.51.100.0/24 Exec /bin/true", "Address 203.0.113.0/24", false},
+	} {
+		if got := matchesDisjoint(read(tc.a), read(tc.b)); got != tc.disjoint {
+			t.Errorf("%q and %q: disjoint=%v, want %v", tc.a, tc.b, got, tc.disjoint)
+		}
+		if got := matchesDisjoint(read(tc.b), read(tc.a)); got != tc.disjoint {
+			t.Errorf("%q and %q (other way): disjoint=%v, want %v", tc.b, tc.a, got, tc.disjoint)
+		}
+	}
+}
+
+// The worst address lists: eight entries each, every pair of positive
+// entries overlapping, each overlap covered only by the last negation, so
+// nothing short-circuits.
+func TestTheWorstAddressPairingIsQuick(t *testing.T) {
+	keys := []string{"passwordauthentication"}
+	blocks := func(reverse bool) *sshTree {
+		tr := &sshTree{}
+		for i := range matchPairLimit {
+			n := i
+			if reverse {
+				n = matchPairLimit - 1 - i
+			}
+			criteria := "Address 10.0.0.0/8,10.0.0.0/8,10.0.0.0/8,10.0.0.0/8,!192.0.2." + strconv.Itoa(n%250) +
+				",!198.51.100." + strconv.Itoa(n%250) + ",!203.0.113." + strconv.Itoa(n%250) + ",!10.0.0.0/8"
+			tr.Matches = append(tr.Matches, SSHMatch{Criteria: criteria, criteria: criteria, Keys: keys})
+		}
+		return tr
+	}
+	start := time.Now()
+	if matchesReordered(blocks(false), blocks(true)) {
+		t.Fatal("blocks whose addresses cannot meet were taken to meet")
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("took %v", d)
 	}
 }
 
@@ -560,7 +650,7 @@ func TestTheWorstPairingOfMatchBlocksIsQuick(t *testing.T) {
 		t.Fatalf("took %v", d)
 	}
 	// A longer list is not read name by name: it matches anybody.
-	if r := readMatch(SSHMatch{criteria: "User " + longUsers + ",more" + strings.Repeat(",x", matchUserLimit)}, map[string]int{}); r.known {
+	if r := readMatch(SSHMatch{criteria: "User " + longUsers + ",more" + strings.Repeat(",x", matchUserLimit)}, map[string]int{}); r.usersKnown {
 		t.Fatal("a list past the limit was read as names")
 	}
 }
