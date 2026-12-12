@@ -249,6 +249,36 @@ test("Check upstreams stays where it is when a later check fails, and is gone wh
   await expect(verb).toHaveCount(0)
 })
 
+test("pressing Check upstreams keeps the button's width and the count beside it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  let releasePress = () => {}
+  const pressed = new Promise<void>((resolve) => (releasePress = resolve))
+  await page.route("**/api/v1/proxy/upstreams/check", async (route) => {
+    await pressed
+    return route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
+  })
+  await page.goto("/proxy")
+  await expect(sites(page)).toHaveCount(8)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const head = section(page, "Sites").locator("[data-slot=panel-count]")
+  const verb = page.getByRole("button", { name: "Check upstreams" })
+  const verbBefore = (await verb.boundingBox())!
+  const headBefore = (await head.boundingBox())!
+
+  await verb.click()
+  // The spinner stands where the glyph was while the check runs.
+  await expect(verb).toHaveAttribute("aria-busy", "true")
+  expect((await verb.boundingBox())!.width).toBe(verbBefore.width)
+  expect((await head.boundingBox())!.x).toBe(headBefore.x)
+  releasePress()
+  await expect(verb).not.toHaveAttribute("aria-busy", "true")
+  expect((await verb.boundingBox())!.width).toBe(verbBefore.width)
+})
+
 test("a check that does not answer in time does not keep the sites from the page", async ({
   page,
 }) => {

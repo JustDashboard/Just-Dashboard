@@ -4,7 +4,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Bell } from "@/components/icons"
+import { Bell, RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { ago, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -492,7 +492,11 @@ export default function ProxyOverviewPage() {
               admin &&
               status?.nginx &&
               !(upstreams.error && !upstreams.data) && (
+                // The glyph is what the spinner takes the place of while the
+                // check runs, so the button keeps its width and the count
+                // beside it stays put.
                 <Button size="xs" variant="outline" onClick={checkUpstreams} pending={checking}>
+                  <RefreshClockwise />
                   Check upstreams
                 </Button>
               )
