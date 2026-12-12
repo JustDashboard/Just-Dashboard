@@ -182,8 +182,12 @@ test("a change put back only in part offers its owner the restore again", async 
   await dialog.getByRole("button", { name: "Restore settings" }).click()
   await expect.poll(() => recovered).toBe("/api/v1/network/changes/pending-browser-one/recover")
   // Failed again: the question stays open and the notice shows the new error.
+  // The open question hides the page from the accessibility tree, so the
+  // notice is read by its element.
   await expect(dialog).toBeVisible()
-  await expect(banner(page)).toContainText("restart ssh.socket: failed again")
+  await expect(page.locator('aside[aria-label="Network change confirmation"]')).toContainText(
+    "restart ssh.socket: failed again",
+  )
   await dialog.getByRole("button", { name: "Restore settings" }).click()
   await expect(banner(page)).toContainText("Previous SSH configuration restored")
 
