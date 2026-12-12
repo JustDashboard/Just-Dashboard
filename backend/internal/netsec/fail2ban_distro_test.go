@@ -321,6 +321,37 @@ func TestBanAndReleaseSendOnlyAddressesAndRefuseTheCaller(t *testing.T) {
 	}
 }
 
+// fail2ban holds an address as the ban route wrote it, and answers 0 to the
+// same address written another way (captured on Debian 12: unbanip of
+// ::ffff:192.0.2.6 released nothing, 192.0.2.6 released it). Nothing that
+// starts with a dash or is not an address reaches the client.
+func TestReleaseFindsAnAddressWrittenAnotherWay(t *testing.T) {
+	calls := f2bHost(t, map[string]string{
+		"set sshd unbanip ::ffff:192.0.2.6": "0",
+		"set sshd unbanip 192.0.2.6":        "1",
+		"set sshd unbanip 2001:DB8::7":      "0",
+		"set sshd unbanip 2001:db8::7":      "1",
+	})
+	s := New()
+	if _, err := s.Unban(t.Context(), "sshd", "::ffff:192.0.2.6"); err != nil {
+		t.Errorf("mapped: %v", err)
+	}
+	if _, err := s.Unban(t.Context(), "sshd", "2001:DB8::7"); err != nil {
+		t.Errorf("upper case: %v", err)
+	}
+	for _, bad := range []string{"-1.2.3.4", "--all", "-h", "192.0.2.1 198.51.100.1", "192.0.2.0/33"} {
+		if _, err := s.Unban(t.Context(), "sshd", bad); err == nil {
+			t.Errorf("unban %q reached the client", bad)
+		}
+		if _, err := s.Ban(t.Context(), "sshd", bad, ""); err == nil {
+			t.Errorf("ban %q reached the client", bad)
+		}
+	}
+	if len(*calls) != 4 {
+		t.Errorf("calls = %v", *calls)
+	}
+}
+
 // Releasing every ban names them, many to a call: `set <jail> unbanip --all`
 // releases nothing (every release above answers 0 to it).
 func TestUnbanAllReleasesByNameInBatches(t *testing.T) {

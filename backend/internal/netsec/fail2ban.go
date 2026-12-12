@@ -452,8 +452,8 @@ func IsBanTarget(value string) bool {
 // to a name pattern and the address is parsed, so neither can carry anything
 // but what it claims to be.
 func (s *Service) Unban(ctx context.Context, jail, ip string) (string, error) {
-	if !jailNameRe.MatchString(jail) {
-		return "", fmt.Errorf("invalid jail name %q", jail)
+	if err := writableJail(jail); err != nil {
+		return "", err
 	}
 	if _, err := banTarget(ip); err != nil {
 		return "", err
@@ -490,8 +490,8 @@ func (s *Service) Unban(ctx context.Context, jail, ip string) (string, error) {
 // from severs the session exactly the way an inbound deny would. A network
 // that contains the caller is refused for the same reason.
 func (s *Service) Ban(ctx context.Context, jail, ip, callerIP string) (string, error) {
-	if !jailNameRe.MatchString(jail) {
-		return "", fmt.Errorf("invalid jail name %q", jail)
+	if err := writableJail(jail); err != nil {
+		return "", err
 	}
 	p, err := banTarget(ip)
 	if err != nil {
@@ -678,8 +678,8 @@ func (s *Service) SetJailParam(ctx context.Context, jail, param string, value in
 // control an operator reaches for the moment they ban themselves, so it is
 // worth having on the page rather than in a file.
 func (s *Service) IgnoreIP(ctx context.Context, jail, ip string, add bool) (string, error) {
-	if !jailNameRe.MatchString(jail) {
-		return "", fmt.Errorf("invalid jail name %q", jail)
+	if err := writableJail(jail); err != nil {
+		return "", err
 	}
 	// A CIDR is as valid here as a single address, and is what somebody
 	// allowlisting their office wants.
@@ -727,8 +727,8 @@ const unbanBatch = 200
 // the client rather than two thousand. The list comes from our own parse of
 // the jail's status, so nothing free-form reaches the client.
 func (s *Service) UnbanAll(ctx context.Context, jail string) (int, error) {
-	if !jailNameRe.MatchString(jail) {
-		return 0, fmt.Errorf("invalid jail name %q", jail)
+	if err := writableJail(jail); err != nil {
+		return 0, err
 	}
 	defer s.forgetFail2ban("")
 	unbanned := 0

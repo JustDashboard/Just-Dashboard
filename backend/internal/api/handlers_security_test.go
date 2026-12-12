@@ -634,6 +634,30 @@ func TestAccessBoundaryAndItsCheckAreReads(t *testing.T) {
 // A ban that refuses a network the allowlist admits is refused until the
 // request says the operator saw it. The refusal comes before fail2ban is
 // asked anything, so no host is touched.
+// A jail's name in the address never names one of fail2ban's own sections
+// ([DEFAULT] in the drop-in would set every jail) or starts with a dash or a
+// dot, and is refused by every fail2ban mutation before the host's client is
+// run: this machine may have one.
+func TestFail2banMutationsRefuseAReservedJailBeforeTheHost(t *testing.T) {
+	c, _ := newClient(t)
+	routes := map[string]string{
+		"ban":       `{"ip":"203.0.113.9"}`,
+		"unban":     `{"ip":"203.0.113.9"}`,
+		"config":    `{"params":{"bantime":600}}`,
+		"ignore":    `{"ip":"203.0.113.9","add":true}`,
+		"journal":   `{}`,
+		"unban-all": `{}`,
+	}
+	for _, jail := range []string{"DEFAULT", "includes", "-x", ".hidden"} {
+		for route, body := range routes {
+			w := c.do(http.MethodPost, "/api/v1/fail2ban/"+jail+"/"+route, body, nil)
+			if w.Code < 400 || w.Code >= 500 || !strings.Contains(w.Body.String(), "invalid jail name") {
+				t.Errorf("%s %s = %d %s", jail, route, w.Code, strings.TrimSpace(w.Body.String()))
+			}
+		}
+	}
+}
+
 func TestABanInsideTheAllowlistNeedsAcknowledgement(t *testing.T) {
 	s := testServer(t)
 	_, office, _ := net.ParseCIDR("10.20.0.0/16")
