@@ -139,24 +139,61 @@ type authLogPart struct {
 // each byte it takes on disk: syslog text packs to about a tenth of its size.
 const gzipAllowance = 10
 
-// readAuthLog folds sshd's lines from one auth log and its rotations, oldest
-// file first, skipping files that end before since. It reports whether the
-// log exists at all, the oldest instant it holds, and whether the byte bound
-// cut it.
+// authLogRetryFloor is the least a read the time bound stopped tries again
+// with, so a host slow enough to be stopped at once still shows its last
+// lines. A variable so a test can make it small.
+var authLogRetryFloor int64 = 1 << 20
+
+// readAuthLog reads sshd's events since a moment from one auth log and its
+// rotations, oldest file first, skipping files that end before since. It
+// reports whether the log exists at all, the oldest instant it holds, and
+// whether a bound cut it.
 //
-// The bound is spent from the newest file back, so a cut drops the oldest
-// part of the window and keeps the newest: a host taking tens of thousands of
-// attempts a day fills the bound within the month, and a read that spent it
-// on the first weeks reported the last day as quiet. A compressed rotation is
-// read whole or not at all (its size unpacked is not known before reading),
-// a plain one from the byte the budget reaches back to. authLogMaxTime stops a
-// read that is slower than the bytes allow for, and that read is cut too.
-func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, oldest time.Time, capped bool) {
+// The byte bound is spent from the newest file back, so a cut drops the
+// oldest part of the window and keeps the newest: a host taking tens of
+// thousands of attempts a day fills the bound within the month, and a read
+// that spent it on the first weeks reported the last day as quiet. A
+// compressed rotation is read whole or not at all (its size unpacked is not
+// known before reading), a plain one from the byte the budget reaches back
+// to.
+//
+// authLogMaxTime stops a read slower than the bytes allow for. The files are
+// read oldest first, so what a stopped read is missing is the newest: kept,
+// it would have said the record ran from its first line to now with the last
+// hours left out. So a stopped read is thrown away and the log read again
+// from the newest back, a quarter of what the time allowed (at least
+// authLogRetryFloor), which at the rate just seen takes a quarter of the
+// time. That second read is bounded by its bytes and cut like any other.
+func readAuthLog(path string, since time.Time) (events []AuthEvent, exists bool, oldest time.Time, capped bool) {
 	host := hostPathOf(path)
 	files := append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...)
-	// Newest first, as rotations lists them: the budget goes to the newest.
-	parts := []authLogPart{}
-	budget := authLogMaxBytes
+	parts, exists, oldest, capped := planAuthLog(files, since, authLogMaxBytes)
+	events, read, gap, late, n := foldAuthLog(parts, since, time.Now().Add(authLogMaxTime))
+	if late {
+		events = nil
+		retry := n / 4
+		if retry < authLogRetryFloor {
+			retry = authLogRetryFloor
+		}
+		parts, exists, oldest, capped = planAuthLog(files, since, retry)
+		events, read, gap, _, _ = foldAuthLog(parts, since, time.Time{})
+	}
+	capped = capped || gap
+	if capped {
+		// The record begins where the read did, not at the first line of a
+		// file whose head the bound skipped, nor in a rotation never opened.
+		return events, exists, read, true
+	}
+	if !read.IsZero() && (oldest.IsZero() || read.Before(oldest)) {
+		oldest = read
+	}
+	return events, exists, oldest, false
+}
+
+// planAuthLog is the parts of the files, newest first, that budget bytes
+// reach back to, whether any file exists, the oldest instant of a file left
+// out as older than since, and whether the budget cut the window.
+func planAuthLog(files []string, since time.Time, budget int64) (parts []authLogPart, exists bool, oldest time.Time, capped bool) {
 	for _, name := range files {
 		info, err := os.Stat(name)
 		if err != nil || !info.Mode().IsRegular() {
@@ -194,35 +231,52 @@ func readAuthLog(path string, since time.Time, f *sshdFolder) (exists bool, olde
 			budget -= size
 		}
 	}
-	// Oldest first, so a connection's lines arrive in order.
-	var read time.Time
-	deadline := time.Now().Add(authLogMaxTime)
-	for i := len(parts) - 1; i >= 0; i-- {
-		first, cut := readAuthLogPart(parts[i], f, deadline)
+	return parts, exists, oldest, capped
+}
+
+// foldAuthLog folds the parts oldest first, so a connection's lines arrive in
+// order, and keeps the events since the moment. It reports the first instant
+// of what it kept, whether a gap was left out, whether the deadline (none
+// when zero) stopped the read, and how many bytes of text it read.
+//
+// A compressed rotation that holds more text than its allowance is read only
+// to the allowance, so its newest lines are missing: what came before it is
+// let go, and the record begins at the next file. Kept, it would have counted
+// a stretch with a hole in it as all there was.
+func foldAuthLog(parts []authLogPart, since, deadline time.Time) (events []AuthEvent, read time.Time, gap, late bool, n int64) {
+	events = []AuthEvent{}
+	fold := func() *sshdFolder {
+		return newSSHDFolder(func(ev AuthEvent) {
+			if !ev.At.Before(since) {
+				events = append(events, ev)
+			}
+		})
+	}
+	f := fold()
+	for i := len(parts) - 1; i >= 0 && !late; i-- {
+		first, short, cut, got := readAuthLogPart(parts[i], f, deadline)
+		late, n = cut, n+got
+		if short && !late {
+			events, read, gap, f = events[:0], time.Time{}, true, fold()
+			continue
+		}
 		if !first.IsZero() && (read.IsZero() || first.Before(read)) {
 			read = first
 		}
-		capped = capped || cut
 	}
-	if capped {
-		// The record begins where the read did, not at the first line of a
-		// file whose head the bound skipped, nor in a rotation never opened.
-		return exists, read, true
-	}
-	if !read.IsZero() && (oldest.IsZero() || read.Before(oldest)) {
-		oldest = read
-	}
-	return exists, oldest, false
+	f.done()
+	return events, read, gap, late, n
 }
 
 // readAuthLogPart folds one file from its start byte, the first line after it
-// when the start falls inside a line, and reports the first instant read and
-// whether a compressed file held more text than it was allowed or the
-// deadline stopped the read.
-func readAuthLogPart(part authLogPart, f *sshdFolder, deadline time.Time) (first time.Time, cut bool) {
+// when the start falls inside a line, and reports the first instant read,
+// whether a compressed file held more text than it was allowed (and so was
+// read short of its end), whether the deadline (none when zero) stopped the
+// read, and how many bytes of text it read.
+func readAuthLogPart(part authLogPart, f *sshdFolder, deadline time.Time) (first time.Time, short, late bool, n int64) {
 	file, err := os.Open(part.path)
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, false, false, 0
 	}
 	defer file.Close()
 	var r io.Reader
@@ -231,13 +285,13 @@ func readAuthLogPart(part authLogPart, f *sshdFolder, deadline time.Time) (first
 	case part.unpacked > 0:
 		gz, err := gzip.NewReader(file)
 		if err != nil {
-			return time.Time{}, false
+			return time.Time{}, false, false, 0
 		}
 		counted = &countingReader{r: io.LimitReader(gz, part.unpacked)}
 		r = counted
 	case part.from > 0:
 		if _, err := file.Seek(part.from, io.SeekStart); err != nil {
-			return time.Time{}, false
+			return time.Time{}, false, false, 0
 		}
 		// Read to the size it had when the budget was counted, and start at
 		// the line after the byte the budget reached, passing over the rest
@@ -250,7 +304,7 @@ func readAuthLogPart(part authLogPart, f *sshdFolder, deadline time.Time) (first
 				break
 			}
 			if !errors.Is(err, bufio.ErrBufferFull) {
-				return time.Time{}, false
+				return time.Time{}, false, false, 0
 			}
 		}
 		r = br
@@ -260,24 +314,27 @@ func readAuthLogPart(part authLogPart, f *sshdFolder, deadline time.Time) (first
 		r = io.LimitReader(file, part.info.Size())
 	}
 	timed := &deadlineReader{r: r, deadline: deadline}
-	r = timed
-	_, first, _ = readSyslogSSHD(r, syslogClock{loc: hostLocation(), ref: part.info.ModTime()}, f)
-	return first, timed.cut || (counted != nil && counted.n >= part.unpacked)
+	_, first, _ = readSyslogSSHD(timed, syslogClock{loc: hostLocation(), ref: part.info.ModTime()}, f)
+	return first, counted != nil && counted.n >= part.unpacked, timed.late, timed.n
 }
 
-// deadlineReader ends its read once the deadline has passed, and says so.
+// deadlineReader ends its read once the deadline has passed, says so, and
+// counts what it read. A zero deadline is none.
 type deadlineReader struct {
 	r        io.Reader
 	deadline time.Time
-	cut      bool
+	late     bool
+	n        int64
 }
 
 func (d *deadlineReader) Read(p []byte) (int, error) {
-	if time.Now().After(d.deadline) {
-		d.cut = true
+	if !d.deadline.IsZero() && time.Now().After(d.deadline) {
+		d.late = true
 		return 0, io.EOF
 	}
-	return d.r.Read(p)
+	n, err := d.r.Read(p)
+	d.n += int64(n)
+	return n, err
 }
 
 type countingReader struct {
@@ -464,17 +521,11 @@ func chronological(out []byte, cut bool) string {
 // scanAuthLogs reads sshd's events from the first auth log the host keeps.
 func scanAuthLogs(since time.Time) *sshdScan {
 	for _, log := range authLogs {
-		scan := &sshdScan{Source: log.source, Since: since, Events: []AuthEvent{}}
-		f := newSSHDFolder(func(ev AuthEvent) {
-			if !ev.At.Before(since) {
-				scan.Events = append(scan.Events, ev)
-			}
-		})
-		exists, oldest, capped := readAuthLog(log.path, since, f)
-		f.done()
+		events, exists, oldest, capped := readAuthLog(log.path, since)
 		if !exists {
 			continue
 		}
+		scan := &sshdScan{Source: log.source, Since: since, Events: events}
 		scan.Oldest, scan.Capped = oldest, capped
 		scan.Covered = !oldest.IsZero() && !oldest.After(since)
 		return scan

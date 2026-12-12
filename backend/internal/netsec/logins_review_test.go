@@ -86,10 +86,7 @@ func TestLoginsAuthLogBoundKeepsTheNewest(t *testing.T) {
 	authLogMaxBytes = info.Size() + 1000
 	t.Cleanup(func() { authLogMaxBytes = old })
 
-	var events []AuthEvent
-	f := newSSHDFolder(func(ev AuthEvent) { events = append(events, ev) })
-	exists, oldest, capped := readAuthLog("/var/log/auth.log", now.Add(-7*24*time.Hour), f)
-	f.done()
+	events, exists, oldest, capped := readAuthLog("/var/log/auth.log", now.Add(-7*24*time.Hour))
 	if !exists || !capped {
 		t.Fatalf("exists %v capped %v", exists, capped)
 	}

@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -46,19 +47,78 @@ func TestLoginsAuthLogPartStopsAtItsCountedSize(t *testing.T) {
 	}
 }
 
-// A read slower than the time bound allows is cut like one the bytes cut.
+// A read slower than the time bound allows is cut like one the bytes cut, and
+// it keeps the newest lines, not the oldest: the files are read oldest first,
+// and a read stopped partway had left out the last hours while the page said
+// the record ran from its first line to now.
 func TestLoginsAuthLogTimeBound(t *testing.T) {
 	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
 	now := time.Now().UTC()
-	loginsWriteAuthLog(t, hostPathOf("/var/log/auth.log"),
-		[]string{now.Format("2006-01-02T15:04:05.000000+00:00") + " web-1 sshd[8]: Failed password for root from 203.0.113.9 port 2 ssh2"}, now)
-	old := authLogMaxTime
-	authLogMaxTime = -time.Second
-	t.Cleanup(func() { authLogMaxTime = old })
-	f := newSSHDFolder(func(AuthEvent) {})
-	exists, _, capped := readAuthLog("/var/log/auth.log", now.Add(-24*time.Hour), f)
+	stamp := func(at time.Time) string { return at.Format("2006-01-02T15:04:05.000000+00:00") }
+	var older []string
+	for i := 0; i < 200; i++ {
+		older = append(older, stamp(now.Add(-30*time.Hour+time.Duration(i)*time.Minute))+" web-1 sshd[7]: Failed password for old from 203.0.113.9 port 2 ssh2")
+	}
+	path := hostPathOf("/var/log/auth.log")
+	loginsWriteAuthLog(t, path+".1", older, now.Add(-20*time.Hour))
+	loginsWriteAuthLog(t, path, []string{
+		stamp(now.Add(-time.Hour)) + " web-1 CRON[3]: pam_unix(cron:session): session opened for user root",
+		stamp(now.Add(-time.Minute)) + " web-1 sshd[8]: Failed password for root from 203.0.113.9 port 2 ssh2",
+	}, now)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The read again reaches back over the current file and no further.
+	old, floor := authLogMaxTime, authLogRetryFloor
+	authLogMaxTime, authLogRetryFloor = -time.Second, info.Size()
+	t.Cleanup(func() { authLogMaxTime, authLogRetryFloor = old, floor })
+	events, exists, oldest, capped := readAuthLog("/var/log/auth.log", now.Add(-48*time.Hour))
 	if !exists || !capped {
 		t.Fatalf("exists %v capped %v: a read past its time is cut and says so", exists, capped)
+	}
+	if len(events) != 1 || events[0].User != "root" {
+		t.Fatalf("read %+v, want the newest attempt and none of the oldest file's", events)
+	}
+	// The read began at the current file's first line, another program's.
+	if !oldest.Equal(now.Add(-time.Hour).Truncate(time.Microsecond)) {
+		t.Errorf("begins %v, want the first line read, %v", oldest, now.Add(-time.Hour))
+	}
+}
+
+// A compressed rotation holding more text than its allowance is read short
+// of its end, so its newest lines are missing: the record begins at the file
+// after it, not at its first line with a hole behind.
+func TestLoginsAuthLogPackedPastItsAllowanceLeavesNoHole(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	stamp := func(at time.Time) string { return at.Format("2006-01-02T15:04:05.000000+00:00") }
+	path := hostPathOf("/var/log/auth.log")
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	for i := 0; i < 20000; i++ {
+		zw.Write([]byte(stamp(now.Add(-40*time.Hour+time.Duration(i)*time.Second)) + " web-1 sshd[7]: Failed password for packed from 203.0.113.9 port 2 ssh2\n"))
+	}
+	zw.Close()
+	loginsWriteAuthLog(t, path+".1", []string{stamp(now.Add(-20*time.Hour)) + " web-1 sshd[8]: Failed password for middle from 203.0.113.9 port 2 ssh2"}, now.Add(-20*time.Hour))
+	loginsWriteAuthLog(t, path, []string{stamp(now.Add(-time.Minute)) + " web-1 sshd[9]: Failed password for root from 203.0.113.9 port 2 ssh2"}, now)
+	if err := os.WriteFile(path+".2.gz", packed.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path+".2.gz", now.Add(-30*time.Hour), now.Add(-30*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	events, exists, oldest, capped := readAuthLog("/var/log/auth.log", now.Add(-48*time.Hour))
+	if !exists || !capped {
+		t.Fatalf("exists %v capped %v", exists, capped)
+	}
+	for _, ev := range events {
+		if ev.User == "packed" {
+			t.Fatalf("an attempt from before the hole was kept: %+v", ev)
+		}
+	}
+	if len(events) != 2 || !oldest.Equal(now.Add(-20*time.Hour).Truncate(time.Microsecond)) {
+		t.Fatalf("events %+v begins %v, want middle and root from the file after the hole", events, oldest)
 	}
 }
 
