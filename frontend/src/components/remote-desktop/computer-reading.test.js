@@ -21,7 +21,7 @@ const computer = (extra = {}) => ({
   host: "office-pc",
   protocol: "rdp",
   port: 3389,
-  username: "wayy",
+  username: "alex",
   hasPassword: true,
   live: 0,
   lastSessionAt: at(11 * 60 + 36),
@@ -106,7 +106,7 @@ describe("a computer's card in words", () => {
   })
 
   test("the sign-in is written as a shell writes it, and what is not saved is said", () => {
-    expect(signInAddress(computer())).toBe("wayy@office-pc:3389")
+    expect(signInAddress(computer())).toBe("alex@office-pc:3389")
     expect(signInAddress(computer({ username: "", port: 5900 }))).toBe("office-pc:5900")
     expect(signInGap(computer())).toBeUndefined()
     expect(signInGap(computer({ username: "", hasPassword: false }))).toBe(

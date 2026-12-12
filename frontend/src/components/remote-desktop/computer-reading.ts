@@ -89,7 +89,7 @@ export function waysIn(computer: Pick<RdComputerView, "os" | "protocol" | "strea
 }
 
 /**
- * Where the dashboard signs in, the way a shell writes it: `wayy@office-pc:3389`.
+ * Where the dashboard signs in, the way a shell writes it: `alex@office-pc:3389`.
  * Without a saved account it is the address alone.
  */
 export function signInAddress(computer: Pick<RdComputerView, "username" | "host" | "port">) {

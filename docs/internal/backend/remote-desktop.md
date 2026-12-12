@@ -19,8 +19,10 @@ A session draws the computer one of two ways, switched in its header and kept in
 
 A computer opened without a mode in its address opens in its own default (`defaultSessionMode`):
 Stream for a Mac paired with Sunshine (`streamPaired`, below), Control for everything else, a Mac
-whose pairing never finished or whose bridge is not running included. The address and the column's
-switch choose; a held session keeps whichever it has.
+whose pairing never finished or whose bridge is not running included. It is decided on the first
+reading of the computer only (`settledMode`): `streamPaired` is read on every poll, and a bridge slow
+to answer once would otherwise move a session between modes under the reader. The address and the
+column's switch choose; a held session keeps whichever it has.
 
 **What a session says of itself.** Each mode measures itself once a second and shows the figures in
 the column's *Live* block and the header (`lib/remote-desktop-stats.ts`). Control wraps the tunnel the
@@ -378,7 +380,8 @@ a 1.5 s timeout, whose time is shown as the computer's round trip. Its tailnet c
 beside `installed` (tailscaled up and logged in): installed and stopped, it knows no device and
 reaches none, and the page says the server is off the tailnet rather than "over Tailscale". The page
 offers a tailnet device as not added unless a computer was added from it, the backend matched one
-to it, or a computer's address is one of its names.
+to it, or a computer's address names it by the same rule (`peerNamed`), so two devices sharing a
+host name are not both taken by a computer that is one of them.
 
 ## Routes
 
@@ -448,8 +451,9 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
   peer once a minute and never to a direct one. `netx` pings only a tailnet address.
 - `lib/remote-desktop.test.js`, `lib/remote-desktop-stats.test.js`: the display size at one pixel
   per pixel unless sharp, the path in a word, a paired Mac's default mode (paired, not merely given
-  a host), the tailnet's desktops not added yet (a computer added by any of a device's names takes
-  it), the tailnet on, off or absent, the frame queue of three; the tunnel meter's frames sent,
+  a host) decided once on the first reading, the tailnet's desktops not added yet (a computer added
+  by a device's address or any of its names takes it, and only it when two devices share a host
+  name), the tailnet on, off or absent, the frame queue of three; the tunnel meter's frames sent,
   drawn and lag, and the video meter's frames, delay and drops.
   `components/remote-desktop/computer-reading.test.js`: a card's words (the state's line, the round
   trip and its path, the ways in naming Stream once paired, the sign-in and what it lacks, a Mac's

@@ -35,6 +35,7 @@ import { put, wsUrl } from "@/lib/api"
 import {
   combosFor,
   defaultSessionMode,
+  settledMode,
   displaySize,
   latency,
   pathLabel,
@@ -218,11 +219,19 @@ export function RemoteSession({
   }, [name, os, live, drawn, latencyMs, path, onState])
 
   // A computer opened without a mode named opens in its own: Stream for a
-  // Mac paired with Sunshine, Control for everything else.
+  // Mac paired with Sunshine, Control for everything else. It is decided on
+  // the first reading only (`settledMode`).
   const preferredMode = computer ? defaultSessionMode(computer) : undefined
+  const modeSettled = useRef(false)
   useEffect(() => {
-    if (modeChosen || !preferredMode || preferredMode === mode) return
-    onMode(preferredMode)
+    const next = settledMode({
+      chosen: modeChosen,
+      settled: modeSettled.current,
+      preferred: preferredMode,
+      mode,
+    })
+    modeSettled.current = next.settled
+    if (next.to) onMode(next.to)
   }, [modeChosen, preferredMode, mode, onMode])
 
   useEffect(() => {

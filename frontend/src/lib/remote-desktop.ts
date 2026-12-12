@@ -207,31 +207,59 @@ export function peerName(peer: Pick<RdPeer, "dnsName" | "name">) {
  * offers and what the overview lists beside the computers.
  *
  * A device is taken when a computer was added from it, when the backend
- * matched a computer to it (`peer`, by address or any of its names), or when
- * a computer's address is one of its names here: a computer added by its full
- * MagicDNS name, or by its host name, was offered again as not added.
+ * matched a computer to it (`peer`), or when a computer's address names it
+ * as the backend would (`peerNamed`): a computer added by its full MagicDNS
+ * name, or by its host name, was offered again as not added.
  */
 export function candidates(
   tailnet: RdTailnet,
   computers: readonly (RdComputer & { peer?: Pick<RdPeer, "id"> })[],
 ) {
   const taken = new Set(
-    computers.flatMap((computer) => [computer.peerId, computer.peer?.id]).filter(Boolean),
+    computers
+      .flatMap((computer) => [
+        computer.peerId,
+        computer.peer?.id,
+        peerNamed(computer.host, tailnet.peers)?.id,
+      ])
+      .filter(Boolean),
   )
-  const hosts = new Set(computers.map((computer) => bareName(computer.host)))
-  const named = (peer: RdPeer) =>
-    [peer.address, peerName(peer), bareName(peer.dnsName), peer.name.toLowerCase()].some(
-      (name) => name && hosts.has(name),
-    )
   return tailnet.peers
     .filter((peer) => peerOS(peer.os) !== undefined)
-    .filter((peer) => !taken.has(peer.id) && !named(peer))
+    .filter((peer) => !taken.has(peer.id))
     .sort(
       (a, b) =>
         Number(b.online) - Number(a.online) ||
         b.lastSeen - a.lastSeen ||
         peerName(a).localeCompare(peerName(b)),
     )
+}
+
+/**
+ * The tailnet device an address names, as the backend's `matchPeer` reads
+ * it: a tailnet address or full MagicDNS name, then a MagicDNS short name,
+ * then a device's host name, case and a trailing dot aside. The tailnet
+ * numbers MagicDNS names apart and not host names, so a name two devices
+ * share at one level names neither: a computer added as "desktop" took
+ * "desktop-1" off the list too when both machines were called DESKTOP.
+ */
+export function peerNamed<P extends Pick<RdPeer, "address" | "dnsName" | "name">>(
+  host: string,
+  peers: readonly P[],
+): P | undefined {
+  const name = bareName(host)
+  if (!name) return undefined
+  const ways: ((peer: P) => boolean)[] = [
+    (peer) => name === peer.address || name === bareName(peer.dnsName),
+    (peer) => name === bareName(peer.dnsName).split(".")[0],
+    (peer) => name === peer.name.toLowerCase(),
+  ]
+  for (const way of ways) {
+    const found = peers.filter(way)
+    if (found.length === 1) return found[0]
+    if (found.length > 1) return undefined
+  }
+  return undefined
 }
 
 /** A host name as names compare: lower case, without DNS's trailing dot. */
@@ -443,6 +471,32 @@ export function defaultSessionMode(
   computer: Pick<RdComputerView, "os" | "streamPaired">,
 ): SessionMode {
   return computer.os === "macos" && computer.streamPaired ? "stream" : "control"
+}
+
+/**
+ * The mode a session opened without one moves to, decided once, on the
+ * first reading of its computer: `undefined` to stay. `streamPaired` is read
+ * off the bridge on every poll, and a bridge slow to answer once reads as
+ * not paired, so a rule that followed every reading moved a Control session
+ * a Mac had settled into over to Stream, or back, under the reader.
+ */
+export function settledMode({
+  chosen,
+  settled,
+  preferred,
+  mode,
+}: {
+  /** The address or the reader chose the mode. */
+  chosen: boolean
+  /** The computer's own mode was already taken or kept. */
+  settled: boolean
+  /** The computer's own mode, once it has been read. */
+  preferred: SessionMode | undefined
+  mode: SessionMode
+}): { settled: boolean; to?: SessionMode } {
+  if (chosen || settled) return { settled: true }
+  if (!preferred) return { settled: false }
+  return preferred === mode ? { settled: true } : { settled: true, to: preferred }
 }
 
 /** Where a computer's card leads, and the other way into it: the menu's. */

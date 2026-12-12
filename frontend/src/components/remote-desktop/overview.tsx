@@ -61,7 +61,7 @@ const NEW_HREF = `${REMOTE_DESKTOP_HREF}/new`
  * computers' systems as its mark, the verdict beside the name, the tailnet
  * the sessions travel and when the last one ended, Add a computer as its one
  * command and the rest in the menu after it. Then the computers as cards you
- * open, and beside them, from `xl`, the tailnet's desktops that are not added
+ * open, and beside them, from `2xl`, the tailnet's desktops that are not added
  * yet; on a narrower screen they follow the computers.
  *
  * It opened on a picture of how a session travels (this browser, guacd on
