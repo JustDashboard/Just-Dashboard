@@ -175,11 +175,11 @@ test("the sites wait for the upstream check, land in their order, and hold still
   )
   expect(ghostRows).toHaveLength(8)
   const certificatesBefore = (await section(page, "Certificates").boundingBox())!
-  // The head holds its verb, held until the check answers, so its count does
-  // not step aside when it lands.
+  // The head holds its verb from the first frame, ready to press (it joins
+  // the check under way), so its count does not step aside when it lands.
   const head = section(page, "Sites").locator("[data-slot=panel-count]")
   const verb = page.getByRole("button", { name: "Check upstreams" })
-  await expect(verb).toBeDisabled()
+  await expect(verb).toBeEnabled()
   const headBefore = (await head.boundingBox())!
 
   releaseCheck()
@@ -206,6 +206,47 @@ test("the sites wait for the upstream check, land in their order, and hold still
   await risen(page)
   expect(await boxes()).toEqual(landed)
   expect((await section(page, "Certificates").boundingBox())!.y).toBe(certificatesBefore.y)
+})
+
+test("Check upstreams stays where it is when a later check fails, and is gone where none answered", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  let asked = 0
+  let failing = false
+  await page.route("**/api/v1/proxy/upstreams", (route) => {
+    asked++
+    if (!failing) return route.fallback()
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "busy", message: "The upstream check did not finish in time." },
+      }),
+    })
+  })
+  await page.clock.install()
+  await page.goto("/proxy")
+  await expect(sites(page)).toHaveCount(8)
+  const head = section(page, "Sites").locator("[data-slot=panel-count]")
+  const verb = page.getByRole("button", { name: "Check upstreams" })
+  await expect(verb).toBeEnabled()
+  await risen(page)
+  const before = (await head.boundingBox())!
+
+  // The next poll fails: the verb is what there is to do about it.
+  failing = true
+  const seen = asked
+  await page.clock.runFor(30_000)
+  await expect.poll(() => asked).toBeGreaterThan(seen)
+  await expect(verb).toBeEnabled()
+  expect((await head.boundingBox())!.x).toBe(before.x)
+
+  // A host whose check never answered has nothing to check again.
+  await page.reload()
+  await expect(sites(page)).toHaveCount(8, { timeout: 15_000 })
+  await expect(verb).toHaveCount(0)
 })
 
 test("a check that does not answer in time does not keep the sites from the page", async ({
