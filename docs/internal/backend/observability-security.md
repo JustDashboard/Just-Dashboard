@@ -529,7 +529,10 @@ kernel's IP-in-IP device Calico brings up) or by the kernel's `DEVTYPE=wireguard
 `/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is still found. Tailscale's
 device is the one named `tailscale*` or holding an address in its `fd7a:115c:a1e0::/48`, which no other
 network hands out, so `tailscaled --tun=<name>` is found too; an ISP's CGNAT address on an ordinary
-device is not a tailnet. `TailnetInterface` names that device, for the boundary. The setting lives in an env file nobody re-reads after
+device is not a tailnet, and nor is one on a renamed device of a host with IPv6 off (Cloudflare WARP's
+device holds one too), which is then found by name only. The kernel's own tunnels (`sit0`, `ip6tnl0`,
+`gre0`, `gretap0`, `erspan0`, `ip_vti0`, `ip6_vti0`, `ip6gre0`) are no overlay. The backend shares the
+host's network namespace (`network_mode: host`), so these are the host's devices. `TailnetInterface` names that device, for the boundary. The setting lives in an env file nobody re-reads after
 install day, which is exactly why it belongs on screen. The handler adds `Client`, the address the
 request arrived from — `DescribeExposure` stays pure — because every lockout guard on the Security
 pages compares against that address and the pages should say what it is; the jail tuning offers it to
@@ -1053,9 +1056,12 @@ distributions `/etc/os-release` is a relative link into `/usr/lib`, so read at i
 link lands on the image's file and names the wrong distribution. The reader follows each link itself
 (`resolveUnderRoot`), one name at a time with the host's root as `/`: the kernel resolves an absolute
 link met under `/proc/1/root` against the dashboard's own root, and `..` stops at the host's root, so
-no link reaches a file outside it. It reads at most 64 KiB of a regular file and unquotes values as
-os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in double quotes).
-`TestOnlyOneReaderOfOSRelease` fails on any other file in the package that names an os-release path.
+no link reaches a file outside it. It opens without waiting (`O_NONBLOCK`, so a FIFO or a /proc file
+that blocks cannot hold a request), checks the opened file is a regular one, reads at most 64 KiB and
+unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in
+double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
+`osrelease.go`, whose strings name an os-release path, however the string is written (quoted, raw, or
+joined with `+`), and on any other file in the package that uses the file list or the parser directly.
 
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
