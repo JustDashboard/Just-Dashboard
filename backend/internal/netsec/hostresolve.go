@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,19 @@ var errHostLinkLoop = errors.New("too many levels of symbolic links")
 // /etc/suricata/rules -> /usr/share/suricata/rules read as not there. It
 // returns the path on the host, every level a real directory or file.
 func resolveInRoot(root, path string) (string, error) {
+	return resolveHostPath(root, path, false)
+}
+
+// resolveForNew resolves a host path as resolveInRoot does where its deepest
+// levels may not be there yet: from the first level that is not there, the
+// rest is taken as named, to be made. A link to nothing resolves to where it
+// points, so the result says where the levels would be made. A ".." past a
+// missing level cannot be told and is refused.
+func resolveForNew(root, path string) (string, error) {
+	return resolveHostPath(root, path, true)
+}
+
+func resolveHostPath(root, path string, missingOK bool) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", errors.New("not an absolute path")
 	}
@@ -38,6 +52,14 @@ func resolveInRoot(root, path string) (string, error) {
 		}
 		next := filepath.Join(resolved, name)
 		st, err := os.Lstat(root + next)
+		if missingOK && errors.Is(err, fs.ErrNotExist) {
+			for _, part := range strings.Split(rest, "/") {
+				if part == ".." {
+					return "", errors.New("a level that is not there is followed by ..")
+				}
+			}
+			return filepath.Join(next, rest), nil
+		}
 		if err != nil {
 			return "", err
 		}

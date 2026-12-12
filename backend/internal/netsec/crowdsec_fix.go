@@ -102,10 +102,10 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 
 // crowdsecAcquisitionTarget is the acquisition_dir config.yaml names, where
 // the page may write into it: inside CrowdSec's own configuration directory,
-// its links resolved. The dashboard writes as root through the host's root,
-// and a configuration naming /etc/sudoers.d or /etc/cron.d (by mistake, or
-// by a link inside /etc/crowdsec) would have had a file the engine reads
-// written where sudo or cron reads it instead.
+// its links resolved as the host resolves them. The dashboard writes as root
+// through the host's root, and a configuration naming /etc/sudoers.d or
+// /etc/cron.d (by mistake, or by a link inside /etc/crowdsec) would have had
+// a file the engine reads written where sudo or cron reads it instead.
 func crowdsecAcquisitionTarget() (string, error) {
 	config := filepath.Join(crowdsecConfigDir, "config.yaml")
 	_, dir, known := crowdsecAcquisitionConfig()
@@ -116,114 +116,152 @@ func crowdsecAcquisitionTarget() (string, error) {
 		return "", fmt.Errorf("%s names no acquisition_dir, so CrowdSec reads only its acquisition file; nothing was changed", config)
 	}
 	clean := filepath.Clean(dir)
-	outside := fmt.Errorf("%s names %s as acquisition_dir, outside %s; the page writes only inside CrowdSec's own directory, nothing was changed",
-		config, dir, crowdsecConfigDir)
 	if !filepath.IsAbs(clean) || !strings.HasPrefix(clean, crowdsecConfigDir+"/") {
-		return "", outside
+		return "", fmt.Errorf("%s names %s as acquisition_dir, outside %s; the page writes only inside CrowdSec's own directory, nothing was changed",
+			config, dir, crowdsecConfigDir)
 	}
-	root, err := crowdsecConfigRoot()
-	if err != nil {
-		return "", err
-	}
-	// The deepest part of the directory that exists, its links resolved,
-	// must still be inside: the rest is made below it. Only a part that is
-	// not there at all is passed over; one that is there and does not
-	// resolve (a link to nothing, or to a path only the host has) is refused
-	// rather than taken for missing.
-	for existing := clean; existing != crowdsecConfigDir; existing = filepath.Dir(existing) {
-		at := hostPathForNew(existing)
-		if _, err := os.Lstat(at); errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if !insideDir(at, root) {
-			return "", outside
-		}
-		break
+	if _, _, _, err := crowdsecAcquisitionPlace(clean); err != nil {
+		return "", fmt.Errorf("%s names %s as acquisition_dir, %w; the page writes only inside CrowdSec's own directory, nothing was changed",
+			config, dir, err)
 	}
 	return clean, nil
 }
 
-// crowdsecConfigRoot is CrowdSec's configuration directory as this process
-// opens it, its links resolved.
-func crowdsecConfigRoot() (string, error) {
-	root, err := filepath.EvalSymlinks(hostPath(crowdsecConfigDir))
-	if err != nil {
-		return "", fmt.Errorf("%s could not be resolved; nothing was changed", crowdsecConfigDir)
+// crowdsecAcquisitionPlace is where an acquisition directory inside
+// /etc/crowdsec by name is on the host: the host root CrowdSec's directory is
+// found under, that directory on the host with its links resolved, and the
+// acquisition directory relative to it. Every level that is there is followed
+// as the host follows it (an absolute link from the host's root, not this
+// process's); the levels that are not there yet are taken as named, to be
+// made. Where that leads outside CrowdSec's directory, or cannot be
+// followed, the error says so.
+func crowdsecAcquisitionPlace(acqDir string) (root, cfg, rel string, err error) {
+	found := false
+	for _, r := range hostRoots {
+		if _, err := os.Stat(r + crowdsecConfigDir); err == nil {
+			root, found = r, true
+			break
+		}
 	}
-	return root, nil
-}
-
-// insideDir reports that path, its links resolved, is root or below it.
-func insideDir(path, root string) bool {
-	real, err := filepath.EvalSymlinks(path)
-	return err == nil && (real == root || strings.HasPrefix(real, root+"/"))
+	if !found {
+		return "", "", "", fmt.Errorf("but %s is not there", crowdsecConfigDir)
+	}
+	if cfg, err = resolveInRoot(root, crowdsecConfigDir); err != nil {
+		return "", "", "", fmt.Errorf("but %s could not be followed (%v)", crowdsecConfigDir, err)
+	}
+	real, err := resolveForNew(root, acqDir)
+	if err != nil {
+		return "", "", "", fmt.Errorf("which could not be followed (%v)", err)
+	}
+	if real != cfg && !strings.HasPrefix(real, cfg+"/") {
+		return "", "", "", fmt.Errorf("which a link leads to %s, outside %s", real, crowdsecConfigDir)
+	}
+	rel, _ = filepath.Rel(cfg, real)
+	return root, cfg, rel, nil
 }
 
 // writeCrowdSecAcquisition writes the acquisition file into dir, tests the
-// configuration and takes the file away again, and the directory if it made
-// it, when crowdsec -t refuses it.
+// configuration and takes the file away again, and the directories it made,
+// when crowdsec -t refuses it.
+//
+// Where it goes is found again here, just before the write: the collection
+// install since the first check takes minutes. Every step after that goes
+// through an os.Root opened on CrowdSec's directory, which follows no link
+// out of it, so a level swapped for a link after the check is refused rather
+// than followed.
 func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string, out LineWriter) error {
 	path := filepath.Join(acqDir, "just-dashboard-"+service+".yaml")
 	out.Status("Writing %s", path)
-	// Debian names acquis.d and ships none: the directory is made where the
-	// configuration around it is, the host's.
-	dir := hostPathForNew(acqDir)
-	// The highest directory this makes, so a put-back takes away every one.
-	made := ""
-	for d := dir; d != "/" && d != "."; d = filepath.Dir(d) {
-		if _, err := os.Lstat(d); !errors.Is(err, os.ErrNotExist) {
-			break
-		}
-		made = d
+	outside := func(why error) error {
+		return fmt.Errorf("%s, the acquisition_dir, %v; the page writes only inside CrowdSec's own directory, nothing was written",
+			acqDir, why)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		removeMadeDirs(dir, made)
-		return err
+	root, cfg, rel, err := crowdsecAcquisitionPlace(acqDir)
+	if err != nil {
+		return outside(err)
 	}
-	// Checked again where the file is written, now every level is there:
-	// the collection install between the first check and this takes
-	// minutes, and a level made through a link the first check could not
-	// see into is seen here.
-	root, err := crowdsecConfigRoot()
-	if err != nil || !insideDir(dir, root) {
-		removeMadeDirs(dir, made)
-		return fmt.Errorf("%s leads outside %s; the page writes only inside CrowdSec's own directory, nothing was written",
-			acqDir, crowdsecConfigDir)
+	dir, err := os.OpenRoot(root + cfg)
+	if err != nil {
+		return fmt.Errorf("%s could not be opened; nothing was written", crowdsecConfigDir)
 	}
-	target := filepath.Join(dir, filepath.Base(path))
-	if _, err := os.Lstat(target); err == nil {
+	defer dir.Close()
+	// Debian names acquis.d and ships none: the levels that are not there
+	// are made, and the highest of them remembered for a put-back.
+	made := firstMissingLevel(dir, rel)
+	if err := dir.MkdirAll(rel, 0o755); err != nil {
+		removeMadeDirs(dir, rel, made)
+		return outside(fmt.Errorf("which could not be made (%v)", err))
+	}
+	target := filepath.Join(rel, filepath.Base(path))
+	file, err := dir.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("%s already exists and does not name this log; it was left as it is", path)
 	}
-	if err := writeFileKeepingMode(target, []byte(body), 0o644); err != nil {
-		removeMadeDirs(dir, made)
-		return err
+	if err != nil {
+		removeMadeDirs(dir, rel, made)
+		return outside(fmt.Errorf("where %s could not be written (%v)", filepath.Base(path), err))
+	}
+	_, werr := file.WriteString(body)
+	if werr == nil {
+		werr = file.Chmod(0o644)
+	}
+	if cerr := file.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		dir.Remove(target)
+		removeMadeDirs(dir, rel, made)
+		return fmt.Errorf("%s could not be written (%v); nothing was left", path, werr)
 	}
 	out.Status("Testing the configuration with crowdsec -t")
 	if text, err := runLong(ctx, 2*time.Minute, "crowdsec", "-t"); err != nil {
 		lines(out, text)
-		if rerr := os.Remove(target); rerr != nil {
+		if rerr := dir.Remove(target); rerr != nil {
 			return fmt.Errorf("crowdsec rejected the configuration and removing %s failed: %w", path, rerr)
 		}
-		removeMadeDirs(dir, made)
+		removeMadeDirs(dir, rel, made)
 		return fmt.Errorf("crowdsec rejected the configuration; %s was removed", path)
 	}
 	return nil
 }
 
-// removeMadeDirs takes away the directories the job made, from dir up to
-// top, each only while it is empty: anything somebody put there meanwhile
-// stays.
-func removeMadeDirs(dir, top string) {
+// firstMissingLevel is the highest level of rel, under dir, that is not
+// there: the one MkdirAll will make first, so everything from rel up to it
+// is the job's own. Empty when every level is there.
+func firstMissingLevel(dir *os.Root, rel string) string {
+	at := ""
+	for _, name := range strings.Split(rel, "/") {
+		if name == "" || name == "." {
+			continue
+		}
+		at = filepath.Join(at, name)
+		if _, err := dir.Lstat(at); errors.Is(err, os.ErrNotExist) {
+			return at
+		}
+	}
+	return ""
+}
+
+// removeMadeDirs takes away the directories the job made, from rel up to
+// top, each only while it is an empty directory: anything somebody put
+// there meanwhile stays, and a level that is now something else is left.
+// A level MkdirAll did not get to is not there and is stepped over.
+func removeMadeDirs(dir *os.Root, rel, top string) {
 	if top == "" {
 		return
 	}
-	// A level MkdirAll did not get to is not there to take away; the
-	// levels above it it did make still are.
-	for d := dir; ; d = filepath.Dir(d) {
-		if err := os.Remove(d); err != nil && !errors.Is(err, os.ErrNotExist) {
+	for d := rel; ; d = filepath.Dir(d) {
+		st, err := dir.Lstat(d)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil || !st.IsDir():
 			return
+		default:
+			if dir.Remove(d) != nil {
+				return
+			}
 		}
-		if d == top || d == "/" {
+		if d == top || d == "." || d == "/" {
 			return
 		}
 	}
@@ -265,21 +303,6 @@ func reloadCrowdSec(ctx context.Context, out LineWriter) error {
 		return fmt.Errorf("the change is in place and CrowdSec did not reload it")
 	}
 	return nil
-}
-
-// hostPathForNew is where a host path that may not exist yet is made: under
-// the first root holding its parent, so a directory the host lacks is not
-// made in the dashboard's own filesystem instead.
-func hostPathForNew(path string) string {
-	if p := hostPath(path); p != path {
-		return p
-	}
-	for dir := filepath.Dir(path); dir != "/" && dir != "."; dir = filepath.Dir(dir) {
-		if p := hostPath(dir); p != dir {
-			return strings.TrimSuffix(p, dir) + path
-		}
-	}
-	return path
 }
 
 // CrowdSecLogService says the page has a log recipe for the service.

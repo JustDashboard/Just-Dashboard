@@ -205,19 +205,101 @@ func TestCrowdSecAcquisitionCheckedAgainWhereWritten(t *testing.T) {
 }
 
 // A put-back after MkdirAll stopped partway takes away the levels it made,
-// though the deepest was never made.
+// though the deepest was never made, and never a level that was there
+// before, one that is no longer a directory, or one with something in it.
 func TestCrowdSecRemoveMadeDirsPartway(t *testing.T) {
 	base := t.TempDir()
-	top := filepath.Join(base, "a")
-	if err := os.MkdirAll(filepath.Join(top, "b"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(base, "kept", "a", "b"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	removeMadeDirs(filepath.Join(top, "b", "c"), top)
-	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+	dir, err := os.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	removeMadeDirs(dir, "kept/a/b/c", "kept/a")
+	if _, err := os.Lstat(filepath.Join(base, "kept", "a")); !os.IsNotExist(err) {
 		t.Fatalf("a level the job made stayed: %v", err)
 	}
-	if _, err := os.Stat(base); err != nil {
-		t.Fatalf("the level above went: %v", err)
+	if _, err := os.Stat(filepath.Join(base, "kept")); err != nil {
+		t.Fatalf("the level above, there before, went: %v", err)
+	}
+	// A level that became a file, or holds something, stays.
+	if err := os.WriteFile(filepath.Join(base, "kept", "x"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removeMadeDirs(dir, "kept/x", "kept/x")
+	if err := os.MkdirAll(filepath.Join(base, "kept", "full"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "kept", "full", "f"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removeMadeDirs(dir, "kept/full", "kept/full")
+	for _, kept := range []string{"kept/x", "kept/full/f"} {
+		if _, err := os.Lstat(filepath.Join(base, kept)); err != nil {
+			t.Fatalf("%s went: %v", kept, err)
+		}
+	}
+}
+
+// CrowdSec's directory under the host's root, as the dashboard's container
+// sees it: an absolute link inside it is followed as the host follows it.
+// One to a directory of CrowdSec's own is written through (it was refused as
+// "outside", which was not true); one to /etc/sudoers.d is refused with where
+// it leads, and nothing is written there, on the host or in this process's
+// own /etc.
+func TestCrowdSecAcquisitionFollowsLinksAsTheHost(t *testing.T) {
+	newCscliHost(t, true)
+	host := t.TempDir()
+	prevRoots, prevConfig := hostRoots, crowdsecConfigDir
+	hostRoots, crowdsecConfigDir = []string{host}, "/etc/crowdsec"
+	t.Cleanup(func() { hostRoots, crowdsecConfigDir = prevRoots, prevConfig })
+	for _, d := range []string{"etc/crowdsec/sources", "etc/sudoers.d"} {
+		if err := os.MkdirAll(filepath.Join(host, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("/etc/crowdsec/sources", filepath.Join(host, "etc/crowdsec/acquis.d")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/sudoers.d", filepath.Join(host, "etc/crowdsec/sudo")); err != nil {
+		t.Fatal(err)
+	}
+	calls := cscliJobs(t, nil, nil)
+	if err := writeCrowdSecAcquisition(t.Context(), "/etc/crowdsec/acquis.d", "sshd", "source: journalctl\n", &recordingLines{}); err != nil {
+		t.Fatalf("a link inside CrowdSec's directory was refused: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(host, "etc/crowdsec/sources/just-dashboard-sshd.yaml")); err != nil {
+		t.Fatalf("not written where the host's link leads: %v", err)
+	}
+	*calls = nil
+	err := writeCrowdSecAcquisition(t.Context(), "/etc/crowdsec/sudo", "sshd", "source: journalctl\n", &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "leads to /etc/sudoers.d, outside /etc/crowdsec") || len(*calls) != 0 {
+		t.Fatalf("err %v, calls %q", err, *calls)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(host, "etc/sudoers.d")); len(entries) != 0 {
+		t.Fatalf("written into the host's sudoers.d: %v", entries)
+	}
+	if _, err := os.Lstat("/etc/sudoers.d/just-dashboard-sshd.yaml"); err == nil {
+		t.Fatal("written into this process's own sudoers.d")
+	}
+	// A level made below a link to nothing inside CrowdSec's directory goes
+	// where the link points, and a loop is refused as one.
+	if err := os.Symlink("/etc/crowdsec/later", filepath.Join(host, "etc/crowdsec/pending")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCrowdSecAcquisition(t.Context(), "/etc/crowdsec/pending/acq", "nginx", "source: file\n", &recordingLines{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(host, "etc/crowdsec/later/acq/just-dashboard-nginx.yaml")); err != nil {
+		t.Fatalf("not written where the link points: %v", err)
+	}
+	if err := os.Symlink("loop", filepath.Join(host, "etc/crowdsec/loop")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCrowdSecAcquisition(t.Context(), "/etc/crowdsec/loop", "sshd", "x\n", &recordingLines{}); err == nil || !strings.Contains(err.Error(), "could not be followed") {
+		t.Fatalf("a loop: %v", err)
 	}
 }
 
