@@ -778,8 +778,10 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   the journal lock while the change is still `prepared`, so the timer waits for it, and refused
   (`ErrSSHChangeRestored`) once the timer has put everything back. The hold, the guard, the abandon
   and the finish take the journal lock alone, never netx's service mutex, so an SSH write does not wait
-  behind an unrelated network change and a failed apply's put-back does not hold up other changes or
-  the drift read. A change the timer settled before its job finished is never reported as applied.
+  behind an unrelated network change. A network change still takes the service mutex and then waits for
+  the journal lock behind a socket move or a failed apply's put-back (up to a minute); the drift read,
+  which also takes the mutex, waits for it at most two seconds and then reads without it, saying the
+  network changed during inspection ([drift](network-drift.md)). A change the timer settled before its job finished is never reported as applied.
   The job's body is `pendingSSHJob`; `TestThePendingSSHJobHoldsAbandonsAndGuards` runs its branches
   against a real journal with the apply stood in (`applyPendingSSHPlan`). The journal accepts only `sshd_config`,
   `sshd_config.d/00-just-dashboard.conf`, `sshd_config.d/99-just-dashboard.conf` (the legacy name, so
@@ -797,7 +799,12 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   confirmed or recovered, and the other way round. It blocks an immediate SSH save too
   (`409 ssh_change_pending`, audited `refused_pending_change` with the phase): the watchdog restores
   the files it snapshotted, so a save written on top of the pending one would be undone with it after
-  its job said done. A change put back only in part (`degraded`) holds it as well, since boot recovery
+  its job said done. That check runs when the save is asked for, and its job can then wait behind a
+  pending apply's write; a pending apply that fails after writing puts its own files back, which lets
+  the immediate plan pass as current, and its finish would then restore the journal's snapshot over the
+  save. So the immediate write checks again under `sshdWriteMu` (`netx.HoldImmediateSSHWrite`, the
+  plan's hold): it refuses while an SSH change is unsettled, with the same words and nothing written,
+  and holds the journal lock while it writes. A change put back only in part (`degraded`) holds it as well, since boot recovery
   restores it again at every boot; the refusal says so, and the global notice offers the administrator
   who applied it "Restore again" (`POST /network/changes/{id}/recover`, which accepts a degraded change).
   When that account is gone, disabled or no longer an administrator who may restore, any administrator
