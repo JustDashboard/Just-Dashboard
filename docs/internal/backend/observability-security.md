@@ -567,9 +567,15 @@ file, so the live file is never one fail2ban refused, even when the request is c
 process dies part way. The copy is private (a `0700` directory, each file keeping its own mode:
 `action.d` holds API keys), bounded before anything is read (5,000 files, 32 MiB), copies a linked
 directory as a directory and leaves the drop-in out whatever kind of entry it is, and the candidate
-is created fresh with no link on its way, so no write into the copy reaches the live files. Each test
-is capped at runOnHost's 30 seconds; copies a dead process left are cleared by the next write and by
-the first status read after a restart (those older than ten minutes). Where the live configuration
+is created fresh with no link on its way, so no write into the copy reaches the live files. A link to
+a file is never kept by its text, which one level down would name another file: one into the
+configuration names the same file in the copy (to the drop-in, the candidate), one elsewhere is
+copied as that file with its mode, and a dangling one is left out; a configuration directory that is
+itself a link is walked through its real name. The live write renames over the drop-in, so a drop-in
+that is a link is replaced by a file, never written through. Each test is capped at runOnHost's 30
+seconds; copies a dead process left are cleared by the next write and by the status reads after a
+restart until none is left (those older than a write's two-minute clock, and never while a write of
+this process holds the lock). Where the live configuration
 already fails on the same named line the change is kept with a warning; on any other line, or where
 neither test named a line (a killed test), it is refused. Writes take one lock, so two changes cannot
 merge into the file the other replaces. A jail's name from the address is never one of the
@@ -686,13 +692,18 @@ keeps the first).
 - **A save changes only what was staged.** The plan reads the tree before and after the write;
   any unconditional value that moves and was not staged (read as sshd reads it: lines that add up as
   a set, `Subsystem` by name, anything else by its first line), or a change in the order of the
-  `Match` blocks (of two that match one connection the earlier decides, and the fold can move an old
-  block ahead of another), refuses the change as
+  `Match` blocks that can change what a connection gets (of two that match one connection the earlier
+  decides, and the fold can move an old block ahead of another; `matchesReordered` counts a swap
+  only of two blocks that set a keyword in common that goes by its first value and are not each a
+  `User` criterion of plain, different names, so an old block for another account moves past the
+  backup partners' `Match User jdpeer-…` blocks, which sort before it), refuses the change as
   `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). Every captured
   distribution saves its ordinary changes past it, with and without the old drop-in
   (`TestEveryDistributionSavesItsOrdinaryChanges`). A plan is checked under
   `sshdWriteMu` against the files it was made from, so two saves reviewed together cannot write over
-  each other: the later one fails with *review it again* (`ErrSSHChanged`).
+  each other: the later one fails with *review it again* (`ErrSSHChanged`). A pending apply refused
+  that way wrote nothing, so its change is settled without restoring its snapshot
+  (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.
 - The plan is simulated against the tree before anything is written; a value another file still sets
   first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
   open is refused the same way, and so is a port move where a `ListenAddress` names its own port
@@ -753,9 +764,11 @@ keeps the first).
   uses `--no-block` and `try-reload-or-restart`, since the recovery unit is not ordered against sshd.
   A journal is one change at a time: a pending SSH change blocks network changes until it is
   confirmed or recovered, and the other way round. It blocks an immediate SSH save too
-  (`409 ssh_change_pending`, audited `refused_pending_change`): the watchdog restores the files it
-  snapshotted, so a save written on top of the pending one would be undone with it after its job
-  said done.
+  (`409 ssh_change_pending`, audited `refused_pending_change` with the phase): the watchdog restores
+  the files it snapshotted, so a save written on top of the pending one would be undone with it after
+  its job said done. A change put back only in part (`degraded`) holds it as well, since boot recovery
+  restores it again at every boot; the refusal says so, and the global notice offers the administrator
+  who applied it "Restore again" (`POST /network/changes/{id}/recover`, which accepts a degraded change).
 
 **Where sshd listens is not always sshd's decision.** Ubuntu ships socket-activated SSH by default on
 24.04+: `ssh.socket` holds the listener, `sshd_config`'s `Port` is read, reported by `sshd -T`, and
