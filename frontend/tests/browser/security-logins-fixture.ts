@@ -568,6 +568,14 @@ export const attackSummary = {
     { user: "admin", attempts: 311, addresses: 1, invalid: true, last: iso(13) },
     { user: "deploy", attempts: 112, addresses: 1, exists: true, last: iso(70) },
     { user: "oracle", attempts: 12, addresses: 1, invalid: true, last: iso(60 * 20) },
+    {
+      user: "www-data",
+      attempts: 9,
+      addresses: 1,
+      exists: true,
+      noLogin: true,
+      last: iso(60 * 22),
+    },
   ],
   breaches: [],
 }
