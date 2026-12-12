@@ -619,7 +619,9 @@ configuration (`Invalid`). With no sshd it sends the package and command that in
 `/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
 are offered: offering one it does not know writes a line that stops it starting. Every account in
 `/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
-relative to the home), each file at most 1 MiB and 500 keys; a key is sent as its type, bits,
+relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file opened as
+sshd's `auth_openfile` does — non-blocking, regular files only, so a FIFO an account leaves as its
+`authorized_keys` holds no key instead of hanging every read — at most 1 MiB and 500 keys; a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
 `NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
@@ -631,11 +633,25 @@ are not seen.
   anywhere**; otherwise the main file, where the directive is replaced in place and later duplicates
   commented out. The name sorts first because the first value wins: as `99-just-dashboard.conf` it lost
   to cloud-init's `50-cloud-init.conf` and an apply reported success while changing nothing. A legacy
-  `99-just-dashboard.conf` is folded into the new file and removed in the same apply.
+  `99-just-dashboard.conf` is folded into the new file and removed in the same apply (`foldLegacy`); a
+  line in it that another file was beating moves as a comment naming that file, because in the earlier
+  file it would win and switch on a value nobody staged (a `PasswordAuthentication no` cloud-init had
+  beaten would have turned passwords off on an unrelated save, past the lockout guard).
+  `SSHDConfig.LegacyFile` says the old file is still there, and the review names the move.
+- **A save changes only what was staged.** The plan reads the tree before and after the write;
+  any unconditional value that moves and was not staged refuses the change as
+  `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). A plan is checked under
+  `sshdWriteMu` against the files it was made from, so two saves reviewed together cannot write over
+  each other: the later one fails with *review it again* (`ErrSSHChanged`).
 - The plan is simulated against the tree before anything is written; a value another file still sets
   first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
-  open is refused the same way. After the write `sshd -T` must report every changed value, or the file is
-  put back and the job fails with *the previous file was restored*.
+  open is refused the same way, and so is a port move where a `ListenAddress` names its own port
+  (sshd listens there whatever `Port` says; after the write, every `listenaddress` `sshd -T` prints
+  must carry a wanted port too). After the write `sshd -T` must report every changed value, or the file
+  is put back and the job fails with *the previous file was restored*. `sshd -T` without `-C` applies no
+  `Match` block, so a block setting a changed directive is not refused: the plan names it
+  (`SSHMatch.Keys`, `SSHApplyPlan.Conditional`), the job says that block keeps its own value for whom it
+  matches, and the review lists it.
 - `guardSSHLockout` refuses the certain cases: no way in that a keyed account can still use. Passwords
   count when `PasswordAuthentication` or keyboard-interactive with `UsePAM yes` is on (PAM asks for the
   same password). A key counts only for an account that `PermitRootLogin`, `AllowUsers`/`AllowGroups`
@@ -700,6 +716,10 @@ Three drop-in details, each found against real systemd:
 - Both families named explicitly: a bare `ListenStream=2222` binds the IPv6 wildcard, and under
   `BindIPv6Only=ipv6-only` that takes IPv4 SSH off the machine.
 - `BindIPv6Only=ipv6-only` repeated in the drop-in, since naming both addresses is only legal with it.
+
+A socket that will not restart on the new port may be listening on none, so the apply puts the sshd
+files and the socket drop-in back, restarts the socket on them and fails (`ErrSSHSocket`), in immediate
+mode as in pending mode, rather than reporting the file written.
 
 Addresses are rewritten rather than replaced (a socket bound to one interface stays bound to it), with
 wildcards as fallback. Refusing the move would have been the safe-looking choice and would leave the

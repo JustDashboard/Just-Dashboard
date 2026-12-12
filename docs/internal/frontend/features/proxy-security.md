@@ -273,8 +273,12 @@ that route returning (see the decisions page).
   one. Reverting a draft to its effective value removes it from the change set. **Save** opens the
   review (`ssh-review.tsx`), which lists each old and new value, and for a port move says the
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
-  port 22; the backend's refusals (`would_lock_you_out`, `not_in_force`, `selinux_port`) are shown
-  in its own words. `?setting=<key>` opens Settings on a directive. **Log** (`ssh-log.tsx`) is the
+  port 22. It names the old `99-just-dashboard.conf` when the save folds it in, and each `Match`
+  block that keeps its own value of a staged directive. The backend's refusals (`would_lock_you_out`,
+  `not_in_force`, `selinux_port`, `would_also_change`) are shown in its own words and keep the
+  draft; an apply job that fails after the write (sshd refused it, or did not take it, and the files
+  went back) stages its change again (`draftAfterJob`). `?setting=<key>` opens Settings on a
+  directive. **Log** (`ssh-log.tsx`) is the
   auth log as a workbench: `ServiceLogs … flush` to the sheet's edges, `auth.log` or `secure`, else
   the journal's sshd, sudo, su and logind lines, with an attacker's address blocked from its line.
   Anyone without `system.admin` is told the page needs an administrator and nothing is asked for; a
