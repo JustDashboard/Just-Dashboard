@@ -6,9 +6,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -260,25 +262,85 @@ func TestTheFoldReadsSetEnvAndSubsystemAsSSHDDoes(t *testing.T) {
 // block, that changes what a connection gets, and the save is refused. With
 // no block between, the move changes nothing and goes ahead.
 func TestAFoldThatReordersMatchBlocksIsRefused(t *testing.T) {
-	legacy := "PermitRootLogin no\nMatch Address 198.51.100.0/24\n  PasswordAuthentication yes\n"
+	byAddress := "PermitRootLogin no\nMatch Address 198.51.100.0/24\n  PasswordAuthentication yes\n"
+	byUser := "PermitRootLogin no\nMatch User deploy\n  PasswordAuthentication yes\n"
+	partner := peerBlock(PeerAccess{User: "jdpeer-office", Chroot: "/srv/jd/office", Start: "/in", KeysFile: "/etc/jd/office.keys"})
 	for name, c := range map[string]struct {
-		site    string
-		refused bool
+		legacy, file, site string
+		refused            bool
 	}{
-		"a block between":  {"Match User backup\n  PasswordAuthentication no\n", true},
-		"no block between": {"X11Forwarding yes\n", false},
+		"a block between":  {byAddress, "50-site.conf", "Match User backup\n  PasswordAuthentication no\n", true},
+		"no block between": {byAddress, "50-site.conf", "X11Forwarding yes\n", false},
+		// Blocks that set different keywords decide nothing for each other.
+		"a block between that sets other keywords": {byAddress, "50-site.conf", "Match User backup\n  X11Forwarding no\n", false},
+		// The partners' drop-in sorts before the old one (`-` before `.`),
+		// so the fold moves an old block ahead of a partner's block. One for
+		// another account outright cannot meet it; one by address can, and
+		// would hand the partner account passwords.
+		"a partner's block and one for another account":  {byUser, peersDropIn, partner, false},
+		"a partner's block and one by address":           {byAddress, peersDropIn, partner, true},
+		"a partner's block and one for the same account": {strings.Replace(byUser, "deploy", "jdpeer-office", 1), peersDropIn, partner, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stubSSHD(t, writeHost(t, map[string]string{
 				"/etc/ssh/sshd_config":                          ubuntuMain,
-				"/etc/ssh/sshd_config.d/50-site.conf":           c.site,
-				"/etc/ssh/sshd_config.d/99-just-dashboard.conf": legacy,
+				"/etc/ssh/sshd_config.d/" + c.file:              c.site,
+				"/etc/ssh/sshd_config.d/99-just-dashboard.conf": c.legacy,
 			}), "")
 			_, err := New().PlanSSHSettings(t.Context(), map[string]string{"maxauthtries": "3"})
 			if refused := errors.Is(err, ErrSSHSideEffect); refused != c.refused || (refused && !strings.Contains(err.Error(), "order of the Match blocks")) {
 				t.Fatalf("err = %v", err)
 			}
 		})
+	}
+}
+
+// Only a block's one User criterion of plain names says it cannot meet
+// another; the criteria are read as keyword and value pairs, so a value that
+// spells "user" is not taken for the keyword.
+func TestMatchUsersReadsOnlyPlainNames(t *testing.T) {
+	for criteria, want := range map[string]string{
+		"User deploy":                        "deploy",
+		"User deploy,backup Address 1.2.3.4": "deploy,backup",
+		"Address 192.0.2.0/24 User deploy":   "deploy",
+		"all":                                "",
+		"User dep*":                          "",
+		"User !deploy":                       "",
+		"User a User b":                      "",
+		"Group user Address 192.0.2.1":       "",
+		"Group user":                         "",
+		"User=deploy":                        "",
+		"User":                               "",
+		"Address":                            "",
+		"Invalid-User":                       "",
+	} {
+		users, ok := matchUsers(criteria)
+		if got := strings.Join(users, ","); (want == "") == ok || got != want {
+			t.Errorf("%q: %v %v, want %q", criteria, users, ok, want)
+		}
+	}
+}
+
+// Many blocks in another order are compared without pairing each with each.
+func TestManyReorderedMatchBlocksAreComparedQuickly(t *testing.T) {
+	blocks := func(reverse bool) *sshTree {
+		tr := &sshTree{}
+		for i := range 20000 {
+			n := i
+			if reverse {
+				n = 19999 - i
+			}
+			tr.Matches = append(tr.Matches, SSHMatch{Criteria: "User u" + strconv.Itoa(n), Keys: []string{"x11forwarding"}})
+		}
+		return tr
+	}
+	before, after := blocks(false), blocks(true)
+	start := time.Now()
+	if !matchesReordered(before, after) {
+		t.Fatal("past the pair limit, any change of order counts")
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("took %v", d)
 	}
 }
 

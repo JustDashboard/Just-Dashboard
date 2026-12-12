@@ -402,7 +402,7 @@ func sideEffects(before, after *sshTree, clean map[string]string) error {
 			moved = append(moved, canonicalDirective(key))
 		}
 	}
-	if !slices.Equal(matchOrder(before), matchOrder(after)) {
+	if matchesReordered(before, after) {
 		moved = append(moved, "the order of the Match blocks")
 	}
 	if len(moved) == 0 {
@@ -455,6 +455,111 @@ func matchOrder(t *sshTree) []string {
 		out = append(out, strings.ToLower(strings.Join(strings.Fields(m.Criteria), " "))+" | "+strings.Join(keys, " "))
 	}
 	return out
+}
+
+// matchPairLimit bounds the pairwise comparison of Match blocks; past it any
+// change of order counts.
+const matchPairLimit = 256
+
+// matchesReordered says the write changes what some connection gets from the
+// Match blocks: a block appears or goes, or two blocks swap that could both
+// match one connection and set a keyword in common. Two blocks that set
+// different keywords, or name different accounts outright, decide nothing for
+// each other in either order: the dashboard's partner blocks are each
+// `Match User jdpeer-…`, and a hand-written block for another account must
+// not refuse every save.
+func matchesReordered(before, after *sshTree) bool {
+	was, now := matchOrder(before), matchOrder(after)
+	if slices.Equal(was, now) {
+		return false
+	}
+	if len(was) != len(now) || len(was) > matchPairLimit {
+		return true
+	}
+	// Where each block went, the k-th of equal blocks to the k-th.
+	places := map[string][]int{}
+	for i, id := range now {
+		places[id] = append(places[id], i)
+	}
+	pos := make([]int, len(was))
+	for i, id := range was {
+		if len(places[id]) == 0 {
+			return true
+		}
+		pos[i], places[id] = places[id][0], places[id][1:]
+	}
+	for i := range was {
+		for j := i + 1; j < len(was); j++ {
+			if pos[i] > pos[j] && matchesInteract(before.Matches[i], before.Matches[j]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// matchesInteract says two blocks' order can matter: they set a keyword that
+// goes by its first value, and nothing shows they never match one connection.
+func matchesInteract(a, b SSHMatch) bool {
+	shared := false
+	for _, k := range a.Keys {
+		if !accumulating[k] && slices.Contains(b.Keys, k) {
+			shared = true
+			break
+		}
+	}
+	if !shared {
+		return false
+	}
+	x, okx := matchUsers(a.Criteria)
+	y, oky := matchUsers(b.Criteria)
+	if !okx || !oky {
+		return true
+	}
+	for _, u := range x {
+		if slices.Contains(y, u) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchUsers is the account names a block's one User criterion lists, when
+// every one is a plain name. The criteria are read as sshd's keyword and
+// value pairs; a pattern, a negation, a second User criterion or a keyword
+// not known here is not read, and the block is taken to match anybody.
+func matchUsers(criteria string) ([]string, bool) {
+	fields := strings.Fields(criteria)
+	var users []string
+	found := false
+	for i := 0; i < len(fields); i += 2 {
+		switch strings.ToLower(fields[i]) {
+		case "all":
+			i--
+			continue
+		case "group", "host", "address", "localaddress", "localport", "rdomain":
+		case "user":
+			if found {
+				return nil, false
+			}
+			found = true
+			if i+1 >= len(fields) {
+				return nil, false
+			}
+			for _, u := range strings.Split(fields[i+1], ",") {
+				if u == "" || strings.ContainsAny(u, "*?!") {
+					return nil, false
+				}
+				users = append(users, u)
+			}
+		default:
+			return nil, false
+		}
+		if i+1 >= len(fields) {
+			return nil, false
+		}
+	}
+	return users, found
 }
 
 func boolKeys(m map[string]bool) map[string]string {
