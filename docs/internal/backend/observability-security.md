@@ -1264,9 +1264,16 @@ the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a uni
 `--af-packet` and never reads that file, so the defaults file decides only where the command line
 does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation (it, the defaults
 file, the configuration where Suricata cannot answer, logrotate's entries and CrowdSec's yaml are each
-opened as a regular file without waiting and read up to a bound; eve.json and `eve.json.1` without
-following a link at their names, since the route checks only eve.json against the log roots and the
-suricata account owns `/var/log/suricata` on the RHEL family);
+opened as a regular file without waiting and read up to a bound). The route resolves eve.json's links
+once and checks that resolved path against the log roots, and hands back the path it checked
+(`eveLogPath`, `logsx.AllowResolved`): checking and then resolving again let a link swapped in between
+lead the read outside them. eve.json and `eve.json.1` are then opened with no level of the path
+followed if it is a link, since a link there now was put there since and only eve.json was checked:
+the suricata account owns `/var/log/suricata` on the RHEL family, and on Ubuntu the syslog account's
+group can swap `/var/log/suricata` itself. logrotate's entries are read inside the host's root, a link
+among them followed as on the host. A path the engines look for (`hostPath`: the sources, the
+configuration's age, the rotation entries) is the host's while `/host` is mounted, never the
+container's file of the same name;
 up to 200 alerts are listed and every distinct signature in the part read is counted.
 `GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
 followed as the host would (an absolute link from the host's root, `..` never above it:

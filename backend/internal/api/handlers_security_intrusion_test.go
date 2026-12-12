@@ -3,11 +3,14 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/logsx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 )
 
@@ -34,6 +37,52 @@ func TestIntrusionReadsSurviveABareHost(t *testing.T) {
 	decodeNetworkBody(t, w.Body.Bytes(), &su)
 	if su.Alerts == nil || su.BySeverity == nil || su.TopSignatures == nil || su.LogPath == "" {
 		t.Fatalf("suricata lists must be arrays: %+v", su)
+	}
+}
+
+// eve.json is read only inside the log roots, at the path the check judged:
+// its links resolved once and that resolved path judged and handed back, so
+// a link swapped in after the check is not what the reader opens (it takes
+// every level without following a link).
+func TestEveLogPathHandsBackThePathItJudged(t *testing.T) {
+	s := &Server{}
+	logs, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.modules.logs = logsx.New([]string{logs})
+	if err := os.MkdirAll(filepath.Join(logs, "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logs, "real", "eve.json"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(logs, "real"), filepath.Join(logs, "suricata")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.eveLogPath(filepath.Join(logs, "suricata", "eve.json"))
+	if err != nil || got != filepath.Join(logs, "real", "eve.json") {
+		t.Fatalf("inside the roots through a link: %q, %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(elsewhere, "eve.json"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "eve.json"), filepath.Join(logs, "out.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.eveLogPath(filepath.Join(logs, "out.json")); err == nil {
+		t.Fatalf("a link out of the roots was allowed as %q", got)
+	} else if !strings.Contains(err.Error(), "out.json") {
+		t.Fatalf("the refusal must name the path asked for: %v", err)
+	}
+	// Not written yet: judged, and handed back, as named.
+	missing := filepath.Join(logs, "suricata", "later", "eve.json")
+	if got, err := s.eveLogPath(missing); err != nil || got != missing {
+		t.Fatalf("not written yet: %q, %v", got, err)
 	}
 }
 

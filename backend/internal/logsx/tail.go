@@ -52,12 +52,31 @@ func (s *Service) Allow(path string) error {
 		// rotated-away log file is a normal case.
 		resolved = filepath.Clean(abs)
 	}
-	for _, root := range s.roots {
-		if resolved == root || strings.HasPrefix(resolved, root+string(os.PathSeparator)) {
-			return nil
-		}
+	if s.within(resolved) {
+		return nil
 	}
 	return fmt.Errorf("path %q is outside the configured log roots", path)
+}
+
+// AllowResolved reports whether a path whose links the caller has already
+// resolved, and will open as it is, is inside a configured root, judged as
+// given. Allow resolves it again, which judges whatever a link swapped in
+// since leads to rather than the path the caller opens. name is what the
+// refusal calls it.
+func (s *Service) AllowResolved(name, resolved string) error {
+	if filepath.IsAbs(resolved) && s.within(filepath.Clean(resolved)) {
+		return nil
+	}
+	return fmt.Errorf("path %q is outside the configured log roots", name)
+}
+
+func (s *Service) within(path string) bool {
+	for _, root := range s.roots {
+		if path == root || strings.HasPrefix(path, root+string(os.PathSeparator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Tail follows a file, emitting the last n lines first and then new ones as

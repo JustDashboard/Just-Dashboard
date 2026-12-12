@@ -228,22 +228,29 @@ func decisionAudit(id int, list []netsec.CrowdSecDecision) (string, map[string]a
 	return strconv.Itoa(id), detail
 }
 
+// eveLogPath is the log roots' check for eve.json, which is a log and so is
+// read as every log is: only inside JD_LOG_ROOTS. Its links are resolved
+// once, and that resolved path is the one judged and handed back, so the
+// reader opens the path that was judged; it takes every level of it without
+// following a link (netsec's tailFile). Judging the path and then resolving
+// it again let a link swapped in between (the account that owns
+// /var/log/suricata can) lead the read outside the roots.
+func (s *Server) eveLogPath(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// Not written yet: judged as named, and read as named once it is.
+		resolved = path
+	}
+	if err := s.modules.logs.AllowResolved(path, resolved); err != nil {
+		return "", err
+	}
+	return resolved, nil
+}
+
 func (s *Server) handleSuricata(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 20*time.Second)
 	defer cancel()
-	// eve.json is a log, so it is read as every log is: only inside JD_LOG_ROOTS,
-	// by the check the log viewer uses. The path handed back is the one the
-	// check resolved, so a link swapped in between is not what gets opened.
-	allow := func(path string) (string, error) {
-		if err := s.modules.logs.Allow(path); err != nil {
-			return "", err
-		}
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			return resolved, nil
-		}
-		return path, nil
-	}
-	view, err := s.modules.netsec.Suricata(ctx, allow)
+	view, err := s.modules.netsec.Suricata(ctx, s.eveLogPath)
 	if err != nil {
 		return httpx.Internal(err)
 	}
