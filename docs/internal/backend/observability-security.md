@@ -564,8 +564,14 @@ fail2ban installed without `python3-systemd` passed the test, then started with 
 the configuration directory (`fail2ban-client -c <dir>/.jd-test-* -t`, a copy that is not whole is
 never tested, since fail2ban calls an empty directory valid) and only then renamed over the live
 file, so the live file is never one fail2ban refused, even when the request is cancelled or the
-process dies part way; where the live configuration already fails on the same line the change is
-kept with a warning, and on any other line it is refused. Writes take one lock, so two changes cannot
+process dies part way. The copy is private (a `0700` directory, each file keeping its own mode:
+`action.d` holds API keys), bounded before anything is read (5,000 files, 32 MiB), copies a linked
+directory as a directory and leaves the drop-in out whatever kind of entry it is, and the candidate
+is created fresh with no link on its way, so no write into the copy reaches the live files. Each test
+is capped at runOnHost's 30 seconds; copies a dead process left are cleared by the next write and by
+the first status read after a restart (those older than ten minutes). Where the live configuration
+already fails on the same named line the change is kept with a warning; on any other line, or where
+neither test named a line (a killed test), it is refused. Writes take one lock, so two changes cannot
 merge into the file the other replaces. A jail's name from the address is never one of the
 configuration's own sections (`[DEFAULT]` there would set every jail), never starts with a dash or
 a dot (`writableJail`, on every fail2ban mutation, before the host's client runs), and no section is
@@ -651,9 +657,12 @@ configuration (`Invalid`). With no sshd it sends the package and command that in
 `/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
 are offered: offering one it does not know writes a line that stops it starting. Every account in
 `/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
-relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file opened as
-sshd's `auth_openfile` does — non-blocking, regular files only, so a FIFO an account leaves as its
-`authorized_keys` holds no key instead of hanging every read — at most 1 MiB and 500 keys; a key is sent as its type, bits,
+relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file
+resolved with `O_PATH` (which follows a link and opens nothing), judged a regular file on that
+descriptor and only then opened, non-blocking, through it (`openRegular`): a FIFO an account leaves as
+its `authorized_keys` holds no key instead of hanging every read, and a link to a device is never
+opened, since this runs as root where sshd opens the file as the account (opening `/dev/watchdog` arms
+the hardware watchdog) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
 `NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
@@ -668,11 +677,20 @@ are not seen.
   `99-just-dashboard.conf` is folded into the new file and removed in the same apply (`foldLegacy`); a
   line in it that another file was beating moves as a comment naming that file, because in the earlier
   file it would win and switch on a value nobody staged (a `PasswordAuthentication no` cloud-init had
-  beaten would have turned passwords off on an unrelated save, past the lockout guard).
+  beaten would have turned passwords off on an unrelated save, past the lockout guard). Only the lines
+sshd adds up move as they are (Port, ListenAddress, HostKey, HostCertificate, AcceptEnv and the
+Allow/Deny lists); `SetEnv` keeps its first line and `Subsystem` its first line per name, so a
+losing one of either moves as a comment (OpenSSH 9.2 refuses a second `Subsystem sftp` outright, 9.9
+keeps the first).
   `SSHDConfig.LegacyFile` says the old file is still there, and the review names the move.
 - **A save changes only what was staged.** The plan reads the tree before and after the write;
-  any unconditional value that moves and was not staged refuses the change as
-  `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). A plan is checked under
+  any unconditional value that moves and was not staged (read as sshd reads it: lines that add up as
+  a set, `Subsystem` by name, anything else by its first line), or a change in the order of the
+  `Match` blocks (of two that match one connection the earlier decides, and the fold can move an old
+  block ahead of another), refuses the change as
+  `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). Every captured
+  distribution saves its ordinary changes past it, with and without the old drop-in
+  (`TestEveryDistributionSavesItsOrdinaryChanges`). A plan is checked under
   `sshdWriteMu` against the files it was made from, so two saves reviewed together cannot write over
   each other: the later one fails with *review it again* (`ErrSSHChanged`).
 - The plan is simulated against the tree before anything is written; a value another file still sets
@@ -682,7 +700,8 @@ are not seen.
   must carry a wanted port too). After the write `sshd -T` must report every changed value, or the file
   is put back and the job fails with *the previous file was restored*. `sshd -T` without `-C` applies no
   `Match` block, so a block setting a changed directive is not refused: the plan names it
-  (`SSHMatch.Keys`, `SSHApplyPlan.Conditional`), the job says that block keeps its own value for whom it
+  (`SSHMatch.Keys`, which counts the keywords of a file an `Include` under the block names, one level
+  deep; `SSHApplyPlan.Conditional`), the job says that block keeps its own value for whom it
   matches, and the review lists it.
 - `guardSSHLockout` refuses the certain cases: no way in that a keyed account can still use. Passwords
   count when `PasswordAuthentication` or keyboard-interactive with `UsePAM yes` is on (PAM asks for the
@@ -733,7 +752,10 @@ are not seen.
   `--network-recover` helper restores the files and reloads sshd without the backend; at boot it
   uses `--no-block` and `try-reload-or-restart`, since the recovery unit is not ordered against sshd.
   A journal is one change at a time: a pending SSH change blocks network changes until it is
-  confirmed or recovered, and the other way round.
+  confirmed or recovered, and the other way round. It blocks an immediate SSH save too
+  (`409 ssh_change_pending`, audited `refused_pending_change`): the watchdog restores the files it
+  snapshotted, so a save written on top of the pending one would be undone with it after its job
+  said done.
 
 **Where sshd listens is not always sshd's decision.** Ubuntu ships socket-activated SSH by default on
 24.04+: `ssh.socket` holds the listener, `sshd_config`'s `Port` is read, reported by `sshd -T`, and
@@ -751,7 +773,10 @@ Three drop-in details, each found against real systemd:
 
 A socket that will not restart on the new port may be listening on none, so the apply puts the sshd
 files and the socket drop-in back, restarts the socket on them and fails (`ErrSSHSocket`), in immediate
-mode as in pending mode, rather than reporting the file written.
+mode as in pending mode, rather than reporting the file written. The put-back's `daemon-reload` and
+restart run on their own 30-second clock, not the job's: a job cancelled or timed out while the socket
+restarted is the likeliest way there. A socket drop-in that exists and cannot be read refuses the plan,
+since read as absent the put-back would delete it.
 
 Addresses are rewritten rather than replaced (a socket bound to one interface stays bound to it), with
 wildcards as fallback. Refusing the move would have been the safe-looking choice and would leave the

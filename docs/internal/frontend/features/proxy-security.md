@@ -195,7 +195,8 @@ table, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata`
 engine and `?tab=log` for their logs; `?tab=blocked` lands on the Overview. A jail is a page,
 `/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
 Release and Never ban on each address, its policy, and Ban, Tune and Release all as its verbs
-(Release all asks first, naming how many go). One
+(Release all asks first, naming how many go, and reads the jail again however it ends: its batches
+can fail after some went through). One
 form bans through CrowdSec or a jail, and refuses your own address and a malformed one as it is
 typed. A stopped fail2ban is started from the page (`POST /systemd/fail2ban.service/start`,
 `service.control`), one that failed on a jail's missing log is pointed at the journal
@@ -276,7 +277,7 @@ that route returning (see the decisions page).
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
   port 22. It names the old `99-just-dashboard.conf` when the save folds it in, and each `Match`
   block that keeps its own value of a staged directive. The backend's refusals (`would_lock_you_out`,
-  `not_in_force`, `selinux_port`, `would_also_change`) are shown in its own words and keep the
+  `not_in_force`, `selinux_port`, `would_also_change`, `ssh_change_pending`) are shown in its own words and keep the
   draft; an apply job that fails after the write (sshd refused it, or did not take it, and the files
   went back) stages its change again (`draftAfterJob`). `?setting=<key>` opens Settings on a
   directive. **Log** (`ssh-log.tsx`) is the
