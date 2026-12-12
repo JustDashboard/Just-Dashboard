@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment } from "react"
+import { Fragment, useEffect, useState } from "react"
 import { get } from "@/lib/api"
 import type {
   AccessBoundary,
@@ -21,8 +21,11 @@ import type { Fail2banStatus } from "@/components/security/intrusion-model"
 import {
   overviewFindings,
   protectionLayers,
+  OVERVIEW_PATIENCE_MS,
+  held,
+  overdue,
   settled,
-  somethingUnread,
+  unreadLine,
   waitingLayers,
   type LayerId,
   type OverviewReads,
@@ -34,14 +37,18 @@ import { OverviewProtection } from "@/components/security/overview-protection"
 const read = <T,>(poll: PollState<T>, closed = false): Read<T> =>
   held(poll.data, poll.error, closed)
 
-/** A read as the overview holds it: an answer that outlived a failure is the last reading. */
-function held<T>(data: T | undefined, error: Error | undefined, closed = false): Read<T> {
-  return {
-    data: closed ? undefined : data,
-    failed: !closed && Boolean(error && data === undefined),
-    closed,
-    stale: !closed && data !== undefined ? error : undefined,
-  }
+/** What a read that has not answered by the end of the wait is said to be (`overdue`). */
+const NO_ANSWER = new Error("No answer yet")
+
+/** The boundary panel as the overview draws it: bones until settled, unreadable if it never answered. */
+function drawnBoundary(
+  boundary: PollState<AccessBoundary>,
+  ready: boolean,
+  failed: boolean,
+): PollState<AccessBoundary> {
+  if (!ready) return { ...boundary, data: undefined, error: undefined }
+  if (failed && !boundary.error) return { ...boundary, error: NO_ANSWER }
+  return boundary
 }
 
 /**
@@ -103,7 +110,15 @@ export default function SecurityOverviewPage() {
     60_000,
   )
 
-  const reads: OverviewReads = {
+  // The body waits for every read, but not for ever: past the wait a read
+  // still out is drawn as unreadable, with Retry (`overdue`).
+  const [patient, setPatient] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setPatient(false), OVERVIEW_PATIENCE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const answered: OverviewReads = {
     exposure: held(exposure, exposureError),
     firewall: held(firewall, firewallError),
     fail2ban: read(fail2ban),
@@ -115,6 +130,7 @@ export default function SecurityOverviewPage() {
     boundary: read(boundary),
     attempts: read(attempts, !admin),
   }
+  const reads = patient ? answered : overdue(answered)
 
   const ready = settled(reads)
 
@@ -152,7 +168,7 @@ export default function SecurityOverviewPage() {
       <Fragment key={ready ? "read" : "reading"}>
         <OverviewFindings
           findings={ready ? overviewFindings(reads) : undefined}
-          unread={ready && somethingUnread(reads)}
+          unread={ready ? unreadLine(reads) : undefined}
         />
 
         <OverviewProtection
@@ -160,9 +176,7 @@ export default function SecurityOverviewPage() {
           onRetry={retry}
         />
 
-        <BoundaryPanel
-          boundary={ready ? boundary : { ...boundary, data: undefined, error: undefined }}
-        />
+        <BoundaryPanel boundary={drawnBoundary(boundary, ready, reads.boundary.failed)} />
       </Fragment>
     </Page>
   )

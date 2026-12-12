@@ -329,6 +329,34 @@ test("with a read failed and nothing found, the line does not say all is well", 
   await expect(layer(page, "connections")).toHaveAttribute("data-state", "failed")
 })
 
+test("a read that never answers holds the body only until the wait is over", async ({ page }) => {
+  await page.clock.install()
+  await mockLogins(page, [], {
+    overrides: { ...HEALTHY, "/security/boundary": PENDING, "/logins/attackers": PENDING },
+  })
+  await page.goto("/security")
+  const line = page.locator("[data-slot=overview-findings]")
+  const boundary = page.locator("[data-section=access-boundary]")
+  await expect(line).toHaveAttribute("aria-busy", "true")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "reading")
+
+  // Past the wait what answered is drawn, and what did not says so, with Retry.
+  await page.clock.fastForward(5_100)
+  await expect(line).not.toHaveAttribute("aria-busy", "true")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "read")
+  await expect(boundary.getByRole("button", { name: "Retry Access boundary" })).toBeVisible()
+  await expect(line).toHaveText("Not every layer could be read")
+})
+
+test("failed sign-ins that cannot be read leave a keys-only server calm", async ({ page }) => {
+  // No row reads them, and with keys only they make no finding: a host with no
+  // sign-in record at all was amber for ever on a page where every row read.
+  await mockLogins(page, [], { overrides: { ...HEALTHY, "/logins/attackers": unreadable } })
+  await page.goto("/security")
+  await settledPage(page)
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveText("Nothing needs attention")
+})
+
 test("a read that fails after it answered is the last reading, marked so", async ({ page }) => {
   await page.clock.install()
   await mockLogins(page, [], { overrides: HEALTHY })

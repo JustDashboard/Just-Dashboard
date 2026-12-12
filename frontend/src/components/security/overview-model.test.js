@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import {
   ATTEMPTS_WORTH_A_LOOK,
+  held,
+  overdue,
   overviewFindings,
   protectionLayers,
   settled,
-  somethingUnread,
+  unreadLine,
   waitingLayers,
 } from "./overview-model"
 
@@ -97,6 +99,7 @@ const healthy = (over = {}) => ({
 })
 
 const ids = (reads) => overviewFindings(reads).map((finding) => finding.id)
+const layerOf = (reads, id) => protectionLayers(reads).find((l) => l.id === id).state
 
 describe("findings", () => {
   test("a healthy server has nothing to say", () => {
@@ -288,14 +291,66 @@ describe("findings", () => {
   })
 
   test("a failed read is said, so an empty list is never an all-clear", () => {
-    expect(somethingUnread(healthy())).toBe(false)
-    expect(somethingUnread(healthy({ suricata: closed, sshd: closed }))).toBe(false)
-    expect(somethingUnread(healthy({ connections: failed }))).toBe(true)
-    expect(somethingUnread(healthy({ exposure: failed }))).toBe(true)
+    const layers = "Not every layer could be read"
+    expect(unreadLine(healthy())).toBeUndefined()
+    expect(unreadLine(healthy({ suricata: closed, sshd: closed, attempts: closed }))).toBe(
+      undefined,
+    )
+    expect(unreadLine(healthy({ connections: failed }))).toBe(layers)
+    expect(unreadLine(healthy({ exposure: failed }))).toBe(layers)
+    expect(unreadLine(healthy({ boundary: failed }))).toBe(layers)
     // An answer held through a later failure is still read.
     expect(
-      somethingUnread(healthy({ firewall: { ...done(firewall()), stale: new Error("x") } })),
-    ).toBe(false)
+      unreadLine(healthy({ firewall: { ...done(firewall()), stale: new Error("x") } })),
+    ).toBeUndefined()
+  })
+
+  test("failed sign-ins that could not be read are said only when they could make a finding", () => {
+    // Keys only: the day's failures make no finding, and no row would say
+    // which layer was unread, so the page stays calm. A host with no sign-in
+    // record at all was amber for ever.
+    expect(unreadLine(healthy({ attempts: failed }))).toBeUndefined()
+    const passwords = done(sshd({ passwordauthentication: "yes" }))
+    expect(unreadLine(healthy({ sshd: passwords, attempts: failed }))).toBe(
+      "Failed sign-ins could not be read",
+    )
+    // A layer that failed too is the general line: its row says which.
+    expect(unreadLine(healthy({ sshd: passwords, attempts: failed, connections: failed }))).toBe(
+      "Not every layer could be read",
+    )
+  })
+
+  test("a refused read is the reader's limit, not a layer that could not be read", () => {
+    const refused = Object.assign(new Error("forbidden"), { status: 403 })
+    expect(held(undefined, refused)).toEqual({
+      data: undefined,
+      failed: false,
+      closed: true,
+      stale: undefined,
+    })
+    expect(unreadLine(healthy({ connections: held(undefined, refused) }))).toBeUndefined()
+    expect(layerOf(healthy({ connections: held(undefined, refused) }), "connections").kind).toBe(
+      "closed",
+    )
+    // Any other failure is one; an answer held through it is the last reading.
+    const down = Object.assign(new Error("unavailable"), { status: 503 })
+    expect(held(undefined, down)).toMatchObject({ failed: true, closed: false })
+    expect(held([], down)).toMatchObject({ data: [], failed: false, stale: down })
+    expect(held([], undefined, true)).toMatchObject({ data: undefined, closed: true })
+  })
+
+  test("past the wait a read still out is unreadable, and nothing else changes", () => {
+    const reads = healthy({ attempts: out, fail2ban: out, sshd: closed })
+    expect(settled(reads)).toBe(false)
+    const late = overdue(reads)
+    expect(settled(late)).toBe(true)
+    expect(late.attempts).toEqual({ data: undefined, failed: true })
+    expect(late.fail2ban.failed).toBe(true)
+    // Closed and answered reads are left as they were.
+    expect(late.sshd).toBe(reads.sshd)
+    expect(late.firewall).toBe(reads.firewall)
+    expect(layerOf(late, "intrusion").kind).toBe("failed")
+    expect(unreadLine(late)).toBe("Not every layer could be read")
   })
 
   test("reads still out or failed say nothing", () => {

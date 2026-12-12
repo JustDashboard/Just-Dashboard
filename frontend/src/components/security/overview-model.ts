@@ -97,6 +97,23 @@ export const ATTEMPTS_WORTH_A_LOOK = 100
 
 const ORDER: Record<FindingLevel, number> = { critical: 0, warning: 1, notice: 2 }
 
+/**
+ * A poll's answer as the overview holds it. An answer that outlived a failure
+ * is the last reading (`stale`). A refusal (403) is the server saying this
+ * account may not see it, which is the reader's limit and not a layer that
+ * could not be read: it is closed, as a read the page never asks for is.
+ */
+export function held<T>(data: T | undefined, error: Error | undefined, closed = false): Read<T> {
+  const refused = data === undefined && (error as { status?: unknown } | undefined)?.status === 403
+  const shut = closed || refused
+  return {
+    data: shut ? undefined : data,
+    failed: !shut && Boolean(error && data === undefined),
+    closed: shut,
+    stale: !shut && data !== undefined ? error : undefined,
+  }
+}
+
 /** Every read the findings are worked out from has answered, one way or the other. */
 export function settled(reads: OverviewReads): boolean {
   return Object.values(reads).every(
@@ -105,12 +122,57 @@ export function settled(reads: OverviewReads): boolean {
 }
 
 /**
- * A read the findings are worked out from failed and holds nothing: with no
- * finding to list, "Nothing needs attention" would be said of layers nobody
- * could look at.
+ * How long the overview waits for every read before it draws what has
+ * answered. The slowest, the day's failed sign-ins, reads sshd's journal, which
+ * takes a second or two on a busy host and up to its 25-second bound
+ * (`journalTimeout`) on one under a flood; nothing waits as bones for that.
  */
-export function somethingUnread(reads: OverviewReads): boolean {
-  return Object.values(reads).some((read: Read<unknown>) => !read.closed && read.failed)
+export const OVERVIEW_PATIENCE_MS = 5_000
+
+/**
+ * The reads as the overview draws them once its wait is over: one still out
+ * is marked as one that failed, so the row says it is unreadable, with Retry,
+ * rather than waiting as bones for an answer that may never come. An answer
+ * that lands after it is drawn in place, as every later poll is.
+ */
+export function overdue(reads: OverviewReads): OverviewReads {
+  const out = { ...reads } as Record<keyof OverviewReads, Read<unknown>>
+  for (const [key, read] of Object.entries(reads) as [keyof OverviewReads, Read<unknown>][])
+    if (!read.closed && !read.failed && read.data === undefined)
+      out[key] = { ...read, failed: true }
+  return out as OverviewReads
+}
+
+/** The reads a row, the identity line or the boundary panel says it could not make. */
+const SHOWN_READS = [
+  "exposure",
+  "firewall",
+  "fail2ban",
+  "crowdsec",
+  "suricata",
+  "sshd",
+  "sessions",
+  "connections",
+  "boundary",
+] as const satisfies readonly (keyof OverviewReads)[]
+
+/**
+ * What the line says in place of "Nothing needs attention" when a read failed
+ * and holds nothing, or undefined when nothing was missed: an empty list
+ * would otherwise be said of layers nobody could look at.
+ *
+ * A failed layer says which on its own row, with Retry, so the line is
+ * general. The day's failed sign-ins have no row: the one finding they make
+ * is about guessing while sshd takes passwords, so their failure is missed
+ * only then, and the line names them (a host with no sign-in record at all
+ * would otherwise be amber for ever, on a page where every row reads).
+ */
+export function unreadLine(reads: OverviewReads): string | undefined {
+  const missed = (read: Read<unknown>) => !read.closed && read.failed
+  if (SHOWN_READS.some((key) => missed(reads[key]))) return "Not every layer could be read"
+  if (missed(reads.attempts) && passwordsOn(reads.sshd.data))
+    return "Failed sign-ins could not be read"
+  return undefined
 }
 
 /** The intrusion engines as their own page reads them, from the overview's reads. */

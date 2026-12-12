@@ -234,14 +234,20 @@ them, and one button to the control that fixes it (a setting on SSH's page by `?
 Intrusion's engine tab, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes, wait until every one of them has
 landed, and are one quiet "Nothing needs attention" line when none applies; with a read failed
-and nothing found the line is "Not every layer could be read" in amber instead (`somethingUnread`),
-so an empty list is never an all-clear. **Protection**
+and nothing found the line is "Not every layer could be read" in amber instead (`unreadLine`),
+so an empty list is never an all-clear. The day's failed sign-ins have no row, and their one finding
+needs sshd to take passwords: their failure is said only then, as "Failed sign-ins could not be
+read", so a host with no sign-in record is not amber for ever. A read the server refuses (403) is
+the reader's limit, not an unreadable layer: it is "administrators only" (`held`). **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
 word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table
 and the boundary wait as one skeleton (`waitingLayers`: each row's bones, at its height) and are then
 drawn at once, so a table drawn early is never pushed down by findings landing above it (D11;
-`design-system.spec.ts` lands the reads apart on `/security` and `/security/logins`). A failed row
+`design-system.spec.ts` lands the reads apart on `/security` and `/security/logins`). The wait is
+bounded (`OVERVIEW_PATIENCE_MS`, five seconds: the day's failed sign-ins read sshd's journal, a second
+or two on a busy host and up to 25 on a flooded one); past it a read still out is drawn as one that
+failed (`overdue`), and its answer lands in place when it comes. A failed row
 says "unreadable" with Retry, and one the reader may not read says "administrators only"
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
@@ -307,7 +313,8 @@ that route returning (see the decisions page).
   framed table (what each reads, its state, what it holds; an absent one is a row with Install, never
   a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
   until when, with Release, Look up and Block for good in each row's menu, a search and a holder
-  filter past eight rows, your own address marked "you" and never offered a block, and the 500-entry
+  filter past eight rows, your own address marked "your address" (two readers behind one NAT are
+  both "you"; Logins, a jail's bans and CrowdSec's decisions say the same) and never offered a block, and the 500-entry
   cap said. An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are one
   workbench (`?tab=log`, `intrusion-log.tsx`, a source picker per engine). fail2ban's view
   (`fail2ban-panel.tsx`) is its engine line (version, jails, since, where it logs), the jails as a
