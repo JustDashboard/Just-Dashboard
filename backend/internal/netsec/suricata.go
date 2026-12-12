@@ -381,9 +381,13 @@ var ruleCounts = struct {
 
 // tailFile reads the last n bytes of a regular file, from the start of a
 // whole line. Nothing else at the path is opened: a pipe left where eve.json
-// was would have held the engines page's poll.
+// was would have held the engines page's poll. A link is not followed: the
+// route hands eve.json's path with its links resolved inside the log roots,
+// and the copy beside it (eve.json.1) is never checked against them, so a
+// link left there by the account that owns the log directory (suricata's, on
+// the RHEL family) would have been read wherever it led.
 func tailFile(path string, n int64) ([]byte, error) {
-	f, st, err := openRegularNoWait(path, true)
+	f, st, err := openRegularNoWait(path, false)
 	if err != nil {
 		return nil, err
 	}

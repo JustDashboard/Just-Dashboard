@@ -387,6 +387,22 @@ func TestSuricataReadsAcrossARotation(t *testing.T) {
 		t.Fatalf("log = %+v", v.Log)
 	}
 
+	// The copy beside eve.json is never checked against the log roots, and
+	// the account that owns the log directory (suricata's, on the RHEL
+	// family) can put a link there: it is not read wherever it leads.
+	outside := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.WriteFile(outside, []byte(alert(9, "2026-12-10T07:10:00.000000+0000")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(h.dir, "eve.json.1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(h.dir, "eve.json.1")); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := New().Suricata(t.Context(), allowAll); v.Scanned != 1 || v.Alerts[0].SignatureID != 3 {
+		t.Fatalf("read through a link beside eve.json: scanned %d, alerts %+v", v.Scanned, v.Alerts)
+	}
 }
 
 // suricata-update's sources live under /var/lib/suricata, which is the
