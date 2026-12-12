@@ -449,7 +449,7 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 		return nil, fmt.Errorf("this host does not run systemd, so there is no journal for %s to read", jail)
 	}
 	python := fail2banPython()
-	if out, err := run(ctx, python, "-c", "import systemd.journal"); err != nil {
+	if out, err := run(ctx, python[0], append(python[1:], "-c", "import systemd.journal")...); err != nil {
 		pkg := "python3-systemd"
 		if readOSRelease().is("arch") {
 			pkg = "python-systemd"
@@ -526,9 +526,10 @@ func runOK(ctx context.Context, name string, args ...string) bool {
 // fail2banServers are where the server's script is installed.
 var fail2banServers = []string{"/usr/bin/fail2ban-server", "/usr/local/bin/fail2ban-server", "/usr/sbin/fail2ban-server"}
 
-// fail2banPython is the interpreter the host's fail2ban runs under, from its
-// server script's first line, or python3 where that cannot be read.
-func fail2banPython() string {
+// fail2banPython is the interpreter the host's fail2ban runs under, with its
+// flags, from its server script's first line, or python3 where that cannot be
+// read.
+func fail2banPython() []string {
 	for _, p := range fail2banServers {
 		f, err := os.Open(hostPathOf(p))
 		if err != nil {
@@ -537,35 +538,41 @@ func fail2banPython() string {
 		head := make([]byte, 256)
 		n, _ := f.Read(head)
 		f.Close()
-		if py := shebangInterpreter(string(head[:n])); py != "" {
+		if py := shebangInterpreter(string(head[:n])); len(py) > 0 {
 			return py
 		}
 	}
-	return "python3"
+	return []string{"python3"}
 }
 
-// shebangInterpreter reads "#!/usr/bin/python3 -s" as /usr/bin/python3 and
-// "#!/usr/bin/env python3" as python3. Its flags are not kept: only the
-// interpreter is asked to import a module.
-func shebangInterpreter(head string) string {
+// shebangInterpreter reads "#!/usr/bin/python3 -s" as /usr/bin/python3 -s and
+// "#!/usr/bin/env -S python3 -E" as python3 -E: the interpreter and the
+// flags fail2ban runs it with, since -s (Rocky's) leaves out the user's
+// site-packages, where a module the check found would not be fail2ban's.
+func shebangInterpreter(head string) []string {
 	line, _, _ := strings.Cut(head, "\n")
 	rest, ok := strings.CutPrefix(line, "#!")
 	if !ok {
-		return ""
+		return nil
 	}
 	fields := strings.Fields(rest)
-	if len(fields) == 0 {
-		return ""
-	}
-	if filepath.Base(fields[0]) == "env" {
-		for _, f := range fields[1:] {
-			if !strings.HasPrefix(f, "-") {
-				return f
-			}
+	if len(fields) > 0 && filepath.Base(fields[0]) == "env" {
+		fields = fields[1:]
+		for len(fields) > 0 && strings.HasPrefix(fields[0], "-") {
+			fields = fields[1:]
 		}
-		return ""
 	}
-	return fields[0]
+	if len(fields) == 0 {
+		return nil
+	}
+	argv := []string{fields[0]}
+	for _, f := range fields[1:] {
+		if !strings.HasPrefix(f, "-") || f == "-c" || f == "-m" {
+			break
+		}
+		argv = append(argv, f)
+	}
+	return argv
 }
 
 func sortedParams(params map[string]int) []string {

@@ -819,14 +819,15 @@ func TestReadJournalRefusesWhatTheTestCannotSee(t *testing.T) {
 func TestShebangInterpreter(t *testing.T) {
 	for head, want := range map[string]string{
 		"#!/usr/bin/python3\nimport x":   "/usr/bin/python3",
-		"#!/usr/bin/python3 -s\n":        "/usr/bin/python3",
+		"#!/usr/bin/python3 -s\n":        "/usr/bin/python3 -s",
 		"#! /usr/bin/env python3\n":      "python3",
-		"#!/usr/bin/env -S python3 -E\n": "python3",
+		"#!/usr/bin/env -S python3 -E\n": "python3 -E",
 		"#!/opt/f2b/venv/bin/python\n":   "/opt/f2b/venv/bin/python",
+		"#!/usr/bin/env\n":               "",
 		"import sys\n":                   "",
 		"#!\n":                           "",
 	} {
-		if got := shebangInterpreter(head); got != want {
+		if got := strings.Join(shebangInterpreter(head), " "); got != want {
 			t.Errorf("%q: %q, want %q", head, got, want)
 		}
 	}
