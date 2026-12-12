@@ -634,9 +634,19 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 	// in suricata.yaml or a second af-packet entry can still name the old
 	// interface, and a move that changed a file and not the capture is not
 	// one.
-	if now := suricataCapturesOn(ctx); !slices.Contains(now, plan.Interface) {
-		if rerr := restore("Suricata would still capture on " + strings.Join(now, ", ")); rerr != nil {
+	// The old interface still named beside the new one is no move either:
+	// Suricata captures on both, and on one the server lacks it fails to
+	// start. Nothing read back is not taken for a move.
+	if now := suricataCapturesOn(ctx); !slices.Contains(now, plan.Interface) || slices.Contains(now, plan.Previous) {
+		why := "Suricata would still capture on " + strings.Join(now, ", ")
+		if len(now) == 0 {
+			why = "Where Suricata captures could not be read back"
+		}
+		if rerr := restore(why); rerr != nil {
 			return fmt.Errorf("%s did not move the capture and restoring it failed: %w", plan.File, rerr)
+		}
+		if len(now) == 0 {
+			return fmt.Errorf("%s was changed and where Suricata captures could not be read back, so the file was put back", plan.File)
 		}
 		return fmt.Errorf("%s was changed and Suricata would still capture on %s: something else names its interface, so the file was put back",
 			plan.File, strings.Join(now, ", "))

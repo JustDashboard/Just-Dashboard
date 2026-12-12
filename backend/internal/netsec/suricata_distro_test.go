@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The suricata-<distro>-* fixtures were captured from each distribution's own
@@ -267,6 +268,35 @@ func TestParseSuricataServiceExpandsAsSystemdDoes(t *testing.T) {
 				t.Fatalf("service = %+v", s)
 			}
 		})
+	}
+}
+
+// An environment file is read as systemd reads it: a line ending in a
+// backslash goes on to the next, an escaped backslash does not, and the read
+// is linear and bounded however the file is made.
+func TestSuricataEnvFileContinuesAndIsBounded(t *testing.T) {
+	got := parseEnvFile("# a comment \\\n  that goes on\nOPTIONS=\"-i eth1 \\\n  --user suricata\"\nPATHS=C:\\\\\nLAST=1\n")
+	if got["OPTIONS"] != "-i eth1   --user suricata" || got["PATHS"] != "C:\\\\" || got["LAST"] != "1" || len(got) != 3 {
+		t.Fatalf("got %q", got)
+	}
+	big := strings.Repeat("A=\\\n", 200000) + strings.Repeat("\\", 300000) + "\n"
+	began := time.Now()
+	parseEnvFile(big)
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("a %d-byte file took %v", len(big), took)
+	}
+	dir := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{dir}
+	t.Cleanup(func() { hostRoots = prev })
+	if err := os.MkdirAll(filepath.Join(dir, "etc/default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "etc/default/suricata"), make([]byte, envFileMax+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readEnvFile("/etc/default/suricata"); err == nil {
+		t.Fatal("a file past the bound was read")
 	}
 }
 

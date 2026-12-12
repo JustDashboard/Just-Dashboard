@@ -3,6 +3,8 @@ package netsec
 import (
 	"bufio"
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -288,10 +290,7 @@ func readSuricataService(ctx context.Context) suricataService {
 	if err != nil {
 		return suricataService{}
 	}
-	return parseSuricataService(out, func(path string) (string, error) {
-		b, err := os.ReadFile(hostPath(path))
-		return string(b), err
-	})
+	return parseSuricataService(out, readEnvFile)
 }
 
 // parseSuricataService reads `systemctl show -p ExecStart -p EnvironmentFiles
@@ -455,10 +454,53 @@ func expandArgv(argv string, vars, fileOf map[string]string) ([]expandedArg, boo
 	return out, complete
 }
 
-// parseEnvFile reads KEY=value lines as systemd does, quotes removed.
+// envFileMax bounds an environment file read: the unit names the file, and a
+// page read is no reason to load whatever it points at.
+const envFileMax = 1 << 20
+
+// readEnvFile reads an environment file from the host, at most envFileMax.
+func readEnvFile(path string) (string, error) {
+	f, err := os.Open(hostPath(path))
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, envFileMax+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > envFileMax {
+		return "", fmt.Errorf("%s is larger than an environment file", path)
+	}
+	return string(b), nil
+}
+
+// envFileLines joins a line ending in a backslash to the next, as systemd
+// does, and drops the backslash.
+func envFileLines(body string) []string {
+	var out []string
+	var b strings.Builder
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if trailing := len(line) - len(strings.TrimRight(line, "\\")); trailing%2 == 1 {
+			b.WriteString(line[:len(line)-1])
+			continue
+		}
+		b.WriteString(line)
+		out = append(out, b.String())
+		b.Reset()
+	}
+	if b.Len() > 0 {
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// parseEnvFile reads KEY=value lines as systemd does, quotes removed and
+// continued lines joined.
 func parseEnvFile(body string) map[string]string {
 	vars := map[string]string{}
-	for _, line := range strings.Split(body, "\n") {
+	for _, line := range envFileLines(body) {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
