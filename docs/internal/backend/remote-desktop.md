@@ -118,7 +118,13 @@ a container removed by hand reads as missing.
 - **Files.** The volume is guacd's home. Each Windows session shares `/home/guacd/<computer id>` as a
   drive named *Just Dashboard*: a file sent from the page lands there, and a file the computer puts
   in the drive's `Download` folder arrives in the browser as a download. guacd creates only the last
-  folder of a drive path, which is why each computer's folder sits directly in its home.
+  folder of a drive path, which is why each computer's folder sits directly in its home. Nothing in
+  guacd removes one, so the dashboard does (`drives.go`): removing a computer takes its folder away
+  while the engine runs, and `UpgradeEngine` at start sweeps the folders whose computer is gone
+  (`SweepDrives`; folders listed before computers, one with a session open or opening kept, at most
+  1,024). Both run an explicit argv in the dashboard's own running guacd as its user (`find` over
+  the home, `rm -rf --` one folder), and the path is made from a computer's id alone (`drivePath`
+  refuses anything that is not 32 lower-case hex), never from a request's text.
 - **Install** is a job (`remote-desktop.install`, started exclusive of another): pull, verify the
   digest, network, volume, container, start, then wait for guacd to answer a `select rdp` with its
   `args`. Starting a stopped engine is the same command. **Remove** stops and removes the container,
@@ -296,14 +302,25 @@ address changes is paired again (the `UPDATE` clears `stream_host_id` when `host
 `Service.Update` tells the bridge to forget the old host and drops a PIN still waiting for it), as is
 one the bridge no longer knows (reinstalled, or the host removed there). Removing a computer
 (`Service.Delete`) takes its host off the bridge too, with the client certificate its pairing left
-there; both are a tidy-up after the record changed, so a bridge that is stopped or does not answer
-keeps the host and the edit or removal still stands.
+there; both are a tidy-up after the record changed, so the edit or removal stands whatever the
+bridge does. The host is kept on a list (`forgotten`) until the bridge has taken it: a bridge that is
+stopped or does not answer is asked again the next time it lists its hosts, and one carrying a stream
+when the last stream closes, since a host taken from under a stream ends it. A host a computer names
+again is dropped from the list untaken (a bridge installed again numbers hosts from the start). The
+list is in memory: one left when the dashboard restarts stays on the bridge, named by no computer.
+
+A removal is refused while the computer has a session open or opening: `Connect` counts a session
+from before its first read of the computer, and `Delete` marks the computer while it removes it, so a
+session that starts during a removal is refused rather than left open to a computer that is gone.
 
 **Paired is read off the bridge.** `stream_host_id` is saved when pairing starts, so it does not say
 the PIN was ever typed: a pairing refused or abandoned left a computer whose card offered Stream and
 opened on the pairing step. The overview and `Service.View` read the bridge's host list once
 (`streamPairings`, beside the port probes, two seconds at most) and set each computer's
-`streamPaired` from it; a bridge that is not running, or does not answer, pairs nothing.
+`streamPaired` from it; a bridge that is not running, or does not answer, pairs nothing. The list is
+shared: reads at the same moment wait on one question to the bridge, an answer is used for five
+seconds (dropped at once when this dashboard pairs, unpairs or forgets a host), and a bridge that did
+not answer is left alone for thirty, so a hung bridge costs one poll the wait rather than every one.
 
 **Sunshine is probed by asking it, not by connecting** (`probeSunshine`): a `GET /serverinfo` on
 47989 with three seconds to answer, which is the bridge's own first request for a new host. A
@@ -352,7 +369,10 @@ after a successful handshake and closed when the relay ends; rows go with their 
 reads the last 14 days.
 
 The overview (`Service.Overview`) joins each computer with the tailnet device it matches — by the
-node id it was added from, else by address, MagicDNS name or host name — and probes its port: a
+node id it was added from, else by how surely its address names one: a tailnet address or full
+MagicDNS name, then a MagicDNS short name, then a device's host name, case and a trailing dot aside.
+The tailnet numbers MagicDNS names apart and not host names, so a name two devices share at one
+level names neither (`matchPeer`) — and probes its port: a
 device the tailnet reports offline is not dialled at all; every other one gets one TCP connect with
 a 1.5 s timeout, whose time is shown as the computer's round trip. Its tailnet carries `running`
 beside `installed` (tailscaled up and logged in): installed and stopped, it knows no device and
@@ -374,7 +394,7 @@ All under `/api/v1/remote-desktop`, inside the authenticated group.
 | `POST` | `/computers` | `system.admin` | Adds a computer | `remote_desktop.computer.add` (address, account, never the password) |
 | `GET` | `/computers/{id}` | `system.admin` | One computer with its probe | — |
 | `PUT` | `/computers/{id}` | `system.admin` | Edits it | `remote_desktop.computer.update` |
-| `DELETE` | `/computers/{id}` | `destructive` through `s.destructive` | Forgets it, its history and its host on the stream bridge; `409` while it is in a session ("… before removing this computer") | `remote_desktop.computer.delete` |
+| `DELETE` | `/computers/{id}` | `destructive` through `s.destructive` | Forgets it, its history, its drive folder and its host on the stream bridge; `409` while a session to it is open or opening ("… before removing this computer") | `remote_desktop.computer.delete` |
 | `GET` | `/computers/{id}/session` | `terminal`, browser session only (`RequireSession`) | The WebSocket the screen travels on | `remote_desktop.session.open`, `.refused`, `.close` |
 | `GET` | `/stream` | `system.admin` | The stream bridge's status | — |
 | `POST` | `/stream` | `system.admin` | Starts the bridge's install job (`remote-desktop.stream.install`), `202` with the job | `remote_desktop.stream.install` |
@@ -395,6 +415,15 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
   handshake against a fake guacd, whose `connect` values must line up with its `args`; the relay's
   UUID first, whole-instruction frames, echoed pings that never reach guacd; refusals; the history;
   a computer in a session refused removal in words that name the computer, not the engine.
+- `drives_test.go`, `pairings_test.go`: a drive folder named by an id alone and anything else refused;
+  the engine's folder list read back into ids only, bounded and linear over 10 MB of junk; a removed
+  computer's folder taken while the engine runs and swept at the next start otherwise, a saved or
+  busy computer's kept; a session opening holds off a removal and a removal a session; a bridge that
+  hangs asked once by six reads at once and not again in its quiet; a forgotten host kept through an
+  open stream and a stopped bridge and taken after, and kept when a computer names it again; a
+  device matched by its surest name, a shared host name naming none. Opt-in with the live tests:
+  `TestLiveDriveFoldersAreListedAndRemovedInTheEngine` lists and removes folders in the real guacd,
+  a link named as an id removed without following it.
 - `stream_test.go`: the bridge's seeded configuration, its WebRTC held to the published block and
   the tailnet address as its host candidate (and left alone without one); pairing against a fake bridge (the PIN at
   once, the bridge handed the address resolved here, a second press joining the waiting pairing,

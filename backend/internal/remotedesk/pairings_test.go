@@ -1,0 +1,235 @@
+package remotedesk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// hangingBridge lists its hosts only once hold is closed, and counts how
+// often it was asked: a bridge that is up and does not answer.
+type hangingBridge struct {
+	srv   *httptest.Server
+	asked atomic.Int32
+	hold  chan struct{}
+}
+
+func newHangingBridge(t *testing.T) *hangingBridge {
+	b := &hangingBridge{hold: make(chan struct{})}
+	b.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != BridgePrefix+"/api/hosts" {
+			http.NotFound(w, r)
+			return
+		}
+		b.asked.Add(1)
+		select {
+		case <-b.hold:
+		case <-r.Context().Done():
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"hosts": []map[string]any{{"host_id": 41, "paired": "Paired"}}})
+	}))
+	t.Cleanup(func() {
+		select {
+		case <-b.hold:
+		default:
+			close(b.hold)
+		}
+		b.srv.Close()
+	})
+	return b
+}
+
+// A bridge that is up and does not answer costs one read its wait, not
+// every read: the reads at the same moment share the one question, and the
+// reads after it leave the bridge alone for a while and say not paired.
+func TestABridgeThatHangsCostsOneReadNotEveryPoll(t *testing.T) {
+	held := pairingsWait
+	pairingsWait = 300 * time.Millisecond
+	t.Cleanup(func() { pairingsWait = held })
+	b := newHangingBridge(t)
+	s := newTestService(t, &fakeEngine{status: EngineStatus{State: EngineRunning}})
+	s.bridge = &fakeEngine{status: EngineStatus{State: EngineRunning, Address: strings.TrimPrefix(b.srv.URL, "http://")}}
+	// The computer's own port refuses at once, so the reads time the bridge.
+	var d net.Dialer
+	s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if strings.HasPrefix(address, "192.0.2.") {
+			return nil, errors.New("connection refused")
+		}
+		return d.DialContext(ctx, network, address)
+	}
+	ctx := t.Context()
+	c, _ := s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	if err := s.store.setStreamHost(ctx, c.ID, 41); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if v := pairedInOverview(t, s, c.ID); v.StreamPaired {
+				t.Errorf("paired through a bridge that did not answer: %+v", v)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := b.asked.Load(); n != 1 {
+		t.Fatalf("six reads at once asked the bridge %d times", n)
+	}
+	started := time.Now()
+	for range 3 {
+		if _, err := s.View(ctx, c.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if took, n := time.Since(started), b.asked.Load(); n != 1 || took > 250*time.Millisecond {
+		t.Fatalf("reads after the bridge hung asked it again (%d) or waited %s", n, took)
+	}
+	// Once the bridge answers, and the quiet is over, it is read again.
+	close(b.hold)
+	s.pairings.invalidate()
+	if v := pairedInOverview(t, s, c.ID); !v.StreamPaired || b.asked.Load() != 2 {
+		t.Fatalf("after the bridge came back: %+v, asked %d", v, b.asked.Load())
+	}
+}
+
+// A computer removed while a stream is open keeps its host on the bridge
+// until the stream ends, since taking it would end the stream; one removed
+// while the bridge is stopped has it taken when the bridge answers again.
+func TestAForgottenHostWaitsForTheStreamAndForTheBridge(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	ctx := t.Context()
+	hosted := func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		_, ok := b.hosts[41]
+		return ok
+	}
+	eventually := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	pair := func(id string) {
+		t.Helper()
+		if _, err := s.Pair(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		b.accepts <- true
+		eventually("never paired", func() bool { v, _ := s.Stream(ctx, id); return v.Paired })
+	}
+
+	c, _ := s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	pair(c.ID)
+	s.StreamOpened()
+	if err := s.Delete(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !hosted() {
+		t.Fatal("the host was taken from under an open stream")
+	}
+	s.StreamClosed()
+	eventually("the host stayed after the stream ended", func() bool { return !hosted() })
+
+	c, _ = s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	pair(c.ID)
+	running := s.bridge
+	s.bridge = &fakeEngine{status: EngineStatus{State: EngineStopped}}
+	if err := s.Delete(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.bridge = running
+	if !hosted() {
+		t.Fatal("a stopped bridge was asked")
+	}
+	other, _ := s.Add(ctx, ComputerInput{Name: "office-pc", OS: "windows", Host: "192.0.2.10"})
+	if err := s.store.setStreamHost(ctx, other.ID, 7); err != nil {
+		t.Fatal(err)
+	}
+	pairedInOverview(t, s, other.ID)
+	eventually("the host stayed once the bridge answered", func() bool { return !hosted() })
+	eventually("the host was still to forget once taken", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.forgotten) == 0
+	})
+}
+
+// A host the dashboard forgot is not taken once a computer names it again:
+// a bridge installed again numbers its hosts from the start.
+func TestAForgottenHostThatAComputerNamesAgainIsKept(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	ctx := t.Context()
+	b.mu.Lock()
+	b.hosts[41] = true
+	b.mu.Unlock()
+	c, _ := s.Add(ctx, ComputerInput{Name: "office-pc", OS: "windows", Host: "192.0.2.10"})
+	if err := s.store.setStreamHost(ctx, c.ID, 41); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.forgotten[41] = true
+	s.mu.Unlock()
+	s.flushForgotten(ctx)
+	b.mu.Lock()
+	_, kept := b.hosts[41]
+	b.mu.Unlock()
+	s.mu.Lock()
+	left := len(s.forgotten)
+	s.mu.Unlock()
+	if !kept || left != 0 {
+		t.Fatalf("kept %v, still to forget %d", kept, left)
+	}
+}
+
+// A device's host name is the weakest of its names: the tailnet numbers
+// MagicDNS names apart, not host names. A computer named by a MagicDNS name
+// is that device even when another device has it as its host name, and a
+// host name two devices share names neither.
+func TestAPeerIsMatchedByItsSurestName(t *testing.T) {
+	peers := []Peer{
+		{ID: "n1", Name: "desktop", DNSName: "desktop-1.example.ts.net.", Address: "100.64.0.1"},
+		{ID: "n2", Name: "desktop", DNSName: "desktop.example.ts.net.", Address: "100.64.0.2"},
+		{ID: "n3", Name: "Den", DNSName: "den-pc.example.ts.net.", Address: "100.64.0.3"},
+		{ID: "n4", Name: "lab", Address: "100.64.0.4"},
+		{ID: "n5", Name: "lab", Address: "100.64.0.5"},
+	}
+	cases := map[string]string{
+		"desktop":                     "n2",
+		"DESKTOP-1":                   "n1",
+		"desktop-1.example.ts.net.":   "n1",
+		"Desktop.Example.TS.net":      "n2",
+		"100.64.0.3":                  "n3",
+		"den":                         "n3",
+		"den-pc.":                     "n3",
+		"lab":                         "",
+		"100.64.0.5":                  "n5",
+		"example":                     "",
+		"desktop.example.ts.net.evil": "",
+	}
+	for host, want := range cases {
+		got := matchPeer(Computer{Host: host}, peers)
+		if (got == nil) != (want == "") || (got != nil && got.ID != want) {
+			t.Errorf("matchPeer(%q) = %+v, want %q", host, got, want)
+		}
+	}
+	if got := matchPeer(Computer{Host: "desktop", PeerID: "n1"}, peers); got == nil || got.ID != "n1" {
+		t.Errorf("the device a computer was added from did not win: %+v", got)
+	}
+}

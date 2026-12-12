@@ -12,6 +12,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -72,8 +73,21 @@ type Service struct {
 	warm    func(ctx context.Context, address string)
 	now     func() time.Time
 
-	mu          sync.Mutex
-	live        map[string]int
+	mu   sync.Mutex
+	live map[string]int
+	// opening counts the sessions past their first read of the computer and
+	// not yet live, and removing the computers being removed: a session that
+	// started while a removal was under way opened to a computer that was
+	// then gone, and made its drive folder again.
+	opening  map[string]int
+	removing map[string]bool
+	// forgotten are the bridge's hosts this dashboard let go of, still to be
+	// taken off the bridge: it was stopped or did not answer, or a stream
+	// was open, which taking a host away from under would end.
+	forgotten map[int]bool
+	// pairings is the bridge's last list of hosts, which every overview and
+	// computer read asks for: see streamPairings.
+	pairings    pairingsRead
 	pairs       map[string]*pairing
 	streams     int
 	bridgeAt    string
@@ -98,17 +112,20 @@ func New(o Options) *Service {
 		o.Tailnet = func(context.Context) (Tailnet, error) { return Tailnet{Peers: []Peer{}}, nil }
 	}
 	return &Service{
-		store:   &store{db: o.DB, seal: o.Seal, open: o.Open, now: o.Now},
-		engine:  o.Engine,
-		bridge:  o.Bridge,
-		tailnet: o.Tailnet,
-		dial:    o.Dial,
-		lookup:  o.Lookup,
-		warm:    o.Warm,
-		now:     o.Now,
-		live:    map[string]int{},
-		pairs:   map[string]*pairing{},
-		warmed:  map[string]time.Time{},
+		store:     &store{db: o.DB, seal: o.Seal, open: o.Open, now: o.Now},
+		engine:    o.Engine,
+		bridge:    o.Bridge,
+		tailnet:   o.Tailnet,
+		dial:      o.Dial,
+		lookup:    o.Lookup,
+		warm:      o.Warm,
+		now:       o.Now,
+		live:      map[string]int{},
+		opening:   map[string]int{},
+		removing:  map[string]bool{},
+		forgotten: map[int]bool{},
+		pairs:     map[string]*pairing{},
+		warmed:    map[string]time.Time{},
 	}
 }
 
@@ -165,11 +182,58 @@ func (s *Service) InstallEngine(ctx context.Context, progress func(string)) erro
 // with another configuration; its volume, and the files on it, stay. Install
 // is a no-op for one that is current. Nothing is open at start, which is
 // when it runs.
+//
+// It is also when the drive folders of computers removed while the engine
+// was stopped, or did not answer, are swept (SweepDrives).
 func (s *Service) UpgradeEngine(ctx context.Context, progress func(string)) error {
 	if s.engine.Status(ctx).State != EngineRunning {
 		return nil
 	}
-	return s.engine.Install(ctx, progress)
+	if err := s.engine.Install(ctx, progress); err != nil {
+		return err
+	}
+	if n, err := s.SweepDrives(ctx); err != nil {
+		progress("The drive folders of removed computers could not be swept: " + err.Error())
+	} else if n > 0 {
+		progress(fmt.Sprintf("Removed the drive folders of %d removed computers", n))
+	}
+	return nil
+}
+
+// SweepDrives takes away the drive folders whose computer is gone, and says
+// how many. The folders are listed before the computers are, so a folder
+// made in between belongs to a computer the list already has; one with a
+// session opening or open is kept.
+func (s *Service) SweepDrives(ctx context.Context) (int, error) {
+	drives, ok := s.engine.(DriveFolders)
+	if !ok || s.engine.Status(ctx).State != EngineRunning {
+		return 0, nil
+	}
+	folders, err := drives.DriveFolders(ctx)
+	if err != nil {
+		return 0, err
+	}
+	computers, err := s.store.list(ctx)
+	if err != nil {
+		return 0, err
+	}
+	known := make(map[string]bool, len(computers))
+	for _, c := range computers {
+		known[c.ID] = true
+	}
+	removed := 0
+	var errs []error
+	for _, id := range folders {
+		if known[id] || s.busy(id) > 0 {
+			continue
+		}
+		if err := drives.RemoveDriveFolder(ctx, id); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		removed++
+	}
+	return removed, errors.Join(errs...)
 }
 
 func (s *Service) RemoveEngine(ctx context.Context) error {
@@ -349,9 +413,37 @@ func (s *Service) pairedViews(ctx context.Context, computers []Computer, t Tailn
 }
 
 // pairingsWait is how long a read of the computers waits on the bridge's
-// list of hosts: it is on loopback, and a bridge that does not answer in
-// that long is not one a stream would get through either.
-const pairingsWait = 2 * time.Second
+// list of hosts. The bridge is on loopback and answers in milliseconds; one
+// that does not answer in this long is not one a stream would get through.
+var pairingsWait = 2 * time.Second
+
+// pairingsFresh is how long one list of hosts is used for, and pairingsQuiet
+// how long a bridge that did not answer is left alone. The overview is
+// polled every ten seconds by every page open on it, and the computer's own
+// page every fifteen: a bridge that hangs cost each of those reads the whole
+// wait, and now costs one read in pairingsQuiet.
+const (
+	pairingsFresh = 5 * time.Second
+	pairingsQuiet = 30 * time.Second
+)
+
+// pairingsRead is the bridge's last list of hosts, shared by the reads that
+// ask for it at once: the first asks the bridge and the rest wait on its
+// answer rather than each asking.
+type pairingsRead struct {
+	mu      sync.Mutex
+	hosts   map[int]bool
+	address string
+	until   time.Time
+	asking  chan struct{}
+}
+
+// invalidate drops the list, after something this dashboard did changed it.
+func (p *pairingsRead) invalidate() {
+	p.mu.Lock()
+	p.until = time.Time{}
+	p.mu.Unlock()
+}
 
 // streamPairings is which of the bridge's hosts are paired. The bridge is
 // asked only when it runs and a computer has a host on it; a bridge that
@@ -367,33 +459,104 @@ func (s *Service) streamPairings(ctx context.Context, bridge EngineStatus, compu
 	if !hosted {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, pairingsWait)
-	defer cancel()
-	hosts, err := s.bridgeAPI(bridge.Address).hosts(ctx)
+	p := &s.pairings
+	for {
+		p.mu.Lock()
+		if p.address == bridge.Address && s.now().Before(p.until) {
+			hosts := p.hosts
+			p.mu.Unlock()
+			return hosts
+		}
+		if p.asking == nil {
+			break
+		}
+		asking := p.asking
+		p.mu.Unlock()
+		select {
+		case <-asking:
+		case <-ctx.Done():
+			return nil
+		}
+	}
+	asking := make(chan struct{})
+	p.asking = asking
+	p.mu.Unlock()
+
+	// The answer is shared, so one reader leaving does not cut it short.
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pairingsWait)
+	hosts, err := s.bridgeAPI(bridge.Address).hosts(readCtx)
+	cancel()
+	p.mu.Lock()
+	p.asking = nil
+	p.address = bridge.Address
 	if err != nil {
-		return nil
+		p.hosts, p.until = nil, s.now().Add(pairingsQuiet)
+	} else {
+		p.hosts, p.until = hosts, s.now().Add(pairingsFresh)
+	}
+	close(asking)
+	p.mu.Unlock()
+	if err == nil {
+		s.mu.Lock()
+		pending := len(s.forgotten) > 0
+		s.mu.Unlock()
+		if pending {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+				defer cancel()
+				s.flushForgotten(ctx)
+			}()
+		}
 	}
 	return hosts
 }
 
+// matchPeer is the tailnet device a computer is. A computer added from the
+// tailnet names its device; otherwise its address is matched by how surely
+// it names one: a tailnet address or full MagicDNS name, then a MagicDNS
+// short name, which the tailnet keeps unique by numbering ("desktop-1"),
+// then a device's own host name, which it does not. Two devices that share
+// a host name name neither: the first of them was another device's half
+// the time, and the page then said it was online and reached the other.
 func matchPeer(c Computer, peers []Peer) *Peer {
-	host := strings.TrimSuffix(strings.ToLower(c.Host), ".")
 	for i := range peers {
-		p := &peers[i]
-		if c.PeerID != "" && p.ID == c.PeerID {
-			return p
+		if c.PeerID != "" && peers[i].ID == c.PeerID {
+			return &peers[i]
 		}
 	}
-	for i := range peers {
-		p := &peers[i]
-		dns := strings.TrimSuffix(strings.ToLower(p.DNSName), ".")
-		short, _, _ := strings.Cut(dns, ".")
-		if host == p.Address || host == dns || (host == short && short != "") || host == strings.ToLower(p.Name) {
-			return p
+	host := strings.TrimSuffix(strings.ToLower(c.Host), ".")
+	if host == "" {
+		return nil
+	}
+	ways := []func(p *Peer) bool{
+		func(p *Peer) bool { return host == p.Address || host == bareDNS(p.DNSName) },
+		func(p *Peer) bool {
+			short, _, _ := strings.Cut(bareDNS(p.DNSName), ".")
+			return host == short
+		},
+		func(p *Peer) bool { return host == strings.ToLower(p.Name) },
+	}
+	for _, way := range ways {
+		var found *Peer
+		for i := range peers {
+			if !way(&peers[i]) {
+				continue
+			}
+			if found != nil {
+				return nil
+			}
+			found = &peers[i]
+		}
+		if found != nil {
+			return found
 		}
 	}
 	return nil
 }
+
+// bareDNS is a MagicDNS name as names compare: lower case, without DNS's
+// trailing dot.
+func bareDNS(name string) string { return strings.TrimSuffix(strings.ToLower(name), ".") }
 
 func (s *Service) Computer(ctx context.Context, id string) (Computer, error) {
 	return s.store.get(ctx, id)
@@ -447,14 +610,26 @@ func (s *Service) Update(ctx context.Context, id string, in ComputerInput) (Comp
 	return after, nil
 }
 
-// Delete forgets the computer, its sign-in and its history, and the host
-// the stream bridge keeps for it with its pairing: left there, the bridge
-// went on holding a client certificate the computer trusts for a computer
-// the dashboard no longer has.
+// Delete forgets the computer, its sign-in, its history and its drive
+// folder in the engine, and the host the stream bridge keeps for it with its
+// pairing: left there, the bridge went on holding a client certificate the
+// computer trusts for a computer the dashboard no longer has.
+//
+// A computer with a session open, or opening, is not removed; and while it
+// is being removed no session opens to it (see Connect).
 func (s *Service) Delete(ctx context.Context, id string) error {
-	if n := s.liveFor(id); n > 0 {
+	s.mu.Lock()
+	if n := s.live[id] + s.opening[id]; n > 0 {
+		s.mu.Unlock()
 		return &BusyError{Live: n, Of: "this computer"}
 	}
+	s.removing[id] = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.removing, id)
+		s.mu.Unlock()
+	}()
 	c, err := s.store.get(ctx, id)
 	if err != nil {
 		return err
@@ -463,28 +638,111 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	s.forgetStream(ctx, id, c.StreamHostID)
+	s.forgetDrive(ctx, id)
 	return nil
+}
+
+// busy is the sessions open or opening to a computer.
+func (s *Service) busy(id string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.live[id] + s.opening[id]
+}
+
+// forgetDrive takes away a removed computer's drive folder. An engine that
+// is stopped, or does not answer, keeps it until the sweep at the next start.
+func (s *Service) forgetDrive(ctx context.Context, id string) {
+	drives, ok := s.engine.(DriveFolders)
+	if !ok || s.engine.Status(ctx).State != EngineRunning {
+		return
+	}
+	_ = drives.RemoveDriveFolder(context.WithoutCancel(ctx), id)
 }
 
 // forgetStream drops a computer's waiting pairing and asks the bridge to
 // forget its host. It is a tidy-up after the record has changed, not a
-// condition of it: a bridge that is stopped, or does not answer, keeps the
-// host, which no computer here names any more.
+// condition of it. The host is kept on a list until the bridge has taken
+// it away: a bridge that is stopped or does not answer is asked again when
+// it next answers, and one carrying a stream when the last stream ends,
+// since a host taken from under a stream ends it.
 func (s *Service) forgetStream(ctx context.Context, id string, hostID int) {
 	s.mu.Lock()
 	delete(s.pairs, id)
+	if hostID > 0 {
+		s.forgotten[hostID] = true
+	}
 	s.mu.Unlock()
-	if hostID == 0 || s.bridge == nil {
+	s.pairings.invalidate()
+	s.flushForgotten(ctx)
+}
+
+// flushForgotten takes the forgotten hosts off the bridge, when it runs and
+// carries no stream. A host a computer names again is not taken: a bridge
+// installed again numbers its hosts from the start, so the id may be
+// another computer's by now.
+func (s *Service) flushForgotten(ctx context.Context) {
+	if s.bridge == nil || s.streamsOpen() > 0 {
 		return
 	}
-	if st := s.bridge.Status(ctx); st.State == EngineRunning && st.Address != "" {
-		_ = s.bridgeAPI(st.Address).deleteHost(ctx, hostID)
+	s.mu.Lock()
+	ids := make([]int, 0, len(s.forgotten))
+	for id := range s.forgotten {
+		ids = append(ids, id)
 	}
+	s.mu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	st := s.bridge.Status(ctx)
+	if st.State != EngineRunning || st.Address == "" {
+		return
+	}
+	computers, err := s.store.list(ctx)
+	if err != nil {
+		return
+	}
+	named := map[int]bool{}
+	for _, c := range computers {
+		named[c.StreamHostID] = true
+	}
+	api := s.bridgeAPI(st.Address)
+	hosts, err := api.hosts(ctx)
+	if err != nil {
+		return
+	}
+	for _, hostID := range ids {
+		if _, listed := hosts[hostID]; listed && !named[hostID] {
+			if err := api.deleteHost(ctx, hostID); err != nil {
+				continue
+			}
+		}
+		s.mu.Lock()
+		delete(s.forgotten, hostID)
+		s.mu.Unlock()
+	}
+	s.pairings.invalidate()
 }
 
 // Connect opens a session through guacd. The returned session is already
 // past the handshake; the caller relays it and then calls Finish.
 func (s *Service) Connect(ctx context.Context, id string, d Display, actor string) (*Session, error) {
+	// The session counts against a removal from before its first read of
+	// the computer: either the removal sees it and waits, or it sees the
+	// removal, or the computer is already gone when it reads.
+	s.mu.Lock()
+	if s.removing[id] {
+		s.mu.Unlock()
+		return nil, ErrNotFound
+	}
+	s.opening[id]++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		if s.opening[id]--; s.opening[id] <= 0 {
+			delete(s.opening, id)
+		}
+		s.mu.Unlock()
+	}()
 	c, err := s.store.get(ctx, id)
 	if err != nil {
 		return nil, err
