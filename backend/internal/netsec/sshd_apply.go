@@ -896,6 +896,15 @@ func (p *SSHApplyPlan) stale() error {
 			return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.Remove)
 		}
 	}
+	// The socket drop-in too, where the plan moves the socket: the move
+	// writes it whole and a failed move puts back what was read at review,
+	// either of which would undo an edit made since.
+	if len(p.SocketPorts) > 0 && !p.Socket.Generated && p.Socket.DropIn != "" {
+		b, err := os.ReadFile(p.Socket.DropIn)
+		if (err != nil && !errors.Is(err, os.ErrNotExist)) || (err == nil) != p.socketExisted || string(b) != p.socketOriginal {
+			return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.Socket.DropIn)
+		}
+	}
 	return nil
 }
 
@@ -1146,7 +1155,7 @@ func keyedLoginBlocked(accounts []KeyedAccount, eff func(string) string) string 
 			} else {
 				reasons["root may not log in"] = true
 			}
-		case matchesAny(a.User, denyUsers):
+		case deniedEverywhere(a.User, denyUsers):
 			reasons["DenyUsers names every account holding a key"] = true
 		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
 			reasons["none of the accounts holding an SSH key are on that list"] = true
@@ -1210,7 +1219,7 @@ func listsAdmitAnyone(accounts []loginAccount, eff func(string) string) bool {
 	for _, a := range accounts {
 		switch {
 		case a.User == "root" && (root == "no" || root == "forced-commands-only"):
-		case matchesAny(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
+		case deniedEverywhere(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
 		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
 		case len(allowGroups) > 0 && !anyGroupMatches(a.Groups, allowGroups):
 		default:
@@ -1251,6 +1260,19 @@ func matchesAny(user string, patterns []string) bool {
 	for _, p := range patterns {
 		name, _, _ := strings.Cut(p, "@")
 		if ok, _ := filepath.Match(name, user); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// deniedEverywhere is matchesAny for DenyUsers, where a pattern with a host
+// part refuses the account only from that host: the guards refuse only a
+// certain lockout, and "deny alice from 203.0.113.5" leaves alice every other
+// way in.
+func deniedEverywhere(user string, patterns []string) bool {
+	for _, p := range patterns {
+		if !strings.Contains(p, "@") && matchesAny(user, []string{p}) {
 			return true
 		}
 	}
@@ -1476,7 +1498,8 @@ func writeSSHFile(path, content string) error {
 	}
 	mode := fileModeOr(path, 0o600)
 	if prev, err := os.ReadFile(path); err == nil {
-		os.WriteFile(path+".bak", prev, mode)
+		// The copy is a courtesy: one that cannot be written stops nothing.
+		_ = swapInFile(path+".bak", ".jd-sshd-*", prev, mode)
 	}
 	return replaceFile(path, content, mode)
 }
@@ -1484,28 +1507,43 @@ func writeSSHFile(path, content string) error {
 // replaceFile swaps content in whole: a reader sees the old file or the new
 // one, never half of either.
 func replaceFile(path, content string, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".jd-sshd-*")
+	return swapInFile(path, ".jd-sshd-*", []byte(content), mode)
+}
+
+// swapInFile is the one way this package's sshd, socket and jail files are
+// written: a temporary file beside path, its mode set on the open file
+// (never by name, which follows whatever link is put at that name once it is
+// closed), synced, then renamed over path. prefix names the temporary file,
+// starting with a dot and ending in no suffix a reader of the directory
+// globs.
+func swapInFile(path, prefix string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), prefix)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(content); err != nil {
-		tmp.Close()
+	err = func() error {
+		if _, err := tmp.Write(data); err != nil {
+			return err
+		}
+		if err := tmp.Chmod(mode); err != nil {
+			return err
+		}
+		return tmp.Sync()
+	}()
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
+	swapTempWritten(tmp.Name())
 	return os.Rename(tmp.Name(), path)
 }
+
+// swapTempWritten runs once the temporary file is written and closed, before
+// it is renamed over the file, for a test to swap a link in.
+var swapTempWritten = func(string) {}
 
 func fileModeOr(path string, fallback os.FileMode) os.FileMode {
 	if st, err := os.Stat(path); err == nil {

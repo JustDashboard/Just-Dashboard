@@ -350,15 +350,27 @@ func (s *Server) pendingSSHJob(change *netx.SSHChange, plan *netsec.SSHApplyPlan
 		}
 		status, finishErr := s.modules.network.FinishSSHChange(ctx, change, err)
 		if finishErr != nil {
-			if status != nil && status.Phase == "recovered" {
-				return fmt.Errorf("the previous SSH configuration was restored: %w", finishErr)
-			}
-			return fmt.Errorf("SSH recovery needs attention: %w", finishErr)
+			return pendingSSHFinishError(status, finishErr)
 		}
 		out.Status("Applied until confirmed. Verify a new dashboard response and confirm before %s, or the host restores the previous SSH configuration.",
 			change.ExpiresAt.Local().Format(time.TimeOnly))
 		return nil
 	}
+}
+
+// pendingSSHFinishError is how a pending SSH job that did not end waiting for
+// its confirmation says so. Where the apply's own put-back failed and the
+// journal's then succeeded, both are said in that order: "restored" followed
+// by "putting the previous SSH configuration back failed" read as two
+// answers to one question.
+func pendingSSHFinishError(status *netx.ChangeStatus, finishErr error) error {
+	if status == nil || status.Phase != "recovered" {
+		return fmt.Errorf("SSH recovery needs attention: %w", finishErr)
+	}
+	if errors.Is(finishErr, netsec.ErrSSHRestore) {
+		return fmt.Errorf("the apply could not put the previous SSH configuration back itself, and the recovery journal then restored it: %w", finishErr)
+	}
+	return fmt.Errorf("the previous SSH configuration was restored: %w", finishErr)
 }
 
 // handleDisconnectSession ends one interactive login.
@@ -367,11 +379,14 @@ func (s *Server) pendingSSHJob(change *netx.SSHChange, plan *netsec.SSHApplyPlan
 // here, because that check is what stops this being a "kill any process"
 // route wearing a sensible name.
 func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request) error {
-	pid, err := strconv.Atoi(chi.URLParam(r, "pid"))
+	// 32 bits, as the account page reads it: a larger number read as an int
+	// and narrowed to a PID later wrapped round onto another process, which
+	// was ended while the audit named the number asked for.
+	pid, err := strconv.ParseInt(chi.URLParam(r, "pid"), 10, 32)
 	if err != nil {
 		return httpx.BadRequest("invalid process id")
 	}
-	session, err := s.endLoginSession(r, pid, "ssh.session.disconnect", "")
+	session, err := s.endLoginSession(r, int(pid), "ssh.session.disconnect", "")
 	if err != nil {
 		return err
 	}

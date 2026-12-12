@@ -536,8 +536,9 @@ failures made inside them) and tested table-driven over every capture. Every too
   two people behind one NAT both match; the page says "your address", never "you".
 
 `POST /ssh-sessions/{pid}/disconnect` (`system.admin`, inside `s.destructive`, ordinary confirmation,
-audited as `ssh.session.disconnect`) acts only on a PID on the list just built (never 1 or the
-backend's own) and never on the session the dashboard runs inside (its leader is one of the
+audited as `ssh.session.disconnect` with `pid`, `tty` and `from`) acts only on a PID on the list just
+built (never 1 or the backend's own; a PID that is not a 32-bit number is `400 invalid process id`,
+never narrowed onto another process) and never on the session the dashboard runs inside (its leader is one of the
 backend's ancestors, or logind put the backend in its scope: a development run or an install without
 the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-session` where logind
 knows it, `kill -HUP` otherwise — for a session only utmp lists, only once `/proc` shows its process
@@ -546,7 +547,8 @@ may belong to something else by now, which is `404 session_not_found` — then r
 for up to three seconds. A session still
 open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
 ended; an unknown PID is `404 session_not_found`. A session whose leader has gone lists with no PID;
-`POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`)
+`POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`,
+`tty` and `from`)
 ends it by logind's id (letters and digits, at most 64) with the same guard, the same answers and
 the same three-second check, by `loginctl terminate-session` alone. An account's page ends one sign-in
 (`DELETE` on the account's `/sessions`, `handleSysUserSessionsEnd`, with `pid`, or `session` with
@@ -609,7 +611,12 @@ then reloads the jail, reloads the configuration where the server runs without i
 fail2ban where it could not start, and is done only once the jail answers its status. Where that
 reload or start fails, or a jail that ran before the switch does not answer after it, the previous
 drop-in is put back under the write lock (unless another change has landed on it since) and the same
-reload or start runs again on it (`undoJournal`), and the error says both. It refuses
+reload or start runs again on it (`undoJournal`), and the error says both; the jail (or the server,
+where it ran without that jail) is then asked again, and one still not answering is said. Once the
+drop-in is written, the reload, the wait and any put-back run on their own two-minute clock, so a
+dropped request cannot kill the reload halfway and leave the put-back unable to start. A switch kept
+with its jail still not running (it was not running before) is audited `written_not_running` with the
+file. It refuses
 first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line,
 with its flags: Rocky's `-s` leaves out the user's site-packages) cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
 fail2ban installed without `python3-systemd` passed the test, then started with no jails at all
@@ -637,8 +644,10 @@ merge into the file the other replaces. A jail's name from the address is never 
 configuration's own sections (`[DEFAULT]` there would set every jail), never starts with a dash or
 a dot (`writableJail`, on every fail2ban mutation, before the host's client runs), and no section is
 written for a jail the running server says it does not have. A ban takes an IPv4 or IPv6 address or
-network (`IsBanTarget`), and the boundary gate refuses one that covers the caller. `/0` and any range
-holding 127.0.0.1 or ::1 are refused for fail2ban as for CrowdSec (`refuseEveryoneOrLoopback`): the
+network (`IsBanTarget`), and the boundary gate refuses one that covers the caller. `/0`, any range
+reaching into 127.0.0.0/8 (Debian names the host 127.0.1.1, systemd-resolved answers on 127.0.0.53),
+one holding ::1, and the unspecified address are refused for fail2ban as for CrowdSec
+(`refuseEveryoneOrLoopback`, which refuses what CrowdSec's single-address form already did): the
 caller check alone never sees a ban of the other family. A release of an
 address written another way than fail2ban holds it (`::ffff:192.0.2.6`, upper case) is asked again
 in the form the ban route writes. Release all names the addresses in batches, since the jail-level
@@ -770,13 +779,16 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). Every captured
   distribution saves its ordinary changes past it, with and without the old drop-in
   (`TestEveryDistributionSavesItsOrdinaryChanges`). A plan is checked under
-  `sshdWriteMu` against the files it was made from, so two saves reviewed together cannot write over
+  `sshdWriteMu` against the files it was made from (the socket drop-in too, where it moves the socket), so two saves reviewed together cannot write over
   each other: the later one fails with *review it again* (`ErrSSHChanged`). A pending apply refused
   that way wrote nothing, so its change is settled without restoring its snapshot
   (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.
   The error names the file that changed. A put-back after a failed step writes each file whole
   (`replaceFile`) and a put-back that fails is reported as such (`ErrSSHRestore`, which the job's
-  error passes on as it is), never as *restored*.
+  error passes on as it is), never as *restored*. sshd's files, their `.bak`, the backup partners'
+  drop-in, the socket drop-in and fail2ban's jail drop-in are all written one way (`swapInFile`): a
+  temporary file beside the target, its mode set on the open file rather than by name after the
+  close, synced, then renamed over it.
   `matchesReordered` reads each block's whole criteria (the page's `Criteria` is clipped at 200
   characters) and its lines, so two blocks with the same criteria that set a keyword to different
   values are told apart. Two blocks cannot both match when a criterion both carry cannot hold for one
@@ -803,7 +815,11 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   (wildcards included) and `DenyUsers`/`DenyGroups` let in and whose shell allows a login, and only when
   some `AuthenticationMethods` list can be satisfied, and not when its every key is `confined`. Whatever
   passwords do, a change to the allow and deny lists or root login that admits no account with a login
-  shell is refused (only when the account files could be read). A `Match` block that sets its own
+  shell is refused (only when the account files could be read, and only where `nsswitch.conf`'s
+`passwd` line names local sources alone: a host that also takes accounts from sssd, LDAP, winbind or
+NIS logs people in as accounts no local file lists). A `DenyUsers` pattern with a host part
+(`alice@203.0.113.5`) shuts the account out from that host only, so neither guard counts it as
+denying the account. A `Match` block that sets its own
   authentication keeps it for whom it matches (its first value per keyword, an `Include`d file's
   included), so an authentication change that leaves an existing block other than the dashboard's own
   with no way to authenticate is refused, naming its file and line. Disabling
@@ -845,7 +861,10 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   settles a `begun` change without restoring anything (it wrote nothing, and its snapshot would undo a
   save another apply made while this one waited for the lock), the hold then refuses it
   (`ErrSSHChangeSettled`, nothing written), and a `prepared` change, from this release or a journal
-  0.9.2 left, is put back whole. The socket move, the one step after the write that a restore run
+  0.9.2 left, is put back whole. The hold also refuses a change whose snapshot is not what its files
+  hold at the write (`ErrSSHSnapshotChanged`, then abandoned with nothing put back): the plan was just
+  found current, so such a snapshot was taken while another save's files were on disk, one that save
+  then put back, and the watchdog would have restored that refused configuration. The socket move, the one step after the write that a restore run
   before it does not undo, runs through `netx.GuardSSHChange` (`SSHApplyPlan.GuardSocketMove`): under
   the journal lock while the change is still `prepared`, so the timer waits for it, and refused
   (`ErrSSHChangeRestored`) once the timer has put everything back. The hold, the guard, the abandon

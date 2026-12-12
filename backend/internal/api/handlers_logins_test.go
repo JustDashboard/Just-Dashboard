@@ -191,3 +191,112 @@ func TestLoginsEndALeaderlessSessionByID(t *testing.T) {
 		t.Fatalf("read-only: %d", w.Code)
 	}
 }
+
+// loginsLeader stands in for logind with one session whose leader is alive
+// (a process under the stand-in's /proc), and records what was run.
+type loginsLeader struct {
+	mu    sync.Mutex
+	ended bool
+	ran   []string
+	// user is whose session it is; deploy when empty.
+	user string
+}
+
+func (l *loginsLeader) install(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "proc", "4200"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stat := "4200 (sshd) S 1 4200 4200 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0\n"
+	if err := os.WriteFile(filepath.Join(root, "proc", "4200", "stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(netsec.UseHostReadsForTest(root, l.tools))
+}
+
+func (l *loginsLeader) tools(name string, args []string) ([]byte, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	call := strings.TrimSpace(name + " " + strings.Join(args, " "))
+	l.ran = append(l.ran, call)
+	user := l.user
+	if user == "" {
+		user = "deploy"
+	}
+	switch {
+	case name == "loginctl" && len(args) > 0 && args[0] == "list-sessions":
+		if l.ended {
+			return nil, nil
+		}
+		return []byte("c8 1001 " + user + " - pts/4\n"), nil
+	case name == "loginctl" && len(args) > 0 && args[0] == "show-session":
+		return []byte("Id=c8\nName=" + user + "\nTTY=pts/4\nRemote=yes\nRemoteHost=203.0.113.9\nService=sshd\nClass=user\nType=tty\nLeader=4200\nState=active\nScope=session-c8.scope\n"), nil
+	case call == "loginctl terminate-session c8":
+		l.ended = true
+		return nil, nil
+	}
+	return nil, errors.New("no host tool in this test")
+}
+
+func (l *loginsLeader) count(call string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, c := range l.ran {
+		if c == call {
+			n++
+		}
+	}
+	return n
+}
+
+// auditDetails is every audit detail recorded under action, oldest first.
+func auditDetails(t *testing.T, s *Server, action string) []string {
+	t.Helper()
+	rows, err := s.Store.DB.Query(`SELECT detail FROM audit_log WHERE action=? ORDER BY id`, action)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// The Logins page's PID route ends a session once and audits it once, with
+// its terminal and address. A number past 32 bits is no PID: read as an int
+// and narrowed later, 2^32+4200 wrapped round onto process 4200 and ended it
+// while the audit named the number asked for.
+func TestLoginsEndASessionByItsProcessOnce(t *testing.T) {
+	c, s := newClient(t)
+	host := &loginsLeader{}
+	host.install(t)
+
+	for _, pid := range []string{"4294971496", "-4200", "abc"} {
+		if w := c.do(http.MethodPost, "/api/v1/ssh-sessions/"+pid+"/disconnect", "{}", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid process id") {
+			t.Fatalf("pid %s: %d %s", pid, w.Code, w.Body.String())
+		}
+	}
+	if n := host.count("loginctl terminate-session c8"); n != 0 {
+		t.Fatalf("a PID that is not one ended a session (%d)", n)
+	}
+	w := c.do(http.MethodPost, "/api/v1/ssh-sessions/4200/disconnect", "{}", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("end: %d %s", w.Code, w.Body.String())
+	}
+	if n := host.count("loginctl terminate-session c8"); n != 1 {
+		t.Fatalf("ended %d times: %q", n, host.ran)
+	}
+	details := auditDetails(t, s, "ssh.session.disconnect")
+	if len(details) != 1 || !strings.Contains(details[0], `"pid":4200`) || !strings.Contains(details[0], `"tty":"pts/4"`) ||
+		!strings.Contains(details[0], `"from":"203.0.113.9"`) || strings.Contains(details[0], "still_open") {
+		t.Fatalf("audit %q", details)
+	}
+}

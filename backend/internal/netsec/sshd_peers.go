@@ -319,26 +319,10 @@ func (e peerEnv) verifyConn(ctx context.Context, p PeerAccess, c sshdConn) error
 // writePeersFile writes the drop-in through a temporary file, root's and
 // readable by all, as sshd's own files are.
 func writePeersFile(path, content string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".jd-sshd-peers-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(content); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return swapInFile(path, ".jd-sshd-peers-*", []byte(content), 0o644)
 }
 
 func clipLine(s string) string {

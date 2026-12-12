@@ -706,17 +706,20 @@ func (s *Server) endSysUserSessionID(w http.ResponseWriter, r *http.Request, nam
 	if err := sessionOwnedBy(sessions, name, func(sess netsec.LoginSession) bool { return sess.ID == id }); err != nil {
 		return err
 	}
-	_, err = s.modules.netsec.DisconnectSessionID(ctx, id)
+	session, err := s.modules.netsec.DisconnectSessionID(ctx, id)
 	if errors.Is(err, netsec.ErrInvalidSessionID) {
 		return httpx.BadRequest("invalid session id")
 	}
+	// The Logins page's id route records the terminal and the address too.
+	detail := map[string]any{"session": id, "tty": session.TTY, "from": session.From}
 	if errors.Is(err, netsec.ErrSessionStillOpen) {
-		httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id, "result": "still_open"})
+		detail["result"] = "still_open"
+		httpx.SetAudit(r, "system.user.session.end", name, detail)
 	}
 	if err != nil {
 		return disconnectRefusal(err)
 	}
-	httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id})
+	httpx.SetAudit(r, "system.user.session.end", name, detail)
 	httpx.NoContent(w)
 	return nil
 }

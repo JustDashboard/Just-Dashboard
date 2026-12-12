@@ -223,3 +223,66 @@ func TestTheImmediateSSHJobRefusesWhileAPendingChangeIsOpen(t *testing.T) {
 		t.Fatalf("once settled: err %v, wrote %v", err, wrote)
 	}
 }
+
+// The immediate SSH job's words follow its error's causes in order: a held
+// write first, then a put-back that failed, which nothing after may call
+// restored, then the rejection and the value not in force, which may.
+func TestTheImmediateSSHJobNeverSaysRestoredOverAFailedPutBack(t *testing.T) {
+	_, s := newClient(t)
+	original := s.modules.network
+	t.Cleanup(func() { s.modules.network = original })
+	s.modules.network = nil
+	old := applyImmediateSSHPlan
+	t.Cleanup(func() { applyImmediateSSHPlan = old })
+	restoreFailed := fmt.Errorf("%w: putting /etc/ssh/sshd_config.d/00-just-dashboard.conf back: read-only file system", netsec.ErrSSHRestore)
+	for _, tc := range []struct {
+		name     string
+		err      error
+		restored bool
+	}{
+		{"rejected, put back", netsec.ErrSSHInvalid, true},
+		{"rejected, put-back failed", fmt.Errorf("%w; %w", netsec.ErrSSHInvalid, restoreFailed), false},
+		{"not in force, put back", fmt.Errorf("%w: port", netsec.ErrSSHNotInForce), true},
+		{"not in force, put-back failed", fmt.Errorf("%w; %w", fmt.Errorf("%w: port", netsec.ErrSSHNotInForce), restoreFailed), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			applyImmediateSSHPlan = func(*Server, context.Context, *netsec.SSHApplyPlan, jobs.Emitter, func() (func(), error)) (*netsec.SSHApplyResult, error) {
+				return &netsec.SSHApplyResult{Written: true}, tc.err
+			}
+			err := s.immediateSSHJob(&netsec.SSHApplyPlan{})(context.Background(), &sshJobLines{})
+			if err == nil || strings.Contains(err.Error(), "restored") != tc.restored {
+				t.Fatalf("job = %v", err)
+			}
+			if !tc.restored && !errors.Is(err, netsec.ErrSSHRestore) {
+				t.Fatalf("the failed put-back was not passed on: %v", err)
+			}
+		})
+	}
+	// A held write is said as held whatever else the error carries.
+	applyImmediateSSHPlan = func(*Server, context.Context, *netsec.SSHApplyPlan, jobs.Emitter, func() (func(), error)) (*netsec.SSHApplyResult, error) {
+		return &netsec.SSHApplyResult{}, errors.Join(&netx.SSHChangeOpenError{Phase: "awaiting_confirmation"}, restoreFailed)
+	}
+	if err := s.immediateSSHJob(&netsec.SSHApplyPlan{})(context.Background(), &sshJobLines{}); err == nil || !strings.HasSuffix(err.Error(), "Nothing was written") {
+		t.Fatalf("held: %v", err)
+	}
+}
+
+// A pending job whose apply could not put its files back, and whose journal
+// then did, says both in that order; a journal that could not either says
+// recovery needs attention.
+func TestThePendingSSHJobSaysWhichPutBackFailed(t *testing.T) {
+	restoreFailed := fmt.Errorf("%w; %w", netsec.ErrSSHInvalid, fmt.Errorf("%w: read-only file system", netsec.ErrSSHRestore))
+	err := pendingSSHFinishError(&netx.ChangeStatus{Phase: "recovered"}, restoreFailed)
+	if !strings.HasPrefix(err.Error(), "the apply could not put the previous SSH configuration back itself, and the recovery journal then restored it") {
+		t.Errorf("own put-back failed, journal's done: %v", err)
+	}
+	if err := pendingSSHFinishError(&netx.ChangeStatus{Phase: "recovered"}, netsec.ErrSSHInvalid); !strings.HasPrefix(err.Error(), "the previous SSH configuration was restored: ") {
+		t.Errorf("put back: %v", err)
+	}
+	if err := pendingSSHFinishError(&netx.ChangeStatus{Phase: "degraded"}, restoreFailed); !strings.HasPrefix(err.Error(), "SSH recovery needs attention: ") {
+		t.Errorf("degraded: %v", err)
+	}
+	if err := pendingSSHFinishError(nil, restoreFailed); !strings.HasPrefix(err.Error(), "SSH recovery needs attention: ") {
+		t.Errorf("no status: %v", err)
+	}
+}

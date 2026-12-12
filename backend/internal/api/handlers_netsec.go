@@ -208,15 +208,31 @@ func (s *Server) handleJailJournal(w http.ResponseWriter, r *http.Request) error
 	ctx, cancel := timeoutCtx(r, 90*time.Second)
 	defer cancel()
 	res, err := s.modules.netsec.ReadJournal(ctx, jail)
+	httpx.SetAudit(r, "fail2ban.journal", jail, journalAudit(res, err))
 	if err != nil {
-		httpx.SetAudit(r, "fail2ban.journal", jail, map[string]any{"result": "failed"})
 		return httpx.Refused(err)
 	}
-	httpx.SetAudit(r, "fail2ban.journal", jail, map[string]any{
-		"file": res.File, "restarted": res.Restarted, "reloaded": res.Reloaded,
-	})
 	httpx.JSON(w, http.StatusOK, res)
 	return nil
+}
+
+// journalAudit is what a journal switch's audit records. A switch can fail
+// and still be kept (written, and the jail, which was not running before, is
+// still not running), so a failure with a result names the file it wrote and
+// what was run, as a success does: "failed" alone would read as nothing
+// changed.
+func journalAudit(res *netsec.JournalResult, err error) map[string]any {
+	detail := map[string]any{}
+	if res != nil {
+		detail["file"], detail["restarted"], detail["reloaded"] = res.File, res.Restarted, res.Reloaded
+	}
+	switch {
+	case err != nil && res != nil:
+		detail["result"] = "written_not_running"
+	case err != nil:
+		detail["result"] = "failed"
+	}
+	return detail
 }
 
 // handleExposure reports who can reach this dashboard, graded. It reads the
