@@ -510,7 +510,7 @@ test.describe("logins", () => {
     )
     // An account whose shell refuses a login is no "real account" a guess opens.
     const service = byAccount.getByRole("row").filter({ hasText: "www-data" })
-    await expect(service).toContainText("cannot log in")
+    await expect(service).toContainText("no shell")
     await expect(service).not.toContainText("real account")
     await expect(byAccount.getByRole("row").filter({ hasText: "admin" })).toContainText(
       "no such account",

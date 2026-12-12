@@ -152,7 +152,7 @@ test("a source is named as a sentence names it", () => {
 test("a name tried that is an account says whether a right guess opens a shell", () => {
   expect(triedAccountWords({ exists: true })).toEqual({ label: "real account", tone: "warning" })
   expect(triedAccountWords({ exists: true, noLogin: true })).toEqual({
-    label: "cannot log in",
+    label: "no shell",
     tone: "faint",
   })
   expect(triedAccountWords({ invalid: true })).toEqual({ label: "no such account", tone: "faint" })

@@ -118,8 +118,9 @@ all) and Signed in now as a table (account, from, terminal, how, since, idle, ru
 each login signed in (key and fingerprint, or password) when sshd's line could be joined; **Failed
 attempts** (administrators only, not offered otherwise) folds the window by address, with who already
 refuses it (firewall, fail2ban, CrowdSec from `/security/blocks`) and Block, and by account tried,
-marking a real account ("cannot log in" for one whose shell refuses a login: a right guess opens
-nothing). It opens on 7 days: a day hides a slow scanner, a month is a long read on a busy host. History and Failed attempts are long searched tables that each want the
+marking a real account ("no shell" for one whose shell refuses a login: a right guess opens no
+shell, though sshd still takes the password and a tunnel can still be opened, so it is not "cannot
+log in"). It opens on 7 days: a day hides a slow scanner, a month is a long read on a busy host. History and Failed attempts are long searched tables that each want the
 window's height, so they are views rather than sections, and every table holds its heading to the top
 of its view (D7). The line, the strip and every view stand on one `max-w-[1440px]` column, so the page
 has one left edge at every width. Each table keeps its rows' height while its read is out, and says

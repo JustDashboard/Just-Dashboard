@@ -167,12 +167,14 @@ export const YOUR_ADDRESS = "your address"
 
 /**
  * What a name tried is on this server: an account a right guess opens, an
- * account whose shell refuses a login, or nothing by that name.
+ * account whose shell refuses a login, or nothing by that name. The second is
+ * "no shell", not "cannot log in": sshd still takes its password, and a right
+ * guess still opens a tunnel (`ssh -N`) where forwarding is allowed.
  */
 export function triedAccountWords(
   account: Pick<TriedAccount, "exists" | "noLogin" | "invalid">,
 ): { label: string; tone: "warning" | "faint" } | undefined {
-  if (account.exists && account.noLogin) return { label: "cannot log in", tone: "faint" }
+  if (account.exists && account.noLogin) return { label: "no shell", tone: "faint" }
   if (account.exists) return { label: "real account", tone: "warning" }
   if (account.invalid) return { label: "no such account", tone: "faint" }
   return undefined
