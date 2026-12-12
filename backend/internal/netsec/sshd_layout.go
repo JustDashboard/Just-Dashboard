@@ -93,6 +93,23 @@ type SSHMatch struct {
 	// Keys are the keywords the block sets, lowercase, so a change to one of
 	// them can say that this block still decides it for whom it matches.
 	Keys []string `json:"keys,omitempty"`
+
+	// criteria is the whole criteria (Criteria is clipped for the page),
+	// body the block's lines as read, and cut says a keyword past the ones
+	// Keys keeps was left out. The Match order rule reads these, so a long
+	// User list or a block with the same criteria and other values is not
+	// taken for something it is not.
+	criteria string
+	body     []string
+	cut      bool
+}
+
+// fullCriteria is the whole criteria line, and whether it is known whole.
+func (m SSHMatch) fullCriteria() (string, bool) {
+	if m.criteria != "" {
+		return m.criteria, true
+	}
+	return m.Criteria, !strings.HasSuffix(m.Criteria, "…")
 }
 
 // sshTree is the configuration as sshd reads it: every unconditional value in
@@ -178,7 +195,7 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 			// sshd scopes a Match to the file it is in.
 			t.Matches = append(t.Matches, SSHMatch{
 				Criteria: clipText(value, 200), File: p, Line: n,
-				Own: filepath.Base(p) == peersDropIn,
+				Own: filepath.Base(p) == peersDropIn, criteria: strings.TrimSpace(value),
 			})
 			for sc.Scan() {
 				n++
@@ -189,7 +206,7 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 				if k == "match" {
 					t.Matches = append(t.Matches, SSHMatch{
 						Criteria: clipText(v, 200), File: p, Line: n,
-						Own: filepath.Base(p) == peersDropIn,
+						Own: filepath.Base(p) == peersDropIn, criteria: strings.TrimSpace(v),
 					})
 					continue
 				}
@@ -198,11 +215,12 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 					// An Include inside a Match is read under it: the
 					// keywords its files set are the block's too.
 					for _, inc := range h.includedFiles(v, overrides) {
+						last.body = append(last.body, "include "+inc)
 						h.addMatchKeys(last, inc, overrides)
 					}
 					continue
 				}
-				addMatchKey(last, k)
+				addMatchLine(last, k, v)
 			}
 			break
 		}
@@ -252,15 +270,21 @@ func (h sshHost) addMatchKeys(m *SSHMatch, p string, overrides map[string]*strin
 	}
 	defer done()
 	for sc.Scan() {
-		if k, _, ok := splitDirective(sc.Text()); ok && k != "match" && k != "include" {
-			addMatchKey(m, k)
+		if k, v, ok := splitDirective(sc.Text()); ok && k != "match" && k != "include" {
+			addMatchLine(m, k, v)
 		}
 	}
 }
 
-func addMatchKey(m *SSHMatch, k string) {
-	if k = sshKeyword(k); !slices.Contains(m.Keys, k) && len(m.Keys) < 64 {
+func addMatchLine(m *SSHMatch, k, v string) {
+	k = sshKeyword(k)
+	m.body = append(m.body, k+" "+strings.Join(strings.Fields(v), " "))
+	switch {
+	case slices.Contains(m.Keys, k):
+	case len(m.Keys) < 64:
 		m.Keys = append(m.Keys, k)
+	default:
+		m.cut = true
 	}
 }
 

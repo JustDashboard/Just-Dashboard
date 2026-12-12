@@ -459,13 +459,18 @@ func decidedValues(t *sshTree) map[string]string {
 }
 
 // matchOrder is the Match blocks in the order sshd tries them, each by its
-// criteria and the keywords it sets.
+// whole criteria and its lines: two blocks with the same criteria that set
+// one keyword to different values decide it differently in either order.
 func matchOrder(t *sshTree) []string {
 	out := make([]string, 0, len(t.Matches))
 	for _, m := range t.Matches {
-		keys := slices.Clone(m.Keys)
-		sort.Strings(keys)
-		out = append(out, strings.ToLower(strings.Join(strings.Fields(m.Criteria), " "))+" | "+strings.Join(keys, " "))
+		criteria, _ := m.fullCriteria()
+		body := m.body
+		if body == nil {
+			body = slices.Clone(m.Keys)
+			sort.Strings(body)
+		}
+		out = append(out, strings.ToLower(strings.Join(strings.Fields(criteria), " "))+" | "+strings.Join(body, "\n"))
 	}
 	return out
 }
@@ -481,6 +486,10 @@ const matchPairLimit = 256
 // each other in either order: the dashboard's partner blocks are each
 // `Match User jdpeer-…`, and a hand-written block for another account must
 // not refuse every save.
+//
+// Each block is read once (matchReading), so the pairing costs at most
+// matchPairLimit² pairs of bounded sets (64 keywords, matchUserLimit names),
+// whatever the criteria hold.
 func matchesReordered(before, after *sshTree) bool {
 	was, now := matchOrder(before), matchOrder(after)
 	if slices.Equal(was, now) {
@@ -501,9 +510,14 @@ func matchesReordered(before, after *sshTree) bool {
 		}
 		pos[i], places[id] = places[id][0], places[id][1:]
 	}
+	ids := map[string]int{}
+	read := make([]matchReading, len(was))
+	for i, m := range before.Matches {
+		read[i] = readMatch(m, ids)
+	}
 	for i := range was {
 		for j := i + 1; j < len(was); j++ {
-			if pos[i] > pos[j] && matchesInteract(before.Matches[i], before.Matches[j]) {
+			if pos[i] > pos[j] && matchesInteract(read[i], read[j]) {
 				return true
 			}
 		}
@@ -511,27 +525,69 @@ func matchesReordered(before, after *sshTree) bool {
 	return false
 }
 
-// matchesInteract says two blocks' order can matter: they set a keyword that
-// goes by its first value, and nothing shows they never match one connection.
-func matchesInteract(a, b SSHMatch) bool {
-	shared := false
-	for _, k := range a.Keys {
-		if !accumulating[k] && slices.Contains(b.Keys, k) {
-			shared = true
-			break
+// matchUserLimit bounds the names one block is read for; a longer list is
+// taken to match anybody, so a pair costs a bounded number of lookups.
+const matchUserLimit = 64
+
+// matchReading is what the order rule needs of one block: the keywords it
+// sets that go by their first value, and the accounts it is limited to, each
+// as a sorted set of ids shared by the blocks compared.
+type matchReading struct {
+	firstWins []int
+	// cut says Keys did not hold every keyword, so any could be shared.
+	cut bool
+	// users are the accounts the block is limited to, when known is set.
+	users []int
+	known bool
+}
+
+func readMatch(m SSHMatch, ids map[string]int) matchReading {
+	id := func(s string) int {
+		n, ok := ids[s]
+		if !ok {
+			n = len(ids)
+			ids[s] = n
+		}
+		return n
+	}
+	r := matchReading{cut: m.cut}
+	for _, k := range m.Keys {
+		if !accumulating[k] {
+			r.firstWins = append(r.firstWins, id("k "+k))
 		}
 	}
-	if !shared {
+	slices.Sort(r.firstWins)
+	if criteria, whole := m.fullCriteria(); whole {
+		if users, ok := matchUsers(criteria); ok && len(users) <= matchUserLimit {
+			r.known = true
+			for _, u := range users {
+				r.users = append(r.users, id("u "+u))
+			}
+			slices.Sort(r.users)
+		}
+	}
+	return r
+}
+
+// matchesInteract says two blocks' order can matter: they set a keyword that
+// goes by its first value, and nothing shows they never match one connection.
+func matchesInteract(a, b matchReading) bool {
+	if !a.cut && !b.cut && !meet(a.firstWins, b.firstWins) {
 		return false
 	}
-	x, okx := matchUsers(a.Criteria)
-	y, oky := matchUsers(b.Criteria)
-	if !okx || !oky {
-		return true
-	}
-	for _, u := range x {
-		if slices.Contains(y, u) {
+	return !a.known || !b.known || meet(a.users, b.users)
+}
+
+// meet says two sorted sets share a member.
+func meet(x, y []int) bool {
+	for i, j := 0, 0; i < len(x) && j < len(y); {
+		switch {
+		case x[i] == y[j]:
 			return true
+		case x[i] < y[j]:
+			i++
+		default:
+			j++
 		}
 	}
 	return false
@@ -539,8 +595,11 @@ func matchesInteract(a, b SSHMatch) bool {
 
 // matchUsers is the account names a block's one User criterion lists, when
 // every one is a plain name. The criteria are read as sshd's keyword and
-// value pairs; a pattern, a negation, a second User criterion or a keyword
-// not known here is not read, and the block is taken to match anybody.
+// value pairs; a pattern, a negation, a quoted or escaped name, a second
+// User criterion or a keyword not known here is not read, and the block is
+// taken to match anybody. sshd takes the quotes off a quoted name, so
+// `"deploy"` is deploy, and reading it as another name would let a swap
+// with a block for deploy through.
 func matchUsers(criteria string) ([]string, bool) {
 	fields := strings.Fields(criteria)
 	var users []string
@@ -560,7 +619,7 @@ func matchUsers(criteria string) ([]string, bool) {
 				return nil, false
 			}
 			for _, u := range strings.Split(fields[i+1], ",") {
-				if u == "" || strings.ContainsAny(u, "*?!") {
+				if u == "" || strings.ContainsAny(u, "*?!\"'\\#") {
 					return nil, false
 				}
 				users = append(users, u)

@@ -284,6 +284,13 @@ func TestAFoldThatReordersMatchBlocksIsRefused(t *testing.T) {
 		"a partner's block and one for another account":  {byUser, peersDropIn, partner, false},
 		"a partner's block and one by address":           {byAddress, peersDropIn, partner, true},
 		"a partner's block and one for the same account": {strings.Replace(byUser, "deploy", "jdpeer-office", 1), peersDropIn, partner, true},
+		// The page clips criteria at 200 characters; the account past the
+		// clip is still one the block names.
+		"a long User list that names the same account": {strings.Replace(byUser, "deploy", longUsers+",backup", 1), "50-site.conf", "Match User backup\n  PasswordAuthentication no\n", true},
+		// sshd takes the quotes off: "backup" is backup.
+		"a quoted name for the same account": {strings.Replace(byUser, "deploy", `"backup"`, 1), "50-site.conf", "Match User backup\n  PasswordAuthentication no\n", true},
+		// Same criteria and keyword, other value: the earlier decides.
+		"the same criteria with another value": {byAddress, "50-site.conf", "Match Address 198.51.100.0/24\n  PasswordAuthentication no\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stubSSHD(t, writeHost(t, map[string]string{
@@ -298,6 +305,15 @@ func TestAFoldThatReordersMatchBlocksIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// longUsers is a User list longer than the page's 200-character clip.
+var longUsers = func() string {
+	names := make([]string, 40)
+	for i := range names {
+		names[i] = "account" + strconv.Itoa(i)
+	}
+	return strings.Join(names, ",")
+}()
 
 // Only a block's one User criterion of plain names says it cannot meet
 // another; the criteria are read as keyword and value pairs, so a value that
@@ -317,6 +333,8 @@ func TestMatchUsersReadsOnlyPlainNames(t *testing.T) {
 		"User":                               "",
 		"Address":                            "",
 		"Invalid-User":                       "",
+		`User "deploy"`:                      "",
+		`User de\ploy`:                       "",
 	} {
 		users, ok := matchUsers(criteria)
 		if got := strings.Join(users, ","); (want == "") == ok || got != want {
@@ -345,6 +363,44 @@ func TestManyReorderedMatchBlocksAreComparedQuickly(t *testing.T) {
 	}
 	if d := time.Since(start); d > 500*time.Millisecond {
 		t.Fatalf("took %v", d)
+	}
+}
+
+// The worst the pairing meets: every block at the pair limit swapped with
+// every other, each setting every keyword it may keep and naming a long list
+// of its own accounts, so no pair interacts and each is looked at.
+func TestTheWorstPairingOfMatchBlocksIsQuick(t *testing.T) {
+	keys := make([]string, 64)
+	for i := range keys {
+		keys[i] = "keyword" + strconv.Itoa(i)
+	}
+	blocks := func(reverse bool) *sshTree {
+		tr := &sshTree{}
+		for i := range matchPairLimit {
+			n := i
+			if reverse {
+				n = matchPairLimit - 1 - i
+			}
+			users := make([]string, matchUserLimit)
+			for u := range users {
+				users[u] = "b" + strconv.Itoa(n) + "u" + strconv.Itoa(u)
+			}
+			criteria := "User " + strings.Join(users, ",")
+			tr.Matches = append(tr.Matches, SSHMatch{Criteria: clipText(criteria, 200), criteria: criteria, Keys: keys})
+		}
+		return tr
+	}
+	before, after := blocks(false), blocks(true)
+	start := time.Now()
+	if matchesReordered(before, after) {
+		t.Fatal("blocks for other accounts were taken to meet")
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("took %v", d)
+	}
+	// A longer list is not read name by name: it matches anybody.
+	if r := readMatch(SSHMatch{criteria: "User " + longUsers + ",more" + strings.Repeat(",x", matchUserLimit)}, map[string]int{}); r.known {
+		t.Fatal("a list past the limit was read as names")
 	}
 }
 
