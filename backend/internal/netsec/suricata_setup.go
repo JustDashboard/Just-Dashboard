@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -539,7 +540,10 @@ type SuricataInterfacePlan struct {
 	content      string
 	original     []byte
 	mode         os.FileMode
-	config       string
+	// uid and gid are the file's owner, kept by the write as its mode is:
+	// RHEL's /etc/sysconfig/suricata is root:suricata 0640.
+	uid, gid int
+	config   string
 }
 
 // PlanSuricataInterface validates an interface change. Nothing is written.
@@ -585,7 +589,10 @@ func (s *Service) PlanSuricataInterface(ctx context.Context, iface string) (*Sur
 		return nil, err
 	}
 	plan.onHost, plan.open = onHost, open
-	plan.original, plan.mode = original, st.Mode().Perm()
+	plan.original, plan.mode, plan.uid, plan.gid = original, st.Mode().Perm(), -1, -1
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		plan.uid, plan.gid = int(sys.Uid), int(sys.Gid)
+	}
 	if svc.IfaceFile != "" {
 		plan.content, err = setEnvInterface(string(original), svc.IfaceVar, svc.Iface, iface)
 		plan.Previous = svc.Iface
@@ -633,14 +640,25 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 	} else {
 		out.Status("Writing %s", plan.File)
 	}
-	if err := writeFileKeepingMode(path, []byte(plan.content), plan.mode); err != nil {
+	// The plan was read when the request came; what is there now is
+	// written over only while it is still what was read, so an edit made
+	// in between, by hand or by another move, is not lost.
+	if now, err := suricataFileNow(path, plan.File); err != nil || !bytes.Equal(now, plan.original) {
+		return fmt.Errorf("%s changed since the page read it, so nothing was written; open the page again to see it as it is", plan.File)
+	}
+	if err := writeFileKeepingOwner(path, []byte(plan.content), plan.mode, plan.uid, plan.gid); err != nil {
 		return err
 	}
 	forgetSuricataLayout()
+	// The put-back is made only over the job's own change: the test and
+	// the restart take minutes, and an edit made meanwhile stays.
 	restore := func(why string) error {
 		out.Status("%s — putting the previous file back", why)
 		defer forgetSuricataLayout()
-		return writeFileKeepingMode(path, plan.original, plan.mode)
+		if now, err := suricataFileNow(path, plan.File); err != nil || !bytes.Equal(now, []byte(plan.content)) {
+			return fmt.Errorf("%s was changed by something else meanwhile and was left as it is", plan.File)
+		}
+		return writeFileKeepingOwner(path, plan.original, plan.mode, plan.uid, plan.gid)
 	}
 	out.Status("Testing the configuration with suricata -T")
 	if text, err := runLong(ctx, 2*time.Minute, "suricata", "-T", "-c", plan.config); err != nil {
@@ -822,8 +840,22 @@ var runLong = func(ctx context.Context, limit time.Duration, name string, args .
 	return string(out), err
 }
 
-// writeFileKeepingMode replaces a file through a temporary file beside it.
-func writeFileKeepingMode(path string, data []byte, mode os.FileMode) error {
+// suricataFileNow is what the file the interface change writes holds now,
+// read as the plan read it.
+func suricataFileNow(path, name string) ([]byte, error) {
+	f, _, err := openRegularNoWait(path, false)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readAtMost(f, name, suricataConfigMax)
+}
+
+// writeFileKeepingOwner replaces a file through a temporary file beside it,
+// with the mode, owner and group it had (-1 leaves an id as the new file has
+// it): a file made new is root's, and RHEL's /etc/sysconfig/suricata is
+// root:suricata 0640.
+func writeFileKeepingOwner(path string, data []byte, mode os.FileMode, uid, gid int) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".jd-suricata-*")
 	if err != nil {
 		return err
@@ -835,6 +867,11 @@ func writeFileKeepingMode(path string, data []byte, mode os.FileMode) error {
 	}
 	if err := tmp.Close(); err != nil {
 		return err
+	}
+	if uid >= 0 || gid >= 0 {
+		if err := os.Lchown(tmp.Name(), uid, gid); err != nil {
+			return err
+		}
 	}
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return err

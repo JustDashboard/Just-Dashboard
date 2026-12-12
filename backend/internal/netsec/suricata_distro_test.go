@@ -225,6 +225,93 @@ func TestSuricataInterfaceChangeWritesWhereTheHostsLinkLeads(t *testing.T) {
 	}
 }
 
+// The interface change writes over the file only while it holds what the
+// plan read, and puts it back only while it holds what the job wrote: an
+// edit made between the request and the job, or during the minutes of the
+// test and the restart, is kept rather than written over. The file keeps its
+// group as it keeps its mode.
+func TestSuricataInterfaceChangeKeepsAnEditMadeMeanwhile(t *testing.T) {
+	d := suricataDistros[4]
+	h := newSuricataHost(t)
+	h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+	env := strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-envfile.txt"), "/etc/suricata/suricata.yaml", suricataYAML)
+	h.file("sysconfig-suricata", env)
+	envPath := filepath.Join(h.dir, "sysconfig-suricata")
+	h.execs = strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-show.txt"), d.envFile, envPath)
+	// Edited between the plan and the job: nothing is written or run.
+	plan, err := New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := env + "# an operator's line\n"
+	if err := os.WriteFile(envPath, []byte(edited), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	calls := longHost(t, h, nil, nil)
+	err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "changed since the page read it") || len(*calls) != 0 {
+		t.Fatalf("err %v, calls %q", err, *calls)
+	}
+	if got, _ := os.ReadFile(envPath); string(got) != edited {
+		t.Fatalf("the edit was written over: %q", got)
+	}
+	// Edited while suricata -T runs, which then refuses: the put-back
+	// leaves the edit.
+	plan, err = New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	during := edited + "# and another, made during the test\n"
+	longHost(t, h, map[string]error{"suricata -T": errors.New("exit status 1")}, func(call string) {
+		if strings.HasPrefix(call, "suricata -T") {
+			if err := os.WriteFile(envPath, []byte(during), 0o640); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "changed by something else meanwhile") {
+		t.Fatalf("err %v", err)
+	}
+	if got, _ := os.ReadFile(envPath); string(got) != during {
+		t.Fatalf("the put-back wrote over the edit: %q", got)
+	}
+	// Its group is kept: one of this account's other groups stands for
+	// RHEL's suricata group.
+	groups, _ := os.Getgroups()
+	other := -1
+	for _, g := range groups {
+		if g != os.Getgid() {
+			other = g
+			break
+		}
+	}
+	if other < 0 {
+		t.Skip("this account has no second group to keep")
+	}
+	if err := os.Chown(envPath, -1, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(envPath, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	longHost(t, h, nil, nil)
+	if err := New().ApplySuricataInterface(t.Context(), plan, &recordingLines{}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gid := int(st.Sys().(*syscall.Stat_t).Gid); gid != other || st.Mode().Perm() != 0o640 {
+		t.Fatalf("group %d mode %v, want %d and 0640", gid, st.Mode().Perm(), other)
+	}
+}
+
 // Each distribution's eve.json, as its own Suricata wrote it, reads.
 func TestSuricataReadsEveryDistributionsEve(t *testing.T) {
 	for _, d := range suricataDistros {
