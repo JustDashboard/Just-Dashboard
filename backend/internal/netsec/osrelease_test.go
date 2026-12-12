@@ -115,9 +115,8 @@ func TestOSReleaseNeverWaitsOnAFIFO(t *testing.T) {
 	done := make(chan string, 1)
 	go func() {
 		// Opened directly, past the name's own check: the descriptor's is the one that counts.
-		if f, err := openRegularFile(fifo); err == nil {
-			f.Close()
-			done <- "opened a FIFO"
+		if _, err := readRegularWithoutWaiting(fifo, syscall.O_NOFOLLOW, osReleaseCap); err != errNotRegular {
+			done <- fmt.Sprintf("read a FIFO: %v", err)
 			return
 		}
 		done <- readOSReleaseUnder(root).id

@@ -2,7 +2,6 @@ package netsec
 
 import (
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -93,38 +92,14 @@ func resolveUnderRoot(root, p string) (string, error) {
 }
 
 // readUnderRoot reads at most limit bytes of a regular file at p under root.
+// The last name was resolved already, so a link there now is refused, not
+// followed (O_NOFOLLOW).
 func readUnderRoot(root, p string, limit int64) ([]byte, error) {
 	resolved, err := resolveUnderRoot(root, p)
 	if err != nil {
 		return nil, err
 	}
-	f, err := openRegularFile(resolved)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, limit))
-}
-
-// openRegularFile opens a regular file without waiting on it, and refuses
-// anything else. The check is made on the opened descriptor, not on the name
-// before it: a FIFO swapped in between would hold the open, and a file in
-// /proc that blocks on read (kmsg) returns at once with O_NONBLOCK. The last
-// name was resolved already, so a link there now is refused, not followed.
-func openRegularFile(name string) (*os.File, error) {
-	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
-		if err == nil {
-			err = fs.ErrInvalid
-		}
-		return nil, err
-	}
-	return f, nil
+	return readRegularWithoutWaiting(resolved, syscall.O_NOFOLLOW, limit)
 }
 
 // parseOSRelease reads os-release(5): shell-style assignments whose values

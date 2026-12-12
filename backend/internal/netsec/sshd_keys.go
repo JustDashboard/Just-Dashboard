@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -180,40 +180,25 @@ func expandKeyFile(pattern string, acct passwdEntry) (string, bool) {
 // that exists and cannot be read is reported, so the caller can say the list
 // is short.
 func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
-	f, err := openRegular(opened)
+	b, err := readKeyFile(opened, maxKeyFileBytes)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errNotRegular) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	defer f.Close()
-	return parseAuthorizedKeys(io.LimitReader(f, maxKeyFileBytes), shown), nil
+	return parseAuthorizedKeys(bytes.NewReader(b), shown), nil
 }
 
-// errNotRegular is a key file that is a pipe, a device or a directory.
-var errNotRegular = errors.New("not a regular file")
-
-// openRegular opens a file an account controls the way sshd's auth_openfile
+// readKeyFile reads a file an account controls the way sshd's auth_openfile
 // does: without blocking, and only if it is a regular file. Any account can
-// make ~/.ssh/authorized_keys a FIFO; opened plainly, that hangs every read of
-// this page and every SSH apply's plan until somebody writes to it. sshd
-// refuses such a file, so it holds no key here either.
-func openRegular(p string) (*os.File, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	st, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		f.Close()
-		return nil, errNotRegular
-	}
-	return f, nil
+// make ~/.ssh/authorized_keys a FIFO, or a link to /proc/kmsg, which calls
+// itself regular and blocks on read; read plainly, either hangs every read of
+// this page and every SSH apply's plan. sshd refuses a FIFO, so it holds no
+// key here either; a read that would wait is a file that cannot be read
+// (`readRegularWithoutWaiting`). Links are followed, as sshd follows them.
+func readKeyFile(p string, limit int64) ([]byte, error) {
+	return readRegularWithoutWaiting(p, 0, limit)
 }
 
 // parseAuthorizedKeys reads the lines sshd would accept, in one pass. A line
@@ -352,12 +337,7 @@ func readHostKeys(paths []string, open func(string) string) []HostKey {
 		}
 		seen[p] = true
 		pub := p + ".pub"
-		f, err := openRegular(open(pub))
-		if err != nil {
-			continue
-		}
-		raw, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
-		f.Close()
+		raw, err := readKeyFile(open(pub), 64<<10+1)
 		if err != nil || len(raw) > 64<<10 {
 			continue
 		}
