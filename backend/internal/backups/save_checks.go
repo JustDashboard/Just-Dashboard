@@ -255,22 +255,43 @@ func SameSFTPServer(a, b TargetConfig) bool { return sameSFTPServer(a, b) }
 
 // TryLocalTarget is TestTarget for a local destination no job holds yet. The
 // probe makes the folder to write in, as a run would; a try is not a run, so
-// every folder it had to make is taken away again (only while empty), and a
-// path typed wrong leaves nothing behind on the server.
+// every folder it made is taken away again (only while empty), and a path
+// typed wrong leaves nothing behind on the server. It makes the missing
+// folders itself, one at a time, so what it takes away is only what it made:
+// a folder another try or a run made meanwhile is left to them.
 func TryLocalTarget(ctx context.Context, path string) error {
-	var made []string
-	for at := filepath.Clean(path); ; at = filepath.Dir(at) {
-		if _, err := os.Lstat(at); err == nil || !errors.Is(err, os.ErrNotExist) {
+	clean := filepath.Clean(path)
+	if !filepath.IsAbs(clean) {
+		return fmt.Errorf("%s: %w", path, errRelativePath)
+	}
+	var missing []string
+	for at := clean; ; at = filepath.Dir(at) {
+		if _, err := os.Lstat(at); !errors.Is(err, os.ErrNotExist) {
 			break
 		}
-		made = append(made, at)
+		missing = append(missing, at)
 		if filepath.Dir(at) == at {
 			break
 		}
 	}
-	err := TestTarget(ctx, &Job{Name: "destination test", TargetKind: TargetLocal, Target: TargetConfig{Path: path}}, nil, nil)
-	for _, dir := range made {
-		_ = os.Remove(dir)
+	var made []string
+	defer func() {
+		for i := len(made) - 1; i >= 0; i-- {
+			_ = os.Remove(made[i])
+		}
+	}()
+	for i := len(missing) - 1; i >= 0; i-- {
+		err := tryLocalMkdir(missing[i], 0o700)
+		switch {
+		case err == nil:
+			made = append(made, missing[i])
+		case !errors.Is(err, os.ErrExist):
+			return err
+		}
 	}
-	return err
+	return TestTarget(ctx, &Job{Name: "destination test", TargetKind: TargetLocal, Target: TargetConfig{Path: clean}}, nil, nil)
 }
+
+// tryLocalMkdir is os.Mkdir, a seam for a test that makes a folder at the
+// same moment as the try.
+var tryLocalMkdir = os.Mkdir
