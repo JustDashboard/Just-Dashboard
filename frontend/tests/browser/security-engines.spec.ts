@@ -625,6 +625,26 @@ test("a Suricata log it may not read is a finding, with no empty tables", async 
   await expect(view(page).locator("[data-slot=suricata-alerts]")).toHaveCount(0)
 })
 
+test("an environment file systemd refuses is a row of the set-up, and only then", async ({
+  page,
+}) => {
+  await mock(page, {
+    "/security/suricata/": {
+      ...suricataEngine,
+      refused: { path: "/etc/sysconfig/suricata", stops: true },
+    },
+  })
+  await page.goto(SURICATA)
+  const setup = view(page).getByRole("table", { name: "Suricata's set-up" })
+  const row = setup.getByRole("row").filter({ hasText: "Settings file" })
+  await expect(row).toContainText("/etc/sysconfig/suricata")
+  await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
+  await mock(page, { "/security/suricata/": suricataEngine })
+  await page.reload()
+  await expect(setup.getByRole("row").filter({ hasText: "Captures on" })).toHaveCount(1)
+  await expect(setup.getByRole("row").filter({ hasText: "Settings file" })).toHaveCount(0)
+})
+
 test("Suricata not installed says the distribution's step", async ({ page }) => {
   await mock(page, { "/security/suricata/": suricataMissing })
   await page.route("**/api/v1/packages/suricata", (route) =>

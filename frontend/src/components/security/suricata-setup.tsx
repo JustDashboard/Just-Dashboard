@@ -109,6 +109,25 @@ export function SuricataSetup({
     value: React.ReactNode
     verb?: React.ReactNode
   }[] = []
+  // systemd refuses an environment file with a line that is not UTF-8 whole:
+  // the engine runs without it, or, named without "-", does not start.
+  if (data.refused) {
+    rows.push({
+      key: "refused",
+      name: "Settings file",
+      value: (
+        <span>
+          <Status tone={data.refused.stops ? "danger" : "warning"} label="refused by systemd" />
+          <span className="font-mono"> {data.refused.path}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            · a line is not valid UTF-8, so{" "}
+            {data.refused.stops ? "Suricata does not start" : "Suricata runs without any of it"}
+          </span>
+        </span>
+      ),
+    })
+  }
   rows.push({
     key: "interface",
     name: "Captures on",

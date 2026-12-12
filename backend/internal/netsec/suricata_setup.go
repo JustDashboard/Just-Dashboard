@@ -531,11 +531,15 @@ type SuricataInterfacePlan struct {
 	Interface string
 	Previous  string
 	// File is the file that changes.
-	File     string
-	content  string
-	original []byte
-	mode     os.FileMode
-	config   string
+	File string
+	// onHost is where File's links lead on the host, and open where this
+	// process writes it: the file the page read, and the one systemd and
+	// Suricata read, so a link stays a link.
+	onHost, open string
+	content      string
+	original     []byte
+	mode         os.FileMode
+	config       string
 }
 
 // PlanSuricataInterface validates an interface change. Nothing is written.
@@ -563,15 +567,24 @@ func (s *Service) PlanSuricataInterface(ctx context.Context, iface string) (*Sur
 	} else {
 		plan.File = suricataConfigOf(svc)
 	}
-	path := hostPath(plan.File)
-	original, err := os.ReadFile(path)
+	// Read where the host's links lead, as the page read it: opened at this
+	// process's own path, an absolute link (/etc/default/suricata into
+	// /usr/share) led into the dashboard's container, and the rename that
+	// writes it would have put a file in the link's place.
+	onHost, open, err := resolveHostOpen(plan.File)
 	if err != nil {
 		return nil, err
 	}
-	st, err := os.Stat(path)
+	f, st, err := openRegularNoWait(open, false)
 	if err != nil {
 		return nil, err
 	}
+	original, err := readAtMost(f, plan.File, suricataConfigMax)
+	f.Close()
+	if err != nil {
+		return nil, err
+	}
+	plan.onHost, plan.open = onHost, open
 	plan.original, plan.mode = original, st.Mode().Perm()
 	if svc.IfaceFile != "" {
 		plan.content, err = setEnvInterface(string(original), svc.IfaceVar, svc.Iface, iface)
@@ -611,8 +624,15 @@ func setEnvInterface(body, name, old, iface string) (string, error) {
 // back. The environment file is not something -T reads, so for it the
 // restart is the test.
 func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInterfacePlan, out LineWriter) error {
-	path := hostPath(plan.File)
-	out.Status("Writing %s", plan.File)
+	path := plan.open
+	if path == "" {
+		path = hostPath(plan.File)
+	}
+	if plan.onHost != "" && plan.onHost != plan.File {
+		out.Status("Writing %s, where %s leads", plan.onHost, plan.File)
+	} else {
+		out.Status("Writing %s", plan.File)
+	}
 	if err := writeFileKeepingMode(path, []byte(plan.content), plan.mode); err != nil {
 		return err
 	}

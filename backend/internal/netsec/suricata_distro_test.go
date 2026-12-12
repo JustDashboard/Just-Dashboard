@@ -171,6 +171,60 @@ func TestPlanSuricataInterfaceRewritesTheEnvironmentFile(t *testing.T) {
 	}
 }
 
+// The environment file the unit names behind an absolute link is changed
+// where the link leads on the host, as the page read it: before, the plan
+// read the path in the dashboard's own filesystem, where the link led
+// nowhere, and the rename that writes the file would have put a file in the
+// link's place. The link stays a link.
+func TestSuricataInterfaceChangeWritesWhereTheHostsLinkLeads(t *testing.T) {
+	d := suricataDistros[4]
+	h := newSuricataHost(t)
+	h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+	root := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{"", root}
+	t.Cleanup(func() { hostRoots = prev })
+	const named, target = "/etc/jd-r5b-sysconfig/suricata", "/usr/share/jd-r5b-suricata/sysconfig"
+	for _, d := range []string{filepath.Dir(named), filepath.Dir(target)} {
+		if err := os.MkdirAll(root+d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-envfile.txt"), "/etc/suricata/suricata.yaml", suricataYAML)
+	if err := os.WriteFile(root+target, []byte(env), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, root+named); err != nil {
+		t.Fatal(err)
+	}
+	h.execs = strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-show.txt"), d.envFile, named)
+	plan, err := New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.File != named || plan.Previous != "eth0" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	longHost(t, h, nil, nil)
+	out := &recordingLines{}
+	if err := New().ApplySuricataInterface(t.Context(), plan, out); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(root + named); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", st, err)
+	}
+	got, _ := os.ReadFile(root + target)
+	if !strings.Contains(string(got), "-i ens4") {
+		t.Fatalf("where the link leads = %q", got)
+	}
+	if st, _ := os.Stat(root + target); st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode = %v", st.Mode())
+	}
+	if said := strings.Join(out.status, "\n"); !strings.Contains(said, "Writing "+target+", where "+named+" leads") {
+		t.Fatalf("said %q", said)
+	}
+}
+
 // Each distribution's eve.json, as its own Suricata wrote it, reads.
 func TestSuricataReadsEveryDistributionsEve(t *testing.T) {
 	for _, d := range suricataDistros {
@@ -384,6 +438,64 @@ func TestSuricataEnvFileAsSystemdReadsIt(t *testing.T) {
 		if _, ok := want[name]; !ok {
 			t.Errorf("%s = %q, which systemd does not set", name, got[name])
 		}
+	}
+}
+
+// A name or a value that is not valid UTF-8 makes systemd refuse the whole
+// file, its valid lines too: what systemd 252 (Debian 12) and 259 (Ubuntu
+// 26.04) did with each body in a throwaway machine, a unit with
+// EnvironmentFile= and ExecStart=/usr/bin/env. Without "-" the unit failed
+// to start ("Failed to load environment files: Invalid argument"); with "-"
+// it started with nothing from the file. A comment or a line without = is
+// never checked.
+func TestSuricataEnvFileNotUTF8IsRefusedAsSystemdRefusesIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		refused    bool
+	}{
+		{"value", "A=1\nB=x\xff\xfey\nC=3\n", true},
+		{"key", "\xffK=1\nA=1\n", true},
+		{"quoted", "A='x\xff'\nC=3\n", true},
+		{"continued", "A=1\nB=x\\\n\xff\nC=3\n", true},
+		{"export", "export B=\xff\nA=1\n", true},
+		{"badname", "1X=\xff\nA=1\n", true},
+		{"hash", "A=ok # \xff\nC=3\n", true},
+		{"comment", "# c\xffmment\nA=1\n", false},
+		{"noeq", "\xff no equals\nA=1\n", false},
+	} {
+		vars, ok := parseEnvFileChecked(tc.body)
+		if ok == tc.refused {
+			t.Errorf("%s: taken %v, systemd refuses it: %v", tc.name, ok, tc.refused)
+		}
+		if !tc.refused && (len(vars) != 1 || vars["A"] != "1") {
+			t.Errorf("%s: %q, systemd sets A=1 alone", tc.name, vars)
+		}
+	}
+	// The unit's own words say which: "(ignore_errors=yes)" is "-".
+	show := testdata(t, "suricata-rocky9-show.txt")
+	bad := func(string) (string, error) { return "OPTIONS=\"-i eth1\xff\"\n", nil }
+	svc := parseSuricataService(show, bad)
+	if svc.Refused != "/etc/sysconfig/suricata" || svc.RefusedStops || svc.Iface != "" || svc.IfaceFile != "" {
+		t.Fatalf("with -: %+v, want the file refused and nothing read from it", svc)
+	}
+	svc = parseSuricataService(strings.ReplaceAll(show, "ignore_errors=yes", "ignore_errors=no"), bad)
+	if svc.Refused != "/etc/sysconfig/suricata" || !svc.RefusedStops {
+		t.Fatalf("without -: %+v, want the file refused and the unit stopped by it", svc)
+	}
+	if svc := distroService(t, suricataDistros[4]); svc.Refused != "" {
+		t.Fatalf("a valid file was refused: %+v", svc)
+	}
+	// The page is told.
+	h := newSuricataHost(t)
+	envPath := filepath.Join(h.dir, "sysconfig-suricata")
+	h.file("sysconfig-suricata", "OPTIONS=\"-i eth0 \xff\"\n")
+	h.execs = strings.ReplaceAll(show, "/etc/sysconfig/suricata", envPath)
+	v, err := New().Suricata(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Refused == nil || v.Refused.Path != envPath || v.Refused.Stops {
+		t.Fatalf("view refused = %+v", v.Refused)
 	}
 }
 

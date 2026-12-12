@@ -653,6 +653,12 @@ export type SuricataView = {
   version?: string
   mode: "ids" | "ips"
   modeSource?: string
+  /**
+   * An environment file the unit names that systemd refuses whole (a line is
+   * not valid UTF-8); `stops` is the unit naming it without "-", so it does
+   * not start.
+   */
+  refused?: { path: string; stops: boolean }
   alerts: {
     time: string
     srcIp: string

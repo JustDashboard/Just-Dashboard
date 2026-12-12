@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -104,6 +103,13 @@ type SuricataLog struct {
 	Logrotate bool `json:"logrotate"`
 }
 
+// SuricataRefusedFile is an environment file systemd will not read, and
+// Stops whether that keeps the service from starting.
+type SuricataRefusedFile struct {
+	Path  string `json:"path"`
+	Stops bool   `json:"stops"`
+}
+
 // SuricataView is what the page draws.
 type SuricataView struct {
 	Installed bool   `json:"installed"`
@@ -119,6 +125,10 @@ type SuricataView struct {
 	Mode       string `json:"mode"`
 	ModeSource string `json:"modeSource,omitempty"`
 	InlineVia  string `json:"inlineVia,omitempty"`
+	// Refused is an environment file the unit names that systemd refuses
+	// whole, because a line of it is not valid UTF-8: the engine runs without
+	// anything in it, or, where the unit names it without "-", does not start.
+	Refused *SuricataRefusedFile `json:"refused,omitempty"`
 	// Alerts are the newest first; Scanned is how many alerts the tail held,
 	// which is what the counts below are over.
 	Alerts        []SuricataAlert     `json:"alerts"`
@@ -176,6 +186,9 @@ func (s *Service) Suricata(ctx context.Context, allow func(path string) (string,
 		}
 	}
 	svc := readSuricataService(ctx)
+	if svc.Refused != "" {
+		v.Refused = &SuricataRefusedFile{Path: svc.Refused, Stops: svc.RefusedStops}
+	}
 	layout := readSuricataLayout(ctx, svc.Config)
 	v.Layout = layout.Source
 	v.Mode, v.ModeSource, v.InlineVia = suricataModeOf(svc, layout)
@@ -299,7 +312,7 @@ func suricataModeOf(svc suricataService, layout suricataLayout) (mode, source, v
 			return "ids", source, ""
 		}
 	}
-	if b, err := os.ReadFile(hostPath(suricataDefaultFile)); err == nil && !svc.Read {
+	if b, err := readHostFile(suricataDefaultFile, envFileMax); err == nil && !svc.Read {
 		sc := bufio.NewScanner(bytes.NewReader(b))
 		for sc.Scan() {
 			line := strings.TrimSpace(sc.Text())
@@ -324,26 +337,15 @@ func suricataModeOf(svc suricataService, layout suricataLayout) (mode, source, v
 // file of the full ET set is tens of megabytes, so the count is kept for as
 // long as the file's size and time are unchanged.
 func countRuleFile(path string) (int, time.Time, error) {
-	open := hostPath(path)
 	// A rule file the host reaches through an absolute link resolves on the
-	// host, not in the dashboard's own filesystem.
-	if _, at, ok := hostResolved(path); ok {
-		open = at
-	}
-	// Opened without waiting and taken only as a regular file: a pipe at a
-	// rule path would have held the engines page's poll.
-	f, err := os.OpenFile(open, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	// host, not in the dashboard's own filesystem, and only a regular file
+	// is opened: a pipe at a rule path would have held the engines page's
+	// poll, and a device would have been opened by it.
+	f, st, err := openHostRegular(path)
 	if err != nil {
 		return 0, time.Time{}, err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return 0, time.Time{}, err
-	}
-	if !st.Mode().IsRegular() {
-		return 0, time.Time{}, fmt.Errorf("%s is not a regular file", path)
-	}
 	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
 	ruleCounts.Lock()
 	n, ok := ruleCounts.m[key]
@@ -377,20 +379,15 @@ var ruleCounts = struct {
 	m map[string]int
 }{m: map[string]int{}}
 
-// tailFile reads the last n bytes of a file, from the start of a whole line.
+// tailFile reads the last n bytes of a regular file, from the start of a
+// whole line. Nothing else at the path is opened: a pipe left where eve.json
+// was would have held the engines page's poll.
 func tailFile(path string, n int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, st, err := openRegularNoWait(path, true)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if st.IsDir() {
-		return nil, fmt.Errorf("%s is a directory", path)
-	}
 	start := st.Size() - n
 	if start < 0 {
 		start = 0
@@ -461,8 +458,8 @@ func logrotateNamesSuricata() bool {
 		if e.IsDir() {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(hostPath(logrotateDir), e.Name()))
-		if err == nil && len(b) < 64<<10 && bytes.Contains(b, []byte("suricata")) {
+		b, err := readRegular(filepath.Join(hostPath(logrotateDir), e.Name()), true, 64<<10)
+		if err == nil && bytes.Contains(b, []byte("suricata")) {
 			return true
 		}
 	}

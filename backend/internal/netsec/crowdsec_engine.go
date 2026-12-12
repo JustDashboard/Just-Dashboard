@@ -462,8 +462,8 @@ type acquisitionDoc struct {
 // never read. known is config.yaml having been read.
 func crowdsecAcquisitionConfig() (path, dir string, known bool) {
 	path = filepath.Join(crowdsecConfigDir, "acquis.yaml")
-	b, err := os.ReadFile(hostPath(filepath.Join(crowdsecConfigDir, "config.yaml")))
-	if err != nil || len(b) > 1<<20 {
+	b, err := readHostFile(filepath.Join(crowdsecConfigDir, "config.yaml"), 1<<20)
+	if err != nil {
 		return path, filepath.Join(crowdsecConfigDir, "acquis.d"), false
 	}
 	var c struct {
@@ -501,8 +501,8 @@ func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcq
 	}
 	out := []CrowdSecAcquisition{}
 	for _, file := range files {
-		b, err := os.ReadFile(hostPath(file))
-		if err != nil || len(b) > 1<<20 {
+		b, err := readHostFile(file, 1<<20)
+		if err != nil {
 			continue
 		}
 		dec := yaml.NewDecoder(bytes.NewReader(b))
@@ -653,7 +653,7 @@ func crowdsecLogGaps(acq []CrowdSecAcquisition, hub *CrowdSecHub) []CrowdSecLogG
 func readFirewallMode() *CrowdSecFirewallMode {
 	for _, name := range []string{"crowdsec-firewall-bouncer.yaml", "cs-firewall-bouncer.yaml"} {
 		path := filepath.Join(crowdsecConfigDir, "bouncers", name)
-		b, err := os.ReadFile(hostPath(path))
+		b, err := readHostFile(path, 1<<20)
 		if err != nil {
 			continue
 		}

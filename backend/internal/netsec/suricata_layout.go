@@ -3,8 +3,6 @@ package netsec
 import (
 	"bufio"
 	"context"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 // Where a Suricata keeps what the page reads differs by distribution and by
@@ -234,7 +232,7 @@ func readSuricataLayout(ctx context.Context, config string) suricataLayout {
 	l := parseDumpConfig(out)
 	if (err != nil && l.LogDir == "") || (l.LogDir == "" && l.RuleDir == "") {
 		l = suricataDefaultLayout()
-		if yaml, err := os.ReadFile(hostPath(config)); err == nil {
+		if yaml, err := readHostFile(config, suricataConfigMax); err == nil {
 			l.AfPacket = afPacketInterfaces(string(yaml))
 		}
 		// A fallback is not remembered: the next read asks again.
@@ -275,6 +273,11 @@ type suricataService struct {
 	// where that was written.
 	Queue     bool
 	QueueFrom string
+	// Refused is an environment file systemd refuses whole, its lines not
+	// valid UTF-8, and RefusedStops that the unit names it without "-", so
+	// systemd does not start it at all.
+	Refused      string
+	RefusedStops bool
 }
 
 type expandedArg struct {
@@ -305,6 +308,7 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 	// `systemctl show` prints them in, so the unit's own values are kept
 	// apart and only fill what no file set.
 	own := map[string]string{}
+	svc := suricataService{}
 	for _, line := range strings.Split(show, "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
@@ -318,13 +322,23 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 				argv = value
 			}
 		case "EnvironmentFiles":
-			path, _, _ := strings.Cut(strings.TrimSpace(value), " ")
+			// "/etc/default/suricata (ignore_errors=yes)" for a file the unit
+			// names with "-".
+			path, flags, _ := strings.Cut(strings.TrimSpace(value), " ")
 			path = strings.TrimPrefix(path, "-")
 			if path == "" {
 				continue
 			}
 			if body, err := readFile(path); err == nil {
-				for name, v := range parseEnvFile(body) {
+				parsed, ok := parseEnvFileChecked(body)
+				if !ok {
+					if svc.Refused == "" {
+						svc.Refused = path
+						svc.RefusedStops = !strings.Contains(flags, "ignore_errors=yes")
+					}
+					continue
+				}
+				for name, v := range parsed {
 					vars[name], fileOf[name] = v, path
 				}
 			}
@@ -341,7 +355,6 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 			vars[name], fileOf[name] = v, ""
 		}
 	}
-	svc := suricataService{}
 	if argv == "" {
 		return svc
 	}
@@ -459,34 +472,24 @@ func expandArgv(argv string, vars, fileOf map[string]string) ([]expandedArg, boo
 	return out, complete
 }
 
+// suricataConfigMax bounds a read of suricata.yaml for the page; the stock
+// file is under 100 KiB.
+const suricataConfigMax = 4 << 20
+
 // envFileMax bounds an environment file read: the unit names the file, and a
 // page read is no reason to load whatever it points at.
 const envFileMax = 1 << 20
 
 // readEnvFile reads an environment file from the host, at most envFileMax.
-// Its links resolve as on the host (`hostResolved`): one into /usr/share, as
-// packages leave, lands on the host's file and not the dashboard's own. Only
-// a regular file is read, opened without waiting, so a pipe at the path
-// cannot hold the page.
+// Its links resolve as on the host (`openHostRegular`): one into /usr/share,
+// as packages leave, lands on the host's file and not the dashboard's own,
+// and one that leads nowhere on the host is not there. Only a regular file
+// is read, and nothing else at the path is opened, so a pipe or a device
+// there cannot hold the page or be set off by it.
 func readEnvFile(path string) (string, error) {
-	open := hostPath(path)
-	if _, at, ok := hostResolved(path); ok {
-		open = at
-	}
-	f, err := os.OpenFile(open, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	b, err := readHostFile(path, envFileMax)
 	if err != nil {
 		return "", err
-	}
-	defer f.Close()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is not a regular file", path)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, envFileMax+1))
-	if err != nil {
-		return "", err
-	}
-	if len(b) > envFileMax {
-		return "", fmt.Errorf("%s is larger than an environment file", path)
 	}
 	return string(b), nil
 }
@@ -505,6 +508,17 @@ func readEnvFile(path string) (string, error) {
 // "export NAME" there, and sets nothing. Checked against systemd 252 and 259
 // running a unit with EnvironmentFile=.
 func parseEnvFile(body string) map[string]string {
+	vars, _ := parseEnvFileChecked(body)
+	return vars
+}
+
+// parseEnvFileChecked is parseEnvFile and whether systemd takes the file at
+// all: a name or a value that is not valid UTF-8 makes systemd refuse the
+// whole file (load_env_file_push), the valid lines with it. With
+// EnvironmentFile= the unit then does not start; with EnvironmentFile=- it
+// starts with nothing from the file. A comment or a line without = is never
+// checked. Seen under systemd 252 and 259.
+func parseEnvFileChecked(body string) (map[string]string, bool) {
 	const (
 		preKey = iota
 		inKey
@@ -520,6 +534,7 @@ func parseEnvFile(body string) map[string]string {
 	isNewline := func(c byte) bool { return c == '\n' || c == '\r' }
 	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || isNewline(c) }
 	vars := map[string]string{}
+	valid := true
 	var key, value []byte
 	keySpace, valueSpace := -1, -1
 	state := preKey
@@ -532,7 +547,9 @@ func parseEnvFile(body string) map[string]string {
 		if chomp && valueSpace >= 0 {
 			v = v[:valueSpace]
 		}
-		if envNameRe.Match(k) {
+		if !utf8.Valid(k) || !utf8.Valid(v) {
+			valid = false
+		} else if envNameRe.Match(k) {
 			vars[string(k)] = string(v)
 		}
 		key, value = key[:0], value[:0]
@@ -638,5 +655,5 @@ func parseEnvFile(body string) map[string]string {
 	case preValue, inValue, valueEscape, singleQuote, doubleQuote, doubleEscape:
 		push(state == inValue)
 	}
-	return vars
+	return vars, valid
 }
