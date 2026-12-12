@@ -2256,5 +2256,11 @@ export type ShapingView = { devices: ShapeDevice[]; bbr: BBRState; qdiscs: strin
 export type NetworkConfirmationView = {
   available: boolean
   owned: boolean
+  /**
+   * The account that applied the unsettled change can no longer restore it
+   * (gone, disabled or no longer an administrator who may), so any
+   * administrator who may can.
+   */
+  orphaned?: boolean
   change: NetworkChangeStatus | null
 }

@@ -219,7 +219,7 @@ func (s *Server) sshChangeAwaitingConfirmation(r *http.Request) error {
 func sshPendingRefusal(phase string) string {
 	switch phase {
 	case "degraded":
-		return "The last SSH change could not be fully put back, and the host tries again at every boot. Restore it again from the notice at the top of the page (the administrator who applied it can), then apply."
+		return "The last SSH change could not be fully put back, and the host tries again at every boot. Restore it again from the notice at the top of the page (the administrator who applied it can, or any administrator once that account is gone), then apply."
 	case "awaiting_confirmation":
 		return "An SSH change is waiting for confirmation. Confirm it, or let it be put back, then apply again."
 	}

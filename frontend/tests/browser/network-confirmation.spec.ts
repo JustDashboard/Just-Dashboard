@@ -223,6 +223,38 @@ test("an SSH change that stopped before writing does not claim a restore", async
   await expect(banner(page)).not.toContainText("restored")
 })
 
+test("a change put back only in part whose owner is gone is offered to another administrator", async ({
+  page,
+}) => {
+  // The account that applied it was removed or demoted: without this the
+  // change would hold every later change until a reboot.
+  const { state } = await setup(page, true)
+  Object.assign(state, { owned: false, orphaned: true })
+  state.change = {
+    ...pendingChange(),
+    subsystem: "sshd",
+    phase: "degraded",
+    watchdog: "recovered",
+    recoveryErrors: ["systemctl restart ssh.socket: failed"],
+  } as typeof state.change
+  let recovered = 0
+  await page.route("**/api/v1/network/changes/*/recover", (route) => {
+    recovered += 1
+    state.change = { ...state.change!, phase: "recovered" } as typeof state.change
+    return json(route, state.change)
+  })
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText("can no longer restore it, so restore again now")
+  await expect(banner(page)).not.toContainText("The administrator who applied it can")
+  await banner(page).getByRole("button", { name: "Restore again" }).click()
+  await page
+    .getByRole("dialog", { name: "Restore previous SSH configuration" })
+    .getByRole("button", { name: "Restore settings" })
+    .click()
+  await expect.poll(() => recovered).toBe(1)
+  await expect(banner(page)).toContainText("Previous SSH configuration restored")
+})
+
 test("another administrator sees pending recovery evidence without owner actions", async ({
   page,
 }) => {

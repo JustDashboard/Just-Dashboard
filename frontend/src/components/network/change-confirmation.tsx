@@ -81,6 +81,8 @@ export function NetworkChangeConfirmation() {
   const now = useNow(1000, pending)
   const cleanupPending = change?.cleanup === "pending" || change?.cleanup === "failed"
   const owned = state.data?.owned === true
+  // Nobody can restore it as its owner any more, so anyone who may restore can.
+  const orphaned = !owned && state.data?.orphaned === true
   // An SSH apply rides the same journal and watchdog; only its words differ.
   const ssh = change?.subsystem === "sshd"
   const subject = ssh ? "SSH" : "Network"
@@ -197,7 +199,7 @@ export function NetworkChangeConfirmation() {
   // Settled with nothing written: the apply stopped before its write, so
   // nothing was put back either, and "restored" would be untrue.
   const unapplied = change?.phase === "recovered" && change.runtime === "not_applied"
-  const restorable = owned && can("destructive")
+  const restorable = (owned || orphaned) && can("destructive")
   const outcome =
     change &&
     ["recovered", "degraded", "confirmed"].includes(change.phase) &&
@@ -217,7 +219,9 @@ export function NetworkChangeConfirmation() {
           <p className="mt-1">
             {owned
               ? "Verify a new dashboard response, then explicitly confirm to keep these settings."
-              : "The administrator who applied this change must reconnect and confirm it."}
+              : orphaned
+                ? "The account that applied it can no longer confirm it, so the host restores it at the deadline."
+                : "The administrator who applied this change must reconnect and confirm it."}
           </p>
           {change?.validation && <ChangeChecks validation={change.validation} />}
           {state.error && (
@@ -299,15 +303,20 @@ export function NetworkChangeConfirmation() {
           {change.phase === "degraded" && (
             <p className="mt-1">
               {restorable
-                ? "The host tries again at every boot, or restore again now."
+                ? orphaned
+                  ? "The host tries again at every boot. The account that applied it can no longer restore it, so restore again now."
+                  : "The host tries again at every boot, or restore again now."
                 : owned
                   ? "The host tries again at every boot."
-                  : "The host tries again at every boot. The administrator who applied it can restore again now."}
+                  : orphaned
+                    ? "The host tries again at every boot. An administrator who may restore can restore again now."
+                    : "The host tries again at every boot. The administrator who applied it can restore again now."}
             </p>
           )}
           {/* A degraded change holds every later change until a restore
               succeeds (netx keeps it unsettled, and boot recovery runs it
-              again), so its owner is offered the restore here too. */}
+              again), so its owner is offered the restore here too, and any
+              administrator who may restore once its owner cannot. */}
           {change.phase === "degraded" && restorable && (
             <Button
               size="sm"
