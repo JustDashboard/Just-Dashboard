@@ -59,8 +59,9 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
     "/docker/stacks/shop",
   )
   // The fixtures read the clock once per worker, so the hours grow with a long
-  // run: three in a fresh worker, more in one that has been up a while.
-  await expect(line.getByText(/^backed up \d+h/)).toBeVisible()
+  // run: three in a fresh worker, more in one that has been up a while, and
+  // never fewer than the fixture's three.
+  await expect(line.getByText(/^backed up (?:[3-9]|\d{2,})h/)).toBeVisible()
   // Only what is not the expected answer: a local volume on this server's
   // disk says nothing about where it is kept, and its age is Configuration's.
   await expect(line.getByText("on this server")).toHaveCount(0)
@@ -104,7 +105,7 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   await expect(job.getByRole("link", { name: "Shop data" })).toHaveAttribute("href", "/backups/3")
   await expect(job).toContainText("Backblaze B2 · acme-backups")
   await expect(job).toContainText("Every day at 03:00")
-  await expect(job).toContainText(/\d+h/)
+  await expect(job).toContainText(/\b(?:[3-9]|\d{2,})h/)
 
   // Nothing to warn about while something mounts it.
   await expect(attention(page)).toHaveCount(0)
