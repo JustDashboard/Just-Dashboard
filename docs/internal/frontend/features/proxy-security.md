@@ -120,7 +120,7 @@ real server name (not `_`, not empty) and falls back to the file name; the Sites
 routes, the rail, the site page's heading and every confirmation and toast say it. The file name
 stays in the address (`/proxy/sites/<name>`), on the row's mono line where it differs from the
 title, as a mono fact on the page's identity line, and in search. Under the title, `siteKind` (the
-Overview's `routeKind` is the same function) says who writes the site: `<project> · <environment>`
+Overview's cards say it too, through `cardKind`) says who writes the site: `<project> · <environment>`
 for a live deployment's route, `Leftover · its deployment was deleted` or `Leftover · <project> is
 archived`, `Caddyfile`, `Ingress Caddyfile` for a `docker-caddy:` row, `Caddy route`, or `nginx
 site`. It never names the engine, which is the tile's corner mark. Search (`matchesSearch`) also
