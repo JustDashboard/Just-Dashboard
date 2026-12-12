@@ -99,6 +99,9 @@ type SSHApplyPlan struct {
 	hold func() (release func(), err error)
 	// guard, when set, runs the socket move (GuardSocketMove).
 	guard func(step func() error) error
+	// unjudged says the lockout guard could not judge who logs in after
+	// the change, and why; the apply says it before it writes.
+	unjudged string
 }
 
 // HoldWrite makes the apply take hold just before its first write, after
@@ -348,6 +351,10 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 		return nil, err
 	}
 	plan.Conditional = conditionalOn(tree.Matches, clean)
+	if current.accountsElsewhere != "" && touches(clean, "allowusers", "allowgroups", "denyusers", "denygroups", "permitrootlogin") {
+		plan.unjudged = "This host takes accounts or groups from " + current.accountsElsewhere +
+			" as well as its own files, so whether these lists still let anyone in was not checked. Keep this session open and try a new one"
+	}
 	return plan, nil
 }
 
@@ -737,6 +744,9 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 		var once sync.Once
 		release = func() { once.Do(r) }
 		defer release()
+	}
+	if plan.unjudged != "" {
+		out.Status("%s", plan.unjudged)
 	}
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {
@@ -1269,10 +1279,15 @@ func matchesAny(user string, patterns []string) bool {
 // deniedEverywhere is matchesAny for DenyUsers, where a pattern with a host
 // part refuses the account only from that host: the guards refuse only a
 // certain lockout, and "deny alice from 203.0.113.5" leaves alice every other
-// way in.
+// way in. A host part of wildcards alone ("alice@*", "*@*") is every host,
+// as sshd matches it, and so is a deny everywhere.
 func deniedEverywhere(user string, patterns []string) bool {
 	for _, p := range patterns {
-		if !strings.Contains(p, "@") && matchesAny(user, []string{p}) {
+		_, host, bound := strings.Cut(p, "@")
+		if bound && strings.Trim(host, "*") != "" {
+			continue
+		}
+		if matchesAny(user, []string{p}) {
 			return true
 		}
 	}

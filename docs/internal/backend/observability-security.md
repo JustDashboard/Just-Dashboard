@@ -618,7 +618,9 @@ where it ran without that jail) is then asked again, and one still not answering
 drop-in is written, the reload, the wait and any put-back run on their own two-minute clock, so a
 dropped request cannot kill the reload halfway and leave the put-back unable to start. A switch kept
 with its jail still not running (it was not running before) is audited `written_not_running` with the
-file. It refuses
+file; one that failed after its write is audited `put_back`, or `written_not_put_back` where the
+drop-in could not be put back or changed since, with the file too. Only a switch refused before its
+write is a bare `failed`. It refuses
 first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line,
 with its flags: Rocky's `-s` leaves out the user's site-packages) cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
 fail2ban installed without `python3-systemd` passed the test, then started with no jails at all
@@ -818,10 +820,14 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   some `AuthenticationMethods` list can be satisfied, and not when its every key is `confined`. Whatever
   passwords do, a change to the allow and deny lists or root login that admits no account with a login
   shell is refused (only when the account files could be read, and only where `nsswitch.conf`'s
-`passwd` line names local sources alone: a host that also takes accounts from sssd, LDAP, winbind or
-NIS logs people in as accounts no local file lists). A `DenyUsers` pattern with a host part
+`passwd` and `group` lines name local sources alone: a host that also takes accounts or groups from
+sssd, LDAP, winbind or NIS logs people in as accounts, and in groups, no local file lists; there the
+apply job says before it writes that the lists were not checked). Keys are still judged by the local
+files on such a host, which errs toward refusing and is what the page says ("No account holds a
+key"); an `AuthorizedKeysCommand` marks them partial instead. A `DenyUsers` pattern with a host part
 (`alice@203.0.113.5`) shuts the account out from that host only, so neither guard counts it as
-denying the account. A `Match` block that sets its own
+denying the account; a host part of wildcards alone (`alice@*`, `*@*`) is every host, as sshd reads
+it, and counts. A `Match` block that sets its own
   authentication keeps it for whom it matches (its first value per keyword, an `Include`d file's
   included), so an authentication change that leaves an existing block other than the dashboard's own
   with no way to authenticate is refused, naming its file and line. Disabling

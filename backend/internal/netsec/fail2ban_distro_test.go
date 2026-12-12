@@ -957,7 +957,9 @@ func TestReadJournalPutsTheDropInBackWhenTheReloadFails(t *testing.T) {
 			}
 			h.install(t)
 			res, err := New().ReadJournal(t.Context(), "sshd")
-			if err == nil || res != nil || !strings.Contains(err.Error(), "put back as it was and "+tc.again+" ran again") {
+			// The result goes back with the error for the audit, which says
+			// the drop-in was put back.
+			if err == nil || res == nil || res.Undo != JournalPutBack || !strings.Contains(err.Error(), "put back as it was and "+tc.again+" ran again") {
 				t.Fatalf("res=%+v err=%v", res, err)
 			}
 			if still := strings.Contains(err.Error(), "still not running"); still != tc.still {
@@ -990,9 +992,9 @@ func TestUndoJournalLeavesAFileChangedSince(t *testing.T) {
 	t.Cleanup(func() { run = prevRun })
 	ran := 0
 	run = func(context.Context, string, ...string) (string, error) { ran++; return "", nil }
-	err := New().undoJournal(t.Context(), path, "", "[sshd]\nbackend = systemd\n", []string{fail2banClient, "reload", "sshd"}, "sshd did not reload", nil)
-	if err == nil || !strings.Contains(err.Error(), "left as it is") {
-		t.Fatalf("err = %v", err)
+	undone, err := New().undoJournal(t.Context(), path, "", "[sshd]\nbackend = systemd\n", []string{fail2banClient, "reload", "sshd"}, "sshd did not reload", nil)
+	if err == nil || !strings.Contains(err.Error(), "left as it is") || undone != JournalLeft {
+		t.Fatalf("undone %q, err = %v", undone, err)
 	}
 	if body, _ := os.ReadFile(path); string(body) != since || ran != 0 {
 		t.Fatalf("drop-in = %q, ran %d", body, ran)

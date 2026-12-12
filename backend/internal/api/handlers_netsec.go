@@ -216,21 +216,27 @@ func (s *Server) handleJailJournal(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-// journalAudit is what a journal switch's audit records. A switch can fail
-// and still be kept (written, and the jail, which was not running before, is
-// still not running), so a failure with a result names the file it wrote and
-// what was run, as a success does: "failed" alone would read as nothing
-// changed.
+// journalAudit is what a journal switch's audit records. A switch that
+// failed after its write names the file and what was run, as a success does,
+// and what became of it: put back, left written because it could not be put
+// back or changed since, or kept (the jail, which was not running before, is
+// still not running). "failed" alone would read as nothing changed; it is
+// only a switch refused before its write.
 func journalAudit(res *netsec.JournalResult, err error) map[string]any {
 	detail := map[string]any{}
 	if res != nil {
 		detail["file"], detail["restarted"], detail["reloaded"] = res.File, res.Restarted, res.Reloaded
 	}
 	switch {
-	case err != nil && res != nil:
-		detail["result"] = "written_not_running"
-	case err != nil:
+	case err == nil:
+	case res == nil:
 		detail["result"] = "failed"
+	case res.Undo == netsec.JournalPutBack:
+		detail["result"] = "put_back"
+	case res.Undo == netsec.JournalLeft:
+		detail["result"] = "written_not_put_back"
+	default:
+		detail["result"] = "written_not_running"
 	}
 	return detail
 }

@@ -190,7 +190,7 @@ func (s *Server) handleCrowdSecDelete(w http.ResponseWriter, r *http.Request) er
 	// audited by its number.
 	lookup, done := context.WithTimeout(ctx, 10*time.Second)
 	var list []netsec.CrowdSecDecision
-	if installed, l, err := s.modules.netsec.CrowdSecBans(lookup, 10000); installed && err == nil {
+	if installed, l, err := crowdsecReleaseLookup(s, lookup); installed && err == nil {
 		list = l
 	}
 	done()
@@ -212,6 +212,12 @@ func (s *Server) handleCrowdSecDelete(w http.ResponseWriter, r *http.Request) er
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"output": out})
 	return nil
+}
+
+// crowdsecReleaseLookup reads the decisions a release is audited from. A
+// test stands in for it to see the deadline the handler gives it.
+var crowdsecReleaseLookup = func(s *Server, ctx context.Context) (bool, []netsec.CrowdSecDecision, error) {
+	return s.modules.netsec.CrowdSecBans(ctx, 10000)
 }
 
 // decisionAudit is the audit entry's target and detail for a release: the

@@ -723,8 +723,16 @@ func TestFail2banMutationsRefuseAReservedJailBeforeTheHost(t *testing.T) {
 
 // A journal switch that failed but was kept (written, the jail still not
 // running) is audited with the file it wrote, not as a bare failure that
-// reads as nothing changed; one refused before its write names no file.
+// reads as nothing changed; so is one put back, and one left written because
+// it could not be put back. One refused before its write names no file.
 func TestJournalSwitchAuditNamesAFileItKept(t *testing.T) {
+	const file = "/etc/fail2ban/jail.d/99-just-dashboard.local"
+	for undo, want := range map[string]string{netsec.JournalPutBack: "put_back", netsec.JournalLeft: "written_not_put_back"} {
+		got := journalAudit(&netsec.JournalResult{File: file, Reloaded: true, Undo: undo}, errors.New("sshd did not reload onto the journal"))
+		if got["result"] != want || got["file"] != file {
+			t.Errorf("%s: %v", undo, got)
+		}
+	}
 	kept := journalAudit(&netsec.JournalResult{File: "/etc/fail2ban/jail.d/99-just-dashboard.local", Restarted: true}, errors.New("written, but sshd is not running"))
 	if kept["result"] != "written_not_running" || kept["file"] != "/etc/fail2ban/jail.d/99-just-dashboard.local" || kept["restarted"] != true {
 		t.Errorf("kept: %v", kept)

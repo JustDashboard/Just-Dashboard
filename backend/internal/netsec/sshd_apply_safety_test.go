@@ -330,6 +330,40 @@ func TestAMatchBlockSettingTheChangedDirectiveIsNamed(t *testing.T) {
 	}
 }
 
+// Where accounts or groups come from a directory too, the lockout guard
+// does not judge the allow and deny lists, and the apply says so before it
+// writes rather than passing as if it had.
+func TestAnApplyOnAHostWithDirectoryAccountsSaysItDidNotJudgeThem(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		"/etc/passwd":          "root:x:0:0:root:/root:/bin/bash\n",
+		"/etc/group":           "root:x:0:\n",
+		"/etc/nsswitch.conf":   "passwd: files sss\ngroup: files sss\n",
+	})
+	stubSSHD(t, root, "")
+	// Only a directory account and a directory group are allowed.
+	plan, err := New().PlanSSHSettings(t.Context(), map[string]string{"allowusers": "mira", "allowgroups": "admins"})
+	if err != nil {
+		t.Fatalf("refused on the local files alone: %v", err)
+	}
+	out := &statusLines{}
+	if _, err := New().ApplySSHPlan(t.Context(), plan, out); err != nil {
+		t.Fatal(err)
+	}
+	if said := strings.Join(out.said, "\n"); !strings.Contains(said, "from sss as well as its own files") {
+		t.Fatalf("said %q", said)
+	}
+
+	// A change the guard has nothing to judge in says nothing of it.
+	plan, err = New().PlanSSHSettings(t.Context(), map[string]string{"x11forwarding": "no"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.unjudged != "" {
+		t.Fatalf("unjudged = %q", plan.unjudged)
+	}
+}
+
 // KbdInteractiveAuthentication and ChallengeResponseAuthentication are one
 // setting: a line under the other name is replaced, not left above the new
 // one to go on deciding it.
