@@ -337,6 +337,35 @@ test("on a phone a decision about your address says so whole, on every row's sec
   expect(new Set(await rowHeights(rows)).size).toBe(1)
 })
 
+test("on a phone the decisions' count shares the search's line, and a bare row keeps its height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  // One decision with neither a scope word nor an origin: its second line is
+  // still a line, so the row is the height of every other.
+  const [first, ...rest] = crowdsecEngine.decisions
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecEngine,
+      decisions: [{ ...first, scope: "Ip", origin: "" }, ...rest],
+    },
+  })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await risen(page)
+  const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
+  const count = decisions.locator("[data-slot=panel-count]")
+  const search = decisions.getByLabel("Search the decisions")
+  await expect(count).toBeVisible()
+  const [a, b] = [(await count.boundingBox())!, (await search.boundingBox())!]
+  // On one line: the count's middle lies within the field's height.
+  expect(a.y + a.height / 2).toBeGreaterThan(b.y)
+  expect(a.y + a.height / 2).toBeLessThan(b.y + b.height)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  const rows = decisions.locator("[data-decision]")
+  expect(new Set(await rowHeights(rows)).size).toBe(1)
+})
+
 test("a stopped CrowdSec is a state with Start", async ({ page }) => {
   const mutations: Mutation[] = []
   await mock(page, { "/security/crowdsec/": { ...crowdsecEngine, active: false } }, mutations)

@@ -155,7 +155,9 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
               placeholder="Address, scenario, country"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              containerClassName="w-56 max-sm:w-full"
+              // On a phone the count shares the search's line, as on the
+              // blocked list; a full-width field left it alone above.
+              containerClassName="w-56 max-sm:w-40"
             />
           ) : undefined
         }
@@ -219,7 +221,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                     )}
                     <span className="block truncate font-sans text-hint text-muted-foreground md:hidden">
                       {yours && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
-                      {[scope, originWords(d.origin)].filter(Boolean).join(" · ")}
+                      {[scope, originWords(d.origin)].filter(Boolean).join(" · ") || "\u00a0"}
                     </span>
                   </TableCell>
                   <TableCell className="py-2.5 whitespace-nowrap">
