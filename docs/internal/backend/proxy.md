@@ -2515,7 +2515,8 @@
   open to every signed-in account like a deployment's request record: `GET /proxy/traffic` (each site's
   last hour with its minutes as `points` — every nginx site from the log its file names, then every
   route on the Docker Caddy ingress, `engine: "caddy-ingress"`, from the shared request record its
-  deployment's Logs page reads, listed by `IngressRouteNames` in one `find` inside the container;
+  deployment's Logs page reads, listed by `IngressRouteNames` in one `find` inside the container,
+  a listing standing 15 seconds (`ingressRoutesFor`) since `GET /proxy/requests` asks every ten;
   each record refreshed at most every fifteen seconds, which costs only the bytes appended since), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
   plus the deployment filter params (a `RequestWindow` with `logs`), `GET /proxy/traffic/{name}/tail?after=`
   (polled tail from the window's cursor), `GET /proxy/traffic/{name}/export` (CSV), and

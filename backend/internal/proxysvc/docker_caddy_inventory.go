@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 func caddyHostnames(value any) []string {
@@ -117,8 +119,46 @@ func caddyRouteServesTLS(content string) bool {
 // IngressRouteNames lists the routes the Docker Caddy ingress holds for
 // deployments, by the name their request record is kept under, or none on a
 // host without the ingress. One listing of the routes directory rather than
-// the inventory's adapt per route, because the overview asks every poll.
+// the inventory's adapt per route, because the overview asks every poll —
+// and that listing is an exec in the ingress container, which the overview's
+// request record asks for every ten seconds a tab, so a listing stands for
+// ingressRoutesFor: a route a deployment adds is read within that.
 func (s *Service) IngressRouteNames(ctx context.Context) ([]string, error) {
+	if names, ok := s.ingressRoutes.get(time.Now()); ok {
+		return names, nil
+	}
+	names, err := s.listIngressRoutes(ctx)
+	if err == nil {
+		s.ingressRoutes.put(names, time.Now())
+	}
+	return names, err
+}
+
+// ingressRoutesFor is how long a listing of the ingress's routes stands.
+const ingressRoutesFor = 15 * time.Second
+
+type ingressRouteCache struct {
+	mu    sync.Mutex
+	names []string
+	at    time.Time
+}
+
+func (c *ingressRouteCache) get(now time.Time) ([]string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at.IsZero() || now.Sub(c.at) >= ingressRoutesFor || now.Before(c.at) {
+		return nil, false
+	}
+	return append([]string{}, c.names...), true
+}
+
+func (c *ingressRouteCache) put(names []string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.names, c.at = append([]string{}, names...), now
+}
+
+func (s *Service) listIngressRoutes(ctx context.Context) ([]string, error) {
 	edge, err := s.dockerCaddy(ctx)
 	if err != nil || edge == nil {
 		return nil, err
