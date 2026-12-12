@@ -235,11 +235,14 @@ const (
 
 // stageFail2banConfig copies the configuration directory into a scratch
 // directory inside it, with the drop-in at path replaced by next, and returns
-// the copy. Copies a dead process left behind go first. A copy that is not
-// whole is an error, never a test: fail2ban run on an empty directory says
-// "OK: configuration test is successful".
+// the copy. Copies a dead process left behind go first: under the write lock
+// none is this process's, but one younger than fail2banCopyLife may be
+// another's still being read (a second backend on the same host, briefly,
+// across an update), so it is left for a later status read. A copy that is
+// not whole is an error, never a test: fail2ban run on an empty directory
+// says "OK: configuration test is successful".
 func stageFail2banConfig(dir, path, next string) (string, error) {
-	sweepFail2banCopies(dir, 0)
+	sweepFail2banCopies(dir, fail2banCopyLife)
 	rel, err := filepath.Rel(dir, path)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return "", fmt.Errorf("%s is not inside %s", path, dir)
@@ -271,9 +274,8 @@ func stageFail2banConfig(dir, path, next string) (string, error) {
 
 // sweepFail2banCopies removes the copies older than age and says how many
 // are left. A copy outlives its test only when the process died during it;
-// the next write clears every copy (age 0, under the write lock), and the
-// status reads after a restart the ones no test can still be using
-// (sweepLeftCopies).
+// the next write and the status reads after a restart clear the ones no test
+// can still be using (sweepLeftCopies).
 func sweepFail2banCopies(dir string, age time.Duration) int {
 	old, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*"))
 	left := 0

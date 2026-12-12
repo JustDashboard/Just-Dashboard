@@ -571,19 +571,27 @@ func TestDropInIsTestedInACopyBeforeItReplacesTheLiveFile(t *testing.T) {
 		t.Errorf("live = %q", read())
 	}
 
-	// No copy is left behind, and one a dead process left is cleared.
+	// No copy is left behind, and one a dead process left is cleared; one
+	// young enough that another process may still be reading it is kept.
 	stale := filepath.Join(dir, scratchPrefix+"dead")
-	if err := os.MkdirAll(filepath.Join(stale, "jail.d"), 0o755); err != nil {
+	young := filepath.Join(dir, scratchPrefix+"other")
+	for _, d := range []string{stale, young} {
+		if err := os.MkdirAll(filepath.Join(d, "jail.d"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	then := time.Now().Add(-fail2banCopyLife - time.Minute)
+	if err := os.Chtimes(stale, then, then); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.updateOverride(t.Context(), path, set("[sshd]\nbantime = 1000\n")); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*")); len(left) != 1 || left[0] != young {
 		t.Errorf("copies left behind: %v", left)
 	}
 	for _, c := range fake.copies {
-		if strings.Contains(c, scratchPrefix+"dead") {
+		if strings.Contains(c, scratchPrefix+"dead") || strings.Contains(c, scratchPrefix+"other") {
 			t.Error("a copy was made of an old copy")
 		}
 	}
