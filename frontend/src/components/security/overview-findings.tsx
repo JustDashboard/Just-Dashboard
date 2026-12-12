@@ -16,9 +16,12 @@ import type { OverviewFinding } from "@/components/security/overview-model"
  */
 export function OverviewFindings({
   findings,
+  unread = false,
 }: {
   /** Undefined while the reads are out. */
   findings: OverviewFinding[] | undefined
+  /** A read failed: an empty list is then no all-clear (`somethingUnread`). */
+  unread?: boolean
 }) {
   if (!findings)
     return (
@@ -29,6 +32,18 @@ export function OverviewFindings({
       >
         <StatusDot tone="unknown" />
         <Bone className="w-44" />
+      </p>
+    )
+  if (findings.length === 0 && unread)
+    // The rows that could not be read say which, with Retry.
+    return (
+      <p
+        data-slot="overview-findings"
+        data-unread=""
+        className="flex animate-rise items-center gap-2.5 text-body text-muted-foreground"
+      >
+        <StatusDot tone="warning" />
+        Not every layer could be read
       </p>
     )
   if (findings.length === 0)

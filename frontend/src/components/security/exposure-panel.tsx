@@ -9,6 +9,7 @@ import { NetworkFact } from "@/components/client-mark"
 import { Status, type Verdict } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Stale } from "@/components/stale"
 
 export const EXPOSURE_GRADE: Record<Exposure["grade"], { label: string; verdict: Verdict }> = {
   tailscale: { label: "Tailscale only", verdict: "ok" },
@@ -49,12 +50,15 @@ const GRADE_GLYPH: Record<Exposure["grade"], Icon> = {
 export function ExposureIdentity({
   exposure,
   failed,
+  stale,
   onRetry,
   aside,
 }: {
   exposure: Exposure | undefined
   /** The read failed and holds nothing: the line says so, with Retry. */
   failed?: boolean
+  /** The read after `exposure` failed: it is the last reading, and says so. */
+  stale?: Error
   onRetry?: () => void
   aside?: React.ReactNode
 }) {
@@ -113,6 +117,7 @@ export function ExposureIdentity({
         // than the bone it waits as.
         <span className="flex h-6 min-w-0 items-center gap-2.5">
           <Status verdict={grade.verdict} label={grade.label} className="text-title" />
+          <Stale error={stale} />
         </span>
       }
       facts={

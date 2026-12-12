@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Bone } from "@/components/bone"
 import { Panel, PanelHeader } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,9 +42,12 @@ export function OverviewProtection({
   onRetry: (id: LayerId) => void
 }) {
   return (
-    <Panel framed data-section="overview-protection">
+    // Table or cards by the panel's own width, not the window's: at 820px with
+    // the sidebar open the column is 500px, and a five-column table there cut
+    // its last column off.
+    <Panel framed data-section="overview-protection" className="@container/protection">
       <PanelHeader title="Protection" />
-      <div className="hidden md:block">
+      <div className="hidden @3xl/protection:block">
         <Table aria-label="Protection">
           <TableHeader>
             <TableRow>
@@ -69,7 +73,7 @@ export function OverviewProtection({
           </TableBody>
         </Table>
       </div>
-      <ul aria-label="Protection" className="flex flex-col md:hidden">
+      <ul aria-label="Protection" className="flex flex-col @3xl/protection:hidden">
         {layers.map((layer) => (
           <li
             key={layer.id}
@@ -126,6 +130,15 @@ function LayerStatus({ layer, onRetry }: { layer: Layer; onRetry: (id: LayerId) 
       </span>
     )
   if (state.kind === "closed") return <Status tone="unknown" label={STATE_WORDS.closed} />
+  if (state.stale)
+    // The last reading, kept rather than blanked, and said to be one: the
+    // read after it failed (`Stale`'s title carries why).
+    return (
+      <span className="inline-flex items-center gap-3">
+        <Status tone={state.tone} label={state.word} />
+        <Stale error={state.stale} />
+      </span>
+    )
   return <Status tone={state.tone} label={state.word} />
 }
 

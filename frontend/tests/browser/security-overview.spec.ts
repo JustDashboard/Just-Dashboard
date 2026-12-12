@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 import { PENDING, failure, firewall, mockLogins, sshd, viewer } from "./security-logins-fixture"
 
 /**
@@ -178,9 +179,7 @@ test("every layer is a row with its state, its facts and the way to its page", a
   await expect(layer(page, "signed-in").locator('img[src="/logos/tailscale.svg"]')).toHaveCount(1)
 
   // Rows read across: every row is one line, the same height.
-  const heights = await page
-    .locator("[data-section=overview-protection] tbody tr")
-    .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)))
+  const heights = await rowHeights(page.locator("[data-section=overview-protection] tbody tr"))
   expect(new Set(heights).size).toBe(1)
 
   await layer(page, "signed-in").getByRole("link", { name: "Signed in" }).click()
@@ -229,6 +228,18 @@ test("an unprotected server leads with what to do, each button going to its cont
   await expect(page).toHaveURL(/\/network\/firewall$/)
 })
 
+test("a finding's button lands on the directive it changes, focused", async ({ page }) => {
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  await page.goto("/security")
+  await settledPage(page)
+  await page
+    .locator("[data-finding='ssh.passwords-unguarded']")
+    .getByRole("link", { name: "Change", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/security\/ssh\?tab=settings&setting=passwordauthentication$/)
+  await expect(page.getByRole("switch", { name: "Password authentication" })).toBeFocused()
+})
+
 test("a calm server says nothing needs attention in one quiet line", async ({ page }) => {
   await mockLogins(page, [], { overrides: HEALTHY })
   await page.goto("/security")
@@ -272,9 +283,7 @@ test("a read that failed is unreadable on its row with Retry, at the row's heigh
   await page.goto("/security")
   await settledPage(page)
   const rows = page.locator("[data-section=overview-protection] tbody tr")
-  const before = await rows.evaluateAll((all) =>
-    all.map((row) => Math.round(row.getBoundingClientRect().height)),
-  )
+  const before = await rowHeights(rows)
 
   await page.unrouteAll({ behavior: "ignoreErrors" })
   await mockLogins(page, [], {
@@ -296,9 +305,7 @@ test("a read that failed is unreadable on its row with Retry, at the row's heigh
     await expect(row).not.toContainText("not installed")
     await expect(row).not.toContainText("nobody")
   }
-  const after = await rows.evaluateAll((all) =>
-    all.map((row) => Math.round(row.getBoundingClientRect().height)),
-  )
+  const after = await rowHeights(rows)
   expect(after).toEqual(before)
 
   // Retry asks again, and the row reads once it answers.
@@ -306,6 +313,43 @@ test("a read that failed is unreadable on its row with Retry, at the row's heigh
   await mockLogins(page)
   await layer(page, "signed-in").getByRole("button", { name: "Retry Signed in" }).click()
   await expect(layer(page, "signed-in").locator("[data-slot=status]")).toContainText("1 session")
+})
+
+test("with a read failed and nothing found, the line does not say all is well", async ({
+  page,
+}) => {
+  await mockLogins(page, [], {
+    overrides: { ...HEALTHY, "/connections": unreadable, "/ssh-sessions": unreadable },
+  })
+  await page.goto("/security")
+  await settledPage(page)
+  const line = page.locator("[data-slot=overview-findings]")
+  await expect(line).toHaveText("Not every layer could be read")
+  await expect(line).toHaveAttribute("data-unread", "")
+  await expect(layer(page, "connections")).toHaveAttribute("data-state", "failed")
+})
+
+test("a read that fails after it answered is the last reading, marked so", async ({ page }) => {
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  await page.goto("/security")
+  await settledPage(page)
+  const row = layer(page, "connections")
+  await expect(row.locator("[data-slot=status]")).toContainText("from the internet")
+  await expect(row.locator("[data-slot=stale]")).toHaveCount(0)
+  const boundary = page.locator("[data-section=access-boundary]")
+
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockLogins(page, [], {
+    overrides: { ...HEALTHY, "/connections": unreadable, "/security/boundary": unreadable },
+  })
+  await page.clock.fastForward(61_000)
+  // Its words stay, and say they are the last reading rather than now.
+  await expect(row.locator("[data-slot=stale]")).toContainText("Not updating")
+  await expect(row.locator("[data-slot=status]").first()).toContainText("from the internet")
+  await expect(row).toHaveAttribute("data-state", "read")
+  await expect(boundary.locator("[data-slot=stale]")).toContainText("Not updating")
+  await expect(boundary).toContainText("5 of 5 held")
 })
 
 test("while the reads are out every row holds its place, and nothing moves as they land", async ({
@@ -329,17 +373,13 @@ test("while the reads are out every row holds its place, and nothing moves as th
   await risen(page)
   const table = page.locator("[data-section=overview-protection]")
   const rows = table.locator("tbody tr")
-  const waiting = await rows.evaluateAll((all) =>
-    all.map((row) => Math.round(row.getBoundingClientRect().height)),
-  )
+  const waiting = await rowHeights(rows)
 
   await page.unrouteAll({ behavior: "ignoreErrors" })
   await mockLogins(page, [], { overrides: HEALTHY })
   await page.goto("/security")
   await settledPage(page)
-  const landed = await rows.evaluateAll((all) =>
-    all.map((row) => Math.round(row.getBoundingClientRect().height)),
-  )
+  const landed = await rowHeights(rows)
   expect(landed).toEqual(waiting)
   // With nothing to say, the quiet line stands where the waiting one stood.
   await expect(page.locator("[data-slot=overview-findings]")).toHaveText("Nothing needs attention")
@@ -351,7 +391,12 @@ test("the table and the boundary stand still while the findings' reads land", as
   await page.goto("/security")
   const table = page.locator("[data-section=overview-protection]")
   const boundary = page.locator("[data-section=access-boundary]")
-  await expect(boundary).toContainText("5 of 5 held")
+  // Until every read has answered, what is under the line waits as bones,
+  // so nothing a reader has read is moved when the findings land.
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await expect(boundary.locator("[data-check]")).toHaveCount(5)
+  await expect(boundary).not.toContainText("held")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "reading")
   await risen(page)
   const before = await tops([table, boundary])
 
@@ -439,6 +484,28 @@ test("on a phone each layer is a card, nothing is cut and nothing scrolls sidewa
     const box = (await button.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(390)
   }
+})
+
+test("at 820px with the sidebar open the layers are cards and no evidence is cut", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  await page.goto("/security")
+  await settledPage(page)
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+  // The column is a phone's width beside the sidebar, so the panel draws its
+  // cards: the table there cut its last column off.
+  await expect(page.locator("[data-section=overview-protection] table")).toBeHidden()
+  await expect(page.locator("[data-section=overview-protection] li[data-layer]")).toHaveCount(6)
+  await expect(layer(page, "access")).toContainText("0.0.0.0/0")
+  // The boundary's evidence wraps under its title rather than being cut to a word.
+  const detail = page.locator("[data-section=access-boundary] [data-check=ingress] > span").nth(1)
+  const cut = await detail.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
+  expect(cut).toBe(false)
+  await expect(detail).toBeVisible()
+  expect((await detail.boundingBox())!.width).toBeGreaterThan(300)
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
 })
 
 test("one width: every block shares the page's left edge and width at 2000px", async ({ page }) => {

@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import { get } from "@/lib/api"
 import type {
   AccessBoundary,
@@ -21,6 +22,8 @@ import {
   overviewFindings,
   protectionLayers,
   settled,
+  somethingUnread,
+  waitingLayers,
   type LayerId,
   type OverviewReads,
   type Read,
@@ -28,11 +31,18 @@ import {
 import { OverviewFindings } from "@/components/security/overview-findings"
 import { OverviewProtection } from "@/components/security/overview-protection"
 
-const read = <T,>(poll: PollState<T>, closed = false): Read<T> => ({
-  data: closed ? undefined : poll.data,
-  failed: !closed && Boolean(poll.error && !poll.data),
-  closed,
-})
+const read = <T,>(poll: PollState<T>, closed = false): Read<T> =>
+  held(poll.data, poll.error, closed)
+
+/** A read as the overview holds it: an answer that outlived a failure is the last reading. */
+function held<T>(data: T | undefined, error: Error | undefined, closed = false): Read<T> {
+  return {
+    data: closed ? undefined : data,
+    failed: !closed && Boolean(error && data === undefined),
+    closed,
+    stale: !closed && data !== undefined ? error : undefined,
+  }
+}
 
 /**
  * Is this server safe, what is wrong, what to do about it, and where each
@@ -94,8 +104,8 @@ export default function SecurityOverviewPage() {
   )
 
   const reads: OverviewReads = {
-    exposure: { data: exposure, failed: Boolean(exposureError && !exposure) },
-    firewall: { data: firewall, failed: Boolean(firewallError && !firewall) },
+    exposure: held(exposure, exposureError),
+    firewall: held(firewall, firewallError),
     fail2ban: read(fail2ban),
     crowdsec: read(crowdsec),
     suricata: read(suricata, !admin),
@@ -105,6 +115,8 @@ export default function SecurityOverviewPage() {
     boundary: read(boundary),
     attempts: read(attempts, !admin),
   }
+
+  const ready = settled(reads)
 
   const retry = (id: LayerId) => {
     const again: Record<LayerId, () => void> = {
@@ -129,14 +141,29 @@ export default function SecurityOverviewPage() {
       <ExposureIdentity
         exposure={exposure}
         failed={reads.exposure.failed}
+        stale={reads.exposure.stale}
         onRetry={refreshExposure}
       />
 
-      <OverviewFindings findings={settled(reads) ? overviewFindings(reads) : undefined} />
+      {/* Until every read has answered the findings are not known, and what
+          is under them would be pushed down when they land: so everything
+          under the line waits as one skeleton and is drawn once, as a new
+          block rather than one that moves (D11). */}
+      <Fragment key={ready ? "read" : "reading"}>
+        <OverviewFindings
+          findings={ready ? overviewFindings(reads) : undefined}
+          unread={ready && somethingUnread(reads)}
+        />
 
-      <OverviewProtection layers={protectionLayers(reads)} onRetry={retry} />
+        <OverviewProtection
+          layers={ready ? protectionLayers(reads) : waitingLayers(protectionLayers(reads))}
+          onRetry={retry}
+        />
 
-      <BoundaryPanel boundary={boundary} />
+        <BoundaryPanel
+          boundary={ready ? boundary : { ...boundary, data: undefined, error: undefined }}
+        />
+      </Fragment>
     </Page>
   )
 }

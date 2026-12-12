@@ -75,7 +75,7 @@ func TestAllowlistIsReportedVerbatim(t *testing.T) {
 // A host with no tunnel device must still send an array: the dashboard reads
 // .length on it, and JSON null threw on the Overview page.
 func TestNoTunnelDevicesIsAnEmptyList(t *testing.T) {
-	names, _ := privateInterfacesFrom([]net.Interface{{Name: "eth0", Flags: net.FlagUp}}, nil)
+	names, _ := privateInterfacesFrom([]net.Interface{{Name: "eth0", Flags: net.FlagUp}}, nil, nil)
 	raw, err := json.Marshal(names)
 	if err != nil {
 		t.Fatal(err)
@@ -170,9 +170,49 @@ func TestOverlayDevicesAreFound(t *testing.T) {
 	names, _ := privateInterfacesFrom([]net.Interface{
 		up("eth0"), up("docker0"), up("wg0"), up("home"), up("zt5u4hcvcy"), up("nebula1"), up("tun0"),
 		{Name: "tailscale0"}, // down
-	}, func(name string) string { return kinds[name] })
+	}, func(name string) string { return kinds[name] }, nil)
 	want := []string{"wg0", "home", "zt5u4hcvcy", "nebula1", "tun0"}
 	if fmt.Sprint(names) != fmt.Sprint(want) {
 		t.Fatalf("interfaces = %v, want %v", names, want)
+	}
+}
+
+// Tailscale's device is found by the address only it hands out, whatever
+// --tun named it; tunl0, the kernel's IP-in-IP device, is no overlay; and a
+// host without Tailscale has no tailnet device to name.
+func TestTheTailnetDeviceIsFoundByItsAddress(t *testing.T) {
+	up := func(name string) net.Interface { return net.Interface{Name: name, Flags: net.FlagUp} }
+	ipn := func(s string) net.Addr {
+		ip, n, err := net.ParseCIDR(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.IP = ip
+		return n
+	}
+	addrs := map[string][]net.Addr{
+		"eth0":      {ipn("203.0.113.10/24"), ipn("2001:db8::10/64")},
+		"ts-office": {ipn("100.101.102.103/32"), ipn("fd7a:115c:a1e0::1234/128")},
+		"tunl0":     {ipn("10.244.0.1/32")},
+		"cgnat0":    {ipn("100.70.0.1/10")},
+	}
+	addrsOf := func(ifc net.Interface) []net.Addr { return addrs[ifc.Name] }
+	ifaces := []net.Interface{up("eth0"), up("tunl0"), up("cgnat0"), up("ts-office")}
+
+	names, ip := privateInterfacesFrom(ifaces, func(string) string { return "" }, addrsOf)
+	if fmt.Sprint(names) != "[ts-office]" || ip != "100.101.102.103" {
+		t.Fatalf("interfaces = %v, tailnet address %q", names, ip)
+	}
+	if name, ip := tailnetInterfaceFrom(ifaces, addrsOf); name != "ts-office" || ip != "100.101.102.103" {
+		t.Fatalf("tailnet device %q %q, want ts-office", name, ip)
+	}
+	// An ISP's CGNAT address on an ordinary device is not a tailnet.
+	if name, _ := tailnetInterfaceFrom(ifaces[:3], addrsOf); name != "" {
+		t.Fatalf("named %q on a host without Tailscale", name)
+	}
+	// The usual name still counts before its IPv6 address is up.
+	addrs["tailscale0"] = []net.Addr{ipn("100.64.0.7/32")}
+	if name, ip := tailnetInterfaceFrom([]net.Interface{up("tailscale0")}, addrsOf); name != "tailscale0" || ip != "100.64.0.7" {
+		t.Fatalf("tailscale0: %q %q", name, ip)
 	}
 }

@@ -44,6 +44,11 @@ export type Read<T> = {
   failed: boolean
   /** The reader may not make it (`system.admin`), so it is not asked for. */
   closed?: boolean
+  /**
+   * The latest read failed while an earlier answer is held: `data` is that
+   * answer, drawn as the last reading and never as the live one.
+   */
+  stale?: Error
 }
 
 export type OverviewReads = {
@@ -97,6 +102,15 @@ export function settled(reads: OverviewReads): boolean {
   return Object.values(reads).every(
     (read: Read<unknown>) => read.closed || read.failed || read.data !== undefined,
   )
+}
+
+/**
+ * A read the findings are worked out from failed and holds nothing: with no
+ * finding to list, "Nothing needs attention" would be said of layers nobody
+ * could look at.
+ */
+export function somethingUnread(reads: OverviewReads): boolean {
+  return Object.values(reads).some((read: Read<unknown>) => !read.closed && read.failed)
 }
 
 /** The intrusion engines as their own page reads them, from the overview's reads. */
@@ -358,6 +372,8 @@ export type LayerState =
       now: LayerFact[]
       /** Who it lets in: ports open to anyone, allowed ranges, where shells come from. */
       open: LayerFact[]
+      /** Why the latest read failed, when this is the one before it. */
+      stale?: Error
     }
 
 export type Layer = { id: LayerId; name: string; href: string; state: LayerState }
@@ -382,8 +398,13 @@ export const LAYER_HREF: Record<LayerId, string> = {
 
 function gate<T>(read: Read<T>, draw: (data: T) => LayerState): LayerState {
   if (read.closed) return { kind: "closed" }
-  if (read.data !== undefined) return draw(read.data)
+  if (read.data !== undefined) return staled(draw(read.data), read.stale)
   return read.failed ? { kind: "failed" } : { kind: "reading" }
+}
+
+/** A drawn state marked as the last reading when the read after it failed. */
+function staled(state: LayerState, stale: Error | undefined): LayerState {
+  return stale && state.kind === "read" ? { ...state, stale } : state
 }
 
 const LOOPBACK = new Set(["127.0.0.1/32", "::1/128"])
@@ -424,6 +445,7 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
   if (f2b.data === undefined && !f2b.failed) return { kind: "reading" }
   if (others.some((read) => !read.closed && !read.failed && read.data === undefined))
     return { kind: "reading" }
+  const stale = [f2b, ...others].find((read) => read.stale)?.stale
   const present = engines.filter(
     (engine) => engine.kind !== "absent" && engine.kind !== "closed" && engine.kind !== "unread",
   )
@@ -432,7 +454,10 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
   // not empty.
   if (present.length === 0 && unread.length > 0) return { kind: "failed" }
   if (present.length === 0)
-    return { kind: "read", tone: "stopped", word: "none installed", through: [], now: [], open: [] }
+    return staled(
+      { kind: "read", tone: "stopped", word: "none installed", through: [], now: [], open: [] },
+      stale,
+    )
   const watching = present.filter((engine) => engine.kind === "watching")
   const worst =
     present.find((engine) => engine.kind === "failing") ??
@@ -443,18 +468,21 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
   for (const engine of present)
     if (engine.count)
       now.push({ text: engine.id === "fail2ban" ? engine.count : `${engine.name} ${engine.count}` })
-  return {
-    kind: "read",
-    tone: worst ? worst.tone : "running",
-    word: worst
-      ? `${worst.name} ${worst.word}`
-      : watching.length === 1
-        ? "watching"
-        : `${watching.length} watching`,
-    through: present.map((engine) => ({ text: engine.name, product: engine.id })),
-    now,
-    open: [],
-  }
+  return staled(
+    {
+      kind: "read",
+      tone: worst ? worst.tone : "running",
+      word: worst
+        ? `${worst.name} ${worst.word}`
+        : watching.length === 1
+          ? "watching"
+          : `${watching.length} watching`,
+      through: present.map((engine) => ({ text: engine.name, product: engine.id })),
+      now,
+      open: [],
+    },
+    stale,
+  )
 }
 
 export function sshLayer(read: Read<SSHDConfig>): LayerState {
@@ -495,16 +523,20 @@ export function sshLayer(read: Read<SSHDConfig>): LayerState {
 export function accessLayer(read: Read<Exposure>, boundary?: AccessBoundary): LayerState {
   return gate(read, (exposure) => {
     const ranges = exposure.allowlist.filter((cidr) => !LOOPBACK.has(cidr))
+    // A list graded open with no /0 in it is one whose entries admit every
+    // address between them (0.0.0.0/1 and 128.0.0.0/1): each is part of it.
+    const everything = (cidr: string) => cidr.endsWith("/0")
+    const split = exposure.grade === "open" && !ranges.some(everything)
+    // An empty list is loopback to the backend (`DescribeExposure`), as the
+    // configuration's own default is; only the grade says "anyone".
     const open: LayerFact[] =
-      exposure.allowlist.length === 0
-        ? [{ text: "every address", tone: "danger" }]
-        : ranges.length === 0
-          ? [{ text: "loopback only" }]
-          : ranges.map((cidr) => ({
-              text: cidr,
-              mono: true,
-              tone: cidr === "0.0.0.0/0" || cidr === "::/0" ? "danger" : undefined,
-            }))
+      ranges.length === 0
+        ? [{ text: "loopback only" }]
+        : ranges.map((cidr) => ({
+            text: cidr,
+            mono: true,
+            tone: split || everything(cidr) ? "danger" : undefined,
+          }))
     const through: LayerFact[] = [{ text: "Caddy", product: "caddy" }]
     if (boundary?.caddyPort)
       through.push({ text: String(boundary.caddyPort), port: true, mono: true })
@@ -570,6 +602,19 @@ export function connectionsLayer(read: Read<Connections>): LayerState {
       open: internet.slice(0, 3).map((peer) => ({ text: peer.address, mono: true })),
     }
   })
+}
+
+/**
+ * The rows as they stand until every read has answered: each layer that
+ * would read, or say it is unreadable, waits with its bones. The findings
+ * above the table are not known until then, and a table drawn early was
+ * pushed down by them the moment they landed (D11); only "administrators
+ * only", which is known before anything is asked, is said at once.
+ */
+export function waitingLayers(layers: Layer[]): Layer[] {
+  return layers.map((layer) =>
+    layer.state.kind === "closed" ? layer : { ...layer, state: { kind: "reading" } },
+  )
 }
 
 /** The Protection table's rows, in the order a connection meets them. */
