@@ -31,21 +31,24 @@ import { encrypts } from "@/components/backups/encryption"
 import {
   draftBody,
   joinDraft,
+  lostKeys,
   nameTaken,
   NO_SECRETS,
   placeLabel,
+  readHeldDraft,
   resourceForFolder,
   resourceKey,
   splitDraft,
   startDraft,
+  typedAfter,
   whatProblem,
   whenProblem,
   whereProblem,
   withPicks,
   type DraftSecrets,
+  type HeldDraft,
   type JobDraft,
   type JobPrefill,
-  type StoredDraft,
 } from "@/components/backups/job-draft"
 import { WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
@@ -74,8 +77,6 @@ const QUESTIONS: Record<Step, string> = {
 const DRAFT = "backups.job.new"
 const KEYS = `${DRAFT}.keys`
 
-type Held = { from: string; draft: StoredDraft }
-
 /**
  * A new backup, as three questions: what, where, when (§17).
  *
@@ -93,8 +94,10 @@ type Held = { from: string; draft: StoredDraft }
  * volume a backup should cover, or a reload of the step, does not mean
  * starting again; Start over and Create let them go. A destination's keys and
  * the recovery check's canary are the exception (`SECRET_FIELDS`): they are
- * held in the page's memory only, never written to Web Storage, and a reload
- * asks for them again. A link that names a thing (`?resource=`, `?database=`,
+ * held in the page's memory only, never written to Web Storage. The tab keeps
+ * only which of them were typed, so a reload asks for those again on their
+ * step (`lostKeys`) rather than letting Create save without them, and a draft
+ * an older page wrote starts again (`readHeldDraft`). A link that names a thing (`?resource=`, `?database=`,
  * `?source=`) starts from that thing rather than from what was left, and a
  * folder that is exactly one thing's arrives as that thing picked.
  */
@@ -136,8 +139,14 @@ export function NewBackup() {
         ? `source:${source}`
         : ""
 
-  const [held, setHeld] = useSessionState<Held | null>(DRAFT, null)
+  const [stored, setHeld] = useSessionState<HeldDraft | null>(DRAFT, null)
   const [keys, setKeys] = useMemoryState<DraftSecrets>(KEYS, NO_SECRETS)
+  // What the tab kept, as long as it is a draft this page can read.
+  const blank = useMemo(
+    () => splitDraft(startDraft({ resources: [], schedule: scheduleFields("0 3 * * *") })).kept,
+    [],
+  )
+  const held = useMemo(() => readHeldDraft(stored, blank), [stored, blank])
   // What the link asked for, once the report can say what it is.
   const prefill = useMemo<JobPrefill | undefined>(() => {
     if (resource) return { resourceKey: resource }
@@ -160,13 +169,18 @@ export function NewBackup() {
     const started = splitDraft(
       startDraft({ prefill, resources, schedule: scheduleFields("0 3 * * *") }),
     )
-    setHeld({ from, draft: started.kept })
+    setHeld({ from, draft: started.kept, typed: typedAfter([], started.secrets) })
     setKeys({ ...NO_SECRETS, ...started.secrets })
   }, [settled, held, from, prefill, resources, setHeld, setKeys])
   const draft = held?.from === from ? joinDraft(held.draft, keys) : null
   const change = (patch: Partial<JobDraft>) => {
     const { kept, secrets } = splitDraft(patch)
-    setHeld((current) => (current ? { ...current, draft: { ...current.draft, ...kept } } : current))
+    setHeld((current) => {
+      const now = readHeldDraft(current, blank)
+      return now
+        ? { ...now, draft: { ...now.draft, ...kept }, typed: typedAfter(now.typed, secrets) }
+        : current
+    })
     if (Object.keys(secrets).length > 0) setKeys((current) => ({ ...current, ...secrets }))
   }
   const forget = () => {
@@ -187,12 +201,16 @@ export function NewBackup() {
   }
 
   const expression = draft ? scheduleExpression(draft.schedule) : ""
+  // Keys a reload let go of are asked for again, not saved as blank.
+  const lost = draft ? lostKeys(draft, held?.typed) : null
   const problems: Record<Step, string | null> = draft
     ? {
         what: whatProblem(draft),
-        where: whereProblem(draft, undefined),
+        where: lost?.where ?? whereProblem(draft, undefined),
         when:
-          whenProblem(draft, scheduleValid(expression)) ?? nameTaken(draft.name, jobs.data ?? []),
+          whenProblem(draft, scheduleValid(expression)) ??
+          lost?.when ??
+          nameTaken(draft.name, jobs.data ?? []),
       }
     : { what: null, where: null, when: null }
   // The step the address names, held back to the first one not answered: a
@@ -268,16 +286,17 @@ export function NewBackup() {
                 <WhatFields
                   draft={draft}
                   onPicks={(picks) =>
-                    setHeld((current) =>
-                      current
+                    setHeld((current) => {
+                      const now = readHeldDraft(current, blank)
+                      return now
                         ? {
-                            ...current,
+                            ...now,
                             draft: splitDraft(
-                              withPicks(joinDraft(current.draft, NO_SECRETS), picks, resources),
+                              withPicks(joinDraft(now.draft, NO_SECRETS), picks, resources),
                             ).kept,
                           }
-                        : current,
-                    )
+                        : current
+                    })
                   }
                   resources={resources}
                   containers={docker.data ?? []}

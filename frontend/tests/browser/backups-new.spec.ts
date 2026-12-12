@@ -213,6 +213,14 @@ test("the draft survives a reload of the step, and its keys are never written do
   // The keys lived in the page's memory, so a reload asks for them again.
   await expect(field(page, "Access key ID")).toHaveValue("")
   await expect(page.getByLabel("Secret access key", { exact: true })).toHaveValue("")
+  // Amazon's S3 would take a blank pair as "sign in as the server's role", so
+  // the step waits for the keys rather than let Create save without them.
+  await expect(next(page)).toBeDisabled()
+  await expect(foot(page)).toContainText("Keys are not kept through a reload.")
+  await field(page, "Access key ID").fill("fixture-kept-access")
+  await page.getByLabel("Secret access key", { exact: true }).fill("fixture-kept-secret")
+  await expect(next(page)).toBeEnabled()
+  expect(await stored()).not.toContain("fixture-kept-secret")
 
   await startOver(page).click()
   await expect(question(page)).toHaveText(WHAT)

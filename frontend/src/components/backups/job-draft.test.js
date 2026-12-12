@@ -7,14 +7,17 @@ import {
   dumpLeftLabel,
   editDraftKey,
   joinDraft,
+  lostKeys,
   nameTaken,
   NO_SECRETS,
   placeLabel,
+  readHeldDraft,
   removeManual,
   resourceForFolder,
   SECRET_FIELDS,
   splitDraft,
   startDraft,
+  typedAfter,
   whatProblem,
   whenProblem,
   whereProblem,
@@ -205,6 +208,56 @@ describe("a new backup's draft", () => {
       kept: { sftpHost: "y" },
       secrets: { sftpPassword: "x" },
     })
+  })
+
+  test("a reload that lost typed keys asks for them again rather than save without them", () => {
+    const base = startDraft({ resources: [], schedule: NIGHTLY })
+    const typed = typedAfter([], { accessKey: "AK-1", secretKey: "SK-1" })
+    expect(typed).toEqual(["accessKey", "secretKey"])
+    // Amazon's S3 may sign in as the server's role, so a blank pair alone is
+    // an answer: only the names kept for the tab tell a reload from a choice.
+    const reloaded = { ...base, targetKind: "s3", bucket: "b" }
+    expect(whereProblem(reloaded, undefined)).toBe(null)
+    expect(lostKeys(reloaded, typed).where).toMatch(/^Keys are not kept through a reload/)
+    expect(lostKeys({ ...reloaded, accessKey: "AK-1", secretKey: "SK-1" }, typed).where).toBe(null)
+    // Clearing a key by hand is a choice, and takes its name off.
+    expect(typedAfter(typed, { accessKey: "", secretKey: "" })).toEqual([])
+    // Keys of another kind, or a destination copied from another job, are not asked for.
+    expect(lostKeys({ ...reloaded, targetKind: "local" }, typed).where).toBe(null)
+    expect(lostKeys({ ...reloaded, destinationFrom: 3 }, typed).where).toBe(null)
+    expect(lostKeys({ ...reloaded, targetKind: "sftp" }, ["sftpKey"]).where).toMatch(
+      /password or private key again/,
+    )
+    expect(lostKeys({ ...base, recoveryEnabled: true }, ["expectedOutput"]).when).toMatch(
+      /^The expected output is not kept/,
+    )
+    expect(lostKeys({ ...base, recoveryEnabled: false }, ["expectedOutput"]).when).toBe(null)
+  })
+
+  test("a held draft of another shape starts again rather than reach the page", () => {
+    const blank = splitDraft(startDraft({ resources: [], schedule: NIGHTLY })).kept
+    const good = { from: "", draft: { ...blank, bucket: "b" }, typed: ["accessKey", "nonsense"] }
+    expect(readHeldDraft(good, blank)).toEqual({ ...good, typed: ["accessKey"] })
+    // A field added since the draft was written takes its default.
+    const older = { ...blank }
+    delete older.retentionDays
+    expect(readHeldDraft({ from: "", draft: older }, blank)?.draft.retentionDays).toBe(
+      blank.retentionDays,
+    )
+    for (const broken of [
+      "a draft",
+      { from: 1, draft: blank },
+      { from: "", draft: null },
+      { from: "", draft: { ...blank, picks: { manual: {}, picks: {} } } },
+      { from: "", draft: { ...blank, picks: { manual: blank.picks.manual, picks: { x: 1 } } } },
+      { from: "", draft: { ...blank, bucket: 7 } },
+      { from: "", draft: { ...blank, schedule: { ...blank.schedule, preset: 2 } } },
+    ])
+      expect(readHeldDraft(broken, blank)).toBe(null)
+    // A key written down by an older page is dropped, not handed on.
+    expect(readHeldDraft({ from: "", draft: { ...blank, secretKey: "SK" } }, blank)?.draft).toEqual(
+      blank,
+    )
   })
 
   test("an edit's draft key is not the start of another job's", () => {

@@ -155,6 +155,108 @@ export function joinDraft(kept: StoredDraft, secrets: DraftSecrets): JobDraft {
   return { ...kept, ...NO_SECRETS, ...secrets }
 }
 
+export type SecretField = (typeof SECRET_FIELDS)[number]
+
+/**
+ * A new backup's draft as the tab keeps it: what it was opened for, the
+ * answers without their keys, and the names (never the values) of the keys
+ * that were typed, so a reload that lost them can ask for them again rather
+ * than save without them.
+ */
+export type HeldDraft = { from: string; draft: StoredDraft; typed?: SecretField[] }
+
+const isInputs = (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  (["sources", "excludes", "sqlitePaths", "pauseContainers", "databaseDumps"] as const).every(
+    (field) => {
+      const list = (value as Record<string, unknown>)[field]
+      return Array.isArray(list) && list.every((item) => typeof item === "string")
+    },
+  )
+
+/** Whether each field of `value` that `blank` has is of the same kind. */
+const sameKinds = (value: Record<string, unknown>, blank: object) =>
+  Object.entries(blank).every(
+    ([field, fallback]) =>
+      fallback === null || value[field] === null || typeof value[field] === typeof fallback,
+  )
+
+/**
+ * A held draft read back from the tab's storage, or null when it is not one
+ * this page can use. A draft an older shape of the page wrote starts again
+ * rather than crashing the page; a field added since takes its default from
+ * `blank`.
+ */
+export function readHeldDraft(value: unknown, blank: StoredDraft): HeldDraft | null {
+  if (typeof value !== "object" || value === null) return null
+  const held = value as Record<string, unknown>
+  if (typeof held.from !== "string") return null
+  if (typeof held.draft !== "object" || held.draft === null) return null
+  const stored = held.draft as Record<string, unknown>
+  const schedule = { ...blank.schedule, ...(stored.schedule as object) }
+  const draft = { ...blank, ...stored, schedule } as Record<string, unknown>
+  for (const field of SECRET_FIELDS) delete draft[field]
+  if (!sameKinds(draft, blank) || !sameKinds(schedule, blank.schedule)) return null
+  const picks = draft.picks as ResourcePicks
+  if (
+    typeof picks.picks !== "object" ||
+    picks.picks === null ||
+    !isInputs(picks.manual) ||
+    !Object.values(picks.picks).every(isInputs)
+  )
+    return null
+  const typed = Array.isArray(held.typed)
+    ? SECRET_FIELDS.filter((field) => (held.typed as unknown[]).includes(field))
+    : []
+  return { from: held.from, draft: draft as StoredDraft, typed }
+}
+
+/** The keys typed into a draft once a change has been made to it. */
+export function typedAfter(
+  typed: readonly SecretField[] | undefined,
+  secrets: Partial<DraftSecrets>,
+): SecretField[] {
+  return SECRET_FIELDS.filter((field) =>
+    field in secrets ? Boolean(secrets[field]) : (typed ?? []).includes(field),
+  )
+}
+
+const DESTINATION_KEYS: Record<JobDraft["targetKind"], { fields: SecretField[]; ask: string }> = {
+  local: { fields: [], ask: "" },
+  s3: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
+  b2: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
+  sftp: {
+    fields: ["sftpPassword", "sftpKey", "sftpPassphrase"],
+    ask: "Type the password or private key again.",
+  },
+  rclone: { fields: ["rcloneConfig"], ask: "Paste the remote's configuration again." },
+}
+
+/**
+ * What a reload took that the draft still needs, said on the step it is
+ * typed on. Keys live in the page's memory only, so a reload empties them;
+ * without this, an S3 bucket on Amazon (which may sign in as the server's
+ * role) would be saved without the keys that were typed for it.
+ */
+export function lostKeys(
+  draft: JobDraft,
+  typed: readonly SecretField[] | undefined,
+): { where: string | null; when: string | null } {
+  const lost = (field: SecretField) => (typed ?? []).includes(field) && !draft[field]
+  const destination = DESTINATION_KEYS[draft.targetKind]
+  return {
+    where:
+      !draft.destinationFrom && destination.fields.some(lost)
+        ? `Keys are not kept through a reload. ${destination.ask}`
+        : null,
+    when:
+      draft.recoveryEnabled && lost("expectedOutput")
+        ? "The expected output is not kept through a reload. Type it again."
+        : null,
+  }
+}
+
 /**
  * Where an edit's draft is held for the tab. Forgetting it forgets by prefix,
  * so the key ends after the id: job 1's must not also be job 12's.

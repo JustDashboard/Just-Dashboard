@@ -141,8 +141,10 @@ is the schedule, its next runs said in the zone the server fires it in (the cove
 check behind a fold. The draft is one value (`job-draft.ts`, unit-tested: what each step is
 missing, the body it saves) held for the tab in `sessionStorage`, so it survives a reload of the
 step and a look at another page; the keys typed into it and the recovery check's canary
-(`SECRET_FIELDS`) are held apart, in the page's memory only, never written to Web Storage, and a
-reload asks for them again. Create, Start over and signing out let it go; another arrival
+(`SECRET_FIELDS`) are held apart, in the page's memory only, never written to Web Storage. The tab
+keeps only which of them were typed, so after a reload their step waits for them again, saying so
+(`lostKeys`), rather than letting Create save an S3 job without the keys typed for it; a stored draft
+of another shape starts again (`readHeldDraft`). Create, Start over and signing out let it go; another arrival
 (`?resource=`, `?source=`, `?database=`) starts a new draft rather than carrying the last one's
 answers or keys to a different pick. It replaced a dialog of five sections and some thirty controls that
 the operator called intimidating.
