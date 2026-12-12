@@ -311,7 +311,7 @@ when the last stream closes, since a host taken from under a stream ends it. A h
 again is dropped from the list untaken (a bridge installed again numbers hosts from the start). The
 list is in memory, so the dashboard's own bridge (the container; `hostOwner`) is also checked for
 hosts no computer names, at the first answer after start and then every ten minutes
-(`bridgeSweepEvery`, `bridge_hosts.go`): a host left by a restart, or by a pairing whose request
+(`bridgeSweepEvery`, `bridge_hosts.go`), from a read of the computers even when none is paired: a host left by a restart, or by a pairing whose request
 failed after the bridge added it, is taken there, never while a stream is open. The bridge's list is
 read before the computers, and nothing is taken while a host is being added and not yet saved as a
 computer's (`addStreamHost`). A bridge `JD_REMOTE_DESKTOP_BRIDGE` names is never checked this way:
@@ -436,7 +436,7 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
   change not kept; a forgotten host kept through an open stream and a stopped bridge and taken
   after, and kept when a computer names it again; the own bridge losing the hosts no computer names
   (not again before `bridgeSweepEvery`, not while a stream is open, not while a host is being
-  added), and a bridge elsewhere keeping every host the dashboard did not forget; a
+  added, and with no computer paired), and a bridge elsewhere keeping every host the dashboard did not forget; a
   device matched by its surest name, a shared host name naming none. Opt-in with the live tests:
   `TestLiveDriveFoldersAreListedAndRemovedInTheEngine` lists and removes folders in the real guacd,
   a link named as an id removed without following it.

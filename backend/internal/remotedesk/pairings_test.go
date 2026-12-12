@@ -354,6 +354,27 @@ func TestTheOwnBridgeLosesTheHostsNoComputerNames(t *testing.T) {
 	eventually(t, "the host stayed after the stream ended", func() bool { return !hostsOn(b)[74] })
 }
 
+// With no computer paired, nothing reads the bridge for the overview, yet the
+// dashboard's own bridge is still checked: the last paired computer removed
+// while the bridge was down, before a restart, left a host there.
+func TestTheOwnBridgeIsTidiedWithNoComputerPaired(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	s.bridge = &ownedBridge{fakeEngine{status: EngineStatus{State: EngineRunning, Address: b.address()}}}
+	ctx := t.Context()
+	if _, err := s.Add(ctx, ComputerInput{Name: "office-pc", OS: "windows", Host: "192.0.2.10"}); err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	b.hosts[41] = true
+	b.mu.Unlock()
+	if _, err := s.Overview(ctx); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the host no computer names stayed", func() bool { return !hostsOn(b)[41] })
+	eventually(t, "the tidy-up never finished", func() bool { return !s.tidying.Load() })
+}
+
 // A bridge JD_REMOTE_DESKTOP_BRIDGE names may carry computers the operator
 // paired there themselves: only the hosts this dashboard forgot are taken.
 func TestABridgeElsewhereKeepsTheHostsTheDashboardDidNotMake(t *testing.T) {

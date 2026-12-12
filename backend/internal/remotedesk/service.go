@@ -470,6 +470,10 @@ func (s *Service) streamPairings(ctx context.Context, bridge EngineStatus, compu
 		hosted = hosted || c.StreamHostID > 0
 	}
 	if !hosted {
+		// Nothing here has a host to read, but the dashboard's own bridge may
+		// still hold one: the last paired computer removed while the bridge
+		// was down, then a restart, left it with nothing to ask about it.
+		s.tidyBridgeLater(ctx)
 		return nil
 	}
 	p := &s.pairings
