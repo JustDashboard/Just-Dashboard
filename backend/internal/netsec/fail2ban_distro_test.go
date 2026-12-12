@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -337,6 +338,11 @@ func TestBanRefusesEveryAddressAndLoopback(t *testing.T) {
 		"::/1",                 // a range holding ::1
 		"100.0.0.0/1",          // a range holding 127.0.0.1
 		"::ffff:127.0.0.1/128", // loopback written as IPv4 in IPv6
+		"127.0.1.1",            // Debian's own name for the host
+		"127.0.0.53",           // systemd-resolved
+		"127.0.1.0/24",         // loopback without 127.0.0.1
+		"0.0.0.0",              // no client
+		"::",                   // no client
 	} {
 		caller := "192.0.2.1"
 		if !strings.Contains(value, ":") {
@@ -350,8 +356,16 @@ func TestBanRefusesEveryAddressAndLoopback(t *testing.T) {
 		t.Errorf("reached fail2ban: %v", *calls)
 	}
 	// The same check CrowdSec's decisions run.
-	if _, _, _, err := parseDecisionTarget("::/0"); err == nil {
-		t.Error("crowdsec took ::/0")
+	for _, value := range []string{"::/0", "127.0.1.0/24", "127.0.1.1/32", "0.0.0.0/32"} {
+		if _, _, _, err := parseDecisionTarget(value); err == nil {
+			t.Errorf("crowdsec took %s", value)
+		}
+	}
+	// A range beside loopback is not loopback.
+	for _, value := range []string{"128.0.0.0/8", "126.0.0.0/8", "198.51.100.7/32", "2001:db8::/32"} {
+		if err := refuseEveryoneOrLoopback(netip.MustParsePrefix(value), value); err != nil {
+			t.Errorf("%s: %v", value, err)
+		}
 	}
 }
 

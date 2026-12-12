@@ -589,17 +589,25 @@ func parseDecisionTarget(value string) (flag, target string, covers func(netip.A
 // refuseEveryoneOrLoopback refuses a ban no caller check can judge: a /0
 // holds every address of its family, so the caller's own address passes the
 // lockout guard whenever it is of the other family, and a ban on loopback
-// cuts this machine off from itself. Shared by CrowdSec's decisions and
-// fail2ban's bans so both refuse the same ranges.
+// cuts this machine off from itself. Loopback is the whole of 127.0.0.0/8,
+// not 127.0.0.1 alone: Debian names the host 127.0.1.1 and systemd-resolved
+// answers on 127.0.0.53. The unspecified address is no client either.
+// Shared by CrowdSec's decisions and fail2ban's bans so both refuse the same
+// ranges, and the same addresses CrowdSec's single-address form refuses.
 func refuseEveryoneOrLoopback(p netip.Prefix, value string) error {
 	if p.Bits() == 0 {
 		return fmt.Errorf("%s is every address; a ban on it would refuse everybody", value)
 	}
-	if p.Contains(netip.MustParseAddr("127.0.0.1")) || p.Contains(netip.IPv6Loopback()) {
+	if p.Overlaps(ipv4Loopback) || p.Contains(netip.IPv6Loopback()) {
 		return fmt.Errorf("%s covers this machine's own loopback address", value)
+	}
+	if p.IsSingleIP() && p.Addr().IsUnspecified() {
+		return fmt.Errorf("%s is this machine itself", value)
 	}
 	return nil
 }
+
+var ipv4Loopback = netip.MustParsePrefix("127.0.0.0/8")
 
 // cleanDecisionReason keeps the reason to one line of printable text. It is
 // stored by CrowdSec and shown on every page that lists decisions.

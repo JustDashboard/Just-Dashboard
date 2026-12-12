@@ -644,8 +644,10 @@ merge into the file the other replaces. A jail's name from the address is never 
 configuration's own sections (`[DEFAULT]` there would set every jail), never starts with a dash or
 a dot (`writableJail`, on every fail2ban mutation, before the host's client runs), and no section is
 written for a jail the running server says it does not have. A ban takes an IPv4 or IPv6 address or
-network (`IsBanTarget`), and the boundary gate refuses one that covers the caller. `/0` and any range
-holding 127.0.0.1 or ::1 are refused for fail2ban as for CrowdSec (`refuseEveryoneOrLoopback`): the
+network (`IsBanTarget`), and the boundary gate refuses one that covers the caller. `/0`, any range
+reaching into 127.0.0.0/8 (Debian names the host 127.0.1.1, systemd-resolved answers on 127.0.0.53),
+one holding ::1, and the unspecified address are refused for fail2ban as for CrowdSec
+(`refuseEveryoneOrLoopback`, which refuses what CrowdSec's single-address form already did): the
 caller check alone never sees a ban of the other family. A release of an
 address written another way than fail2ban holds it (`::ffff:192.0.2.6`, upper case) is asked again
 in the form the ban route writes. Release all names the addresses in batches, since the jail-level
