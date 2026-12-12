@@ -264,16 +264,51 @@ func stageFail2banConfig(dir, path, next string) (string, error) {
 	return scratch, nil
 }
 
-// sweepFail2banCopies removes the copies older than age. A copy outlives its
-// test only when the process died during it; the next write clears every
-// copy (age 0, under the write lock), and the first read after a restart the
-// ones no test can still be using.
-func sweepFail2banCopies(dir string, age time.Duration) {
+// sweepFail2banCopies removes the copies older than age and says how many
+// are left. A copy outlives its test only when the process died during it;
+// the next write clears every copy (age 0, under the write lock), and the
+// status reads after a restart the ones no test can still be using
+// (sweepLeftCopies).
+func sweepFail2banCopies(dir string, age time.Duration) int {
 	old, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*"))
+	left := 0
 	for _, o := range old {
 		if st, err := os.Lstat(o); err == nil && time.Since(st.ModTime()) >= age {
-			os.RemoveAll(o)
+			if os.RemoveAll(o) == nil {
+				continue
+			}
 		}
+		left++
+	}
+	return left
+}
+
+// fail2banCopyLife is longer than any copy is read: updateOverride's clock,
+// which bounds both of its tests.
+const fail2banCopyLife = 2 * time.Minute
+
+// sweepLeftCopies clears the copies a dead process left, from the status
+// reads after a restart until none is left. A copy is only ever made and
+// removed under the write lock, so while a write of this process holds it the
+// copy there is its own and the sweep waits for a later read; and a copy
+// younger than fail2banCopyLife (a crash just before a quick restart) is kept
+// until a later read finds it older, rather than staying until somebody next
+// tunes a jail.
+func (s *Service) sweepLeftCopies() {
+	if s.f2b.swept.Load() {
+		return
+	}
+	dir := fail2banConfigDir()
+	if dir == "" || !s.Fail2banAvailable() {
+		s.f2b.swept.Store(true)
+		return
+	}
+	if !s.f2b.write.TryLock() {
+		return
+	}
+	defer s.f2b.write.Unlock()
+	if sweepFail2banCopies(dir, fail2banCopyLife) == 0 {
+		s.f2b.swept.Store(true)
 	}
 }
 

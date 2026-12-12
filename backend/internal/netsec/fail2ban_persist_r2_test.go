@@ -148,8 +148,11 @@ func TestTwoTestsThatNameNoLineAreNotTheSameFailure(t *testing.T) {
 	}
 }
 
-// A copy outlives its test only when the process died during it. The first
-// status read after a restart clears the ones no test can still be using.
+// A copy outlives its test only when the process died during it. The status
+// reads after a restart clear the ones no test can still be using: one left
+// by a crash just before a quick restart is cleared by a later read once it
+// is older than any test, not left until somebody next tunes a jail; and a
+// copy a write of this process is testing is never touched.
 func TestTheFirstReadClearsCopiesADeadProcessLeft(t *testing.T) {
 	dir, _ := f2bR2Setup(t, func(context.Context, string, ...string) (string, error) {
 		return "", errors.New("fail2ban-client: not running")
@@ -161,15 +164,47 @@ func TestTheFirstReadClearsCopiesADeadProcessLeft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	then := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(old, then, then); err != nil {
-		t.Fatal(err)
+	age := func(p string, d time.Duration) {
+		then := time.Now().Add(-d)
+		if err := os.Chtimes(p, then, then); err != nil {
+			t.Fatal(err)
+		}
 	}
-	_, _ = New().Fail2banStatus(t.Context())
+	age(old, time.Hour)
+	svc := New()
+	_, _ = svc.Fail2banStatus(t.Context())
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Errorf("an hour-old copy is still there: %v", err)
 	}
 	if _, err := os.Stat(fresh); err != nil {
 		t.Errorf("a copy a test may be reading was removed: %v", err)
+	}
+
+	// The fresh one was left by a crash a moment before this process
+	// started: a later read, once it is older than any test, clears it.
+	age(fresh, 3*time.Minute)
+	svc.forgetFail2ban("")
+	_, _ = svc.Fail2banStatus(t.Context())
+	if _, err := os.Stat(fresh); !os.IsNotExist(err) {
+		t.Errorf("a leftover copy outlived the read after it aged: %v", err)
+	}
+
+	// While a write of this process holds the lock, the copy there is its
+	// own, however old its directory looks.
+	busy := filepath.Join(dir, scratchPrefix+"mine")
+	if err := os.MkdirAll(busy, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	age(busy, time.Hour)
+	svc2 := New()
+	svc2.f2b.write.Lock()
+	_, _ = svc2.Fail2banStatus(t.Context())
+	svc2.f2b.write.Unlock()
+	if _, err := os.Stat(busy); err != nil {
+		t.Errorf("the copy a write was testing was removed: %v", err)
+	}
+	_, _ = svc2.Fail2banStatus(t.Context())
+	if _, err := os.Stat(busy); !os.IsNotExist(err) {
+		t.Errorf("once the write let go, the leftover stayed: %v", err)
 	}
 }
