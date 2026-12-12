@@ -23,6 +23,7 @@ export function WhenFields({
   onChange,
   opened,
   create,
+  timeZone,
 }: {
   draft: JobDraft
   onChange: (patch: Partial<JobDraft>) => void
@@ -30,6 +31,11 @@ export function WhenFields({
   opened?: BackupJob
   /** A job being made: it is named here and may take its first backup now. */
   create?: boolean
+  /**
+   * The zone the server fires schedules in (the coverage report's), so the
+   * next runs are said on its clock and not this browser's.
+   */
+  timeZone?: string
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -38,6 +44,7 @@ export function WhenFields({
         onChange={(schedule) => onChange({ schedule })}
         idPrefix="job"
         label="Runs"
+        timeZone={timeZone || undefined}
         manual
       />
       <FieldRow>

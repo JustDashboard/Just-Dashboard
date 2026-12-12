@@ -25,6 +25,7 @@ import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import {
   draftBody,
+  editDraftKey,
   nameTaken,
   startDraft,
   whatProblem,
@@ -97,7 +98,7 @@ export function EditBackup() {
   )
   const resources = useMemo<BackupResource[]>(() => coverage.data?.resources ?? [], [coverage.data])
 
-  const key = `backups.job.${jobId}`
+  const key = editDraftKey(jobId)
   const [held, setHeld] = useMemoryState<Held | null>(key, null)
   const start = (opened: BackupJob): Held => {
     const first = startDraft({
@@ -257,7 +258,9 @@ export function EditBackup() {
             canEdit
             dirty={dirty}
             changes={changes}
-            invalid={invalid}
+            // While the job has changed under the draft the bar's Save would
+            // only be refused again: the notice's two choices are the way on.
+            invalid={invalid || conflict}
             applies="immediately"
             error={refusal}
             onSave={() => save()}
@@ -301,7 +304,12 @@ export function EditBackup() {
               title="When it runs"
               state={`${scheduleLabel(opened.schedule)} · ${retentionLabel(opened)}`}
             >
-              <WhenFields draft={draft} onChange={change} opened={opened} />
+              <WhenFields
+                draft={draft}
+                onChange={change}
+                opened={opened}
+                timeZone={coverage.data?.timeZone}
+              />
               {problemNote(problems.when)}
             </SettingSection>
           </SettingForm>

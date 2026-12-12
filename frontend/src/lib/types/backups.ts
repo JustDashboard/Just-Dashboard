@@ -162,6 +162,8 @@ export type BackupResource = {
 export type BackupResourceReport = {
   resources: BackupResource[]
   unavailable: Record<string, string>
+  /** The zone a job's schedule fires in: the backend's clock, by IANA name. */
+  timeZone?: string
 }
 
 export type BackupArchiveEntry = {
