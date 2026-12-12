@@ -21,6 +21,7 @@ import {
   machineWords,
   methodWords,
   recordAccounts,
+  sourceName,
   type HistoryFilters,
   type HistoryRow,
 } from "@/components/security/logins-reading"
@@ -246,7 +247,7 @@ function HistoryFoot({
     source,
     history.begins && `the record begins ${calendarDate(history.begins)}`,
     history.methodsFrom &&
-      `sign-in methods from ${history.methodsFrom}${history.methodsSince ? ` since ${calendarDate(history.methodsSince)}` : ""}`,
+      `sign-in methods from ${sourceName(history.methodsFrom)}${history.methodsSince ? ` since ${calendarDate(history.methodsSince)}` : ""}`,
   ].filter(Boolean)
   const older = history.more && limit < 2000
   if (!older && facts.length === 0) return null
@@ -365,9 +366,9 @@ function HistoryLine({ row }: { row: HistoryRow }) {
         <RecordMark record={record} />
         <span className="truncate font-mono text-body text-foreground">{record.user}</span>
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="min-w-0 truncate">
         {record.from ? (
-          <Address ip={record.from} />
+          <Address ip={record.from} className="max-w-full" />
         ) : (
           <span className="text-muted-foreground">console</span>
         )}

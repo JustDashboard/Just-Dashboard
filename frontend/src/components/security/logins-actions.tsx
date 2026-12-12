@@ -30,7 +30,7 @@ export function useEndSession(onEnded: () => void) {
   const end = (session: LoginSession) => {
     const from = sessionFrom(session)
     return confirm({
-      title: session.you ? "End your own session" : `End ${session.user}'s session`,
+      title: `End ${session.user}'s session`,
       confirmLabel: "End",
       subject: {
         mark: <InitialsMark name={session.user} size="md" />,
@@ -42,10 +42,12 @@ export function useEndSession(onEnded: () => void) {
           </span>
         ),
       },
+      // "Your address", not "yours": the address is all the server knows, and
+      // somebody else behind the same NAT shares it.
       description: session.you ? (
         <p>
-          This session comes from the address you are using now. Ending it closes the shell you may
-          be typing in.
+          This session comes from your address. If it is yours, ending it closes the shell you are
+          typing in.
         </p>
       ) : session.how === "dashboard" ? (
         <p>This is one of this dashboard&rsquo;s own terminals. Its tab closes with it.</p>

@@ -257,7 +257,11 @@ export type LoginSession = {
   how?: "ssh" | "console" | "dashboard" | "local"
   /** The terminal's foreground command, as `w` shows it. */
   running?: string
-  /** The session comes from the address this browser does. */
+  /**
+   * The session comes from the address this browser does. Only the address
+   * is known, so two people behind one NAT both match: the page says "your
+   * address", never "you".
+   */
   you?: boolean
   /** The dashboard terminal's id, for a session that is one. */
   terminal?: string
@@ -336,6 +340,8 @@ export type TriedAccount = {
   last?: string
   /** This host has an account by this name. */
   exists?: boolean
+  /** The account exists and its shell (nologin, false) refuses a login. */
+  noLogin?: boolean
 }
 
 /** A login from an address that had been refused before it in the window. */
