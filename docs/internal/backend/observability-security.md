@@ -527,10 +527,14 @@ is `100.64.0.0/10` and Tailscale's IPv6 `fd7a:115c:a1e0::/48`; link-local ranges
 Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`; not `tunl0`, the
 kernel's IP-in-IP device Calico brings up) or by the kernel's `DEVTYPE=wireguard` in
 `/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is still found. Tailscale's
-device is the one named `tailscale*` or holding an address in its `fd7a:115c:a1e0::/48`, which no other
-network hands out, so `tailscaled --tun=<name>` is found too; an ISP's CGNAT address on an ordinary
-device is not a tailnet, and nor is one on a renamed device of a host with IPv6 off (Cloudflare WARP's
-device holds one too), which is then found by name only. The kernel's own tunnels (`sit0`, `ip6tnl0`,
+device is the one carrying an address Tailscale itself gives this node (`Self.TailscaleIPs` from
+`tailscale status --json`, read by `selfcfg.DetectTailscale`), so `tailscaled --tun=<name>` is found
+whatever it is called and with IPv6 off, and Cloudflare WARP's device, which holds a CGNAT address too,
+never is. The question is bounded (3 s) and its answer held for 30 s (`netsec/tailnet_self.go`): one
+request asks at a time and the rest take the last answer. Where Tailscale is absent or does not
+answer, the device is the one named `tailscale*` or holding an address in its `fd7a:115c:a1e0::/48`,
+which no other network hands out; an ISP's CGNAT address on an ordinary device is not a tailnet, and
+nor then is one on a renamed device of a host with IPv6 off. The kernel's own tunnels (`sit0`, `ip6tnl0`,
 `gre0`, `gretap0`, `erspan0`, `ip_vti0`, `ip6_vti0`, `ip6gre0`) are no overlay. The backend shares the
 host's network namespace (`network_mode: host`), so these are the host's devices. `TailnetInterface` names that device, for the boundary. The setting lives in an env file nobody re-reads after
 install day, which is exactly why it belongs on screen. The handler adds `Client`, the address the
