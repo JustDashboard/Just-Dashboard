@@ -509,6 +509,64 @@ func TestAllErrorsReadsOneReportAtATime(t *testing.T) {
 	}
 }
 
+// A request that waited while another read the report takes that report,
+// though the log grew in the meantime: on a host whose logs are being
+// written every waiter's sizes differ from the report's, and insisting on
+// them would read the same files again for each waiter in turn.
+func TestAllErrorsWaiterTakesTheReportReadWhileItWaited(t *testing.T) {
+	h := newErrorLogHost(t)
+	path := h.log(t, "error.log", refusedLine(time.Minute, "a.test", "127.0.0.1:3000"))
+	resolved, err := confineLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := h.service.allErrors.acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := time.Now().Add(-time.Hour)
+	done := make(chan ErrorReport, 1)
+	go func() {
+		report, _ := h.service.AllErrors(context.Background(), since)
+		done <- report
+	}()
+	// Let the waiter stat the log as it stands and start waiting.
+	time.Sleep(200 * time.Millisecond)
+
+	// The read under way finds the log a line longer than the waiter did.
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(refusedLine(time.Minute, "a.test", "127.0.0.1:3000") + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	read := ErrorReport{Scope: "all", Lines: 42, Groups: []ErrorGroup{}}
+	h.service.allErrors.put([]errorFileStat{statErrorFile(errorFile{path: resolved})}, since, time.Now(), read)
+	release()
+
+	select {
+	case report := <-done:
+		if report.Lines != 42 {
+			t.Fatalf("the waiter read the log again: %d lines", report.Lines)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiter did not return")
+	}
+
+	// A report for other files is not one a waiter takes.
+	var c allErrorsCache
+	asked := c.generation()
+	c.put([]errorFileStat{{path: "/a"}}, since, time.Now(), read)
+	if _, ok := c.sharedSince(asked, []errorFileStat{{path: "/b"}}, since); ok {
+		t.Fatal("took a report of other files")
+	}
+	if _, ok := c.sharedSince(c.generation(), []errorFileStat{{path: "/a"}}, since); ok {
+		t.Fatal("took a report put before the wait")
+	}
+}
+
 // Which sixty groups the report keeps is decided once every file is read:
 // sixty kinds of warning in nginx's main log do not push a later site's
 // error out of the report.

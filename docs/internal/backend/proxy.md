@@ -2549,8 +2549,10 @@
   (`allErrorsCacheFor`, under the page's 30-second poll) and answers a window starting within as much
   of its own while every file's size and modification time are unchanged, so two tabs share one
   read; and reports are read one at a time (`allErrorsCache.acquire`), so requests that arrive
-  together wait for the one under way and are answered from its report, and one whose time runs out
-  while it waits is a 503 `busy`. A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
+  together wait for the one under way and are answered from its report (`sharedSince`: the same files
+  and window, whatever their sizes, since a written log has grown by the time a waiter is let in), and
+  one whose time runs out while it waits is a 503 `busy`, which the page waits out with the last
+  report still drawn (`useErrorReport`). A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
   a regular file (`tailRead`), so a link put where a confined path was is refused and a FIFO under
   the log root cannot hold the read open; a line's head alone is matched for its time and level, and
   its pattern is made from its message's first 2 KB and clipped to 600 bytes, so a megabyte-long line

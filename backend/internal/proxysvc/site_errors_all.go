@@ -74,7 +74,37 @@ type allErrorsCache struct {
 	// while it waits stops waiting.
 	once    sync.Once
 	reading chan struct{}
+	// gen counts the reports put, so a request that waited for a read can
+	// tell one was finished while it waited (sharedSince).
+	gen uint64
 }
+
+func (c *allErrorsCache) generation() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gen
+}
+
+// sharedSince is the report a read that finished while the caller waited
+// put, for the same files and a window starting within as much of the
+// caller's. Its sizes may differ from what the caller stat'ed: on a host
+// whose logs are being written they always do, and a waiter that insisted
+// on its own sizes would read the same files again, each in its turn, which
+// is what reading one at a time is there to prevent. What it holds was read
+// after the caller asked, so it is as current as the caller's own read.
+func (c *allErrorsCache) sharedSince(asked uint64, files []errorFileStat, since time.Time) (ErrorReport, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen == asked || c.at.IsZero() || since.Sub(c.since).Abs() >= allErrorsCacheFor ||
+		!slices.EqualFunc(files, c.files, sameErrorFile) {
+		return ErrorReport{}, false
+	}
+	return c.report.clone(), true
+}
+
+// sameErrorFile is whether two stats are of the same file named by the same
+// sites, whatever its size and time.
+func sameErrorFile(a, b errorFileStat) bool { return a.path == b.path && a.sites == b.sites }
 
 // acquire waits for the report being read, if one is, and holds the read for
 // the caller until release is called; it gives up when ctx ends.
@@ -109,6 +139,7 @@ func (c *allErrorsCache) put(files []errorFileStat, since, now time.Time, report
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.report, c.files, c.since, c.at = report.clone(), files, since, now
+	c.gen++
 }
 
 // clone copies the slices a caller might append to, so a cached report is
@@ -175,6 +206,7 @@ func (s *Service) allErrorsAt(ctx context.Context, since, now time.Time) (ErrorR
 	if hit, ok := s.allErrors.get(stats, since, now); ok {
 		return hit, nil
 	}
+	asked := s.allErrors.generation()
 	release, err := s.allErrors.acquire(ctx)
 	if err != nil {
 		return report, err
@@ -182,6 +214,9 @@ func (s *Service) allErrorsAt(ctx context.Context, since, now time.Time) (ErrorR
 	defer release()
 	// Another request may have read the same files while this one waited.
 	if hit, ok := s.allErrors.get(stats, since, now); ok {
+		return hit, nil
+	}
+	if hit, ok := s.allErrors.sharedSince(asked, stats, since); ok {
 		return hit, nil
 	}
 
