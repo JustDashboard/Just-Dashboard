@@ -339,7 +339,8 @@ const zoneFormats = new Map<string, Intl.DateTimeFormat>()
 export function zoneName(timeZone: string): string {
   const posix = /^Etc\/GMT([+-])(\d{1,2})$/.exec(timeZone)
   if (!posix) return timeZone
-  return `UTC${posix[1] === "-" ? "+" : "−"}${Number(posix[2])}`
+  const hours = Number(posix[2])
+  return hours === 0 ? "UTC" : `UTC${posix[1] === "-" ? "+" : "−"}${hours}`
 }
 
 export function supportsCronTimeZone(timeZone: string): boolean {

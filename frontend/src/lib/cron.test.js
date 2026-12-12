@@ -94,20 +94,24 @@ describe("recognising a preset", () => {
   })
 })
 
-// A deployment's schedule names its zone, and the server walks that zone's
-// wall clock. The preview has to land on the same instants, or the timeline
-// promises a run at a time the server never fires.
 describe("naming a zone", () => {
   test("says a POSIX Etc/GMT zone as the offset it is, not its flipped sign", () => {
     expect(zoneName("Etc/GMT-2")).toBe("UTC+2")
     expect(zoneName("Etc/GMT+5")).toBe("UTC−5")
     expect(zoneName("Etc/GMT-14")).toBe("UTC+14")
+    expect(zoneName("Etc/GMT+12")).toBe("UTC−12")
+    expect(zoneName("Etc/GMT+0")).toBe("UTC")
+    expect(zoneName("Etc/GMT-0")).toBe("UTC")
+    expect(zoneName("Asia/Kolkata")).toBe("Asia/Kolkata")
     expect(zoneName("Europe/Berlin")).toBe("Europe/Berlin")
     expect(zoneName("UTC")).toBe("UTC")
     expect(zoneName("Etc/GMT")).toBe("Etc/GMT")
   })
 })
 
+// A deployment's schedule names its zone, and the server walks that zone's
+// wall clock. The preview has to land on the same instants, or the timeline
+// promises a run at a time the server never fires.
 describe("the next runs in a named zone", () => {
   const utc = (iso) => new Date(iso)
 
