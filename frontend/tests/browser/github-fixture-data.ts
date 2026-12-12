@@ -155,6 +155,14 @@ const ROLE_RANK: Record<GitHubRole, number> = {
   admin: 5,
 }
 const LEVEL: Record<string, number> = { read: 1, write: 2, admin: 3 }
+/** A permission as the backend names it in a reason (`githubrepos.permissionWords`). */
+const PERMISSION_NAME: Record<string, string> = {
+  administration: "Administration",
+  contents: "Contents",
+  pull_requests: "Pull requests",
+  issues: "Issues",
+  actions: "Actions",
+}
 
 /** The same policy as `githubrepos.ComputeAbilities`, for the fixtures only. */
 export function abilitiesFor(
@@ -171,11 +179,13 @@ export function abilitiesFor(
     level: string,
     unarchived: boolean,
   ) => {
-    if (ROLE_RANK[role] < ROLE_RANK[min]) {
+    if (installation.suspended) {
+      reasons[key] = `The GitHub App is suspended on ${installation.account.login}.`
+    } else if (ROLE_RANK[role] < ROLE_RANK[min]) {
       reasons[key] = `Your role on ${repo.fullName} is ${role}; this needs ${min}.`
     } else if ((LEVEL[installation.permissions[permission]] ?? 0) < LEVEL[level]) {
       reasons[key] =
-        `The GitHub App was not granted ${permission}: ${level} on ${installation.account.login}. Accept the permission on GitHub, then refresh.`
+        `The GitHub App was not granted ${PERMISSION_NAME[permission] ?? permission}: ${level} on ${installation.account.login}. Accept the permission on GitHub, then refresh.`
     } else if (unarchived && repo.archived) {
       reasons[key] = `${repo.fullName} is archived, so it is read-only until it is unarchived.`
     } else return true
@@ -188,8 +198,12 @@ export function abilitiesFor(
     merge: check("merge", "write", "contents", "write", true),
     pulls: check("pulls", "triage", "pull_requests", "write", true),
     issues: check("issues", "triage", "issues", "write", true),
-    createIssues: check("createIssues", "read", "issues", "write", true) && hasIssues,
+    createIssues: check("createIssues", "read", "issues", "write", true),
     actions: check("actions", "write", "actions", "write", true),
+  }
+  if (can.createIssues && !hasIssues) {
+    can.createIssues = false
+    reasons.createIssues = `Issues are switched off on ${repo.fullName}.`
   }
   return Object.keys(reasons).length ? { ...can, reasons } : can
 }

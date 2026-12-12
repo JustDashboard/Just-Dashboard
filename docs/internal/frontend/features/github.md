@@ -95,8 +95,8 @@ the main one), one on a phone.
   has more than one of either), the sort (`GITHUB_SORT_LABEL`), and a refresh that asks GitHub
   again (`?refresh=1`). The chips are All, Public, Private and Archived with counts; a state
   nothing is in gets no chip unless it is chosen. The filters live in
-  `useSessionState(GITHUB_LIST_FILTERS_KEY)` and go through `narrowRepositories`, which the
-  repository page's rail reads too.
+  `useSessionState(GITHUB_LIST_FILTERS_KEY)` and go through `narrowRepositories`, so the way back
+  from a repository's page finds the list as it was left.
 - *The cards* (`home/repo-card.tsx`, `RepoCard`), one, two then three to a row
   (`REPO_CARD_GRID`), each `h-40` whatever it says: the language's logo on the tile (`RepoMark`),
   the name (the link, `Open owner/name`) with Private or Internal, the owner's face and login with

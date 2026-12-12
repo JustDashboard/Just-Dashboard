@@ -510,7 +510,7 @@ export function RepoWorkspace({
   return (
     <Workspace
       name="Git"
-      search={shown === "history"}
+      search={shown === "history" || shown === "branches"}
       stateKey={`git.${repo.path}.${shown}`}
       refresh={onChanged}
       escape={() => {
@@ -1025,7 +1025,7 @@ export function RepoWorkspace({
                   <BranchesPanel
                     key={`${head.head ?? ""}:${head.branch}`}
                     repoPath={repo.path}
-                    current={branch || "HEAD"}
+                    head={head}
                     busy={busy}
                     canControl={canControl}
                     canDestruct={canDestruct}

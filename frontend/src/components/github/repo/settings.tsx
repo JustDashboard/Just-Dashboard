@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Field, FieldRow } from "@/components/form"
 import { DangerRow, DangerRows } from "@/components/settings/danger-row"
 import { SaveBarProvider } from "@/components/settings/save-bar"
@@ -17,7 +17,9 @@ import {
 } from "@/components/ui/select"
 import { useRepoActs } from "@/components/github/repo/acts"
 import {
+  archivedReason,
   changeCount,
+  checkoutsMovedWords,
   draftOf,
   nameProblem,
   parseTopics,
@@ -26,9 +28,12 @@ import {
   type SettingsDraft,
 } from "@/components/github/repo/model"
 import { useActReason, useRepo } from "@/components/github/repo/shared"
+import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { ApiError, get, patch } from "@/lib/api"
+import { ApiError, get, patch, post } from "@/lib/api"
+import { checkoutMoves } from "@/lib/github"
 import { notify } from "@/lib/toast"
+import type { GitRepo } from "@/lib/types"
 import type {
   GitHubBranchPage,
   GitHubRepositoryDetail,
@@ -41,7 +46,7 @@ const FEATURES: Toggle[] = [
   {
     key: "hasIssues",
     title: "Issues",
-    info: "Turned off, the Issues tab disappears for everyone.",
+    info: "Off, the Issues view is gone for everyone.",
   },
   { key: "hasWiki", title: "Wiki", info: "Pages anyone with access can read." },
   { key: "hasProjects", title: "Projects", info: "Boards for planning work in this repository." },
@@ -88,35 +93,107 @@ const MERGING: Toggle[] = [
  * may change them. Without the right to change them, every value is still
  * read, in its control's place, with the reason at the form's foot.
  *
- * A rename moves the page to the repository's new address. The danger
- * zone is last: archiving, visibility and deletion, each asking first.
+ * A rename moves the page to the repository's new address, and this
+ * server's checkouts of it with it (`moveCheckouts`). The danger zone is
+ * last: archiving, visibility and deletion, each asking first.
  */
-export function RepoSettings({ onRenamed }: { onRenamed: (name: string) => void }) {
+export function RepoSettings({
+  onRenamed,
+  checkouts,
+  onDirty,
+}: {
+  onRenamed: (name: string) => void
+  /** This repository's checkouts on this server, or undefined while Local Git has not said. */
+  checkouts?: GitRepo[]
+  /** Told whether an edit waits unsaved, so the page can mark the view that holds it. */
+  onDirty?: (dirty: boolean) => void
+}) {
   const { repo } = useRepo()
   return (
     <SaveBarProvider>
       <SettingsColumn>
         {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
-        <SettingsForm key={JSON.stringify(draftOf(repo))} onRenamed={onRenamed} />
+        <SettingsForm
+          key={JSON.stringify(draftOf(repo))}
+          onRenamed={onRenamed}
+          checkouts={checkouts}
+          onDirty={onDirty}
+        />
         <DangerZone />
       </SettingsColumn>
     </SaveBarProvider>
   )
 }
 
-function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
+/**
+ * Points this server's checkouts of a renamed repository at its new name,
+ * through Local Git's own remote change (`POST /git/remote/update`, audited,
+ * `service.control` as the save itself), so the page, which knows them by
+ * their remote, lists them again at the new address. Each is changed from the
+ * address Local Git listed, which the backend holds to: a remote set to
+ * another meanwhile, or listed through the account's `insteadOf`, is left.
+ * GitHub sends the old name on, so one left behind still fetches; the words
+ * say which, by folder. Without the right, or for a remote this cannot
+ * rewrite, they stay as they are. Undefined when the repository has no
+ * checkout here.
+ */
+async function moveCheckouts(
+  known: GitRepo[] | undefined,
+  from: string,
+  to: string,
+  allowed: boolean,
+): Promise<string | undefined> {
+  // The rename itself has landed: nothing here may turn it into a refusal.
+  try {
+    const plan = checkoutMoves(known ?? (await get<{ repos?: GitRepo[] }>("/git/")).repos, from, to)
+    const moves = allowed ? plan.moves : []
+    const stuck = allowed ? plan.stuck : [...plan.moves.flatMap((m) => m.checkouts), ...plan.stuck]
+    // One at a time: two spellings of one repository's path would race for its config.
+    const moved: GitRepo[] = []
+    const failed: GitRepo[] = []
+    for (const move of moves) {
+      try {
+        await post(
+          "/git/remote/update",
+          { name: "origin", url: move.url, from: move.from },
+          { query: { path: move.path } },
+        )
+        moved.push(...move.checkouts)
+      } catch {
+        failed.push(...move.checkouts)
+      }
+    }
+    return checkoutsMovedWords({
+      moved: moved.length,
+      stuck: [...failed, ...stuck].map((checkout) => checkout.path),
+      from,
+      to,
+    })
+  } catch {
+    return undefined
+  }
+}
+
+function SettingsForm({
+  onRenamed,
+  checkouts,
+  onDirty,
+}: {
+  onRenamed: (name: string) => void
+  checkouts?: GitRepo[]
+  onDirty?: (dirty: boolean) => void
+}) {
   const { repo, path, refresh } = useRepo()
+  const { can } = useAuth()
   const administer = useActReason("administer")
-  const held =
-    administer ??
-    (repo.archived
-      ? `${repo.fullName} is archived, so its settings are read-only until it is unarchived.`
-      : undefined)
+  // The archive's own sentence, as Access and the backend say it.
+  const held = administer ?? (repo.archived ? archivedReason(repo.fullName) : undefined)
   const canEdit = !held
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(repo))
   const [topicsText, setTopicsText] = useState((repo.topics ?? []).join(", "))
   const [saving, setSaving] = useState(false)
-  const [refused, setRefused] = useState<{ message: string; field?: string }>()
+  // What a refused save sent, so an edit made after it is not marked refused.
+  const [refused, setRefused] = useState<{ message: string; field?: string; sent: string[] }>()
   const branches = usePoll(
     (signal) => get<GitHubBranchPage>(path("/branches"), { page: 1 }, signal),
     0,
@@ -127,6 +204,11 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
   const changes = settingsChanges(repo, draft)
   const count = changeCount(changes)
   const dirty = count > 0
+  // Once another view is open the bar still says an edit waits, but not
+  // where; the page marks the Settings view for as long as it does.
+  useEffect(() => {
+    onDirty?.(dirty)
+  }, [dirty, onDirty])
   const errors = {
     name: draft.name !== repo.name ? nameProblem(draft.name) : undefined,
     topics: draft.topics.map(topicProblem).find(Boolean),
@@ -152,25 +234,42 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
     setRefused(undefined)
     try {
       const saved = await patch<GitHubRepositoryDetail>(path(), changes)
-      notify.success("Saved")
-      if (changes.name && saved.name !== repo.name) onRenamed(saved.name)
+      const renamed = Boolean(changes.name) && saved.name !== repo.name
+      // Before the page moves, so the new address reads the checkouts there.
+      const description = renamed
+        ? await moveCheckouts(checkouts, repo.fullName, saved.fullName, can("service.control"))
+        : undefined
+      notify.success("Saved", description ? { description } : undefined)
+      if (renamed) onRenamed(saved.name)
       else refresh()
       return true
     } catch (err) {
       setRefused({
         message: err instanceof Error ? err.message : String(err),
         field: err instanceof ApiError ? err.field : undefined,
+        sent: Object.keys(changes),
       })
+      // The form says it at its foot, screens below the field being saved, and
+      // GitHub's refusals name no field: the reader is told where they are.
+      notify.error("GitHub did not save the settings", err)
       return false
     } finally {
       setSaving(false)
     }
   }
-  const sectionStatus = (keys: string[]) =>
-    settingStatus({
-      dirty: keys.some((key) => key in changes),
-      refused: Boolean(refused && (!refused.field || keys.includes(refused.field))),
+  // A refused save marks only the sections holding a change it sent: GitHub
+  // names no field, and a section nothing was sent from was refused nothing.
+  const sectionStatus = (keys: string[]) => {
+    const edited = keys.filter((key) => key in changes)
+    return settingStatus({
+      dirty: edited.length > 0,
+      refused: Boolean(
+        refused &&
+        edited.some((key) => refused.sent.includes(key)) &&
+        (!refused.field || keys.includes(refused.field)),
+      ),
     })
+  }
 
   return (
     <SettingForm
@@ -188,7 +287,6 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
     >
       <SettingSection
         title="General"
-        state={<span className="font-mono">{repo.fullName}</span>}
         status={sectionStatus([
           "name",
           "description",
@@ -338,9 +436,7 @@ function Toggles({
 function DangerZone() {
   const { repo } = useRepo()
   const acts = useRepoActs()
-  const administer = useActReason("administer")
-  const visibility = useActReason("administer", { destructive: true })
-  const remove = useActReason("delete", { destructive: true })
+  const { archive: administer, visibility, remove } = acts.reasons
   return (
     <SettingSection title="Danger zone" tone="danger">
       <DangerRows>
@@ -350,7 +446,7 @@ function DangerZone() {
             administer ??
             (repo.archived
               ? "Takes pushes, issues and pull requests again."
-              : "Makes it read-only for everyone until it is unarchived. Nothing is deleted.")
+              : "Read-only for everyone until unarchived. Nothing is deleted.")
           }
           action={
             !administer && (
@@ -366,7 +462,7 @@ function DangerZone() {
             visibility ??
             (acts.goingPublic
               ? "Everyone will see its code and history."
-              : "Others lose their stars and watches, and public forks may be detached.")
+              : "Others lose their stars and watches; public forks may be detached.")
           }
           facts={<>Now {repo.visibility}</>}
           action={
@@ -380,8 +476,7 @@ function DangerZone() {
         <DangerRow
           title="Delete"
           sentence={
-            remove ??
-            "Deletes it on GitHub with its issues, pull requests and wiki. This cannot be undone from here."
+            remove ?? "With its issues, pull requests and wiki. Cannot be undone from here."
           }
           action={
             !remove && (

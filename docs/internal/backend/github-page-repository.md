@@ -100,13 +100,16 @@ Paths above are relative to `/repos/{owner}/{repo}`. "Walk" follows the Link hea
 Notes per area:
 
 - **Branches.** The default branch is marked from `Repository.DefaultBranch` and **refused for
-  deletion with 400** before the confirmation reaches GitHub. Creating from a name reads that branch's
-  tip first; from a 40-hex sha asks nothing first. Protection: `GET /branches/{b}` says whether
-  classic protection is on (anyone may read it); the protection detail needs admin, and GitHub's 404
-  there means "not an admin" once the branch said it is protected. Rules are summarised per type in
-  words ("Pull request with 2 approvals, code owner review", "Required checks: build, test", "No force
-  pushes", "Linear history", "Commit messages must start with …"); an unknown type is shown by its
-  name. A branch with rules counts as protected.
+  deletion with 400** before the confirmation reaches GitHub. GitHub lists branches by name, so past
+  a hundred the default may sit on a later page: the first page then carries it first, read alone
+  (`GET /branches/{default}`; a failure there leaves the page as listed), and its own page lists it
+  again for the reader to keep once. Creating from a name reads that branch's tip first; from a
+  40-hex sha asks nothing first. Protection: `GET /branches/{b}` says whether classic protection is
+  on (anyone may read it); the protection detail needs admin, and GitHub's 404 there means "not an
+  admin" once the branch said it is protected. Rules are summarised per type in words ("Pull request
+  with 2 approvals, code owner review", "Required checks: build, test", "No force pushes", "Linear
+  history", "Commit messages must start with …"); an unknown type is shown by its name. A branch
+  with rules counts as protected.
 - **Pull requests.** GitHub's list has no merged filter: `closed` and `merged` both read a page of
   closed ones and keep their half (`merged_at` set or not), so a page may be short; `hasMore` still
   comes from Link. Reviews keep each reviewer's latest verdict; a later COMMENTED review does not
