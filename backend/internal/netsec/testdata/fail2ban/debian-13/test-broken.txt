@@ -1,0 +1,4 @@
+2026-12-11 12:32:21,638 fail2ban                [4921]: ERROR   Failed during configuration: File contains no section headers.
+file: '/etc/fail2ban/jail.d/zz-broken.local', line: 1
+'[sshd\n'
+2026-12-11 12:32:21,638 fail2ban                [4921]: ERROR   ERROR: test configuration failed

@@ -1,10 +1,9 @@
 import { Bug } from "@/components/icons"
 import { FactLine } from "@/components/fact-line"
 import { ProductLogo } from "@/components/product-logo"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { WireMark } from "@/components/wire/wire"
 import type { EngineId } from "@/components/security/intrusion-model"
 
 /**
@@ -82,15 +81,7 @@ export function EngineWaiting({
       {lines > 0 && (
         <ReadingLines aria-hidden>
           {Array.from({ length: lines }, (_, index) => (
-            <ReadingLine
-              key={index}
-              mark={
-                <WireMark size="md">
-                  <span />
-                </WireMark>
-              }
-              name={" "}
-            >
+            <ReadingLine key={index} mark={<ReadingMark />} name={" "}>
               <NoReading>No reading yet</NoReading>
             </ReadingLine>
           ))}

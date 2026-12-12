@@ -7,7 +7,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Bone } from "@/components/bone"
 import { NetworkFact } from "@/components/client-mark"
 import { Status, type Verdict } from "@/components/status-dot"
-import { Tag } from "@/components/tag"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
 export const EXPOSURE_GRADE: Record<Exposure["grade"], { label: string; verdict: Verdict }> = {
@@ -37,41 +37,65 @@ const GRADE_GLYPH: Record<Exposure["grade"], Icon> = {
  * install day. On screen it stays true: a machine that quietly became
  * reachable from the internet says so here instead of waiting to be found.
  *
- * It is the section's identity line, the shape the host Overview gives the
- * machine and the account pages give a session: the way in drawn as itself
- * (Tailscale's mark on a tailnet-only panel), the grade as the title in the
- * colour of its verdict, and what it was read from as the facts after it —
- * the allowed ranges, the interfaces, the tailnet address, and the address
- * this browser arrived from, which is the one every lockout guard on these
- * pages compares against. The right end is the page's other verdict, the
- * posture's, so the two answers the page is opened for share one line.
+ * It is the section's identity line: the way in drawn as itself (Tailscale's
+ * mark on a tailnet-only panel), the grade as the title in the colour of its
+ * verdict (an allowlist that admits every address is "Open to the internet"
+ * in red), and after it only what the line is read for: the address this
+ * browser arrived from, which every lockout guard on these pages compares
+ * against, and this host's tailnet address. The
+ * allowed ranges and the interfaces are the Protection table's Dashboard
+ * access row, so the line does not say them twice.
  */
 export function ExposureIdentity({
   exposure,
+  failed,
+  onRetry,
   aside,
 }: {
   exposure: Exposure | undefined
+  /** The read failed and holds nothing: the line says so, with Retry. */
+  failed?: boolean
+  onRetry?: () => void
   aside?: React.ReactNode
 }) {
-  // Waiting, it is the line itself with bones for its words: a title and four
-  // facts, which wrap under the tile on a phone as the facts they stand for
-  // do. It was a tile beside two bones on one row at every width, a line of
-  // facts shorter than the loaded line at 390px, so what is under it moved
-  // down when the exposure landed.
+  if (!exposure && failed) {
+    return (
+      <IdentityHeader
+        fallback={Globe}
+        title={
+          <span className="flex h-6 min-w-0 items-center gap-2.5">
+            <Status tone="warning" label="Unreadable" className="text-title" />
+          </span>
+        }
+        facts={
+          <Fact>
+            <span className="inline-flex items-center gap-2 align-top">
+              <span>how the dashboard is reached</span>
+              {onRetry && (
+                <Button size="xs" variant="outline" onClick={onRetry}>
+                  Retry
+                </Button>
+              )}
+            </span>
+          </Fact>
+        }
+        aside={aside}
+      />
+    )
+  }
+  // Waiting, it is the line itself with bones for its words: a title and the
+  // two facts a tailnet-only panel has, the grade the install sets up, so
+  // what is under it does not move when the exposure lands. Each bone is as
+  // wide as its fact, so on a phone they wrap to the two lines the facts do.
   if (!exposure) {
     return (
       <IdentityHeader
         logo={<Skeleton className="size-12 rounded-xl" />}
         title={<Bone className="w-36" />}
-        // As wide as the facts of a tailnet-only panel, the grade the install
-        // sets up, so on a phone they wrap to the three lines those facts do.
         facts={
           <>
-            <Bone className="w-40" />
-            {/* The interfaces are tags, a tag's padding taller than the line's words. */}
-            <Bone className="h-[18.5px] w-28" />
-            <Bone className="w-40" />
-            <Bone className="w-52" />
+            <Bone className="w-48" />
+            <Bone className="w-48" />
           </>
         }
         aside={aside}
@@ -93,38 +117,6 @@ export function ExposureIdentity({
       }
       facts={
         <>
-          <Fact>
-            <span className="inline-flex min-w-0 flex-wrap items-center gap-1 align-top">
-              <span>allowed</span>
-              {exposure.allowlist.length === 0 ? (
-                <span className="font-medium text-warning">every address</span>
-              ) : (
-                exposure.allowlist.map((cidr) => <Cidr key={cidr} cidr={cidr} />)
-              )}
-            </span>
-          </Fact>
-          {exposure.interfaces.length > 0 && (
-            <Fact>
-              <span className="inline-flex min-w-0 flex-wrap items-center gap-1 align-top">
-                <span>via</span>
-                {exposure.interfaces.map((name) => (
-                  <Tag key={name} mono>
-                    {name}
-                  </Tag>
-                ))}
-              </span>
-            </Fact>
-          )}
-          {exposure.tailscaleIp && (
-            <Fact>
-              <span className="inline-flex items-center gap-1 align-top">
-                <span>this host</span>
-                <span className="font-mono text-foreground" title="This host's tailnet address">
-                  {exposure.tailscaleIp}
-                </span>
-              </span>
-            </Fact>
-          )}
           {exposure.client && (
             <Fact>
               <span className="inline-flex min-w-0 items-center gap-1 align-top">
@@ -143,24 +135,19 @@ export function ExposureIdentity({
               </span>
             </Fact>
           )}
+          {exposure.tailscaleIp && (
+            <Fact>
+              <span className="inline-flex items-center gap-1 align-top">
+                <span>this host</span>
+                <span className="font-mono text-foreground" title="This host's tailnet address">
+                  {exposure.tailscaleIp}
+                </span>
+              </span>
+            </Fact>
+          )}
         </>
       }
       aside={aside}
     />
-  )
-}
-
-/**
- * An allowed range as the Configuration page's allowlist draws one: the
- * address in the line's own ink and the prefix in the port hue, so a /0 is
- * seen before it is read.
- */
-function Cidr({ cidr }: { cidr: string }) {
-  const [address, prefix] = cidr.split("/")
-  return (
-    <span className="numeric font-mono text-foreground">
-      {address}
-      {prefix !== undefined && <span className="text-tag-pink">/{prefix}</span>}
-    </span>
   )
 }

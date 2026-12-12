@@ -606,10 +606,11 @@ func (s *Server) handleSysUserDisk(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-// accountHistorySample is how far back wtmp and btmp are read to find one
+// accountHistorySample is how many of the host's records are read to find one
 // account's rows. The whole host writes to them, and a public host's btmp is
-// mostly strangers.
-const accountHistorySample = 5000
+// mostly strangers. It is the login record's own bound: asking for more is
+// answered with that many all the same.
+const accountHistorySample = netsec.MaxHistory
 
 func (s *Server) handleSysUserHistory(w http.ResponseWriter, r *http.Request) error {
 	name := chi.URLParam(r, "name")
@@ -622,11 +623,13 @@ func (s *Server) handleSysUserHistory(w http.ResponseWriter, r *http.Request) er
 		limit = 50
 	}
 	out := map[string]any{"logins": []netsec.LoginRecord{}, "failed": []netsec.LoginRecord{}}
-	if records, err := s.modules.netsec.LoginHistory(ctx, accountHistorySample); err == nil {
-		out["logins"] = loginsOf(records, name, limit)
-	}
+	// The failures first: their month of sshd's lines is the read the login
+	// record's method join then narrows, so the journal is read once, not twice.
 	if records, err := s.modules.netsec.FailedLogins(ctx, accountHistorySample); err == nil {
 		out["failed"] = loginsOf(records, name, limit)
+	}
+	if records, err := s.modules.netsec.LoginHistory(ctx, accountHistorySample); err == nil {
+		out["logins"] = loginsOf(records, name, limit)
 	}
 	out["sudo"] = s.modules.linuxUsers.SudoHistory(ctx, name, limit)
 	httpx.JSON(w, http.StatusOK, out)
@@ -671,10 +674,9 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 		if !owned {
 			return httpx.BadRequest("%s has no sign-in running as process %d", name, pid)
 		}
-		if _, err := s.modules.netsec.Disconnect(ctx, int32(pid)); err != nil {
-			return httpx.Refused(err)
+		if _, err := s.endLoginSession(r, int(pid), "system.user.session.end", name); err != nil {
+			return err
 		}
-		httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"pid": pid})
 		httpx.NoContent(w)
 		return nil
 	}

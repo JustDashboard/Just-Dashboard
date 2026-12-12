@@ -1,0 +1,2 @@
+2026-12-11 12:32:02,299 fail2ban                [1800]: ERROR   Failed during configuration: Have not found any log file for sshd jail
+2026-12-11 12:32:02,299 fail2ban                [1800]: ERROR   ERROR: test configuration failed

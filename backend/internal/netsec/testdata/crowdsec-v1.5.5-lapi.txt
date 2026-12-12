@@ -1,0 +1,5 @@
+time="11-12-2026 12:30:49" level=warning msg="Crowdsec is not the latest version. Current version is 'v1.5.5' and the latest stable version is 'v1.8.3'. Please update it!"
+time="11-12-2026 12:30:49" level=warning msg="As a result, you will not be able to use parsers/scenarios/collections added to Crowdsec Hub after CrowdSec v1.8.3"
+time="11-12-2026 12:30:49" level=info msg="Loaded credentials from /etc/crowdsec/local_api_credentials.yaml"
+time="11-12-2026 12:30:49" level=info msg="Trying to authenticate with username localhost on http://0.0.0.0:8080/"
+time="11-12-2026 12:30:49" level=info msg="You can successfully interact with Local API (LAPI)"

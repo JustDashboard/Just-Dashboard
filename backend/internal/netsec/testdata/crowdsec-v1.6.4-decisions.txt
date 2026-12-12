@@ -1,0 +1,460 @@
+[
+ {
+  "capacity": 0,
+  "created_at": "2026-12-11T12:31:18Z",
+  "decisions": [
+   {
+    "duration": "29m53s",
+    "id": 5,
+    "origin": "cscli",
+    "scenario": "manual 'ban' from 'localhost'",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "2001:db8::7"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 5,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "manual 'ban' from 'localhost'",
+  "remediation": true,
+  "scenario": "manual 'ban' from 'localhost'",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "2001:db8::7",
+   "scope": "Ip",
+   "value": "2001:db8::7"
+  },
+  "start_at": "2026-12-11 12:31:18 +0000 UTC",
+  "stop_at": "2026-12-11 12:31:18 +0000 UTC",
+  "uuid": "00dda0ec-4a2e-4d83-8692-09a5cd7639f4"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-11T12:31:17Z",
+  "decisions": [
+   {
+    "duration": "59m52s",
+    "id": 4,
+    "origin": "cscli",
+    "scenario": "manual 'ban' from 'localhost'",
+    "scope": "Country",
+    "simulated": false,
+    "type": "ban",
+    "value": "XX"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 4,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "manual 'ban' from 'localhost'",
+  "remediation": true,
+  "scenario": "manual 'ban' from 'localhost'",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "XX",
+   "scope": "Country",
+   "value": "XX"
+  },
+  "start_at": "2026-12-11 12:31:17 +0000 UTC",
+  "stop_at": "2026-12-11 12:31:17 +0000 UTC",
+  "uuid": "ed8e60fa-b002-4917-aff1-26e812cdefe7"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-11T12:31:16Z",
+  "decisions": [
+   {
+    "duration": "23h59m50s",
+    "id": 3,
+    "origin": "cscli",
+    "scenario": "manual 'captcha' from 'localhost'",
+    "scope": "Range",
+    "simulated": false,
+    "type": "captcha",
+    "value": "198.51.100.0/24"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 3,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "manual 'captcha' from 'localhost'",
+  "remediation": true,
+  "scenario": "manual 'captcha' from 'localhost'",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "198.51.100.0/24",
+   "scope": "Range",
+   "value": "198.51.100.0/24"
+  },
+  "start_at": "2026-12-11 12:31:15 +0000 UTC",
+  "stop_at": "2026-12-11 12:31:15 +0000 UTC",
+  "uuid": "7679e050-bf5f-4f3f-9dcf-eaefa5f4c4d5"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-11T12:31:14Z",
+  "decisions": [
+   {
+    "duration": "3h59m49s",
+    "id": 2,
+    "origin": "cscli",
+    "scenario": "manual test",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "192.0.2.10"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 2,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "manual test",
+  "remediation": true,
+  "scenario": "manual test",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "192.0.2.10",
+   "scope": "Ip",
+   "value": "192.0.2.10"
+  },
+  "start_at": "2026-12-11 12:31:14 +0000 UTC",
+  "stop_at": "2026-12-11 12:31:14 +0000 UTC",
+  "uuid": "20e86a1b-a864-4d23-ac72-024535608271"
+ },
+ {
+  "capacity": 5,
+  "created_at": "2026-12-11T12:30:59Z",
+  "decisions": [
+   {
+    "duration": "3h59m34s",
+    "id": 1,
+    "origin": "crowdsec",
+    "scenario": "crowdsecurity/ssh-bf",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.45"
+   }
+  ],
+  "events": [
+   {
+    "meta": [
+     {
+      "key": "ASNNumber",
+      "value": "0"
+     },
+     {
+      "key": "IsInEU",
+      "value": "false"
+     },
+     {
+      "key": "datasource_path",
+      "value": "/var/log/test/auth.log"
+     },
+     {
+      "key": "datasource_type",
+      "value": "file"
+     },
+     {
+      "key": "log_type",
+      "value": "ssh_failed-auth"
+     },
+     {
+      "key": "machine",
+      "value": "web-1"
+     },
+     {
+      "key": "service",
+      "value": "ssh"
+     },
+     {
+      "key": "source_ip",
+      "value": "203.0.113.45"
+     },
+     {
+      "key": "target_user",
+      "value": "admin"
+     },
+     {
+      "key": "timestamp",
+      "value": "2026-12-11T13:30:58Z"
+     }
+    ],
+    "timestamp": "2026-12-11 13:30:58 +0000 UTC"
+   },
+   {
+    "meta": [
+     {
+      "key": "ASNNumber",
+      "value": "0"
+     },
+     {
+      "key": "IsInEU",
+      "value": "false"
+     },
+     {
+      "key": "datasource_path",
+      "value": "/var/log/test/auth.log"
+     },
+     {
+      "key": "datasource_type",
+      "value": "file"
+     },
+     {
+      "key": "log_type",
+      "value": "ssh_failed-auth"
+     },
+     {
+      "key": "machine",
+      "value": "web-1"
+     },
+     {
+      "key": "service",
+      "value": "ssh"
+     },
+     {
+      "key": "source_ip",
+      "value": "203.0.113.45"
+     },
+     {
+      "key": "target_user",
+      "value": "admin"
+     },
+     {
+      "key": "timestamp",
+      "value": "2026-12-11T13:30:58Z"
+     }
+    ],
+    "timestamp": "2026-12-11 13:30:58 +0000 UTC"
+   },
+   {
+    "meta": [
+     {
+      "key": "ASNNumber",
+      "value": "0"
+     },
+     {
+      "key": "IsInEU",
+      "value": "false"
+     },
+     {
+      "key": "datasource_path",
+      "value": "/var/log/test/auth.log"
+     },
+     {
+      "key": "datasource_type",
+      "value": "file"
+     },
+     {
+      "key": "log_type",
+      "value": "ssh_failed-auth"
+     },
+     {
+      "key": "machine",
+      "value": "web-1"
+     },
+     {
+      "key": "service",
+      "value": "ssh"
+     },
+     {
+      "key": "source_ip",
+      "value": "203.0.113.45"
+     },
+     {
+      "key": "target_user",
+      "value": "admin"
+     },
+     {
+      "key": "timestamp",
+      "value": "2026-12-11T13:30:58Z"
+     }
+    ],
+    "timestamp": "2026-12-11 13:30:58 +0000 UTC"
+   },
+   {
+    "meta": [
+     {
+      "key": "ASNNumber",
+      "value": "0"
+     },
+     {
+      "key": "IsInEU",
+      "value": "false"
+     },
+     {
+      "key": "datasource_path",
+      "value": "/var/log/test/auth.log"
+     },
+     {
+      "key": "datasource_type",
+      "value": "file"
+     },
+     {
+      "key": "log_type",
+      "value": "ssh_failed-auth"
+     },
+     {
+      "key": "machine",
+      "value": "web-1"
+     },
+     {
+      "key": "service",
+      "value": "ssh"
+     },
+     {
+      "key": "source_ip",
+      "value": "203.0.113.45"
+     },
+     {
+      "key": "target_user",
+      "value": "admin"
+     },
+     {
+      "key": "timestamp",
+      "value": "2026-12-11T13:30:58Z"
+     }
+    ],
+    "timestamp": "2026-12-11 13:30:58 +0000 UTC"
+   },
+   {
+    "meta": [
+     {
+      "key": "ASNNumber",
+      "value": "0"
+     },
+     {
+      "key": "IsInEU",
+      "value": "false"
+     },
+     {
+      "key": "datasource_path",
+      "value": "/var/log/test/auth.log"
+     },
+     {
+      "key": "datasource_type",
+      "value": "file"
+     },
+     {
+      "key": "log_type",
+      "value": "ssh_failed-auth"
+     },
+     {
+      "key": "machine",
+      "value": "web-1"
+     },
+     {
+      "key": "service",
+      "value": "ssh"
+     },
+     {
+      "key": "source_ip",
+      "value": "203.0.113.45"
+     },
+     {
+      "key": "target_user",
+      "value": "admin"
+     },
+     {
+      "key": "timestamp",
+      "value": "2026-12-11T13:30:58Z"
+     }
+    ],
+    "timestamp": "2026-12-11 13:30:58 +0000 UTC"
+   },
+   {
+    "meta": [
+     {
+      "key": "ASNNumber",
+      "value": "0"
+     },
+     {
+      "key": "IsInEU",
+      "value": "false"
+     },
+     {
+      "key": "datasource_path",
+      "value": "/var/log/test/auth.log"
+     },
+     {
+      "key": "datasource_type",
+      "value": "file"
+     },
+     {
+      "key": "log_type",
+      "value": "ssh_failed-auth"
+     },
+     {
+      "key": "machine",
+      "value": "web-1"
+     },
+     {
+      "key": "service",
+      "value": "ssh"
+     },
+     {
+      "key": "source_ip",
+      "value": "203.0.113.45"
+     },
+     {
+      "key": "target_user",
+      "value": "admin"
+     },
+     {
+      "key": "timestamp",
+      "value": "2026-12-11T13:30:58Z"
+     }
+    ],
+    "timestamp": "2026-12-11 13:30:58 +0000 UTC"
+   }
+  ],
+  "events_count": 6,
+  "id": 1,
+  "labels": null,
+  "leakspeed": "10s",
+  "machine_id": "localhost",
+  "message": "Ip 203.0.113.45 performed 'crowdsecurity/ssh-bf' (6 events over 63.068109ms) at 2026-12-11 12:30:58.971814954 +0000 UTC",
+  "meta": [
+   {
+    "key": "target_user",
+    "value": "[\"admin\"]"
+   }
+  ],
+  "remediation": true,
+  "scenario": "crowdsecurity/ssh-bf",
+  "scenario_hash": "242f36684d66bbae3044e576b7cfffef62d5323465f3f74f87923167c6d93356",
+  "scenario_version": "0.3",
+  "simulated": false,
+  "source": {
+   "as_number": "0",
+   "ip": "203.0.113.45",
+   "scope": "Ip",
+   "value": "203.0.113.45"
+  },
+  "start_at": "2026-12-11 12:30:58.908747336 +0000 UTC",
+  "stop_at": "2026-12-11 12:30:58.971815445 +0000 UTC",
+  "uuid": "4cb2c238-4841-4062-b57e-9aea0fb4d030"
+ }
+]

@@ -6,7 +6,8 @@ import { notify } from "@/lib/toast"
 import type { BlocksView } from "@/lib/types"
 import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
-import { heldSentence } from "@/components/security/blocks"
+import { covers, heldSentence, isBanValue } from "@/components/security/blocks"
+import { spanWords } from "@/components/security/intrusion-model"
 import { boundaryVerdict } from "@/components/security/boundary"
 import { BoundaryImpacts, useBoundaryCheck } from "@/components/security/boundary-view"
 import { useSecurity } from "@/components/security/security-context"
@@ -21,7 +22,14 @@ import {
 } from "@/components/ui/select"
 
 /** Who makes the ban: CrowdSec, or one of fail2ban's jails by name. */
-export type BanTarget = { engine: "crowdsec" } | { engine: "fail2ban"; jail: string }
+export type BanTarget =
+  | { engine: "crowdsec" }
+  | {
+      engine: "fail2ban"
+      jail: string
+      /** The jail's ban time in seconds, said beside the field; -1 is for good. */
+      banTime?: number
+    }
 
 export const banKey = (target: BanTarget) =>
   target.engine === "crowdsec" ? "crowdsec" : `jail:${target.jail}`
@@ -108,6 +116,11 @@ function BanForm({
   const boundary = useBoundaryCheck(typed ? { kind: "ban", target: typed } : undefined)
   const crossing = boundaryVerdict(boundary.impacts ?? [])
   const held = heldSentence(value, blocks)
+  const valid = isBanValue(typed)
+  // The server refuses a ban that takes in this browser's own address; the
+  // form says so as it is typed rather than after the press.
+  const mine = Boolean(valid && exposure?.client && covers(typed, exposure.client))
+  const blocked = !typed || !valid || mine
 
   const submit = async () => {
     setBusy(true)
@@ -161,7 +174,7 @@ function BanForm({
             type="submit"
             form="intrusion-ban"
             pending={busy}
-            disabled={busy || !typed || boundary.checking || crossing === "refused"}
+            disabled={busy || blocked || boundary.checking || crossing === "refused"}
           >
             Ban
           </Button>
@@ -173,7 +186,7 @@ function BanForm({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (typed && !boundary.checking && crossing !== "refused") void submit()
+          if (!blocked && !boundary.checking && crossing !== "refused") void submit()
         }}
       >
         {targets.length > 1 && (
@@ -193,16 +206,22 @@ function BanForm({
           </Field>
         )}
         <Field
-          label={target.engine === "crowdsec" ? "Address or range" : "Address"}
+          label="Address or range"
           htmlFor="ban-value"
           hint={
             target.engine === "crowdsec"
-              ? exposure?.client
-                ? `One address or a range such as 203.0.113.0/24. It cannot cover yours, ${exposure.client}.`
-                : "One address or a range such as 203.0.113.0/24."
-              : `Held for ${target.jail}'s ban time, as an earned ban is. Your own address is refused.`
+              ? "IPv4 or IPv6, one address or a range such as 203.0.113.0/24."
+              : `IPv4 or IPv6, one address or a range. ${jailHold(target.banTime)}`
           }
-          error={error?.field ? error.message : undefined}
+          error={
+            mine
+              ? `This takes in your own address, ${exposure?.client}. Banning it ends this session.`
+              : typed && !valid && typed.length > 6
+                ? "Not an address or a range."
+                : error?.field
+                  ? error.message
+                  : undefined
+          }
         >
           <Input
             id="ban-value"
@@ -213,9 +232,9 @@ function BanForm({
             className="font-mono"
             autoComplete="off"
             spellCheck={false}
-            aria-invalid={error?.field || undefined}
+            aria-invalid={mine || error?.field || undefined}
           />
-          {held && (
+          {held && !mine && (
             <p id="ban-value-held" className="mt-1.5 text-hint text-warning">
               {held}
             </p>
@@ -261,4 +280,11 @@ function BanForm({
       </form>
     </Modal>
   )
+}
+
+/** How long a jail holds a ban by hand: its own ban time, as an earned ban is. */
+function jailHold(banTime: number | undefined): string {
+  const words = spanWords(banTime)
+  if (!words) return "Held for the jail's ban time."
+  return words === "forever" ? "Held for good." : `Held for ${words}, the jail's ban time.`
 }

@@ -1,0 +1,9 @@
+2026/12/11 12:30:39 version: v1.4.6-5f71037b40c498045e1b59923504469e2b8d0140
+2026/12/11 12:30:39 Codename: alphaga
+2026/12/11 12:30:39 BuildDate: 2023-02-09_14:37:12
+2026/12/11 12:30:39 GoVersion: 1.19.5
+2026/12/11 12:30:39 Platform: linux
+2026/12/11 12:30:39 Constraint_parser: >= 1.0, <= 2.0
+2026/12/11 12:30:39 Constraint_scenario: >= 1.0, < 3.0
+2026/12/11 12:30:39 Constraint_api: v1
+2026/12/11 12:30:39 Constraint_acquis: >= 1.0, < 2.0

@@ -3,6 +3,7 @@ package netsec
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,11 @@ type SSHSocket struct {
 	Listen []string `json:"listen,omitempty"`
 	// DropIn is the file a port change would be written to.
 	DropIn string `json:"dropIn,omitempty"`
+	// Generated says the socket's addresses are generated from sshd_config
+	// at every daemon-reload (Ubuntu 24.04's sshd-socket-generator): the
+	// Port directive is the port again, and a drop-in of the dashboard's
+	// own would only argue with the generator's.
+	Generated bool `json:"generated,omitempty"`
 }
 
 // Active reports whether a socket owns the listener.
@@ -67,7 +73,7 @@ func (s SSHSocket) Active() bool { return s.Unit != "" }
 // is not listening; the Listen properties alone would report a socket that is
 // enabled for the next boot but inert now, and only one of those two is the
 // reason a port change would be ignored.
-func readSSHSocket(ctx context.Context) SSHSocket {
+var readSSHSocket = func(ctx context.Context) SSHSocket {
 	if !hostexec.AvailableOnHost("systemctl") {
 		return SSHSocket{}
 	}
@@ -78,7 +84,7 @@ func readSSHSocket(ctx context.Context) SSHSocket {
 		if err != nil || strings.TrimSpace(string(out)) != "active" {
 			continue
 		}
-		sock := SSHSocket{Unit: unit, DropIn: socketDropInPath(unit)}
+		sock := SSHSocket{Unit: unit, DropIn: socketDropInPath(unit), Generated: socketGenerated()}
 		if props, err := hostexec.CommandOnHost(ctx, "systemctl", "show", unit, "-p", "Listen").Output(); err == nil {
 			sock.Listen = parseListenAddresses(string(props))
 			sock.Ports = portsOf(sock.Listen)
@@ -137,19 +143,46 @@ func portsOf(addrs []string) []string {
 // not: that binds the IPv6 wildcard, and under the `BindIPv6Only=ipv6-only`
 // the same unit sets, IPv4 stops being listened on at all. Moving the port
 // would have taken IPv4 SSH off the machine.
-func rewritePort(addrs []string, port string) []string {
+func rewritePort(addrs []string, ports ...string) []string {
 	out := []string{}
+	seen := map[string]bool{}
+	hosts := []string{}
 	for _, addr := range addrs {
 		idx := strings.LastIndex(addr, ":")
-		if idx <= 0 {
+		if idx <= 0 || seen[addr[:idx+1]] {
 			continue
 		}
-		out = append(out, addr[:idx+1]+port)
+		seen[addr[:idx+1]] = true
+		hosts = append(hosts, addr[:idx+1])
 	}
-	if len(out) == 0 {
-		out = []string{"0.0.0.0:" + port, "[::]:" + port}
+	if len(hosts) == 0 {
+		hosts = []string{"0.0.0.0:", "[::]:"}
+	}
+	// Each address keeps its interface and takes every port, so a second
+	// Port line becomes a second listener on the same addresses.
+	for _, port := range ports {
+		for _, host := range hosts {
+			out = append(out, host+port)
+		}
 	}
 	return out
+}
+
+// socketGenerators are where Ubuntu 24.04 and later install the generator
+// that writes ssh.socket's ListenStream from sshd_config's Port and
+// ListenAddress.
+var socketGenerators = []string{
+	"/usr/lib/systemd/system-generators/sshd-socket-generator",
+	"/lib/systemd/system-generators/sshd-socket-generator",
+}
+
+func socketGenerated() bool {
+	for _, g := range socketGenerators {
+		if sshdHost.exists(g) {
+			return true
+		}
+	}
+	return false
 }
 
 func socketDropInPath(unit string) string {
@@ -165,7 +198,7 @@ func socketDropInPath(unit string) string {
 // so the empty assignment is not decoration: without it the socket listens on
 // the new port and on 22, and an operator who moved SSH to quiet the logs has
 // achieved nothing at all.
-func socketDropIn(unit, port string, addrs []string) string {
+func socketDropIn(unit string, ports []string, addrs []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `# Written by Just Dashboard.
 #
@@ -183,7 +216,7 @@ func socketDropIn(unit, port string, addrs []string) string {
 BindIPv6Only=ipv6-only
 ListenStream=
 `, unit)
-	for _, addr := range rewritePort(addrs, port) {
+	for _, addr := range rewritePort(addrs, ports...) {
 		fmt.Fprintf(&b, "ListenStream=%s\n", addr)
 	}
 	return b.String()
@@ -196,25 +229,63 @@ ListenStream=
 // old port bound while reporting that the new configuration was read. Existing
 // SSH sessions are separate processes and survive; what does not survive is the
 // listener, which is the point.
-func applySocketPort(ctx context.Context, sock SSHSocket, port string, out LineWriter) error {
-	if sock.DropIn == "" {
-		return fmt.Errorf("no writable systemd directory, so %s cannot be moved off its current port", sock.Unit)
+//
+// And the reason a failure is undone rather than reported: a socket whose
+// restart fails (the new port taken, a bad address) is left listening on
+// nothing, old port included. So on any failure the previous drop-in and the
+// previous sshd files (restoreConfig) go back, and the socket is restarted on
+// them. Only when that fails too is SSH possibly not listening, and the error
+// says so.
+func applySocketPort(ctx context.Context, sock SSHSocket, ports []string, out LineWriter, restoreConfig func() error) error {
+	restoreDropIn := func() error { return nil }
+	moved := func() error {
+		if !sock.Generated {
+			if sock.DropIn == "" {
+				return fmt.Errorf("no writable systemd directory, so %s cannot be moved off its current port", sock.Unit)
+			}
+			out.Status("Writing %s", sock.DropIn)
+			if err := os.MkdirAll(filepath.Dir(sock.DropIn), 0o755); err != nil {
+				return err
+			}
+			prev, readErr := os.ReadFile(sock.DropIn)
+			original, existed := string(prev), readErr == nil
+			if err := replaceFile(sock.DropIn, socketDropIn(sock.Unit, ports, sock.Listen), 0o644); err != nil {
+				return err
+			}
+			restoreDropIn = func() error { return restoreSSHFile(sock.DropIn, original, existed) }
+		}
+		out.Status("Reloading systemd and restarting %s", sock.Unit)
+		return restartSocket(ctx, sock.Unit)
+	}()
+	if moved == nil {
+		return nil
 	}
-	out.Status("Writing %s", sock.DropIn)
-	if err := os.MkdirAll(filepath.Dir(sock.DropIn), 0o755); err != nil {
-		return err
+	err := fmt.Errorf("%s did not move to the new port: %w", sock.Unit, moved)
+	out.Line("stderr", err.Error())
+	out.Status("Putting the previous configuration back and restarting %s", sock.Unit)
+	undo := errors.Join(restoreDropIn(), restoreConfig())
+	if undo == nil {
+		undo = restartSocket(ctx, sock.Unit)
 	}
-	if err := os.WriteFile(sock.DropIn, []byte(socketDropIn(sock.Unit, port, sock.Listen)), 0o644); err != nil {
-		return err
+	if undo != nil {
+		out.Line("stderr", undo.Error())
+		if !errors.Is(undo, ErrSSHRestore) {
+			undo = fmt.Errorf("%w: %v", ErrSSHRestore, undo)
+		}
+		return fmt.Errorf("%w; %w. SSH may not be listening on any port", err, undo)
 	}
+	return fmt.Errorf("%w; the previous port and files were restored", err)
+}
+
+// restartSocket has systemd re-read its units and rebind the socket.
+var restartSocket = func(ctx context.Context, unit string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out.Status("Reloading systemd and restarting %s", sock.Unit)
 	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "daemon-reload").CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %s", strings.TrimSpace(string(b)))
 	}
-	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "restart", sock.Unit).CombinedOutput(); err != nil {
-		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, strings.TrimSpace(string(b)))
+	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "restart", unit).CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl restart %s: %s", unit, strings.TrimSpace(string(b)))
 	}
 	return nil
 }

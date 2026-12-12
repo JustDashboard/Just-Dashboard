@@ -1,0 +1,1114 @@
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import { iso, mockIntrusion, sshd, viewer, type Mutation } from "./security-intrusion-fixture"
+import { loaded } from "./network-fixture"
+import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
+
+/**
+ * The SSH page (`/security/ssh`) against a mocked API: sshd's line, then
+ * Overview, Settings and Log as views in the address. No picture: findings,
+ * the ways a login gets in as a table, the day's counts that press into the
+ * Log view, the keys and the host's own keys. Settings is the staged form
+ * behind the product's save bar, whose draft outlives a switch of view; the
+ * review names what a change does before anything is sent. Every state the
+ * page can be in is drawn and asserted: no admin, no sshd, sshd stopped, a
+ * configuration sshd refuses, reads still out or failed, nothing to list and
+ * a very long list.
+ *
+ * The auth log's own tests (lens, journal fallback, the block from a line)
+ * are in `security-ui.spec.ts`. Example data only.
+ */
+
+const JUMP_KEYS = [
+  "allowtcpforwarding",
+  "allowagentforwarding",
+  "gatewayports",
+  "permittunnel",
+  "maxsessions",
+]
+
+const ED = "SHA256:Xq3v8m0b9N2kQ7sJt1yHf4LrP6wZcV5aU8eD2gKiO0A"
+const RSA = "SHA256:b7T1nQ9zR3xY5wL2kJ8hF6dS4aP0mN1vC7eB3gH5iUk"
+const DEPLOY = "SHA256:m4K8pW2rT6yU0iO9lZ3xC5vB7nM1aS2dF4gH6jQ8eR0"
+
+/** sshd as the page reads it from a current backend: keys, host keys, the unit, the facts. */
+const full = {
+  ...sshd,
+  managedFile: "/etc/ssh/sshd_config.d/00-just-dashboard.conf",
+  configFile: "/etc/ssh/sshd_config",
+  version: "OpenSSH_9.6p1",
+  facts: { usePam: "yes" },
+  service: { unit: "ssh.service", active: "active", enabled: "enabled", running: true },
+  keySources: { files: [".ssh/authorized_keys", ".ssh/authorized_keys2"] },
+  keyedAccounts: [
+    {
+      user: "ubuntu",
+      keys: 2,
+      entries: [
+        {
+          type: "ssh-ed25519",
+          bits: 256,
+          fingerprint: ED,
+          comment: "ubuntu@laptop",
+          file: "/home/ubuntu/.ssh/authorized_keys",
+          line: 1,
+        },
+        {
+          type: "ssh-rsa",
+          bits: 4096,
+          fingerprint: RSA,
+          comment: "backup",
+          file: "/home/ubuntu/.ssh/authorized_keys",
+          line: 2,
+        },
+      ],
+    },
+    {
+      user: "deploy",
+      keys: 1,
+      entries: [
+        {
+          type: "ssh-ed25519",
+          bits: 256,
+          fingerprint: DEPLOY,
+          comment: "ci@web-1",
+          options: ["restrict"],
+          file: "/home/deploy/.ssh/authorized_keys",
+          line: 1,
+        },
+      ],
+    },
+  ],
+  hostKeys: [
+    {
+      type: "ssh-ed25519",
+      bits: 256,
+      fingerprint: "SHA256:h0StK3yE9d25519FiNgErPr1nT0nThEfIrStCoNnEcT",
+      file: "/etc/ssh/ssh_host_ed25519_key.pub",
+    },
+    {
+      type: "ecdsa-sha2-nistp256",
+      bits: 256,
+      fingerprint: "SHA256:eCdSaH0sTkEy9nIsTp256FiNgErPr1nTaBcDeFgHiJk",
+      file: "/etc/ssh/ssh_host_ecdsa_key.pub",
+    },
+  ],
+  settings: [
+    ...sshd.settings,
+    {
+      key: "kbdinteractiveauthentication",
+      label: "Keyboard-interactive",
+      value: "no",
+      default: "yes",
+      group: "Authentication",
+      detail: "Whether sshd may ask questions at login: PAM's password prompt, or a second factor.",
+      options: ["no", "yes"],
+      kind: "choice",
+    },
+  ],
+}
+
+const sessions = [
+  {
+    user: "ubuntu",
+    tty: "pts/0",
+    from: "100.64.12.7",
+    loginTime: iso(40),
+    idle: "active",
+    pid: 4242,
+    isSsh: true,
+  },
+  {
+    user: "deploy",
+    tty: "pts/1",
+    from: "198.51.100.20",
+    loginTime: iso(5),
+    pid: 4310,
+    isSsh: true,
+  },
+]
+
+const bar = (page: Page) => page.getByRole("region", { name: "Save changes" })
+const views = (page: Page) => page.getByRole("tablist", { name: "Views of sshd" })
+const line = (page: Page) => page.locator("[data-slot=ssh-identity]")
+const ways = (page: Page) => page.getByRole("table", { name: "How a login gets in" })
+
+/** A row of the day's counts, by what it counts. */
+function reading(page: Page, label: string) {
+  return page
+    .locator("[data-slot=day-count]")
+    .filter({ has: page.getByText(label, { exact: true }) })
+}
+
+async function mock(
+  page: Page,
+  mutations: Mutation[] = [],
+  options: Parameters<typeof mockIntrusion>[2] = {},
+) {
+  return mockIntrusion(page, mutations, {
+    ...options,
+    overrides: { "/ssh/config": full, ...options.overrides },
+  })
+}
+
+/** Holds the named reads until released. */
+async function gate(page: Page, paths: string[]) {
+  let release = () => {}
+  const open = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    if (paths.includes(path)) await open
+    return route.fallback()
+  })
+  return release
+}
+
+async function boxes(blocks: Locator) {
+  return Promise.all((await blocks.all()).map(async (block) => (await block.boundingBox())!))
+}
+
+/* The page */
+
+test("the page opens on sshd's line and its Overview, with no picture", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+
+  await expect(page.locator("[data-slot=setting-picture]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+
+  await expect(line(page)).toContainText("sshd")
+  await expect(line(page)).toContainText("port 22")
+  // How a login gets in is the line's state: the fixture accepts passwords.
+  await expect(line(page)).toContainText("Passwords accepted")
+  // The socket holding the listener is not the expected answer, so it is said.
+  await expect(line(page)).toContainText("held by ssh.socket")
+  await expect(line(page)).not.toContainText("read from the file")
+  await expect(line(page).getByRole("link", { name: "Add a key" })).toHaveAttribute(
+    "href",
+    "/system-users",
+  )
+  await line(page).getByRole("button", { name: "SSH actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Use it as a jump host" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Service details" })).toHaveAttribute(
+    "href",
+    "/processes/services/ssh.service",
+  )
+  await page.keyboard.press("Escape")
+
+  await expect(views(page).getByRole("tab")).toHaveText(["Overview", "Settings", "Log"])
+  await expect(views(page).getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  // The settings are a view of their own, not the foot of the Overview.
+  await expect(page.locator("[data-slot=ssh-setting]")).toHaveCount(0)
+  await expect(page.getByLabel("Log lines")).toHaveCount(0)
+})
+
+test("the views are kept in the address, and Back leaves the page", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security")
+  await page.goto("/security/ssh")
+  await loaded(page)
+
+  await views(page).getByRole("tab", { name: "Settings" }).click()
+  await expect(page).toHaveURL(/\/security\/ssh\?tab=settings$/)
+  await expect(page.getByRole("switch", { name: "Password authentication" })).toBeVisible()
+  await views(page).getByRole("tab", { name: "Log" }).click()
+  await expect(page).toHaveURL(/\/security\/ssh\?tab=log$/)
+  await expect(page.getByLabel("Log lines")).toBeVisible()
+  await views(page).getByRole("tab", { name: "Overview" }).click()
+  await expect(page).toHaveURL(/\/security\/ssh$/)
+
+  // A view is not a place Back steps through: Back is the page before. The
+  // address is the claim; waiting on the Security page's load is not.
+  await page.goBack({ waitUntil: "commit" })
+  await expect(page).toHaveURL(/\/security$/)
+})
+
+for (const [tab, shown] of [
+  ["log", "[aria-label='Log lines']"],
+  ["settings", "[data-slot=ssh-setting]"],
+] as const) {
+  test(`?tab=${tab} opens that view`, async ({ page }) => {
+    await mock(page)
+    await page.goto(`/security/ssh?tab=${tab}`)
+    await expect(page.locator(shown).first()).toBeVisible()
+    await expect(views(page).getByRole("tab", { selected: true })).toHaveText(
+      tab === "log" ? "Log" : "Settings",
+    )
+  })
+}
+
+test("findings say what is wrong, each with the one button that changes it", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const findings = page.locator("[data-slot=finding-list]")
+  // The fixture accepts passwords and lets a login open an Ethernet tunnel.
+  await expect(findings.locator("[data-finding]")).toHaveCount(2)
+  await expect(findings.locator("[data-finding=passwords]")).toContainText("Passwords are accepted")
+  await expect(findings.locator("[data-finding=tunnels]")).toContainText("tunnel device")
+  await findings.locator("[data-finding=passwords]").getByRole("button", { name: "Change" }).click()
+  await expect(page).toHaveURL(/tab=settings/)
+  await expect(page.getByRole("switch", { name: "Password authentication" })).toBeFocused()
+})
+
+test("a server with nothing wrong draws no findings", async ({ page }) => {
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        settings: full.settings.map((s) =>
+          s.key === "passwordauthentication"
+            ? { ...s, value: "no" }
+            : s.key === "permittunnel"
+              ? { ...s, value: "no" }
+              : s,
+        ),
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await expect(line(page)).toContainText("Keys only")
+  await expect(page.locator("[data-slot=finding-list]")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toHaveCount(0)
+})
+
+test("how a login gets in is a table, and each Change lands on its directive", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const table = ways(page)
+  const row = (way: string) => table.getByRole("row").filter({ hasText: way })
+  await expect(row("Public keys")).toContainText("accepted")
+  await expect(row("Public keys")).toContainText("3 keys in 2 accounts")
+  await expect(row("Passwords")).toContainText("a guessed one is a shell")
+  await expect(row("Root")).toContainText("keys only")
+  await expect(row("Forwarding")).toContainText("refused")
+  // Keyboard-interactive is off in the fixture: no row for it.
+  await expect(row("Keyboard-interactive")).toHaveCount(0)
+  // No list narrows who may log in: no row for it either.
+  await expect(row("Who may sign in")).toHaveCount(0)
+  // Every row one height.
+  expect(new Set(await rowHeights(table.locator("tbody tr"))).size).toBe(1)
+
+  await row("Root").getByRole("button", { name: "Change root" }).click()
+  await expect(page.locator("#ssh-permitrootlogin")).toBeFocused()
+  await views(page).getByRole("tab", { name: "Overview" }).click()
+  await row("Forwarding").getByRole("button", { name: "Change forwarding" }).click()
+  await expect(page.getByRole("combobox", { name: "TCP forwarding" })).toBeFocused()
+})
+
+test("a staged draft survives a switch of view, and the strip and the table say so", async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await expect(bar(page)).toContainText("1 unsaved change")
+  const settingsTab = views(page).getByRole("tab", { name: /^Settings/ })
+  await expect(settingsTab).toContainText("Unsaved changes")
+
+  await views(page).getByRole("tab", { name: "Overview" }).click()
+  // The bar is the form's; the draft is the page's.
+  await expect(bar(page)).toHaveCount(0)
+  await expect(settingsTab).toContainText("Unsaved changes")
+  const passwords = ways(page).getByRole("row").filter({ hasText: "Passwords" })
+  await expect(passwords).toHaveAttribute("data-staged", "true")
+  await expect(passwords).toContainText("staged")
+  // The table reads what sshd runs, not the draft.
+  await expect(passwords).toContainText("accepted")
+
+  await views(page)
+    .getByRole("tab", { name: /^Settings/ })
+    .click()
+  await expect(page.getByRole("switch", { name: "Password authentication" })).not.toBeChecked()
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await bar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(settingsTab).not.toContainText("Unsaved changes")
+})
+
+test("a day's count is a press into the Log view, narrowed to what it counts", async ({ page }) => {
+  const logs = await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const counts = page.getByRole("table", { name: "Last 24 hours" })
+  await expect(counts.locator("[data-slot=day-count]")).toHaveCount(4)
+  await reading(page, "Accepted logins").scrollIntoViewIfNeeded()
+  await expect(reading(page, "Accepted logins").getByRole("cell").nth(1)).toHaveText("2")
+  // A row per count, the figure beside its trend: as lines two across, the
+  // trend stood half a sheet from its figure on a wide window.
+  for (const row of await counts.locator("[data-slot=day-count]").all()) {
+    const [, figure, trend] = await boxes(row.getByRole("cell"))
+    expect(trend.x - (figure.x + figure.width)).toBeLessThan(1)
+    expect(trend.width).toBeLessThanOrEqual(224)
+  }
+
+  await page.getByRole("button", { name: "Show the lines behind failed attempts" }).click()
+  await expect(page).toHaveURL(/tab=log/)
+  await expect
+    .poll(() => logs.sockets.at(-1)?.getAll("f"))
+    .toEqual(["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"])
+})
+
+test("the keys table names every key, and the host's own keys are listed", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const keys = page.getByRole("table", { name: "Authorized keys" })
+  await expect(keys.locator("tbody tr")).toHaveCount(3)
+  const first = keys.locator("tbody tr").first()
+  await expect(first).toContainText("ubuntu")
+  await expect(first).toContainText("2 keys")
+  await expect(first).toContainText("ED25519 256")
+  await expect(first).toContainText(ED)
+  await expect(keys).toContainText("RSA 4096")
+  await expect(keys).toContainText(DEPLOY)
+  // Adding and removing keys stays on the Users page.
+  await expect(
+    page.locator("[data-slot=ssh-keys]").getByRole("link", { name: "Users" }),
+  ).toHaveAttribute("href", "/system-users")
+  const host = page.getByRole("table", { name: "Host keys" })
+  await expect(host.locator("tbody tr")).toHaveCount(2)
+  await expect(host).toContainText("ECDSA")
+})
+
+test("who is signed in now is drawn only when somebody is", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await expect(page.locator("[data-slot=ssh-sessions]")).toHaveCount(0)
+
+  await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+  await page.reload()
+  const table = page.getByRole("table", { name: "Signed in over SSH" })
+  await expect(table.locator("tbody tr")).toHaveCount(2)
+  await expect(table).toContainText("198.51.100.20")
+  await expect(
+    page.locator("[data-slot=ssh-sessions]").getByRole("link", { name: "Logins" }),
+  ).toHaveAttribute("href", "/security/logins")
+})
+
+/* Layout */
+
+for (const width of [1280, 1720, 2000]) {
+  test(`each view has one left edge and one width at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+    await page.goto("/security/ssh")
+    await loaded(page)
+    await risen(page)
+
+    // Overview: every block on one column of at most 1440px.
+    await expect(page.getByRole("table", { name: "Host keys" })).toBeVisible()
+    const overview = await boxes(page.locator("[data-slot=ssh-overview] > *"))
+    expect(overview.length).toBeGreaterThanOrEqual(5)
+    expect(new Set(overview.map((box) => Math.round(box.x))).size).toBe(1)
+    expect(new Set(overview.map((box) => Math.round(box.width))).size).toBe(1)
+    expect(overview[0].width).toBeLessThanOrEqual(1440)
+    // The line and the strip stand on that column: one left edge down the page.
+    const head = (await line(page).boundingBox())!
+    expect(Math.abs(head.x - overview[0].x)).toBeLessThanOrEqual(1)
+    const strip = (await views(page).getByRole("tab", { name: "Overview" }).boundingBox())!
+    expect(strip.x).toBeGreaterThanOrEqual(overview[0].x - 1)
+
+    // Settings: one centred column, every section on it.
+    await views(page).getByRole("tab", { name: "Settings" }).click()
+    const column = page.locator("[data-slot=settings-column]")
+    await expect(column).toBeVisible()
+    await risen(page)
+    const box = (await column.boundingBox())!
+    expect(box.width).toBeLessThanOrEqual(770)
+    const panel = (await page.getByRole("tabpanel").boundingBox())!
+    expect(Math.abs(box.x + box.width / 2 - (panel.x + panel.width / 2))).toBeLessThanOrEqual(2)
+    const sections = await boxes(column.locator("[data-slot=setting]"))
+    expect(sections.length).toBeGreaterThanOrEqual(4)
+    expect(new Set(sections.map((s) => Math.round(s.x))).size).toBe(1)
+    expect(new Set(sections.map((s) => Math.round(s.width))).size).toBe(1)
+
+    // Log: the sheet's edges and the window's height.
+    await views(page).getByRole("tab", { name: "Log" }).click()
+    await expect(page.getByLabel("Log lines")).toBeVisible()
+    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
+    const log = (await page.getByRole("tabpanel").boundingBox())!
+    expect(Math.round(log.x)).toBe(Math.round(sheet.x))
+    expect(Math.round(log.width)).toBe(Math.round(sheet.width))
+    expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
+    expect(log.height).toBeGreaterThan(500)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+  })
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("every view is one pane and nothing scrolls sideways", async ({ page }) => {
+    await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+    const sideways = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    await page.goto("/security/ssh")
+    await loaded(page)
+    await expect(ways(page)).toBeVisible()
+    // A detail cut to a letter is left out, not drawn.
+    await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeHidden()
+    expect(await sideways()).toBeLessThanOrEqual(0)
+    for (const view of ["Settings", "Log"]) {
+      await views(page).getByRole("tab", { name: view }).click()
+      await risen(page)
+      expect(await sideways(), view).toBeLessThanOrEqual(0)
+    }
+    // The log is the whole pane under the strip.
+    await expect(page.getByLabel("Log lines")).toBeVisible()
+    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
+    const log = (await page.getByRole("tabpanel").boundingBox())!
+    expect(Math.round(log.width)).toBe(Math.round(sheet.width))
+    expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
+  })
+})
+
+/* States */
+
+test("without the admin capability the page says so and asks for nothing", async ({ page }) => {
+  const logs = await mock(page, [], { session: viewer })
+  const asked: string[] = []
+  page.on("request", (request) => {
+    if (/\/api\/v1\/(ssh|ssh-sessions)/.test(request.url())) asked.push(request.url())
+  })
+  await page.goto("/security/ssh")
+  await expect(page.getByText("SSH needs the admin capability")).toBeVisible()
+  await expect(page.locator("[data-slot=ssh-setting]")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Add a key" })).toHaveCount(0)
+  await expect(page.getByRole("switch")).toHaveCount(0)
+  await expect(views(page)).toHaveCount(0)
+  expect(asked).toEqual([])
+  expect(logs.requests).toEqual([])
+})
+
+for (const [family, install] of [
+  [
+    "Debian",
+    {
+      distribution: "Debian GNU/Linux 13 (trixie)",
+      package: "openssh-server",
+      command: "apt install openssh-server",
+    },
+  ],
+  [
+    "Fedora",
+    {
+      distribution: "Fedora Linux 43",
+      package: "openssh-server",
+      command: "dnf install openssh-server",
+    },
+  ],
+  [
+    "openSUSE",
+    {
+      distribution: "openSUSE Tumbleweed",
+      package: "openssh-server",
+      command: "zypper install openssh-server",
+    },
+  ],
+  ["Arch", { distribution: "Arch Linux", package: "openssh", command: "pacman -S openssh" }],
+] as const) {
+  test(`a ${family} host with no sshd is told how to install it`, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    await mock(page, [], {
+      overrides: {
+        "/ssh/config": {
+          available: false,
+          source: "",
+          settings: [],
+          ports: [],
+          keyedAccounts: [],
+          keySources: { files: [] },
+          hasMatchBlocks: false,
+          socket: {},
+          facts: {},
+          install,
+        },
+      },
+    })
+    await page.goto("/security/ssh")
+    await expect(page.getByText("No SSH server on this host", { exact: true })).toBeVisible()
+    await expect(page.getByText(`Install ${install.package} to sign in over SSH.`)).toBeVisible()
+    await expect(page.locator("[data-slot=ssh-install]")).toContainText(install.command)
+    await page.getByRole("button", { name: "Copy the install command" }).click()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(install.command)
+    await expect(views(page)).toHaveCount(0)
+  })
+}
+
+test("a stopped sshd says so and Start asks systemd to start its unit", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await mock(page, mutations, {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        socket: {},
+        service: { unit: "sshd.service", active: "inactive", enabled: "disabled", running: false },
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await expect(line(page)).toContainText("stopped")
+  // The page still reads and changes the configuration of a stopped sshd.
+  await expect(ways(page)).toBeVisible()
+  await line(page).getByRole("button", { name: "Start" }).click()
+  await expect
+    .poll(() => mutations.map((m) => `${m.method} ${m.path}`))
+    .toContain("POST /systemd/sshd.service/start")
+})
+
+test("Start is not offered to a reader who may not control services", async ({ page }) => {
+  await mock(page, [], {
+    session: { ...viewer, capabilities: ["read", "system.admin"] },
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        service: { unit: "sshd.service", active: "failed", running: false },
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await expect(line(page)).toContainText("failed")
+  await expect(line(page).getByRole("button", { name: "Start" })).toHaveCount(0)
+  await expect(line(page).getByRole("link", { name: "Add a key" })).toBeVisible()
+})
+
+test("a configuration sshd refuses is shown in its words, and still fixed from here", async ({
+  page,
+}) => {
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        source: "/etc/ssh/sshd_config",
+        invalid:
+          "/etc/ssh/sshd_config.d/50-cloud-init.conf line 3: Bad configuration option: PasswordAuth",
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const notice = page
+    .locator("[data-slot=notice]")
+    .filter({ hasText: "sshd refuses its configuration" })
+  await expect(notice).toContainText("50-cloud-init.conf line 3: Bad configuration option")
+  // The values are the file's, and the line says so.
+  await expect(line(page)).toContainText("read from the file")
+  await notice.getByRole("button", { name: "Settings" }).click()
+  await expect(page.getByRole("switch", { name: "Password authentication" })).toBeVisible()
+})
+
+for (const width of [1280, 390]) {
+  test(`sshd's line is where it will be before its settings are read, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page)
+    const release = await gate(page, ["/ssh/config"])
+    await page.goto("/security/ssh")
+    await expect(line(page)).toContainText("reading")
+    await risen(page)
+    const before = (await line(page).boundingBox())!
+    release()
+    await expect(line(page)).toContainText("Passwords accepted")
+    await risen(page)
+    const after = (await line(page).boundingBox())!
+    expect([after.y, after.x]).toEqual([before.y, before.x])
+  })
+}
+
+test("a read that failed says so and asks again", async ({ page }) => {
+  let fail = true
+  await mock(page)
+  await page.route("**/api/v1/ssh/config", (route) =>
+    fail
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "internal", message: "The server could not answer." },
+          }),
+        })
+      : route.fallback(),
+  )
+  await page.goto("/security/ssh")
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible()
+  await expect(views(page)).toHaveCount(0)
+  fail = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(views(page)).toBeVisible()
+})
+
+test("with no key anywhere the finding sends the reader to add one, and no table is drawn", async ({
+  page,
+}) => {
+  await mock(page, [], { overrides: { "/ssh/config": { ...full, keyedAccounts: [] } } })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const finding = page.locator("[data-finding=no-keys]")
+  await expect(finding).toContainText("No account holds a key")
+  await expect(finding.getByRole("link", { name: "Add a key" })).toHaveAttribute(
+    "href",
+    "/system-users",
+  )
+  await expect(page.getByRole("table", { name: "Authorized keys" })).toHaveCount(0)
+  await expect(ways(page).getByRole("row").filter({ hasText: "Public keys" })).toContainText(
+    "no account holds one",
+  )
+  await views(page).getByRole("tab", { name: "Settings" }).click()
+  await expect(page.getByText("No account holds an SSH key")).toBeVisible()
+})
+
+test("keys handed out by a command are not claimed to be missing", async ({ page }) => {
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        keyedAccounts: [],
+        keySources: {
+          files: [".ssh/authorized_keys"],
+          command: "/usr/bin/sss_ssh_authorizedkeys %u",
+          partial: true,
+        },
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await expect(page.locator("[data-finding=no-keys]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=ssh-keys-partial]")).toContainText("sss_ssh_authorizedkeys")
+})
+
+test("a very long key list stops at twenty rows, and one press shows the rest", async ({
+  page,
+}) => {
+  const entries = Array.from({ length: 60 }, (_, n) => ({
+    type: "ssh-ed25519",
+    bits: 256,
+    fingerprint: `SHA256:${String(n).padStart(2, "0")}${"k".repeat(41)}`,
+    comment: `deploy-${n}@web-1`,
+    file: "/home/deploy/.ssh/authorized_keys",
+    line: n + 1,
+  }))
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": { ...full, keyedAccounts: [{ user: "deploy", keys: 60, entries }] },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const keys = page.getByRole("table", { name: "Authorized keys" })
+  await expect(keys.locator("tbody tr")).toHaveCount(20)
+  await page.getByRole("button", { name: "Show all 60" }).click()
+  await expect(keys.locator("tbody tr")).toHaveCount(60)
+  expect(new Set(await rowHeights(keys.locator("tbody tr"))).size).toBe(1)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0)
+})
+
+/* Settings */
+
+test("the settings are four short groups, each directive's control on the label's axis", async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  const column = page.locator("[data-slot=settings-column]")
+  for (const group of ["Authentication", "Access", "Forwarding"])
+    await expect(column.getByRole("heading", { name: group, exact: true })).toBeVisible()
+  // The fixture sends no session directive: no empty section for them.
+  await expect(column.getByRole("heading", { name: "Sessions", exact: true })).toHaveCount(0)
+  const settings = column.locator("[data-slot=ssh-setting]")
+  await expect(settings).toHaveCount(11)
+  const lefts = new Set((await boxes(settings)).map((b) => Math.round(b.x)))
+  expect(lefts.size).toBe(1)
+  // The label and its control share a centre line.
+  const row = settings.filter({ hasText: "Password authentication" })
+  const label = (await row.locator("label").boundingBox())!
+  const control = (await row.getByRole("switch").boundingBox())!
+  expect(
+    Math.abs(label.y + label.height / 2 - (control.y + control.height / 2)),
+  ).toBeLessThanOrEqual(2)
+  // A risky value is a word, in its tone.
+  await expect(row.locator("[data-slot=ssh-risk]")).toHaveText("risky")
+  await expect(row.locator("code")).toHaveText("passwordauthentication")
+})
+
+for (const width of [1280, 390]) {
+  test(`a directive's row is one height edited or not, and the next row does not move, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    await risen(page)
+    const row = page
+      .locator("[data-slot=ssh-setting]")
+      .filter({ hasText: "Attempts per connection" })
+    const next = page.locator("[data-slot=ssh-setting]").filter({ hasText: "Port" }).first()
+    // Measured against each other: typing scrolls the field into view.
+    const measure = async () => {
+      const [a, b] = [(await row.boundingBox())!, (await next.boundingBox())!]
+      return [a.height, b.height, b.y - a.y]
+    }
+    const before = await measure()
+    await page.getByRole("textbox", { name: "Attempts per connection" }).fill("3")
+    await expect(row).toContainText("sshd runs 6")
+    await expect(row).toHaveAttribute("data-edited", "true")
+    expect(await measure()).toEqual(before)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+  })
+}
+
+test("a link to a directive opens Settings on it, with the keyboard there", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh?setting=maxauthtries")
+  await expect(page.getByRole("textbox", { name: "Attempts per connection" })).toBeFocused()
+  await expect(views(page).getByRole("tab", { name: "Settings" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+})
+
+test("an SSH change applies until confirmed, with what it does to the tunnel shown first", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  const headers: Record<string, string>[] = []
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/ssh/config"))
+      headers.push(request.headers())
+  })
+  await mock(page, mutations, {
+    overrides: {
+      "/network/changes/current": { available: true, owned: false, change: null },
+      "/security/boundary/check": {
+        impacts: [
+          {
+            boundary: "ssh",
+            level: "affects",
+            text: "sshd moves from 22 to 2222: every SSH tunnel to the dashboard must be opened on 2222.",
+          },
+        ],
+      },
+    },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("textbox", { name: "Port" }).fill("2222")
+  // The product's one save bar, and nothing sent until the review is answered.
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(dialog.getByRole("list", { name: "Staged changes" })).toContainText("Port")
+  await expect(dialog.getByRole("list", { name: "Staged changes" })).toContainText("22 → 2222")
+  // A move names what it leaves behind: the firewall, and fail2ban's sshd jail on 22.
+  const move = dialog.getByRole("list", { name: "Before sshd moves" })
+  await expect(move).toContainText("The firewall must already allow 2222")
+  await expect(move.getByRole("link", { name: "Firewall" })).toHaveAttribute(
+    "href",
+    "/network/firewall",
+  )
+  await expect(move).toContainText("fail2ban’s sshd jail bans on port ssh")
+  await expect(
+    dialog.getByRole("switch", { name: "Restore unless confirmed after reconnecting" }),
+  ).toBeChecked()
+  await expect(dialog).toContainText("sshd moves from 22 to 2222")
+  await expect(dialog).toContainText("the host restores them and reloads sshd")
+  expect(mutations).toHaveLength(0)
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect
+    .poll(() => mutations.find((m) => m.path === "/ssh/config")?.body)
+    .toEqual({ settings: { port: "2222" }, acknowledgeBoundary: true })
+  expect(headers[0]["x-jd-network-apply"]).toBe("pending")
+  await expect(dialog).toHaveCount(0)
+})
+
+test("a change sshd would not use is refused in the review, in the server's words", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await mock(page, mutations, {
+    refuse: {
+      "POST /ssh/config": {
+        status: 409,
+        code: "not_in_force",
+        message:
+          "/etc/ssh/sshd_config.d/50-cloud-init.conf line 1 sets PasswordAuthentication first, so sshd would ignore this change",
+      },
+    },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("50-cloud-init.conf line 1 sets")
+  // Still staged, still open: the reader decides what to do with it.
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(bar(page)).toContainText("1 unsaved change")
+})
+
+test("the review's recovery can be turned off, and closing it applies nothing", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  const headers: Record<string, string>[] = []
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/ssh/config"))
+      headers.push(request.headers())
+  })
+  await mock(page, mutations, {
+    overrides: { "/network/changes/current": { available: true, owned: false, change: null } },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("textbox", { name: "Port" }).fill("2222")
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+  // The edit is still staged.
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await expect(page.getByRole("textbox", { name: "Port" })).toHaveValue("2222")
+  expect(mutations.filter((m) => m.path === "/ssh/config")).toHaveLength(0)
+
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  await dialog.getByRole("switch", { name: "Restore unless confirmed after reconnecting" }).click()
+  await expect(dialog).toContainText("confirm you can still log in from a second terminal")
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect.poll(() => headers.length).toBe(1)
+  expect(headers[0]["x-jd-network-apply"]).toBeUndefined()
+})
+
+test("an SSH change that would cut the way in cannot be applied", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await mock(page, mutations, {
+    overrides: {
+      "/security/boundary/check": {
+        impacts: [
+          {
+            boundary: "ssh",
+            level: "cuts",
+            text: "AllowUsers leaves out ubuntu, the account this tunnel signs in as.",
+          },
+        ],
+      },
+    },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("textbox", { name: "Only these accounts may log in" }).fill("deploy")
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(dialog.getByText("This would cut your way in")).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Test and apply" })).toBeDisabled()
+  expect(mutations.filter((m) => m.path === "/ssh/config")).toHaveLength(0)
+})
+
+test("an SSH change on a host without the watchdog applies immediately as before", async ({
+  page,
+}) => {
+  const headers: Record<string, string>[] = []
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/ssh/config"))
+      headers.push(request.headers())
+  })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("textbox", { name: "Sessions per connection" }).fill("4")
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(
+    dialog.getByRole("switch", { name: "Restore unless confirmed after reconnecting" }),
+  ).toHaveCount(0)
+  // Not a port move: nothing about the firewall.
+  await expect(dialog.getByRole("list", { name: "Before sshd moves" })).toHaveCount(0)
+  await expect(dialog).toContainText("confirm you can still log in from a second terminal")
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect.poll(() => headers.length).toBe(1)
+  expect(headers[0]["x-jd-network-apply"]).toBeUndefined()
+})
+
+/* The jump host */
+
+test("the jump host's preset stages four values and applies nothing until the review", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await mock(page, mutations)
+  await page.goto("/security/ssh")
+  await loaded(page)
+
+  // The saved file refuses forwarding: the table says so.
+  const forwarding = ways(page).getByRole("row").filter({ hasText: "Forwarding" })
+  await expect(forwarding).toContainText("refused")
+  await expect(bar(page)).toHaveCount(0)
+
+  // The preset is a verb of the page: it stages and opens Settings.
+  await line(page).getByRole("button", { name: "SSH actions" }).click()
+  await page.getByRole("menuitem", { name: "Use it as a jump host" }).click()
+  await expect(page).toHaveURL(/tab=settings/)
+  await expect(page.getByText("Jumping through this server is refused")).toHaveCount(0)
+
+  await expect(bar(page)).toContainText("4 unsaved changes")
+  // The section that holds them says so, and the Edited chip counts them.
+  const section = page.locator("[data-slot=setting]").filter({ hasText: "Forwarding" }).first()
+  await expect(section.getByText("Unsaved changes")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Edited/ })).toContainText("4")
+  await expect(page.getByRole("combobox", { name: "TCP forwarding" })).toHaveText("yes")
+  await expect(page.getByRole("combobox", { name: "Gateway ports" })).toHaveText("no")
+  await expect(page.getByRole("switch", { name: "Agent forwarding" })).not.toBeChecked()
+  expect(mutations).toHaveLength(0)
+
+  // The Overview's row is marked: the draft changes what it reads.
+  await views(page).getByRole("tab", { name: "Overview" }).click()
+  await expect(forwarding).toHaveAttribute("data-staged", "true")
+  await views(page)
+    .getByRole("tab", { name: /^Settings/ })
+    .click()
+
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  // The review names what changed, each with the value sshd runs and the one it would.
+  const staged = dialog.getByRole("list", { name: "Staged changes" })
+  await expect(staged.getByRole("listitem")).toHaveCount(4)
+  await expect(staged).toContainText("TCP forwarding")
+  await expect(staged).toContainText("no → yes")
+  await expect(staged).toContainText("Tunnel devices")
+  await expect(staged).toContainText("ethernet → no")
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect
+    .poll(() => mutations.find((m) => m.path === "/ssh/config")?.body)
+    .toEqual({
+      settings: {
+        allowtcpforwarding: "yes",
+        allowagentforwarding: "no",
+        gatewayports: "no",
+        permittunnel: "no",
+      },
+    })
+})
+
+test("a staged jump-host setting goes through the same save bar and can be discarded", async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("textbox", { name: "Sessions per connection" }).fill("4")
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await expect(bar(page)).toContainText("sshd settings")
+  // Only what is edited, where the reader asks for it.
+  await page.getByRole("button", { name: /^Edited/ }).click()
+  await expect(page.locator("[data-slot=ssh-setting]")).toHaveCount(1)
+  await bar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(bar(page)).toHaveCount(0)
+  await expect(page.locator("[data-slot=ssh-setting]")).toHaveCount(11)
+  await expect(page.getByRole("textbox", { name: "Sessions per connection" })).toHaveValue("10")
+})
+
+test("the snippet names the jump through this server and each host picked", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("button", { name: "Use it as a jump host" }).click()
+
+  await expect(page.getByText("Pick or type a host and its block appears here.")).toBeVisible()
+  // Suggested from the tailnet and from WireGuard's single-address peers; the
+  // site's whole network is not a host and is not offered.
+  await expect(page.getByRole("button", { name: /^branch-office/ })).toHaveCount(0)
+  await page.getByRole("button", { name: /^build-box/ }).click()
+  await page.getByRole("button", { name: /^office-nas/ }).click()
+  await page.getByLabel("Another host").fill("db.internal")
+  await page.getByLabel("Another host").press("Enter")
+
+  const config = page.locator("[data-slot=snippet]").first()
+  await expect(config).toContainText(
+    [
+      "Host build-box",
+      "  HostName 100.64.0.12",
+      "  User ubuntu",
+      "  ProxyJump ubuntu@100.110.34.31",
+    ].join("\n"),
+  )
+  await expect(config).toContainText("HostName 10.8.0.2")
+  await expect(config).toContainText("Host db.internal")
+  const command = page.locator("[data-slot=snippet]").nth(1)
+  await expect(command).toHaveText("ssh -J ubuntu@100.110.34.31 ubuntu@100.64.0.12")
+
+  await page.getByRole("button", { name: "Copy the ssh command for 100.64.0.12" }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "ssh -J ubuntu@100.110.34.31 ubuntu@100.64.0.12",
+  )
+  await page.getByRole("button", { name: "Copy the ~/.ssh/config block" }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("ProxyJump")
+
+  // The address and users are the reader's to correct, and a value that could
+  // not be pasted into a shell config safely draws no snippet at all.
+  await page.getByLabel("User on those hosts").fill("deploy")
+  await expect(config).toContainText("User deploy")
+  await page.getByLabel("This server", { exact: true }).fill("bastion.example.net")
+  await expect(config).toContainText("ProxyJump ubuntu@bastion.example.net")
+  await page.getByLabel("User on those hosts").fill("de ploy")
+  await expect(page.getByText("Letters, digits, dot, dash and underscore")).toBeVisible()
+  await expect(page.locator("[data-slot=snippet]")).toHaveCount(0)
+})
+
+test("a typed host that is not a host is refused beside its field", async ({ page }) => {
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("button", { name: "Use it as a jump host" }).click()
+  await page.getByLabel("Another host").fill("10.0.0.5; rm -rf")
+  await page.getByRole("button", { name: "Add" }).click()
+  await expect(page.getByText("A host name or an address, with no spaces")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Hosts in the snippet" })).toHaveCount(0)
+})
+
+test("a server that sends no forwarding directives has no forwarding section or row", async ({
+  page,
+}) => {
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        settings: full.settings.filter((s) => !JUMP_KEYS.includes(s.key)),
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await expect(ways(page).getByRole("row").filter({ hasText: "Forwarding" })).toHaveCount(0)
+  await views(page).getByRole("tab", { name: "Settings" }).click()
+  await expect(page.getByRole("heading", { name: "Forwarding" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Connect through it" })).toHaveCount(0)
+})
+
+test.describe("without Tailscale or Docker data", () => {
+  test("the suggestions are quiet and typing still works", async ({ page }) => {
+    await mock(page, [], { forbidden: ["/network/vpn", "/network/overview"] })
+    await page.goto("/security/ssh?tab=settings")
+    await page.getByRole("button", { name: "Use it as a jump host" }).click()
+    await page.getByLabel("Another host").fill("10.0.0.5")
+    await page.getByRole("button", { name: "Add" }).click()
+    await expect(page.locator("[data-slot=snippet]").first()).toContainText("HostName 10.0.0.5")
+  })
+})

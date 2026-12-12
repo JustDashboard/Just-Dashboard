@@ -48,6 +48,9 @@ func TestIntrusionCapabilities(t *testing.T) {
 		{http.MethodPost, "/api/v1/security/suricata/rules/update", `{}`},
 		{http.MethodPost, "/api/v1/security/suricata/interface", `{"interface":"eth0"}`},
 		{http.MethodPost, "/api/v1/security/suricata/start", `{}`},
+		{http.MethodGet, "/api/v1/security/suricata/rules/2001219", ""},
+		{http.MethodPost, "/api/v1/security/crowdsec/hub/upgrade", `{}`},
+		{http.MethodPost, "/api/v1/security/crowdsec/logs/sshd", `{}`},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			if w := viewer.do(tc.method, tc.path, tc.body, nil); w.Code != http.StatusForbidden {
@@ -89,6 +92,22 @@ func TestSuricataInterfaceIsValidatedBeforeTheHost(t *testing.T) {
 	for _, body := range []string{`{"interface":"eth0; reboot"}`, `{"interface":""}`, `{"interface":"a-name-far-too-long-for-linux"}`} {
 		if w := c.do(http.MethodPost, "/api/v1/security/suricata/interface", body, nil); w.Code != http.StatusBadRequest {
 			t.Fatalf("%s = %d: %s", body, w.Code, w.Body.String())
+		}
+	}
+}
+
+// A service the page has no log recipe for, and a signature id that is not
+// one, are refused before anything runs on the host.
+func TestIntrusionFixesAreValidatedBeforeTheHost(t *testing.T) {
+	c, _ := newClient(t)
+	for _, service := range []string{"postfix", "..", "sshd;reboot"} {
+		if w := c.do(http.MethodPost, "/api/v1/security/crowdsec/logs/"+service, `{}`, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d: %s", service, w.Code, w.Body.String())
+		}
+	}
+	for _, sid := range []string{"abc", "0", "-1"} {
+		if w := c.do(http.MethodGet, "/api/v1/security/suricata/rules/"+sid, "", nil); w.Code != http.StatusBadRequest {
+			t.Errorf("sid %s = %d: %s", sid, w.Code, w.Body.String())
 		}
 	}
 }

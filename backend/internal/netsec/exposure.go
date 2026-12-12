@@ -2,6 +2,9 @@ package netsec
 
 import (
 	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -32,9 +35,22 @@ type Exposure struct {
 	Client string `json:"client,omitempty"`
 }
 
-// The Tailscale CGNAT range. A dashboard allowlisted to this is reachable from
-// the operator's own devices and nothing else.
-var tailscaleNet = mustCIDR("100.64.0.0/10")
+// The Tailscale ranges: the CGNAT block every node's IPv4 address is drawn
+// from, and the ULA prefix its IPv6 addresses are. A dashboard allowlisted to
+// these is reachable from the operator's own devices and nothing else.
+var (
+	tailscaleNet    = mustCIDR("100.64.0.0/10")
+	tailscaleNets   = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+	loopbackNets    = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	privatePrefixes = []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+		netip.MustParsePrefix("169.254.0.0/16"),
+		netip.MustParsePrefix("fc00::/7"),
+		netip.MustParsePrefix("fe80::/10"),
+	}
+)
 
 var privateNets = []*net.IPNet{
 	mustCIDR("10.0.0.0/8"),
@@ -54,6 +70,15 @@ func mustCIDR(s string) *net.IPNet {
 // DescribeExposure grades the configured allowlist. It reports the weakest
 // entry rather than the strongest: one public range in an otherwise private
 // list is what decides how exposed the machine really is.
+//
+// Each entry is graded by every address it holds, not by its first one: an
+// entry is tailnet, private or loopback only when the whole of it lies inside
+// one of those ranges. Graded by its network address, 10.0.0.0/7 read as
+// private while it admits 11.0.0.0/8, and 192.168.0.0/15 while it admits
+// 192.169.0.0/16. An IPv4-mapped entry (::ffff:0:0/96) is the IPv4 range it
+// matches, as the allowlist's own check reads it. Entries that between them
+// cover a whole family (0.0.0.0/1 and 128.0.0.0/1) admit every address as
+// surely as 0.0.0.0/0 does, and are graded open with it.
 func DescribeExposure(allowed []*net.IPNet) Exposure {
 	e := Exposure{Allowlist: make([]string, 0, len(allowed))}
 	for _, n := range allowed {
@@ -62,19 +87,33 @@ func DescribeExposure(allowed []*net.IPNet) Exposure {
 	e.Interfaces, e.TailscaleIP = privateInterfaces()
 
 	worst := 0 // 0 loopback, 1 tailscale, 2 private, 3 public, 4 everything
+	var v4, v6 []netip.Prefix
 	for _, n := range allowed {
+		p, ok := matchedPrefix(n)
+		if !ok {
+			continue
+		}
+		if p.Addr().Is4() {
+			v4 = append(v4, p)
+		} else {
+			v6 = append(v6, p)
+		}
 		switch {
-		case isDefaultRoute(n):
+		case p.Bits() == 0:
 			worst = max(worst, 4)
-		case n.IP.IsLoopback():
+		case insideAny(p, loopbackNets):
 			worst = max(worst, 0)
-		case tailscaleNet.Contains(n.IP):
+		case insideAny(p, tailscaleNets):
 			worst = max(worst, 1)
-		case isPrivate(n.IP):
+		case insideAny(p, privatePrefixes):
 			worst = max(worst, 2)
 		default:
 			worst = max(worst, 3)
 		}
+	}
+	if coversAll(v4, netip.PrefixFrom(netip.IPv4Unspecified(), 0)) ||
+		coversAll(v6, netip.PrefixFrom(netip.IPv6Unspecified(), 0)) {
+		worst = 4
 	}
 
 	switch worst {
@@ -97,10 +136,55 @@ func DescribeExposure(allowed []*net.IPNet) Exposure {
 	return e
 }
 
-// isDefaultRoute reports a CIDR that matches everything, in either family.
-func isDefaultRoute(n *net.IPNet) bool {
-	ones, bits := n.Mask.Size()
-	return ones == 0 && bits > 0
+// matchedPrefix is n as net.IPNet.Contains applies it, which reads an
+// IPv4-mapped network as IPv4 with the last 32 bits of its mask.
+func matchedPrefix(n *net.IPNet) (netip.Prefix, bool) {
+	ip, mask := n.IP.To4(), n.Mask
+	if ip == nil {
+		ip = n.IP
+	} else if len(mask) == net.IPv6len {
+		mask = mask[12:]
+	}
+	addr, ok := netip.AddrFromSlice(ip)
+	ones, bits := mask.Size()
+	if !ok || bits != addr.BitLen() {
+		return netip.Prefix{}, false
+	}
+	return netip.PrefixFrom(addr, ones).Masked(), true
+}
+
+// insideAny reports whether every address in p lies in one of within.
+func insideAny(p netip.Prefix, within []netip.Prefix) bool {
+	for _, w := range within {
+		if w.Addr().BitLen() == p.Addr().BitLen() && w.Bits() <= p.Bits() && w.Contains(p.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
+// coversAll reports whether nets, all of p's family, hold every address in p.
+// It halves p only where an entry overlaps without holding it, so the walk is
+// bounded by the entries' lengths, not by the size of the space.
+func coversAll(nets []netip.Prefix, p netip.Prefix) bool {
+	overlaps := false
+	for _, n := range nets {
+		if n.Bits() <= p.Bits() && n.Contains(p.Addr()) {
+			return true
+		}
+		if n.Overlaps(p) {
+			overlaps = true
+		}
+	}
+	if !overlaps || p.Bits() >= p.Addr().BitLen() {
+		return false
+	}
+	lo := netip.PrefixFrom(p.Addr(), p.Bits()+1)
+	hiAddr := p.Addr().AsSlice()
+	bit := p.Bits()
+	hiAddr[bit/8] |= 0x80 >> (bit % 8)
+	hi, _ := netip.AddrFromSlice(hiAddr)
+	return coversAll(nets, lo) && coversAll(nets, netip.PrefixFrom(hi, p.Bits()+1))
 }
 
 func isPrivate(ip net.IP) bool {
@@ -114,16 +198,38 @@ func isPrivate(ip net.IP) bool {
 
 // privateInterfaces lists the tunnel-ish devices present on the host, so the
 // dashboard can point at one the operator already has rather than telling them
-// to go and set something up.
+// to go and set something up. The backend shares the host's network namespace
+// (network_mode: host), so these are the host's devices.
 func privateInterfaces() (names []string, tailscaleIP string) {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return []string{}, ""
 	}
-	return privateInterfacesFrom(ifaces)
+	return privateInterfacesFrom(ifaces, linkKind)
 }
 
-func privateInterfacesFrom(ifaces []net.Interface) (names []string, tailscaleIP string) {
+// overlayPrefixes name the overlay networks' devices by the names their
+// daemons give them: Tailscale's tailscale0, wg-quick's wg0, OpenVPN's tun0,
+// ZeroTier's zt plus the network's hash, Nebula's nebula1.
+var overlayPrefixes = []string{"tailscale", "wg", "tun", "zt", "nebula"}
+
+// linkKind is the kernel's DEVTYPE for a device, which names a WireGuard
+// device whatever it was called: wg-quick names it after its file (home.conf
+// is "home"), and NetworkManager after its connection.
+func linkKind(name string) string {
+	raw, err := os.ReadFile(filepath.Join("/sys/class/net", name, "uevent"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if kind, ok := strings.CutPrefix(line, "DEVTYPE="); ok {
+			return strings.TrimSpace(kind)
+		}
+	}
+	return ""
+}
+
+func privateInterfacesFrom(ifaces []net.Interface, kind func(string) string) (names []string, tailscaleIP string) {
 	// Non-nil so a host with no tunnel device serialises as [], not null: the
 	// dashboard reads .length on it.
 	names = []string{}
@@ -133,11 +239,20 @@ func privateInterfacesFrom(ifaces []net.Interface) (names []string, tailscaleIP 
 		}
 		n := ifc.Name
 		isTailscale := strings.HasPrefix(n, "tailscale")
-		if !isTailscale && !strings.HasPrefix(n, "wg") && !strings.HasPrefix(n, "tun") {
+		overlay := false
+		for _, prefix := range overlayPrefixes {
+			if strings.HasPrefix(n, prefix) {
+				overlay = true
+			}
+		}
+		if !overlay && kind != nil && kind(n) == "wireguard" {
+			overlay = true
+		}
+		if !overlay {
 			continue
 		}
 		names = append(names, n)
-		if !isTailscale {
+		if !isTailscale || tailscaleIP != "" {
 			continue
 		}
 		addrs, err := ifc.Addrs()
@@ -152,6 +267,25 @@ func privateInterfacesFrom(ifaces []net.Interface) (names []string, tailscaleIP 
 		}
 	}
 	return names, tailscaleIP
+}
+
+// TailnetInterface is the Tailscale device that is up and its IPv4 address,
+// for the boundary's tailnet check to name rather than assume tailscale0.
+func TailnetInterface() (name, ip string) {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return "", ""
+	}
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || !strings.HasPrefix(ifc.Name, "tailscale") {
+			continue
+		}
+		_, ip := privateInterfacesFrom([]net.Interface{ifc}, nil)
+		if ip != "" {
+			return ifc.Name, ip
+		}
+	}
+	return "", ""
 }
 
 func max(a, b int) int {

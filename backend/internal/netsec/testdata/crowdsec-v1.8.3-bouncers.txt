@@ -1,0 +1,28 @@
+[
+  {
+    "created_at": "2026-12-11T12:34:54.59491532Z",
+    "updated_at": "2026-12-11T12:34:55.557778242Z",
+    "name": "jd-test-firewall-bouncer",
+    "revoked": false,
+    "ip_address": "127.0.0.1",
+    "type": "Wget",
+    "version": "N/A",
+    "last_pull": "2026-12-11T12:34:55.556753439Z",
+    "auth_type": "api-key",
+    "os": "?",
+    "auto_created": false
+  },
+  {
+    "created_at": "2026-12-11T12:34:54.964731831Z",
+    "updated_at": "2026-12-11T12:34:54.964732292Z",
+    "name": "jd-test-nginx-bouncer",
+    "revoked": false,
+    "ip_address": "",
+    "type": "",
+    "version": "",
+    "last_pull": null,
+    "auth_type": "api-key",
+    "os": "?",
+    "auto_created": false
+  }
+]

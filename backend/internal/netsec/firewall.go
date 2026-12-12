@@ -192,6 +192,9 @@ type Service struct {
 	conns connTracker
 	// status is the last firewall read, for pages that poll (firewall_cache.go).
 	status statusCache
+	// f2b remembers fail2ban's last status, version and jail numbers
+	// (fail2ban.go).
+	f2b fail2banState
 }
 
 func New() *Service { return &Service{} }

@@ -68,10 +68,16 @@ type BoundaryInput struct {
 	ListenersRead    bool
 	TailnetIP        string
 	TailnetUp        bool
+	// TailnetInterface is the Tailscale device that is up, for the check to
+	// name; tailscale0 where it is not known.
+	TailnetInterface string
 	SSHPorts         []string
-	Previews         []PreviewServe
-	PreviewsRead     bool
-	Now              time.Time
+	// SSHAbsent says the host has no SSH server at all, so its ports were not
+	// unread but never there.
+	SSHAbsent    bool
+	Previews     []PreviewServe
+	PreviewsRead bool
+	Now          time.Time
 }
 
 // BoundaryCheck is one boundary's state.
@@ -178,11 +184,18 @@ func allowlistCheck(in BoundaryInput) BoundaryCheck {
 
 func tailnetCheck(in BoundaryInput) BoundaryCheck {
 	c := BoundaryCheck{ID: "tailnet", Title: "The tailnet path is up"}
+	// The allowlist depends on the tailnet only where an entry is inside it.
+	// An entry wider than the tailnet (0.0.0.0/0, 100.0.0.0/8) admits it among
+	// everything else and does not make a host without Tailscale broken.
 	listed := false
 	for _, n := range in.Allowlist {
-		if tailscaleNet.Contains(n.IP) || n.Contains(net.ParseIP("100.64.0.1")) {
+		if p, ok := matchedPrefix(n); ok && insideAny(p, tailscaleNets) {
 			listed = true
 		}
+	}
+	name := in.TailnetInterface
+	if name == "" {
+		name = "tailscale0"
 	}
 	switch {
 	case in.TailnetIP == "" && !listed:
@@ -191,7 +204,7 @@ func tailnetCheck(in BoundaryInput) BoundaryCheck {
 		c.State, c.Detail = BoundaryBroken, "The allowlist admits the tailnet and no tailscale interface is up on this host."
 	default:
 		c.State = BoundaryHeld
-		c.Detail = "tailscale0 is up with " + in.TailnetIP + "."
+		c.Detail = name + " is up with " + in.TailnetIP + "."
 		c.Facts = append(c.Facts, "UDP "+tailscaledPort+" for direct connections")
 	}
 	return c
@@ -199,6 +212,10 @@ func tailnetCheck(in BoundaryInput) BoundaryCheck {
 
 func sshCheck(in BoundaryInput) BoundaryCheck {
 	c := BoundaryCheck{ID: "ssh", Title: "SSH answers for a tunnel"}
+	if in.SSHAbsent {
+		c.State, c.Detail = BoundaryUnknown, "No SSH server is installed on this host, so no tunnel can reach the dashboard."
+		return c
+	}
 	if len(in.SSHPorts) == 0 {
 		c.State, c.Detail = BoundaryUnknown, "sshd's ports could not be read."
 		return c
@@ -216,8 +233,32 @@ func sshCheck(in BoundaryInput) BoundaryCheck {
 			}
 		}
 	}
+	// A port set on a ListenAddress line (ListenAddress 0.0.0.0:2222) is not
+	// a Port, and sshd listens there alone; sshd's own socket says where.
+	var held []string
+	for _, l := range in.Listeners {
+		if l.Protocol == "tcp" && l.Process == "sshd" {
+			held = append(held, strconv.Itoa(int(l.Port)))
+		}
+	}
+	sort.Strings(held)
+	held = uniqueStrings(held)
+	if len(held) > 0 {
+		c.State, c.Detail = BoundaryHeld, "sshd listens on "+strings.Join(held, ", ")+", so an SSH tunnel to the dashboard's loopback address still works."
+		return c
+	}
 	c.State, c.Detail = BoundaryBroken, "No socket listens on sshd's port "+strings.Join(in.SSHPorts, ", ")+"."
 	return c
+}
+
+func uniqueStrings(in []string) []string {
+	out := in[:0]
+	for i, v := range in {
+		if i == 0 || v != in[i-1] {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func previewCheck(in BoundaryInput) BoundaryCheck {

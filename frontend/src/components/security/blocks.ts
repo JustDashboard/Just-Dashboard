@@ -68,3 +68,29 @@ export function heldSentence(value: string, view: BlocksView | undefined): strin
   const sentence = parts.join(", and ")
   return `${value.trim()} is ${sentence}.`
 }
+
+/**
+ * Whether an address or range takes in an address: the reader's own, which
+ * the page marks wherever it is held and never offers to ban. Input that is
+ * not an address yet (half-typed) covers nothing.
+ */
+export function covers(value: string, address: string): boolean {
+  if (!value.trim() || !address.trim()) return false
+  try {
+    const { relation } = prefixRelation(asPrefix(value), asPrefix(address))
+    return relation === "same" || relation === "contains"
+  } catch {
+    return false
+  }
+}
+
+/** Whether a value is an address or a range a ban can take, IPv4 or IPv6. */
+export function isBanValue(value: string): boolean {
+  const typed = value.trim()
+  if (!typed) return false
+  try {
+    return prefixRelation(asPrefix(typed), asPrefix(typed)).relation === "same"
+  } catch {
+    return false
+  }
+}

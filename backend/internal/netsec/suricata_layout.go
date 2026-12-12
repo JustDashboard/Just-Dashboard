@@ -1,0 +1,442 @@
+package netsec
+
+import (
+	"bufio"
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Where a Suricata keeps what the page reads differs by distribution and by
+// release, and the constants this package started with were Debian's: the
+// rules under /var/lib/suricata/rules, the defaults in /etc/default/suricata,
+// eve.json in /var/log/suricata. On Ubuntu 22.04 suricata.yaml loads its
+// rules from /etc/suricata/rules; on the RHEL family, Fedora and openSUSE the
+// unit reads /etc/sysconfig/suricata and names its interface there
+// (OPTIONS="-i eth0 --user suricata", SURICATA_OPTIONS="-c … -i eth0"). So the
+// layout is read from Suricata itself (`suricata --dump-config`, which
+// resolves includes and defaults) and the service from systemd with its
+// environment files expanded, and the old constants are only the fallback
+// for a Suricata that cannot answer.
+
+// hostRoots are where a host path is looked for, in order. The dashboard's
+// container mounts /etc and /var/log at their own paths and the host's root
+// at /host, so /var/lib/suricata is only reachable under /host.
+var hostRoots = []string{"", "/host"}
+
+// hostPath is the first place a host path exists, or the path itself.
+func hostPath(path string) string {
+	for _, root := range hostRoots {
+		if _, err := os.Stat(root + path); err == nil {
+			return root + path
+		}
+	}
+	return path
+}
+
+// suricataLayout is where Suricata reads its rules and writes its log, as
+// Suricata resolves them.
+type suricataLayout struct {
+	LogDir string
+	// Eve is the first enabled eve-log written to a regular file; EveNote
+	// says why there is none (disabled, sent to syslog or redis, or named per
+	// period so no one file is current).
+	Eve     string
+	EveNote string
+	RuleDir string
+	// RuleFiles are absolute, in suricata.yaml's order.
+	RuleFiles []string
+	// AfPacket are the af-packet interfaces, without the "default" template.
+	AfPacket []string
+	// AfPacketIPS is an af-packet entry in copy-mode ips: inline without a queue.
+	AfPacketIPS bool
+	// Source says where this was read from.
+	Source string
+}
+
+// suricataDefaultLayout is Debian's layout, used where Suricata could not be asked.
+func suricataDefaultLayout() suricataLayout {
+	return suricataLayout{
+		LogDir: filepath.Dir(suricataEvePath), Eve: suricataEvePath,
+		RuleDir: filepath.Dir(suricataRulesFile), RuleFiles: []string{suricataRulesFile},
+		Source: "defaults",
+	}
+}
+
+var dumpKeyRe = regexp.MustCompile(`^(outputs|af-packet|rule-files)\.(\d+)(?:\.(.+))?$`)
+
+// parseDumpConfig reads `suricata --dump-config`: one `key = value` a line,
+// lists as `name.N.key`.
+func parseDumpConfig(out string) suricataLayout {
+	l := suricataLayout{Source: "suricata --dump-config"}
+	eves := map[int]*eveOutput{}
+	afIface := map[int]string{}
+	afIPS := map[int]bool{}
+	rules := map[int]string{}
+	var eveOrder, afOrder, ruleOrder []int
+	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() {
+		key, value, ok := strings.Cut(sc.Text(), " = ")
+		if !ok {
+			continue
+		}
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if value == "(null)" {
+			value = ""
+		}
+		switch key {
+		case "default-log-dir":
+			l.LogDir = value
+			continue
+		case "default-rule-path":
+			l.RuleDir = value
+			continue
+		}
+		m := dumpKeyRe.FindStringSubmatch(key)
+		if m == nil {
+			continue
+		}
+		n, _ := strconv.Atoi(m[2])
+		switch m[1] {
+		case "rule-files":
+			if m[3] == "" && value != "" {
+				if _, seen := rules[n]; !seen {
+					ruleOrder = append(ruleOrder, n)
+				}
+				rules[n] = value
+			}
+		case "outputs":
+			rest, found := strings.CutPrefix(m[3], "eve-log.")
+			if !found {
+				continue
+			}
+			e := eves[n]
+			if e == nil {
+				e = &eveOutput{}
+				eves[n] = e
+				eveOrder = append(eveOrder, n)
+			}
+			switch rest {
+			case "enabled":
+				e.enabled = value
+			case "filetype":
+				e.filetype = value
+			case "filename":
+				e.filename = value
+			}
+		case "af-packet":
+			switch m[3] {
+			case "interface":
+				if _, seen := afIface[n]; !seen {
+					afOrder = append(afOrder, n)
+				}
+				afIface[n] = value
+			case "copy-mode":
+				afIPS[n] = value == "ips"
+			}
+		}
+	}
+	sort.Ints(eveOrder)
+	sort.Ints(afOrder)
+	sort.Ints(ruleOrder)
+	for _, n := range afOrder {
+		if name := strings.Trim(afIface[n], `"'`); name != "" && name != "default" {
+			l.AfPacket = append(l.AfPacket, name)
+			l.AfPacketIPS = l.AfPacketIPS || afIPS[n]
+		}
+	}
+	for _, n := range ruleOrder {
+		l.RuleFiles = append(l.RuleFiles, ruleFilePath(l.RuleDir, rules[n]))
+	}
+	l.Eve, l.EveNote = eveFrom(l.LogDir, eves, eveOrder)
+	return l
+}
+
+func ruleFilePath(dir, name string) string {
+	if filepath.IsAbs(name) || dir == "" {
+		return filepath.Clean(name)
+	}
+	return filepath.Join(dir, name)
+}
+
+// eveOutput is one eve-log entry of suricata.yaml's outputs.
+type eveOutput struct{ enabled, filetype, filename string }
+
+// eveFrom picks the eve-log the page can read: the first enabled one that is
+// a regular file with a fixed name.
+func eveFrom(logDir string, eves map[int]*eveOutput, order []int) (string, string) {
+	note := "suricata.yaml enables no eve-log output, so Suricata writes no alerts the page can read"
+	for _, n := range order {
+		e := eves[n]
+		if e.enabled != "" && e.enabled != "yes" && e.enabled != "true" {
+			continue
+		}
+		switch e.filetype {
+		case "", "regular", "file":
+		default:
+			note = "eve-log is sent to " + e.filetype + ", not to a file the page can read"
+			continue
+		}
+		name := e.filename
+		if name == "" {
+			name = "eve.json"
+		}
+		if strings.Contains(name, "%") {
+			note = "eve-log is named per period (" + name + "), so no one file is the current log"
+			continue
+		}
+		return ruleFilePath(logDir, name), ""
+	}
+	return "", note
+}
+
+// suricataLayoutCache keeps the last layout for as long as suricata.yaml is
+// unchanged, up to suricataLayoutTTL: `suricata --dump-config` starts the
+// engine's configuration loader, and the page asks every twenty seconds.
+var suricataLayoutCache struct {
+	sync.Mutex
+	key  string
+	at   time.Time
+	data suricataLayout
+}
+
+const suricataLayoutTTL = 5 * time.Minute
+
+// readSuricataLayout asks Suricata where things are, falling back to
+// Debian's layout where it cannot answer.
+func readSuricataLayout(ctx context.Context, config string) suricataLayout {
+	if config == "" {
+		config = suricataYAML
+	}
+	key := config
+	if st, err := os.Stat(hostPath(config)); err == nil {
+		key += "|" + st.ModTime().String() + "|" + strconv.FormatInt(st.Size(), 10)
+	}
+	suricataLayoutCache.Lock()
+	if suricataLayoutCache.key == key && time.Since(suricataLayoutCache.at) < suricataLayoutTTL {
+		l := suricataLayoutCache.data
+		suricataLayoutCache.Unlock()
+		return l
+	}
+	suricataLayoutCache.Unlock()
+
+	out, err := run(ctx, "suricata", "--dump-config", "-c", config)
+	l := parseDumpConfig(out)
+	if (err != nil && l.LogDir == "") || (l.LogDir == "" && l.RuleDir == "") {
+		l = suricataDefaultLayout()
+		if yaml, err := os.ReadFile(hostPath(config)); err == nil {
+			l.AfPacket = afPacketInterfaces(string(yaml))
+		}
+		// A fallback is not remembered: the next read asks again.
+		return l
+	}
+	suricataLayoutCache.Lock()
+	suricataLayoutCache.key, suricataLayoutCache.at, suricataLayoutCache.data = key, time.Now(), l
+	suricataLayoutCache.Unlock()
+	return l
+}
+
+// forgetSuricataLayout drops the cached layout after the page changed it.
+func forgetSuricataLayout() {
+	suricataLayoutCache.Lock()
+	suricataLayoutCache.key = ""
+	suricataLayoutCache.Unlock()
+}
+
+// suricataService is the unit's command line with its environment expanded:
+// what runs, rather than what a file says might.
+type suricataService struct {
+	// Read is systemd having answered with a command line whose variables
+	// all expanded.
+	Read bool
+	Argv []string
+	// Config is -c's file, empty where the command line names none.
+	Config string
+	// Capture is the capture method the command line asks for: af-packet,
+	// pcap, nfqueue, netmap or pfring.
+	Capture string
+	// Iface is the interface the command line names, and IfaceVar and
+	// IfaceFile the environment variable and file that carried it (empty
+	// where the unit names it itself).
+	Iface     string
+	IfaceVar  string
+	IfaceFile string
+	// Queue is -q or --nfq: inline through a netfilter queue. QueueFrom says
+	// where that was written.
+	Queue     bool
+	QueueFrom string
+}
+
+type expandedArg struct {
+	text string
+	// from is the variable the argument came out of, and file where that
+	// variable was set; both empty for a word of the unit itself.
+	from, file string
+}
+
+// readSuricataService asks systemd for the unit's command line and the
+// environment files it reads.
+func readSuricataService(ctx context.Context) suricataService {
+	out, err := run(ctx, "systemctl", "show", "-p", "ExecStart", "-p", "EnvironmentFiles", "-p", "Environment", "suricata")
+	if err != nil {
+		return suricataService{}
+	}
+	return parseSuricataService(out, func(path string) (string, error) {
+		b, err := os.ReadFile(hostPath(path))
+		return string(b), err
+	})
+}
+
+// parseSuricataService reads `systemctl show -p ExecStart -p EnvironmentFiles
+// -p Environment` and expands the command line as systemd does: a bare $VAR
+// splits into words, ${VAR} stays one.
+func parseSuricataService(show string, readFile func(string) (string, error)) suricataService {
+	var argv string
+	vars := map[string]string{}
+	fileOf := map[string]string{}
+	for _, line := range strings.Split(show, "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "ExecStart":
+			if a := execArgv(value); a != "" {
+				argv = a
+			} else if strings.TrimSpace(value) != "" && !strings.HasPrefix(strings.TrimSpace(value), "{") {
+				argv = value
+			}
+		case "EnvironmentFiles":
+			path, _, _ := strings.Cut(strings.TrimSpace(value), " ")
+			path = strings.TrimPrefix(path, "-")
+			if path == "" {
+				continue
+			}
+			if body, err := readFile(path); err == nil {
+				for name, v := range parseEnvFile(body) {
+					vars[name], fileOf[name] = v, path
+				}
+			}
+		case "Environment":
+			for _, pair := range strings.Fields(value) {
+				if name, v, ok := strings.Cut(pair, "="); ok {
+					vars[name], fileOf[name] = v, ""
+				}
+			}
+		}
+	}
+	svc := suricataService{}
+	if argv == "" {
+		return svc
+	}
+	args, complete := expandArgv(argv, vars, fileOf)
+	svc.Read = complete
+	for _, a := range args {
+		svc.Argv = append(svc.Argv, a.text)
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		next := func() (expandedArg, bool) {
+			if i+1 < len(args) {
+				i++
+				return args[i], true
+			}
+			return expandedArg{}, false
+		}
+		flag, value, inline := strings.Cut(a.text, "=")
+		switch {
+		case a.text == "-c":
+			if v, ok := next(); ok && !strings.HasPrefix(v.text, "-") {
+				svc.Config = v.text
+			}
+		case a.text == "-i":
+			svc.Capture = "af-packet"
+			if v, ok := next(); ok {
+				svc.Iface, svc.IfaceVar, svc.IfaceFile = v.text, v.from, v.file
+			}
+		case flag == "--af-packet" || flag == "--pcap" || flag == "--netmap" || flag == "--pfring":
+			svc.Capture = strings.TrimPrefix(flag, "--")
+			if inline && value != "" {
+				svc.Iface, svc.IfaceVar, svc.IfaceFile = value, a.from, a.file
+			}
+		case a.text == "-q" || flag == "--nfq" || (strings.HasPrefix(a.text, "-q") && len(a.text) > 2 && a.text[2] >= '0' && a.text[2] <= '9'):
+			svc.Capture, svc.Queue = "nfqueue", true
+			svc.QueueFrom = "the service's command line"
+			if a.from != "" {
+				svc.QueueFrom = a.from + " in " + a.file
+			}
+			if a.text == "-q" {
+				next()
+			}
+		}
+	}
+	return svc
+}
+
+var envVarRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
+
+// expandArgv splits a command line and expands its variables. complete is
+// false where a variable had no value: what runs then is not known here.
+func expandArgv(argv string, vars, fileOf map[string]string) ([]expandedArg, bool) {
+	var out []expandedArg
+	complete := true
+	for _, word := range strings.Fields(argv) {
+		if m := envVarRe.FindStringSubmatch(word); m != nil && m[0] == word && m[2] != "" {
+			// A bare $VAR is split into words. One with no value expands
+			// to nothing under systemd, but here it more likely names a
+			// file that could not be read, so what runs is not known.
+			v, ok := vars[m[2]]
+			if !ok {
+				complete = false
+				continue
+			}
+			for _, w := range strings.Fields(v) {
+				out = append(out, expandedArg{text: w, from: m[2], file: fileOf[m[2]]})
+			}
+			continue
+		}
+		from := ""
+		text := envVarRe.ReplaceAllStringFunc(word, func(ref string) string {
+			m := envVarRe.FindStringSubmatch(ref)
+			name := m[1] + m[2]
+			v, ok := vars[name]
+			if !ok {
+				complete = false
+				return ref
+			}
+			from = name
+			return v
+		})
+		out = append(out, expandedArg{text: text, from: from, file: fileOf[from]})
+	}
+	return out, complete
+}
+
+// parseEnvFile reads KEY=value lines as systemd does, quotes removed.
+func parseEnvFile(body string) map[string]string {
+	vars := map[string]string{}
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		name, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
+			value = value[1 : len(value)-1]
+		}
+		vars[strings.TrimSpace(name)] = value
+	}
+	return vars
+}

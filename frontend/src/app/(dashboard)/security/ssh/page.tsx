@@ -4,11 +4,12 @@ import { Suspense } from "react"
 import { Page } from "@/components/page"
 import { SSHPanel } from "@/components/security/ssh-panel"
 
-// The directive a link names lives in the query string, which the App Router
-// only hands out inside a Suspense boundary.
+// The view and the directive a link names live in the query string, which the
+// App Router only hands out inside a Suspense boundary. The page fills the
+// window so the Log view can take it whole.
 export default function SecuritySSHPage() {
   return (
-    <Page rise>
+    <Page fill="workspace">
       <Suspense>
         <SSHPanel />
       </Suspense>

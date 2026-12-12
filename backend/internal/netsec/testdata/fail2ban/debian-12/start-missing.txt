@@ -1,0 +1,2 @@
+2026-12-11 12:32:09,291 fail2ban.configreader   [4837]: WARNING 'allowipv6' not defined in 'Definition'. Using default one: 'auto'
+2026-12-11 12:32:09,299 fail2ban                [4837]: ERROR   Failed during configuration: Have not found any log file for sshd jail

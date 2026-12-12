@@ -13,7 +13,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Sparkline } from "@/components/sparkline"
-import { VerbActions } from "@/components/verbs"
+import { VerbMenu } from "@/components/verbs"
 import { addressVerbs, blockAddress } from "@/components/security/address-verbs"
 
 /**
@@ -31,18 +31,11 @@ import { addressVerbs, blockAddress } from "@/components/security/address-verbs"
  * table with a red bar under each address, which measured a row against the
  * worst one and said nothing the figure did not.
  *
- * The fold reads fail2ban.log. Where the view's Activity reads fail2ban's
- * journal instead (`journal`: no file, or none the dashboard may read) an
- * empty fold is not "nothing was banned", and Activity's Insights, which
- * rank the addresses banned more than once, is where the same answer is.
+ * The fold reads fail2ban.log, or fail2ban's unit journal on a host that
+ * keeps no file (`source` says which). Each row's verbs are words behind its
+ * `⋯`: block it at the firewall for good, who owns it, its reverse name.
  */
-export function OffendersPanel({
-  onBlocked,
-  journal,
-}: {
-  onBlocked?: () => void
-  journal?: boolean
-}) {
+export function OffendersPanel({ onBlocked }: { onBlocked?: () => void }) {
   const { can } = useAuth()
   const router = useRouter()
   const [blocking, setBlocking] = useState<string | null>(null)
@@ -79,20 +72,18 @@ export function OffendersPanel({
       value: `${offender.bans.toLocaleString()} ${offender.bans === 1 ? "ban" : "bans"}`,
       share: data && data.bans > 0 ? offender.bans / data.bans : undefined,
       trailing: (
-        <VerbActions
-          dim
+        <VerbMenu
+          label={`Actions for ${offender.ip}`}
           verbs={addressVerbs({
             ip: offender.ip,
             block: can("system.admin") ? () => void block(offender.ip) : undefined,
             blocking: blocking === offender.ip,
             navigate: (href) => router.push(href),
-          })}
+          }).map((verb) => ({ ...verb, inline: false }))}
         />
       ),
     }
   })
-
-  const pointer = journal && offenders.length === 0 && (unavailable || data)
 
   return (
     <Panel plain>
@@ -119,15 +110,10 @@ export function OffendersPanel({
         }
       />
       <PanelBody flush className="pt-1">
-        {pointer ? (
-          <EmptyNote>
-            No bans in fail2ban.log. Activity reads fail2ban&rsquo;s journal instead, and its
-            Insights rank the addresses banned more than once.
-          </EmptyNote>
-        ) : unavailable ? (
-          <EmptyNote>
-            No fail2ban log on this host: it logs only to the journal, so there is no file to fold.
-          </EmptyNote>
+        {unavailable ? (
+          <EmptyNote>fail2ban is not installed.</EmptyNote>
+        ) : data && !data.source && offenders.length === 0 ? (
+          <EmptyNote>fail2ban keeps no record on this host.</EmptyNote>
         ) : error && !data ? (
           <ErrorState error={error} onRetry={refresh} className="mt-3" />
         ) : loading && !data ? (

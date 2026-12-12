@@ -1266,6 +1266,7 @@ const ARRIVING: [path: string, mock: (page: Page) => Promise<unknown>][] = [
   ["/deploy/credentials", mockShell],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/security/intrusion", (page) => mockIntrusion(page)],
+  ["/security/ssh", (page) => mockIntrusion(page)],
   [
     "/network/firewall",
     // With a way in to preserve: the block that lists them is not on the page
@@ -1518,6 +1519,7 @@ const IDENTITY_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][
   ["/packages", (page) => mockPackages(page)],
   ["/packages/nginx", (page) => mockPackages(page)],
   ["/security/intrusion/jails/sshd", (page) => mockIntrusion(page)],
+  ["/security/ssh", (page) => mockIntrusion(page)],
   ["/proxy", (page) => mockShowcase(page)],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/network/interfaces/ens3", (page) => mockNetwork(page)],
@@ -1695,9 +1697,11 @@ test("no page fades its words with opacity", async ({ page }) => {
  * heading inside one put a level in the page's outline that no section
  * stands under, and split the list a screen reader reads as one.
  */
-// The detail pages with a rail: a container's page and a stack's have had
-// none since 0.9.3.
-for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8)) {
+// The detail pages with a rail: a container's page, a stack's and a jail's
+// have had none since 0.9.3.
+for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
+  ([path]) => !path.startsWith("/security/intrusion/jails/"),
+)) {
   test(`${path}'s rail holds no heading`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)

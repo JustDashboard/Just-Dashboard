@@ -1,35 +1,69 @@
 "use client"
 
 import { get } from "@/lib/api"
-import type { Connections, Fail2banJail, LoginSession, SSHDConfig } from "@/lib/types"
+import type {
+  AccessBoundary,
+  AttackSummary,
+  Connections,
+  CrowdSecView,
+  LoginSession,
+  SSHDConfig,
+  SuricataView,
+} from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Page, PageContext } from "@/components/page"
 import { ExposureIdentity } from "@/components/security/exposure-panel"
-import { Perimeter, type Read, type SSHWords } from "@/components/security/perimeter"
 import { BoundaryPanel } from "@/components/security/boundary-view"
 import { useSecurity } from "@/components/security/security-context"
-import { sshReading } from "@/components/security/ssh-reading"
+import type { Fail2banStatus } from "@/components/security/intrusion-model"
+import {
+  overviewFindings,
+  protectionLayers,
+  settled,
+  type LayerId,
+  type OverviewReads,
+  type Read,
+} from "@/components/security/overview-model"
+import { OverviewFindings } from "@/components/security/overview-findings"
+import { OverviewProtection } from "@/components/security/overview-protection"
 
-type Fail2banReply = { available: boolean; running: boolean; jails: Fail2banJail[] }
-
-const read = <T,>(poll: PollState<T>): Read<T> => ({
-  data: poll.data,
-  failed: Boolean(poll.error && !poll.data),
+const read = <T,>(poll: PollState<T>, closed = false): Read<T> => ({
+  data: closed ? undefined : poll.data,
+  failed: !closed && Boolean(poll.error && !poll.data),
+  closed,
 })
 
 /**
- * How the panel is reached, the ways onto the machine as one picture whose
- * marks are the ways to the section's pages, and the access-boundary report.
- * The picture carries the readings a row of five tiles used to: each stood
- * over the node that already said it.
+ * Is this server safe, what is wrong, what to do about it, and where each
+ * part lives: the identity line (how the dashboard is reached), what needs
+ * attention with the button that fixes each, the layers of protection as one
+ * table, and the access boundary every change is judged against.
+ *
+ * It opened on a picture of the ways onto the machine — eight icon tiles on
+ * two lanes with beams between them — which answered how the layers stand in
+ * a row, a question nobody opens Security to ask. The operator had it taken
+ * out on 11 Dec 2026; every figure its nodes carried is a cell of the
+ * Protection table, the identity line or a finding now (`overview-model.ts`).
  */
 export default function SecurityOverviewPage() {
-  const { firewall, firewallError, exposure } = useSecurity()
+  const { firewall, firewallError, refreshFirewall, exposure, exposureError, refreshExposure } =
+    useSecurity()
   const { can } = useAuth()
   const admin = can("system.admin")
 
-  const fail2ban = usePoll<Fail2banReply>((signal) => get("/fail2ban/", undefined, signal), 20_000)
+  const fail2ban = usePoll<Fail2banStatus>((signal) => get("/fail2ban/", undefined, signal), 20_000)
+  const crowdsec = usePoll<CrowdSecView>(
+    (signal) => get("/security/crowdsec/", undefined, signal),
+    30_000,
+  )
+  // Suricata's alerts name internal hosts, so its read is an administrator's.
+  const suricata = usePoll<SuricataView>(
+    (signal) => get("/security/suricata/", undefined, signal),
+    60_000,
+    [],
+    { enabled: admin },
+  )
   const connections = usePoll<Connections>(
     (signal) => get("/connections", undefined, signal),
     10_000,
@@ -44,41 +78,65 @@ export default function SecurityOverviewPage() {
   const sshd = usePoll<SSHDConfig>((signal) => get("/ssh/config", undefined, signal), 0, [], {
     enabled: admin,
   })
-  // The door that matters most says how it stands: keys only, passwords
-  // allowed, or root's password, with where sshd listens.
-  const ssh: SSHWords | undefined = !admin
-    ? {
-        value: "Administrators only",
-        tone: "default",
-        hint: "its settings name who holds a key",
-      }
-    : sshd.error && !sshd.data
-      ? {
-          value: "Unreadable",
-          tone: "warning",
-          hint: "its settings could not be read",
-        }
-      : sshReading(sshd.data ?? undefined)
+  // The failed-login record over the last day, folded: one figure for the
+  // finding about guessing that lands on a password prompt. It reads btmp, so
+  // it is an administrator's and is asked for every five minutes, not ten
+  // seconds.
+  const attempts = usePoll<AttackSummary>(
+    (signal) => get("/logins/attackers", { hours: "24", top: "1" }, signal),
+    300_000,
+    [],
+    { enabled: admin },
+  )
+  const boundary = usePoll<AccessBoundary>(
+    (signal) => get("/security/boundary", undefined, signal),
+    60_000,
+  )
+
+  const reads: OverviewReads = {
+    exposure: { data: exposure, failed: Boolean(exposureError && !exposure) },
+    firewall: { data: firewall, failed: Boolean(firewallError && !firewall) },
+    fail2ban: read(fail2ban),
+    crowdsec: read(crowdsec),
+    suricata: read(suricata, !admin),
+    sshd: read(sshd, !admin),
+    sessions: read(sessions),
+    connections: read(connections),
+    boundary: read(boundary),
+    attempts: read(attempts, !admin),
+  }
+
+  const retry = (id: LayerId) => {
+    const again: Record<LayerId, () => void> = {
+      firewall: refreshFirewall,
+      intrusion: () => {
+        fail2ban.refresh()
+        crowdsec.refresh()
+        if (admin) suricata.refresh()
+      },
+      ssh: sshd.refresh,
+      access: () => refreshExposure?.(),
+      "signed-in": sessions.refresh,
+      connections: connections.refresh,
+    }
+    again[id]()
+  }
 
   return (
     <Page rise>
       <PageContext eyebrow="Protection" title="Security" />
 
-      <ExposureIdentity exposure={exposure} />
-
-      <Perimeter
+      <ExposureIdentity
         exposure={exposure}
-        firewall={{ data: firewall, failed: Boolean(firewallError && !firewall) }}
-        fail2ban={read(fail2ban)}
-        connections={read(connections)}
-        sessions={read(sessions)}
-        ssh={ssh}
+        failed={reads.exposure.failed}
+        onRetry={refreshExposure}
       />
 
-      {/* The ways in as boundaries every change is judged against: Caddy
-          alone on a routable address, the allowlist before sign-in, the
-          tailnet, SSH for a tunnel and tailnet-only previews. */}
-      <BoundaryPanel />
+      <OverviewFindings findings={settled(reads) ? overviewFindings(reads) : undefined} />
+
+      <OverviewProtection layers={protectionLayers(reads)} onRetry={retry} />
+
+      <BoundaryPanel boundary={boundary} />
     </Page>
   )
 }

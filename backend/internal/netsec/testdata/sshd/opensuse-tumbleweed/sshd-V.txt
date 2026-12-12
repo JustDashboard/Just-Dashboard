@@ -1,0 +1,1 @@
+OpenSSH_10.6p2, OpenSSL 3.5.3 16 Sep 2025

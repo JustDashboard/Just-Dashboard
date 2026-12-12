@@ -1,0 +1,4 @@
+deploy   pts/0        203.0.113.9      Fri Dec 11 12:46:47 2026 - still logged in          
+reboot   system boot  6.8.0-139-generic Fri Oct 23 10:37:37 2026 - still running            
+
+wtmpdb begins Fri Oct 23 10:37:37 2026

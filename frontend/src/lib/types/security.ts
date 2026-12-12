@@ -30,6 +30,63 @@ export type Fail2banJail = {
   totalBanned: number
   bannedIps: string[]
   fileList: string[]
+  /** What a jail on `backend = systemd` reads instead of a file. */
+  journalMatch?: string
+  /** Watched files this host does not have. */
+  missing?: string[]
+  /** A journal jail on sshd that matches neither sshd-session nor its unit. */
+  missesSessions?: boolean
+  /** `bannedIps` stops short of `currentlyBanned`. */
+  bannedCapped?: boolean
+  /** The policy in force, in seconds and a count, where it was read. */
+  banTime?: number
+  findTime?: number
+  maxRetry?: number
+  /** fail2ban listed the jail and would not report on it. */
+  error?: string
+}
+
+/** Why an installed fail2ban is not answering. */
+export type Fail2banFault = {
+  /** systemd's ActiveState for fail2ban.service, where it was asked. */
+  unit?: string
+  reason?: "missing-log" | "config" | "socket" | "permission"
+  jail?: string
+  /** The line that says so, from the unit's journal or the client. */
+  said?: string
+  /** The jail's filter can read the journal: POST /fail2ban/{jail}/journal. */
+  journal?: boolean
+}
+
+/** How fail2ban comes onto this host. */
+export type Fail2banInstall = {
+  family?: "debian" | "rhel" | "fedora" | "suse" | "arch"
+  packages: string[]
+  command: string
+  /** fail2ban is EPEL's here and EPEL is not set up yet. */
+  epel?: boolean
+}
+
+/** What pointing a jail at the journal did. */
+export type JailJournalResult = {
+  file: string
+  restarted?: boolean
+  reloaded?: boolean
+  warning?: string
+}
+
+/** One ban a jail holds now. A permanent ban has no `until`. */
+export type JailBan = {
+  ip: string
+  since?: string
+  until?: string
+  permanent?: boolean
+}
+
+export type JailBans = {
+  jail: string
+  bans: JailBan[]
+  capped?: boolean
 }
 
 /** A jail's working policy: this many failures in this window earns this ban. */
@@ -141,7 +198,11 @@ export type BlockedEntry = {
     ref: string
     detail?: string
     origin?: string
+    /** When a fail2ban ban began. */
+    since?: string
     until?: string
+    /** A fail2ban ban that never ends. */
+    permanent?: boolean
     community?: boolean
   }[]
   engines: BlockEngine[]
@@ -175,6 +236,8 @@ export type BanSummary = {
   byJail: Record<string, number>
   perDay: { day: string; count: number }[]
   since?: string
+  /** Where the record was read: the log's path, "journal", or none kept. */
+  source?: string
 }
 
 export type LoginSession = {
@@ -186,6 +249,18 @@ export type LoginSession = {
   pid?: number
   command?: string
   isSsh: boolean
+  /** How long the terminal has had no input, when it can be read. */
+  idleSeconds?: number
+  /** logind's session id, by which the session is ended whole. */
+  id?: string
+  /** "ssh", "console", "dashboard" (one of this dashboard's terminals) or "local". */
+  how?: "ssh" | "console" | "dashboard" | "local"
+  /** The terminal's foreground command, as `w` shows it. */
+  running?: string
+  /** The session comes from the address this browser does. */
+  you?: boolean
+  /** The dashboard terminal's id, for a session that is one. */
+  terminal?: string
 }
 
 /** How the dashboard itself can be reached, graded weakest-entry-first. */
@@ -205,6 +280,28 @@ export type LoginRecord = {
   ended?: string
   duration?: string
   active: boolean
+  /** How sshd let the account in: publickey, password, keyboard-interactive/pam. */
+  method?: string
+  /** The accepted key's type and fingerprint. */
+  key?: string
+  /** Refused attempts from the same address in the day before this login. */
+  failedBefore?: number
+  /** The account has no earlier login in a record reaching two weeks further back. */
+  first?: boolean
+}
+
+/** The login record with where it was read from and whether there is more of it. */
+export type LoginHistory = {
+  records: LoginRecord[]
+  /** wtmp, wtmpdb, journal, auth.log or secure. */
+  source: string
+  /** Where the record starts, when the source says. */
+  begins?: string
+  /** The record holds older entries than were returned. */
+  more: boolean
+  /** The source the sign-in methods were joined from, when any were. */
+  methodsFrom?: string
+  methodsSince?: string
 }
 
 export type Exposure = {
@@ -223,8 +320,31 @@ export type Attacker = {
   attempts: number
   /** The account names tried from this address, most tried first. */
   users: string[]
+  /** How many distinct names it tried, of which `users` is the head. */
+  accounts?: number
   first: string
   last: string
+}
+
+/** One account name folded across the failed-login record. */
+export type TriedAccount = {
+  user: string
+  attempts: number
+  addresses: number
+  /** sshd said there is no such account. */
+  invalid?: boolean
+  last?: string
+  /** This host has an account by this name. */
+  exists?: boolean
+}
+
+/** A login from an address that had been refused before it in the window. */
+export type Breach = {
+  address: string
+  user: string
+  method?: string
+  at: string
+  failures: number
 }
 
 export type AttackSummary = {
@@ -235,6 +355,12 @@ export type AttackSummary = {
   capped: boolean
   attackers: Attacker[]
   since?: string
+  /** journal, auth.log, secure or btmp. */
+  source?: string
+  /** Where the source starts when that is inside the window. */
+  begins?: string
+  accounts?: TriedAccount[]
+  breaches?: Breach[]
 }
 
 export type SSHSetting = {
@@ -244,11 +370,91 @@ export type SSHSetting = {
   detail: string
   risk?: string
   options?: string[]
-  /** "list" is a space-separated set of account names; empty means unrestricted. */
-  kind: "choice" | "number" | "list"
+  /**
+   * "list" is a space-separated set of account names; empty means unrestricted.
+   * "ports" is one or more ports, "methods" AuthenticationMethods' lists and
+   * "startups" MaxStartups' start:rate:full.
+   */
+  kind: "choice" | "number" | "list" | "ports" | "methods" | "startups"
+  /** The settings section: Authentication, Access, Sessions or Forwarding. */
+  group?: string
+  /** sshd's own value when nothing sets it. */
+  default?: string
+  /** The file and line that set the value sshd uses; absent for sshd's default. */
+  origin?: string
+  originLine?: number
 }
 
-export type KeyedAccount = { user: string; keys: number }
+/** One public key in an authorized_keys file: never the key itself, only what names it. */
+export type AuthorizedKey = {
+  type: string
+  bits?: number
+  /** SHA256:…, as `ssh-keygen -l` prints it. */
+  fingerprint: string
+  comment?: string
+  options?: string[]
+  file: string
+  line: number
+}
+
+export type KeyedAccount = {
+  user: string
+  keys: number
+  /** The account's shell refuses a login, so its keys open nothing. */
+  noShell?: boolean
+  entries?: AuthorizedKey[]
+  groups?: string[]
+}
+
+/** Where sshd looks for keys, and what the files cannot say. */
+export type SSHKeySources = {
+  /** AuthorizedKeysFile's patterns, as sshd reads them (%h, %u…). */
+  files: string[]
+  /** AuthorizedKeysCommand, when one is set. */
+  command?: string
+  /** The command hands out keys the files do not hold, so the list may be short. */
+  partial?: boolean
+  /** Home directories that could not be read. */
+  unreadable?: number
+}
+
+/** A Match block: values under it apply to the logins it names, not to everyone. */
+export type SSHMatch = {
+  criteria: string
+  file: string
+  line: number
+  /** The dashboard's own block, written for a backup partner. */
+  own?: boolean
+}
+
+export type SSHFacts = {
+  usePam?: string
+  listenAddresses?: string[]
+}
+
+/** The unit that runs sshd. */
+export type SSHService = {
+  unit: string
+  active: string
+  enabled?: string
+  /** Connections are answered now: the service runs, or a socket holds the port. */
+  running: boolean
+}
+
+/** One of the server's own keys, as a client is asked to trust it. */
+export type SSHHostKey = {
+  type: string
+  bits?: number
+  fingerprint: string
+  file: string
+}
+
+/** The package that brings sshd on this distribution. */
+export type SSHInstall = {
+  distribution?: string
+  package: string
+  command: string
+}
 
 /**
  * A systemd socket unit standing in front of sshd.
@@ -261,7 +467,11 @@ export type KeyedAccount = { user: string; keys: number }
 export type SSHSocket = {
   unit?: string
   ports?: string[]
+  /** ListenStream's addresses, when the socket names any. */
+  listen?: string[]
   dropIn?: string
+  /** Ubuntu's generator writes the socket's port from sshd_config. */
+  generated?: boolean
 }
 
 export type SSHDConfig = {
@@ -274,6 +484,18 @@ export type SSHDConfig = {
   hasMatchBlocks: boolean
   socket?: SSHSocket
   error?: string
+  /** The main file sshd reads: /etc/ssh/sshd_config, or openSUSE's /usr/etc one. */
+  configFile?: string
+  keySources?: SSHKeySources
+  matchBlocks?: SSHMatch[]
+  facts?: SSHFacts
+  service?: SSHService
+  version?: string
+  hostKeys?: SSHHostKey[]
+  /** sshd's own words when it refuses the configuration. */
+  invalid?: string
+  /** How to install sshd here, when there is none. */
+  install?: SSHInstall
 }
 
 export type CrowdSecView = {
@@ -291,6 +513,8 @@ export type CrowdSecView = {
     alertId: number
     country?: string
     as?: string
+    /** Recorded and sent to no bouncer: its scenario runs in simulation. */
+    simulated?: boolean
   }[]
   alerts: {
     id: number
@@ -299,6 +523,9 @@ export type CrowdSecView = {
     eventsCount: number
     createdAt: string
     decisions: number
+    /** An alert cscli made for a ban by hand, not a detection. */
+    manual?: boolean
+    type?: string
   }[]
   bouncers: {
     name: string
@@ -307,10 +534,70 @@ export type CrowdSecView = {
     lastPull?: string
     type?: string
     version?: string
+    revoked?: boolean
   }[]
   /** Whether a bouncer verifiably turns decisions into dropped traffic. */
   enforcement?: CrowdSecEnforcement
   error?: string
+  version?: string
+  activeSince?: string
+  /** The list stopped at the read's cap; more of the engine's own are in force. */
+  decisionsCapped?: boolean
+  /** Every decision in force by origin, the community's included. */
+  counts?: CrowdSecCounts
+  lapi?: { url?: string; reachable: boolean; error?: string }
+  console?: { registered: boolean; enrolledKnown: boolean; enrolled: boolean }
+  acquisition?: CrowdSecAcquisition[]
+  logGaps?: CrowdSecLogGap[]
+  hub?: {
+    collections: string[]
+    scenarios: number
+    parsers: number
+    attention: { kind: string; name: string; version?: string; status: "outdated" | "tainted" }[]
+  }
+  firewallMode?: { config: string; mode: string; missing?: string }
+  install?: EngineInstallHint
+  /** Decisions covering the address this request came from. */
+  yours?: number[]
+  /** A running crowdsecurity/crowdsec container, where cscli is not on the host. */
+  container?: string
+}
+
+export type CrowdSecCounts = {
+  local: number
+  manual: number
+  community: number
+  lists: number
+  other: number
+  listNames: string[]
+}
+
+export type CrowdSecAcquisition = {
+  source: string
+  target: string
+  type?: string
+  file: string
+  exists?: boolean
+  read: boolean
+  lines: number
+  parsed: number
+  unparsed: number
+}
+
+export type CrowdSecLogGap = {
+  service: string
+  log: string
+  collection: string
+  problem: "unread" | "unparsed"
+}
+
+/** How a missing engine gets onto this server's distribution. */
+export type EngineInstallHint = {
+  distro?: string
+  package: string
+  inRepos: boolean
+  words: string
+  commands?: string[]
 }
 
 export type CrowdSecEnforcementState =
@@ -366,19 +653,30 @@ export type SuricataView = {
     appProto?: string
     signature: string
     signatureId: number
+    rev?: number
     category?: string
     severity: number
     action?: "allowed" | "blocked"
   }[]
   scanned: number
   bySeverity: { severity: number; label: string; count: number }[]
-  topSignatures: {
-    signature: string
-    signatureId: number
-    category?: string
-    severity: number
-    count: number
-  }[]
+  topSignatures: SuricataSignature[]
+  /** Every distinct signature in the part of the log read, most frequent first. */
+  signatures?: SuricataSignature[]
+  activeSince?: string
+  inlineVia?: "nfqueue" | "af-packet"
+  log?: {
+    path: string
+    size: number
+    modTime?: string
+    from?: string
+    to?: string
+    partial: boolean
+    rotated: boolean
+    logrotate: boolean
+  }
+  layout?: string
+  install?: EngineInstallHint
   rulesLoaded?: number
   logPath: string
   logRefused?: string
@@ -396,8 +694,22 @@ export type SuricataView = {
     candidates: string[]
     editable: boolean
     reason?: string
+    /** Where the interface is written: suricata.yaml, or OPTIONS in /etc/sysconfig/suricata. */
+    source?: string
+    host?: SuricataHostInterface[]
+    missing?: string[]
+    down?: string[]
   }
-  rules: { file: string; updatedAt?: string; sources: string[]; updater: boolean }
+  rules: {
+    file: string
+    updatedAt?: string
+    sources: string[]
+    updater: boolean
+    dir?: string
+    files?: { path: string; exists: boolean; rules: number }[]
+    /** suricata-update's output that suricata.yaml does not load. */
+    unloaded?: string
+  }
   /** Read only: the queue rules an inline deployment depends on. */
   inline: {
     queues: {
@@ -411,4 +723,38 @@ export type SuricataView = {
     words: string
     error?: string
   }
+}
+
+export type SuricataSignature = {
+  signature: string
+  signatureId: number
+  category?: string
+  severity: number
+  count: number
+  sources?: number
+  blocked?: number
+  firstSeen?: string
+  lastSeen?: string
+}
+
+export type SuricataHostInterface = {
+  name: string
+  up: boolean
+  addresses: string[]
+  defaultRoute?: boolean
+  kind: string
+}
+
+/** One rule as its file has it: GET /security/suricata/rules/{sid}. */
+export type SuricataRule = {
+  signatureId: number
+  rev?: number
+  message?: string
+  classtype?: string
+  action: string
+  enabled: boolean
+  text: string
+  file: string
+  line: number
+  references: { kind: string; value: string; url?: string }[]
 }

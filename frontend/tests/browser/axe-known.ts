@@ -274,11 +274,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "shop.example.com"': 1,
     },
   },
-  security__intrusion__jails__jail: {
-    "label-content-name-mismatch": {
-      'a "sshd, 2 banned"': 1,
-    },
-  },
   "system-users__groups": {
     "label-content-name-mismatch": {
       'button "Only the groups that reach root"': 1,

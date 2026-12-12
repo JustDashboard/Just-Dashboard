@@ -103,8 +103,8 @@ func (s *Server) accessBoundary(ctx context.Context, r *http.Request) netsec.Acc
 		}
 	})
 	run(func() {
-		exposure := netsec.DescribeExposure(s.Cfg.AllowedCIDRs)
-		in.TailnetIP, in.TailnetUp = exposure.TailscaleIP, exposure.TailscaleIP != ""
+		in.TailnetInterface, in.TailnetIP = netsec.TailnetInterface()
+		in.TailnetUp = in.TailnetIP != ""
 	})
 	run(func() {
 		in.CaddyPort, in.Binds = 8443, []string{"localhost"}
@@ -137,7 +137,10 @@ func (s *Server) accessBoundary(ctx context.Context, r *http.Request) netsec.Acc
 		}
 		in.ListenersRead = true
 	})
-	run(func() { in.SSHPorts = s.modules.netsec.SSHDStatus(ctx).Ports })
+	run(func() {
+		sshd := s.modules.netsec.SSHDStatus(ctx)
+		in.SSHPorts, in.SSHAbsent = sshd.Ports, !sshd.Available
+	})
 	run(func() {
 		if s.modules.tailnet == nil {
 			return

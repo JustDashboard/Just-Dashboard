@@ -22,6 +22,9 @@ export type SecurityContextValue = {
   firewallError: Error | undefined
   firewallLastSuccess: number | undefined
   exposure: Exposure | undefined
+  /** The exposure's read failed and holds nothing: the overview's line says so, with Retry. */
+  exposureError?: Error
+  refreshExposure?: () => void
   refreshFirewall: () => void
 }
 
