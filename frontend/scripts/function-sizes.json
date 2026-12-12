@@ -138,7 +138,7 @@
       "SitesPage": 1208
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 771
+      "RemoteSession": 764
     },
     "src/components/shell/command-palette.tsx": {
       "Palette": 626

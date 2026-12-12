@@ -102,6 +102,26 @@ const CONNECTED = 3
 const DISCONNECTED = 5
 
 /**
+ * A computer opened without a mode named opens in its own: Stream for a Mac
+ * paired with Sunshine, Control for everything else. It is decided on the
+ * first reading only (`settledMode`).
+ */
+function useOwnMode(
+  computer: RdComputerView | undefined,
+  mode: SessionMode,
+  chosen: boolean,
+  onMode: (mode: SessionMode) => void,
+) {
+  const preferred = computer ? defaultSessionMode(computer) : undefined
+  const settled = useRef(false)
+  useEffect(() => {
+    const next = settledMode({ chosen, settled: settled.current, preferred, mode })
+    settled.current = next.settled
+    if (next.to) onMode(next.to)
+  }, [chosen, preferred, mode, onMode])
+}
+
+/**
  * A computer's screen, live, in the page.
  *
  * Laid out as the terminal is: the computers down the left, the session in
@@ -151,6 +171,7 @@ export function RemoteSession({
 }) {
   const { data, error, refresh } = useRemoteDesktop(visible ? 15_000 : 0)
   const computer = data?.computers.find((candidate) => candidate.id === id)
+  useOwnMode(computer, mode, modeChosen, onMode)
   const workspace = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -217,22 +238,6 @@ export function RemoteSession({
   useEffect(() => {
     if (name && os && drawn) onState({ name, os, live, drawn, latency: latency(latencyMs), path })
   }, [name, os, live, drawn, latencyMs, path, onState])
-
-  // A computer opened without a mode named opens in its own: Stream for a
-  // Mac paired with Sunshine, Control for everything else. It is decided on
-  // the first reading only (`settledMode`).
-  const preferredMode = computer ? defaultSessionMode(computer) : undefined
-  const modeSettled = useRef(false)
-  useEffect(() => {
-    const next = settledMode({
-      chosen: modeChosen,
-      settled: modeSettled.current,
-      preferred: preferredMode,
-      mode,
-    })
-    modeSettled.current = next.settled
-    if (next.to) onMode(next.to)
-  }, [modeChosen, preferredMode, mode, onMode])
 
   useEffect(() => {
     sharpRef.current = sharp
