@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import goCases from "./exclusions.go-cases.json"
+import goPaths from "./exclusions.go-paths.json"
 import {
   cleanPath,
   excluded,
@@ -17,6 +18,19 @@ describe("match", () => {
     const wrong = goCases.filter(({ p, n, want }) => match(p, n) !== want)
     expect(wrong).toEqual([])
     expect(goCases.length).toBeGreaterThan(500)
+  })
+
+  test("does not read on past a chunk that failed, as Go does not", () => {
+    // Go answers false, not a bad pattern: a save keeps such a line, so the
+    // page must not hold the step on it.
+    expect(match("a*\\", "")).toBe(false)
+    expect(match("a*[", "b")).toBe(false)
+    expect(exclusionProblem(["a*["], ["/srv"])).toBe(null)
+  })
+
+  test("compares a class by code point, as Go compares runes", () => {
+    expect(match("[\uE000-\u{10FFFF}]", "\u{1F600}")).toBe(true)
+    expect(match("[\u{1F600}-\u{1F64F}]", "\uFFFD")).toBe(false)
   })
 
   test("is linear on a pattern built to make a backtracking matcher stall", () => {
@@ -61,6 +75,22 @@ describe("excludedUnder", () => {
     expect(within("/srv/", "/srv/app")).toBe(true)
     expect(within("/srv", "/srvx")).toBe(false)
     expect(within("/", "/srv")).toBe(true)
+  })
+})
+
+describe("paths, as Go reads them", () => {
+  // Rows of pattern, source, path, path cleaned, within, excluded, under:
+  // every answer is Go's (backend TestBackupsFormExclusionPathCasesAreGoAnswers).
+  test("clean, within, excluded and excludedUnder answer as the run does", () => {
+    const wrong = goPaths.filter(
+      ([pattern, source, path, clean, inside, left, under]) =>
+        cleanPath(path) !== clean ||
+        within(source, path) !== inside ||
+        excluded(clean, [pattern]) !== left ||
+        (inside && excludedUnder(source, path, [pattern])) !== under,
+    )
+    expect(wrong).toEqual([])
+    expect(goPaths.length).toBeGreaterThan(300)
   })
 })
 

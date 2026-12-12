@@ -59,7 +59,7 @@ function getEsc(chunk: string): { char: string; rest: string } | null {
 /** Matches one chunk at the start of `s`: what is left of `s`, or why not. */
 function matchChunk(chunk: string, s: string): { rest: string; ok: boolean } | null {
   // Like Go, the whole chunk is read even once `s` has failed, so a bad
-  // pattern is refused whatever it is matched against.
+  // chunk is refused whatever it is matched against.
   let failed = false
   while (chunk.length > 0) {
     if (!failed && s.length === 0) failed = true
@@ -93,7 +93,10 @@ function matchChunk(chunk: string, s: string): { rest: string; ok: boolean } | n
             hi = high.char
             chunk = high.rest
           }
-          if (lo.char <= char && char <= hi) match = true
+          // By code point, as Go compares runes: a string comparison orders
+          // UTF-16 units, which puts a character past U+FFFF below U+E000.
+          const at = char === "" ? -1 : char.codePointAt(0)!
+          if (lo.char.codePointAt(0)! <= at && at <= hi.codePointAt(0)!) match = true
           ranges++
         }
         if (match === negated) failed = true
@@ -144,12 +147,8 @@ export function match(pattern: string, name: string): Matched {
         }
       }
     }
-    // A bad pattern later on is refused even after a failed match, as Go does.
-    while (pattern.length > 0) {
-      const next = scanChunk(pattern)
-      pattern = next.rest
-      if (matchChunk(next.chunk, "") === null) return null
-    }
+    // Go stops here without reading the rest of the pattern: a malformed
+    // chunk after one that failed is not refused.
     return false
   }
   return name.length === 0
