@@ -503,6 +503,72 @@ func TestTheDriftReadDoesNotWaitOutAnSSHSocketMove(t *testing.T) {
 	h.mu.Unlock()
 }
 
+// An immediate SSH save checks for a pending change when it is asked for,
+// then its job may wait behind that change's write. If the pending apply
+// fails after writing, it puts its own files back, the immediate plan passes
+// as current and writes, and then the pending change's put-back restores
+// its snapshot over that save. So the immediate write refuses while an SSH
+// change is unsettled, and holds the journal while it writes.
+func TestAnImmediateSSHWriteRefusesWhileAnSSHChangeIsOpen(t *testing.T) {
+	h := pendingSSHHost(t)
+	if release, err := h.HoldImmediateSSHWrite(); err != nil {
+		t.Fatalf("no journal: %v", err)
+	} else {
+		release()
+	}
+	change := h.begin(t, false)
+	var open *SSHChangeOpenError
+	if _, err := h.HoldImmediateSSHWrite(); !errors.As(err, &open) || open.Phase != sshBegun {
+		t.Fatalf("begun: %v", err)
+	}
+	h.write(t, false)
+	if _, err := h.HoldImmediateSSHWrite(); !errors.As(err, &open) || open.Phase != "prepared" {
+		t.Fatalf("written, before its finish: %v", err)
+	}
+	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.HoldImmediateSSHWrite(); !errors.As(err, &open) || open.Phase != "awaiting_confirmation" {
+		t.Fatalf("awaiting confirmation: %v", err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Settled, the write goes ahead and holds the journal until it is done.
+	release, err := h.HoldImmediateSSHWrite()
+	if err != nil {
+		t.Fatalf("settled: %v", err)
+	}
+	locked := make(chan struct{})
+	go func() {
+		lock, err := lockChange(h.paths.Dir)
+		if err == nil {
+			unlockChange(lock)
+		}
+		close(locked)
+	}()
+	select {
+	case <-locked:
+		t.Fatal("the journal was free while the immediate write held it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	release()
+	<-locked
+
+	// A network journal of another subsystem never names sshd's files.
+	j := &changeJournal{Paths: h.paths, ChangeStatus: ChangeStatus{ID: "routes", Generation: strings.Repeat("c", 64), Phase: "awaiting_confirmation"}}
+	if err := j.save(); err != nil {
+		t.Fatal(err)
+	}
+	if release, err := h.HoldImmediateSSHWrite(); err != nil {
+		t.Fatalf("another subsystem's open change: %v", err)
+	} else {
+		release()
+	}
+}
+
 func TestSSHChangeAcceptsOnlyAPendingOwnerAndAnArmedWatchdog(t *testing.T) {
 	files := func(h *sshHost) []SSHFile { return []SSHFile{{Path: h.dropIn, Candidate: []byte("x")}} }
 	t.Run("immediate", func(t *testing.T) {

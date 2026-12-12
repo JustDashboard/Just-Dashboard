@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -314,6 +315,46 @@ func (s *Service) GuardSSHChange(change *SSHChange, step func() error) error {
 		return ErrSSHChangeRestored
 	}
 	return step()
+}
+
+// SSHChangeOpenError refuses an immediate SSH save at its write while a
+// pending SSH change is unsettled. Phase is that change's.
+type SSHChangeOpenError struct{ Phase string }
+
+func (e *SSHChangeOpenError) Error() string {
+	return "a pending SSH change is " + e.Phase + "; nothing was written"
+}
+
+// HoldImmediateSSHWrite is the write of an immediate (unjournaled) SSH save.
+// The save checked for a pending SSH change when it was asked for, but its
+// job may wait for another apply's write first. A pending apply that failed
+// after its write puts its own files back, which lets this save's plan pass
+// as current, and then its FinishSSHChange restores the journal's snapshot
+// over this save after the save said done; the watchdog and boot recovery
+// would do the same. So under the journal lock this refuses while an SSH
+// change is unsettled, and keeps the lock until release, so no restore lands
+// halfway through the write. A journal of another subsystem never names
+// sshd's files and does not hold the save. The release is safe to call more
+// than once.
+func (s *Service) HoldImmediateSSHWrite() (func(), error) {
+	lock, err := lockChange(s.paths.Dir)
+	if err != nil {
+		return nil, err
+	}
+	j, err := readChange(s.paths.Dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		err = nil
+	case err != nil:
+	case j.Subsystem == sshSubsystem && !changeTerminal(j.Phase):
+		err = &SSHChangeOpenError{Phase: j.Phase}
+	}
+	if err != nil {
+		unlockChange(lock)
+		return nil, err
+	}
+	var once sync.Once
+	return func() { once.Do(func() { unlockChange(lock) }) }, nil
 }
 
 // AbandonSSHChange settles a begun change whose apply wrote nothing (another

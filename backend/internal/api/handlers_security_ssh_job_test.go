@@ -177,3 +177,49 @@ func TestThePendingSSHJobHoldsAbandonsAndGuards(t *testing.T) {
 		}
 	})
 }
+
+// An immediate SSH job may wait behind a pending apply's write. If that
+// apply failed after writing and put its own files back, the immediate plan
+// passes as current; written then, it would be undone by the pending
+// change's put-back after it said done. So its write refuses while an SSH
+// change is unsettled, saying nothing was written, and goes ahead once the
+// change is settled.
+func TestTheImmediateSSHJobRefusesWhileAPendingChangeIsOpen(t *testing.T) {
+	_, s := newClient(t)
+	change, _, dir := sshJobJournal(t, s)
+	wrote := false
+	standInImmediate := func(t *testing.T) {
+		t.Helper()
+		old := applyImmediateSSHPlan
+		t.Cleanup(func() { applyImmediateSSHPlan = old })
+		applyImmediateSSHPlan = func(_ *Server, _ context.Context, _ *netsec.SSHApplyPlan, _ jobs.Emitter,
+			hold func() (func(), error)) (*netsec.SSHApplyResult, error) {
+			if hold == nil {
+				t.Fatal("the immediate write was given no hold")
+			}
+			release, err := hold()
+			if err != nil {
+				return &netsec.SSHApplyResult{}, err
+			}
+			defer release()
+			wrote = true
+			return &netsec.SSHApplyResult{Written: true, Valid: true, Reloaded: true}, nil
+		}
+	}
+	standInImmediate(t)
+
+	err := s.immediateSSHJob(&netsec.SSHApplyPlan{})(context.Background(), &sshJobLines{})
+	if err == nil || wrote || !strings.Contains(err.Error(), "being applied or put back") ||
+		!strings.HasSuffix(err.Error(), "Nothing was written") {
+		t.Fatalf("with a begun SSH change: err %v, wrote %v", err, wrote)
+	}
+
+	// The watchdog settles the begun change (nothing to put back), and the
+	// save goes ahead.
+	if err := netx.RecoverNetwork(context.Background(), dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.immediateSSHJob(&netsec.SSHApplyPlan{})(context.Background(), &sshJobLines{}); err != nil || !wrote {
+		t.Fatalf("once settled: err %v, wrote %v", err, wrote)
+	}
+}

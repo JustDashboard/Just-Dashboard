@@ -175,9 +175,35 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		Kind:       "ssh.apply",
 		Title:      "Applying SSH settings: " + strings.Join(plan.Applied, ", "),
 		Target:     plan.File, Timeout: 2 * time.Minute,
-	}, func(ctx context.Context, out jobs.Emitter) error {
-		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+	}, s.immediateSSHJob(plan))
+	return nil
+}
+
+// applyImmediateSSHPlan is the apply an immediate SSH job runs, given the
+// hold the plan carries; tests stand in for it, as for applyPendingSSHPlan.
+var applyImmediateSSHPlan = func(s *Server, ctx context.Context, plan *netsec.SSHApplyPlan, out jobs.Emitter,
+	hold func() (func(), error)) (*netsec.SSHApplyResult, error) {
+	return s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+}
+
+// immediateSSHJob writes an SSH save that has no watchdog. The pending-change
+// check the request passed ran before the job, which may then wait behind a
+// pending apply's write; so the write itself refuses while an SSH change is
+// unsettled, or that change's put-back would undo this save after it said
+// done.
+func (s *Server) immediateSSHJob(plan *netsec.SSHApplyPlan) jobs.Runner {
+	return func(ctx context.Context, out jobs.Emitter) error {
+		var hold func() (func(), error)
+		if s.modules.network != nil {
+			hold = s.modules.network.HoldImmediateSSHWrite
+			plan.HoldWrite(hold)
+		}
+		res, err := applyImmediateSSHPlan(s, ctx, plan, out, hold)
 		if err != nil {
+			var open *netx.SSHChangeOpenError
+			if errors.As(err, &open) {
+				return fmt.Errorf("%s Nothing was written", sshPendingRefusal(open.Phase))
+			}
 			if errors.Is(err, netsec.ErrSSHInvalid) {
 				return fmt.Errorf("sshd rejected the configuration and the previous file was restored")
 			}
@@ -190,8 +216,7 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 			return fmt.Errorf("the configuration is valid and written, but sshd did not reload: %s", res.ReloadError)
 		}
 		return nil
-	})
-	return nil
+	}
 }
 
 // sshChangeAwaitingConfirmation refuses an immediate save while a pending SSH
