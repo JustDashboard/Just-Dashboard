@@ -156,12 +156,20 @@ func TestReadCrowdSecLogStaysInsideCrowdSecsDirectory(t *testing.T) {
 	if err := os.Symlink(elsewhere, link); err != nil {
 		t.Fatal(err)
 	}
+	// A link to nothing is there, though it resolves to nothing: it was
+	// taken for a missing level and passed over, and the job went on.
+	dangling := filepath.Join(crowdsecConfigDir, "dangling")
+	if err := os.Symlink(filepath.Join(elsewhere, "nothing", "here"), dangling); err != nil {
+		t.Fatal(err)
+	}
 	for _, dir := range []string{
 		elsewhere,
 		"acquis.d",
 		filepath.Join(crowdsecConfigDir, "..", filepath.Base(elsewhere)),
 		link,
 		filepath.Join(link, "deeper"),
+		dangling,
+		filepath.Join(dangling, "deeper"),
 	} {
 		crowdsecFixConfig(t, dir)
 		calls := cscliJobs(t, nil, nil)
@@ -172,6 +180,44 @@ func TestReadCrowdSecLogStaysInsideCrowdSecsDirectory(t *testing.T) {
 		if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
 			t.Fatalf("%s: written outside: %v", dir, entries)
 		}
+	}
+}
+
+// Where the file goes is checked again once its directory is made: a level
+// turned into a link outside after the first check (the collection install
+// between them takes minutes) is refused there, nothing is written outside,
+// and the configuration is not tested.
+func TestCrowdSecAcquisitionCheckedAgainWhereWritten(t *testing.T) {
+	newCscliHost(t, true)
+	elsewhere := t.TempDir()
+	swapped := filepath.Join(crowdsecConfigDir, "acquis.d")
+	if err := os.Symlink(elsewhere, swapped); err != nil {
+		t.Fatal(err)
+	}
+	calls := cscliJobs(t, nil, nil)
+	err := writeCrowdSecAcquisition(t.Context(), filepath.Join(swapped, "new"), "sshd", "source: file\n", &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "outside") || len(*calls) != 0 {
+		t.Fatalf("err %v, calls %q", err, *calls)
+	}
+	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
+		t.Fatalf("written or left outside: %v", entries)
+	}
+}
+
+// A put-back after MkdirAll stopped partway takes away the levels it made,
+// though the deepest was never made.
+func TestCrowdSecRemoveMadeDirsPartway(t *testing.T) {
+	base := t.TempDir()
+	top := filepath.Join(base, "a")
+	if err := os.MkdirAll(filepath.Join(top, "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	removeMadeDirs(filepath.Join(top, "b", "c"), top)
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Fatalf("a level the job made stayed: %v", err)
+	}
+	if _, err := os.Stat(base); err != nil {
+		t.Fatalf("the level above went: %v", err)
 	}
 }
 

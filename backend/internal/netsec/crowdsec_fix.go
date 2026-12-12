@@ -121,23 +121,42 @@ func crowdsecAcquisitionTarget() (string, error) {
 	if !filepath.IsAbs(clean) || !strings.HasPrefix(clean, crowdsecConfigDir+"/") {
 		return "", outside
 	}
-	root, err := filepath.EvalSymlinks(hostPath(crowdsecConfigDir))
+	root, err := crowdsecConfigRoot()
 	if err != nil {
-		return "", fmt.Errorf("%s could not be resolved; nothing was changed", crowdsecConfigDir)
+		return "", err
 	}
 	// The deepest part of the directory that exists, its links resolved,
-	// must still be inside: the rest is made below it.
+	// must still be inside: the rest is made below it. Only a part that is
+	// not there at all is passed over; one that is there and does not
+	// resolve (a link to nothing, or to a path only the host has) is refused
+	// rather than taken for missing.
 	for existing := clean; existing != crowdsecConfigDir; existing = filepath.Dir(existing) {
-		real, err := filepath.EvalSymlinks(hostPathForNew(existing))
-		if err != nil {
+		at := hostPathForNew(existing)
+		if _, err := os.Lstat(at); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if real != root && !strings.HasPrefix(real, root+"/") {
+		if !insideDir(at, root) {
 			return "", outside
 		}
 		break
 	}
 	return clean, nil
+}
+
+// crowdsecConfigRoot is CrowdSec's configuration directory as this process
+// opens it, its links resolved.
+func crowdsecConfigRoot() (string, error) {
+	root, err := filepath.EvalSymlinks(hostPath(crowdsecConfigDir))
+	if err != nil {
+		return "", fmt.Errorf("%s could not be resolved; nothing was changed", crowdsecConfigDir)
+	}
+	return root, nil
+}
+
+// insideDir reports that path, its links resolved, is root or below it.
+func insideDir(path, root string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	return err == nil && (real == root || strings.HasPrefix(real, root+"/"))
 }
 
 // writeCrowdSecAcquisition writes the acquisition file into dir, tests the
@@ -158,7 +177,18 @@ func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string,
 		made = d
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		removeMadeDirs(dir, made)
 		return err
+	}
+	// Checked again where the file is written, now every level is there:
+	// the collection install between the first check and this takes
+	// minutes, and a level made through a link the first check could not
+	// see into is seen here.
+	root, err := crowdsecConfigRoot()
+	if err != nil || !insideDir(dir, root) {
+		removeMadeDirs(dir, made)
+		return fmt.Errorf("%s leads outside %s; the page writes only inside CrowdSec's own directory, nothing was written",
+			acqDir, crowdsecConfigDir)
 	}
 	target := filepath.Join(dir, filepath.Base(path))
 	if _, err := os.Lstat(target); err == nil {
@@ -187,8 +217,13 @@ func removeMadeDirs(dir, top string) {
 	if top == "" {
 		return
 	}
+	// A level MkdirAll did not get to is not there to take away; the
+	// levels above it it did make still are.
 	for d := dir; ; d = filepath.Dir(d) {
-		if os.Remove(d) != nil || d == top || d == "/" {
+		if err := os.Remove(d); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		if d == top || d == "/" {
 			return
 		}
 	}
