@@ -425,6 +425,8 @@ export type SSHMatch = {
   line: number
   /** The dashboard's own block, written for a backup partner. */
   own?: boolean
+  /** The keywords the block sets, lowercase: it keeps its own value for these. */
+  keys?: string[]
 }
 
 export type SSHFacts = {
@@ -480,6 +482,8 @@ export type SSHDConfig = {
   settings: SSHSetting[]
   ports: string[]
   managedFile?: string
+  /** 0.9.2's drop-in, still there: the next save moves its lines into managedFile. */
+  legacyFile?: string
   keyedAccounts: KeyedAccount[]
   hasMatchBlocks: boolean
   socket?: SSHSocket

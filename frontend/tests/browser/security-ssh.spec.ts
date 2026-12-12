@@ -867,6 +867,77 @@ test("a change sshd would not use is refused in the review, in the server's word
   await expect(bar(page)).toContainText("1 unsaved change")
 })
 
+test("an apply whose job fails after the write stages its change again", async ({ page }) => {
+  await mock(page)
+  const job = (status: string) => ({
+    id: "job-ssh",
+    kind: "ssh.apply",
+    title: "Applying SSH settings: passwordauthentication",
+    status,
+    exitCode: status === "failed" ? 1 : 0,
+    startedAt: new Date().toISOString(),
+    lines: 0,
+  })
+  await page.route("**/api/v1/ssh/config", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ json: job("running") })
+      : route.fallback(),
+  )
+  let fail: (() => void) | undefined
+  await page.routeWebSocket("**/api/v1/jobs/job-ssh/stream**", (socket) => {
+    fail = () => socket.send(JSON.stringify({ type: "job", data: job("failed"), ts: Date.now() }))
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect(dialog).toHaveCount(0)
+  // Sent: nothing is staged while the job runs.
+  await expect(bar(page)).toHaveCount(0)
+  await expect.poll(() => fail !== undefined).toBe(true)
+  fail?.()
+  // sshd refused it after the write and the files went back: the change is
+  // the reader's to fix and save again, not to enter twice.
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await expect(page.getByRole("switch", { name: "Password authentication" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  )
+})
+
+test("the review names the old drop-in it folds in, and a Match block that keeps its own value", async ({
+  page,
+}) => {
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        legacyFile: "/etc/ssh/sshd_config.d/99-just-dashboard.conf",
+        hasMatchBlocks: true,
+        matchBlocks: [
+          {
+            criteria: "Address 198.51.100.0/24",
+            file: "/etc/ssh/sshd_config",
+            line: 120,
+            keys: ["passwordauthentication"],
+          },
+        ],
+      },
+    },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(dialog.locator("[data-slot=ssh-legacy-fold]")).toContainText(
+    "/etc/ssh/sshd_config.d/99-just-dashboard.conf",
+  )
+  await expect(dialog.getByRole("list", { name: "Kept by Match blocks" })).toContainText(
+    "Match Address 198.51.100.0/24 keeps its own Password authentication for whom it matches.",
+  )
+})
+
 test("the review's recovery can be turned off, and closing it applies nothing", async ({
   page,
 }) => {

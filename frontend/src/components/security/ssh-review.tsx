@@ -8,7 +8,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Modal } from "@/components/modal"
 import { boundaryVerdict } from "@/components/security/boundary"
 import { BoundaryImpacts, useBoundaryCheck } from "@/components/security/boundary-view"
-import { addedPorts } from "@/components/security/ssh-model"
+import { addedPorts, matchesSetting } from "@/components/security/ssh-model"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 
@@ -51,6 +51,9 @@ export function ApplyReview({
   const pendingApply = recoverable && confirmAfter
   const keys = Object.keys(changes)
   const moved = addedPorts(config, changes.port)
+  const conditional = keys.flatMap((key) =>
+    matchesSetting(config, key).map((block) => ({ key, block })),
+  )
   // Asked only for a port move: whether a jail watches sshd at all.
   const fail2ban = usePoll<{ jails?: { name: string }[] }>(
     (signal) => get("/fail2ban/", undefined, signal),
@@ -127,6 +130,25 @@ export function ApplyReview({
           sshd&rsquo;s own parser and put back if the test fails or sshd does not take the value.
           Existing sessions stay open.
         </p>
+        {config.legacyFile && (
+          <p data-slot="ssh-legacy-fold">
+            The lines of <code className="font-mono">{config.legacyFile}</code> move there too, and
+            it is removed. A line another file was beating moves as a comment.
+          </p>
+        )}
+        {conditional.length > 0 && (
+          <ul aria-label="Kept by Match blocks" className="space-y-1">
+            {conditional.map(({ key, block }) => (
+              <li key={`${key}-${block.file}-${block.line}`}>
+                <span className="font-mono">Match {block.criteria}</span> keeps its own{" "}
+                {config.settings.find((s) => s.key === key)?.label ?? key} for whom it matches.{" "}
+                <span className="font-mono text-hint text-muted-foreground">
+                  {block.file}:{block.line}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {moved.length > 0 && (
           <ul aria-label="Before sshd moves" className="space-y-1" data-slot="ssh-port-move">
             <li>
