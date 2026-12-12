@@ -176,7 +176,10 @@ export default function SecurityOverviewPage() {
           onRetry={retry}
         />
 
-        <BoundaryPanel boundary={drawnBoundary(boundary, ready, reads.boundary.failed)} />
+        <BoundaryPanel
+          boundary={drawnBoundary(boundary, ready, reads.boundary.failed)}
+          closed={ready && reads.boundary.closed}
+        />
       </Fragment>
     </Page>
   )

@@ -1,7 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { risen } from "./risen"
 import { rowHeights } from "./row-heights"
-import { PENDING, failure, firewall, mockLogins, sshd, viewer } from "./security-logins-fixture"
+import {
+  PENDING,
+  failure,
+  firewall,
+  jails,
+  mockLogins,
+  sshd,
+  viewer,
+} from "./security-logins-fixture"
 
 /**
  * The Security overview (`/security`) against the fixtures the Logins page
@@ -346,6 +354,91 @@ test("a read that never answers holds the body only until the wait is over", asy
   await expect(layer(page, "firewall")).toHaveAttribute("data-state", "read")
   await expect(boundary.getByRole("button", { name: "Retry Access boundary" })).toBeVisible()
   await expect(line).toHaveText("Not every layer could be read")
+})
+
+/** A read answered only when `open` is called, and every time after. */
+async function heldBack(page: Page, path: string, body: unknown) {
+  let open!: () => void
+  const gate = new Promise<void>((resolve) => (open = resolve))
+  await page.route(`**/api/v1${path}`, async (route) => {
+    await gate
+    // A Retry may have dropped the first ask; its route is gone with it.
+    await route
+      .fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
+      .catch(() => {})
+  })
+  return open
+}
+
+test("a read that answers after the wait lands in its row, and nothing moves", async ({ page }) => {
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  const open = await heldBack(page, "/fail2ban/", jails)
+  await page.goto("/security")
+  // The wait starts once the page is up: the skeleton says it is.
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(5_100)
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "failed")
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const marks = [
+    page.locator("[data-section=overview-protection]"),
+    page.locator("[data-section=access-boundary]"),
+  ]
+  const before = await tops(marks)
+  const row = (await layer(page, "intrusion").boundingBox())!.height
+
+  open()
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "read")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveText("Nothing needs attention")
+  expect(await tops(marks)).toEqual(before)
+  expect((await layer(page, "intrusion").boundingBox())!.height).toBe(row)
+})
+
+test("Retry pressed from the keyboard leaves the focus on the row when the read answers", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  const open = await heldBack(page, "/fail2ban/", jails)
+  await page.goto("/security")
+  // The wait starts once the page is up: the skeleton says it is.
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(5_100)
+  const retry = layer(page, "intrusion").getByRole("button", { name: "Retry Intrusion prevention" })
+  await retry.focus()
+  await page.keyboard.press("Enter")
+  open()
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "read")
+  await expect(
+    layer(page, "intrusion").getByRole("link", { name: "Intrusion prevention" }),
+  ).toBeFocused()
+})
+
+test("the boundary: Retry's answer takes the focus, and a refusal says who may read it", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: HEALTHY })
+  const open = await heldBack(page, "/security/boundary", HEALTHY["/security/boundary"])
+  await page.goto("/security")
+  // The wait starts once the page is up: the skeleton says it is.
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(5_100)
+  const boundary = page.locator("[data-section=access-boundary]")
+  await boundary.getByRole("button", { name: "Retry Access boundary" }).focus()
+  await page.keyboard.press("Enter")
+  open()
+  await expect(boundary.getByRole("list", { name: "Access boundary" })).toBeFocused()
+
+  await mockLogins(page, [], {
+    overrides: { ...HEALTHY, "/security/boundary": failure(403, "forbidden", "not yours") },
+  })
+  await page.goto("/security")
+  await settledPage(page)
+  await expect(boundary).toContainText("administrators only")
+  await expect(boundary.getByRole("button", { name: "Retry Access boundary" })).toHaveCount(0)
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveText("Nothing needs attention")
 })
 
 test("failed sign-ins that cannot be read leave a keys-only server calm", async ({ page }) => {

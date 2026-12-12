@@ -314,6 +314,13 @@ describe("findings", () => {
     expect(unreadLine(healthy({ sshd: passwords, attempts: failed }))).toBe(
       "Failed sign-ins could not be read",
     )
+    // Keyboard-interactive through PAM asks for the same password.
+    const kbd = (usePam) =>
+      done(sshd({ kbdinteractiveauthentication: "yes" }, { facts: { usePam } }))
+    expect(unreadLine(healthy({ sshd: kbd("yes"), attempts: failed }))).toBe(
+      "Failed sign-ins could not be read",
+    )
+    expect(unreadLine(healthy({ sshd: kbd("no"), attempts: failed }))).toBeUndefined()
     // A layer that failed too is the general line: its row says which.
     expect(unreadLine(healthy({ sshd: passwords, attempts: failed, connections: failed }))).toBe(
       "Not every layer could be read",

@@ -238,7 +238,9 @@ and nothing found the line is "Not every layer could be read" in amber instead (
 so an empty list is never an all-clear. The day's failed sign-ins have no row, and their one finding
 needs sshd to take passwords: their failure is said only then, as "Failed sign-ins could not be
 read", so a host with no sign-in record is not amber for ever. A read the server refuses (403) is
-the reader's limit, not an unreadable layer: it is "administrators only" (`held`). **Protection**
+the reader's limit, not an unreadable layer: it is "administrators only" (`held`), on its row and on
+the boundary, with no Retry. A Retry answered takes its button away, so the focus goes to the row's
+name, or the boundary's checks, rather than the page (`useRetryFocus`). **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
 word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table

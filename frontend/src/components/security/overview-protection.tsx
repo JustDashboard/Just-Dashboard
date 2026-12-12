@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import type { Layer, LayerFact, LayerId, LayerState } from "@/components/security/overview-model"
+import { useRetryFocus } from "@/components/security/retry-focus"
 
 /**
  * The layers between the internet and a shell, and the way to the dashboard,
@@ -41,6 +42,20 @@ export function OverviewProtection({
   /** Asks a layer's read again, after it failed. */
   onRetry: (id: LayerId) => void
 }) {
+  // Answered, the row's Retry goes away: the focus goes to the row's name.
+  const pressed = useRetryFocus<LayerId>(
+    (id) => layers.find((layer) => layer.id === id)?.state.kind !== "failed",
+    (id) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `[data-section="overview-protection"] [data-layer="${id}"] a`,
+        ),
+      ].find((link) => link.getClientRects().length > 0),
+  )
+  const retry = (id: LayerId) => {
+    pressed(id)
+    onRetry(id)
+  }
   return (
     // Table or cards by the panel's own width, not the window's: at 820px with
     // the sidebar open the column is 500px, and a five-column table there cut
@@ -65,7 +80,7 @@ export function OverviewProtection({
                   <LayerName layer={layer} />
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-nowrap">
-                  <LayerStatus layer={layer} onRetry={onRetry} />
+                  <LayerStatus layer={layer} onRetry={retry} />
                 </TableCell>
                 <FactCells state={layer.state} />
               </TableRow>
@@ -83,7 +98,7 @@ export function OverviewProtection({
           >
             <span className="flex min-w-0 items-center justify-between gap-3">
               <LayerName layer={layer} />
-              <LayerStatus layer={layer} onRetry={onRetry} />
+              <LayerStatus layer={layer} onRetry={retry} />
             </span>
             <CardFacts state={layer.state} />
           </li>

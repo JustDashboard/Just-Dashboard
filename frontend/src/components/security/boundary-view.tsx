@@ -16,6 +16,7 @@ import { Notice } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { useRetryFocus } from "@/components/security/retry-focus"
 
 /**
  * What a proposed change does to the way the dashboard is reached, asked of
@@ -91,10 +92,22 @@ export function BoundaryImpacts({ impacts }: { impacts: BoundaryImpact[] | undef
  * the record. While the read is out the five rows stand as bones at their
  * height; a read that failed is one line with Retry.
  */
-export function BoundaryPanel({ boundary }: { boundary: PollState<AccessBoundary> }) {
+export function BoundaryPanel({
+  boundary,
+  closed = false,
+}: {
+  boundary: PollState<AccessBoundary>
+  /** The server refused this reader the read (a 403): who may read it is said, with no Retry. */
+  closed?: boolean
+}) {
   // The page reads the boundary once for this section and its findings.
   const { data, error, refresh } = boundary
   const held = data?.checks.filter((check) => check.state === "held").length
+  // Answered, Retry goes away: the focus goes to the checks it brought.
+  const pressed = useRetryFocus(
+    () => data !== undefined,
+    () => document.querySelector<HTMLElement>('[data-section="access-boundary"] ul'),
+  )
   return (
     // Rows lay out by the panel's width (the column beside an open sidebar is
     // a phone's), so the evidence is never cut to a word.
@@ -104,15 +117,31 @@ export function BoundaryPanel({ boundary }: { boundary: PollState<AccessBoundary
         count={data ? `${held} of ${data.checks.length} held` : undefined}
         actions={<Stale error={data ? error : undefined} />}
       />
-      {error && !data ? (
+      {closed && !data ? (
+        <p className="flex items-center gap-3 py-3 text-body">
+          <Status tone="unknown" label="administrators only" />
+        </p>
+      ) : error && !data ? (
         <p className="flex items-center gap-3 py-3 text-body">
           <Status tone="warning" label="unreadable" />
-          <Button size="xs" variant="outline" aria-label="Retry Access boundary" onClick={refresh}>
+          <Button
+            size="xs"
+            variant="outline"
+            aria-label="Retry Access boundary"
+            onClick={() => {
+              pressed("boundary")
+              refresh()
+            }}
+          >
             Retry
           </Button>
         </p>
       ) : (
-        <ul aria-label="Access boundary" className="flex flex-col">
+        <ul
+          aria-label="Access boundary"
+          tabIndex={-1}
+          className="flex flex-col rounded-sm focus-ring"
+        >
           {(data?.checks ?? BOUNDARY_WAITING).map((check) => (
             <li
               key={check.id}
