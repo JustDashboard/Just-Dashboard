@@ -29,8 +29,10 @@ func UseHostReadsForTest(root string, tools func(name string, args []string) ([]
 	procRoot = filepath.Join(root, "proc")
 	forgetLoginReads()
 	return func() {
-		hostCommand, runJournal, hostPathOf, procRoot = prevHost, prevJournal, prevPath, prevProc
+		// Forgotten first: a read still under way is stopped and waited
+		// for before the seams it reads go back.
 		forgetLoginReads()
+		hostCommand, runJournal, hostPathOf, procRoot = prevHost, prevJournal, prevPath, prevProc
 	}
 }
 

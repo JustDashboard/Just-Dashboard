@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -130,6 +129,10 @@ var authLogMaxTime = 20 * time.Second
 // at once.
 var authLogFirstShare = 0.75
 
+// authLogCounted runs once the first read's files are counted and opened, for
+// a test to rotate the log in between.
+var authLogCounted = func() {}
+
 // authLogPart is one file of an auth log and where its reading starts.
 type authLogPart struct {
 	path string
@@ -177,26 +180,44 @@ var authLogRetryFloor int64 = 1 << 20
 // an eighth of that time and has the rest to finish in. A read again that is
 // stopped too is thrown away as well: the record then begins now, with
 // nothing in it, rather than at a first line with the newest hours missing.
+//
+// A file that ends before the size it was counted at was cut short while it
+// was read: logrotate's copytruncate copies the current file to auth.log.1
+// and empties it, and the lines read were then fewer than were there, the
+// newest among them. That read is thrown away too and the log read again as
+// it now lies, with what the rate just seen gets through in half the time
+// left. A read again torn as well keeps nothing and begins now.
 func readAuthLog(ctx context.Context, path string, since, until time.Time) (events []AuthEvent, exists bool, oldest time.Time, capped bool, err error) {
 	start := time.Now()
 	if until.IsZero() {
 		until = start.Add(authLogMaxTime)
 	}
 	host := hostPathOf(path)
-	files := append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...)
-	parts, exists, oldest, capped := planAuthLog(files, since, authLogMaxBytes)
+	// The files are listed for each read: a rotation during the first one
+	// renames them, and the read again takes them as they now lie.
+	list := func() []string { return append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...) }
+	parts, exists, oldest, capped := planAuthLog(list(), since, authLogMaxBytes)
+	authLogCounted()
 	first := start.Add(time.Duration(float64(until.Sub(start)) * authLogFirstShare))
-	events, read, gap, late, n := foldAuthLog(ctx, parts, since, first)
+	events, read, gap, late, torn, n := foldAuthLog(ctx, parts, since, first)
 	closeAuthLogParts(parts)
-	if late && ctx.Err() == nil {
+	if (late || torn) && ctx.Err() == nil {
 		retry := n / 8
+		if !late {
+			retry = authLogMaxBytes
+			if elapsed, left := time.Since(start), time.Until(until); elapsed > 0 && left < authLogMaxTime {
+				if fit := float64(n) * float64(left) / float64(elapsed) / 2; fit < float64(retry) {
+					retry = int64(fit)
+				}
+			}
+		}
 		if retry < authLogRetryFloor {
 			retry = authLogRetryFloor
 		}
-		parts, exists, oldest, capped = planAuthLog(files, since, retry)
-		events, read, gap, late, _ = foldAuthLog(ctx, parts, since, until)
+		parts, exists, oldest, capped = planAuthLog(list(), since, retry)
+		events, read, gap, late, torn, _ = foldAuthLog(ctx, parts, since, until)
 		closeAuthLogParts(parts)
-		if late && ctx.Err() == nil {
+		if (late || torn) && ctx.Err() == nil {
 			return []AuthEvent{}, exists, time.Now(), true, nil
 		}
 	}
@@ -225,15 +246,12 @@ func readAuthLog(ctx context.Context, path string, since, until time.Time) (even
 // budget cut the window. The caller closes the parts.
 func planAuthLog(files []string, since time.Time, budget int64) (parts []authLogPart, exists bool, oldest time.Time, capped bool) {
 	for _, name := range files {
-		// Opened without waiting, so a pipe left where a log was cannot
-		// hold the read; only a regular file is taken.
-		file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		// Only a regular file is opened, and nothing else at the path: a
+		// pipe left where a log was cannot hold the read, a device is not
+		// set off, and a link is not followed (the syslog daemon writes
+		// these files itself, in a directory its own account can write).
+		file, info, err := openRegularNoWait(name, false)
 		if err != nil {
-			continue
-		}
-		info, err := file.Stat()
-		if err != nil || !info.Mode().IsRegular() {
-			file.Close()
 			continue
 		}
 		exists = true
@@ -242,7 +260,7 @@ func planAuthLog(files []string, since time.Time, budget int64) (parts []authLog
 		case info.ModTime().Before(since):
 			// Everything in it is older than the window, but its first
 			// line still says how far back the record reaches.
-			if first := firstSyslogTime(name, info.ModTime()); !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
+			if first := firstSyslogTime(file, strings.HasSuffix(name, ".gz"), info.ModTime()); !first.IsZero() && (oldest.IsZero() || first.Before(oldest)) {
 				oldest = first
 			}
 		case capped:
@@ -283,13 +301,15 @@ func closeAuthLogParts(parts []authLogPart) {
 // foldAuthLog folds the parts oldest first, so a connection's lines arrive in
 // order, and keeps the events since the moment. It reports the first instant
 // of what it kept, whether a gap was left out, whether the deadline (none
-// when zero) or ctx stopped the read, and how many bytes of text it read.
+// when zero) or ctx stopped the read, whether a file ended before the size it
+// was counted at (cut short while it was read), and how many bytes of text it
+// read. Either of the last two stops the fold.
 //
 // A compressed rotation that holds more text than its allowance is read only
 // to the allowance, so its newest lines are missing: what came before it is
 // let go, and the record begins at the next file. Kept, it would have counted
 // a stretch with a hole in it as all there was.
-func foldAuthLog(ctx context.Context, parts []authLogPart, since, deadline time.Time) (events []AuthEvent, read time.Time, gap, late bool, n int64) {
+func foldAuthLog(ctx context.Context, parts []authLogPart, since, deadline time.Time) (events []AuthEvent, read time.Time, gap, late, torn bool, n int64) {
 	events = []AuthEvent{}
 	fold := func() *sshdFolder {
 		return newSSHDFolder(func(ev AuthEvent) {
@@ -299,9 +319,9 @@ func foldAuthLog(ctx context.Context, parts []authLogPart, since, deadline time.
 		})
 	}
 	f := fold()
-	for i := len(parts) - 1; i >= 0 && !late; i-- {
-		first, short, cut, got := readAuthLogPart(ctx, parts[i], f, deadline)
-		late, n = cut, n+got
+	for i := len(parts) - 1; i >= 0 && !late && !torn; i-- {
+		first, short, cut, ended, got := readAuthLogPart(ctx, parts[i], f, deadline)
+		late, torn, n = cut, ended, n+got
 		if short && !late {
 			events, read, gap, f = events[:0], time.Time{}, true, fold()
 			continue
@@ -311,63 +331,68 @@ func foldAuthLog(ctx context.Context, parts []authLogPart, since, deadline time.
 		}
 	}
 	f.done()
-	return events, read, gap, late, n
+	return events, read, gap, late, torn, n
 }
 
 // readAuthLogPart folds one file from its start byte, the first line after it
 // when the start falls inside a line, and reports the first instant read,
 // whether a compressed file held more text than it was allowed (and so was
 // read short of its end), whether the deadline (none when zero) or ctx
-// stopped the read, and how many bytes of text it read.
-func readAuthLogPart(ctx context.Context, part authLogPart, f *sshdFolder, deadline time.Time) (first time.Time, short, late bool, n int64) {
+// stopped the read, whether a plain file ended before the size it was
+// counted at, and how many bytes of text it read.
+func readAuthLogPart(ctx context.Context, part authLogPart, f *sshdFolder, deadline time.Time) (first time.Time, short, late, torn bool, n int64) {
 	file := part.file
 	if file == nil {
-		opened, err := os.Open(part.path)
+		opened, _, err := openRegularNoWait(part.path, false)
 		if err != nil {
-			return time.Time{}, false, false, 0
+			return time.Time{}, false, false, false, 0
 		}
 		defer opened.Close()
 		file = opened
 	} else if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return time.Time{}, false, false, 0
+		return time.Time{}, false, false, false, 0
 	}
 	var r io.Reader
 	var counted *countingReader
+	// limited reads a plain file to the size it had when the budget was
+	// counted, so a log still being written does not stretch the bound; what
+	// it has left once the read is over is what the file lost meanwhile.
+	var limited *io.LimitedReader
 	switch {
 	case part.unpacked > 0:
 		gz, err := gzip.NewReader(file)
 		if err != nil {
-			return time.Time{}, false, false, 0
+			return time.Time{}, false, false, false, 0
 		}
 		counted = &countingReader{r: io.LimitReader(gz, part.unpacked)}
 		r = counted
 	case part.from > 0:
 		if _, err := file.Seek(part.from, io.SeekStart); err != nil {
-			return time.Time{}, false, false, 0
+			return time.Time{}, false, false, false, 0
 		}
-		// Read to the size it had when the budget was counted, and start at
-		// the line after the byte the budget reached, passing over the rest
-		// of the line it falls in without holding it: that line can be as
-		// long as anybody made it.
-		br := bufio.NewReaderSize(io.LimitReader(file, part.info.Size()-part.from), 64<<10)
+		// Start at the line after the byte the budget reached, passing over
+		// the rest of the line it falls in without holding it: that line can
+		// be as long as anybody made it.
+		limited = &io.LimitedReader{R: file, N: part.info.Size() - part.from}
+		br := bufio.NewReaderSize(limited, 64<<10)
 		for {
 			_, err := br.ReadSlice('\n')
 			if err == nil {
 				break
 			}
 			if !errors.Is(err, bufio.ErrBufferFull) {
-				return time.Time{}, false, false, 0
+				return time.Time{}, false, false, limited.N > 0, 0
 			}
 		}
 		r = br
 	default:
-		// Read to the size it had when the budget was counted: a log still
-		// being written does not stretch the bound.
-		r = io.LimitReader(file, part.info.Size())
+		limited = &io.LimitedReader{R: file, N: part.info.Size()}
+		r = limited
 	}
 	timed := &deadlineReader{ctx: ctx, r: r, deadline: deadline}
 	_, first, _ = readSyslogSSHD(timed, syslogClock{loc: hostLocation(), ref: part.info.ModTime()}, f)
-	return first, counted != nil && counted.n >= part.unpacked, timed.late, timed.n
+	torn = !timed.late && limited != nil && limited.N > 0
+	return first, counted != nil && counted.n >= part.unpacked, timed.late, torn, timed.n
 }
 
 // deadlineReader ends its read once the deadline has passed or ctx has
@@ -401,15 +426,15 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// firstSyslogTime is the time on a log's first line, from any program.
-func firstSyslogTime(path string, ref time.Time) time.Time {
-	file, err := os.Open(path)
-	if err != nil {
+// firstSyslogTime is the time on a log's first line, from any program, read
+// from the file as it was opened when it was counted: opened again by name,
+// whatever had taken the name since would have been read, a pipe among them.
+func firstSyslogTime(file *os.File, packed bool, ref time.Time) time.Time {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return time.Time{}
 	}
-	defer file.Close()
 	var r io.Reader = file
-	if strings.HasSuffix(path, ".gz") {
+	if packed {
 		gz, err := gzip.NewReader(file)
 		if err != nil {
 			return time.Time{}
@@ -607,23 +632,107 @@ const sshdScanTTL = 30 * time.Second
 var sshdCache struct {
 	mu   sync.Mutex
 	scan *sshdScan
-	// inflight serialises the read, so three panels opening at once run it
-	// once and the other two wait for its answer.
-	inflight sync.Mutex
+	// read is the read under way, which every request that asks while it
+	// runs, for a window it covers, waits on rather than reading again.
+	read *sshdRead
+}
+
+// sshdRead is one read of sshd's events shared by the requests waiting on
+// it. It runs on its own context, so it is not stopped by the first request
+// leaving while others still wait, and is stopped once none is left.
+type sshdRead struct {
+	since   time.Time
+	done    chan struct{}
+	scan    *sshdScan
+	err     error
+	waiters int
+	stop    context.CancelFunc
+	stopped bool
 }
 
 // sshdEvents is sshd's events since a moment, from the journal or, where it
 // cannot be read, the auth log. A cached scan reaching further back answers a
 // shorter question by filtering.
+//
+// Three panels opening at once share one read. A request waits for the read
+// under way only while its own context lasts, so no request waits past
+// sshdReadMax from the read's start, the time a read takes at most, and one
+// that leaves stops waiting at once; the read stops when the last request
+// waiting on it has left. A read under way that does not reach back far
+// enough is waited out and then a longer one made.
 func sshdEvents(ctx context.Context, since time.Time) (*sshdScan, error) {
-	sshdCache.inflight.Lock()
-	defer sshdCache.inflight.Unlock()
-	sshdCache.mu.Lock()
-	cached := sshdCache.scan
-	sshdCache.mu.Unlock()
-	if cached != nil && time.Since(cached.at) < sshdScanTTL && !cached.Since.After(since) {
-		return cached.narrowed(since), nil
+	for {
+		sshdCache.mu.Lock()
+		if cached := sshdCache.scan; cached != nil && time.Since(cached.at) < sshdScanTTL && !cached.Since.After(since) {
+			sshdCache.mu.Unlock()
+			return cached.narrowed(since), nil
+		}
+		rd := sshdCache.read
+		if rd == nil {
+			rd = startSSHDRead(ctx, since)
+		}
+		serves := !rd.stopped && !rd.since.After(since)
+		if serves {
+			rd.waiters++
+		}
+		sshdCache.mu.Unlock()
+		select {
+		case <-rd.done:
+		case <-ctx.Done():
+		}
+		if serves {
+			sshdCache.mu.Lock()
+			if rd.waiters--; rd.waiters == 0 && !rd.stopped {
+				select {
+				case <-rd.done:
+				default:
+					rd.stopped = true
+					rd.stop()
+				}
+			}
+			sshdCache.mu.Unlock()
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !serves {
+			continue
+		}
+		if rd.err != nil {
+			return nil, rd.err
+		}
+		return rd.scan.narrowed(since), nil
 	}
+}
+
+// startSSHDRead begins a read for since; sshdCache.mu is held. The read keeps
+// the context's values and not its end.
+func startSSHDRead(ctx context.Context, since time.Time) *sshdRead {
+	readCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	rd := &sshdRead{since: since, done: make(chan struct{}), stop: stop}
+	sshdCache.read = rd
+	go func() {
+		scan, err := readSSHDEvents(readCtx, since)
+		stop()
+		sshdCache.mu.Lock()
+		// A read forgotten while it ran (resetLoginCaches) is not cached.
+		if err == nil && sshdCache.read == rd {
+			scan.at = time.Now()
+			sshdCache.scan = scan
+		}
+		rd.scan, rd.err = scan, err
+		if sshdCache.read == rd {
+			sshdCache.read = nil
+		}
+		close(rd.done)
+		sshdCache.mu.Unlock()
+	}()
+	return rd
+}
+
+// readSSHDEvents is one read of sshd's events: the journal, else the auth log
+// with what is left of sshdReadMax.
+func readSSHDEvents(ctx context.Context, since time.Time) (*sshdScan, error) {
 	began := time.Now()
 	scan, err := scanJournal(ctx, since)
 	if err != nil {
@@ -643,11 +752,7 @@ func sshdEvents(ctx context.Context, since time.Time) (*sshdScan, error) {
 	if scan == nil {
 		return nil, &RecordUnavailable{Tried: []string{"the journal", "/var/log/auth.log", "/var/log/secure"}}
 	}
-	scan.at = time.Now()
-	sshdCache.mu.Lock()
-	sshdCache.scan = scan
-	sshdCache.mu.Unlock()
-	return scan.narrowed(since), nil
+	return scan, nil
 }
 
 func (s *sshdScan) narrowed(since time.Time) *sshdScan {
@@ -666,11 +771,22 @@ func (s *sshdScan) narrowed(since time.Time) *sshdScan {
 	return &out
 }
 
-// resetLoginCaches forgets every cached read, for tests.
+// resetLoginCaches forgets every cached read, for tests, and stops a read of
+// sshd's events still under way and waits for it, so none reads the host's
+// seams while a test puts them back.
 func resetLoginCaches() {
 	sshdCache.mu.Lock()
 	sshdCache.scan = nil
+	rd := sshdCache.read
+	sshdCache.read = nil
+	if rd != nil {
+		rd.stopped = true
+		rd.stop()
+	}
 	sshdCache.mu.Unlock()
+	if rd != nil {
+		<-rd.done
+	}
 	historyCache.mu.Lock()
 	historyCache.entries = map[int]*historyEntry{}
 	historyCache.mu.Unlock()

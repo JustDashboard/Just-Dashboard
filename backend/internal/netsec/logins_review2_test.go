@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -180,6 +181,88 @@ func TestLoginsAuthLogStopsWithItsRequest(t *testing.T) {
 	}
 }
 
+// One read of sshd's events is shared by the requests that ask while it runs.
+// A request that leaves stops waiting at once, where before it queued behind
+// the read under way and then read again itself, up to twice sshdReadMax; the
+// read goes on for those still waiting, and stops once the last has left.
+func TestLoginsSharedReadWaitsOnlyWhileItsRequestLasts(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	release := make(chan struct{})
+	entered := make(chan struct{}, 4)
+	var mu sync.Mutex
+	reads, stopped := 0, 0
+	runJournal = func(ctx context.Context, _ ...string) ([]byte, error) {
+		mu.Lock()
+		reads++
+		mu.Unlock()
+		entered <- struct{}{}
+		select {
+		case <-release:
+			return nil, errors.New("no journal")
+		case <-ctx.Done():
+			mu.Lock()
+			stopped++
+			mu.Unlock()
+			return nil, ctx.Err()
+		}
+	}
+	since := time.Now().Add(-time.Hour)
+	first, leaveFirst := context.WithCancel(context.Background())
+	defer leaveFirst()
+	firstDone := make(chan error, 1)
+	go func() { _, err := sshdEvents(first, since); firstDone <- err }()
+	<-entered
+	// A second request that leaves is answered at once.
+	second, leaveSecond := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer leaveSecond()
+	began := time.Now()
+	if _, err := sshdEvents(second, since); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the request that left got %v", err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("the request that left waited %v", took)
+	}
+	// A third waits; the first leaving does not stop the read it shares.
+	thirdDone := make(chan error, 1)
+	go func() { _, err := sshdEvents(context.Background(), since); thirdDone <- err }()
+	time.Sleep(50 * time.Millisecond)
+	leaveFirst()
+	if err := <-firstDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the first request got %v", err)
+	}
+	close(release)
+	var unavailable *RecordUnavailable
+	if err := <-thirdDone; !errors.As(err, &unavailable) {
+		t.Fatalf("the third request got %v, want the read's own answer", err)
+	}
+	mu.Lock()
+	if reads != 1 || stopped != 0 {
+		t.Fatalf("%d reads, %d stopped: want one read, run to its end", reads, stopped)
+	}
+	mu.Unlock()
+	// A read whose every request has left is stopped.
+	alone, leave := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	release = make(chan struct{})
+	go func() { _, err := sshdEvents(alone, since); done <- err }()
+	<-entered
+	leave()
+	<-done
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := stopped
+		mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the read went on with nobody waiting for it")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // The files are opened when the budget is counted: a rotation between that
 // and the read (auth.log renamed to auth.log.1, a new auth.log begun) reads
 // what was counted, not the files that took their names.
@@ -201,13 +284,79 @@ func TestLoginsAuthLogReadsWhatItCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	loginsWriteAuthLog(t, path, []string{stamp(now) + " web-1 CRON[3]: pam_unix(cron:session): session opened for user root"}, now)
-	events, _, _, _, _ := foldAuthLog(context.Background(), parts, now.Add(-48*time.Hour), time.Time{})
+	events, _, _, _, _, _ := foldAuthLog(context.Background(), parts, now.Add(-48*time.Hour), time.Time{})
 	var users []string
 	for _, ev := range events {
 		users = append(users, ev.User)
 	}
 	if strings.Join(users, ",") != "older,newer" {
 		t.Fatalf("read %v, want older then newer, each once", users)
+	}
+}
+
+// logrotate's copytruncate between counting and reading: auth.log is copied
+// to auth.log.1 and emptied, and a new line starts it again. The held file
+// ends short of the size it was counted at, so what was read lacks the
+// lines that moved: the read is thrown away and the log read again as it
+// now lies, and every line is read once. Kept, the record ran to now
+// without the hours copytruncate moved.
+func TestLoginsAuthLogCopytruncateWhileReadingReadsAgain(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	stamp := func(at time.Time) string { return at.Format("2006-01-02T15:04:05.000000+00:00") }
+	path := hostPathOf("/var/log/auth.log")
+	moved := stamp(now.Add(-time.Hour)) + " web-1 sshd[8]: Failed password for moved from 203.0.113.9 port 2 ssh2"
+	loginsWriteAuthLog(t, path+".1", []string{stamp(now.Add(-5*time.Hour)) + " web-1 sshd[7]: Failed password for older from 203.0.113.9 port 2 ssh2"}, now.Add(-4*time.Hour))
+	loginsWriteAuthLog(t, path, []string{moved, moved, moved}, now)
+	rotated := false
+	prev := authLogCounted
+	authLogCounted = func() {
+		if rotated {
+			return
+		}
+		rotated = true
+		if err := os.Rename(path+".1", path+".2"); err != nil {
+			t.Fatal(err)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path+".1", body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.WriteString(stamp(now) + " web-1 sshd[9]: Failed password for newest from 203.0.113.9 port 2 ssh2\n")
+		f.Close()
+	}
+	t.Cleanup(func() { authLogCounted = prev })
+	events, _, _, capped, err := readAuthLog(context.Background(), "/var/log/auth.log", now.Add(-48*time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var users []string
+	for _, ev := range events {
+		users = append(users, ev.User)
+	}
+	if !rotated || capped || strings.Join(users, ",") != "older,moved,moved,moved,newest" {
+		t.Fatalf("read %v (capped %v), want every line once as the log now lies", users, capped)
+	}
+	// The fold itself says the file was cut short under it.
+	loginsWriteAuthLog(t, path, []string{moved, moved}, now)
+	files := []string{path}
+	parts, _, _, _ := planAuthLog(files, now.Add(-48*time.Hour), authLogMaxBytes)
+	defer closeAuthLogParts(parts)
+	if err := os.Truncate(path, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, late, torn, _ := foldAuthLog(context.Background(), parts, now.Add(-48*time.Hour), time.Time{}); late || !torn {
+		t.Fatalf("late %v torn %v, want torn", late, torn)
 	}
 }
 
