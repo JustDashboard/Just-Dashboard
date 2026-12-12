@@ -4,9 +4,16 @@ import {
   adoptPicks,
   draftBody,
   draftProblem,
+  dumpLeftLabel,
+  editDraftKey,
+  joinDraft,
   nameTaken,
+  NO_SECRETS,
   placeLabel,
   removeManual,
+  resourceForFolder,
+  SECRET_FIELDS,
+  splitDraft,
   startDraft,
   whatProblem,
   whenProblem,
@@ -125,6 +132,89 @@ describe("a new backup's draft", () => {
       picks: { ...draft.picks, manual: { ...draft.picks.manual, excludes: ["backups"] } },
     }
     expect(whereProblem(leftOut, undefined)).toBeNull()
+    // Judged as the run judges it: a pattern that does not reach the folder
+    // leaves it inside, and a bare name of a folder on its way does reach it.
+    const unrelated = {
+      ...leftOut,
+      picks: { ...draft.picks, manual: { ...draft.picks.manual, excludes: ["*.log"] } },
+    }
+    expect(whereProblem(unrelated, undefined)).toMatch(/inside \/srv\/app/)
+    const deeper = {
+      ...leftOut,
+      path: "/srv/app/data/backups/",
+      picks: { ...draft.picks, manual: { ...draft.picks.manual, excludes: ["data"] } },
+    }
+    expect(whereProblem(deeper, undefined)).toBeNull()
+    expect(whereProblem({ ...draft, path: "/srv/app/x/../backups" }, undefined)).toMatch(
+      /inside \/srv\/app/,
+    )
+  })
+
+  test("a pattern that leaves out a whole source, or is malformed, is said where it is typed", () => {
+    const draft = fresh({ source: "/srv/app" })
+    const withExcludes = (excludes) => ({
+      ...draft,
+      picks: { ...draft.picks, manual: { ...draft.picks.manual, excludes } },
+    })
+    expect(whatProblem(withExcludes(["*"]))).toBe(
+      "* leaves out the whole of /srv/app, so the backup would take nothing from it.",
+    )
+    expect(whatProblem(withExcludes(["app"]))).toMatch(/leaves out the whole of \/srv\/app/)
+    expect(whatProblem(withExcludes(["[abc"]))).toBe("[abc is not a pattern that can be matched.")
+  })
+
+  test("a folder that is exactly one thing's arrives as that thing picked", () => {
+    expect(resourceForFolder(resources, "/var/lib/docker/volumes/n8n_data/_data/")?.id).toBe(
+      "n8n_data",
+    )
+    expect(resourceForFolder(resources, "/var/lib/docker/volumes")).toBeUndefined()
+    expect(resourceForFolder(resources, "relative")).toBeUndefined()
+    // A volume kept elsewhere is not a pick, whatever its folder.
+    expect(
+      resourceForFolder([{ ...elsewhere, suggest: volume.suggest }], volume.suggest.sources[0]),
+    ).toBeUndefined()
+  })
+
+  test("the keys are held apart from what the tab writes down", () => {
+    const typed = {
+      ...fresh({ resourceKey: "database:4" }),
+      targetKind: "sftp",
+      sftpHost: "h",
+      sftpPassword: "pw-1",
+      sftpKey: "-----BEGIN KEY-----",
+      sftpPassphrase: "pp-1",
+      accessKey: "AK-1",
+      secretKey: "SK-1",
+      rcloneConfig: "[r]\ntoken = t-1",
+      expectedOutput: "canary-1",
+    }
+    const { kept, secrets } = splitDraft(typed)
+    const written = JSON.stringify(kept)
+    for (const value of ["pw-1", "BEGIN KEY", "pp-1", "AK-1", "SK-1", "t-1", "canary-1"])
+      expect(written).not.toContain(value)
+    expect(Object.keys(secrets).sort()).toEqual([...SECRET_FIELDS].sort())
+    expect(kept.sftpHost).toBe("h")
+    expect(joinDraft(kept, { ...NO_SECRETS, ...secrets })).toEqual(typed)
+    // A reload has the draft and not its keys.
+    expect(joinDraft(kept, NO_SECRETS).sftpPassword).toBe("")
+    // A change splits the same way.
+    expect(splitDraft({ sftpPassword: "x", sftpHost: "y" })).toEqual({
+      kept: { sftpHost: "y" },
+      secrets: { sftpPassword: "x" },
+    })
+  })
+
+  test("an edit's draft key is not the start of another job's", () => {
+    expect(editDraftKey(12).startsWith(editDraftKey(1))).toBe(false)
+    expect(editDraftKey("1")).toBe(editDraftKey(1))
+  })
+
+  test("a dump the report does not offer says why", () => {
+    const connections = [{ id: 7, name: "pg-server" }]
+    expect(dumpLeftLabel("7", connections)).toBe(
+      "A dump of pg-server, which names no database to dump",
+    )
+    expect(dumpLeftLabel("9", connections)).toBe("A dump of connection 9, which is no longer saved")
   })
 
   test("a folder is added once and taken back out", () => {

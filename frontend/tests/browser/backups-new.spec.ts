@@ -176,6 +176,49 @@ test("a link that names a thing arrives with it picked and named", async ({ page
   await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "false")
 })
 
+test("a folder that is exactly a volume's arrives with the volume picked", async ({ page }) => {
+  // A volume's menu and a deployment's storage name the folder; the volume
+  // itself is what brings its name and the containers to hold still.
+  await page.goto(
+    `/backups/new?source=${encodeURIComponent("/var/lib/docker/volumes/trilium-data/_data")}`,
+  )
+  await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("list", { name: "Folders" })).toHaveCount(0)
+  // A folder that is no one thing's is the folder.
+  await page.goto(`/backups/new?source=${encodeURIComponent("/srv/extra")}`)
+  await expect(page.getByRole("list", { name: "Folders" })).toContainText("/srv/extra")
+  await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "false")
+})
+
+test("the draft survives a reload of the step, and its keys are never written down", async ({
+  page,
+}) => {
+  const stored = () =>
+    page.evaluate(() => JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage }))
+  await page.goto("/backups/new")
+  await pick(page, "Caddy configuration").click()
+  await onward(page)
+  await destination(page, /^S3 bucket/).click()
+  await field(page, "Bucket").fill("caddy-copies")
+  await field(page, "Access key ID").fill("fixture-kept-access")
+  await page.getByLabel("Secret access key", { exact: true }).fill("fixture-kept-secret")
+  await expect.poll(stored).toContain("caddy-copies")
+  const written = await stored()
+  expect(written).not.toContain("fixture-kept-access")
+  expect(written).not.toContain("fixture-kept-secret")
+
+  await page.reload()
+  await expect(question(page)).toHaveText(WHERE)
+  await expect(field(page, "Bucket")).toHaveValue("caddy-copies")
+  // The keys lived in the page's memory, so a reload asks for them again.
+  await expect(field(page, "Access key ID")).toHaveValue("")
+  await expect(page.getByLabel("Secret access key", { exact: true })).toHaveValue("")
+
+  await startOver(page).click()
+  await expect(question(page)).toHaveText(WHAT)
+  await expect.poll(stored).not.toContain("caddy-copies")
+})
+
 test("the summary says what the answers add up to, a step at a time", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/backups/new")

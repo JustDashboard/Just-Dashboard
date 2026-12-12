@@ -1,7 +1,8 @@
-import type { BackupJob, BackupResource } from "@/lib/types"
+import type { BackupJob, BackupResource, DbConnection } from "@/lib/types"
 import type { ScheduleFields } from "@/components/schedule-builder"
 import { plural } from "@/lib/format"
 import { encrypts } from "@/components/backups/encryption"
+import { cleanPath, excludedUnder, exclusionProblem, within } from "@/components/backups/exclusions"
 import {
   backupInputs,
   pickedInputs,
@@ -80,6 +81,81 @@ export type JobPrefill = {
 const key = (resource: Pick<BackupResource, "kind" | "id">) => `${resource.kind}:${resource.id}`
 
 export { key as resourceKey }
+
+/**
+ * The thing on the server a folder is, when it is exactly the one folder a
+ * job for that thing takes: a volume's data folder, a stack's. A link that
+ * names the folder (`?source=`, from a volume's menu or a deployment's
+ * storage) then arrives with the thing picked, which brings the containers to
+ * hold still and its name, as the coverage list's Back up does.
+ */
+export function resourceForFolder(
+  resources: BackupResource[],
+  folder: string,
+): BackupResource | undefined {
+  if (!folder.trim().startsWith("/")) return undefined
+  const wanted = cleanPath(folder.trim())
+  return pickable(resources).find(
+    (resource) =>
+      resource.suggest.sources.length === 1 &&
+      (resource.suggest.databaseDumps ?? []).length === 0 &&
+      cleanPath(resource.suggest.sources[0]) === wanted,
+  )
+}
+
+/**
+ * The fields that hold a destination's keys or the recovery check's canary
+ * output. They are kept in the page's memory only (`useMemoryState`), never in
+ * Web Storage with the rest of the draft: a reload asks for them again.
+ */
+export const SECRET_FIELDS = [
+  "accessKey",
+  "secretKey",
+  "sftpPassword",
+  "sftpKey",
+  "sftpPassphrase",
+  "rcloneConfig",
+  "expectedOutput",
+] as const satisfies readonly (keyof JobDraft)[]
+
+export type DraftSecrets = Pick<JobDraft, (typeof SECRET_FIELDS)[number]>
+export type StoredDraft = Omit<JobDraft, (typeof SECRET_FIELDS)[number]>
+
+export const NO_SECRETS: DraftSecrets = {
+  accessKey: "",
+  secretKey: "",
+  sftpPassword: "",
+  sftpKey: "",
+  sftpPassphrase: "",
+  rcloneConfig: "",
+  expectedOutput: "",
+}
+
+/** A draft, or a change to one, as what may be written down and what may not. */
+export function splitDraft<T extends Partial<JobDraft>>(
+  draft: T,
+): { kept: Omit<T, (typeof SECRET_FIELDS)[number]>; secrets: Partial<DraftSecrets> } {
+  const kept: Record<string, unknown> = { ...draft }
+  const secrets: Partial<DraftSecrets> = {}
+  for (const field of SECRET_FIELDS) {
+    if (field in kept) {
+      if (kept[field] !== undefined) secrets[field] = kept[field] as string
+      delete kept[field]
+    }
+  }
+  return { kept: kept as Omit<T, (typeof SECRET_FIELDS)[number]>, secrets }
+}
+
+/** The draft whole again, from what was kept and what was held in memory. */
+export function joinDraft(kept: StoredDraft, secrets: DraftSecrets): JobDraft {
+  return { ...kept, ...NO_SECRETS, ...secrets }
+}
+
+/**
+ * Where an edit's draft is held for the tab. Forgetting it forgets by prefix,
+ * so the key ends after the id: job 1's must not also be job 12's.
+ */
+export const editDraftKey = (jobId: string | number) => `backups.edit.${jobId}.draft`
 
 /** A volume kept where no backup here reaches has nothing to put in a job. */
 export function pickable(resources: BackupResource[]): BackupResource[] {
@@ -265,9 +341,8 @@ export function whatProblem(draft: JobDraft): string | null {
     return "Pick something to back up, or add a folder."
   // What the server refuses when the job is saved, said on the screen the
   // line is typed on rather than two screens later.
-  const pattern = inputs.excludes.find((line) => line.includes("/") && !line.startsWith("/"))
-  if (pattern)
-    return `Leave out a full path such as /srv/app/cache, or a bare name such as node_modules: ${pattern} is neither.`
+  const exclusion = exclusionProblem(inputs.excludes, inputs.sources)
+  if (exclusion) return exclusion
   const file = inputs.sqlitePaths.find((line) => !line.startsWith("/"))
   if (file) return `A SQLite file is named from the root, starting with /: ${file} is not.`
   return null
@@ -276,18 +351,17 @@ export function whatProblem(draft: JobDraft): string | null {
 /**
  * A folder on this server that is inside what the backup takes: each backup
  * would hold the ones before it. The server allows it when a pattern leaves
- * the folder out, so this speaks only while nothing is left out.
+ * the folder out, read as the run reads one (`excludedUnder`), so a bare name
+ * of the folder or of one on its way counts and a `*.log` does not.
  */
 function insideSource(draft: JobDraft): string | null {
   const inputs = pickedInputs(draft.picks)
-  if (inputs.excludes.length > 0) return null
-  const folder = draft.path.trim().replace(/\/+$/, "")
-  const holder = inputs.sources.find((source) => {
-    const root = source.replace(/\/+$/, "")
-    return folder === root || folder.startsWith(`${root}/`)
-  })
+  const folder = cleanPath(draft.path.trim())
+  const holder = inputs.sources.find(
+    (source) => within(source, folder) && !excludedUnder(source, folder, inputs.excludes),
+  )
   return holder
-    ? `That folder is inside ${holder}, which this backup takes. Choose one outside it.`
+    ? `That folder is inside ${cleanPath(holder)}, which this backup takes. Choose one outside it, or leave it out under Options.`
     : null
 }
 
@@ -510,4 +584,12 @@ export function optionsFacts(inputs: BackupInputs): string {
   if (inputs.pauseContainers.length > 0)
     parts.push(`pauses ${plural(inputs.pauseContainers.length, "container")}`)
   return parts.length > 0 ? parts.join(" · ") : "nothing left out, nothing paused"
+}
+
+/** A dump the report does not offer, said by why it cannot run. */
+export function dumpLeftLabel(id: string, connections: DbConnection[]): string {
+  const saved = connections.find((connection) => String(connection.id) === id)
+  return saved
+    ? `A dump of ${saved.name}, which names no database to dump`
+    : `A dump of connection ${id}, which is no longer saved`
 }

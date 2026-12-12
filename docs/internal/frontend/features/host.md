@@ -115,7 +115,9 @@ request) and no card on it ends in an arrow: a job's card is its own link, a cov
 names the job it opens, and a thing nothing covers carries the face of a button, Back up, and opens
 `/backups/new?resource=<kind>:<id>` with it picked. A covering job that has never landed reads
 "no backup yet" in the warning ink, not green. `?source=` and `?database=`, which other pages
-linked until then, are passed on to `/backups/new`. Manual runs, restore, retention and job
+linked until then, are passed on to `/backups/new`; a `?source=` folder that is exactly one thing's
+(a volume's data folder, from its menu or its page) arrives with that thing picked
+(`resourceForFolder`), so its name and the containers to hold still come with it. Manual runs, restore, retention and job
 configuration keep their confirmed controls.
 
 **A new backup is three questions** (`/backups/new`, `components/backups/new-backup.tsx`, the flow
@@ -124,22 +126,34 @@ surface with a default that works (`job-what.tsx`, `job-where.tsx`, `job-when.ts
 `?step=`, Continue held with the reason in the foot until the step is answered, and what the
 answers add up to in a column beside it from `xl`. *What* is the things the server has as pick
 cards (searchable, by kind), a folder typed by hand, and an Options fold for what is left out, the
-SQLite files and the containers to pause (the dashboard's own are not offered); a pick brings its
+SQLite files and the containers to pause (the dashboard's own are not offered); what is left out is read as the
+run reads it (`exclusions.ts`, a port of Go's `filepath.Match`, checked against Go's own answers),
+so a malformed pattern, a relative one and one that leaves a whole source out are said on this
+step, and a folder on this server inside a source counts as left out exactly when a run would pass
+over it; a pick brings its
 paths, its native dump and the containers that write to it. *Where* is one choice: a place another
 job already writes to off this server (saved with that job's keys, `destinationFrom`), this server,
 S3, Backblaze B2, SFTP or a cloud drive, with that kind's fields, the encryption switch and Test,
 which tries the destination before anything is saved (`POST /backups/test`) and pins an SFTP
-server's host key. *When* is the schedule, how many to keep, the name, whether to take the first
-backup now, and the recovery check behind a fold. The draft is one value (`job-draft.ts`,
-unit-tested: what each step is missing, the body it saves) kept in memory for the tab, so the keys
-typed into it are never stored. It replaced a dialog of five sections and some thirty controls that
+server's host key; a try of a folder on this server takes away the folders it had to make. *When*
+is the schedule, its next runs said in the zone the server fires it in (the coverage report's
+`timeZone`), how many to keep, the name, whether to take the first backup now, and the recovery
+check behind a fold. The draft is one value (`job-draft.ts`, unit-tested: what each step is
+missing, the body it saves) held for the tab in `sessionStorage`, so it survives a reload of the
+step and a look at another page; the keys typed into it and the recovery check's canary
+(`SECRET_FIELDS`) are held apart, in the page's memory only, never written to Web Storage, and a
+reload asks for them again. Create, Start over and signing out let it go; another arrival
+(`?resource=`, `?source=`, `?database=`) starts a new draft rather than carrying the last one's
+answers or keys to a different pick. It replaced a dialog of five sections and some thirty controls that
 the operator called intimidating.
 
 **A job's settings are a page** (`/backups/[job]/edit`, `components/backups/edit-backup.tsx`): the
 same three groups as sections of one settings column under the save bar, each head saying what the
 section is now. The job is saved whole with the revision it was opened at; a save the server
 refuses because somebody else saved first keeps the draft and compares the two setting by setting
-(`job-save-review.tsx`) before writing over or discarding. A job may encrypt its
+(`job-save-review.tsx`) before writing over or discarding; while that notice is up the save bar's
+Save is held, since it could only be refused again. The edit's draft and keys are held in memory
+only, under `editDraftKey(id)`. A job may encrypt its
 archives (on by default for S3 and B2): its card and identity line say so, an encrypted run carries
 a lock on the rail and an Encryption block in its inspector, and the Backup key panel under the jobs
 shows the server's key, what depends on it and whether a copy has been exported, with a confirmed

@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
   addFolder,
+  dumpLeftLabel,
   folderProblem,
   optionsFacts,
   pickable,
@@ -179,7 +180,12 @@ export function WhatFields({
         </div>
       )}
 
-      <Folders picks={draft.picks} onPicks={onPicks} alone={things.length === 0} />
+      <Folders
+        picks={draft.picks}
+        onPicks={onPicks}
+        alone={things.length === 0}
+        connections={connections}
+      />
 
       <Disclosure quiet summary="Options" facts={optionsFacts(inputs)}>
         <div className="flex min-w-0 flex-col gap-4 pt-1">
@@ -322,11 +328,14 @@ function Folders({
   picks,
   onPicks,
   alone,
+  connections,
 }: {
   picks: ResourcePicks
   onPicks: (picks: ResourcePicks) => void
   /** The server listed nothing to pick, so a folder is the only answer. */
   alone: boolean
+  /** The saved connections, to name a dump the report does not offer. */
+  connections: DbConnection[]
 }) {
   const [typed, setTyped] = useState("")
   const problem = folderProblem(typed)
@@ -387,17 +396,18 @@ function Folders({
         </ul>
       )}
       {/* A dump of a connection the report no longer lists: one deleted since
-          the job was saved. It is not a card, so without a row here it could
-          be neither seen nor taken off, and every run failed on it. */}
+          the job was saved, or one to a whole server, which names no database
+          to dump. It is not a card, so without a row here it could be neither
+          seen nor taken off, and every run failed on it. */}
       {picks.manual.databaseDumps.length > 0 && (
-        <ul aria-label="Database dumps no longer saved" className="flex min-w-0 flex-col gap-1">
+        <ul aria-label="Database dumps that cannot run" className="flex min-w-0 flex-col gap-1">
           {picks.manual.databaseDumps.map((id) => (
             <li
               key={id}
               className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3"
             >
               <span className="min-w-0 flex-1 truncate text-xs">
-                A dump of connection {id}, which is no longer saved
+                {dumpLeftLabel(id, connections)}
               </span>
               <IconAction
                 label={`Remove the dump of connection ${id}`}

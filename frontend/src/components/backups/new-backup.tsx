@@ -12,7 +12,12 @@ import type {
   Container,
   DbConnection,
 } from "@/lib/types"
-import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
+import {
+  forgetMemoryState,
+  forgetSessionState,
+  useMemoryState,
+  useSessionState,
+} from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody, FlowSteps } from "@/components/flow"
@@ -25,16 +30,22 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { encrypts } from "@/components/backups/encryption"
 import {
   draftBody,
+  joinDraft,
   nameTaken,
+  NO_SECRETS,
   placeLabel,
+  resourceForFolder,
   resourceKey,
+  splitDraft,
   startDraft,
   whatProblem,
   whenProblem,
   whereProblem,
   withPicks,
+  type DraftSecrets,
   type JobDraft,
   type JobPrefill,
+  type StoredDraft,
 } from "@/components/backups/job-draft"
 import { WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
@@ -56,10 +67,14 @@ const QUESTIONS: Record<Step, string> = {
   when: "When should it run?",
 }
 
-/** The draft kept for the tab, and what it was opened for. */
+/**
+ * The draft kept for the tab, and what it was opened for. Its keys are kept
+ * apart, under `KEYS`, in memory only.
+ */
 const DRAFT = "backups.job.new"
+const KEYS = `${DRAFT}.keys`
 
-type Held = { from: string; draft: JobDraft }
+type Held = { from: string; draft: StoredDraft }
 
 /**
  * A new backup, as three questions: what, where, when (§17).
@@ -74,11 +89,14 @@ type Held = { from: string; draft: JobDraft }
  * screens, each with a default that works: pick a thing the server has, keep
  * the folder on this server, run every night and keep seven.
  *
- * The answers are held for the tab (`useMemoryState`: memory, because a
- * destination's keys are typed here), so a look at the volume a backup
- * should cover does not mean starting again, and Start over lets them go. A
- * link that names a thing (`?resource=`, `?database=`, `?source=`) starts
- * from that thing rather than from what was left.
+ * The answers are held for the tab (`useSessionState`), so a look at the
+ * volume a backup should cover, or a reload of the step, does not mean
+ * starting again; Start over and Create let them go. A destination's keys and
+ * the recovery check's canary are the exception (`SECRET_FIELDS`): they are
+ * held in the page's memory only, never written to Web Storage, and a reload
+ * asks for them again. A link that names a thing (`?resource=`, `?database=`,
+ * `?source=`) starts from that thing rather than from what was left, and a
+ * folder that is exactly one thing's arrives as that thing picked.
  */
 export function NewBackup() {
   const { can } = useAuth()
@@ -118,11 +136,15 @@ export function NewBackup() {
         ? `source:${source}`
         : ""
 
-  const [held, setHeld] = useMemoryState<Held | null>(DRAFT, null)
+  const [held, setHeld] = useSessionState<Held | null>(DRAFT, null)
+  const [keys, setKeys] = useMemoryState<DraftSecrets>(KEYS, NO_SECRETS)
   // What the link asked for, once the report can say what it is.
   const prefill = useMemo<JobPrefill | undefined>(() => {
     if (resource) return { resourceKey: resource }
-    if (source) return { source }
+    if (source) {
+      const thing = resourceForFolder(resources, source)
+      return thing ? { resourceKey: resourceKey(thing) } : { source }
+    }
     if (database) {
       const named = resources.find(
         (item) => item.kind === "database" && String(item.connectionId) === database,
@@ -133,16 +155,24 @@ export function NewBackup() {
   }, [resource, source, database, resources])
   useEffect(() => {
     if (!settled || held?.from === from) return
-    setHeld({
-      from,
-      draft: startDraft({ prefill, resources, schedule: scheduleFields("0 3 * * *") }),
-    })
-  }, [settled, held, from, prefill, resources, setHeld])
-  const draft = held?.from === from ? held.draft : null
-  const change = (patch: Partial<JobDraft>) =>
-    setHeld((current) =>
-      current ? { ...current, draft: { ...current.draft, ...patch } } : current,
+    // Another arrival is another backup: what was typed for the last one,
+    // keys included, is not carried over to a different pick.
+    const started = splitDraft(
+      startDraft({ prefill, resources, schedule: scheduleFields("0 3 * * *") }),
     )
+    setHeld({ from, draft: started.kept })
+    setKeys({ ...NO_SECRETS, ...started.secrets })
+  }, [settled, held, from, prefill, resources, setHeld, setKeys])
+  const draft = held?.from === from ? joinDraft(held.draft, keys) : null
+  const change = (patch: Partial<JobDraft>) => {
+    const { kept, secrets } = splitDraft(patch)
+    setHeld((current) => (current ? { ...current, draft: { ...current.draft, ...kept } } : current))
+    if (Object.keys(secrets).length > 0) setKeys((current) => ({ ...current, ...secrets }))
+  }
+  const forget = () => {
+    forgetSessionState(DRAFT)
+    forgetMemoryState(DRAFT)
+  }
 
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState("")
@@ -178,7 +208,7 @@ export function NewBackup() {
     router.push(`/backups/new?${params.toString()}`)
   }
   const startOver = () => {
-    forgetMemoryState(DRAFT)
+    forget()
     setRefusal("")
     router.replace("/backups/new")
   }
@@ -198,7 +228,7 @@ export function NewBackup() {
           notify.error("The backup was made, and its first run did not start", err)
         }
       }
-      forgetMemoryState(DRAFT)
+      forget()
       notify.success(started ? `${job.name} made, and taking its first backup` : `${job.name} made`)
       router.push(`/backups/${job.id}`)
     } catch (err) {
@@ -240,7 +270,12 @@ export function NewBackup() {
                   onPicks={(picks) =>
                     setHeld((current) =>
                       current
-                        ? { ...current, draft: withPicks(current.draft, picks, resources) }
+                        ? {
+                            ...current,
+                            draft: splitDraft(
+                              withPicks(joinDraft(current.draft, NO_SECRETS), picks, resources),
+                            ).kept,
+                          }
                         : current,
                     )
                   }
@@ -252,7 +287,12 @@ export function NewBackup() {
               ) : step === "where" ? (
                 <WhereFields draft={draft} onChange={change} jobs={jobs.data ?? []} />
               ) : (
-                <WhenFields draft={draft} onChange={change} create />
+                <WhenFields
+                  draft={draft}
+                  onChange={change}
+                  create
+                  timeZone={coverage.data?.timeZone}
+                />
               )}
             </FlowPanelBody>
             <FlowActions

@@ -215,7 +215,9 @@ depends on a schedule. `POST /backups/test` (administrators, audited as `backup.
 whether it worked and any host key fingerprint, never the keys or the error text) makes the same probe of a
 destination as the form holds it, before anything is saved: `{targetKind, target, secrets?, jobId?,
 forgetHostKey?}`. A local path gets the checks a save makes of a destination (a full path, through
-`files.Resolve`, shared with the server; `Store.CheckLocalDestination`). With no secrets and a `jobId` of the
+`files.Resolve`, shared with the server; `Store.CheckLocalDestination`), and the folders the probe had to
+make to write in are removed again once it has run (`backups.TryLocalTarget`), so a try leaves nothing on
+the server. The probe runs under a two-minute limit (an S3 bucket's answer under 30 seconds of it). With no secrets and a `jobId` of the
 same kind that is not a partner job, that job's sealed keys are used. For SFTP, the same server as `jobId`'s
 job (`backups.SameSFTPServer`), with no `hostKey` typed and `forgetHostKey` false, is held to that job's
 pinned key, so a changed key is refused as its next run would refuse it; any other server is reached
@@ -239,7 +241,8 @@ recreated; a local destination inside one of the job's sources that no exclusion
 every earlier archive into the next; a source holding the staging folder that no exclusion leaves out
 (`Store.WithStaging`; the run still refuses it too); an exclusion `filepath.Match` cannot read, or one with a
 slash that does not start with one (`cache/*`: a pattern is a full path or a bare name, and `*` stands for one
-name between slashes); a schedule that never comes round; and a dump of a connection that names no database
+name between slashes); an exclusion that matches a source itself (`*`, the source's name or its path), which
+would make every run archive nothing from it and report success; a schedule that never comes round; and a dump of a connection that names no database
 (every engine but SQLite and Redis dumps one named database; `backups.DumpNeedsDatabase`), as does adding a
 dump with `POST /backups/{id}/database-dumps`. Exclusions are trimmed of a trailing slash on save, and the
 runner reads a stored trailing slash as the folder (`backups.Excluded`). A run passes over its own local
@@ -382,7 +385,10 @@ The Backups page keeps failed job and resource-report reads visible even with ol
 protection actions are unavailable while coverage is stale; existing job logs, rerun, target tests,
 configuration and recovery controls retain their owner and capability boundaries.
 
-`GET /backups/resources` (`backup_resources.go`) is the coverage report: what the other owners hold that
+`GET /backups/resources` (`backup_resources.go`) is the coverage report, with `timeZone`, the zone a job's
+schedule fires in (`backups.ScheduleTimeZone`: the backend's own clock, by `TZ`, `/etc/localtime` or
+`/etc/timezone`, else its present offset as an `Etc/` zone; empty when none can be named), for the form's
+preview of the next runs. It lists what the other owners hold that
 a job could protect — the dashboard's data directory (with its SQLite files, `vpsd.db` and the request
 history's `requests.db`, as snapshot suggestions),
 the nginx directory and the Caddyfile's directory when they exist, Docker volumes with the
@@ -824,7 +830,8 @@ entered keys in memory and offers **Compare with the saved job**, a comparison o
 draft, and an explicit **Save my draft over it** or **Discard my draft**. A second edit after review
 conflicts again. A successful save, a discard and working-state clearing remove the held draft and
 keys; nothing is persisted in browser storage. A new job is made on `/backups/new`
-(`components/backups/new-backup.tsx`), whose draft is held the same way. Pausing/resuming changes only `enabled` and advances the revision, so
+(`components/backups/new-backup.tsx`), whose draft is held for the tab in `sessionStorage` without its
+keys and recovery canary, which stay in memory (`SECRET_FIELDS` in `job-draft.ts`). Pausing/resuming changes only `enabled` and advances the revision, so
 an older full-definition save cannot silently undo the pause.
 
 `POST /backups/{id}/database-dumps` accepts only `connectionId` and requires `system.admin`.
