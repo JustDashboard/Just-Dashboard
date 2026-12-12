@@ -234,6 +234,28 @@ func TestEngineReadsNeverFollowALevelSwappedAfterResolving(t *testing.T) {
 	if _, err := findRule(resolvedFile{onHost: onHost, open: open}, 1, []byte("1")); err == nil {
 		t.Fatal("a rule file was read through a level swapped for a link")
 	}
+	// A level that leads to /dev, the device named by the last level: the
+	// device is reached only with O_PATH, never opened, by either opener,
+	// and also where /proc/self/fd is not there.
+	if _, err := os.Stat("/dev/null"); err == nil {
+		devs := filepath.Join(host, "devs")
+		if err := os.Symlink("/dev", devs); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := openRegularNoWait(devs+"/null", false); !errors.Is(err, errHostNotRegular) {
+			t.Fatalf("a device behind a level that is a link: %v", err)
+		}
+		if _, _, err := openHostResolved("/devs/null", devs+"/null"); err == nil {
+			t.Fatal("a level that is a link was followed to a device")
+		}
+		prevDir := selfFDDir
+		selfFDDir = filepath.Join(host, "no-proc") + "/"
+		_, _, err := openRegularNoWait(devs+"/null", false)
+		selfFDDir = prevDir
+		if !errors.Is(err, errHostNotRegular) {
+			t.Fatalf("a device without /proc/self/fd: %v", err)
+		}
+	}
 	// A path that does not end where it says is not opened either.
 	if _, _, err := openHostResolved("/var/lib/suricata/old/suricata.rules", open); err == nil {
 		t.Fatal("opened a path whose host name does not match it")
