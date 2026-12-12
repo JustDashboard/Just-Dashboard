@@ -805,6 +805,8 @@ test("an offender is blocked with a plain deny and looked up on the tools page",
     .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
     .toEqual({ action: "deny", direction: "in", from: "203.0.113.9", comment: "repeat offender" })
 
+  // The block's toast stands over the row's menu at this size until it goes.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 })
   await row.getByRole("button", { name: "Actions for 203.0.113.9" }).click()
   await page.getByRole("menuitem", { name: /Who owns this address/ }).click()
   await expect(page).toHaveURL(/\/network\/tools\?tool=asn&target=203\.0\.113\.9/)
