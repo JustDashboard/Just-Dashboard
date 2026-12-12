@@ -245,10 +245,10 @@ func applySocketPort(ctx context.Context, sock SSHSocket, ports []string, out Li
 	defer cancel()
 	out.Status("Reloading systemd and restarting %s", sock.Unit)
 	if b, err := socketSystemctl(ctx, "daemon-reload"); err != nil {
-		return fmt.Errorf("systemctl daemon-reload: %s", strings.TrimSpace(string(b)))
+		return fmt.Errorf("systemctl daemon-reload: %s", commandSaid(b, err))
 	}
 	if b, err := socketSystemctl(ctx, "restart", sock.Unit); err != nil {
-		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, strings.TrimSpace(string(b)))
+		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, commandSaid(b, err))
 	}
 	return nil
 }

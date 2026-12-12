@@ -172,6 +172,10 @@ func TestTheSocketPutBackRunsAfterTheJobIsCancelled(t *testing.T) {
 	if !errors.Is(err, ErrSSHSocket) || strings.Contains(err.Error(), "failed too") {
 		t.Fatalf("err = %v", err)
 	}
+	// A restart killed with nothing printed still says why the move failed.
+	if !strings.Contains(err.Error(), "restart ssh.socket: context canceled") {
+		t.Fatalf("the move's reason is empty: %v", err)
+	}
 	if got := strings.Join(calls, "; "); got != "daemon-reload; restart ssh.socket; daemon-reload; restart ssh.socket" {
 		t.Fatalf("systemctl calls = %s", got)
 	}
