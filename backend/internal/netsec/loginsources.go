@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -273,8 +274,11 @@ func planAuthLogSettled(list func() []string, since time.Time, budget int64) (pa
 // rotation renames at least one of them, whichever way logrotate runs (a new
 // auth.log, or under copytruncate a new auth.log.1).
 func authLogFilesNow(files []string) string {
+	// By name: rotations sorts by time, and two files of one time can come
+	// back in either order.
+	names := slices.Sorted(slices.Values(files))
 	var b strings.Builder
-	for _, name := range files {
+	for _, name := range names {
 		b.WriteString(name)
 		if info, err := os.Lstat(name); err == nil {
 			if st, ok := info.Sys().(*syscall.Stat_t); ok {
