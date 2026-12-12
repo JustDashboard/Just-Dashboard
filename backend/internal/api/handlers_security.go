@@ -278,16 +278,32 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		Kind:       "ssh.apply",
 		Title:      "Applying SSH settings until confirmed: " + strings.Join(plan.Applied, ", "),
 		Target:     plan.File, Timeout: 2 * time.Minute,
-	}, func(ctx context.Context, out jobs.Emitter) error {
+	}, s.pendingSSHJob(change, plan))
+	return nil
+}
+
+// applyPendingSSHPlan is the apply a pending SSH job runs, given the hold
+// and guard the plan carries. Tests stand in for it: netsec's host seams are
+// its own, and the real apply would read this machine's sshd files.
+var applyPendingSSHPlan = func(s *Server, ctx context.Context, plan *netsec.SSHApplyPlan, out jobs.Emitter,
+	hold func() (func(), error), guard func(func() error) error) (*netsec.SSHApplyResult, error) {
+	return s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+}
+
+// pendingSSHJob writes a begun SSH change and records how it ended.
+func (s *Server) pendingSSHJob(change *netx.SSHChange, plan *netsec.SSHApplyPlan) jobs.Runner {
+	return func(ctx context.Context, out jobs.Emitter) error {
 		// The journal moves from begun to prepared just before the write and
 		// holds the watchdog off until it is done, so a timer that fires while
 		// this waits for another apply settles it rather than putting the
-		// snapshot back over that apply's save.
-		plan.HoldWrite(func() (func(), error) { return s.modules.network.HoldSSHChange(change) })
-		// The socket moves only while the change is still the written one: a
-		// watchdog that put everything back first leaves the socket alone.
-		plan.GuardSocketMove(func(step func() error) error { return s.modules.network.GuardSSHChange(change, step) })
-		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+		// snapshot back over that apply's save. The socket moves only while
+		// the change is still the written one: a watchdog that put everything
+		// back first leaves the socket alone.
+		hold := func() (func(), error) { return s.modules.network.HoldSSHChange(change) }
+		guard := func(step func() error) error { return s.modules.network.GuardSSHChange(change, step) }
+		plan.HoldWrite(hold)
+		plan.GuardSocketMove(guard)
+		res, err := applyPendingSSHPlan(s, ctx, plan, out, hold, guard)
 		if err != nil && res != nil && !res.Written {
 			// Refused before its write: another save changed the files since
 			// the snapshot, or the watchdog settled the change first, and
@@ -310,8 +326,7 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		out.Status("Applied until confirmed. Verify a new dashboard response and confirm before %s, or the host restores the previous SSH configuration.",
 			change.ExpiresAt.Local().Format(time.TimeOnly))
 		return nil
-	})
-	return nil
+	}
 }
 
 // handleDisconnectSession ends one interactive login.
