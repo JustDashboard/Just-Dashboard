@@ -46,9 +46,11 @@ func UseHostReadsForTest(root string, tools func(name string, args []string) ([]
 // route answers as on a bare host and the machine running the test is never
 // read or changed. sshd's files, its socket and Tailscale are the empty root's
 // too (UseBoundaryHostForTest with no sshd), so the SSH page's reads and the
-// keys under every home are never this machine's. Tools found by name are
-// found on PATH (hostexec), so a caller also empties PATH for the commands
-// this package runs directly. Outside a test binary it panics.
+// keys under every home are never this machine's. So are CrowdSec's and
+// Suricata's files (hostRoots), fail2ban's configuration and its log. Tools
+// found by name are found on PATH (hostexec), so a caller also empties PATH
+// for the commands this package runs directly. Outside a test binary it
+// panics.
 func UseBareHostForTest(root string) (restore func()) {
 	if !testing.Testing() {
 		panic("netsec.UseBareHostForTest called outside a test")
@@ -59,6 +61,10 @@ func UseBareHostForTest(root string) (restore func()) {
 	})
 	prevSSHD, prevHas, prevAvailable := sshdBinary, hasTool, availableOnHost
 	prevRun, prevLong := run, runLong
+	prevRoots, prevF2BLogs, prevF2BDirs := hostRoots, fail2banLogs, fail2banDirs
+	hostRoots = []string{root}
+	fail2banLogs = []string{filepath.Join(root, "var/log/fail2ban.log"), filepath.Join(root, "var/log/fail2ban.log.1")}
+	fail2banDirs = []string{filepath.Join(root, "etc/fail2ban")}
 	sshdBinary = func() (string, bool) { return "", false }
 	hasTool = func(string) bool { return false }
 	availableOnHost = func(string) bool { return false }
@@ -71,6 +77,7 @@ func UseBareHostForTest(root string) (restore func()) {
 	return func() {
 		sshdBinary, hasTool, availableOnHost = prevSSHD, prevHas, prevAvailable
 		run, runLong = prevRun, prevLong
+		hostRoots, fail2banLogs, fail2banDirs = prevRoots, prevF2BLogs, prevF2BDirs
 		reads()
 		boundary()
 	}
