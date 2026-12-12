@@ -168,7 +168,14 @@ test("a change put back only in part offers its owner the restore again", async 
         ...state.change!,
         recoveryErrors: ["restart ssh.socket: failed again"],
       } as typeof state.change
-      return json(route, { error: "SSH recovery needs attention", code: "internal" }, 500)
+      return json(
+        route,
+        {
+          code: "refused",
+          message: "SSH recovery needs attention: restart ssh.socket: failed again",
+        },
+        422,
+      )
     }
     state.change = { ...state.change!, phase: "recovered" } as typeof state.change
     return json(route, state.change)
