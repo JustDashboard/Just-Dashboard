@@ -294,6 +294,59 @@ func TestLoginsAuthLogReadsWhatItCounted(t *testing.T) {
 	}
 }
 
+// logrotate between listing the files and opening them, here between
+// opening auth.log and auth.log.1: the old auth.log is auth.log.1 by then, so
+// it was opened under both names, and the old auth.log.1 is auth.log.2,
+// which the list did not hold. Its lines were read twice and the older file
+// not at all. The names are taken again once the files are open, and a
+// rotation in between counts them again: every line is read once.
+func TestLoginsAuthLogRotatedWhileCountedCountsAgain(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	stamp := func(at time.Time) string { return at.Format("2006-01-02T15:04:05.000000+00:00") }
+	path := hostPathOf("/var/log/auth.log")
+	loginsWriteAuthLog(t, path+".1", []string{stamp(now.Add(-5*time.Hour)) + " web-1 sshd[7]: Failed password for older from 203.0.113.9 port 2 ssh2"}, now.Add(-4*time.Hour))
+	loginsWriteAuthLog(t, path, []string{stamp(now.Add(-time.Hour)) + " web-1 sshd[8]: Failed password for newer from 203.0.113.9 port 2 ssh2"}, now.Add(-time.Minute))
+	rotated := 0
+	prev := authLogOpening
+	authLogOpening = func(name string) {
+		if name != path+".1" || rotated > 0 {
+			return
+		}
+		rotated++
+		if err := os.Rename(path+".1", path+".2"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path, path+".1"); err != nil {
+			t.Fatal(err)
+		}
+		loginsWriteAuthLog(t, path, []string{stamp(now) + " web-1 sshd[9]: Failed password for newest from 203.0.113.9 port 2 ssh2"}, now)
+	}
+	t.Cleanup(func() { authLogOpening = prev })
+	events, _, oldest, capped, err := readAuthLog(context.Background(), "/var/log/auth.log", now.Add(-48*time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var users []string
+	for _, ev := range events {
+		users = append(users, ev.User)
+	}
+	if rotated != 1 || capped || strings.Join(users, ",") != "older,newer,newest" {
+		t.Fatalf("read %v (capped %v), want every line once", users, capped)
+	}
+	if !oldest.Before(now.Add(-4 * time.Hour)) {
+		t.Fatalf("the record begins %v, want at the older file's line", oldest)
+	}
+	// A file opened under two names in one count is read once even where
+	// the count is not taken again.
+	files := []string{path, path, path + ".1"}
+	parts, _, _, _ := planAuthLog(files, now.Add(-48*time.Hour), authLogMaxBytes)
+	defer closeAuthLogParts(parts)
+	if len(parts) != 2 {
+		t.Fatalf("%d parts for two files", len(parts))
+	}
+}
+
 // logrotate's copytruncate between counting and reading: auth.log is copied
 // to auth.log.1 and emptied, and a new line starts it again. The held file
 // ends short of the size it was counted at, so what was read lacks the

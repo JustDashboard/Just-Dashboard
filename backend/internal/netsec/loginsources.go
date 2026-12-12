@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -196,7 +197,7 @@ func readAuthLog(ctx context.Context, path string, since, until time.Time) (even
 	// The files are listed for each read: a rotation during the first one
 	// renames them, and the read again takes them as they now lie.
 	list := func() []string { return append([]string{host}, rotations(filepath.Dir(host), filepath.Base(host))...) }
-	parts, exists, oldest, capped := planAuthLog(list(), since, authLogMaxBytes)
+	parts, exists, oldest, capped := planAuthLogSettled(list, since, authLogMaxBytes)
 	authLogCounted()
 	first := start.Add(time.Duration(float64(until.Sub(start)) * authLogFirstShare))
 	events, read, gap, late, torn, n := foldAuthLog(ctx, parts, since, first)
@@ -214,7 +215,7 @@ func readAuthLog(ctx context.Context, path string, since, until time.Time) (even
 		if retry < authLogRetryFloor {
 			retry = authLogRetryFloor
 		}
-		parts, exists, oldest, capped = planAuthLog(list(), since, retry)
+		parts, exists, oldest, capped = planAuthLogSettled(list, since, retry)
 		events, read, gap, late, torn, _ = foldAuthLog(ctx, parts, since, until)
 		closeAuthLogParts(parts)
 		if (late || torn) && ctx.Err() == nil {
@@ -240,12 +241,60 @@ func readAuthLog(ctx context.Context, path string, since, until time.Time) (even
 	return events, exists, oldest, false, nil
 }
 
+// authLogPlanTries is how many times the files are counted when a rotation
+// keeps moving them as they are opened; the last count is taken as it is.
+const authLogPlanTries = 3
+
+// authLogOpening runs before each file is opened while the files are
+// counted, for a test to rotate the log between two of them.
+var authLogOpening = func(string) {}
+
+// planAuthLogSettled counts the files (planAuthLog) as they lay when they were
+// listed. The files are listed, then opened one by one, so a rotation in
+// between opens one file under two names (auth.log, then the same file as
+// auth.log.1) or none under the name the list held (auth.log.1, renamed to
+// an auth.log.2 the list did not have), and a stretch of the log is read
+// twice or not at all while the record says it reaches back past it. The
+// names and the file each leads to are taken again once every file is open,
+// and where a rotation changed them the files are counted again.
+func planAuthLogSettled(list func() []string, since time.Time, budget int64) (parts []authLogPart, exists bool, oldest time.Time, capped bool) {
+	for try := 1; ; try++ {
+		files := list()
+		before := authLogFilesNow(files)
+		parts, exists, oldest, capped = planAuthLog(files, since, budget)
+		if try == authLogPlanTries || authLogFilesNow(list()) == before {
+			return parts, exists, oldest, capped
+		}
+		closeAuthLogParts(parts)
+	}
+}
+
+// authLogFilesNow is each name of the log and the file it leads to now: a
+// rotation renames at least one of them, whichever way logrotate runs (a new
+// auth.log, or under copytruncate a new auth.log.1).
+func authLogFilesNow(files []string) string {
+	var b strings.Builder
+	for _, name := range files {
+		b.WriteString(name)
+		if info, err := os.Lstat(name); err == nil {
+			if st, ok := info.Sys().(*syscall.Stat_t); ok {
+				fmt.Fprintf(&b, " %d:%d", st.Dev, st.Ino)
+			}
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
 // planAuthLog is the parts of the files, newest first, that budget bytes
 // reach back to, each opened as it is counted, whether any file exists, the
 // oldest instant of a file left out as older than since, and whether the
 // budget cut the window. The caller closes the parts.
 func planAuthLog(files []string, since time.Time, budget int64) (parts []authLogPart, exists bool, oldest time.Time, capped bool) {
+	// Each file once, whatever names it had while it was counted.
+	seen := map[[2]uint64]bool{}
 	for _, name := range files {
+		authLogOpening(name)
 		// Only a regular file is opened, and nothing else at the path: a
 		// pipe left where a log was cannot hold the read, a device is not
 		// set off, and a link is not followed (the syslog daemon writes
@@ -253,6 +302,14 @@ func planAuthLog(files []string, since time.Time, budget int64) (parts []authLog
 		file, info, err := openRegularNoWait(name, false)
 		if err != nil {
 			continue
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			id := [2]uint64{uint64(st.Dev), st.Ino}
+			if seen[id] {
+				file.Close()
+				continue
+			}
+			seen[id] = true
 		}
 		exists = true
 		keep := false
