@@ -227,7 +227,8 @@ described with it below; the overview's Firewall and Connections rows open them 
 (0.9.3, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
 (`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
 every address, and only *you* and *this host*'s tailnet address as facts; a failed read says
-"Unreadable" with Retry on the line. **Needs attention** lists what to fix, worst first, as the
+"Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
+with no Retry. **Needs attention** lists what to fix, worst first, as the
 section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
 that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
@@ -242,7 +243,9 @@ reader's role (403 `forbidden`) is the reader's limit, not an unreadable layer: 
 only" (`held`), on its row and on the boundary, with no Retry. Any other 403 (an address the
 allowlist stopped admitting, a password that must be changed) is unreadable, with Retry. A Retry
 answered takes its button away, so the focus goes to the row's name, the boundary's checks or the
-identity line's grade, without scrolling, rather than the page (`useRetryFocus`). **Protection**
+identity line's grade, without scrolling, rather than the page (`useRetryFocus`); a reader who
+pressed or focused anything else since has moved on, and keeps their place. The grade's ring is
+drawn 4px round its words, which the cut title lets show (`data-ring-room`). **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
 word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table
@@ -355,7 +358,9 @@ that route returning (see the decisions page).
   subscribed lists as one line above it, Release as `system.admin` and `destructive`; an address is
   never cut: until `lg` the value takes what Type, Until and Release leave and where the decision came
   from is its second line, an IPv4 address never breaks, a range may break before its prefix and an
-  IPv6 address after its colons, `DecisionValue`), Alerts (this
+  IPv6 address after its colons, `DecisionValue`; nor is a word of that second line cut: a mark
+  with no room moves whole to a line of its own, so "your address · this server" takes two lines
+  on a 390px phone and only that row is taller, `DecisionMarks`), Alerts (this
   server's detections, not bans by hand), Bouncers and Reads side by side from `2xl`, and Hub items
   only when one needs attention. Suricata's view is an administrator's (`NeedsAdmin` otherwise): its
   line says version, IDS or IPS, the interface, the rules and their age (amber past seven days); its
