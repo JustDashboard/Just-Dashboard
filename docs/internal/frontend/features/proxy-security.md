@@ -360,6 +360,7 @@ that route returning (see the decisions page).
   Sessions (`logins-sessions.tsx`: findings, then Signed in now as a table), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
   share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
-  every state, a two-line list below `lg`); End and Block are `logins-actions.tsx`; the words, the
+  every state, a two-line list below `lg`); End and Block are `logins-actions.tsx` (End by the
+  leader's process, or by logind's id for a session whose leader has gone: `sessionEndPath`); the words, the
   findings and the day groups are `logins-reading.ts`. Addresses use the inline `Address`; the address
   lookups remain in `address-verbs.tsx`.
