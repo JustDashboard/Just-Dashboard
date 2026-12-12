@@ -21,7 +21,7 @@ A picture that is the hub shape uses `WireFlow` and lays its nodes by hand only 
 shape. In 0.9.0 the account's access picture and the link picture (Settings → Connect, Settings →
 Hub) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
 pictures (`alerts/kit.tsx`), the proxy's route picture (`proxy/route-picture.tsx`), the stream
-picture (`proxy/stream-picture.tsx`) and Remote Desktop's (`remote-desktop/picture.tsx`, removed
+picture (`proxy/stream-picture.tsx`) and Remote Desktop's, `remote-desktop/picture.tsx` (removed
 with the page's picture on 11 Dec 2026 under *No illustrations*). The
 others the 0.9.0 pass looked at stay laid by hand on purpose: the procs wiring picture, the stack
 map (many to many), a project's runtime lanes, the routing decision's two columns, the ports
