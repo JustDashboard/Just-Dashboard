@@ -210,6 +210,21 @@ func TestTheTailnetDeviceIsFoundByItsAddress(t *testing.T) {
 	if name, _ := tailnetInterfaceFrom(ifaces[:3], addrsOf); name != "" {
 		t.Fatalf("named %q on a host without Tailscale", name)
 	}
+	// The kernel's own tunnel devices, which its modules bring up at load
+	// whatever the host runs, are none of them an overlay; nor is a device
+	// holding only a link-local address.
+	kernel := []net.Interface{up("sit0"), up("ip6tnl0"), up("gre0"), up("gretap0"), up("erspan0"), up("ip_vti0"), up("ip6_vti0"), up("ip6gre0"), up("tunl0")}
+	addrs["ip6tnl0"] = []net.Addr{ipn("fe80::1/64")}
+	if names, ip := privateInterfacesFrom(kernel, func(string) string { return "" }, addrsOf); len(names) != 0 || ip != "" {
+		t.Fatalf("kernel tunnels taken for overlays: %v %q", names, ip)
+	}
+	// A host with IPv6 off has no Tailscale address in fd7a:115c:a1e0::/48:
+	// a renamed device is then not claimed by its CGNAT address alone, which
+	// Cloudflare WARP's device holds too.
+	addrs["ts-v4"] = []net.Addr{ipn("100.101.102.104/32")}
+	if name, _ := tailnetInterfaceFrom([]net.Interface{up("ts-v4")}, addrsOf); name != "" {
+		t.Fatalf("named %q from a CGNAT address alone", name)
+	}
 	// The usual name still counts before its IPv6 address is up.
 	addrs["tailscale0"] = []net.Addr{ipn("100.64.0.7/32")}
 	if name, ip := tailnetInterfaceFrom([]net.Interface{up("tailscale0")}, addrsOf); name != "tailscale0" || ip != "100.64.0.7" {

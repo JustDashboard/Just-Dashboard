@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // osRelease is the host's os-release(5): what the security pages choose a
@@ -97,19 +98,33 @@ func readUnderRoot(root, p string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(resolved)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fs.ErrInvalid
-	}
-	f, err := os.Open(resolved)
+	f, err := openRegularFile(resolved)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	return io.ReadAll(io.LimitReader(f, limit))
+}
+
+// openRegularFile opens a regular file without waiting on it, and refuses
+// anything else. The check is made on the opened descriptor, not on the name
+// before it: a FIFO swapped in between would hold the open, and a file in
+// /proc that blocks on read (kmsg) returns at once with O_NONBLOCK. The last
+// name was resolved already, so a link there now is refused, not followed.
+func openRegularFile(name string) (*os.File, error) {
+	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		if err == nil {
+			err = fs.ErrInvalid
+		}
+		return nil, err
+	}
+	return f, nil
 }
 
 // parseOSRelease reads os-release(5): shell-style assignments whose values

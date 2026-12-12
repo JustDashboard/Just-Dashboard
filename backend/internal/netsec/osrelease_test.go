@@ -1,9 +1,17 @@
 package netsec
 
 import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -64,6 +72,15 @@ func TestOSReleaseIsReadUnderTheHostRootWhereverItsLinkPoints(t *testing.T) {
 			"etc/os-release":     "-> /nowhere",
 			"usr/lib/os-release": debian,
 		}, "debian"},
+		{"a link into /proc stays under the root", map[string]string{
+			// Escaped, this is the test machine's own file.
+			"etc/os-release":     "-> /proc/self/root/etc/os-release",
+			"usr/lib/os-release": debian,
+		}, "debian"},
+		{"a long run of dots in a link is read in one pass", map[string]string{
+			"etc/os-release":     "-> " + strings.Repeat("./", 1000) + strings.Repeat("../", 300) + "usr/lib/os-release",
+			"usr/lib/os-release": debian,
+		}, "debian"},
 		{"a link loop reads nothing", map[string]string{
 			"etc/os-release":  "-> os-release2",
 			"etc/os-release2": "-> os-release",
@@ -81,6 +98,37 @@ func TestOSReleaseIsReadUnderTheHostRootWhereverItsLinkPoints(t *testing.T) {
 				t.Errorf("pretty %q", got.pretty)
 			}
 		})
+	}
+}
+
+// A FIFO where the file should be must not hold the page's request: the open
+// would wait for a writer that never comes.
+func TestOSReleaseNeverWaitsOnAFIFO(t *testing.T) {
+	root := osReleaseRoot(t, map[string]string{"usr/lib/os-release": "ID=debian\n"})
+	if err := os.MkdirAll(filepath.Join(root, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(root, "etc/os-release")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Skipf("no FIFO here: %v", err)
+	}
+	done := make(chan string, 1)
+	go func() {
+		// Opened directly, past the name's own check: the descriptor's is the one that counts.
+		if f, err := openRegularFile(fifo); err == nil {
+			f.Close()
+			done <- "opened a FIFO"
+			return
+		}
+		done <- readOSReleaseUnder(root).id
+	}()
+	select {
+	case got := <-done:
+		if got != "debian" {
+			t.Fatalf("got %q, want the /usr/lib file", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read waited on a FIFO")
 	}
 }
 
@@ -140,22 +188,139 @@ func TestOSReleaseParsingIsLinear(t *testing.T) {
 }
 
 // Every reader of os-release goes through osrelease.go: four lanes each
-// brought their own once, and they disagreed on where the file is.
+// brought their own once, and they disagreed on where the file is. The whole
+// module is searched, not this package alone, and a path is found however its
+// string is written: quoted or raw, or joined from pieces with +. Inside this
+// package the file list and the parser are osrelease.go's own, so nothing
+// reads the file around the root-kept, capped read.
 func TestOnlyOneReaderOfOSRelease(t *testing.T) {
-	files, err := filepath.Glob("*.go")
+	module, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || f == "osrelease.go" {
-			continue
-		}
-		b, err := os.ReadFile(f)
+	own, err := filepath.Abs("osrelease.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	here := filepath.Dir(own)
+	scanned := 0
+	err = filepath.WalkDir(module, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if name := d.Name(); name == "testdata" || name == "vendor" || name == "node_modules" || strings.HasPrefix(name, ".") && path != module {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == own {
+			return nil
+		}
+		scanned++
+		for _, hit := range osReleaseReadersIn(t, path, filepath.Dir(path) == here) {
+			t.Errorf("%s: %s; read it with readOSRelease", path, hit)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scanned < 100 {
+		t.Fatalf("only %d files searched: the walk did not reach the module", scanned)
+	}
+}
+
+// osReleaseReadersIn names what in one file reads os-release around
+// osrelease.go: a string that names the file, and in this package the file
+// list or the parser used directly.
+func osReleaseReadersIn(t *testing.T, path string, samePackage bool) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b, []byte("release")) && !bytes.Contains(b, []byte("os-")) && !samePackage {
+		return nil
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), path, b, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.BinaryExpr, *ast.BasicLit:
+			if s, ok := osReleaseConstString(n.(ast.Expr)); ok && strings.Contains(s, "os-release") {
+				hits = append(hits, fmt.Sprintf("names %q", s))
+				return false
+			}
+		case *ast.Ident:
+			if samePackage && (n.Name == "osReleaseFiles" || n.Name == "parseOSRelease") {
+				hits = append(hits, "uses "+n.Name)
+			}
+		}
+		return true
+	})
+	return hits
+}
+
+// osReleaseConstString is the value of a string literal, or of literals joined
+// with +, as the compiler would fold it.
+func osReleaseConstString(e ast.Expr) (string, bool) {
+	switch e := e.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.STRING {
+			return "", false
+		}
+		s, err := strconv.Unquote(e.Value)
+		return s, err == nil
+	case *ast.ParenExpr:
+		return osReleaseConstString(e.X)
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return "", false
+		}
+		l, ok := osReleaseConstString(e.X)
+		if !ok {
+			return "", false
+		}
+		r, ok := osReleaseConstString(e.Y)
+		return l + r, ok
+	}
+	return "", false
+}
+
+func TestTheSingleReaderTestCatchesEveryWayOfWritingThePath(t *testing.T) {
+	dir := t.TempDir()
+	cases := map[string]string{
+		"quoted":      `package x; var p = "/etc/os-release"`,
+		"raw":         "package x; var p = `/usr/lib/os-release`",
+		"joined":      `package x; var p = "/etc/os-" + "release"`,
+		"bracket":     `package x; var p = ("/usr/lib/" + ("os-" + "rel")) + "ease"`,
+		"joined path": `package x; import "path/filepath"; var p = filepath.Join("/etc", "os-release")`,
+	}
+	for name, src := range cases {
+		path := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".go")
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(b), `os-release"`) {
-			t.Errorf("%s names an os-release path; read it with readOSRelease", f)
+		if len(osReleaseReadersIn(t, path, false)) == 0 {
+			t.Errorf("%s: not caught", name)
 		}
+	}
+	direct := filepath.Join(dir, "direct.go")
+	if err := os.WriteFile(direct, []byte("package x; func f() { _ = parseOSRelease(string(must(osReleaseFiles[0]))) }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := osReleaseReadersIn(t, direct, true); len(got) != 2 {
+		t.Errorf("the file list and the parser used directly: %v", got)
+	}
+	clean := filepath.Join(dir, "clean.go")
+	if err := os.WriteFile(clean, []byte(`package x; var k = "/proc/sys/kernel/osrelease"`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := osReleaseReadersIn(t, clean, true); len(got) != 0 {
+		t.Errorf("the kernel's release is another file: %v", got)
 	}
 }
