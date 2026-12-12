@@ -262,7 +262,10 @@ export function SuricataSetup({
         <span>
           <Status tone="warning" label="stopped" />
           {held && (
-            <span className="text-muted-foreground"> · starts once the settings file is fixed</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · can start once the settings file is fixed
+            </span>
           )}
         </span>
       ),

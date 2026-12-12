@@ -344,7 +344,8 @@ that route returning (see the decisions page).
   (Update), the log, Start, and a **Settings file** row only when systemd refuses the service's
   environment file (a line that is not valid UTF-8; it says whether Suricata does not start, will not
   start again while it runs now, or starts without any of that file; Needs attention raises it too,
-  and offers no Start that systemd would refuse) — first while Suricata is not running with rules and last after, with the
+  and neither offers a Start or a Move that systemd would refuse: the Service row says it can start
+  once the file is fixed, and the interface row says the change is held) — first while Suricata is not running with rules and last after, with the
   read-only **Queue rules** saying whether each queue rule drops when Suricata stops. Both ban forms
   say which engine already holds the typed address (`blocks.ts`) and what the ban does to the access
   boundary, and send the acknowledgement only after showing it. Checked by

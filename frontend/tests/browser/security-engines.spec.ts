@@ -628,9 +628,16 @@ test("a Suricata log it may not read is a finding, with no empty tables", async 
 test("an environment file systemd refuses is a row of the set-up, and only then", async ({
   page,
 }) => {
+  // The backend holds the interface change while the file stops the unit.
+  const held = {
+    ...suricataEngine.interfaces,
+    editable: false,
+    reason: "Held until the settings file systemd refuses is fixed.",
+  }
   await mock(page, {
     "/security/suricata/": {
       ...suricataEngine,
+      interfaces: held,
       refused: { path: "/etc/sysconfig/suricata", stops: true },
     },
   })
@@ -643,11 +650,15 @@ test("an environment file systemd refuses is a row of the set-up, and only then"
   await expect(row).toContainText("/etc/sysconfig/suricata")
   // Running, it started before the file changed: it will not start again.
   await expect(row).toContainText("not valid UTF-8, so Suricata will not start again")
+  // No move, whose restart systemd would refuse: the row says why.
+  await expect(named("Captures on")).toContainText("Held until the settings file")
+  await expect(view(page).getByRole("combobox", { name: "Interface to capture on" })).toHaveCount(0)
   await mock(page, {
     "/security/suricata/": {
       ...suricataEngine,
       active: false,
       activeSince: undefined,
+      interfaces: held,
       refused: { path: "/etc/sysconfig/suricata", stops: true },
     },
   })
@@ -655,7 +666,7 @@ test("an environment file systemd refuses is a row of the set-up, and only then"
   await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
   // No Start that systemd would refuse, in the set-up or Needs attention.
   const service = named("Service")
-  await expect(service).toContainText("starts once the settings file is fixed")
+  await expect(service).toContainText("can start once the settings file is fixed")
   await expect(view(page).getByRole("button", { name: "Start" })).toHaveCount(0)
   await mock(page, { "/security/suricata/": suricataEngine })
   await page.reload()

@@ -1119,7 +1119,10 @@ of `/proc`, `/sys` or another filesystem the kernel makes up as it is read, nor 
 the host's root is mounted with its `/proc` under it, and `/proc/kmsg` calls itself regular while a
 read takes the kernel's messages), never opened again by name where `/proc/self/fd` cannot be, its links
 resolved only as the host resolves them and never through this process's own, under the host's root
-(`/host`) before the dashboard's own, read up to 1 MiB and parsed by
+(`/host`), and under the dashboard's own only where `/host` is not there, then opened one level at a
+time without following a link (`openHostResolved`: on a stock install accounts other than root can put
+a link in a level's place, Ubuntu's `/var/log` being the syslog group's and Rocky 9's `/etc/suricata`
+and `/var/lib/suricata` the suricata account's), read up to 1 MiB and parsed by
 env-file.c's rules: quotes that span lines, escapes, a backslash joining lines, a comment ending at its
 newline as since systemd 254, and a name that is not one, `export NAME` included, passed over; checked
 against systemd 252 and 259 running a unit; a file with an assignment, a line holding `=`, whose name or
@@ -1157,13 +1160,16 @@ where the service has it — the first non-default af-packet `interface:` line i
 (every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
 file's variable, written where the host's links lead (read and written at the same resolved path, so a
 link stays a link and the file it leads to is the one changed, said in the job's log, with its mode,
-owner and group kept; written only while it holds what the request read, else nothing is written and
+owner and group kept, set on the open temporary file and never by its name, which on Rocky 9 sits in
+the suricata account's `/etc/suricata`; written only while it holds what the request read, else nothing is written and
 the job says it changed, and put back only while it holds what the job wrote, so an edit made during
 the test or the restart is left) — tests `suricata.yaml` with `suricata -T`, reads back where Suricata will capture
 (the command line with its environment, else `--dump-config`) and puts the file back where that is
 not the new interface, still names the old one beside it, or reads back nothing, restores the file on failure, and restarts a running Suricata, believed
 after a settle, restoring the previous interface and restarting again if it does not come back
-(for an environment file the restart is the test). It is refused in inline mode, where
+(for an environment file the restart is the test). It is refused while systemd refuses the unit's
+environment file without `-` (the restart, and the put-back's, would be refused, leaving Suricata
+stopped), in inline mode, where
 the unit's own command line names the interface, for a capture other than af-packet, for an
 interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
 directory `suricata.yaml` loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
