@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -26,6 +27,19 @@ import (
 // other file or command is refused before recovery touches anything.
 
 const sshSubsystem = "sshd"
+
+// sshBegun is an SSH change whose apply has not reached its write: its
+// snapshot is taken and its watchdog armed, and HoldSSHChange moves it to
+// prepared just before the first write. A begun change is settled without
+// putting anything back (recoverSSHJournal): its files were never written by
+// it, and its snapshot, taken before another save may have written, would
+// undo that save. A journal from before this phase existed reads prepared
+// and is put back as it always was.
+const sshBegun = "begun"
+
+// ErrSSHChangeSettled refuses the write of a change the watchdog or a
+// recovery settled before the apply reached it. Nothing was written.
+var ErrSSHChangeSettled = errors.New("the recovery watchdog settled this SSH change before it could be written (another save held the files past its window), so nothing was written. Review it again")
 
 const (
 	sshManagedDropIn = "00-just-dashboard.conf"
@@ -140,8 +154,10 @@ func (s *Service) BeginSSHChange(ctx context.Context, files []SSHFile, socketUni
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, err
 	}
+	// Begun, not prepared: nothing is written until HoldSSHChange moves it
+	// on, so a timer that fires first has nothing to put back.
 	j := &changeJournal{Paths: s.paths, Commands: commands, ChangeStatus: ChangeStatus{
-		ID: hex.EncodeToString(id[:]), Phase: "prepared", Generation: hex.EncodeToString(sum.Sum(nil)),
+		ID: hex.EncodeToString(id[:]), Phase: sshBegun, Generation: hex.EncodeToString(sum.Sum(nil)),
 		Watchdog: "unsupported", Runtime: "not_applied", Persistence: "not_written", Boot: "not_applicable",
 		Subsystem: sshSubsystem,
 	}}
@@ -195,6 +211,11 @@ func (s *Service) FinishSSHChange(ctx context.Context, change *SSHChange, applyE
 	}
 	if changeTerminal(j.Phase) || j.Phase == "degraded" {
 		// The timer or an explicit recovery already decided this change.
+		if applyErr == nil {
+			// Whatever the apply did, the change is not waiting for a
+			// confirmation, so "applied until confirmed" would be untrue.
+			applyErr = fmt.Errorf("the recovery watchdog settled this SSH change (%s) before its apply finished", j.Phase)
+		}
 		return &j.ChangeStatus, applyErr
 	}
 	if applyErr == nil {
@@ -215,11 +236,51 @@ func (s *Service) FinishSSHChange(ctx context.Context, change *SSHChange, applyE
 	return &j.ChangeStatus, applyErr
 }
 
+// HoldSSHChange is the write of a begun change. Under the journal lock it
+// moves the change from begun to prepared, and it keeps that lock until
+// release, which the apply calls once its files are written. So the watchdog
+// either settled the change before (nothing written: refused here with
+// ErrSSHChangeSettled) or runs after the write and puts it back whole; it
+// never restores the snapshot while the apply waits to write, over a save
+// that another apply made meanwhile.
+func (s *Service) HoldSSHChange(change *SSHChange) (func(), error) {
+	if change == nil {
+		return nil, errors.New("no SSH change was begun")
+	}
+	s.mu.Lock()
+	lock, err := lockChange(s.paths.Dir)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	unlock := func() {
+		unlockChange(lock)
+		s.mu.Unlock()
+	}
+	j, err := readChange(s.paths.Dir)
+	switch {
+	case err != nil:
+	case j.ID != change.ID || j.Subsystem != sshSubsystem:
+		err = errors.New("the SSH change journal was replaced before the apply could write")
+	case j.Phase != sshBegun:
+		err = ErrSSHChangeSettled
+	default:
+		j.Phase = "prepared"
+		err = j.save()
+	}
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	var once sync.Once
+	return func() { once.Do(unlock) }, nil
+}
+
 // AbandonSSHChange settles a begun change whose apply wrote nothing (another
-// save got to the files first, so the plan was refused before its write).
-// Its snapshot is not restored: taken before that other save wrote, putting
-// it back would undo a save that said done. The watchdog then finds the
-// change settled and does nothing.
+// save got to the files first, so the plan was refused before its write, or
+// the write itself failed before its rename). Its snapshot is not restored:
+// taken before that other save wrote, putting it back would undo a save that
+// said done. The watchdog then finds the change settled and does nothing.
 func (s *Service) AbandonSSHChange(ctx context.Context, change *SSHChange) (*ChangeStatus, error) {
 	if change == nil {
 		return nil, errors.New("no SSH change was begun")
@@ -238,18 +299,23 @@ func (s *Service) AbandonSSHChange(ctx context.Context, change *SSHChange) (*Cha
 	if j.ID != change.ID || j.Subsystem != sshSubsystem {
 		return nil, errors.New("the SSH change journal was replaced before the apply finished")
 	}
-	if j.Phase != "prepared" {
+	if j.Phase != sshBegun && j.Phase != "prepared" {
 		// The timer or an explicit recovery already decided this change.
 		return &j.ChangeStatus, nil
 	}
+	if err := settleUnwritten(j); err != nil {
+		return nil, err
+	}
+	return &j.ChangeStatus, nil
+}
+
+// settleUnwritten ends a change that wrote nothing, putting nothing back.
+func settleUnwritten(j *changeJournal) error {
 	j.Phase, j.Runtime, j.Persistence = "recovered", "not_applied", "not_written"
 	if j.Watchdog == "armed" {
 		j.Watchdog = "recovered"
 	}
-	if err := j.save(); err != nil {
-		return nil, err
-	}
-	return &j.ChangeStatus, nil
+	return j.save()
 }
 
 // recoverSSHJournal restores sshd's files and asks systemd to pick them up.
@@ -272,6 +338,12 @@ func recoverSSHJournal(ctx context.Context, j *changeJournal, boot bool) error {
 		if !validSSHRecoveryCommand(c) {
 			return fmt.Errorf("refused unexpected SSH recovery command %s %s", c.Tool, strings.Join(c.Args, " "))
 		}
+	}
+	if j.Phase == sshBegun {
+		// Its apply never reached its write (HoldSSHChange moves it to
+		// prepared first), so there is nothing of it to put back, and its
+		// snapshot would undo whatever another save wrote since.
+		return settleUnwritten(j)
 	}
 	j.Phase, j.RecoveryErrors = "recovering", nil
 	if err := j.save(); err != nil {

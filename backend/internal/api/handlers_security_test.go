@@ -369,6 +369,7 @@ func TestImmediateSSHApplyWaitsForAPendingSSHChange(t *testing.T) {
 		says             string
 	}{
 		{"awaiting_confirmation", "sshd", true, "waiting for confirmation"},
+		{"begun", "sshd", true, "being applied or put back"},
 		{"prepared", "sshd", true, "being applied or put back"},
 		{"recovering", "sshd", true, "being applied or put back"},
 		// Put back only in part, the host restores it again at every boot,

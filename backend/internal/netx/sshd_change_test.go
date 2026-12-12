@@ -18,6 +18,8 @@ type sshHost struct {
 	config     string
 	dropIn     string
 	socketFile string
+	// change is the last one begun, whose write takes HoldSSHChange.
+	change *SSHChange
 }
 
 // pendingSSHHost is a service whose SSH paths live in a temporary directory,
@@ -59,13 +61,19 @@ func (h *sshHost) begin(t *testing.T, socket bool) *SSHChange {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.change = change
 	return change
 }
 
 // write stands in for netsec's apply: the candidate files reach the disk
-// after the journal and the watchdog exist.
+// after the journal and the watchdog exist, under the hold the apply takes.
 func (h *sshHost) write(t *testing.T, socket bool) {
 	t.Helper()
+	release, err := h.HoldSSHChange(h.change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
 	if err := os.WriteFile(h.dropIn, []byte("Port 2222\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -258,11 +266,89 @@ func TestAnAbandonedSSHChangeLeavesAnotherSaveInPlace(t *testing.T) {
 	// One the timer already decided is reported as it stands.
 	h2 := pendingSSHHost(t)
 	c2 := h2.begin(t, false)
+	h2.write(t, false)
 	if err := RecoverNetwork(context.Background(), h2.paths.Dir, c2.ID); err != nil {
 		t.Fatal(err)
 	}
 	if status, err := h2.AbandonSSHChange(context.Background(), c2); err != nil || status.Phase != "recovered" || status.Runtime != "restored" {
 		t.Fatalf("decided change=%+v,%v", status, err)
+	}
+}
+
+// The watchdog can fire while a pending apply still waits to write (another
+// apply holds the SSH write lock past the window). A begun change wrote
+// nothing, so the timer settles it without putting its snapshot back over
+// the save that other apply made, and the apply's hold is then refused, so
+// it never writes with no watchdog behind it. Once held, the change is put
+// back whole, and the timer waits for the write to finish.
+func TestATimerBeforeTheWriteLeavesAnotherSaveInPlace(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, false)
+	if j, _ := readChange(h.paths.Dir); j.Phase != sshBegun {
+		t.Fatalf("a change with nothing written yet reads %q", j.Phase)
+	}
+	if err := os.WriteFile(h.dropIn, []byte("MaxAuthTries 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(h.dropIn); string(got) != "MaxAuthTries 3\n" {
+		t.Fatalf("the timer put the snapshot back over another save: %q", got)
+	}
+	j, _ := readChange(h.paths.Dir)
+	if j.Phase != "recovered" || j.Runtime != "not_applied" || j.Watchdog != "recovered" {
+		t.Fatalf("settled=%+v", j.ChangeStatus)
+	}
+	if _, err := h.HoldSSHChange(change); !errors.Is(err, ErrSSHChangeSettled) {
+		t.Fatalf("hold after the timer = %v", err)
+	}
+	// Finishing a change the timer settled never reads as applied.
+	if status, err := h.FinishSSHChange(context.Background(), change, nil); err == nil || status.Phase != "recovered" {
+		t.Fatalf("finish after the timer=%+v,%v", status, err)
+	}
+
+	// Held: the timer waits for the write, then restores the snapshot.
+	h2 := pendingSSHHost(t)
+	c2 := h2.begin(t, false)
+	release, err := h2.HoldSSHChange(c2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- RecoverNetwork(context.Background(), h2.paths.Dir, c2.ID) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the timer ran during the write: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := os.WriteFile(h2.dropIn, []byte("Port 2222\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	release() // a second release is harmless
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h2.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a held change was not put back: %v", err)
+	}
+	// A journal a 0.9.2 apply left prepared is put back as before.
+	h3 := pendingSSHHost(t)
+	c3 := h3.begin(t, false)
+	j3, _ := readChange(h3.paths.Dir)
+	j3.Phase = "prepared"
+	if err := j3.save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h3.dropIn, []byte("Port 2222\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverNetwork(context.Background(), h3.paths.Dir, c3.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h3.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a prepared journal was not put back: %v", err)
 	}
 }
 

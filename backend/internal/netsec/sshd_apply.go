@@ -89,6 +89,19 @@ type SSHApplyPlan struct {
 	removedExisted  bool
 	socketOriginal  string
 	socketExisted   bool
+	// hold, when set, runs under the write lock once the plan is found
+	// current and before the first write (HoldWrite).
+	hold func() (release func(), err error)
+}
+
+// HoldWrite makes the apply take hold just before its first write, after
+// the plan is found current and under the lock every SSH write takes, and
+// release it once its files are written or removed. A hold that refuses
+// stops the apply with nothing written. A pending apply holds its journal
+// this way, so its watchdog never puts a snapshot back while the apply waits
+// for another to finish.
+func (p *SSHApplyPlan) HoldWrite(hold func() (release func(), err error)) {
+	p.hold = hold
 }
 
 // PlannedFile is one file an apply writes, with its whole new content. An
@@ -731,8 +744,17 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	if err := plan.stale(); err != nil {
 		return res, err
 	}
+	release := func() {}
+	if plan.hold != nil {
+		r, err := plan.hold()
+		if err != nil {
+			return res, err
+		}
+		release = r
+	}
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {
+		release()
 		return res, explainWriteError(plan.File, err)
 	}
 	res.Written = true
@@ -746,9 +768,11 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 		out.Status("Removing %s, whose lines moved into %s", plan.Remove, filepath.Base(plan.File))
 		if err := os.Remove(h.path(plan.Remove)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			restore()
+			release()
 			return res, explainWriteError(plan.Remove, err)
 		}
 	}
+	release()
 
 	out.Status("Testing the configuration with sshd -t")
 	valid, output := sshdTest(ctx)

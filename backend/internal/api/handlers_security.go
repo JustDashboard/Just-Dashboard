@@ -279,10 +279,16 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		Title:      "Applying SSH settings until confirmed: " + strings.Join(plan.Applied, ", "),
 		Target:     plan.File, Timeout: 2 * time.Minute,
 	}, func(ctx context.Context, out jobs.Emitter) error {
+		// The journal moves from begun to prepared just before the write and
+		// holds the watchdog off until it is done, so a timer that fires while
+		// this waits for another apply settles it rather than putting the
+		// snapshot back over that apply's save.
+		plan.HoldWrite(func() (func(), error) { return s.modules.network.HoldSSHChange(change) })
 		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
 		if err != nil && res != nil && !res.Written {
 			// Refused before its write: another save changed the files since
-			// the snapshot, and putting the snapshot back would undo that one.
+			// the snapshot, or the watchdog settled the change first, and
+			// putting the snapshot back would undo that other save.
 			if _, aerr := s.modules.network.AbandonSSHChange(ctx, change); aerr != nil {
 				return fmt.Errorf("SSH recovery needs attention: %w", errors.Join(err, aerr))
 			}
