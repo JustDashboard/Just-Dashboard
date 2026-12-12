@@ -805,7 +805,22 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   await page.route("**/api/v1/exposure", (route) => route.fulfill({ json: exposure }))
   await line.getByRole("button", { name: "Retry how the dashboard is reached" }).focus()
   await page.keyboard.press("Enter")
-  await expect(line.locator("[data-slot=exposure-grade]")).toBeFocused()
+  const grade = line.locator("[data-slot=exposure-grade]")
+  await expect(grade).toBeFocused()
+  // Its ring has room round the words, and the cut line lets it show: the
+  // box reaches past the words by 4px, inside what the title clips.
+  const room = await grade.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const words = el.firstElementChild!.getBoundingClientRect()
+    const title = el.parentElement!
+    const clip = title.getBoundingClientRect()
+    const margin = parseFloat(getComputedStyle(title).overflowClipMargin) || 0
+    return {
+      inside: words.left - box.left >= 4 && box.bottom - words.bottom >= 2,
+      shown: box.left >= clip.left - margin && box.top >= clip.top - margin,
+    }
+  })
+  expect(room).toEqual({ inside: true, shown: true })
 
   // Refused for the reader's role, the line is unreadable for good, with no
   // Retry that would be refused the same.

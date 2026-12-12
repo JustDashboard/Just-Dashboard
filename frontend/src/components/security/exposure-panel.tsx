@@ -129,11 +129,13 @@ export function ExposureIdentity({
         // A flex box of the name's own 24px line: inline, the grade's 22px
         // line stood on the name's baseline and made the line 26px, two more
         // than the bone it waits as. It takes the focus after an answered
-        // Retry; the line is cut at its end, so the ring is drawn inside.
+        // Retry; the line is cut at its end, so the ring is drawn inside a box
+        // 4px wider than the words, which the line lets show (`data-ring-room`).
         <span
           data-slot="exposure-grade"
+          data-ring-room=""
           tabIndex={-1}
-          className="flex h-6 w-fit max-w-full min-w-0 items-center gap-2.5 rounded-sm focus-ring-inset"
+          className="-mx-1 -my-0.5 flex h-7 w-fit max-w-[calc(100%+0.5rem)] min-w-0 items-center gap-2.5 rounded-sm px-1 focus-ring-inset"
         >
           <Status verdict={grade.verdict} label={grade.label} className="text-title" />
           <Stale error={stale} />
