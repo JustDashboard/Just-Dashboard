@@ -235,7 +235,6 @@ test("a change put back only in part whose owner is gone is offered to another a
     subsystem: "sshd",
     phase: "degraded",
     watchdog: "recovered",
-    ownerUserId: 7,
     recoveryErrors: ["systemctl restart ssh.socket: failed"],
   } as typeof state.change
   let recovered = 0
@@ -265,6 +264,7 @@ test("a change put back only in part that records no owner names no account", as
     ...pendingChange(),
     phase: "degraded",
     watchdog: "recovered",
+    ownerUserId: 0,
     recoveryErrors: ["ip route replace: failed"],
   } as typeof state.change
   await page.goto("/network/traffic")
