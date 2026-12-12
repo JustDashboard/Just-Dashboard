@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -260,6 +261,90 @@ func TestLoginsSharedReadWaitsOnlyWhileItsRequestLasts(t *testing.T) {
 			t.Fatal("the read went on with nobody waiting for it")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Requests join and leave shared reads at random, for two windows, some with
+// a deadline shorter than a read and some without one. Each returns by its
+// own deadline, and with the read's own answer when it waits it out; once
+// all have returned no read is left running or waiting to be shared. Run
+// with -count=200 when the shared read changes.
+func TestLoginsSharedReadJoinAndLeaveUnderLoad(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	var mu sync.Mutex
+	running, reads := 0, 0
+	runJournal = func(ctx context.Context, _ ...string) ([]byte, error) {
+		mu.Lock()
+		running++
+		reads++
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			running--
+			mu.Unlock()
+		}()
+		select {
+		case <-time.After(3 * time.Millisecond):
+			return nil, errors.New("no journal")
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	now := time.Now()
+	windows := []time.Time{now.Add(-time.Hour), now.Add(-24 * time.Hour)}
+	var wg sync.WaitGroup
+	failures := make(chan string, 64)
+	for i := 0; i < 48; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			time.Sleep(time.Duration(i%7) * time.Millisecond / 2)
+			ctx, cancel := context.Background(), context.CancelFunc(func() {})
+			limit := 2 * time.Second
+			if i%3 != 0 {
+				limit = time.Duration(i%5) * time.Millisecond
+				ctx, cancel = context.WithTimeout(ctx, limit)
+			}
+			defer cancel()
+			began := time.Now()
+			_, err := sshdEvents(ctx, windows[i%2])
+			if took := time.Since(began); took > limit+500*time.Millisecond {
+				failures <- "a request waited " + took.String() + " past its deadline of " + limit.String()
+			}
+			var unavailable *RecordUnavailable
+			switch {
+			case errors.As(err, &unavailable):
+			case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+			default:
+				failures <- fmt.Sprintf("a request got %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	close(failures)
+	for f := range failures {
+		t.Error(f)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		sshdCache.mu.Lock()
+		left := sshdCache.read
+		sshdCache.mu.Unlock()
+		mu.Lock()
+		n := running
+		mu.Unlock()
+		if left == nil && n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a read is still running (%d) or kept to be shared (%v) with nobody waiting", n, left != nil)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if reads == 0 || reads > 48 {
+		t.Fatalf("%d reads for 48 requests", reads)
 	}
 }
 
