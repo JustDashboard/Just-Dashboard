@@ -823,7 +823,7 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
   // Release all asks first, naming how many go, and sends nothing until it is answered.
   await page.getByRole("button", { name: "More actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Release all" }).click()
-  const asked = page.getByRole("alertdialog", { name: "Release all in sshd" })
+  const asked = page.getByRole("dialog", { name: "Release all in sshd" })
   await expect(asked).toContainText("2 addresses may connect again")
   expect(mutations.some((m) => m.path === "/fail2ban/sshd/unban-all")).toBe(false)
   await asked.getByRole("button", { name: "Release all" }).click()
