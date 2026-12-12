@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { EngineInstallHint, Job } from "@/lib/types"
@@ -143,6 +143,18 @@ function InstallSteps({ hint }: { hint: EngineInstallHint }) {
 export function useEngineJob(onDone: () => void) {
   const console_ = useJobConsole({ onSuccess: onDone })
   const [starting, setStarting] = useState<string | null>(null)
+  // A job that fails has often changed something on its way (a collection
+  // installed before the configuration was refused): the view reads again
+  // then too, once per job.
+  const status = console_.job?.status
+  const failedId = status === "failed" || status === "cancelled" ? console_.job?.id : undefined
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
+  useEffect(() => {
+    if (failedId) done.current()
+  }, [failedId])
   const start = async (key: string, path: string, body: unknown, what: string) => {
     setStarting(key)
     try {

@@ -191,6 +191,59 @@ test("releasing a decision asks, sends that decision's delete and reads CrowdSec
   await expect.poll(() => reads.count).toBeGreaterThan(before)
 })
 
+test("a release says itself once, and a decision already gone is said, not failed", async ({
+  page,
+}) => {
+  await mock(page, { "/security/crowdsec/": crowdsecEngine })
+  let gone = false
+  await page.route("**/api/v1/security/crowdsec/decisions/*", (route) =>
+    route.request().method() === "DELETE" && gone
+      ? route.fulfill({
+          status: 409,
+          json: { error: "decision_gone", message: "that decision is no longer in force" },
+        })
+      : route.fallback(),
+  )
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  const toasts = page.locator("[data-sonner-toast]")
+  const release = async () => {
+    await view(page).getByRole("button", { name: "Release 198.51.100.4", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Release 198.51.100.4" })
+    await dialog.getByRole("button", { name: "Release", exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await release()
+  await expect(toasts.filter({ hasText: "198.51.100.4 released" })).toHaveCount(1)
+  // The dialog's own "completed" was a second toast for the same release.
+  await expect(toasts.filter({ hasText: "completed" })).toHaveCount(0)
+
+  gone = true
+  await release()
+  await expect(toasts.filter({ hasText: "198.51.100.4 was no longer banned" })).toHaveCount(1)
+  await expect(toasts.filter({ hasText: "failed" })).toHaveCount(0)
+})
+
+test("a fix's console stays when the read it refreshes clears its finding", async ({ page }) => {
+  let fixed = false
+  await mock(page, { "/security/crowdsec/": crowdsecTrouble })
+  await page.route("**/api/v1/security/crowdsec/", (route) =>
+    fixed && route.request().method() === "GET"
+      ? route.fulfill({ json: crowdsecEngine })
+      : route.fallback(),
+  )
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await finding(page, "log-nginx").getByRole("button", { name: "Read", exact: true }).click()
+  await expect(view(page).getByText("/security/crowdsec/logs/nginx")).toBeVisible()
+  fixed = true
+  await page.getByRole("button", { name: "More actions for intrusion prevention" }).click()
+  await page.getByRole("menuitem", { name: "Read again" }).click()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(view(page).locator("[data-slot=crowdsec-findings] [data-finding]")).toHaveCount(0)
+  await expect(view(page).getByText("/security/crowdsec/logs/nginx")).toBeVisible()
+})
+
 test("a capped read says it stops, and shows fifty rows until asked for all", async ({ page }) => {
   await mock(page, { "/security/crowdsec/": crowdsecCapped })
   await page.goto(CROWDSEC)
@@ -460,6 +513,10 @@ test("Suricata's set-up is a flow first while it is not running with rules", asy
   await expect
     .poll(() => mutations.find((m) => m.path === "/security/suricata/interface")?.body)
     .toEqual({ interface: "ens4" })
+  // The move is a job that has only started: its console says how it ends,
+  // and the dialog says nothing "completed".
+  await expect(view(page).getByText("/security/suricata/interface")).toBeVisible()
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "completed" })).toHaveCount(0)
 
   await setup.getByRole("button", { name: "Update" }).click()
   await expect.poll(() => mutations.map((m) => m.path)).toContain("/security/suricata/rules/update")
