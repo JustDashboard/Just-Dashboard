@@ -454,13 +454,49 @@ type acquisitionDoc struct {
 	} `yaml:"labels"`
 }
 
-// readCrowdSecAcquisition reads acquis.yaml and acquis.d/*.yaml and joins
-// each source with what the engine's metrics say it has read.
+// crowdsecAcquisitionConfig is where config.yaml says the engine reads its
+// acquisition: one file (acquisition_path, acquis.yaml by default) and every
+// .yaml and .yml file of a directory (acquisition_dir). Debian's 1.4.6 names
+// /etc/crowdsec/acquis.d and ships no such directory; a configuration that
+// names no directory reads none, and a file written into acquis.d there is
+// never read. known is config.yaml having been read.
+func crowdsecAcquisitionConfig() (path, dir string, known bool) {
+	path = filepath.Join(crowdsecConfigDir, "acquis.yaml")
+	b, err := os.ReadFile(hostPath(filepath.Join(crowdsecConfigDir, "config.yaml")))
+	if err != nil || len(b) > 1<<20 {
+		return path, filepath.Join(crowdsecConfigDir, "acquis.d"), false
+	}
+	var c struct {
+		Service struct {
+			Path string `yaml:"acquisition_path"`
+			Dir  string `yaml:"acquisition_dir"`
+		} `yaml:"crowdsec_service"`
+	}
+	if yaml.Unmarshal(b, &c) != nil {
+		return path, filepath.Join(crowdsecConfigDir, "acquis.d"), false
+	}
+	if p := strings.TrimSpace(c.Service.Path); p != "" {
+		path = p
+	}
+	return path, strings.TrimSpace(c.Service.Dir), true
+}
+
+// readCrowdSecAcquisition reads the acquisition file and directory
+// config.yaml names and joins each source with what the engine's metrics say
+// it has read.
 func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcquisition {
-	files := []string{filepath.Join(crowdsecConfigDir, "acquis.yaml")}
-	if more, err := filepath.Glob(filepath.Join(hostPath(filepath.Join(crowdsecConfigDir, "acquis.d")), "*.yaml")); err == nil {
+	path, dir, _ := crowdsecAcquisitionConfig()
+	files := []string{path}
+	if dir != "" {
+		var more []string
+		for _, pattern := range []string{"*.yaml", "*.yml"} {
+			if m, err := filepath.Glob(filepath.Join(hostPath(dir), pattern)); err == nil {
+				more = append(more, m...)
+			}
+		}
+		sort.Strings(more)
 		for _, m := range more {
-			files = append(files, filepath.Join(crowdsecConfigDir, "acquis.d", filepath.Base(m)))
+			files = append(files, filepath.Join(dir, filepath.Base(m)))
 		}
 	}
 	out := []CrowdSecAcquisition{}

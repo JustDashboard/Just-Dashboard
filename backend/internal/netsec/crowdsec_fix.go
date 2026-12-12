@@ -80,15 +80,26 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		}
 	}
 	if gap.Problem == "unread" {
-		path := filepath.Join(crowdsecConfigDir, "acquis.d", "just-dashboard-"+service+".yaml")
+		_, acqDir, known := crowdsecAcquisitionConfig()
+		switch {
+		case !known:
+			return fmt.Errorf("%s could not be read, so where CrowdSec reads its acquisition is not known; nothing was written",
+				filepath.Join(crowdsecConfigDir, "config.yaml"))
+		case acqDir == "":
+			return fmt.Errorf("%s names no acquisition_dir, so CrowdSec reads only its acquisition file; add the %s log there, nothing was written",
+				filepath.Join(crowdsecConfigDir, "config.yaml"), service)
+		}
+		path := filepath.Join(acqDir, "just-dashboard-"+service+".yaml")
 		body := acquisitionFor(c, gap.Log)
 		out.Status("Writing %s", path)
-		dir := hostPath(filepath.Join(crowdsecConfigDir, "acquis.d"))
+		// Debian names acquis.d and ships none: the directory is made where
+		// the configuration around it is, the host's.
+		dir := hostPathForNew(acqDir)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 		target := filepath.Join(dir, filepath.Base(path))
-		if _, err := os.Stat(target); err == nil {
+		if _, err := os.Lstat(target); err == nil {
 			return fmt.Errorf("%s already exists and does not name this log; it was left as it is", path)
 		}
 		if err := writeFileKeepingMode(target, []byte(body), 0o644); err != nil {
@@ -142,6 +153,21 @@ func reloadCrowdSec(ctx context.Context, out LineWriter) error {
 		return fmt.Errorf("the change is in place and CrowdSec did not reload it")
 	}
 	return nil
+}
+
+// hostPathForNew is where a host path that may not exist yet is made: under
+// the first root holding its parent, so a directory the host lacks is not
+// made in the dashboard's own filesystem instead.
+func hostPathForNew(path string) string {
+	if p := hostPath(path); p != path {
+		return p
+	}
+	for dir := filepath.Dir(path); dir != "/" && dir != "."; dir = filepath.Dir(dir) {
+		if p := hostPath(dir); p != dir {
+			return strings.TrimSuffix(p, dir) + path
+		}
+	}
+	return path
 }
 
 // CrowdSecLogService says the page has a log recipe for the service.
