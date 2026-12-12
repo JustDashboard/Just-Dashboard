@@ -578,7 +578,9 @@ which for a request on loopback is the address of the SSH session carrying the t
 the browser with it.
 
 `BanHistory` reads at most the last `banLogTailBytes` (8 MB) of each fail2ban log and drops the line
-the seek tears in half. fail2ban writes a "Found" line per failed attempt, so a host under a campaign
+the seek tears in half. Each log is opened only as a regular file and a link at its name is not
+followed, as the auth log is: Ubuntu gives `/var/log` to the syslog account's group, which could
+leave a pipe there that a plain open waits on for good, or a link to a device. fail2ban writes a "Found" line per failed attempt, so a host under a campaign
 has a log of hundreds of megabytes, and the repeat offenders (`/fail2ban/offenders`) read it when requested; the tail holds the events every reader wants. The Intrusion
 page no longer calls `/fail2ban/history`: its Activity section reads fail2ban's log itself, through
 the `fail2ban` lens on the `/logs` routes, and — unlike the ban table it replaced — a host where
@@ -716,7 +718,10 @@ regular file (a FIFO, a device, a directory), and `fstatfs` refuses a file on /p
 filesystem the kernel makes up as it is read (`kernelMadeFS`: /proc/kmsg calls itself regular, and a
 read of it takes the host's kernel messages from rsyslog) or on FUSE, whose open and reads wait on its
 daemon whatever `O_NONBLOCK` says. Only then is the file opened, through `/proc/self/fd`, non-blocking,
-and checked to be the one judged (device, inode, still regular). Such a file holds no key instead of
+and checked to be the one judged (device, inode, still regular). Those checks are `openJudged`, the
+one place a host file is judged and opened for reading: the engines' opener (`regularFromPathFD`,
+below) calls it too, so the two cannot drift apart (`TestTheKeyReaderAndTheEngineOpenerJudgeAlike`).
+Such a file holds no key instead of
 hanging every read or touching a device (`TestAKeyFileLinkedToADeviceIsNeverOpened`,
 `TestAFileOnFUSEIsRefusedBeforeItIsOpened`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
@@ -1165,7 +1170,8 @@ is offline), `metrics -o json` (1.4's nine concatenated objects or one keyed obj
 acquisition read and parsed and for the decisions in force by origin, and `hub list -o json` (kept
 five minutes) for items out of date or edited by hand. The acquisition file and directory
 `/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`, the
-directory listed to at most 4,096 entries and its first 256 files by name, each up to 1 MiB)
+directory opened only as a directory (`listDirNoWait`, `O_DIRECTORY`, so a pipe at its name is refused
+rather than waited on), listed to at most 4,096 entries and its first 256 files by name, each up to 1 MiB)
 are read with yaml.v3; a known service log on the host that no acquisition names, or that is read without its
 collection, is a `logGaps` entry (sshd, nginx, apache, caddy, traefik; the journal counts for sshd).
 Bouncers carry `revoked`, not `valid`, from cscli 1.5 on, and 1.4/1.5 write a never-pulled
@@ -1250,14 +1256,17 @@ The view carries the setup evidence: the newest `stats` event in the eve.json ta
 kernel drops, decoder packets, uptime — absent where there is none), where the interface is
 written (suricata.yaml or the environment variable) with the host's interfaces as the choice and
 any configured one that is missing or down, the loaded rule files with their counts and age, the
-enabled `suricata-update` sources, `unloaded` when suricata-update's output is newer than every
+enabled `suricata-update` sources (the directory opened only as one and listed to at most 4,096
+entries: on the RHEL family `/var/lib/suricata` is the suricata account's), `unloaded` when suricata-update's output is newer than every
 loaded file and is not one of them, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
 `nft -j list ruleset`) with whether it bypasses when nothing reads the queue. The mode is read from
 the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a unit that runs
 `--af-packet` and never reads that file, so the defaults file decides only where the command line
 does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation (it, the defaults
 file, the configuration where Suricata cannot answer, logrotate's entries and CrowdSec's yaml are each
-opened as a regular file without waiting and read up to a bound);
+opened as a regular file without waiting and read up to a bound; eve.json and `eve.json.1` without
+following a link at their names, since the route checks only eve.json against the log roots and the
+suricata account owns `/var/log/suricata` on the RHEL family);
 up to 200 alerts are listed and every distinct signature in the part read is counted.
 `GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
 followed as the host would (an absolute link from the host's root, `..` never above it:
@@ -1327,7 +1336,12 @@ so a handler test that reads it, `/exposure` or the SSH configuration, or posts 
 judges, takes `boundaryHostForTest` (`internal/api/boundary_host_test.go`): a stand-in sshd over a
 configuration tree of its own, or none (`netsec.UseBoundaryHostForTest`, which panics outside a test
 binary), no Tailscale address, and a `PATH` of its own so no tool is found by name.
-`TestTheBoundaryReadsTheStandInSSHD` fails if the boundary reads this machine's sshd instead.
+`TestTheBoundaryReadsTheStandInSSHD` fails if the boundary reads this machine's sshd instead. A
+test that posts a destructive route or reads every security route takes `bareHostForTest`
+(`netsec.UseBareHostForTest`), which wraps the boundary's stand-in with no sshd and adds an empty
+host for the login reads, CrowdSec's and Suricata's files (`hostRoots`), fail2ban's configuration
+and its log, and no tool; it restores in reverse order, so a stand-in nested inside it goes back to
+the bare host's values (`TestTheBareHostReadsNoFileOfThisMachineAndRestoresInOrder`).
 
 ## Packages: six managers, one interface
 
