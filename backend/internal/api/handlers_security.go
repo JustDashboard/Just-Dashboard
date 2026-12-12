@@ -207,9 +207,23 @@ func (s *Server) sshChangeAwaitingConfirmation(r *http.Request) error {
 	if err != nil || view.Change == nil || view.Change.Subsystem != "sshd" || view.Change.Settled() {
 		return nil
 	}
-	httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_pending_change"})
-	return httpx.Err(http.StatusConflict, "ssh_change_pending",
-		"An SSH change is waiting for confirmation. Confirm it, or let it be put back, then apply again.")
+	httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_pending_change", "phase": view.Change.Phase})
+	return httpx.Err(http.StatusConflict, "ssh_change_pending", sshPendingRefusal(view.Change.Phase))
+}
+
+// sshPendingRefusal says what holds the save and the way out. A degraded
+// change was put back only in part, and the host puts it back again at every
+// boot until a restore succeeds, so a save made meanwhile would be undone
+// then: its way out is the restore, which the administrator who applied it
+// can run again from the notice at the top of the page.
+func sshPendingRefusal(phase string) string {
+	switch phase {
+	case "degraded":
+		return "The last SSH change could not be fully put back, and the host tries again at every boot. Restore it again from the notice at the top of the page (the administrator who applied it can), then apply."
+	case "awaiting_confirmation":
+		return "An SSH change is waiting for confirmation. Confirm it, or let it be put back, then apply again."
+	}
+	return "Another SSH change is being applied or put back. Apply again in a minute."
 }
 
 // pendingSSHApply reads the opt-in a network mutation uses. It is refused
@@ -266,6 +280,14 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		Target:     plan.File, Timeout: 2 * time.Minute,
 	}, func(ctx context.Context, out jobs.Emitter) error {
 		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+		if err != nil && res != nil && !res.Written {
+			// Refused before its write: another save changed the files since
+			// the snapshot, and putting the snapshot back would undo that one.
+			if _, aerr := s.modules.network.AbandonSSHChange(ctx, change); aerr != nil {
+				return fmt.Errorf("SSH recovery needs attention: %w", errors.Join(err, aerr))
+			}
+			return fmt.Errorf("%w; nothing was written", err)
+		}
 		if err == nil {
 			err = res.Failure()
 		}

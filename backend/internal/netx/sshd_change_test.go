@@ -227,6 +227,45 @@ func TestFailedSSHApplyIsRestoredImmediately(t *testing.T) {
 	}
 }
 
+// A pending apply refused before its write (another save got to the files
+// between the snapshot and the write) wrote nothing: settling it must leave
+// that other save in place, now and when the watchdog fires.
+func TestAnAbandonedSSHChangeLeavesAnotherSaveInPlace(t *testing.T) {
+	h := pendingSSHHost(t)
+	if err := os.WriteFile(h.dropIn, []byte("PasswordAuthentication yes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	change := h.begin(t, false)
+	// The other save, an immediate one that passed its check before this
+	// change began, writes after the snapshot.
+	if err := os.WriteFile(h.dropIn, []byte("MaxAuthTries 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := h.AbandonSSHChange(context.Background(), change)
+	if err != nil || status.Phase != "recovered" || status.Runtime != "not_applied" || status.Watchdog != "recovered" {
+		t.Fatalf("abandon=%+v,%v", status, err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(h.dropIn); string(got) != "MaxAuthTries 3\n" {
+		t.Fatalf("the other save was undone: %q", got)
+	}
+	// Settled, it no longer holds the next change back.
+	if err := finishPriorChange(context.Background(), h.paths.Dir); err != nil {
+		t.Fatal(err)
+	}
+	// One the timer already decided is reported as it stands.
+	h2 := pendingSSHHost(t)
+	c2 := h2.begin(t, false)
+	if err := RecoverNetwork(context.Background(), h2.paths.Dir, c2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := h2.AbandonSSHChange(context.Background(), c2); err != nil || status.Phase != "recovered" || status.Runtime != "restored" {
+		t.Fatalf("decided change=%+v,%v", status, err)
+	}
+}
+
 func TestSSHChangeAcceptsOnlyAPendingOwnerAndAnArmedWatchdog(t *testing.T) {
 	files := func(h *sshHost) []SSHFile { return []SSHFile{{Path: h.dropIn, Candidate: []byte("x")}} }
 	t.Run("immediate", func(t *testing.T) {

@@ -215,6 +215,43 @@ func (s *Service) FinishSSHChange(ctx context.Context, change *SSHChange, applyE
 	return &j.ChangeStatus, applyErr
 }
 
+// AbandonSSHChange settles a begun change whose apply wrote nothing (another
+// save got to the files first, so the plan was refused before its write).
+// Its snapshot is not restored: taken before that other save wrote, putting
+// it back would undo a save that said done. The watchdog then finds the
+// change settled and does nothing.
+func (s *Service) AbandonSSHChange(ctx context.Context, change *SSHChange) (*ChangeStatus, error) {
+	if change == nil {
+		return nil, errors.New("no SSH change was begun")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, err := lockChange(s.paths.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer unlockChange(lock)
+	j, err := readChange(s.paths.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if j.ID != change.ID || j.Subsystem != sshSubsystem {
+		return nil, errors.New("the SSH change journal was replaced before the apply finished")
+	}
+	if j.Phase != "prepared" {
+		// The timer or an explicit recovery already decided this change.
+		return &j.ChangeStatus, nil
+	}
+	j.Phase, j.Runtime, j.Persistence = "recovered", "not_applied", "not_written"
+	if j.Watchdog == "armed" {
+		j.Watchdog = "recovered"
+	}
+	if err := j.save(); err != nil {
+		return nil, err
+	}
+	return &j.ChangeStatus, nil
+}
+
 // recoverSSHJournal restores sshd's files and asks systemd to pick them up.
 // At boot nothing waits on sshd's own jobs: the recovery unit is not ordered
 // against it, and a blocking restart there could wait on itself.

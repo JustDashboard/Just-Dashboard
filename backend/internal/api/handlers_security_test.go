@@ -366,12 +366,17 @@ func TestImmediateSSHApplyWaitsForAPendingSSHChange(t *testing.T) {
 	for _, tc := range []struct {
 		phase, subsystem string
 		refused          bool
+		says             string
 	}{
-		{"awaiting_confirmation", "sshd", true},
-		{"degraded", "sshd", true},
-		{"confirmed", "sshd", false},
-		{"recovered", "sshd", false},
-		{"awaiting_confirmation", "", false},
+		{"awaiting_confirmation", "sshd", true, "waiting for confirmation"},
+		{"prepared", "sshd", true, "being applied or put back"},
+		{"recovering", "sshd", true, "being applied or put back"},
+		// Put back only in part, the host restores it again at every boot,
+		// so the way out is the restore, and the refusal says where.
+		{"degraded", "sshd", true, "Restore it again from the notice"},
+		{"confirmed", "sshd", false, ""},
+		{"recovered", "sshd", false, ""},
+		{"awaiting_confirmation", "", false, ""},
 	} {
 		j := map[string]any{"id": "ssh-one", "phase": tc.phase, "subsystem": tc.subsystem, "generation": strings.Repeat("a", 64),
 			"updatedAt": time.Now(), "watchdog": "armed", "ownerUserId": int64(7), "expiresAt": time.Now().Add(time.Minute),
@@ -381,7 +386,7 @@ func TestImmediateSSHApplyWaitsForAPendingSSHChange(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := c.do(http.MethodPost, "/api/v1/ssh/config", body, map[string]string{"X-Confirm": "change ssh"})
-		if refused := strings.Contains(w.Body.String(), "ssh_change_pending"); refused != tc.refused || (refused && w.Code != http.StatusConflict) {
+		if refused := strings.Contains(w.Body.String(), "ssh_change_pending"); refused != tc.refused || (refused && (w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), tc.says))) {
 			t.Fatalf("%s/%q: %d %s", tc.phase, tc.subsystem, w.Code, w.Body.String())
 		}
 	}
