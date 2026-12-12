@@ -175,15 +175,23 @@ const isInputs = (value: unknown) =>
     },
   )
 
-const DESTINATION_KEYS: Record<JobDraft["targetKind"], { fields: SecretField[]; ask: string }> = {
-  local: { fields: [], ask: "" },
-  s3: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
-  b2: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
-  sftp: {
-    fields: ["sftpPassword", "sftpKey", "sftpPassphrase"],
-    ask: "Type the password or private key again.",
-  },
-  rclone: { fields: ["rcloneConfig"], ask: "Paste the remote's configuration again." },
+const DESTINATION_KEYS: Record<JobDraft["targetKind"], SecretField[]> = {
+  local: [],
+  s3: ["accessKey", "secretKey"],
+  b2: ["accessKey", "secretKey"],
+  sftp: ["sftpPassword", "sftpKey", "sftpPassphrase"],
+  rclone: ["rcloneConfig"],
+}
+
+/** Each key as its field is labelled on Where. */
+const KEY_NAMES: Record<SecretField, string> = {
+  accessKey: "access key ID",
+  secretKey: "secret access key",
+  sftpPassword: "password",
+  sftpKey: "private key",
+  sftpPassphrase: "key passphrase",
+  rcloneConfig: "remote configuration",
+  expectedOutput: "expected output",
 }
 
 /** The fields that may be null, and what they are when they are not. */
@@ -267,13 +275,15 @@ export function lostKeys(
   typed: readonly SecretField[] | undefined,
 ): { where: string | null; when: string | null } {
   const lost = (field: SecretField) => (typed ?? []).includes(field) && !draft[field]
-  const destination = DESTINATION_KEYS[draft.targetKind]
-  const missing = destination.fields.filter(lost)
-  // A key typed again whose passphrase was not is asked for that alone.
+  // Every key that was typed is wanted back, so the ask names exactly those
+  // still empty: one typed again is not asked for twice, and an "or" would
+  // offer a choice the step does not take.
+  const missing = DESTINATION_KEYS[draft.targetKind].filter(lost)
+  const names = missing.map((field) => `the ${KEY_NAMES[field]}`)
   const ask =
-    missing.length === 1 && missing[0] === "sftpPassphrase"
-      ? "Type the key passphrase again."
-      : destination.ask
+    draft.targetKind === "rclone"
+      ? "Paste the remote's configuration again."
+      : `Type ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} again.`
   return {
     where:
       !draft.destinationFrom && missing.length > 0

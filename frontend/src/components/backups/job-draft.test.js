@@ -225,13 +225,46 @@ describe("a new backup's draft", () => {
     // Keys of another kind, or a destination copied from another job, are not asked for.
     expect(lostKeys({ ...reloaded, targetKind: "local" }, typed).where).toBe(null)
     expect(lostKeys({ ...reloaded, destinationFrom: 3 }, typed).where).toBe(null)
-    expect(lostKeys({ ...reloaded, targetKind: "sftp" }, ["sftpKey"]).where).toMatch(
-      /password or private key again/,
+    // The ask names exactly the keys typed and still empty, by their labels:
+    // one typed again is not asked for again, and nothing offers an "or" the
+    // step does not take.
+    const ask = (draft, keys) =>
+      lostKeys({ ...reloaded, ...draft }, keys).where?.replace(
+        "Keys are not kept through a reload. ",
+        "",
+      )
+    expect(ask({}, typed)).toBe("Type the access key ID and the secret access key again.")
+    expect(ask({ accessKey: "AK-1" }, typed)).toBe("Type the secret access key again.")
+    expect(ask({ secretKey: "SK-1" }, typed)).toBe("Type the access key ID again.")
+    expect(ask({ targetKind: "b2", accessKey: "AK-1" }, typed)).toBe(
+      "Type the secret access key again.",
     )
-    expect(
-      lostKeys({ ...reloaded, targetKind: "sftp", sftpKey: "KEY" }, ["sftpKey", "sftpPassphrase"])
-        .where,
-    ).toBe("Keys are not kept through a reload. Type the key passphrase again.")
+    const sftp = { targetKind: "sftp" }
+    const all = ["sftpPassword", "sftpKey", "sftpPassphrase"]
+    expect(ask(sftp, ["sftpPassword"])).toBe("Type the password again.")
+    expect(ask(sftp, ["sftpKey"])).toBe("Type the private key again.")
+    expect(ask(sftp, ["sftpKey", "sftpPassphrase"])).toBe(
+      "Type the private key and the key passphrase again.",
+    )
+    expect(ask({ ...sftp, sftpKey: "KEY" }, ["sftpKey", "sftpPassphrase"])).toBe(
+      "Type the key passphrase again.",
+    )
+    expect(ask({ ...sftp, sftpPassphrase: "P" }, ["sftpKey", "sftpPassphrase"])).toBe(
+      "Type the private key again.",
+    )
+    expect(ask(sftp, all)).toBe("Type the password, the private key and the key passphrase again.")
+    expect(ask({ ...sftp, sftpPassword: "PW" }, all)).toBe(
+      "Type the private key and the key passphrase again.",
+    )
+    expect(ask({ ...sftp, sftpKey: "KEY", sftpPassphrase: "P" }, all)).toBe(
+      "Type the password again.",
+    )
+    expect(ask({ ...sftp, sftpPassword: "PW", sftpKey: "K", sftpPassphrase: "P" }, all)).toBe(
+      undefined,
+    )
+    expect(ask({ targetKind: "rclone" }, ["rcloneConfig"])).toBe(
+      "Paste the remote's configuration again.",
+    )
     expect(lostKeys({ ...base, recoveryEnabled: true }, ["expectedOutput"]).when).toMatch(
       /^The expected output is not kept/,
     )
