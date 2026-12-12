@@ -734,6 +734,16 @@ type journalHost struct {
 	ran                                    []string
 	// refuse fails a reload or a start it names, and changes nothing.
 	refuse func(line string) bool
+	// upOn, when set, decides instead of comesUp whether the jail comes up
+	// after a reload or a start (on the file as it is then).
+	upOn func() bool
+}
+
+func (h *journalHost) up() bool {
+	if h.upOn != nil {
+		return h.upOn()
+	}
+	return h.comesUp
 }
 
 func (h *journalHost) install(t *testing.T) {
@@ -774,10 +784,10 @@ func (h *journalHost) install(t *testing.T) {
 		case h.refuse != nil && h.refuse(line):
 			return "ERROR  Backend 'systemd' failed to initialize\n", errors.New("exit status 255")
 		case line == "fail2ban-client reload sshd", line == "fail2ban-client reload":
-			h.jail = h.comesUp
+			h.jail = h.up()
 			return "OK", nil
 		case line == "systemctl restart fail2ban.service":
-			h.server, h.jail = true, h.comesUp
+			h.server, h.jail = true, h.up()
 			return "", nil
 		}
 		return "", errors.New("unexpected " + line)
@@ -892,18 +902,24 @@ func slicesContain(list []string, want string) bool {
 // again on the old file, and the error says both: kept, it left the jail, or
 // all of fail2ban, down over a change reported as failed. That holds for each
 // way the switch is taken up, and for a jail that ran before and is not
-// running after; a jail that was not running before keeps the switch.
+// running after; a jail that was not running before keeps the switch. What
+// ran before is asked again after the put-back, and one that still does not
+// answer is said, not left to read as all well again.
 func TestReadJournalPutsTheDropInBackWhenTheReloadFails(t *testing.T) {
 	const before = "[nginx-http-auth]\nbantime = 600\n"
 	for _, tc := range []struct {
 		name                 string
 		server, jail, wedged bool
-		again                string
+		// old: the jail comes up on the old file and not on the switch.
+		old   bool
+		again string
+		still bool
 	}{
 		{name: "the jail's reload", server: true, jail: true, again: "fail2ban-client reload sshd"},
 		{name: "the configuration's reload", server: true, again: "fail2ban-client reload"},
 		{name: "the start", again: "systemctl restart fail2ban.service"},
-		{name: "a jail that stopped", server: true, jail: true, wedged: true, again: "fail2ban-client reload sshd"},
+		{name: "a jail that stopped and comes back", server: true, jail: true, wedged: true, old: true, again: "fail2ban-client reload sshd"},
+		{name: "a jail that stays stopped", server: true, jail: true, wedged: true, again: "fail2ban-client reload sshd", still: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := fakeFail2banDir(t)
@@ -922,10 +938,16 @@ func TestReadJournalPutsTheDropInBackWhenTheReloadFails(t *testing.T) {
 			if !tc.wedged {
 				h.refuse = func(line string) bool { return line == tc.again && onJournal() }
 			}
+			if tc.old {
+				h.upOn = func() bool { return !onJournal() }
+			}
 			h.install(t)
 			res, err := New().ReadJournal(t.Context(), "sshd")
 			if err == nil || res != nil || !strings.Contains(err.Error(), "put back as it was and "+tc.again+" ran again") {
 				t.Fatalf("res=%+v err=%v", res, err)
+			}
+			if still := strings.Contains(err.Error(), "still not running"); still != tc.still {
+				t.Errorf("still not running said %v, want %v: %v", still, tc.still, err)
 			}
 			if body, _ := os.ReadFile(path); string(body) != before {
 				t.Errorf("drop-in = %q", body)
@@ -954,12 +976,44 @@ func TestUndoJournalLeavesAFileChangedSince(t *testing.T) {
 	t.Cleanup(func() { run = prevRun })
 	ran := 0
 	run = func(context.Context, string, ...string) (string, error) { ran++; return "", nil }
-	err := New().undoJournal(t.Context(), path, "", "[sshd]\nbackend = systemd\n", []string{fail2banClient, "reload", "sshd"}, "sshd did not reload")
+	err := New().undoJournal(t.Context(), path, "", "[sshd]\nbackend = systemd\n", []string{fail2banClient, "reload", "sshd"}, "sshd did not reload", nil)
 	if err == nil || !strings.Contains(err.Error(), "left as it is") {
 		t.Fatalf("err = %v", err)
 	}
 	if body, _ := os.ReadFile(path); string(body) != since || ran != 0 {
 		t.Fatalf("drop-in = %q, ran %d", body, ran)
+	}
+}
+
+// A request that goes away once the drop-in is written does not take the
+// switch's reload down with it: killed halfway, it left the jail stopped, and
+// the put-back's own reload, run on the same dead context, never started.
+func TestReadJournalOutlivesItsRequestOnceWritten(t *testing.T) {
+	fakeFail2banDir(t)
+	h := &journalHost{systemd: true, module: true, server: true, jail: true, comesUp: true}
+	h.install(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	inner := run
+	var dead []string
+	run = func(c context.Context, name string, args ...string) (string, error) {
+		line := name + " " + strings.Join(args, " ")
+		if strings.HasSuffix(line, " -t") {
+			// The browser leaves while the candidate is tested.
+			cancel()
+		}
+		if c.Err() != nil {
+			dead = append(dead, line)
+			return "", c.Err()
+		}
+		return inner(c, name, args...)
+	}
+	res, err := New().ReadJournal(ctx, "sshd")
+	if err != nil || res == nil || !res.Reloaded {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if len(dead) != 0 {
+		t.Fatalf("ran on the request's dead context: %q", dead)
 	}
 }
 

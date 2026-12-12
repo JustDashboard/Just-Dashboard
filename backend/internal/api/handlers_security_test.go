@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -717,6 +718,24 @@ func TestFail2banMutationsRefuseAReservedJailBeforeTheHost(t *testing.T) {
 				t.Errorf("%s %s = %d %s", jail, route, w.Code, strings.TrimSpace(w.Body.String()))
 			}
 		}
+	}
+}
+
+// A journal switch that failed but was kept (written, the jail still not
+// running) is audited with the file it wrote, not as a bare failure that
+// reads as nothing changed; one refused before its write names no file.
+func TestJournalSwitchAuditNamesAFileItKept(t *testing.T) {
+	kept := journalAudit(&netsec.JournalResult{File: "/etc/fail2ban/jail.d/99-just-dashboard.local", Restarted: true}, errors.New("written, but sshd is not running"))
+	if kept["result"] != "written_not_running" || kept["file"] != "/etc/fail2ban/jail.d/99-just-dashboard.local" || kept["restarted"] != true {
+		t.Errorf("kept: %v", kept)
+	}
+	refused := journalAudit(nil, errors.New("no python3-systemd"))
+	if _, ok := refused["file"]; ok || refused["result"] != "failed" {
+		t.Errorf("refused: %v", refused)
+	}
+	done := journalAudit(&netsec.JournalResult{File: "/etc/fail2ban/jail.d/99-just-dashboard.local", Reloaded: true}, nil)
+	if _, ok := done["result"]; ok || done["reloaded"] != true {
+		t.Errorf("done: %v", done)
 	}
 }
 

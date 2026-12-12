@@ -609,7 +609,12 @@ then reloads the jail, reloads the configuration where the server runs without i
 fail2ban where it could not start, and is done only once the jail answers its status. Where that
 reload or start fails, or a jail that ran before the switch does not answer after it, the previous
 drop-in is put back under the write lock (unless another change has landed on it since) and the same
-reload or start runs again on it (`undoJournal`), and the error says both. It refuses
+reload or start runs again on it (`undoJournal`), and the error says both; the jail (or the server,
+where it ran without that jail) is then asked again, and one still not answering is said. Once the
+drop-in is written, the reload, the wait and any put-back run on their own two-minute clock, so a
+dropped request cannot kill the reload halfway and leave the put-back unable to start. A switch kept
+with its jail still not running (it was not running before) is audited `written_not_running` with the
+file. It refuses
 first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line,
 with its flags: Rocky's `-s` leaves out the user's site-packages) cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
 fail2ban installed without `python3-systemd` passed the test, then started with no jails at all

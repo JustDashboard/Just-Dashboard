@@ -543,13 +543,27 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 	if err != nil {
 		return nil, err
 	}
+	// Written: from here the switch is taken up or put back whatever the
+	// request does. A dropped browser would otherwise kill the reload
+	// halfway, and the put-back's own reload would then never start, leaving
+	// the jail down on the old file.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
 	res := &JournalResult{File: path, Warning: warn}
 	// A tested file can still be one the server will not run, and where the
 	// reload or start that follows the switch fails, the drop-in is put back
 	// and that reload or start run again on it: kept, it would leave the jail,
-	// or all of fail2ban, down over a change reported as failed.
-	undo := func(again []string, why string) error {
-		return s.undoJournal(ctx, path, previous, written, again, why)
+	// or all of fail2ban, down over a change reported as failed. back says
+	// whether what ran before answers again afterwards.
+	undo := func(again []string, why string, back func() string) error {
+		return s.undoJournal(ctx, path, previous, written, again, why, back)
+	}
+	jailBack := func() string { return s.awaitJail(ctx, jail) }
+	serverBack := func() string {
+		if out, err := run(ctx, fail2banClient, "status"); err != nil {
+			return headLine(clientError(out, err))
+		}
+		return ""
 	}
 	wasRunning := false
 	switch {
@@ -557,7 +571,7 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 		wasRunning = true
 		if out, err := run(ctx, fail2banClient, "reload", jail); err != nil {
 			return nil, undo([]string{fail2banClient, "reload", jail},
-				fmt.Sprintf("%s did not reload onto the journal (%s)", jail, clientError(out, err)))
+				fmt.Sprintf("%s did not reload onto the journal (%s)", jail, clientError(out, err)), jailBack)
 		}
 		res.Reloaded = true
 	case runOK(ctx, fail2banClient, "status"):
@@ -566,13 +580,14 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 		// would not.
 		if out, err := run(ctx, fail2banClient, "reload"); err != nil {
 			return nil, undo([]string{fail2banClient, "reload"},
-				fmt.Sprintf("fail2ban did not reload with %s on the journal (%s)", jail, clientError(out, err)))
+				fmt.Sprintf("fail2ban did not reload with %s on the journal (%s)", jail, clientError(out, err)), serverBack)
 		}
 		res.Reloaded = true
 	default:
+		// Nothing ran before, so nothing is waited for after a put-back.
 		if out, err := run(ctx, "systemctl", "restart", "fail2ban.service"); err != nil {
 			return nil, undo([]string{"systemctl", "restart", "fail2ban.service"},
-				fmt.Sprintf("fail2ban did not start with %s on the journal (%s)", jail, headLine(clientError(out, err))))
+				fmt.Sprintf("fail2ban did not start with %s on the journal (%s)", jail, headLine(clientError(out, err))), nil)
 		}
 		res.Restarted = true
 	}
@@ -582,7 +597,7 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 		// it) is no worse for the change, which is kept and said.
 		if wasRunning {
 			return nil, undo([]string{fail2banClient, "reload", jail},
-				fmt.Sprintf("%s is not running on the journal (%s)", jail, said))
+				fmt.Sprintf("%s is not running on the journal (%s)", jail, said), jailBack)
 		}
 		return res, fmt.Errorf("written to %s, but %s is not running: %s", path, jail, said)
 	}
@@ -593,8 +608,11 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 // again on it the reload or start that failed. It takes the write lock every
 // drop-in change takes, and leaves a file that is no longer the one the
 // switch wrote as it is: another change landed on it since, and putting the
-// old file back would undo that one too.
-func (s *Service) undoJournal(ctx context.Context, path, previous, written string, again []string, why string) error {
+// old file back would undo that one too. back, when given, says whether what
+// ran before the switch answers again (empty) or what the client said: a
+// reload that exits cleanly can still leave a jail down, and "put back"
+// alone would read as all well again.
+func (s *Service) undoJournal(ctx context.Context, path, previous, written string, again []string, why string, back func() string) error {
 	s.f2b.write.Lock()
 	raw, err := os.ReadFile(path)
 	switch {
@@ -613,6 +631,12 @@ func (s *Service) undoJournal(ctx context.Context, path, previous, written strin
 	if out, err := run(ctx, again[0], again[1:]...); err != nil {
 		return fmt.Errorf("%s; %s was put back as it was, and running %s again on it failed too: %s",
 			why, path, strings.Join(again, " "), headLine(clientError(out, err)))
+	}
+	if back != nil {
+		if said := back(); said != "" {
+			return fmt.Errorf("%s; %s was put back as it was and %s ran again on it, but it is still not running: %s",
+				why, path, strings.Join(again, " "), said)
+		}
 	}
 	return fmt.Errorf("%s; %s was put back as it was and %s ran again on it", why, path, strings.Join(again, " "))
 }
