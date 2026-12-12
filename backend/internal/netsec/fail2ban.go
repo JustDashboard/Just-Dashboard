@@ -486,6 +486,9 @@ func (s *Service) Ban(ctx context.Context, jail, ip, callerIP string) (string, e
 	if err != nil {
 		return "", err
 	}
+	if err := refuseEveryoneOrLoopback(p, strings.TrimSpace(ip)); err != nil {
+		return "", err
+	}
 	if caller, err := netip.ParseAddr(strings.TrimSpace(callerIP)); err == nil && p.Contains(caller.Unmap()) {
 		what := "the address you are connected from"
 		if p.Bits() < p.Addr().BitLen() {

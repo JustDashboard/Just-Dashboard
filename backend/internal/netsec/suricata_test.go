@@ -459,6 +459,22 @@ func TestSuricataRuleLookup(t *testing.T) {
 	}
 }
 
+// A line longer than any rule is skipped, not the end of the file: the rule
+// after it is still found, on its own line number.
+func TestSuricataRuleLookupReadsPastAnOverlongLine(t *testing.T) {
+	h := newSuricataHost(t)
+	h.file("suricata.rules", "# rules\n"+
+		"# "+strings.Repeat("x", maxRuleLine+100)+" sid:2001221;\n"+
+		`alert tcp any any -> any any (msg:"after the long line"; sid:2001221; rev:1;)`+"\n")
+	r, err := New().SuricataRule(t.Context(), 2001221)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Message != "after the long line" || r.Line != 3 {
+		t.Fatalf("rule = %+v", r)
+	}
+}
+
 func TestStartSuricataShowsWhyItStopped(t *testing.T) {
 	h := newSuricataHost(t)
 	h.active = "failed\n"

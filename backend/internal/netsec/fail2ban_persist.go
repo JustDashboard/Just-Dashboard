@@ -226,16 +226,36 @@ func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult,
 	res := &JournalResult{File: path, Warning: warn}
 	if _, err := run(ctx, fail2banClient, "status", jail); err == nil {
 		if out, err := run(ctx, fail2banClient, "reload", jail); err != nil {
-			return res, fmt.Errorf("written to %s, but %s did not reload: %s", path, jail, clientError(out, err))
+			said := clientError(out, err)
+			return nil, s.undoJournal(ctx, path, string(existing), []string{fail2banClient, "reload", jail},
+				fmt.Sprintf("%s did not reload onto the journal (%s)", jail, said))
 		}
 		res.Reloaded = true
 		return res, nil
 	}
 	if out, err := run(ctx, "systemctl", "restart", "fail2ban.service"); err != nil {
-		return res, fmt.Errorf("written to %s, but fail2ban did not start: %s", path, headLine(clientError(out, err)))
+		said := headLine(clientError(out, err))
+		return nil, s.undoJournal(ctx, path, string(existing), []string{"systemctl", "restart", "fail2ban.service"},
+			fmt.Sprintf("fail2ban did not start with the jail on the journal (%s)", said))
 	}
 	res.Restarted = true
 	return res, nil
+}
+
+// undoJournal puts the drop-in back after the reload or start that followed
+// the switch failed, and runs that reload or start again on the old file. A
+// tested file can still be one the server will not run — the systemd backend
+// without its Python module — and keeping it would leave the jail, or all of
+// fail2ban, down over a change that is reported as failed.
+func (s *Service) undoJournal(ctx context.Context, path, previous string, again []string, why string) error {
+	if err := restoreOverride(path, previous); err != nil {
+		return fmt.Errorf("%s, and the previous %s could not be put back: %w", why, path, err)
+	}
+	if out, err := run(ctx, again[0], again[1:]...); err != nil {
+		return fmt.Errorf("%s; %s was put back as it was, and running %s again on it failed too: %s",
+			why, path, strings.Join(again, " "), headLine(clientError(out, err)))
+	}
+	return fmt.Errorf("%s; %s was put back as it was and %s ran again on it", why, path, strings.Join(again, " "))
 }
 
 func sortedParams(params map[string]int) []string {

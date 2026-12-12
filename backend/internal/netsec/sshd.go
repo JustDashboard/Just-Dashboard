@@ -55,6 +55,9 @@ type SSHDConfig struct {
 	KeyedAccounts []KeyedAccount `json:"keyedAccounts"`
 	// KeySources says where those keys were looked for.
 	KeySources SSHKeySources `json:"keySources"`
+	// loginAccounts are the accounts with a login shell, nil when the
+	// account files could not be read. Only the lockout guard reads them.
+	loginAccounts []loginAccount
 	// HasMatchBlocks warns that some of these values are overridden for some
 	// users; MatchBlocks says which and where.
 	HasMatchBlocks bool       `json:"hasMatchBlocks"`
@@ -321,7 +324,7 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 	if f, err := os.Open(h.path("/etc/passwd")); err == nil {
 		cfg.KeyedAccounts, cfg.KeySources.Unreadable = keyedAccountsFrom(f, cfg.KeySources.Files, h.path)
 		f.Close()
-		addGroups(h, cfg.KeyedAccounts)
+		cfg.loginAccounts = addGroups(h, cfg.KeyedAccounts)
 	}
 
 	if view {
@@ -353,41 +356,57 @@ func keyFilePatterns(values map[string][]string) []string {
 	return out
 }
 
-// addGroups fills each keyed account's groups, for AllowGroups and DenyGroups.
-func addGroups(h sshHost, accounts []KeyedAccount) {
-	if len(accounts) == 0 {
-		return
-	}
+// addGroups fills each keyed account's groups, for AllowGroups and DenyGroups,
+// and returns every account whose shell lets it log in: who the allow and deny
+// lists could still let in by any method. nil when the account files cannot be
+// read, which leaves that question unanswered rather than answered "nobody".
+func addGroups(h sshHost, accounts []KeyedAccount) []loginAccount {
 	g, err := os.Open(h.path("/etc/group"))
 	if err != nil {
-		return
+		return nil
 	}
 	members, byGID := groupMembers(g)
 	g.Close()
 	p, err := os.Open(h.path("/etc/passwd"))
 	if err != nil {
-		return
+		return nil
 	}
+	entries := parsePasswd(p)
+	p.Close()
 	gids := map[string]string{}
-	for _, e := range parsePasswd(p) {
+	for _, e := range entries {
 		gids[e.User] = e.GID
 	}
-	p.Close()
 	memberOf := map[string][]string{}
 	for group, users := range members {
 		for _, u := range users {
 			memberOf[u] = append(memberOf[u], group)
 		}
 	}
-	for i := range accounts {
-		user := accounts[i].User
+	groupsOf := func(user string) []string {
 		groups := append([]string{}, memberOf[user]...)
 		if name, ok := byGID[gids[user]]; ok {
 			groups = append(groups, name)
 		}
 		sort.Strings(groups)
-		accounts[i].Groups = dedupe(groups)
+		return dedupe(groups)
 	}
+	for i := range accounts {
+		accounts[i].Groups = groupsOf(accounts[i].User)
+	}
+	logins := []loginAccount{}
+	for _, e := range entries {
+		if loginShell(e.Shell) {
+			logins = append(logins, loginAccount{User: e.User, Groups: groupsOf(e.User)})
+		}
+	}
+	return logins
+}
+
+// loginAccount is an account whose shell lets it log in, with its groups.
+type loginAccount struct {
+	User   string
+	Groups []string
 }
 
 func dedupe(in []string) []string {

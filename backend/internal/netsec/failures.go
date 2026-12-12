@@ -120,7 +120,7 @@ func failedAttempts(ctx context.Context, window time.Duration) (*failureReport, 
 		return reportFromScan(scan), nil
 	}
 	btmp, btmpOK := readBtmpReport(since)
-	if btmpOK && (scan == nil || btmp.begins.IsZero() || (!scan.Oldest.IsZero() && btmp.begins.Before(scan.Oldest))) {
+	if btmpOK && (scan == nil || btmp.begins.IsZero() || btmp.begins.Before(scan.Oldest)) {
 		return btmp, nil
 	}
 	if scan != nil {
@@ -156,12 +156,13 @@ func readBtmpReport(since time.Time) (*failureReport, bool) {
 		return nil, false
 	}
 	r := &failureReport{source: SourceBtmp, since: since}
-	covered, oldest, ok := readBtmp(since, func(rec utmpRecord) {
+	covered, capped, oldest, ok := readBtmp(since, func(rec utmpRecord) {
 		r.attempts = append(r.attempts, Attempt{At: rec.At, User: rec.User, Address: rec.Address})
 	})
 	if !ok {
 		return nil, false
 	}
+	r.capped = capped
 	if !covered && !oldest.IsZero() {
 		r.begins = oldest
 	}

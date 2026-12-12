@@ -4,7 +4,6 @@ import { useState } from "react"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { EngineInstallHint, Job } from "@/lib/types"
-import { useAuth } from "@/hooks/use-auth"
 import { CopyButton } from "@/components/copy"
 import { Fact, FactLine } from "@/components/fact-line"
 import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
@@ -163,10 +162,4 @@ export function useEngineJob(onDone: () => void) {
     />
   ) : null
   return { start, busy, starting, panel }
-}
-
-/** Whether the reader may run an engine's fixes: every one is root on the host. */
-export function useEngineAdmin() {
-  const { can } = useAuth()
-  return can("system.admin")
 }

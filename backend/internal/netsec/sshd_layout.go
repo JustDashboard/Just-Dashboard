@@ -89,6 +89,10 @@ type SSHMatch struct {
 	// Own marks the dashboard's own blocks (the backup partners' drop-in),
 	// which are not an override somebody else left behind.
 	Own bool `json:"own,omitempty"`
+	// settings are the block's own values, first one per keyword, so the
+	// lockout guard can tell a block that leaves whoever it matches no way to
+	// authenticate. An Include inside the block is not followed.
+	settings map[string]string
 }
 
 // sshTree is the configuration as sshd reads it: every unconditional value in
@@ -174,15 +178,27 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 			// sshd scopes a Match to the file it is in.
 			t.Matches = append(t.Matches, SSHMatch{
 				Criteria: clipText(value, 200), File: p, Line: n,
-				Own: filepath.Base(p) == peersDropIn,
+				Own: filepath.Base(p) == peersDropIn, settings: map[string]string{},
 			})
 			for sc.Scan() {
 				n++
-				if k, v, ok := splitDirective(sc.Text()); ok && k == "match" {
+				k, v, ok := splitDirective(sc.Text())
+				if !ok {
+					continue
+				}
+				if k == "match" {
 					t.Matches = append(t.Matches, SSHMatch{
 						Criteria: clipText(v, 200), File: p, Line: n,
-						Own: filepath.Base(p) == peersDropIn,
+						Own: filepath.Base(p) == peersDropIn, settings: map[string]string{},
 					})
+					continue
+				}
+				if k == "challengeresponseauthentication" {
+					k = "kbdinteractiveauthentication"
+				}
+				// Within a block, as everywhere, the first value counts.
+				if block := t.Matches[len(t.Matches)-1]; block.settings[k] == "" {
+					block.settings[k] = v
 				}
 			}
 			break

@@ -155,11 +155,15 @@ export function BlocksPanel({
                   <p>The decision is deleted and the address may connect again at the next pull.</p>
                 ),
                 action: async (c) => {
-                  await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
-                    confirm: c,
-                  })
-                  notify.success(`${entry.value} released`)
-                  onChanged()
+                  try {
+                    await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
+                      confirm: c,
+                    })
+                    notify.success(`${entry.value} released`)
+                  } finally {
+                    // A 409 decision_gone means the row is already stale.
+                    onChanged()
+                  }
                 },
               }),
           })

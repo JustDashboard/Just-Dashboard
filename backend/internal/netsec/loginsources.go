@@ -387,6 +387,15 @@ func sshdEvents(ctx context.Context, since time.Time) (*sshdScan, error) {
 		return nil, &RecordUnavailable{Tried: []string{"the journal", "/var/log/auth.log", "/var/log/secure"}}
 	}
 	scan.at = time.Now()
+	if !scan.Covered && scan.Oldest.IsZero() {
+		// The source does not reach back to since and gave no line to say
+		// where it does begin: a journal kept in memory since this morning's
+		// boot with no sshd line in it yet. Left zero, every reader takes the
+		// window as covered and its empty count as exact; as far as this read
+		// can say, the record begins now — and any btmp that holds anything
+		// reaches further.
+		scan.Oldest = scan.at
+	}
 	sshdCache.mu.Lock()
 	sshdCache.scan = scan
 	sshdCache.mu.Unlock()

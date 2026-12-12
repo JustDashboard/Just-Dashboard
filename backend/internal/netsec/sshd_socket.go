@@ -3,6 +3,7 @@ package netsec
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -228,27 +229,63 @@ ListenStream=
 // old port bound while reporting that the new configuration was read. Existing
 // SSH sessions are separate processes and survive; what does not survive is the
 // listener, which is the point.
-func applySocketPort(ctx context.Context, sock SSHSocket, ports []string, out LineWriter) error {
-	if !sock.Generated {
-		if sock.DropIn == "" {
-			return fmt.Errorf("no writable systemd directory, so %s cannot be moved off its current port", sock.Unit)
+//
+// And the reason a failure is undone rather than reported: a socket whose
+// restart fails (the new port taken, a bad address) is left listening on
+// nothing, old port included. So on any failure the previous drop-in and the
+// previous sshd files (restoreConfig) go back, and the socket is restarted on
+// them. Only when that fails too is SSH possibly not listening, and the error
+// says so.
+func applySocketPort(ctx context.Context, sock SSHSocket, ports []string, out LineWriter, restoreConfig func() error) error {
+	restoreDropIn := func() error { return nil }
+	moved := func() error {
+		if !sock.Generated {
+			if sock.DropIn == "" {
+				return fmt.Errorf("no writable systemd directory, so %s cannot be moved off its current port", sock.Unit)
+			}
+			out.Status("Writing %s", sock.DropIn)
+			if err := os.MkdirAll(filepath.Dir(sock.DropIn), 0o755); err != nil {
+				return err
+			}
+			prev, readErr := os.ReadFile(sock.DropIn)
+			original, existed := string(prev), readErr == nil
+			if err := replaceFile(sock.DropIn, socketDropIn(sock.Unit, ports, sock.Listen), 0o644); err != nil {
+				return err
+			}
+			restoreDropIn = func() error { return restoreSSHFile(sock.DropIn, original, existed) }
 		}
-		out.Status("Writing %s", sock.DropIn)
-		if err := os.MkdirAll(filepath.Dir(sock.DropIn), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(sock.DropIn, []byte(socketDropIn(sock.Unit, ports, sock.Listen)), 0o644); err != nil {
-			return err
-		}
+		out.Status("Reloading systemd and restarting %s", sock.Unit)
+		return restartSocket(ctx, sock.Unit)
+	}()
+	if moved == nil {
+		return nil
 	}
+	err := fmt.Errorf("%s did not move to the new port: %w", sock.Unit, moved)
+	out.Line("stderr", err.Error())
+	out.Status("Putting the previous configuration back and restarting %s", sock.Unit)
+	undo := errors.Join(restoreDropIn(), restoreConfig())
+	if undo == nil {
+		undo = restartSocket(ctx, sock.Unit)
+	}
+	if undo != nil {
+		out.Line("stderr", undo.Error())
+		if !errors.Is(undo, ErrSSHRestore) {
+			undo = fmt.Errorf("%w: %v", ErrSSHRestore, undo)
+		}
+		return fmt.Errorf("%w; %w. SSH may not be listening on any port", err, undo)
+	}
+	return fmt.Errorf("%w; the previous port and files were restored", err)
+}
+
+// restartSocket has systemd re-read its units and rebind the socket.
+var restartSocket = func(ctx context.Context, unit string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out.Status("Reloading systemd and restarting %s", sock.Unit)
 	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "daemon-reload").CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %s", strings.TrimSpace(string(b)))
 	}
-	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "restart", sock.Unit).CombinedOutput(); err != nil {
-		return fmt.Errorf("systemctl restart %s: %s", sock.Unit, strings.TrimSpace(string(b)))
+	if b, err := hostexec.CommandOnHost(ctx, "systemctl", "restart", unit).CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl restart %s: %s", unit, strings.TrimSpace(string(b)))
 	}
 	return nil
 }

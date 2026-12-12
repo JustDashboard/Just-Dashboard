@@ -320,6 +320,40 @@ func TestBanAndReleaseSendOnlyAddressesAndRefuseTheCaller(t *testing.T) {
 	}
 }
 
+// A ban no caller check can judge is refused before fail2ban is asked: a /0
+// passes the guard whenever the caller is of the other family, and a ban on
+// loopback cuts the host off from itself. The same ranges CrowdSec refuses.
+func TestBanRefusesEveryAddressAndLoopback(t *testing.T) {
+	calls := f2bHost(t, map[string]string{})
+	s := New()
+	for _, value := range []string{
+		"::/0",                 // every IPv6 address, from an IPv4 caller
+		"0.0.0.0/0",            // every IPv4 address, from an IPv6 caller
+		"::ffff:0.0.0.0/96",    // the same, written as IPv4 in IPv6
+		"127.0.0.0/8",          // loopback
+		"127.0.0.1",            // this machine
+		"::1",                  // this machine over IPv6
+		"::/1",                 // a range holding ::1
+		"100.0.0.0/1",          // a range holding 127.0.0.1
+		"::ffff:127.0.0.1/128", // loopback written as IPv4 in IPv6
+	} {
+		caller := "192.0.2.1"
+		if !strings.Contains(value, ":") {
+			caller = "2001:db8::1"
+		}
+		if _, err := s.Ban(t.Context(), "sshd", value, caller); err == nil || errors.Is(err, ErrLockout) {
+			t.Errorf("%s: %v", value, err)
+		}
+	}
+	if len(*calls) != 0 {
+		t.Errorf("reached fail2ban: %v", *calls)
+	}
+	// The same check CrowdSec's decisions run.
+	if _, _, _, err := parseDecisionTarget("::/0"); err == nil {
+		t.Error("crowdsec took ::/0")
+	}
+}
+
 // Releasing every ban names them, many to a call: `set <jail> unbanip --all`
 // releases nothing (every release above answers 0 to it).
 func TestUnbanAllReleasesByNameInBatches(t *testing.T) {
@@ -533,6 +567,52 @@ func TestReadJournalWritesTheBackendAndStartsWhatCouldNotStart(t *testing.T) {
 	}
 	if _, err := s.ReadJournal(t.Context(), "../sshd"); err == nil {
 		t.Error("a path as a jail")
+	}
+}
+
+// A switch the running server will not reload is put back and reloaded on
+// the old file, and the error says both: kept, it left the jail down over a
+// change reported as failed.
+func TestReadJournalPutsTheDropInBackWhenTheReloadFails(t *testing.T) {
+	dir := fakeFail2banDir(t)
+	path := filepath.Join(dir, "jail.d", jailOverrideFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := "[nginx-http-auth]\nbantime = 600\n"
+	if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prevRun, prevHas := run, hasTool
+	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
+	hasTool = func(string) bool { return true }
+	reloads := 0
+	run = func(_ context.Context, name string, args ...string) (string, error) {
+		switch line := name + " " + strings.Join(args, " "); line {
+		case "fail2ban-client -t":
+			return "OK", nil
+		case "fail2ban-client status sshd":
+			return testdata(t, "fail2ban/debian-12/status-sshd-banned.txt"), nil
+		case "fail2ban-client reload sshd":
+			reloads++
+			body, _ := os.ReadFile(path)
+			if strings.Contains(string(body), "backend = systemd") {
+				return "ERROR  Backend 'systemd' failed to initialize", errors.New("exit status 255")
+			}
+			return "OK", nil
+		default:
+			return "", errors.New("unexpected " + line)
+		}
+	}
+	res, err := New().ReadJournal(t.Context(), "sshd")
+	if err == nil || res != nil || !strings.Contains(err.Error(), "put back as it was") {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if body, _ := os.ReadFile(path); string(body) != before {
+		t.Errorf("drop-in = %q", body)
+	}
+	if reloads != 2 {
+		t.Errorf("%d reloads", reloads)
 	}
 }
 

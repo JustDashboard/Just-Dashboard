@@ -87,21 +87,41 @@ func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
 		return nil, err
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(io.LimitReader(f, maxRuleFileBytes))
-	sc.Buffer(make([]byte, 0, 64<<10), maxRuleLine)
-	n := 0
-	for sc.Scan() {
-		n++
-		line := sc.Bytes()
-		if !bytes.Contains(line, needle) {
+	return scanRules(io.LimitReader(f, maxRuleFileBytes), path, sid, needle)
+}
+
+// scanRules reads rule lines until one is the rule with this id. A line over
+// maxRuleLine is skipped rather than ending the read: a bufio.Scanner stops
+// the whole file at the first such line, and every rule after it then read as
+// not loaded.
+func scanRules(r io.Reader, path string, sid int, needle []byte) (*SuricataRule, error) {
+	br := bufio.NewReaderSize(r, 64<<10)
+	var line []byte
+	n, tooLong := 0, false
+	for {
+		chunk, isPrefix, err := br.ReadLine()
+		if err == io.EOF {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !tooLong {
+			line = append(line, chunk...)
+			tooLong = len(line) > maxRuleLine
+		}
+		if isPrefix {
 			continue
 		}
-		if rule := parseRuleLine(string(line), sid); rule != nil {
-			rule.File, rule.Line = path, n
-			return rule, nil
+		n++
+		if !tooLong && bytes.Contains(line, needle) {
+			if rule := parseRuleLine(string(line), sid); rule != nil {
+				rule.File, rule.Line = path, n
+				return rule, nil
+			}
 		}
+		line, tooLong = line[:0], false
 	}
-	return nil, sc.Err()
 }
 
 // parseRuleLine reads one line as a rule with this id, or nil where it is not.

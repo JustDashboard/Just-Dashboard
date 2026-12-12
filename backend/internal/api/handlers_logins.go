@@ -104,6 +104,34 @@ func (s *Server) handleFailedLoginSummary(w http.ResponseWriter, r *http.Request
 	return nil
 }
 
+// endLoginSession ends one interactive login and answers the way every route
+// that does it must: a process that is no login's is 404, a session asked to
+// end that is still open is 409 and audited as such, and an ended one is
+// audited under action with target (the session's account when empty).
+func (s *Server) endLoginSession(r *http.Request, pid int, action, target string) (netsec.LoginSession, error) {
+	session, err := s.modules.netsec.Disconnect(r.Context(), int32(pid))
+	if target == "" {
+		target = session.User
+	}
+	detail := map[string]any{"pid": pid, "tty": session.TTY, "from": session.From}
+	switch {
+	case errors.Is(err, netsec.ErrSessionNotFound):
+		return session, httpx.Err(http.StatusNotFound, "session_not_found",
+			"No interactive login is running as that process; it may have ended already.")
+	case errors.Is(err, netsec.ErrSessionStillOpen):
+		// Asked, and it did not go: the audit says so, and the page does not
+		// say it ended.
+		detail["result"] = "still_open"
+		httpx.SetAudit(r, action, target, detail)
+		return session, httpx.Err(http.StatusConflict, "session_still_open",
+			"The session was asked to end and is still open.")
+	case err != nil:
+		return session, httpx.Refused(err)
+	}
+	httpx.SetAudit(r, action, target, detail)
+	return session, nil
+}
+
 // handleSSHSessions lists who is signed in, with this dashboard's own
 // terminals named as such (they are sessions on the host too, and a reader
 // should not take one for an intruder) and the session from the reader's own

@@ -184,9 +184,13 @@ func (s *Server) handleCrowdSecDelete(w http.ResponseWriter, r *http.Request) er
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	// The audit names what was released, not only its number: the decision
-	// is read before it is gone.
+	// is read before it is gone. The read has its own few seconds, because a
+	// busy engine's list is slow and the release must not wait on its audit.
 	detail := map[string]any{"id": id}
-	if installed, list, err := s.modules.netsec.CrowdSecBans(ctx, 10000); installed && err == nil {
+	lookupCtx, cancelLookup := context.WithTimeout(ctx, 5*time.Second)
+	installed, list, err := s.modules.netsec.CrowdSecBans(lookupCtx, 10000)
+	cancelLookup()
+	if installed && err == nil {
 		for _, d := range list {
 			if d.ID == int64(id) {
 				detail["value"], detail["scope"], detail["origin"], detail["scenario"] = d.Value, d.Scope, d.Origin, d.Scenario

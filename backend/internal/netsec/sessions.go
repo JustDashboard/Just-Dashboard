@@ -599,6 +599,13 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 	if !ok {
 		return LoginSession{}, fmt.Errorf("%w (%d)", ErrSessionNotFound, pid)
 	}
+	// A session logind does not know is a utmp row, and utmp outlives the
+	// processes it names: a login killed without logging out leaves its row,
+	// and once its PID is handed to something else the row points at that.
+	// The process has to be at least as old as the login it is listed for.
+	if target.ID == "" && !leaderOfLogin(target) {
+		return LoginSession{}, fmt.Errorf("%w (%d): the process started after the login it is listed for, so the record is stale", ErrSessionNotFound, pid)
+	}
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ended := false
@@ -628,6 +635,69 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 		}
 	}
 	return target, ErrSessionStillOpen
+}
+
+// loginStartGrace is how much later than the recorded login its process may
+// have started: who's time is to the minute, cut rather than rounded, and the
+// boot time the start is counted from is to the second.
+const loginStartGrace = 2 * time.Minute
+
+// userHZ is the unit of /proc/<pid>/stat's start time. The kernel reports it
+// in USER_HZ whatever it was built with, and USER_HZ is 100 on x86-64 and
+// arm64, the two architectures the dashboard ships for.
+const userHZ = 100
+
+// leaderOfLogin reports whether the session's process could be the one that
+// logged in: it started no later than the login did. A start that cannot be
+// read is not a yes — this check is what stands between a stale row and a
+// signal to whatever has its PID now.
+func leaderOfLogin(sess LoginSession) bool {
+	if sess.LoginTime == nil {
+		return false
+	}
+	start, ok := procStartTime(int(sess.PID))
+	return ok && !start.After(sess.LoginTime.Add(loginStartGrace))
+}
+
+// procStartTime is when a process started: the boot time from /proc/stat plus
+// the start, in clock ticks since boot, from /proc/<pid>/stat.
+func procStartTime(pid int) (time.Time, bool) {
+	data, err := os.ReadFile(procRoot + "/stat")
+	if err != nil {
+		return time.Time{}, false
+	}
+	var btime int64 = -1
+	for _, line := range strings.Split(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, "btime "); ok {
+			btime, err = strconv.ParseInt(strings.TrimSpace(rest), 10, 64)
+			if err != nil {
+				return time.Time{}, false
+			}
+		}
+	}
+	if btime < 0 {
+		return time.Time{}, false
+	}
+	data, err = os.ReadFile(procRoot + "/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return time.Time{}, false
+	}
+	// As in readProcStat: the fields after the command's last ")" start at
+	// field 3, so field 22, the start time, is the twentieth of them.
+	text := string(data)
+	end := strings.LastIndexByte(text, ')')
+	if end < 0 {
+		return time.Time{}, false
+	}
+	fields := strings.Fields(text[end+1:])
+	if len(fields) < 20 {
+		return time.Time{}, false
+	}
+	ticks, err := strconv.ParseInt(fields[19], 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(btime, 0).Add(time.Duration(ticks) * time.Second / userHZ), true
 }
 
 func findSession(sessions []LoginSession, pid int32) (LoginSession, bool) {

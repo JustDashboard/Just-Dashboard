@@ -169,10 +169,14 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	}, func(ctx context.Context, out jobs.Emitter) error {
 		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
 		if err != nil {
-			if errors.Is(err, netsec.ErrSSHInvalid) {
+			switch {
+			case errors.Is(err, netsec.ErrSSHRestore):
+				// Nothing below may say "restored": the previous files did
+				// not go back, and the error names which.
+				return err
+			case errors.Is(err, netsec.ErrSSHInvalid):
 				return fmt.Errorf("sshd rejected the configuration and the previous file was restored")
-			}
-			if errors.Is(err, netsec.ErrSSHNotInForce) {
+			case errors.Is(err, netsec.ErrSSHNotInForce):
 				return fmt.Errorf("%w; the previous file was restored", err)
 			}
 			return err
@@ -180,7 +184,7 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		if res.ReloadError != "" {
 			return fmt.Errorf("the configuration is valid and written, but sshd did not reload: %s", res.ReloadError)
 		}
-		return nil
+		return res.Failure()
 	})
 	return nil
 }
@@ -266,23 +270,10 @@ func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return httpx.BadRequest("invalid process id")
 	}
-	session, err := s.modules.netsec.Disconnect(r.Context(), int32(pid))
-	switch {
-	case errors.Is(err, netsec.ErrSessionNotFound):
-		return httpx.Err(http.StatusNotFound, "session_not_found",
-			"No interactive login is running as that process; it may have ended already.")
-	case errors.Is(err, netsec.ErrSessionStillOpen):
-		// Asked, and it did not go: the audit says so, and the page does not
-		// say it ended.
-		httpx.SetAudit(r, "ssh.session.disconnect", session.User,
-			map[string]any{"pid": pid, "tty": session.TTY, "from": session.From, "result": "still_open"})
-		return httpx.Err(http.StatusConflict, "session_still_open",
-			"The session was asked to end and is still open.")
-	case err != nil:
-		return httpx.Refused(err)
+	session, err := s.endLoginSession(r, pid, "ssh.session.disconnect", "")
+	if err != nil {
+		return err
 	}
-	httpx.SetAudit(r, "ssh.session.disconnect", session.User,
-		map[string]any{"pid": pid, "tty": session.TTY, "from": session.From})
 	httpx.JSON(w, http.StatusOK, session)
 	return nil
 }

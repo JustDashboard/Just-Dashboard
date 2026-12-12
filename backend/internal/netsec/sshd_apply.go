@@ -36,6 +36,14 @@ var ErrSSHInvalid = fmt.Errorf("sshd rejected the configuration")
 // another file decides the same directive first.
 var ErrSSHNotInForce = errors.New("the change would not take effect")
 
+// ErrSSHChanged is a plan whose files changed after it was made: applying it
+// would overwrite whatever changed them.
+var ErrSSHChanged = errors.New("the SSH configuration changed since this change was reviewed")
+
+// ErrSSHRestore is a failed apply whose previous files could not be put back,
+// so what was written may still be on disk.
+var ErrSSHRestore = errors.New("putting the previous SSH configuration back failed")
+
 // SSHApplyPlan is a validated change, ready to write.
 //
 // Applying is streamed now, which means the two halves have to come apart: the
@@ -93,6 +101,24 @@ func (p *SSHApplyPlan) Files() []PlannedFile {
 		})
 	}
 	return files
+}
+
+// unchanged refuses a plan whose files no longer hold what it was built on.
+func (p *SSHApplyPlan) unchanged() error {
+	check := func(path, want string, existed bool) error {
+		got, ok := p.host.readFile(path)
+		if ok != existed || got != want {
+			return fmt.Errorf("%w: %s is not what it was. Review the change again", ErrSSHChanged, path)
+		}
+		return nil
+	}
+	if err := check(p.File, p.original, p.existed); err != nil {
+		return err
+	}
+	if p.Remove != "" {
+		return check(p.Remove, p.removedOriginal, p.removedExisted)
+	}
+	return nil
 }
 
 // SocketUnit is the socket unit the apply restarts, or empty.
@@ -371,22 +397,41 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	sshdWriteMu.Lock()
 	defer sshdWriteMu.Unlock()
 	h := plan.host
+	// The plan was made from the files as they were when it was reviewed, and
+	// its content is a whole file built on them. Another save, or a hand
+	// edit, since then would be overwritten without a word, and a rollback
+	// would put back the review-time file over it.
+	if err := plan.unchanged(); err != nil {
+		return res, err
+	}
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {
 		return res, explainWriteError(plan.File, err)
 	}
 	res.Written = true
-	restore := func() {
-		restoreSSHFile(h.path(plan.File), plan.original, plan.existed)
+	restore := func() error {
+		err := restoreSSHFile(h.path(plan.File), plan.original, plan.existed)
 		if plan.Remove != "" {
-			restoreSSHFile(h.path(plan.Remove), plan.removedOriginal, plan.removedExisted)
+			err = errors.Join(err, restoreSSHFile(h.path(plan.Remove), plan.removedOriginal, plan.removedExisted))
 		}
+		if err != nil {
+			out.Line("stderr", err.Error())
+			return fmt.Errorf("%w: %v", ErrSSHRestore, err)
+		}
+		return nil
+	}
+	// fail puts the previous files back and returns why it had to, saying so
+	// when putting them back failed too.
+	fail := func(cause error) error {
+		if err := restore(); err != nil {
+			return fmt.Errorf("%w; %w", cause, err)
+		}
+		return cause
 	}
 	if plan.Remove != "" {
 		out.Status("Removing %s, whose lines moved into %s", plan.Remove, filepath.Base(plan.File))
 		if err := os.Remove(h.path(plan.Remove)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			restore()
-			return res, explainWriteError(plan.Remove, err)
+			return res, fail(explainWriteError(plan.Remove, err))
 		}
 	}
 
@@ -403,8 +448,7 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	}
 	if !valid {
 		out.Status("Rejected — putting the previous file back")
-		restore()
-		return res, ErrSSHInvalid
+		return res, fail(ErrSSHInvalid)
 	}
 
 	// What sshd would now use. The plan read the files the same way, but
@@ -414,8 +458,7 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 			if err := verifyDump(parseSSHDDump(dump), plan.Expect); err != nil {
 				out.Line("stderr", err.Error())
 				out.Status("Not in force — putting the previous file back")
-				restore()
-				return res, err
+				return res, fail(err)
 			}
 		}
 	}
@@ -424,24 +467,22 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 		out.Status("Labelling port %s for sshd in SELinux", strings.Join(plan.SELinuxPorts, ", "))
 		if err := labelSELinuxPorts(ctx, plan.SELinuxPorts); err != nil {
 			out.Line("stderr", err.Error())
-			restore()
-			return res, fmt.Errorf("SELinux would refuse sshd the new port, and labelling it failed: %w", err)
+			return res, fail(fmt.Errorf("SELinux would refuse sshd the new port, and labelling it failed: %w", err))
 		}
 		res.Labelled = plan.SELinuxPorts
 	}
 
 	// The socket first, because it is the half that decides where connections
-	// land. Failing here leaves sshd_config saying one thing and the machine
-	// doing another, which is a state the operator has to be told about rather
-	// than one to report as a clean apply.
+	// land. A socket that fails to restart listens nowhere at all, so a failure
+	// here puts the previous files back and the socket on its old port, and
+	// the apply stops: nothing it wrote is left in force.
 	if len(plan.SocketPorts) > 0 {
 		res.SocketUnit = plan.Socket.Unit
-		if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out); err != nil {
+		if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out, restore); err != nil {
 			res.SocketError = err.Error()
-			out.Line("stderr", err.Error())
-		} else {
-			res.SocketMoved = true
+			return res, err
 		}
+		res.SocketMoved = true
 	}
 
 	out.Status("Reloading sshd")
@@ -561,20 +602,7 @@ func (discardLines) Line(string, string)   {}
 // PasswordAuthentication: keyboard-interactive with UsePAM asks for the same
 // password, so turning the one off with the other on leaves passwords working.
 func guardSSHLockout(current *SSHDConfig, changes map[string]string) error {
-	eff := func(key string) string {
-		if v, ok := changes[key]; ok {
-			return strings.ToLower(v)
-		}
-		for _, s := range current.Settings {
-			if s.Key == key {
-				return strings.ToLower(s.Value)
-			}
-		}
-		if def, ok := sshDirectiveFor(key); ok {
-			return def.Default
-		}
-		return ""
-	}
+	eff := effectiveSSH(current, changes)
 	password := eff("passwordauthentication") != "no"
 	kbd := eff("kbdinteractiveauthentication") != "no"
 	pam := strings.EqualFold(current.Facts.UsePAM, "yes")
@@ -583,6 +611,29 @@ func guardSSHLockout(current *SSHDConfig, changes map[string]string) error {
 
 	if !passwordsWork && !pubkey {
 		return fmt.Errorf("%w: with both passwords and keys refused, nothing could authenticate", ErrLockout)
+	}
+	// The lists bind every method, passwords included, so a list that admits
+	// no account at all is a lockout whatever else is on. Only that certain
+	// case: which account the operator uses is not something this can know.
+	if current.loginAccounts != nil && touches(changes, "allowusers", "allowgroups", "denyusers", "denygroups", "permitrootlogin") &&
+		!listsAdmitAnyone(current.loginAccounts, eff) {
+		return fmt.Errorf("%w: AllowUsers, AllowGroups, DenyUsers, DenyGroups and root login together admit no account on this host with a login shell, so nobody could log in by any method", ErrLockout)
+	}
+	// A Match block's own values replace the global ones for whoever it
+	// matches. The guard cannot tell who that is, so a block this change
+	// leaves with no way to authenticate is refused even if it matches
+	// nobody the operator logs in as.
+	if touches(changes, "passwordauthentication", "kbdinteractiveauthentication", "pubkeyauthentication", "authenticationmethods") {
+		before := effectiveSSH(current, nil)
+		for _, b := range current.MatchBlocks {
+			if b.Own || len(b.settings) == 0 {
+				continue
+			}
+			if blockAdmits(b, before, pam) && !blockAdmits(b, eff, pam) {
+				return fmt.Errorf("%w: the block at %s line %d (Match %s) sets its own authentication, and with this change whoever it matches would have no way to authenticate. Change that block first",
+					ErrLockout, b.File, b.Line, b.Criteria)
+			}
+		}
 	}
 	enabled := map[string]bool{"publickey": pubkey, "password": password, "keyboard-interactive": kbd}
 	lists := methodLists(eff("authenticationmethods"))
@@ -632,6 +683,8 @@ func keyedLoginBlocked(accounts []KeyedAccount, eff func(string) string) string 
 		switch {
 		case a.NoShell:
 			reasons["the accounts holding a key have no login shell"] = true
+		case a.Confined:
+			reasons["every key held runs a forced command or is a certificate authority, which opens no shell"] = true
 		case a.User == "root" && root != "yes" && root != "prohibit-password" && root != "without-password":
 			if len(accounts) == 1 {
 				reasons["root is the only account with an authorized key, and root may not log in"] = true
@@ -656,6 +709,85 @@ func keyedLoginBlocked(accounts []KeyedAccount, eff func(string) string) string 
 	}
 	sort.Strings(out)
 	return strings.Join(out, "; ")
+}
+
+// effectiveSSH is the value sshd would use for a key once changes are applied:
+// the change, else what sshd reports now, else its default. Account and group
+// lists keep their case, because sshd compares names exactly.
+func effectiveSSH(current *SSHDConfig, changes map[string]string) func(string) string {
+	norm := func(key, v string) string {
+		if def, ok := sshDirectiveFor(key); ok && def.Kind == "list" {
+			return v
+		}
+		return strings.ToLower(v)
+	}
+	return func(key string) string {
+		if v, ok := changes[key]; ok {
+			return norm(key, v)
+		}
+		for _, s := range current.Settings {
+			if s.Key == key {
+				return norm(key, s.Value)
+			}
+		}
+		if def, ok := sshDirectiveFor(key); ok {
+			return def.Default
+		}
+		return ""
+	}
+}
+
+func touches(changes map[string]string, keys ...string) bool {
+	for _, k := range keys {
+		if _, ok := changes[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// listsAdmitAnyone reports whether the allow and deny lists, and the root
+// setting, let at least one account with a login shell through.
+func listsAdmitAnyone(accounts []loginAccount, eff func(string) string) bool {
+	root := eff("permitrootlogin")
+	allowUsers, denyUsers := strings.Fields(eff("allowusers")), strings.Fields(eff("denyusers"))
+	allowGroups, denyGroups := strings.Fields(eff("allowgroups")), strings.Fields(eff("denygroups"))
+	for _, a := range accounts {
+		switch {
+		case a.User == "root" && (root == "no" || root == "forced-commands-only"):
+		case matchesAny(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
+		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
+		case len(allowGroups) > 0 && !anyGroupMatches(a.Groups, allowGroups):
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// blockAdmits reports whether a Match block leaves whoever it matches a way to
+// authenticate, its own values standing in for the global ones.
+func blockAdmits(b SSHMatch, eff func(string) string, pam bool) bool {
+	val := func(key string) string {
+		if v, ok := b.settings[key]; ok {
+			return strings.ToLower(v)
+		}
+		return eff(key)
+	}
+	enabled := map[string]bool{
+		"publickey":            val("pubkeyauthentication") != "no",
+		"password":             val("passwordauthentication") != "no",
+		"keyboard-interactive": val("kbdinteractiveauthentication") != "no",
+	}
+	if lists := methodLists(val("authenticationmethods")); lists != nil {
+		for _, list := range lists {
+			if listSatisfiable(list, enabled) {
+				return true
+			}
+		}
+		return false
+	}
+	return enabled["publickey"] || enabled["password"] || (enabled["keyboard-interactive"] && pam)
 }
 
 // matchesAny applies sshd's patterns to an account name: * and ? wildcards, and
@@ -874,17 +1006,20 @@ func (h sshHost) readFile(path string) (string, bool) {
 // for something sshd refuses to start behind if it is group-writable. The
 // .bak does not end in .conf, so the drop-in directory's glob never reads it.
 func writeSSHFile(path, content string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	mode := os.FileMode(0o600)
-	if st, err := os.Stat(path); err == nil {
-		mode = st.Mode().Perm()
-	}
+	mode := fileModeOr(path, 0o600)
 	if prev, err := os.ReadFile(path); err == nil {
 		os.WriteFile(path+".bak", prev, mode)
 	}
+	return replaceFile(path, content, mode)
+}
+
+// replaceFile swaps content in whole: a reader sees the old file or the new
+// one, never half of either.
+func replaceFile(path, content string, mode os.FileMode) error {
+	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".jd-sshd-*")
 	if err != nil {
 		return err
@@ -907,16 +1042,28 @@ func writeSSHFile(path, content string) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func restoreSSHFile(path, original string, existed bool) {
-	if existed {
-		mode := os.FileMode(0o600)
-		if st, err := os.Stat(path); err == nil {
-			mode = st.Mode().Perm()
-		}
-		os.WriteFile(path, []byte(original), mode)
-		return
+func fileModeOr(path string, fallback os.FileMode) os.FileMode {
+	if st, err := os.Stat(path); err == nil {
+		return st.Mode().Perm()
 	}
-	os.Remove(path)
+	return fallback
+}
+
+// restoreSSHFile puts a file back as it was before an apply, or removes the
+// one the apply created. Through replaceFile and not over the .bak: the .bak
+// already holds the previous content, and a rollback is the moment it matters
+// that sshd never reads half a file.
+func restoreSSHFile(path, original string, existed bool) error {
+	if existed {
+		if err := replaceFile(path, original, fileModeOr(path, 0o600)); err != nil {
+			return fmt.Errorf("putting %s back: %w", path, err)
+		}
+		return nil
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("removing %s: %w", path, err)
+	}
+	return nil
 }
 
 // sshdTest runs `sshd -t`.

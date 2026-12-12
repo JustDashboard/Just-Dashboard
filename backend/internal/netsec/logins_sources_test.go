@@ -160,7 +160,7 @@ func TestBtmpReadsWhatLastbPrinted(t *testing.T) {
 		t.Run(distro, func(t *testing.T) {
 			data := fixture(t, distro, "btmp")
 			var got []utmpRecord
-			reached, _, err := readBtmpWindow(bytes.NewReader(data), int64(len(data)), time.Time{}, func(r utmpRecord) { got = append(got, r) })
+			reached, _, _, err := readBtmpWindow(bytes.NewReader(data), int64(len(data)), time.Time{}, func(r utmpRecord) bool { got = append(got, r); return true })
 			if err != nil || reached {
 				t.Fatalf("err %v reached %v", err, reached)
 			}
@@ -537,7 +537,7 @@ func TestBtmpReadsOnlyTheWindow(t *testing.T) {
 	}
 	r := &countingReaderAt{r: bytes.NewReader(file.Bytes())}
 	count := 0
-	reached, oldest, err := readBtmpWindow(r, int64(file.Len()), now.Add(-24*time.Hour), func(utmpRecord) { count++ })
+	reached, _, oldest, err := readBtmpWindow(r, int64(file.Len()), now.Add(-24*time.Hour), func(utmpRecord) bool { count++; return true })
 	if err != nil || !reached {
 		t.Fatalf("err %v reached %v", err, reached)
 	}
@@ -550,7 +550,7 @@ func TestBtmpReadsOnlyTheWindow(t *testing.T) {
 	if r.read > 2*btmpChunk*utmpRecordSize {
 		t.Errorf("read %d bytes of %d for a day", r.read, file.Len())
 	}
-	if _, _, err := readBtmpWindow(bytes.NewReader([]byte("short")), 5, time.Time{}, func(utmpRecord) {}); !errors.Is(err, errUtmpShape) {
+	if _, _, _, err := readBtmpWindow(bytes.NewReader([]byte("short")), 5, time.Time{}, func(utmpRecord) bool { return true }); !errors.Is(err, errUtmpShape) {
 		t.Errorf("a file of the wrong shape: %v", err)
 	}
 }
@@ -849,5 +849,164 @@ func TestHistoryPackageByDistribution(t *testing.T) {
 		if got := historyPackage(release); got != want {
 			t.Errorf("%s: %q, want %q", distro, got, want)
 		}
+	}
+}
+
+// writeHostFile puts a file at a host path under stubHost's directory.
+func writeHostFile(t *testing.T, hostPath string, data []byte) {
+	t.Helper()
+	path := hostPathOf(hostPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// hourlyBtmp is one refused attempt an hour for the last n hours, oldest first.
+func hourlyBtmp(now time.Time, n int) []byte {
+	var file bytes.Buffer
+	for i := n; i > 0; i-- {
+		file.Write(utmpBytes("root", "198.51.100.4", now.Add(-time.Duration(i)*time.Hour)))
+	}
+	return file.Bytes()
+}
+
+// A journal that begins inside the window and holds no sshd line at all (kept
+// in memory, rebooted this morning, nobody has knocked yet) is not a week of
+// silence: the count says where it begins, and a btmp that holds the week
+// answers instead.
+func TestAnEmptyJournalInsideTheWindowIsNotExact(t *testing.T) {
+	now := time.Now()
+	emptyJournal := func(args []string) ([]byte, error) { return nil, nil }
+	t.Run("alone", func(t *testing.T) {
+		stubHost(t, emptyJournal, nil)
+		r, err := failedAttempts(context.Background(), 7*24*time.Hour)
+		if err != nil || r.source != SourceJournal || len(r.attempts) != 0 {
+			t.Fatalf("%+v %v", r, err)
+		}
+		if r.begins.IsZero() {
+			t.Error("an empty journal that does not reach the window's start reported the window as covered")
+		}
+	})
+	t.Run("btmp holds the week", func(t *testing.T) {
+		stubHost(t, emptyJournal, nil)
+		writeHostFile(t, "/var/log/btmp", hourlyBtmp(now, 6*24))
+		r, err := failedAttempts(context.Background(), 7*24*time.Hour)
+		if err != nil || r.source != SourceBtmp || len(r.attempts) != 6*24 {
+			t.Fatalf("source %q attempts %d err %v", r.source, len(r.attempts), err)
+		}
+	})
+}
+
+// btmp is read up to a bound like the journal is, and a read the bound stopped
+// is a floor with where it begins; a compressed rotation is not read as
+// records, and a rotation that is not records ends the read without losing
+// what came before it.
+func TestBtmpReadIsBoundedAndSurvivesItsRotations(t *testing.T) {
+	now := time.Now()
+	noJournal := func([]string) ([]byte, error) { return nil, errors.New("journalctl: not found") }
+	t.Run("capped", func(t *testing.T) {
+		stubHost(t, noJournal, nil)
+		old := btmpMaxRecords
+		btmpMaxRecords = 10
+		t.Cleanup(func() { btmpMaxRecords = old })
+		writeHostFile(t, "/var/log/btmp", hourlyBtmp(now, 50))
+		r, err := failedAttempts(context.Background(), 7*24*time.Hour)
+		if err != nil || r.source != SourceBtmp || !r.capped || len(r.attempts) != 10 {
+			t.Fatalf("source %q capped %v attempts %d err %v", r.source, r.capped, len(r.attempts), err)
+		}
+		if r.begins.IsZero() || r.begins.Before(now.Add(-11*time.Hour)) {
+			t.Errorf("begins %v, want the oldest of the ten read", r.begins)
+		}
+	})
+	t.Run("rotations", func(t *testing.T) {
+		stubHost(t, noJournal, nil)
+		writeHostFile(t, "/var/log/btmp", hourlyBtmp(now, 24))
+		writeHostFile(t, "/var/log/btmp.2.gz", []byte("\x1f\x8b compressed, not records"))
+		writeHostFile(t, "/var/log/btmp.1", []byte("short"))
+		// btmp.1 is the newer rotation; the .gz would come after it if read.
+		older := now.Add(-20 * 24 * time.Hour)
+		os.Chtimes(hostPathOf("/var/log/btmp.2.gz"), older, older)
+		os.Chtimes(hostPathOf("/var/log/btmp.1"), now.Add(-24*time.Hour), now.Add(-24*time.Hour))
+		for _, path := range btmpFiles() {
+			if strings.HasSuffix(path, ".gz") {
+				t.Errorf("btmpFiles listed %s", path)
+			}
+		}
+		r, err := failedAttempts(context.Background(), 7*24*time.Hour)
+		if err != nil || r.source != SourceBtmp || len(r.attempts) != 24 {
+			t.Fatalf("source %q attempts %d err %v", r.source, len(r.attempts), err)
+		}
+		if r.begins.IsZero() || r.begins.Before(now.Add(-25*time.Hour)) {
+			t.Errorf("begins %v, want the oldest record of the file that was read", r.begins)
+		}
+	})
+}
+
+// fakeProc writes a /proc with a boot time and one process's stat, started
+// ticks after boot.
+func fakeProc(t *testing.T, btime int64, pid int, ticks int64) {
+	t.Helper()
+	dir := t.TempDir()
+	old := procRoot
+	procRoot = dir
+	t.Cleanup(func() { procRoot = old })
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(fmt.Sprintf("cpu  1 2 3\nbtime %d\nprocesses 9\n", btime)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, fmt.Sprint(pid)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Fields 3 to 21 are filler; field 22 is the start time.
+	stat := fmt.Sprintf("%d (sshd: deploy (x)) S 1 %d %d 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 %d 100 200\n", pid, pid, pid, ticks)
+	if err := os.WriteFile(filepath.Join(dir, fmt.Sprint(pid), "stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A session only utmp knows is ended only while its process is as old as the
+// login: a row left behind by a login that died, whose PID now belongs to
+// something started since, is stale and refused without a signal.
+func TestDisconnectRefusesAStaleUtmpRow(t *testing.T) {
+	boot := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	login := boot.Add(48 * time.Hour)
+	sessions := []LoginSession{{User: "deploy", TTY: "pts/3", PID: 4242, LoginTime: &login, How: "ssh"}}
+	oldList, oldHost, oldWait := listSessions, hostCommand, endWait
+	t.Cleanup(func() { listSessions, hostCommand, endWait = oldList, oldHost, oldWait })
+	endWait = time.Millisecond
+	var ran [][]string
+	hostCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		ran = append(ran, append([]string{name}, args...))
+		return nil, nil
+	}
+	s := &Service{}
+
+	// Started a day after the login: the PID was reused.
+	fakeProc(t, boot.Unix(), 4242, int64(72*time.Hour/time.Second)*userHZ)
+	listSessions = func(context.Context) ([]LoginSession, error) { return sessions, nil }
+	if _, err := s.Disconnect(context.Background(), 4242); !errors.Is(err, ErrSessionNotFound) {
+		t.Errorf("a stale row: err %v", err)
+	}
+	if len(ran) != 0 {
+		t.Fatalf("a stale row ran %v", ran)
+	}
+
+	// Started thirty seconds into the recorded minute: the login's own.
+	fakeProc(t, boot.Unix(), 4242, int64(48*time.Hour/time.Second+30)*userHZ)
+	calls := 0
+	listSessions = func(context.Context) ([]LoginSession, error) {
+		calls++
+		if calls > 1 {
+			return nil, nil
+		}
+		return sessions, nil
+	}
+	if _, err := s.Disconnect(context.Background(), 4242); err != nil {
+		t.Errorf("the login's own process: %v", err)
+	}
+	if len(ran) != 1 || strings.Join(ran[0], " ") != "kill -HUP 4242" {
+		t.Errorf("ran %v", ran)
 	}
 }

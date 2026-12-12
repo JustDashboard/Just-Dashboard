@@ -239,11 +239,14 @@ export function IntrusionPanels() {
           confirmLabel: "Release",
           description: <p>The decision is deleted and the address may connect again.</p>,
           action: async (c) => {
-            await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
-              confirm: c,
-            })
-            notify.success(`${entry.value} released`)
-            changed()
+            try {
+              await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
+                confirm: c,
+              })
+              notify.success(`${entry.value} released`)
+            } finally {
+              changed()
+            }
           },
         })
       }
@@ -277,7 +280,9 @@ export function IntrusionPanels() {
       case "release":
         return r.entry.engines.includes("firewall")
           ? { label: "Open the firewall", href: "/network/firewall" }
-          : admin
+          : admin &&
+              (can("destructive") ||
+                r.entry.sources.every((source) => source.engine !== "crowdsec"))
             ? { label: finding.label, onClick: () => release(r.entry) }
             : undefined
       case "none":

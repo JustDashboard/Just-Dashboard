@@ -473,7 +473,9 @@ failures made inside them) and tested table-driven over every capture. Every too
   hundreds of thousands of lines and journalctl reads a few thousand a second when the host is busy,
   so the read is bounded at 25 s and what it had by then is kept: newest first, that is the end of
   the window, with `capped` and `begins` at the oldest line read. Otherwise btmp read directly (384-byte records, backwards from the end to the window's
-  start, never the whole file), when it reaches further; otherwise the journal or `/var/log/auth.log` /
+  start, never the whole file, at most 200,000 records and then `capped`; `.gz` rotations are skipped
+  and an unreadable rotation ends the read as not covered), when it reaches further — a journal that
+  does not reach the window and holds no sshd line counts as beginning now, not as exact; otherwise the journal or `/var/log/auth.log` /
   `/var/log/secure` with rotations (`.1`, `.2.gz`, `-YYYYMMDD`, yearless stamps dated against the
   file's mtime in the host's zone and never in the future) with `begins` set where the source starts
   inside the window. The sources are never summed. Each "Failed …" line is one attempt; a connection
@@ -495,7 +497,9 @@ failures made inside them) and tested table-driven over every capture. Every too
 
 `POST /ssh-sessions/{pid}/disconnect` (`system.admin`, inside `s.destructive`, ordinary confirmation,
 audited as `ssh.session.disconnect`) acts only on a PID on the list just built (never 1 or the
-backend's own): `loginctl terminate-session` where logind knows it, `kill -HUP` otherwise, then reads
+backend's own): `loginctl terminate-session` where logind knows it, `kill -HUP` otherwise — only once
+`/proc` shows the process started no later than the login (plus two minutes for `who`'s minute), since
+a stale utmp row's PID may belong to something else by now — then reads
 the list again for up to three seconds. A session still open answers `409 session_still_open` and is
 audited with `result: still_open`, rather than reported ended; an unknown PID is `404
 session_not_found`. A host with no source for a read answers `503 login_history_unavailable` with
@@ -540,8 +544,11 @@ jails are asked four at a time. An installed fail2ban that does not answer carri
 case), `config`, `socket` or `permission` — with the line that said so. `POST /fail2ban/{jail}/journal`
 (admin, audited) answers `missing-log`: it points that jail at the journal in the dashboard's drop-in,
 tests the configuration with `fail2ban-client -t` (a refused write is put back) and reloads the jail,
-or starts fail2ban where it could not start. A ban takes an IPv4 or IPv6 address or network
-(`IsBanTarget`), and the boundary gate refuses one that covers the caller. Release all names the
+or starts fail2ban where it could not start; a reload or start that then fails puts the previous
+drop-in back too. A ban takes an IPv4 or IPv6 address or network
+(`IsBanTarget`), and the boundary gate refuses one that covers the caller. `/0` and any range holding
+127.0.0.1 or ::1 are refused for fail2ban as for CrowdSec (`refuseEveryoneOrLoopback`): the caller check
+alone never sees a ban of the other family. Release all names the
 addresses in batches, since the jail-level `--all` releases nothing. Where fail2ban
 writes no log file the ban record (`/fail2ban/offenders`) is read from the unit's journal, and
 `source` says which was read, or is empty where fail2ban kept no record.
@@ -619,9 +626,10 @@ configuration (`Invalid`). With no sshd it sends the package and command that in
 `/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
 are offered: offering one it does not know writes a line that stops it starting. Every account in
 `/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
-relative to the home), each file at most 1 MiB and 500 keys; a key is sent as its type, bits,
+relative to the home), each file at most 1 MiB and 500 keys, opened non-blocking and read only when it is
+a regular file (a FIFO left as `authorized_keys` would otherwise hang every read of the page); a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
-`NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
+`NoShell`; one whose every key carries `command=` or `cert-authority` is `confined`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
 
 `sshd_apply.go` writes in the proxy editor's order: refuse certain lockouts → simulate → write →
@@ -632,6 +640,10 @@ are not seen.
   commented out. The name sorts first because the first value wins: as `99-just-dashboard.conf` it lost
   to cloud-init's `50-cloud-init.conf` and an apply reported success while changing nothing. A legacy
   `99-just-dashboard.conf` is folded into the new file and removed in the same apply.
+- The apply re-reads the files under the write lock and refuses a plan whose files changed since it
+  was made (`ErrSSHChanged`): another save or a hand edit would otherwise be overwritten, and a rollback
+  would put the review-time file back over it. A rollback writes atomically and a failed one is reported
+  as such (`ErrSSHRestore`), never as *restored*.
 - The plan is simulated against the tree before anything is written; a value another file still sets
   first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
   open is refused the same way. After the write `sshd -T` must report every changed value, or the file is
@@ -640,8 +652,12 @@ are not seen.
   count when `PasswordAuthentication` or keyboard-interactive with `UsePAM yes` is on (PAM asks for the
   same password). A key counts only for an account that `PermitRootLogin`, `AllowUsers`/`AllowGroups`
   (wildcards included) and `DenyUsers`/`DenyGroups` let in and whose shell allows a login, and only when
-  some `AuthenticationMethods` list can be satisfied. Disabling passwords where somebody has a usable key
-  is correct and must never be blocked.
+  some `AuthenticationMethods` list can be satisfied, and not when its every key is `confined`. Whatever
+  passwords do, a change to the allow and deny lists or root login that admits no account with a login
+  shell is refused. Match blocks: verification is plain `sshd -T` without `-C`, so a value a Match block
+  overrides for some connections is not detected; the guard only refuses an authentication change that
+  leaves an existing (non-dashboard) Match block's own settings with no way to authenticate. Disabling
+  passwords where somebody has a usable key is correct and must never be blocked.
 - The directive list is **closed** (`sshd_directives.go`) — an open set makes this a config editor that
   can take the machine off the network. It has four groups (Authentication, Access, Sessions,
   Forwarding): `KbdInteractiveAuthentication` is written as `ChallengeResponseAuthentication` on an sshd
@@ -664,7 +680,9 @@ are not seen.
   deprecated spelling distributions ship as default and a dropdown missing it renders empty.
 - The reload is `systemctl try-reload-or-restart`, which never starts a stopped sshd: a save on a host
   whose sshd is stopped writes and tests the file and says it is not running (`NotRunning`). The page
-  offers Start through `POST /systemd/{unit}/start` behind `service.control`. `rc-service` and `service`
+  offers Start through `POST /systemd/{unit}/start` behind `service.control`. A socket restart that
+  fails (the new port taken) leaves the socket listening nowhere, so the socket drop-in and the sshd
+  files are put back, the socket restarted on them, and the apply fails before the reload. `rc-service` and `service`
   remain the fallbacks. A read-only `/etc` or an immutable file is explained in words.
 - **A pending apply is kept only once this session returns a fresh dashboard response.** With
   `X-JD-Network-Apply: pending` (the SSH page sends it wherever `GET /network/changes/current` says the

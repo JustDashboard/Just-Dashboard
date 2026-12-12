@@ -127,9 +127,9 @@ function findingRow(
       case "breach":
         return end || block || undefined
       case "public":
-        return end || { label: "Settings", href: SSH_SETTING("listenaddress") }
+        return end || { label: "SSH", href: "/security/ssh" }
       case "root-password":
-        return { label: "Settings", href: SSH_SETTING("permitrootlogin") }
+        return admin ? { label: "Settings", href: SSH_SETTING("permitrootlogin") } : undefined
       case "first":
         return end || block || undefined
       case "record":

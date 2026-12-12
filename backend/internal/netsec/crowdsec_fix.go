@@ -71,6 +71,7 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		return nil
 	}
 	defer forgetCrowdSecHub()
+	installed := false
 	if hub == nil || !slices.Contains(hub.Collections, c.collection) {
 		out.Status("Installing %s", c.collection)
 		text, err := runLong(ctx, 5*time.Minute, "cscli", "collections", "install", c.collection)
@@ -78,6 +79,7 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		if err != nil {
 			return fmt.Errorf("cscli could not install %s", c.collection)
 		}
+		installed = true
 	}
 	if gap.Problem == "unread" {
 		path := filepath.Join(crowdsecConfigDir, "acquis.d", "just-dashboard-"+service+".yaml")
@@ -97,10 +99,17 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		out.Status("Testing the configuration with crowdsec -t")
 		if text, err := runLong(ctx, 2*time.Minute, "crowdsec", "-t"); err != nil {
 			lines(out, text)
-			if rerr := os.Remove(target); rerr != nil {
-				return fmt.Errorf("crowdsec rejected the configuration and removing %s failed: %w", path, rerr)
+			// The collection installed above is not taken out again: it is
+			// hub content any later acquisition of the log needs, and the
+			// error says it stayed so nobody reads the job as a no-op.
+			kept := ""
+			if installed {
+				kept = "; " + c.collection + " stayed installed"
 			}
-			return fmt.Errorf("crowdsec rejected the configuration; %s was removed", path)
+			if rerr := os.Remove(target); rerr != nil {
+				return fmt.Errorf("crowdsec rejected the configuration and removing %s failed%s: %w", path, kept, rerr)
+			}
+			return fmt.Errorf("crowdsec rejected the configuration; %s was removed%s", path, kept)
 		}
 	}
 	return reloadCrowdSec(ctx, out)

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -43,8 +44,12 @@ type KeyedAccount struct {
 	// NoShell marks an account whose shell refuses a login (nologin, false):
 	// its key opens forwards or a forced command, never a shell, so it is
 	// not a way back in when passwords are turned off.
-	NoShell bool            `json:"noShell,omitempty"`
-	Entries []AuthorizedKey `json:"entries,omitempty"`
+	NoShell bool `json:"noShell,omitempty"`
+	// Confined marks an account whose every key runs a forced command or is
+	// a certificate authority: neither opens a shell with the key alone, so
+	// neither is a way back in when passwords are turned off.
+	Confined bool            `json:"confined,omitempty"`
+	Entries  []AuthorizedKey `json:"entries,omitempty"`
 	// Groups are the account's groups, for AllowGroups and DenyGroups.
 	Groups []string `json:"groups,omitempty"`
 }
@@ -178,8 +183,14 @@ func expandKeyFile(pattern string, acct passwdEntry) (string, bool) {
 // readAuthorizedKeys reads one file's keys. A missing file is no keys; a file
 // that exists and cannot be read is reported, so the caller can say the list
 // is short.
+//
+// The file sits in a directory its account controls, so it is opened the way
+// sshd opens it: without blocking, and read only when it is a regular file. A
+// FIFO there made a plain open wait forever for a writer, and with it every
+// page and every save that asks who holds a key. sshd refuses anything but a
+// regular file, so whatever else is there holds no key sshd would accept.
 func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
-	f, err := os.Open(opened)
+	f, err := os.OpenFile(opened, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
@@ -187,6 +198,13 @@ func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
 		return nil, err
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, nil
+	}
 	return parseAuthorizedKeys(io.LimitReader(f, maxKeyFileBytes), shown), nil
 }
 
@@ -228,6 +246,19 @@ func describeKey(key ssh.PublicKey, comment string, options []string, file strin
 		k.Options = append(k.Options, clipText(o, 160))
 	}
 	return k
+}
+
+// confined reports whether a key line cannot open a shell by itself: command=
+// runs that command whatever the login asks for, and a cert-authority line is
+// a CA, which only a certificate it signed gets past.
+func (k AuthorizedKey) confined() bool {
+	for _, o := range k.Options {
+		o = strings.ToLower(strings.TrimSpace(o))
+		if o == "cert-authority" || strings.HasPrefix(o, "command=") {
+			return true
+		}
+	}
+	return false
 }
 
 // keyBits is the size ssh-keygen -l prints. A certificate is the size of the
@@ -301,7 +332,14 @@ func keyedAccountsFrom(passwd io.Reader, patterns []string, open func(string) st
 		if len(keys) == 0 {
 			continue
 		}
-		out = append(out, KeyedAccount{User: acct.User, Keys: len(keys), NoShell: !loginShell(acct.Shell), Entries: keys})
+		confined := true
+		for _, k := range keys {
+			if !k.confined() {
+				confined = false
+				break
+			}
+		}
+		out = append(out, KeyedAccount{User: acct.User, Keys: len(keys), NoShell: !loginShell(acct.Shell), Confined: confined, Entries: keys})
 		if len(out) >= maxKeyedAccounts {
 			break
 		}

@@ -636,18 +636,31 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 		return nil
 	}
 	out.Status("Restarting Suricata onto %s", plan.Interface)
-	if text, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataActive(ctx) {
+	if text, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataStayedUp(ctx) {
 		lines(out, text)
 		if rerr := restore("Suricata did not come back"); rerr != nil {
 			return fmt.Errorf("suricata did not restart on %s and restoring the file failed: %w", plan.Interface, rerr)
 		}
-		if _, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataActive(ctx) {
+		if _, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataStayedUp(ctx) {
 			return fmt.Errorf("suricata did not restart on %s, and did not come back on %s either", plan.Interface, plan.Previous)
 		}
 		return fmt.Errorf("suricata did not restart on %s; it is back on %s", plan.Interface, plan.Previous)
 	}
 	out.Status("Suricata captures on %s", plan.Interface)
 	return nil
+}
+
+// suricataStayedUp is the service still active a moment after a restart. The
+// unit forks (-D) before the capture threads bind the interface, so a restart
+// onto an interface Suricata cannot open reports active and dies a second
+// later; read at once, that read as a move that worked.
+func suricataStayedUp(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(suricataSettle):
+	}
+	return suricataActive(ctx)
 }
 
 // UpdateSuricataRules fetches the rule set with suricata-update — which tests
@@ -773,6 +786,9 @@ func writeFileKeepingMode(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return err
+	}
+	if err := keepOwner(tmp.Name(), path); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)

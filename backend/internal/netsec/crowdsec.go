@@ -570,11 +570,8 @@ func parseDecisionTarget(value string) (flag, target string, covers func(netip.A
 		// A network is named by its first address, which is what cscli
 		// stores and what the decision list will show.
 		p = p.Masked()
-		if p.Bits() == 0 {
-			return "", "", nil, fmt.Errorf("%s is every address; a ban on it would refuse everybody", value)
-		}
-		if p.Contains(netip.MustParseAddr("127.0.0.1")) || p.Contains(netip.IPv6Loopback()) {
-			return "", "", nil, fmt.Errorf("%s covers this machine's own loopback address", value)
+		if err := refuseEveryoneOrLoopback(p, value); err != nil {
+			return "", "", nil, err
 		}
 		return "--range", p.String(), p.Contains, nil
 	}
@@ -587,6 +584,21 @@ func parseDecisionTarget(value string) (flag, target string, covers func(netip.A
 		return "", "", nil, fmt.Errorf("%s is this machine itself", value)
 	}
 	return "--ip", a.String(), func(c netip.Addr) bool { return c == a }, nil
+}
+
+// refuseEveryoneOrLoopback refuses a ban no caller check can judge: a /0
+// holds every address of its family, so the caller's own address passes the
+// lockout guard whenever it is of the other family, and a ban on loopback
+// cuts this machine off from itself. Shared by CrowdSec's decisions and
+// fail2ban's bans so both refuse the same ranges.
+func refuseEveryoneOrLoopback(p netip.Prefix, value string) error {
+	if p.Bits() == 0 {
+		return fmt.Errorf("%s is every address; a ban on it would refuse everybody", value)
+	}
+	if p.Contains(netip.MustParseAddr("127.0.0.1")) || p.Contains(netip.IPv6Loopback()) {
+		return fmt.Errorf("%s covers this machine's own loopback address", value)
+	}
+	return nil
 }
 
 // cleanDecisionReason keeps the reason to one line of printable text. It is
