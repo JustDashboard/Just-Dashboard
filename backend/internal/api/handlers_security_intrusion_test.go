@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 )
 
@@ -81,6 +83,49 @@ func TestCrowdSecDecisionValidation(t *testing.T) {
 		cc, _ := newClient(t)
 		if w := cc.do(http.MethodDelete, "/api/v1/security/crowdsec/decisions/"+id, "", nil); w.Code != http.StatusBadRequest {
 			t.Errorf("decision id %q = %d", id, w.Code)
+		}
+	}
+}
+
+// A release names the decision it released in the audit, whatever came of
+// it; one the list read before it does not hold is named by its number.
+func TestCrowdSecReleaseAuditNamesTheDecision(t *testing.T) {
+	list := []netsec.CrowdSecDecision{
+		{ID: 4, Value: "198.51.100.4", Scope: "Ip", Origin: "crowdsec", Scenario: "crowdsecurity/ssh-bf"},
+		{ID: 9, Value: "203.0.113.0/24", Scope: "Range", Origin: "cscli", Scenario: "manual 'ban' from 'host'"},
+	}
+	target, detail := decisionAudit(9, list)
+	if target != "203.0.113.0/24" || detail["scope"] != "Range" || detail["origin"] != "cscli" || detail["id"] != 9 {
+		t.Fatalf("audit = %s %v", target, detail)
+	}
+	target, detail = decisionAudit(12, list)
+	if target != "12" || detail["value"] != nil || detail["id"] != 12 {
+		t.Fatalf("unlisted = %s %v", target, detail)
+	}
+}
+
+// An engine's jobs run one at a time: each ends in a reload or a restart of
+// that engine, and a second one started meanwhile is refused with what holds
+// it, while the other engine's jobs are not held by it.
+func TestEngineJobsRunOneAtATime(t *testing.T) {
+	s := testServer(t)
+	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "engines-admin", auth.RoleAdmin)}
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	if _, ok := s.modules.jobs.StartExclusive("crowdsec.", jobs.Spec{Kind: "crowdsec.hub", Title: "Upgrading CrowdSec's hub items", StartedBy: "someone"},
+		func(ctx context.Context, _ jobs.Emitter) error {
+			select {
+			case <-hold:
+			case <-ctx.Done():
+			}
+			return nil
+		}); !ok {
+		t.Fatal("the first job did not start")
+	}
+	for _, path := range []string{"/api/v1/security/crowdsec/hub/upgrade", "/api/v1/security/crowdsec/logs/sshd"} {
+		w := admin.do(http.MethodPost, path, `{}`, nil)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "engine_busy") || !strings.Contains(w.Body.String(), "started by someone") {
+			t.Fatalf("%s = %d: %s", path, w.Code, w.Body.String())
 		}
 	}
 }
