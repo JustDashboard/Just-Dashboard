@@ -195,6 +195,9 @@ type backupResourceReport struct {
 	// Unavailable names the owners that could not be asked, so an empty
 	// volume list reads as "Docker is down" rather than "nothing to protect".
 	Unavailable map[string]string `json:"unavailable"`
+	// TimeZone is the zone a job's schedule fires in (backups.ScheduleTimeZone),
+	// so a form previews its next runs on that clock rather than the browser's.
+	TimeZone string `json:"timeZone,omitempty"`
 }
 
 // liveSQLiteFiles are the SQLite files this process writes all the time,
@@ -228,7 +231,7 @@ func (s *Server) disposableDataDirs() []string {
 // backupResources asks each owner what it has and folds the job list over
 // the answers. Owners that cannot answer are reported, not treated as empty.
 func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backupResourceReport {
-	report := backupResourceReport{Resources: []backupResource{}, Unavailable: map[string]string{}}
+	report := backupResourceReport{Resources: []backupResource{}, Unavailable: map[string]string{}, TimeZone: backups.ScheduleTimeZone()}
 	// An imported job's sources are paths on the server it came from; that
 	// one of them is also a path here protects nothing here.
 	jobs := make([]*backups.Job, 0, len(all))

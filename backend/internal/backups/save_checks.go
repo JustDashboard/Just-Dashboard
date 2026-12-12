@@ -68,6 +68,13 @@ func (s *Store) validateForSave(ctx context.Context, j *Job) error {
 		return err
 	}
 	for _, source := range j.Sources {
+		// A run skips an excluded folder whole, the source itself included,
+		// and would report success for an archive with nothing from it.
+		for _, pattern := range j.Excludes {
+			if Excluded(source, []string{pattern}) {
+				return fmt.Errorf("%s leaves out the whole of %s, so the backup would take nothing from it. Leave out less, or take the folder off.", pattern, source)
+			}
+		}
 		if !s.sharedWithHost(source) {
 			return fmt.Errorf("%s is not a folder the dashboard's container can see, so a backup of it would hold the container's files and not the server's. Use a folder under %s.", source, sourceFolders)
 		}
@@ -245,3 +252,25 @@ func Covers(sources, excludes []string, path string) bool {
 // SameSFTPServer says whether two SFTP destinations are the same server, the
 // test by which an edit keeps a pinned host key.
 func SameSFTPServer(a, b TargetConfig) bool { return sameSFTPServer(a, b) }
+
+// TryLocalTarget is TestTarget for a local destination no job holds yet. The
+// probe makes the folder to write in, as a run would; a try is not a run, so
+// every folder it had to make is taken away again (only while empty), and a
+// path typed wrong leaves nothing behind on the server.
+func TryLocalTarget(ctx context.Context, path string) error {
+	var made []string
+	for at := filepath.Clean(path); ; at = filepath.Dir(at) {
+		if _, err := os.Lstat(at); err == nil || !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		made = append(made, at)
+		if filepath.Dir(at) == at {
+			break
+		}
+	}
+	err := TestTarget(ctx, &Job{Name: "destination test", TargetKind: TargetLocal, Target: TargetConfig{Path: path}}, nil, nil)
+	for _, dir := range made {
+		_ = os.Remove(dir)
+	}
+	return err
+}

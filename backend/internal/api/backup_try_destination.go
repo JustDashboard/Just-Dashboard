@@ -89,8 +89,14 @@ func (s *Server) handleBackupTestDestination(w http.ResponseWriter, r *http.Requ
 	probe := &backups.Job{Name: "destination test", TargetKind: req.TargetKind, Target: target}
 	ctx, cancel := timeoutCtx(r, 2*time.Minute)
 	defer cancel()
-	// noteHostKey records a key the server presents on the probe alone.
-	err := backups.TestTarget(ctx, probe, secrets, noteHostKey)
+	var err error
+	if req.TargetKind == backups.TargetLocal {
+		// The folders the probe makes are taken away again.
+		err = backups.TryLocalTarget(ctx, target.Path)
+	} else {
+		// noteHostKey records a key the server presents on the probe alone.
+		err = backups.TestTarget(ctx, probe, secrets, noteHostKey)
+	}
 	result := map[string]any{"ok": err == nil}
 	// The error is the destination's answer to the operator; the audit entry
 	// keeps whether it worked and never what was sent.
