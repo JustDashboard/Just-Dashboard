@@ -86,10 +86,10 @@ func resolveHostPath(root, path string, missingOK bool) (string, error) {
 }
 
 // hostResolved is a host path with its links resolved as on the host, under
-// the first of hostRoots it resolves in, and the path this process opens it
-// at.
+// the first of hostRootsHostFirst it resolves in, and the path this process
+// opens it at.
 func hostResolved(path string) (onHost, open string, ok bool) {
-	for _, root := range hostRoots {
+	for _, root := range hostRootsHostFirst() {
 		if real, err := resolveInRoot(root, path); err == nil {
 			return real, root + real, true
 		}

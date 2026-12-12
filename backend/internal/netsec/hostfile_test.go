@@ -107,3 +107,81 @@ func TestSuricataEnvFileNeverThroughThisProcesssLinks(t *testing.T) {
 		t.Fatal("a rule file was counted through a link that leads nowhere on the host")
 	}
 }
+
+// A regular file on a filesystem the kernel makes up as it is read is not
+// opened: /proc/kmsg calls itself regular, a read takes the host's kernel
+// messages from its syslog daemon and waits when there are none, and the
+// host's root is mounted with its /proc under it. FUSE is refused too, its
+// open waiting on its daemon. And where /proc/self/fd cannot be opened the
+// file is not read at all: opening the path again by name would open what
+// had been put there since, a device among them.
+func TestEngineReadsRefuseKernelFilesAndNeverReopenByName(t *testing.T) {
+	if _, _, err := openRegularNoWait("/proc/self/status", true); err == nil {
+		t.Fatal("a file of /proc was opened")
+	}
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain")
+	if err := os.WriteFile(plain, []byte("A=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, err := openRegularNoWait(plain, false); err != nil {
+		t.Fatalf("a plain file: %v", err)
+	} else {
+		f.Close()
+	}
+	prevMagic := engineStatfsMagic
+	engineStatfsMagic = func(int) (int64, error) { return engineFUSEMagic, nil }
+	_, _, err := openRegularNoWait(plain, false)
+	engineStatfsMagic = prevMagic
+	if err == nil {
+		t.Fatal("a file on FUSE was opened")
+	}
+	prevDir := selfFDDir
+	selfFDDir = filepath.Join(dir, "no-proc") + "/"
+	_, _, err = openRegularNoWait(plain, false)
+	selfFDDir = prevDir
+	if err == nil {
+		t.Fatal("opened by name again where /proc/self/fd was not there")
+	}
+}
+
+// The host's root is tried before this process's own: the container mounts
+// the host's /etc at /etc, so a host link there to /usr/share/... resolved
+// under the own root led into the container's /usr, and where the container
+// had that path its file was read and not the host's.
+func TestEngineReadsResolveOnTheHostBeforeThisProcess(t *testing.T) {
+	own := t.TempDir()
+	host := t.TempDir()
+	link, target := own+"/etc/suricata.env", own+"/usr/share/suricata.env"
+	for _, root := range []string{"", host} {
+		if err := os.MkdirAll(root+filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(root+filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, root+link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(target, []byte("WHOSE=the container's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host+target, []byte("WHOSE=the host's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{"", host}
+	t.Cleanup(func() { hostRoots = prev })
+	if body, err := readEnvFile(link); err != nil || body != "WHOSE=the host's\n" {
+		t.Fatalf("read %q, %v", body, err)
+	}
+	if _, open, ok := hostResolved(link); !ok || open != host+target {
+		t.Fatalf("resolved to %q", open)
+	}
+	// With no host root there, the own root is the host's.
+	hostRoots = []string{"", filepath.Join(host, "absent")}
+	if body, err := readEnvFile(link); err != nil || body != "WHOSE=the container's\n" {
+		t.Fatalf("without a host root: %q, %v", body, err)
+	}
+}
