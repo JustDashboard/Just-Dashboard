@@ -608,9 +608,10 @@ test.describe("logins", () => {
       "href",
       "/packages",
     )
-    // Said once, by its finding: the line does not repeat it.
-    await expect(page.getByRole("region", { name: "Logins on this server" })).not.toContainText(
-      "record",
+    // The line keeps its facts' row, so it holds its height when the record
+    // turns out to be unreadable (D11), and says so in a few words.
+    await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
+      "no login record this server can read",
     )
     await tab(page, "History").click()
     await expect(page.locator("[data-slot=no-record]")).toContainText(

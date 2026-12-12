@@ -274,34 +274,32 @@ function LoginsIdentity({
       facts={
         waiting ? undefined : (
           <>
-            {/* A record no source can read is said once, by its finding; the
-                line does not say it again. */}
-            {!noRecord(history.error) && (
-              <Fact>
-                {latest ? (
-                  <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
-                    <span>last login</span>
-                    <span className="font-mono text-foreground">{latest.user}</span>
-                    <span className="numeric" title={timestamp(latest.loginTime)}>
-                      {relativeTime(latest.loginTime)}
-                    </span>
-                    {latest.from && (
-                      <>
-                        <span>from</span>
-                        <Address ip={latest.from} className="text-foreground" />
-                      </>
-                    )}
+            <Fact>
+              {latest ? (
+                <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
+                  <span>last login</span>
+                  <span className="font-mono text-foreground">{latest.user}</span>
+                  <span className="numeric" title={timestamp(latest.loginTime)}>
+                    {relativeTime(latest.loginTime)}
                   </span>
-                ) : history.error && !history.data ? (
-                  <span className="text-warning">login record unread</span>
-                ) : history.data ? (
-                  <span>no login on record</span>
-                ) : (
-                  <span>reading the login record</span>
-                )}
-              </Fact>
-            )}
-            {admin && !noRecord(summary.error) && (
+                  {latest.from && (
+                    <>
+                      <span>from</span>
+                      <Address ip={latest.from} className="text-foreground" />
+                    </>
+                  )}
+                </span>
+              ) : noRecord(history.error) ? (
+                <span>no login record this server can read</span>
+              ) : history.error && !history.data ? (
+                <span className="text-warning">login record unread</span>
+              ) : history.data ? (
+                <span>no login on record</span>
+              ) : (
+                <span>reading the login record</span>
+              )}
+            </Fact>
+            {admin && (
               <Fact>
                 {attacks ? (
                   <span className="numeric">
@@ -311,6 +309,8 @@ function LoginsIdentity({
                     failed {attacks.attempts === 1 ? "attempt" : "attempts"} in{" "}
                     {windowWords(attacks.windowHours)}
                   </span>
+                ) : noRecord(summary.error) ? (
+                  <span>no failed-login record</span>
                 ) : summary.error ? (
                   <span className="text-warning">failed attempts unread</span>
                 ) : (
