@@ -95,6 +95,9 @@ type fail2banState struct {
 	// write holds the drop-in for one change at a time: each reads the
 	// file, merges its section and replaces it.
 	write sync.Mutex
+	// sweep clears, once a process, the test copies a process that died
+	// during a test left in the configuration directory.
+	sweep sync.Once
 }
 
 type jailNumbers struct {
@@ -128,6 +131,12 @@ func (s *Service) forgetFail2ban(jail string) {
 // is shared by every caller for a few seconds, and callers arriving while it
 // is out wait for it rather than starting another.
 func (s *Service) Fail2banStatus(ctx context.Context) (*Fail2banStatus, error) {
+	s.f2b.sweep.Do(func() {
+		if dir := fail2banConfigDir(); dir != "" && s.Fail2banAvailable() {
+			// Older than any test can run (two of runOnHost's 30 seconds).
+			sweepFail2banCopies(dir, 10*time.Minute)
+		}
+	})
 	for {
 		s.f2b.mu.Lock()
 		if s.f2b.status != nil && time.Since(s.f2b.at) < fail2banStatusTTL {

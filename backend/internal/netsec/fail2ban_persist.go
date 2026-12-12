@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -207,7 +209,10 @@ func (s *Service) updateOverride(ctx context.Context, path string, change func(p
 		return "", writeJailOverride(path, next)
 	}
 	said := testFailure(out, terr)
-	if bout, berr := run(ctx, fail2banClient, "-t"); berr != nil && testFailure(bout, berr) == said {
+	// Only a named line is the same failure. A test that said nothing (killed
+	// at runOnHost's 30 seconds, or gone before it printed) says nothing of
+	// the candidate, and two of them are not one configuration broken before.
+	if bout, berr := run(ctx, fail2banClient, "-t"); said != unnamedTestFailure && berr != nil && testFailure(bout, berr) == said {
 		if err := writeJailOverride(path, next); err != nil {
 			return "", err
 		}
@@ -234,10 +239,7 @@ const (
 // whole is an error, never a test: fail2ban run on an empty directory says
 // "OK: configuration test is successful".
 func stageFail2banConfig(dir, path, next string) (string, error) {
-	old, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*"))
-	for _, o := range old {
-		os.RemoveAll(o)
-	}
+	sweepFail2banCopies(dir, 0)
 	rel, err := filepath.Rel(dir, path)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return "", fmt.Errorf("%s is not inside %s", path, dir)
@@ -246,12 +248,9 @@ func stageFail2banConfig(dir, path, next string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = copyFail2banTree(dir, scratch, rel)
+	err = (&f2bCopier{scratch: scratch, skip: rel}).tree(dir, "", 0)
 	if err == nil {
-		err = os.MkdirAll(filepath.Dir(filepath.Join(scratch, rel)), 0o755)
-	}
-	if err == nil {
-		err = os.WriteFile(filepath.Join(scratch, rel), []byte(next), 0o644)
+		err = writeCandidate(scratch, rel, next)
 	}
 	if err == nil {
 		if _, serr := os.Stat(filepath.Join(scratch, "jail.conf")); serr != nil {
@@ -265,49 +264,130 @@ func stageFail2banConfig(dir, path, next string) (string, error) {
 	return scratch, nil
 }
 
-// copyFail2banTree copies dir into scratch, leaving out skip (the drop-in,
-// which is written as the candidate) and every scratch copy.
-func copyFail2banTree(dir, scratch, skip string) error {
-	files, size := 0, 0
-	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+// sweepFail2banCopies removes the copies older than age. A copy outlives its
+// test only when the process died during it; the next write clears every
+// copy (age 0, under the write lock), and the first read after a restart the
+// ones no test can still be using.
+func sweepFail2banCopies(dir string, age time.Duration) {
+	old, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*"))
+	for _, o := range old {
+		if st, err := os.Lstat(o); err == nil && time.Since(st.ModTime()) >= age {
+			os.RemoveAll(o)
+		}
+	}
+}
+
+// writeCandidate writes the drop-in into the copy. Nothing on the way may be
+// a link, and the file is created fresh: written through a link, the
+// candidate would land in the live configuration before it was tested.
+func writeCandidate(scratch, rel, next string) error {
+	parent := filepath.Dir(filepath.Join(scratch, rel))
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	for p := parent; p != scratch && strings.HasPrefix(p, scratch); p = filepath.Dir(p) {
+		if st, err := os.Lstat(p); err != nil || !st.IsDir() {
+			return fmt.Errorf("%s is not a directory in the copy", strings.TrimPrefix(p, scratch))
+		}
+	}
+	f, err := os.OpenFile(filepath.Join(scratch, rel), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(next); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// f2bCopier copies a configuration directory into scratch, leaving out skip
+// (the drop-in, written as the candidate, whatever kind of entry it is) and
+// every scratch copy. Each file keeps its permissions: action.d holds API
+// keys, and a copy is no more readable than what it copies.
+type f2bCopier struct {
+	scratch, skip string
+	files         int
+	size          int64
+}
+
+// tree copies src into the copy at rel. A link to a directory is copied as a
+// directory, as fail2ban reads through it: kept as a link, a write into the
+// copy beneath it would reach the live files.
+func (c *f2bCopier) tree(src, rel string, depth int) error {
+	if depth > 4 {
+		return fmt.Errorf("links under %s nest too deep to copy", src)
+	}
+	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, p)
-		if err != nil || rel == "." {
+		sub, err := filepath.Rel(src, p)
+		if err != nil || sub == "." {
 			return err
 		}
+		name := filepath.Join(rel, sub)
 		if strings.HasPrefix(d.Name(), scratchPrefix) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if files++; files > scratchMaxFiles {
-			return fmt.Errorf("more than %d files under %s", scratchMaxFiles, dir)
+		if name == c.skip {
+			return nil
 		}
-		target := filepath.Join(scratch, rel)
+		if c.files++; c.files > scratchMaxFiles {
+			return fmt.Errorf("more than %d files under %s", scratchMaxFiles, src)
+		}
+		target := filepath.Join(c.scratch, name)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
 		switch {
 		case d.IsDir():
-			return os.Mkdir(target, 0o755)
+			return os.Mkdir(target, info.Mode().Perm()|0o700)
 		case d.Type()&os.ModeSymlink != 0:
+			if real, err := filepath.EvalSymlinks(p); err == nil {
+				if st, err := os.Stat(real); err == nil && st.IsDir() {
+					if err := os.Mkdir(target, st.Mode().Perm()|0o700); err != nil {
+						return err
+					}
+					return c.tree(real, name, depth+1)
+				}
+			}
 			link, err := os.Readlink(p)
 			if err != nil {
 				return err
 			}
 			return os.Symlink(link, target)
-		case d.Type().IsRegular() && rel != skip:
-			body, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			if size += len(body); size > scratchMaxBytes {
-				return fmt.Errorf("more than %d MiB under %s", scratchMaxBytes>>20, dir)
-			}
-			return os.WriteFile(target, body, 0o644)
+		case d.Type().IsRegular():
+			return c.file(p, target, info)
 		}
 		return nil
 	})
+}
+
+// file copies one regular file, counting it against the size bound before
+// anything is read.
+func (c *f2bCopier) file(p, target string, info os.FileInfo) error {
+	if c.size += info.Size(); c.size > scratchMaxBytes {
+		return fmt.Errorf("more than %d MiB under the configuration", scratchMaxBytes>>20)
+	}
+	in, err := os.Open(p)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, io.LimitReader(in, info.Size())); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // hostConfigPath is where the host sees a path this process reaches through
@@ -329,8 +409,11 @@ func testFailure(out string, err error) string {
 		}
 		return strings.TrimPrefix(line, "Failed during configuration: ")
 	}
-	return "the configuration test failed"
+	return unnamedTestFailure
 }
+
+// unnamedTestFailure is a failed test that named no line.
+const unnamedTestFailure = "the configuration test failed"
 
 // JournalResult is what switching a jail to the journal did.
 type JournalResult struct {
