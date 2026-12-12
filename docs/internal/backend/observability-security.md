@@ -1270,7 +1270,9 @@ once and checks that resolved path against the log roots, and hands back the pat
 lead the read outside them. eve.json and `eve.json.1` are then opened with no level of the path
 followed if it is a link, since a link there now was put there since and only eve.json was checked:
 the suricata account owns `/var/log/suricata` on the RHEL family, and on Ubuntu the syslog account's
-group can swap `/var/log/suricata` itself. logrotate's entries are read inside the host's root, a link
+group can swap `/var/log/suricata` itself. A folder on the way that is a link (in the container, also
+a host folder linked out of `/var/log`) is named as one, with `default-log-dir` as what to change.
+logrotate's entries are read inside the host's root, a link
 among them followed as on the host. A path the engines look for (`hostPath`: the sources, the
 configuration's age, the rotation entries, Set-up's check that the configuration is there) is the
 host's while `/host` is mounted, its links followed as on the host, never the container's file of the

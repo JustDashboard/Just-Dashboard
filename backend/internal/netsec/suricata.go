@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -223,6 +224,12 @@ func (s *Service) Suricata(ctx context.Context, allow func(path string) (string,
 	if err != nil {
 		if os.IsNotExist(err) {
 			v.LogError = "Suricata has not written " + layout.Eve + " yet"
+		} else if errors.Is(err, errHostLevelChanged) {
+			// No level of eve.json's path is followed if it is a link
+			// (tailFile). In the container that is also a host folder
+			// linked out of /var/log, which it cannot follow: say so, and
+			// what to change, rather than that something changed.
+			v.LogError = "A folder on the way to " + layout.Eve + " is a link, which is not followed; point default-log-dir in suricata.yaml at the folder itself"
 		} else {
 			v.LogError = err.Error()
 		}

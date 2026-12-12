@@ -422,8 +422,15 @@ func TestEveIsNeverReadThroughALevelSwappedForALink(t *testing.T) {
 	// back a path whose directory was swapped after it resolved it.
 	suricataEvePath = filepath.Join(h.dir, "swapped", "eve.json")
 	forgetSuricataLayout()
-	if v, _ := New().Suricata(t.Context(), allowAll); v.Scanned != 0 || len(v.Alerts) != 0 {
+	v, _ := New().Suricata(t.Context(), allowAll)
+	if v.Scanned != 0 || len(v.Alerts) != 0 {
 		t.Fatalf("read through a level that is a link: scanned %d, alerts %+v", v.Scanned, v.Alerts)
+	}
+	// The page says what is there and what to change, not that a level
+	// changed: in the container a host folder linked out of /var/log reads
+	// the same way, and nothing changed.
+	if !strings.Contains(v.LogError, "is a link") || !strings.Contains(v.LogError, "default-log-dir") || strings.Contains(v.LogError, "resolved") {
+		t.Fatalf("the reason given: %q", v.LogError)
 	}
 	suricataEvePath = filepath.Join(h.dir, "elsewhere", "eve.json")
 	forgetSuricataLayout()
