@@ -397,6 +397,18 @@ func foldLegacy(content, legacy string, before *sshTree) string {
 			out = append(out, line)
 			continue
 		}
+		if key == penaltiesKey {
+			// Each sub-key goes by its own first value: a line with one that
+			// no earlier line set is in force, and moves as it is. Moved to
+			// the front, its other sub-keys would beat the earlier lines', and
+			// sideEffects refuses that rather than guess.
+			if !penaltiesLineInForce(before.Values[key], legacy, n) {
+				out = append(out, "# "+strings.TrimSpace(line)+"  # not in force in "+legacyDropIn+": earlier lines set each of its values")
+				continue
+			}
+			out = append(out, line)
+			continue
+		}
 		if v, ok := firstFor(before, key, value); ok && (v.File != legacy || v.Line != n) {
 			out = append(out, "# "+strings.TrimSpace(line)+"  # not in force in "+legacyDropIn+": "+place(v)+" decides it")
 			continue
@@ -439,8 +451,8 @@ func sideEffects(before, after *sshTree, clean map[string]string) error {
 }
 
 // decidedValues is what sshd makes of each keyword: every value of one that
-// adds up, as a set; each name's first command for Subsystem; the first line
-// of any other.
+// adds up, as a set; each name's first command for Subsystem; each sub-key's
+// first value for PerSourcePenalties; the first line of any other.
 func decidedValues(t *sshTree) map[string]string {
 	out := map[string]string{}
 	for key, vs := range t.Values {
@@ -449,6 +461,8 @@ func decidedValues(t *sshTree) map[string]string {
 			fields := strings.Fields(joinValues(vs))
 			sort.Strings(fields)
 			out[key] = strings.Join(fields, " ")
+		case key == penaltiesKey:
+			out[key] = penaltiesDecided(vs)
 		case key == "subsystem":
 			byName := map[string]string{}
 			for _, v := range vs {
