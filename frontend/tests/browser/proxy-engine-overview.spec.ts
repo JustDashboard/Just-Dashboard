@@ -2481,6 +2481,9 @@ for (const width of [1280, 390]) {
     release()
     const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
     await expect(rows).toHaveCount(3)
+    // The cards rise in where their ghosts stood; read mid-rise, a row is a
+    // few hundred-thousandths of a pixel off the others.
+    await risen(page)
     // One height: a route nginx forwards, and the ingress's, which names no upstream to check.
     expect(
       new Set(
