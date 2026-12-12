@@ -1,6 +1,9 @@
 package netsec
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -38,5 +41,51 @@ func TestAReadThatWouldWaitGivesUpAtOnce(t *testing.T) {
 	}
 	if b, err := readWithoutWaiting(p[0], int64(len("ID=debian\n"))); err != nil || string(b) != "ID=debian\n" {
 		t.Fatalf("read %q, %v", b, err)
+	}
+}
+
+// A file the kernel makes up as it is read is never read, though it calls
+// itself regular: /proc/kmsg with messages waiting answers at once, and the
+// read takes them from rsyslog. /proc/self/status, which takes nothing, stands
+// in for it. A key file linked to one holds no key, as a FIFO does, while a
+// key file linked to an ordinary file still reads whole, past one chunk.
+func TestAKernelMadeFileIsNeverRead(t *testing.T) {
+	if _, err := os.Stat("/proc/self/status"); err != nil {
+		t.Skipf("no /proc here: %v", err)
+	}
+	if _, err := readRegularWithoutWaiting("/proc/self/status", 0, osReleaseCap); err != errNotRegular {
+		t.Fatalf("read /proc/self/status: %v, want errNotRegular", err)
+	}
+	if _, err := os.Stat("/sys/class/net/lo/uevent"); err == nil {
+		if _, err := readRegularWithoutWaiting("/sys/class/net/lo/uevent", 0, osReleaseCap); err != errNotRegular {
+			t.Fatalf("read a sysfs file: %v, want errNotRegular", err)
+		}
+	}
+
+	key, _ := edKey(t, "deploy")
+	home := t.TempDir()
+	// Past the reader's 4096-byte chunk, so a whole file takes several reads.
+	body := strings.Repeat("# padding line for a long file\n", 300) + key + "\n"
+	if err := os.WriteFile(filepath.Join(home, "keys"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]string{
+		"relative":  "keys",
+		"absolute":  filepath.Join(home, "keys"),
+		"kmsg-like": "/proc/self/status",
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(home, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"relative", "absolute"} {
+		got, err := readAuthorizedKeys(filepath.Join(home, name), name)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%s link: %d keys, %v; want the one key", name, len(got), err)
+		}
+	}
+	if got, err := readAuthorizedKeys(filepath.Join(home, "kmsg-like"), "kmsg-like"); err != nil || len(got) != 0 {
+		t.Fatalf("a key file linked into /proc: %d keys, %v; want none and no error", len(got), err)
 	}
 }

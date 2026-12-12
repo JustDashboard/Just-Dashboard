@@ -663,8 +663,9 @@ are offered: offering one it does not know writes a line that stops it starting.
 `/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
 relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file opened as
 sshd's `auth_openfile` does — non-blocking, regular files only, so a FIFO an account leaves as its
-`authorized_keys` holds no key instead of hanging every read, and a link to /proc/kmsg (regular, and
-blocking) is unreadable rather than a wait (`readRegularWithoutWaiting`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
+`authorized_keys` holds no key instead of hanging every read, and nor does a link into /proc, /sys or
+another filesystem the kernel makes up as it is read (`kernelMadeFS`): /proc/kmsg calls itself regular,
+and a read of it takes the host's kernel messages from rsyslog (`readRegularWithoutWaiting`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
 `NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
@@ -1063,8 +1064,10 @@ link lands on the image's file and names the wrong distribution. The reader foll
 link met under `/proc/1/root` against the dashboard's own root, and `..` stops at the host's root, so
 no link reaches a file outside it. It opens and reads without waiting (`readRegularWithoutWaiting`,
 shared with the key-file reader): `O_NONBLOCK`, so a FIFO cannot hold the open; the opened descriptor
-must be a regular file; and the bare descriptor is read, so a /proc file that calls itself regular and
-blocks (kmsg) fails with `EAGAIN` rather than waiting on Go's poller, as an `*os.File` would. It reads at most 64 KiB and
+must be a regular file on a filesystem that keeps what is written (not /proc, /sys or the other
+filesystems the kernel makes up, whose kmsg would block, or hand over the host's kernel messages, while
+calling itself regular); and the bare descriptor is read, so whatever else would wait fails with
+`EAGAIN` rather than waiting on Go's poller, as an `*os.File` would. It reads at most 64 KiB and
 unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in
 double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
 `osrelease.go`, whose strings name an os-release path, however the string is written (quoted, raw, or
