@@ -2471,14 +2471,24 @@ for (const width of [1280, 390]) {
     })
     await page.goto("/proxy")
 
-    const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
-    await expect(rows).toHaveCount(3)
+    // The sites have landed and the cards wait for the check as their ghosts,
+    // one a card, so none changes places when it answers (0.9.3).
+    const ghosts = page.locator("[data-slot=choice-list-skeleton] > li")
+    await expect(ghosts).toHaveCount(3)
     await risen(page)
-    const before = await Promise.all((await rows.all()).map((row) => row.boundingBox()))
-    // One height: a route nginx forwards, and the ingress's, which names no upstream to check.
-    expect(new Set(before.map((box) => box!.height)).size).toBe(1)
+    const before = await Promise.all((await ghosts.all()).map((row) => row.boundingBox()))
 
     release()
+    const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
+    await expect(rows).toHaveCount(3)
+    // One height: a route nginx forwards, and the ingress's, which names no upstream to check.
+    expect(
+      new Set(
+        (await Promise.all((await rows.all()).map((row) => row.boundingBox()))).map(
+          (b) => b!.height,
+        ),
+      ).size,
+    ).toBe(1)
     const legacy = rows.filter({ hasText: "legacy.example.com" })
     // The reading is the card's own state, in words at every width when it is wrong.
     await expect(
@@ -2487,7 +2497,8 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole("list", { name: "Upstreams" })).toHaveCount(0)
     await risen(page)
     const after = await Promise.all((await rows.all()).map((row) => row.boundingBox()))
-    // Nothing hangs under a row, so no row grew and none under it moved.
+    // The cards stand where their ghosts stood: nothing hangs under a row, so
+    // no row grew and none under it moved.
     expect(after.map((box) => [box!.y, box!.height])).toEqual(
       before.map((box) => [box!.y, box!.height]),
     )
