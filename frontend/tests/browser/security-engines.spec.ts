@@ -7,6 +7,7 @@ import {
   crowdsecTrouble,
   iso,
   mockIntrusion,
+  suricata,
   suricataEngine,
   suricataIps,
   suricataMissing,
@@ -459,6 +460,35 @@ test("Suricata opens on its line, its signatures and their events", async ({ pag
   await expect(reference).toHaveAttribute("href", "https://nvd.nist.gov/vuln/detail/CVE-2021-44228")
   // Links open where they are.
   await expect(reference).not.toHaveAttribute("target", /.+/)
+})
+
+test("each signature says its sources and when it was last seen; a time the log lacked is a dash", async ({
+  page,
+}) => {
+  // The backend always counts sources and dates the newest alert: the plain
+  // fixture shows figures in both columns, never the dash.
+  await mock(page, { "/security/suricata/": suricata })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(SURICATA)
+  await loaded(page)
+  const signatures = view(page).getByRole("table", { name: "Signatures that fired" })
+  const mssql = signatures.locator("tbody tr").filter({ hasText: "MSSQL" })
+  await expect(mssql.locator("td").nth(3)).toHaveText("2")
+  await expect(mssql.locator("td").nth(4)).toHaveText(/\bago$/)
+  await expect(signatures.locator("tbody td", { hasText: /^—$/ })).toHaveCount(0)
+
+  // An alert without a time is the one real gap: its Last is a dash.
+  const undated = {
+    ...suricata,
+    topSignatures: suricata.topSignatures.map((s, i) =>
+      i === 0 ? { ...s, lastSeen: undefined } : s,
+    ),
+  }
+  await mock(page, { "/security/suricata/": undated })
+  await page.reload()
+  await loaded(page)
+  await expect(mssql.locator("td").nth(4)).toHaveText("—")
+  await expect(mssql.locator("td").nth(3)).toHaveText("2")
 })
 
 test("a rule no loaded file holds says why", async ({ page }) => {
