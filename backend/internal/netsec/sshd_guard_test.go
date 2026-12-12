@@ -116,8 +116,15 @@ func TestGuardKnowsADenyFromOneHostAndAccountsFromElsewhere(t *testing.T) {
 			t.Errorf("%v: refused a deny from one host: %v", change, err)
 		}
 	}
-	if err := guardSSHLockout(current, map[string]string{"denyusers": "deploy"}); !errors.Is(err, ErrLockout) {
-		t.Errorf("a deny from everywhere: %v", err)
+	// A host part of wildcards alone is every host.
+	for _, deny := range []string{"deploy", "deploy@*", "*@*", "deploy root@**"} {
+		if err := guardSSHLockout(current, map[string]string{"denyusers": deny}); !errors.Is(err, ErrLockout) {
+			t.Errorf("%q, a deny from everywhere: %v", deny, err)
+		}
+		keysOnly := map[string]string{"denyusers": deny, "passwordauthentication": "no", "kbdinteractiveauthentication": "no"}
+		if err := guardSSHLockout(current, keysOnly); !errors.Is(err, ErrLockout) {
+			t.Errorf("%q with passwords off, every keyed account denied: %v", deny, err)
+		}
 	}
 
 	root := writeHost(t, map[string]string{

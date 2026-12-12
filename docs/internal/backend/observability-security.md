@@ -821,7 +821,8 @@ earlier line set moves as a comment (`sshd_penalties.go`).
 `passwd` line names local sources alone: a host that also takes accounts from sssd, LDAP, winbind or
 NIS logs people in as accounts no local file lists). A `DenyUsers` pattern with a host part
 (`alice@203.0.113.5`) shuts the account out from that host only, so neither guard counts it as
-denying the account. A `Match` block that sets its own
+denying the account; a host part of wildcards alone (`alice@*`, `*@*`) is every host, as sshd reads
+it, and counts. A `Match` block that sets its own
   authentication keeps it for whom it matches (its first value per keyword, an `Include`d file's
   included), so an authentication change that leaves an existing block other than the dashboard's own
   with no way to authenticate is refused, naming its file and line. Disabling

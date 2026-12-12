@@ -1269,10 +1269,15 @@ func matchesAny(user string, patterns []string) bool {
 // deniedEverywhere is matchesAny for DenyUsers, where a pattern with a host
 // part refuses the account only from that host: the guards refuse only a
 // certain lockout, and "deny alice from 203.0.113.5" leaves alice every other
-// way in.
+// way in. A host part of wildcards alone ("alice@*", "*@*") is every host,
+// as sshd matches it, and so is a deny everywhere.
 func deniedEverywhere(user string, patterns []string) bool {
 	for _, p := range patterns {
-		if !strings.Contains(p, "@") && matchesAny(user, []string{p}) {
+		_, host, bound := strings.Cut(p, "@")
+		if bound && strings.Trim(host, "*") != "" {
+			continue
+		}
+		if matchesAny(user, []string{p}) {
 			return true
 		}
 	}
