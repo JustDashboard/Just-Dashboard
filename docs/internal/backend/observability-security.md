@@ -1169,6 +1169,14 @@ boundary that held and does not), and the confirmation notice lists it and words
 backend restart the verification says it has none. Firewall, gateway and other Network forms can
 ask the check route; wiring their own forms to it belongs with those owners.
 
+The boundary's evidence comes from the host (`sshd -T`, `systemctl is-active` on sshd's socket unit,
+`ss` for the tunnel peer, `tailscale status` and `tailscale serve status`, every account's key files),
+so a handler test that reads it, `/exposure` or the SSH configuration, or posts a change the boundary
+judges, takes `boundaryHostForTest` (`internal/api/boundary_host_test.go`): a stand-in sshd over a
+configuration tree of its own, or none (`netsec.UseBoundaryHostForTest`, which panics outside a test
+binary), no Tailscale address, and a `PATH` of its own so no tool is found by name.
+`TestTheBoundaryReadsTheStandInSSHD` fails if the boundary reads this machine's sshd instead.
+
 ## Packages: six managers, one interface
 
 `internal/updates` was apt-only, so every RPM, Alpine and Arch host reported *no package manager* —

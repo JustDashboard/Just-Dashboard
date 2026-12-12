@@ -63,6 +63,8 @@ func TestNetworkConfirmationRoutesRequireAdminSession(t *testing.T) {
 }
 
 func TestNetworkConfirmationRequiresReceivedFreshResponse(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	_, router, _ := confirmationRouter(t, auth.RoleAdmin, "session", 7)
 	if response := gwDo(router, http.MethodPost, "/network/changes/pending-one/confirm", `{"challenge":"no-response"}`); response.Code != http.StatusConflict {
 		t.Fatalf("confirmed without fresh response: %d %s", response.Code, response.Body.String())
@@ -115,6 +117,8 @@ func TestPendingHeaderDoesNotEnrollUnsupportedNetworkOwners(t *testing.T) {
 // The verification a confirming session receives carries the access boundary
 // as it is now, paired with the picture taken before the pending apply.
 func TestVerificationComparesTheBoundaryWithItsBeforePicture(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	_, router, _ := confirmationRouter(t, auth.RoleAdmin, "session", 7)
 	held := netsec.AccessBoundary{Checks: []netsec.BoundaryCheck{
 		{ID: "ingress", State: netsec.BoundaryHeld}, {ID: "allowlist", State: netsec.BoundaryHeld},

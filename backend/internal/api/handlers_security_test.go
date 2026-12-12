@@ -302,16 +302,13 @@ func TestDestructiveRoutesShareATighterBudget(t *testing.T) {
 // has to hold at the HTTP layer rather than only in the package.
 func TestSSHApplyRefusesACertainLockout(t *testing.T) {
 	c, _ := newClient(t)
+	// A stand-in sshd, not this machine's: the guard is what refuses.
+	boundaryHostFromDistroForTest(t, "ubuntu-24.04")
 	w := c.do(http.MethodPost, "/api/v1/ssh/config",
 		`{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`,
 		map[string]string{"X-Confirm": "change ssh"})
-	// Either the guard refused it (409) or this machine has no sshd at all
-	// (400). What must never happen is the change going through.
-	if w.Code != http.StatusConflict && w.Code != http.StatusBadRequest {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "would_lock_you_out") {
 		t.Fatalf("got %d: %s", w.Code, w.Body.String())
-	}
-	if w.Code == http.StatusConflict && !strings.Contains(w.Body.String(), "would_lock_you_out") {
-		t.Fatalf("refused for the wrong reason: %s", w.Body.String())
 	}
 }
 
@@ -321,6 +318,7 @@ func TestSSHApplyRefusesACertainLockout(t *testing.T) {
 // so nothing here can reach a real sshd.
 func TestPendingSSHApplyNeedsAnAdministratorSession(t *testing.T) {
 	c, s := newClient(t)
+	boundaryHostForTest(t, "", nil)
 	body := `{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`
 	if w := c.do(http.MethodPost, "/api/v1/ssh/config", body,
 		map[string]string{"X-JD-Network-Apply": "later"}); w.Code != http.StatusBadRequest {
@@ -532,6 +530,8 @@ func TestUpdatesReportIsHonestAboutTheManager(t *testing.T) {
 // delete. What the host's firewall then says is its own business; a machine
 // with none answers 501 and that is a complete answer.
 func TestFirewallRuleEditIsMountedAndNeedsNoPhrase(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	c, _ := newClient(t)
 	w := c.do(http.MethodPut, "/api/v1/firewall/rules/2", `{"action":"allow","port":"8443","protocol":"tcp"}`, nil)
 	switch w.Code {
@@ -614,6 +614,7 @@ func TestFailedLoginSummaryIsAdminOnly(t *testing.T) {
 // GET, so asking is never audited as a change.
 func TestAccessBoundaryAndItsCheckAreReads(t *testing.T) {
 	c, _ := newClient(t)
+	boundaryHostForTest(t, "", nil)
 	w := c.do(http.MethodGet, "/api/v1/security/boundary", "", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("boundary=%d %s", w.Code, w.Body.String())
@@ -639,6 +640,8 @@ func TestAccessBoundaryAndItsCheckAreReads(t *testing.T) {
 // dot, and is refused by every fail2ban mutation before the host's client is
 // run: this machine may have one.
 func TestFail2banMutationsRefuseAReservedJailBeforeTheHost(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	c, _ := newClient(t)
 	routes := map[string]string{
 		"ban":       `{"ip":"203.0.113.9"}`,
@@ -663,6 +666,7 @@ func TestABanInsideTheAllowlistNeedsAcknowledgement(t *testing.T) {
 	_, office, _ := net.ParseCIDR("10.20.0.0/16")
 	s.Cfg.AllowedCIDRs = append(s.Cfg.AllowedCIDRs, office)
 	c := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	boundaryHostForTest(t, "", nil)
 	w := c.do(http.MethodPost, "/api/v1/fail2ban/sshd/ban", `{"ip":"10.20.4.4"}`, nil)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") ||
 		!strings.Contains(w.Body.String(), "10.20.0.0/16") {

@@ -32,11 +32,7 @@ func tailnetSelfAnswering(t *testing.T, ask func(context.Context) []netip.Addr) 
 	})
 }
 
-func tailnetSelfReset() {
-	tailnetSelf.mu.Lock()
-	tailnetSelf.at, tailnetSelf.addrs, tailnetSelf.asking = time.Time{}, nil, nil
-	tailnetSelf.mu.Unlock()
-}
+func tailnetSelfReset() { forgetTailnetSelf() }
 
 // A device renamed with --tun on a host with IPv6 off holds only a CGNAT
 // address, as Cloudflare WARP's does. Tailscale's own word on this node's

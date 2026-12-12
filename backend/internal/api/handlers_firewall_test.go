@@ -34,6 +34,8 @@ func TestFirewallMaturityRoutesKeepTheirCapabilities(t *testing.T) {
 }
 
 func TestFirewallAccessIsReadableByAnyReader(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	s := testServer(t)
 	c := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "fw-reader", auth.RoleReadOnly)}
 	w := c.do(http.MethodGet, "/api/v1/firewall/access", "", nil)
