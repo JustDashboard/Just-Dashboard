@@ -537,17 +537,17 @@ func TestSuricataRuleFileThroughAnAbsoluteLinkInTheHostRoot(t *testing.T) {
 	link("/usr/share/suricata/rules/loop-a.rules", "/usr/share/suricata/rules/loop-b.rules")
 
 	roots := ruleRoots("/etc/suricata/rules", "/etc/suricata/suricata.yaml")
-	open, ok := ruleFileWithin("/etc/suricata/rules/et.rules", roots)
-	if !ok || open != root+"/usr/share/suricata/rules/et.rules" {
-		t.Fatalf("roots %q: open %q %v, want the host's file under its root", roots, open, ok)
+	file, ok := ruleFileWithin("/etc/suricata/rules/et.rules", roots)
+	if !ok || file.open != root+"/usr/share/suricata/rules/et.rules" || file.onHost != "/usr/share/suricata/rules/et.rules" {
+		t.Fatalf("roots %q: %+v %v, want the host's file under its root", roots, file, ok)
 	}
-	if rule, err := findRule(open, 7700003, []byte("7700003")); err != nil || rule == nil || rule.Message != "linked" {
+	if rule, err := findRule(file, 7700003, []byte("7700003")); err != nil || rule == nil || rule.Message != "linked" {
 		t.Fatalf("rule %+v, %v", rule, err)
 	}
 	// What was resolved is opened as resolved: a link put in its place
 	// afterwards is not followed.
 	link("../../../../etc/shadow-like", "/usr/share/suricata/rules/swapped.rules")
-	if rule, err := findRule(root+"/usr/share/suricata/rules/swapped.rules", 7700004, []byte("7700004")); err == nil || rule != nil {
+	if rule, err := findRule(resolvedFile{onHost: "/usr/share/suricata/rules/swapped.rules", open: root + "/usr/share/suricata/rules/swapped.rules"}, 7700004, []byte("7700004")); err == nil || rule != nil {
 		t.Fatalf("a link at the resolved path was followed: %+v, %v", rule, err)
 	}
 	if n, _, err := countRuleFile("/etc/suricata/rules/et.rules"); err != nil || n != 1 {
@@ -569,8 +569,8 @@ func TestSuricataRuleFileThroughAnAbsoluteLinkInTheHostRoot(t *testing.T) {
 		t.Fatal("a pipe at a rule path held the count")
 	}
 	for _, name := range []string{"up.rules", "relative.rules", "absolute.rules", "loop-a.rules"} {
-		if open, ok := ruleFileWithin("/etc/suricata/rules/"+name, roots); ok {
-			t.Errorf("%s: opened %q", name, open)
+		if file, ok := ruleFileWithin("/etc/suricata/rules/"+name, roots); ok {
+			t.Errorf("%s: opened %+v", name, file)
 		}
 	}
 	// ".." stops at the host's root: the escaping links land inside it.

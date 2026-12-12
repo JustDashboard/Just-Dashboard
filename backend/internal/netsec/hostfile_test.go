@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,5 +184,95 @@ func TestEngineReadsResolveOnTheHostBeforeThisProcess(t *testing.T) {
 	hostRoots = []string{"", filepath.Join(host, "absent")}
 	if body, err := readEnvFile(link); err != nil || body != "WHOSE=the container's\n" {
 		t.Fatalf("without a host root: %q, %v", body, err)
+	}
+}
+
+// A level of a resolved path swapped for a link after it was resolved is not
+// followed: Ubuntu's /var/log is the syslog account's group's, and on the
+// RHEL family /etc/suricata and /var/lib/suricata are the suricata
+// account's, so an account other than root can rename a directory and put a
+// link in its place between the resolve and the open. Opened by name, the
+// link was followed in this process's own filesystem.
+func TestEngineReadsNeverFollowALevelSwappedAfterResolving(t *testing.T) {
+	host := t.TempDir()
+	elsewhere := t.TempDir()
+	for _, d := range []string{host + "/var/lib/suricata/rules", elsewhere + "/rules"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(host+"/var/lib/suricata/rules/suricata.rules", []byte("the host's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(elsewhere+"/rules/suricata.rules", []byte("somewhere else\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{host}
+	t.Cleanup(func() { hostRoots = prev })
+	onHost, open, err := resolveHostOpen("/var/lib/suricata/rules/suricata.rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, err := openHostResolved(onHost, open)
+	if err != nil {
+		t.Fatalf("as resolved: %v", err)
+	}
+	f.Close()
+	// The rules directory is swapped for a link, as its owner can.
+	if err := os.Rename(host+"/var/lib/suricata/rules", host+"/var/lib/suricata/old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere+"/rules", host+"/var/lib/suricata/rules"); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, err := openHostResolved(onHost, open); err == nil {
+		b, _ := io.ReadAll(f)
+		f.Close()
+		t.Fatalf("read %q through a level swapped for a link", b)
+	}
+	if _, err := findRule(resolvedFile{onHost: onHost, open: open}, 1, []byte("1")); err == nil {
+		t.Fatal("a rule file was read through a level swapped for a link")
+	}
+	// A path that does not end where it says is not opened either.
+	if _, _, err := openHostResolved("/var/lib/suricata/old/suricata.rules", open); err == nil {
+		t.Fatal("opened a path whose host name does not match it")
+	}
+	// Resolved again, the link is followed as the host follows it, and on
+	// the host it leads nowhere.
+	if b, err := readHostFile("/var/lib/suricata/rules/suricata.rules", 64); err == nil {
+		t.Fatalf("resolved again: read %q", b)
+	}
+}
+
+// Where the host's root is there, this process's own is not tried: a host
+// link that leads nowhere on the host was resolved under the own root next,
+// in the container's filesystem, and the container's file was read.
+func TestEngineReadsTryTheOwnRootOnlyWithoutTheHosts(t *testing.T) {
+	own := t.TempDir()
+	host := t.TempDir()
+	link, target := own+"/etc/suricata.env", own+"/usr/share/suricata.env"
+	for _, root := range []string{"", host} {
+		if err := os.MkdirAll(root+filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, root+link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("WHOSE=the container's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{"", host}
+	t.Cleanup(func() { hostRoots = prev })
+	if body, err := readEnvFile(link); err == nil {
+		t.Fatalf("read %q: a link that leads nowhere on the host led into the container", body)
+	}
+	if _, _, ok := hostResolved(link); ok {
+		t.Fatal("resolved under the own root while the host's is there")
 	}
 }

@@ -579,7 +579,7 @@ func (s *Service) PlanSuricataInterface(ctx context.Context, iface string) (*Sur
 	if err != nil {
 		return nil, err
 	}
-	f, st, err := openRegularNoWait(open, false)
+	f, st, err := openHostResolved(onHost, open)
 	if err != nil {
 		return nil, err
 	}
@@ -643,7 +643,7 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 	// The plan was read when the request came; what is there now is
 	// written over only while it is still what was read, so an edit made
 	// in between, by hand or by another move, is not lost.
-	if now, err := suricataFileNow(path, plan.File); err != nil || !bytes.Equal(now, plan.original) {
+	if now, err := suricataFileNow(plan, path); err != nil || !bytes.Equal(now, plan.original) {
 		return fmt.Errorf("%s changed since the page read it, so nothing was written; open the page again to see it as it is", plan.File)
 	}
 	if err := writeFileKeepingOwner(path, []byte(plan.content), plan.mode, plan.uid, plan.gid); err != nil {
@@ -655,7 +655,7 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 	restore := func(why string) error {
 		out.Status("%s — putting the previous file back", why)
 		defer forgetSuricataLayout()
-		if now, err := suricataFileNow(path, plan.File); err != nil || !bytes.Equal(now, []byte(plan.content)) {
+		if now, err := suricataFileNow(plan, path); err != nil || !bytes.Equal(now, []byte(plan.content)) {
 			return fmt.Errorf("%s was changed by something else meanwhile and was left as it is", plan.File)
 		}
 		return writeFileKeepingOwner(path, plan.original, plan.mode, plan.uid, plan.gid)
@@ -842,13 +842,19 @@ var runLong = func(ctx context.Context, limit time.Duration, name string, args .
 
 // suricataFileNow is what the file the interface change writes holds now,
 // read as the plan read it.
-func suricataFileNow(path, name string) ([]byte, error) {
-	f, _, err := openRegularNoWait(path, false)
+func suricataFileNow(plan *SuricataInterfacePlan, path string) ([]byte, error) {
+	var f *os.File
+	var err error
+	if plan.open != "" {
+		f, _, err = openHostResolved(plan.onHost, plan.open)
+	} else {
+		f, _, err = openRegularNoWait(path, false)
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return readAtMost(f, name, suricataConfigMax)
+	return readAtMost(f, plan.File, suricataConfigMax)
 }
 
 // writeFileKeepingOwner replaces a file through a temporary file beside it,

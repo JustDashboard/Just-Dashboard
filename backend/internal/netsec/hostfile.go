@@ -6,7 +6,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -38,6 +41,70 @@ func openRegularNoWait(path string, follow bool) (*os.File, os.FileInfo, error) 
 	if err != nil {
 		return nil, nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
+	return regularFromPathFD(fd, path)
+}
+
+// openHostResolved opens a path resolveHostOpen or hostResolved gave (onHost,
+// reached at open) as openRegularNoWait does, every level of onHost taken
+// without following a link: each was resolved to a real directory or file,
+// so a link met now was put there since. Opened by name, a level of the
+// path swapped for a link after it was resolved was followed in this
+// process's own filesystem. Accounts other than root can do that on a stock
+// install: Ubuntu's /var/log is the syslog account's group's, and on the RHEL
+// family /etc/suricata and /var/lib/suricata are the suricata account's.
+func openHostResolved(onHost, open string) (*os.File, os.FileInfo, error) {
+	root, ok := strings.CutSuffix(open, onHost)
+	if !ok || !filepath.IsAbs(onHost) {
+		return nil, nil, &os.PathError{Op: "open", Path: open, Err: errHostNotRegular}
+	}
+	if root == "" {
+		root = "/"
+	}
+	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, &os.PathError{Op: "open", Path: open, Err: err}
+	}
+	levels := strings.Split(strings.Trim(onHost, "/"), "/")
+	for i, name := range levels {
+		if name == "" || name == "." || name == ".." {
+			unix.Close(fd)
+			return nil, nil, &os.PathError{Op: "open", Path: open, Err: errHostNotRegular}
+		}
+		next, err := openatNoFollow(fd, name)
+		unix.Close(fd)
+		if err != nil {
+			return nil, nil, &os.PathError{Op: "open", Path: open, Err: err}
+		}
+		fd = next
+		if i == len(levels)-1 {
+			break
+		}
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+			unix.Close(fd)
+			return nil, nil, &os.PathError{Op: "open", Path: open, Err: errHostLevelChanged}
+		}
+	}
+	return regularFromPathFD(fd, open)
+}
+
+// errHostLevelChanged is a level of a resolved path that is no longer a
+// directory: a link or something else was put in its place.
+var errHostLevelChanged = errors.New("a level of the path changed after it was resolved")
+
+func openatNoFollow(dir int, name string) (int, error) {
+	for {
+		fd, err := unix.Openat(dir, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != unix.EINTR {
+			return fd, err
+		}
+	}
+}
+
+// regularFromPathFD opens for reading the file an O_PATH descriptor holds,
+// when it is a regular file on a filesystem whose files are what they say,
+// through /proc/self/fd, and closes the descriptor.
+func regularFromPathFD(fd int, path string) (*os.File, os.FileInfo, error) {
 	defer unix.Close(fd)
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil {
@@ -126,14 +193,14 @@ var engineStatfsMagic = func(fd int) (int64, error) {
 }
 
 // openHostRegular opens a host path as openRegularNoWait does, its links
-// resolved as on the host (resolveHostOpen). The resolved path's last level
-// is no link, and one swapped in since is not followed.
+// resolved as on the host (resolveHostOpen). No level of the resolved path
+// is a link, and one swapped in since is not followed (openHostResolved).
 func openHostRegular(path string) (*os.File, os.FileInfo, error) {
-	_, open, err := resolveHostOpen(path)
+	onHost, open, err := resolveHostOpen(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	return openRegularNoWait(open, false)
+	return openHostResolved(onHost, open)
 }
 
 // resolveHostOpen is a host path with its links resolved as on the host
@@ -154,22 +221,28 @@ func resolveHostOpen(path string) (onHost, open string, err error) {
 	return "", "", err
 }
 
-// hostRootsHostFirst is hostRoots with this process's own root ("") tried
-// last. The container mounts the host's /etc and /var/log at their own paths
-// and the whole host at /host: a host link found under the own root, as
-// /etc/default/suricata -> /usr/share/..., is resolved there in the
+// hostRootsHostFirst is the host roots engine reads resolve under: the
+// host's own (/host) where it is there, and this process's root ("") only
+// where it is not. The container mounts the host's /etc and /var/log at their
+// own paths and the whole host at /host: a host link found under the own
+// root, as /etc/default/suricata -> /usr/share/..., is resolved there in the
 // container's /usr, and where the container has that path its file was read,
 // not the host's (a link into /proc read the dashboard's own process). Under
-// /host the same link leads where it leads on the host. Without /host, as
-// when the backend runs on the host itself, the own root is the host's.
+// /host the same link leads where it leads on the host, and one that leads
+// nowhere there is not there: tried under the own root next, it read the
+// container's file again. Without /host, as when the backend runs on the
+// host itself, the own root is the host's.
 func hostRootsHostFirst() []string {
 	out := make([]string, 0, len(hostRoots))
 	for _, root := range hostRoots {
-		if root != "" {
+		if root == "" {
+			continue
+		}
+		if st, err := os.Stat(root); err == nil && st.IsDir() {
 			out = append(out, root)
 		}
 	}
-	if len(out) < len(hostRoots) {
+	if len(out) == 0 && slices.Contains(hostRoots, "") {
 		out = append(out, "")
 	}
 	return out
