@@ -41,6 +41,14 @@ describe("match", () => {
     expect(excluded(`/srv/${name}`, [pattern])).toBe(false)
     expect(performance.now() - started).toBeLessThan(500)
   })
+
+  test("stays linear on characters of several bytes, which it reads a byte at a time", () => {
+    const started = performance.now()
+    expect(match(`${"*é".repeat(40)}*😀`, "é".repeat(4096))).toBe(false)
+    expect(match(`${"*[é-😀]".repeat(40)}*b`, "😀".repeat(4096))).toBe(false)
+    expect(excluded(`/srv/${"日本".repeat(2048)}`, [`${"*?".repeat(40)}*b`])).toBe(false)
+    expect(performance.now() - started).toBeLessThan(500)
+  })
 })
 
 describe("excluded", () => {
