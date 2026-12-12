@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ func TestLoginsAuthLogPartStopsAtItsCountedSize(t *testing.T) {
 	var got []AuthEvent
 	f := newSSHDFolder(func(ev AuthEvent) { got = append(got, ev) })
 	// The budget reaches into the long first line.
-	readAuthLogPart(authLogPart{path: path, info: info, from: 100 << 10}, f, time.Now().Add(time.Minute))
+	readAuthLogPart(context.Background(), authLogPart{path: path, info: info, from: 100 << 10}, f, time.Now().Add(time.Minute))
 	f.done()
 	if len(got) != 1 || got[0].User != "root" {
 		t.Fatalf("read %+v, want only root's attempt: the long line passed over, the late one not reached", got)
@@ -69,12 +70,13 @@ func TestLoginsAuthLogTimeBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The read again reaches back over the current file and no further.
-	old, floor := authLogMaxTime, authLogRetryFloor
-	authLogMaxTime, authLogRetryFloor = -time.Second, info.Size()
-	t.Cleanup(func() { authLogMaxTime, authLogRetryFloor = old, floor })
-	events, exists, oldest, capped := readAuthLog("/var/log/auth.log", now.Add(-48*time.Hour))
-	if !exists || !capped {
+	// The first read is stopped at once; the read again reaches back over
+	// the current file and no further.
+	share, floor := authLogFirstShare, authLogRetryFloor
+	authLogFirstShare, authLogRetryFloor = -1, info.Size()
+	t.Cleanup(func() { authLogFirstShare, authLogRetryFloor = share, floor })
+	events, exists, oldest, capped, err := readAuthLog(context.Background(), "/var/log/auth.log", now.Add(-48*time.Hour), time.Time{})
+	if err != nil || !exists || !capped {
 		t.Fatalf("exists %v capped %v: a read past its time is cut and says so", exists, capped)
 	}
 	if len(events) != 1 || events[0].User != "root" {
@@ -108,9 +110,9 @@ func TestLoginsAuthLogPackedPastItsAllowanceLeavesNoHole(t *testing.T) {
 	if err := os.Chtimes(path+".2.gz", now.Add(-30*time.Hour), now.Add(-30*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	events, exists, oldest, capped := readAuthLog("/var/log/auth.log", now.Add(-48*time.Hour))
-	if !exists || !capped {
-		t.Fatalf("exists %v capped %v", exists, capped)
+	events, exists, oldest, capped, err := readAuthLog(context.Background(), "/var/log/auth.log", now.Add(-48*time.Hour), time.Time{})
+	if err != nil || !exists || !capped {
+		t.Fatalf("exists %v capped %v err %v", exists, capped, err)
 	}
 	for _, ev := range events {
 		if ev.User == "packed" {
@@ -119,6 +121,76 @@ func TestLoginsAuthLogPackedPastItsAllowanceLeavesNoHole(t *testing.T) {
 	}
 	if len(events) != 2 || !oldest.Equal(now.Add(-20*time.Hour).Truncate(time.Microsecond)) {
 		t.Fatalf("events %+v begins %v, want middle and root from the file after the hole", events, oldest)
+	}
+}
+
+// The whole read, the read again included, ends by its bound: a read again
+// stopped too keeps nothing, and the record is said to begin now, not at a
+// first line with the newest hours missing.
+func TestLoginsAuthLogReadAgainStoppedKeepsNothing(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	stamp := func(at time.Time) string { return at.Format("2006-01-02T15:04:05.000000+00:00") }
+	path := hostPathOf("/var/log/auth.log")
+	loginsWriteAuthLog(t, path+".1", []string{stamp(now.Add(-30*time.Hour)) + " web-1 sshd[7]: Failed password for old from 203.0.113.9 port 2 ssh2"}, now.Add(-20*time.Hour))
+	loginsWriteAuthLog(t, path, []string{stamp(now.Add(-time.Minute)) + " web-1 sshd[8]: Failed password for root from 203.0.113.9 port 2 ssh2"}, now)
+	share := authLogFirstShare
+	authLogFirstShare = -1
+	t.Cleanup(func() { authLogFirstShare = share })
+	began := time.Now()
+	events, exists, oldest, capped, err := readAuthLog(context.Background(), "/var/log/auth.log", now.Add(-48*time.Hour), time.Now().Add(time.Nanosecond))
+	if err != nil || !exists || !capped || len(events) != 0 {
+		t.Fatalf("events %+v exists %v capped %v err %v: a read again past the bound keeps nothing and says it was cut", events, exists, capped, err)
+	}
+	if oldest.Before(began) {
+		t.Fatalf("begins %v, want now: nothing was kept", oldest)
+	}
+}
+
+// A request that has gone stops the read, and nothing it half read is kept
+// or handed to the next request.
+func TestLoginsAuthLogStopsWithItsRequest(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	loginsWriteAuthLog(t, hostPathOf("/var/log/auth.log"), []string{now.Format("2006-01-02T15:04:05.000000+00:00") + " web-1 sshd[8]: Failed password for root from 203.0.113.9 port 2 ssh2"}, now)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := sshdEvents(ctx, now.Add(-time.Hour)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v, want the request's own", err)
+	}
+	if freshSSHDScan() != nil {
+		t.Fatal("a stopped read was kept for the next request")
+	}
+}
+
+// The files are opened when the budget is counted: a rotation between that
+// and the read (auth.log renamed to auth.log.1, a new auth.log begun) reads
+// what was counted, not the files that took their names.
+func TestLoginsAuthLogReadsWhatItCounted(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	stamp := func(at time.Time) string { return at.Format("2006-01-02T15:04:05.000000+00:00") }
+	path := hostPathOf("/var/log/auth.log")
+	loginsWriteAuthLog(t, path+".1", []string{stamp(now.Add(-5*time.Hour)) + " web-1 sshd[7]: Failed password for older from 203.0.113.9 port 2 ssh2"}, now.Add(-4*time.Hour))
+	loginsWriteAuthLog(t, path, []string{stamp(now.Add(-time.Hour)) + " web-1 sshd[8]: Failed password for newer from 203.0.113.9 port 2 ssh2"}, now)
+	files := append([]string{path}, rotations(filepath.Dir(path), filepath.Base(path))...)
+	parts, _, _, _ := planAuthLog(files, now.Add(-48*time.Hour), authLogMaxBytes)
+	defer closeAuthLogParts(parts)
+	// logrotate runs: .1 goes to .2, the current file to .1, a new one starts.
+	if err := os.Rename(path+".1", path+".2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".1"); err != nil {
+		t.Fatal(err)
+	}
+	loginsWriteAuthLog(t, path, []string{stamp(now) + " web-1 CRON[3]: pam_unix(cron:session): session opened for user root"}, now)
+	events, _, _, _, _ := foldAuthLog(context.Background(), parts, now.Add(-48*time.Hour), time.Time{})
+	var users []string
+	for _, ev := range events {
+		users = append(users, ev.User)
+	}
+	if strings.Join(users, ",") != "older,newer" {
+		t.Fatalf("read %v, want older then newer, each once", users)
 	}
 }
 
