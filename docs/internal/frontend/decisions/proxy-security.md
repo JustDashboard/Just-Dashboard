@@ -13,15 +13,15 @@ from 0.7.1 the overview, Firewall and SSH each drew a wiring picture on the page
 in the `WireNode`/`AnimatedBeam` vocabulary the deployment and Configuration pictures
 speak, with the line as the state (dashed where a layer is missing, red where one is off, amber
 where it works but should not be relied on, moving where it carries). The overview's
-(`perimeter.tsx`, removed in 0.9.3) was the two ways onto the machine — the internet's through the firewall, fail2ban
+(`perimeter.tsx` (removed in 0.9.3)) was the two ways onto the machine — the internet's through the firewall, fail2ban
 and sshd, and this browser's through the allowlist to the dashboard — and it described the layers
 and their states, not the reach of every port. The strip of seven posture checks above it
-(`posture-strip.tsx`) and the findings it narrowed went with the automatic posture findings in
+(`posture-strip.tsx` (removed)) and the findings it narrowed went with the automatic posture findings in
 0.7.5. Firewall's (`network/firewall-picture.tsx`) folds the rules by where they lead — in from the
 internet, through the firewall, out to each admitted port drawn as the product that answers there,
 or into the default (`firewall-reading.ts`, unit-tested) — and its rule table names each action in
 a `--tag-*` hue (drawn down the row's edge as well until 0.9.1), ending on the default as its last
-row. SSH's doors (`ssh-picture.tsx`) were removed in 0.9.3 at the operator's request: the same
+row. SSH's doors, `ssh-picture.tsx` (removed), went in 0.9.3 at the operator's request: the same
 facts are its Overview's findings and the table of how a login gets in, which say what is wrong and
 open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
@@ -45,7 +45,7 @@ engines, fifteen tiles and four framed tables, into one column nearly six thousa
 opens on an identity line (`HostIdentity` laid out as a project's header) whose state is the worst
 thing true of any engine (`posture` in `security/intrusion-model.ts`, unit-tested) and whose one
 command bans by hand through either engine (`ban-dialog.tsx`). It had a `WireFlow` picture under
-that line (`intrusion-picture.tsx`, the internet, this server and each engine on a wire); 0.9.3 took
+that line (`intrusion-picture.tsx` (removed), the internet, this server and each engine on a wire); 0.9.3 took
 it out with every picture (*No illustrations* in `standard.md`), and the page is the container page's family
 now: the line, then a view strip. **Overview** (`intrusion-overview.tsx`, the default) is findings
 (`intrusionFindings`, unit-tested: nothing installed, fail2ban stopped, a jail on a missing log,
@@ -97,7 +97,7 @@ for ufw, sshd or an unknown interface. Source choices in the firewall dialog use
 
 **Since 0.8.7 the overview and Logins open on a line and a picture, with no tile row.** The
 overview's five linked tiles stood between its identity line and the picture, and four of them said
-what a node already said. The picture (`perimeter.tsx`) stood directly under the line from then until 0.9.3 and
+what a node already said. The picture, `perimeter.tsx` (removed), stood directly under the line from then until 0.9.3 and
 carried each reading on its node: the peers and sockets on the internet's, the policy, the rule
 count and the open ports on the firewall's, the jails and bans on fail2ban's, how a login gets in
 (`ssh-reading.ts`) on sshd's, and a fifth node for who is signed in. A node's mark is the way to its

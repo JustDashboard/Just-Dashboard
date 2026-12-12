@@ -508,9 +508,12 @@ its first address: `100.0.0.0/8` holds addresses outside the tailnet and is `pub
 entry (`::ffff:100.64.0.0/106`) is graded as the IPv4 range it is, and entries that together cover
 one family's whole space (`0.0.0.0/1` with `128.0.0.0/1`) are `open` as `0.0.0.0/0` is. The tailnet
 is `100.64.0.0/10` and Tailscale's IPv6 `fd7a:115c:a1e0::/48`; link-local ranges count as private.
-Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`) or by the kernel's
-`DEVTYPE=wireguard` in `/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is
-still found; `TailnetInterface` names the Tailscale device that is up, for the boundary. The setting lives in an env file nobody re-reads after
+Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`; not `tunl0`, the
+kernel's IP-in-IP device Calico brings up) or by the kernel's `DEVTYPE=wireguard` in
+`/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is still found. Tailscale's
+device is the one named `tailscale*` or holding an address in its `fd7a:115c:a1e0::/48`, which no other
+network hands out, so `tailscaled --tun=<name>` is found too; an ISP's CGNAT address on an ordinary
+device is not a tailnet. `TailnetInterface` names that device, for the boundary. The setting lives in an env file nobody re-reads after
 install day, which is exactly why it belongs on screen. The handler adds `Client`, the address the
 request arrived from — `DescribeExposure` stays pure — because every lockout guard on the Security
 pages compares against that address and the pages should say what it is; the jail tuning offers it to
@@ -993,7 +996,12 @@ engines' hints, the package that brings `last` back) reads os-release through on
 `netsec/osrelease.go`: `/etc/os-release`, then `/usr/lib/os-release`, through the host's root
 (`hostexec.HostPath`). The container mounts the host's `/etc` without its `/usr`, and on most
 distributions `/etc/os-release` is a relative link into `/usr/lib`, so read at its own path the
-link lands on the image's file and names the wrong distribution.
+link lands on the image's file and names the wrong distribution. The reader follows each link itself
+(`resolveUnderRoot`), one name at a time with the host's root as `/`: the kernel resolves an absolute
+link met under `/proc/1/root` against the dashboard's own root, and `..` stops at the host's root, so
+no link reaches a file outside it. It reads at most 64 KiB of a regular file and unquotes values as
+os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in double quotes).
+`TestOnlyOneReaderOfOSRelease` fails on any other file in the package that names an os-release path.
 
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs

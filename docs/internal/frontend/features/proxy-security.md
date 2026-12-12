@@ -178,9 +178,8 @@ available. SSH edits are reviewed and protected by lockout guards; intrusion con
 capabilities, confirmation and audit. Automatic posture findings and settings recommendation
 comparisons were removed in 0.7.5
 
-Since 0.8.7 the overview is its identity line, the picture of the ways in and the access-boundary
-report: the picture's nodes carry the readings (connections, firewall, fail2ban, sshd, who is signed
-in) and their marks link to Connections, Firewall, Intrusion, SSH and Logins. Logins
+From 0.8.7 to 0.9.3 the overview was its identity line, a picture of the ways in and the
+access-boundary report; what it is now is below. Logins
 (`/security/logins`, 0.9.3) opens on this server's identity line, then three views in the address:
 Sessions (`?tab=` absent: the findings, then Signed in now with End behind `system.admin` and
 `destructive`), History (`?tab=history`: the login record by day, searched as `?q=`, filtered by
@@ -233,12 +232,17 @@ that head, with its count, on every Security page): a tone dot, a few words, the
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
 Intrusion's engine tab, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes, wait until every one of them has
-landed, and are one quiet "Nothing needs attention" line when none applies. **Protection**
+landed, and are one quiet "Nothing needs attention" line when none applies; with a read failed
+and nothing found the line is "Not every layer could be read" in amber instead (`somethingUnread`),
+so an empty list is never an all-clear. **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
 word, then *through*, *now* and *open to*. A row whose read is out holds its height with bones, a
 failed one says "unreadable" with Retry, and one the reader may not read says "administrators only"
-and is never asked for; on a phone each layer is a card. The **Access boundary** (`BoundaryPanel`)
+and is never asked for; a row whose read failed after it answered keeps its words with "Not
+updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
+and the cards switch by the panel's own width (`@3xl/protection`), not the window's, so beside an
+open sidebar at 820px each layer is a card, as on a phone; the boundary's rows do the same. The **Access boundary** (`BoundaryPanel`)
 lists Caddy-only ingress, allowlist, tailnet, SSH tunnels and preview boundaries as held, broken or
 unknown, with "4 of 5 held" in its head; a broken one is also a finding. Automatic posture findings
 and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.3 findings are not
@@ -290,7 +294,7 @@ that route returning (see the decisions page).
   would cut the way in, and confirming it acknowledges it.
 - **Intrusion** (0.9.3) opens on an identity line whose state is the worst thing true of any engine
   and whose command bans an address through either engine (`ban-dialog.tsx`), then a view strip
-  (`intrusion-panels.tsx`). The picture that stood under the line (`intrusion-picture.tsx`) is gone.
+  (`intrusion-panels.tsx`). The picture that stood under the line, `intrusion-picture.tsx` (removed), is gone.
   The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix, the engines as a
   framed table (what each reads, its state, what it holds; an absent one is a row with Install, never
   a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
