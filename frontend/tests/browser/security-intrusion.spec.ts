@@ -7,6 +7,7 @@ import {
   fail2banOnRocky,
   jails,
   mockIntrusion,
+  sshdBans,
   sshdPolicy,
   suricata,
   suricataEngine,
@@ -376,10 +377,67 @@ test("your own address blocked is the first finding, marked in the list and neve
   await expect(view(page)).toContainText("Your address is blocked")
   await expect(view(page)).toContainText("100.110.34.9 is held by CrowdSec.")
   const mine = view(page).locator("[data-slot=blocked-row]").filter({ hasText: "100.110.34.0/24" })
-  await expect(mine.getByText("you", { exact: true })).toBeVisible()
+  await expect(mine.getByText("your address", { exact: true })).toBeVisible()
   await mine.getByRole("button", { name: "Actions for 100.110.34.0/24" }).click()
   await expect(page.getByRole("menuitem", { name: "Release from CrowdSec" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Block for good" })).toHaveCount(0)
+
+  // On a phone the mark leads the second line, and the range above it is whole.
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(mine.locator("[data-slot=tag]")).toBeHidden()
+  await expect(mine.getByText("your address ·", { exact: false })).toBeVisible()
+  const fits = await mine
+    .locator("td")
+    .first()
+    .evaluate((cell) => {
+      const line = cell.firstElementChild as HTMLElement
+      const edge = line.getBoundingClientRect().right
+      return [...line.querySelectorAll("*")].every(
+        (child) => child.getBoundingClientRect().right <= edge + 0.5,
+      )
+    })
+  expect(fits).toBe(true)
+})
+
+test("a jail holding your own address marks it, whole on a phone, every row one height", async ({
+  page,
+}) => {
+  await mockIntrusion(page, [], {
+    overrides: {
+      "/fail2ban/sshd/bans": {
+        ...sshdBans,
+        bans: [...sshdBans.bans, { ...sshdBans.bans[0], ip: "100.110.34.9" }],
+      },
+    },
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/security/intrusion/jails/sshd")
+  const rows = page.getByRole("table", { name: "Banned addresses" }).locator("[data-slot=ban-row]")
+  const mine = rows.filter({ hasText: "100.110.34.9" })
+  await expect(rows).toHaveCount(3)
+  // At a desk the mark stands beside the address.
+  await expect(mine.locator("[data-slot=tag]", { hasText: "your address" })).toBeVisible()
+
+  // On a phone it leads the row's second line, where it is never cut.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(mine.locator("[data-slot=tag]")).toBeHidden()
+  await expect(mine.getByText("your address ·", { exact: false })).toBeVisible()
+  // The address is whole, and so is the mark: only the line's tail may be cut.
+  const whole = await mine
+    .locator("td")
+    .first()
+    .evaluate((cell) => {
+      const [line, second] = [...cell.children] as HTMLElement[]
+      const mark = second.querySelector<HTMLElement>(".text-destructive")!
+      return (
+        line.scrollWidth <= line.clientWidth + 1 &&
+        mark.getBoundingClientRect().right <= second.getBoundingClientRect().right + 0.5
+      )
+    })
+  expect(whole).toBe(true)
+  expect(new Set(await rowHeights(rows)).size).toBe(1)
 })
 
 test("passwords on SSH with no jail watching it is a finding that goes to the setting", async ({
@@ -599,6 +657,10 @@ test("a ban that would lock the operator out is refused beside its field", async
   await expect(refusal).toContainText("covers your own address")
   // The dialog stays open on the field it is about, with what was typed.
   await expect(field).toHaveValue("198.51.100.0/24")
+  // The refusal was about the value sent: another value clears it.
+  await field.fill("203.0.113.77")
+  await expect(dialog.getByText("covers your own address")).toHaveCount(0)
+  await expect(dialog.getByRole("button", { name: "Ban", exact: true })).toBeEnabled()
   expect(
     mutations.filter((m) => (m.body as { value?: string })?.value === "100.64.0.0/10"),
   ).toEqual([])
@@ -676,6 +738,11 @@ test("every engine's refused addresses are folded into one list by address", asy
     .getByRole("dialog", { name: "Release 203.0.113.9" })
     .getByRole("button", { name: "Release", exact: true })
     .click()
+  // One toast for one release: the dialog adds no "completed" of its own.
+  await expect(
+    page.locator("[data-sonner-toast]").filter({ hasText: "203.0.113.9 released" }),
+  ).toHaveCount(1)
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "completed" })).toHaveCount(0)
   await expect
     .poll(() => mutations.find((m) => m.method === "DELETE")?.path)
     .toBe("/security/crowdsec/decisions/11")
@@ -816,9 +883,15 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
     .toEqual({ ip: "198.51.100.4", add: true })
 
   // The rest of its verbs are behind the line's menu.
+  // Release all asks first, naming how many go, and sends nothing until it is answered.
   await page.getByRole("button", { name: "More actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Release all" }).click()
+  const asked = page.getByRole("dialog", { name: "Release all in sshd" })
+  await expect(asked).toContainText("2 addresses may connect again")
+  expect(mutations.some((m) => m.path === "/fail2ban/sshd/unban-all")).toBe(false)
+  await asked.getByRole("button", { name: "Release all" }).click()
   await expect.poll(() => mutations.some((m) => m.path === "/fail2ban/sshd/unban-all")).toBe(true)
+  await expect(asked).toHaveCount(0)
   await page.getByRole("button", { name: "More actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Tune" }).click()
   const tuning = page.getByRole("dialog", { name: "Tune sshd" })
@@ -832,6 +905,59 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
   // The way back opens the engine the jail belongs to.
   await page.locator("[data-slot=page-context]").getByRole("link", { name: "Intrusion" }).click()
   await expect(page).toHaveURL(/\/security\/intrusion\?tab=fail2ban$/)
+})
+
+test("an action's whole name is read on a jail's page, wide or narrow", async ({ page }) => {
+  // Its label column is the Policy list's: a name longer than it wraps
+  // rather than losing the part that tells actions apart.
+  await mockIntrusion(page, [])
+  for (const width of [2000, 820, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto("/security/intrusion/jails/sshd")
+    await loaded(page)
+    const name = page.locator("dt").filter({ hasText: /^iptables-multiport$/ })
+    await expect(name).toBeVisible()
+    const cut = await name
+      .locator("span")
+      .evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1)
+    expect(cut, `${width}`).toBe(false)
+  }
+})
+
+test("a Release all that fails part way reads the jail again", async ({ page }) => {
+  // Released in batches: one that failed after others went through still
+  // released those, so the list is read again rather than left as it was.
+  await mockIntrusion(page, [], {
+    refuse: {
+      "POST /fail2ban/sshd/unban-all": {
+        status: 502,
+        code: "refused",
+        message: "fail2ban-client: the second batch failed",
+      },
+    },
+  })
+  let reads = 0
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === "/api/v1/fail2ban/sshd/bans"
+    )
+      reads++
+  })
+  await page.goto("/security/intrusion/jails/sshd")
+  const banned = page
+    .getByRole("table", { name: "Banned addresses" })
+    .locator("[data-slot=ban-row]")
+  await expect(banned).toHaveCount(2)
+  const before = reads
+  await page.getByRole("button", { name: "More actions for sshd" }).click()
+  await page.getByRole("menuitem", { name: "Release all" }).click()
+  await page
+    .getByRole("dialog", { name: "Release all in sshd" })
+    .getByRole("button", { name: "Release all" })
+    .click()
+  // Well inside the page's 20-second poll, so only the refresh can pass it.
+  await expect.poll(() => reads, { timeout: 2_000 }).toBeGreaterThan(before)
 })
 
 test("a jail that reads nothing says so first, and a name fail2ban lacks is said", async ({
@@ -863,9 +989,40 @@ test("a jail that reads nothing says so first, and a name fail2ban lacks is said
   await expect(page.getByText("/var/log/nginx/error.log is not on this host")).toBeVisible()
   await expect(page.getByText("Nobody is banned right now.")).toBeVisible()
 
+  // A jail fail2ban would not report on is not watching, whatever its zeros say.
+  await mockIntrusion(page, [], {
+    overrides: {
+      "/fail2ban/": {
+        ...jails,
+        jails: [
+          {
+            ...jails.jails[0],
+            currentlyBanned: 0,
+            bannedIps: [],
+            error: "Sorry but the jail 'sshd' does not exist",
+          },
+        ],
+      },
+    },
+  })
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.locator("[data-slot=jail-identity]")).toContainText("not answering")
+  await expect(page.locator("[data-slot=jail-identity]")).not.toContainText("watching")
+  await expect(page.getByText("fail2ban would not report on it")).toBeVisible()
+
   await page.goto("/security/intrusion/jails/postfix")
   await expect(page.getByText("fail2ban has no jail named postfix")).toBeVisible()
   await expect(page.getByRole("link", { name: "Intrusion" }).last()).toBeVisible()
+})
+
+test("a jail's page says nothing about its bans until fail2ban has answered", async ({ page }) => {
+  await mockIntrusion(page)
+  // fail2ban's status never lands: the bans are not asked for, and nobody is said to be free.
+  await page.route("**/api/v1/fail2ban/", () => new Promise(() => {}))
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  await page.waitForTimeout(800)
+  await expect(page.getByText("Nobody is banned right now.")).toHaveCount(0)
 })
 
 test("a ban across the access boundary is shown first and sent acknowledged", async ({ page }) => {
@@ -992,6 +1149,12 @@ test("a fail2ban that runs and does not answer is not offered Start", async ({ p
   await page.goto("/security/intrusion?tab=fail2ban")
   const state = view(page).locator("[data-slot=missing-thing]")
   await expect(state).toContainText("fail2ban is running and not answering")
+  await expect(page.locator("[data-slot=intrusion-identity]")).toContainText(
+    "fail2ban not answering",
+  )
+  // Its unit is up: the engine is not answering, which is not "not running".
+  await expect(view(page).locator("[data-slot=engine-head]")).toContainText("not answering")
+  await expect(view(page).locator("[data-slot=engine-head]")).not.toContainText("not running")
   await expect(state.getByRole("button", { name: "Start" })).toHaveCount(0)
   await expect(state.getByRole("button", { name: "Log" })).toBeVisible()
 })

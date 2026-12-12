@@ -59,7 +59,12 @@ admission families retain their existing stronger checks.
 the saved configuration and journal under its in-process mutation mutex, then
 releases the mutex before reading the kernel. It rereads both sources at the end.
 A change makes `consistent=false`, the aggregate result unknown, and the repair
-plan blocked. Kernel observations are not an atomic snapshot across commands.
+plan blocked. The read waits at most two seconds for the mutex
+(`driftServiceWait`): a network change holds it across its host commands, and
+also while it waits for the journal lock behind an SSH apply's socket move or
+put-back, up to a minute. Past that the read goes on without the mutex and
+reports `consistent=false` the same way, so the polled page never hangs on it.
+Kernel observations are not an atomic snapshot across commands.
 An absent, invalid or unsupported saved spec leaves desired state unknown.
 
 ## Boot evidence

@@ -569,6 +569,41 @@ var ErrSessionNotFound = errors.New("no interactive login is running as that pro
 // ErrSessionStillOpen is a session that was asked to end and did not.
 var ErrSessionStillOpen = errors.New("the session was asked to end and is still open")
 
+// ErrSessionHoldsDashboard is a session the dashboard itself runs inside: one
+// started from a shell, as a development run or an install without the
+// container is. Ending it stops the dashboard, and with it the page that would
+// say so; it is refused.
+var ErrSessionHoldsDashboard = errors.New("the dashboard runs inside this session")
+
+// selfPID is this process as the host numbers it (the dashboard shares the
+// host's PID namespace). A variable so the guard can be tested.
+var selfPID = os.Getpid
+
+// holdsDashboard reports whether a session contains this process: its leader
+// is one of the dashboard's ancestors, or logind put the dashboard in the
+// session's scope.
+func holdsDashboard(sess LoginSession) bool {
+	self := selfPID()
+	if sess.ID != "" {
+		if data, err := os.ReadFile(procRoot + "/" + strconv.Itoa(self) + "/cgroup"); err == nil &&
+			strings.Contains(string(data), "/session-"+sess.ID+".scope") {
+			return true
+		}
+	}
+	pid := self
+	for depth := 0; pid > 1 && depth < 64; depth++ {
+		if pid == int(sess.PID) {
+			return true
+		}
+		st, ok := readProcStat(pid)
+		if !ok {
+			return false
+		}
+		pid = st.ppid
+	}
+	return false
+}
+
 // Disconnect ends one interactive login.
 //
 // The guard is the whole feature: the PID is looked up in the session list
@@ -588,7 +623,7 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 	if pid <= 1 {
 		return LoginSession{}, fmt.Errorf("invalid process id")
 	}
-	if int(pid) == os.Getpid() {
+	if int(pid) == selfPID() {
 		return LoginSession{}, ErrSessionNotFound
 	}
 	sessions, err := listSessions(ctx)
@@ -606,6 +641,9 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 	if target.ID == "" && !leaderOfLogin(target) {
 		return LoginSession{}, fmt.Errorf("%w (%d): the process started after the login it is listed for, so the record is stale", ErrSessionNotFound, pid)
 	}
+	if holdsDashboard(target) {
+		return target, ErrSessionHoldsDashboard
+	}
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ended := false
@@ -618,23 +656,76 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 			return target, fmt.Errorf("could not end the session: %w", err)
 		}
 	}
-	// A shell that traps HUP, or a scope logind is still stopping, can take a
-	// moment; past that it is still open, and saying "ended" would be a lie.
+	return target, waitSessionGone(ctx, func(after []LoginSession) bool {
+		_, still := findSession(after, pid)
+		return still
+	})
+}
+
+// waitSessionGone reads the list again until still says the session has left
+// it. A shell that traps HUP, or a scope logind is still stopping, can take a
+// moment; past that it is still open, and saying "ended" would be a lie.
+func waitSessionGone(ctx context.Context, still func([]LoginSession) bool) error {
 	for wait := 0; wait < 6; wait++ {
 		select {
 		case <-ctx.Done():
-			return target, ctx.Err()
+			return ctx.Err()
 		case <-time.After(endWait):
 		}
 		after, err := listSessions(ctx)
 		if err != nil {
-			return target, nil
+			return nil
 		}
-		if _, still := findSession(after, pid); !still {
-			return target, nil
+		if !still(after) {
+			return nil
 		}
 	}
-	return target, ErrSessionStillOpen
+	return ErrSessionStillOpen
+}
+
+// ErrInvalidSessionID is a logind session id that is not one: logind names
+// sessions with letters and digits.
+var ErrInvalidSessionID = errors.New("not a logind session id")
+
+// DisconnectSessionID ends one interactive login by logind's id, for a
+// session whose leader has gone (it lists with no process, so the PID route
+// cannot name it) and whose scope still holds what it started. It takes the
+// same guard as Disconnect: the id must be on the list this package builds,
+// the dashboard's own session is refused, and the list is read again after.
+// There is no signal to fall back on, since there is no leader to send it to.
+func (s *Service) DisconnectSessionID(ctx context.Context, id string) (LoginSession, error) {
+	if len(id) > 64 || !logindIDRe.MatchString(id) {
+		return LoginSession{}, ErrInvalidSessionID
+	}
+	sessions, err := listSessions(ctx)
+	if err != nil {
+		return LoginSession{}, err
+	}
+	target, ok := findSessionID(sessions, id)
+	if !ok {
+		return LoginSession{}, fmt.Errorf("%w (session %s)", ErrSessionNotFound, id)
+	}
+	if holdsDashboard(target) {
+		return target, ErrSessionHoldsDashboard
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := hostCommand(runCtx, "loginctl", "terminate-session", id); err != nil {
+		return target, fmt.Errorf("could not end the session: %w", err)
+	}
+	return target, waitSessionGone(ctx, func(after []LoginSession) bool {
+		_, still := findSessionID(after, id)
+		return still
+	})
+}
+
+func findSessionID(sessions []LoginSession, id string) (LoginSession, bool) {
+	for _, sess := range sessions {
+		if sess.ID == id {
+			return sess, true
+		}
+	}
+	return LoginSession{}, false
 }
 
 // loginStartGrace is how much later than the recorded login its process may

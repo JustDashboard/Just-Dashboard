@@ -41,6 +41,7 @@ import { BanDialog } from "@/components/security/ban-dialog"
 import { covers } from "@/components/security/blocks"
 import { FAIL2BAN_LOG } from "@/components/security/host-logs"
 import {
+  jailState,
   readsNothing,
   watchWords,
   type Fail2banStatus,
@@ -53,6 +54,7 @@ import {
   useJailRelease,
 } from "@/components/security/jail-panel"
 import { AddressLine } from "@/components/security/line-list"
+import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
 
@@ -161,12 +163,13 @@ function JailBody() {
       label: "Release all",
       icon: LockOpen,
       disabled: release.busy || !jail || jail.currentlyBanned === 0,
-      run: () => void release.releaseAll(name),
+      run: () => release.releaseAll(name, jail?.currentlyBanned ?? 0),
     },
   ]
   const line = admin && jail ? IdentityVerbs({ verbs, name }) : {}
   const gone = Boolean(status.data && !jail)
   const watch = jail ? watchWords(jail) : undefined
+  const state = jail ? jailState(jail) : undefined
 
   return (
     <>
@@ -180,24 +183,7 @@ function JailBody() {
             loading={!jail}
             logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
             title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state={
-              jail ? (
-                readsNothing(jail) ? (
-                  <Status tone="danger" label="reads nothing" />
-                ) : (
-                  <Status
-                    tone={jail.currentlyBanned > 0 ? "warning" : "running"}
-                    label={
-                      jail.currentlyBanned > 0
-                        ? `${jail.currentlyBanned.toLocaleString()} banned now`
-                        : "watching"
-                    }
-                  />
-                )
-              ) : (
-                true
-              )
-            }
+            state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
             facts={
               jail && watch ? (
                 <>
@@ -261,6 +247,7 @@ function JailBody() {
               <BannedNow
                 name={name}
                 bans={bans}
+                waiting={!status.data}
                 total={jail?.currentlyBanned}
                 offenders={offenders.data}
                 client={client}
@@ -290,6 +277,7 @@ function JailBody() {
         </Tabs>
       )}
 
+      {release.dialog}
       <BanDialog
         open={banning}
         onOpenChange={setBanning}
@@ -402,6 +390,7 @@ function JailFindings({
 function BannedNow({
   name,
   bans,
+  waiting,
   total,
   offenders,
   client,
@@ -410,6 +399,8 @@ function BannedNow({
 }: {
   name: string
   bans: { data?: JailBans; error?: Error; loading: boolean; refresh: () => void }
+  /** fail2ban's status is still out, so the bans have not been asked for yet. */
+  waiting: boolean
   total?: number
   offenders?: BanSummary
   client?: string
@@ -438,7 +429,7 @@ function BannedNow({
     <Section title="Banned now" count={total}>
       {bans.error && !bans.data ? (
         <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
-      ) : bans.loading && !bans.data ? (
+      ) : waiting || (bans.loading && !bans.data) ? (
         <LoadingRows rows={3} hold />
       ) : list.length === 0 ? (
         <EmptyNote>Nobody is banned right now.</EmptyNote>
@@ -498,8 +489,7 @@ function BannedNow({
           </Panel>
           {bans.data?.capped && total !== undefined && (
             <span className="numeric text-hint text-muted-foreground">
-              {list.length.toLocaleString()} of {total.toLocaleString()}; the list stops at{" "}
-              {list.length.toLocaleString()}
+              {list.length.toLocaleString()} of {total.toLocaleString()} listed
             </span>
           )}
         </div>
@@ -520,16 +510,29 @@ function BanRow({
   verbs: Verb[]
 }) {
   const until = ban.permanent ? "for good" : ban.until ? relativeTime(ban.until) : "—"
+  const since = ban.since ? relativeTime(ban.since) : undefined
   return (
     <TableRow data-slot="ban-row">
+      {/* A phone's column holds the address and no more: there the mark for
+          the reader's own address leads a second line, which says when it was
+          banned (that column is a desk's), and every row has it, so every row
+          is one height. */}
       <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[36%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={ban.ip} />
-          {mine && <Tag tone="danger">you</Tag>}
+          {mine && (
+            <Tag tone="danger" className="hidden shrink-0 @2xl/banned:inline-flex">
+              {YOUR_ADDRESS}
+            </Tag>
+          )}
+        </span>
+        <span className="block truncate text-hint text-muted-foreground @2xl/banned:hidden">
+          {mine && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
+          {since ? `banned ${since}` : "\u00a0"}
         </span>
       </TableCell>
       <TableCell className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:table-cell">
-        {ban.since ? relativeTime(ban.since) : "—"}
+        {since ?? "—"}
       </TableCell>
       <TableCell className="numeric w-full py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:w-auto">
         {until}

@@ -1,0 +1,177 @@
+[
+ {
+  "capacity": 0,
+  "created_at": "2026-12-12T12:36:04Z",
+  "decisions": [
+   {
+    "duration": "29m57.910906588s",
+    "id": 5,
+    "origin": "cscli",
+    "scenario": "test captcha",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "captcha",
+    "value": "198.51.100.9"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 5,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "test captcha",
+  "scenario": "test captcha",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "198.51.100.9",
+   "scope": "Ip",
+   "value": "198.51.100.9"
+  },
+  "start_at": "2026-12-12 12:36:04 +0000 UTC",
+  "stop_at": "2026-12-12 12:36:04 +0000 UTC",
+  "uuid": "28814ecc-2e89-4a91-b1e4-e5740f1eead9"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-12T12:36:04Z",
+  "decisions": [
+   {
+    "duration": "59m57.91089411s",
+    "id": 4,
+    "origin": "cscli",
+    "scenario": "test country",
+    "scope": "Country",
+    "simulated": false,
+    "type": "ban",
+    "value": "XX"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 4,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "test country",
+  "scenario": "test country",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "XX",
+   "scope": "Country",
+   "value": "XX"
+  },
+  "start_at": "2026-12-12 12:36:04 +0000 UTC",
+  "stop_at": "2026-12-12 12:36:04 +0000 UTC",
+  "uuid": "d15475fa-b5c5-468c-a20f-0952e2297e5b"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-12T12:36:03Z",
+  "decisions": [
+   {
+    "duration": "1h59m56.910892247s",
+    "id": 3,
+    "origin": "cscli",
+    "scenario": "test range",
+    "scope": "Range",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.0/24"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 3,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "test range",
+  "scenario": "test range",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "203.0.113.0/24",
+   "scope": "Range",
+   "value": "203.0.113.0/24"
+  },
+  "start_at": "2026-12-12 12:36:03 +0000 UTC",
+  "stop_at": "2026-12-12 12:36:03 +0000 UTC",
+  "uuid": "4c9b8863-192d-4f86-9dec-c0f3e03fb54c"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-12T12:36:03Z",
+  "decisions": [
+   {
+    "duration": "23h59m56.910890424s",
+    "id": 2,
+    "origin": "cscli",
+    "scenario": "test v6",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "2001:db8::7"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 2,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "test v6",
+  "scenario": "test v6",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "2001:db8::7",
+   "scope": "Ip",
+   "value": "2001:db8::7"
+  },
+  "start_at": "2026-12-12 12:36:03 +0000 UTC",
+  "stop_at": "2026-12-12 12:36:03 +0000 UTC",
+  "uuid": "4971d50d-49b0-4d79-9f20-909db3ccf960"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-12T12:36:02Z",
+  "decisions": [
+   {
+    "duration": "3h59m55.910888951s",
+    "id": 1,
+    "origin": "cscli",
+    "scenario": "test ban",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "198.51.100.4"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 1,
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "localhost",
+  "message": "test ban",
+  "scenario": "test ban",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "198.51.100.4",
+   "scope": "Ip",
+   "value": "198.51.100.4"
+  },
+  "start_at": "2026-12-12 12:36:02 +0000 UTC",
+  "stop_at": "2026-12-12 12:36:02 +0000 UTC",
+  "uuid": "61336941-43b6-46b7-9ff3-d4613e93c89e"
+ }
+]

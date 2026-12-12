@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -103,6 +104,13 @@ type SuricataLog struct {
 	Logrotate bool `json:"logrotate"`
 }
 
+// SuricataRefusedFile is an environment file systemd will not read, and
+// Stops whether that keeps the service from starting.
+type SuricataRefusedFile struct {
+	Path  string `json:"path"`
+	Stops bool   `json:"stops"`
+}
+
 // SuricataView is what the page draws.
 type SuricataView struct {
 	Installed bool   `json:"installed"`
@@ -118,6 +126,10 @@ type SuricataView struct {
 	Mode       string `json:"mode"`
 	ModeSource string `json:"modeSource,omitempty"`
 	InlineVia  string `json:"inlineVia,omitempty"`
+	// Refused is an environment file the unit names that systemd refuses
+	// whole, because a line of it is not valid UTF-8: the engine runs without
+	// anything in it, or, where the unit names it without "-", does not start.
+	Refused *SuricataRefusedFile `json:"refused,omitempty"`
 	// Alerts are the newest first; Scanned is how many alerts the tail held,
 	// which is what the counts below are over.
 	Alerts        []SuricataAlert     `json:"alerts"`
@@ -175,6 +187,9 @@ func (s *Service) Suricata(ctx context.Context, allow func(path string) (string,
 		}
 	}
 	svc := readSuricataService(ctx)
+	if svc.Refused != "" {
+		v.Refused = &SuricataRefusedFile{Path: svc.Refused, Stops: svc.RefusedStops}
+	}
 	layout := readSuricataLayout(ctx, svc.Config)
 	v.Layout = layout.Source
 	v.Mode, v.ModeSource, v.InlineVia = suricataModeOf(svc, layout)
@@ -209,6 +224,12 @@ func (s *Service) Suricata(ctx context.Context, allow func(path string) (string,
 	if err != nil {
 		if os.IsNotExist(err) {
 			v.LogError = "Suricata has not written " + layout.Eve + " yet"
+		} else if errors.Is(err, errHostLevelChanged) {
+			// No level of eve.json's path is followed if it is a link
+			// (tailFile). In the container that is also a host folder
+			// linked out of /var/log, which it cannot follow: say so, and
+			// what to change, rather than that something changed.
+			v.LogError = "A folder on the way to " + layout.Eve + " is a link, which is not followed; point default-log-dir in suricata.yaml at the folder itself"
 		} else {
 			v.LogError = err.Error()
 		}
@@ -298,7 +319,7 @@ func suricataModeOf(svc suricataService, layout suricataLayout) (mode, source, v
 			return "ids", source, ""
 		}
 	}
-	if b, err := os.ReadFile(hostPath(suricataDefaultFile)); err == nil && !svc.Read {
+	if b, err := readHostFile(suricataDefaultFile, envFileMax); err == nil && !svc.Read {
 		sc := bufio.NewScanner(bytes.NewReader(b))
 		for sc.Scan() {
 			line := strings.TrimSpace(sc.Text())
@@ -323,15 +344,15 @@ func suricataModeOf(svc suricataService, layout suricataLayout) (mode, source, v
 // file of the full ET set is tens of megabytes, so the count is kept for as
 // long as the file's size and time are unchanged.
 func countRuleFile(path string) (int, time.Time, error) {
-	f, err := os.Open(hostPath(path))
+	// A rule file the host reaches through an absolute link resolves on the
+	// host, not in the dashboard's own filesystem, and only a regular file
+	// is opened: a pipe at a rule path would have held the engines page's
+	// poll, and a device would have been opened by it.
+	f, st, err := openHostRegular(path)
 	if err != nil {
 		return 0, time.Time{}, err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return 0, time.Time{}, err
-	}
 	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
 	ruleCounts.Lock()
 	n, ok := ruleCounts.m[key]
@@ -365,20 +386,23 @@ var ruleCounts = struct {
 	m map[string]int
 }{m: map[string]int{}}
 
-// tailFile reads the last n bytes of a file, from the start of a whole line.
+// tailFile reads the last n bytes of a regular file, from the start of a
+// whole line. Nothing else at the path is opened: a pipe left where eve.json
+// was would have held the engines page's poll. No level of the path is
+// followed if it is a link (openHostResolved from /): the route hands
+// eve.json's path with its links resolved and that resolved path checked
+// against the log roots, so a link found there now was put there since, and
+// the copy beside it (eve.json.1) is never checked against them, so a link
+// left there by the account that owns the log directory (suricata's, on the
+// RHEL family) would have been read wherever it led. On Ubuntu the syslog
+// account's group can swap /var/log/suricata itself.
 func tailFile(path string, n int64) ([]byte, error) {
-	f, err := os.Open(path)
+	path = filepath.Clean(path)
+	f, st, err := openHostResolved(path, path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if st.IsDir() {
-		return nil, fmt.Errorf("%s is a directory", path)
-	}
 	start := st.Size() - n
 	if start < 0 {
 		start = 0
@@ -449,8 +473,10 @@ func logrotateNamesSuricata() bool {
 		if e.IsDir() {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(hostPath(logrotateDir), e.Name()))
-		if err == nil && len(b) < 64<<10 && bytes.Contains(b, []byte("suricata")) {
+		// An entry that is a link is followed as on the host, inside the
+		// host's root: followed from here it would lead into the container.
+		b, err := readHostFile(filepath.Join(logrotateDir, e.Name()), 64<<10)
+		if err == nil && bytes.Contains(b, []byte("suricata")) {
 			return true
 		}
 	}

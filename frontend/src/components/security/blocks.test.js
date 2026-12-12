@@ -69,6 +69,17 @@ test("an address is covered by itself and by any range it sits in, IPv6 too", ()
   expect(covers("", "100.110.34.9")).toBe(false)
 })
 
+test("an IPv4 address written in IPv6 is the IPv4 address it is", () => {
+  // A dual-stack listener reports the reader as ::ffff:a.b.c.d.
+  expect(covers("100.64.0.0/10", "::ffff:100.110.34.9")).toBe(true)
+  expect(covers("::ffff:100.110.34.9", "100.110.34.9")).toBe(true)
+  expect(covers("::ffff:100.64.0.0/106", "100.110.34.9")).toBe(true)
+  expect(covers("203.0.113.0/24", "::ffff:100.110.34.9")).toBe(false)
+  expect(asPrefix("::FFFF:192.0.2.6")).toBe("192.0.2.6/32")
+  expect(isBanValue("::ffff:192.0.2.0/64")).toBe(false)
+  expect(heldBy("::ffff:203.0.113.9", view).same?.value).toBe("203.0.113.9")
+})
+
 test("a ban takes an address or a range, and nothing half-typed", () => {
   expect(isBanValue("203.0.113.9")).toBe(true)
   expect(isBanValue(" 198.51.100.0/24 ")).toBe(true)

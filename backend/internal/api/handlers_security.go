@@ -46,6 +46,10 @@ func (s *Server) mountSecurityRoutes(r chi.Router) {
 			r.Use(httpx.RequireCapability(auth.CapSystemAdmin))
 			s.destructive(r, func(r chi.Router) {
 				r.Method(http.MethodPost, "/{pid}/disconnect", s.handle(s.handleDisconnectSession))
+				// A session whose leader has gone lists with no process, so
+				// it is named by logind's id instead; the static segment
+				// wins over {pid} in chi's routing.
+				r.Method(http.MethodPost, "/logind/{id}/disconnect", s.handle(s.handleDisconnectSessionID))
 			})
 		})
 	})
@@ -135,6 +139,11 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if !pending {
+		if err := s.sshChangeAwaitingConfirmation(r); err != nil {
+			return err
+		}
+	}
 	if err := s.boundaryGate(r, "ssh.config", netsec.BoundaryProposal{Kind: "ssh", Settings: req.Settings}, req.AcknowledgeBoundary); err != nil {
 		return err
 	}
@@ -152,6 +161,10 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		case errors.Is(err, netsec.ErrSELinuxPort):
 			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_selinux"})
 			return httpx.Err(http.StatusConflict, "selinux_port", err.Error())
+		case errors.Is(err, netsec.ErrSSHSideEffect):
+			// The write would move a directive the review never showed.
+			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_side_effect"})
+			return httpx.Err(http.StatusConflict, "would_also_change", err.Error())
 		}
 		return httpx.Refused(err)
 	}
@@ -166,10 +179,35 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		Kind:       "ssh.apply",
 		Title:      "Applying SSH settings: " + strings.Join(plan.Applied, ", "),
 		Target:     plan.File, Timeout: 2 * time.Minute,
-	}, func(ctx context.Context, out jobs.Emitter) error {
-		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+	}, s.immediateSSHJob(plan))
+	return nil
+}
+
+// applyImmediateSSHPlan is the apply an immediate SSH job runs, given the
+// hold the plan carries; tests stand in for it, as for applyPendingSSHPlan.
+var applyImmediateSSHPlan = func(s *Server, ctx context.Context, plan *netsec.SSHApplyPlan, out jobs.Emitter,
+	hold func() (func(), error)) (*netsec.SSHApplyResult, error) {
+	return s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+}
+
+// immediateSSHJob writes an SSH save that has no watchdog. The pending-change
+// check the request passed ran before the job, which may then wait behind a
+// pending apply's write; so the write itself refuses while an SSH change is
+// unsettled, or that change's put-back would undo this save after it said
+// done.
+func (s *Server) immediateSSHJob(plan *netsec.SSHApplyPlan) jobs.Runner {
+	return func(ctx context.Context, out jobs.Emitter) error {
+		var hold func() (func(), error)
+		if s.modules.network != nil {
+			hold = s.modules.network.HoldImmediateSSHWrite
+			plan.HoldWrite(hold)
+		}
+		res, err := applyImmediateSSHPlan(s, ctx, plan, out, hold)
 		if err != nil {
+			var open *netx.SSHChangeOpenError
 			switch {
+			case errors.As(err, &open):
+				return fmt.Errorf("%s Nothing was written", sshPendingRefusal(open.Phase))
 			case errors.Is(err, netsec.ErrSSHRestore):
 				// Nothing below may say "restored": the previous files did
 				// not go back, and the error names which.
@@ -185,8 +223,39 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 			return fmt.Errorf("the configuration is valid and written, but sshd did not reload: %s", res.ReloadError)
 		}
 		return res.Failure()
-	})
-	return nil
+	}
+}
+
+// sshChangeAwaitingConfirmation refuses an immediate save while a pending SSH
+// change waits for its confirmation. That change's watchdog restores the
+// files it snapshotted unless confirmed, so a save written on top of it would
+// be undone with it after its own job said done. (A pending save is refused
+// by the journal itself.)
+func (s *Server) sshChangeAwaitingConfirmation(r *http.Request) error {
+	if s.modules.network == nil {
+		return nil
+	}
+	view, err := s.modules.network.ConfirmationStatus(r.Context(), 0)
+	if err != nil || view.Change == nil || view.Change.Subsystem != "sshd" || view.Change.Settled() {
+		return nil
+	}
+	httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_pending_change", "phase": view.Change.Phase})
+	return httpx.Err(http.StatusConflict, "ssh_change_pending", sshPendingRefusal(view.Change.Phase))
+}
+
+// sshPendingRefusal says what holds the save and the way out. A degraded
+// change was put back only in part, and the host puts it back again at every
+// boot until a restore succeeds, so a save made meanwhile would be undone
+// then: its way out is the restore, which the administrator who applied it
+// can run again from the notice at the top of the page.
+func sshPendingRefusal(phase string) string {
+	switch phase {
+	case "degraded":
+		return "The last SSH change could not be fully put back, and the host tries again at every boot. Restore it again from the notice at the top of the page (the administrator who applied it can, or any administrator once that account is gone), then apply."
+	case "awaiting_confirmation":
+		return "An SSH change is waiting for confirmation. Confirm it, or let it be put back, then apply again."
+	}
+	return "Another SSH change is being applied or put back. Apply again in a minute."
 }
 
 // pendingSSHApply reads the opt-in a network mutation uses. It is refused
@@ -241,8 +310,41 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		Kind:       "ssh.apply",
 		Title:      "Applying SSH settings until confirmed: " + strings.Join(plan.Applied, ", "),
 		Target:     plan.File, Timeout: 2 * time.Minute,
-	}, func(ctx context.Context, out jobs.Emitter) error {
-		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+	}, s.pendingSSHJob(change, plan))
+	return nil
+}
+
+// applyPendingSSHPlan is the apply a pending SSH job runs, given the hold
+// and guard the plan carries. Tests stand in for it: netsec's host seams are
+// its own, and the real apply would read this machine's sshd files.
+var applyPendingSSHPlan = func(s *Server, ctx context.Context, plan *netsec.SSHApplyPlan, out jobs.Emitter,
+	hold func() (func(), error), guard func(func() error) error) (*netsec.SSHApplyResult, error) {
+	return s.modules.netsec.ApplySSHPlan(ctx, plan, out)
+}
+
+// pendingSSHJob writes a begun SSH change and records how it ended.
+func (s *Server) pendingSSHJob(change *netx.SSHChange, plan *netsec.SSHApplyPlan) jobs.Runner {
+	return func(ctx context.Context, out jobs.Emitter) error {
+		// The journal moves from begun to prepared just before the write and
+		// holds the watchdog off until it is done, so a timer that fires while
+		// this waits for another apply settles it rather than putting the
+		// snapshot back over that apply's save. The socket moves only while
+		// the change is still the written one: a watchdog that put everything
+		// back first leaves the socket alone.
+		hold := func() (func(), error) { return s.modules.network.HoldSSHChange(change) }
+		guard := func(step func() error) error { return s.modules.network.GuardSSHChange(change, step) }
+		plan.HoldWrite(hold)
+		plan.GuardSocketMove(guard)
+		res, err := applyPendingSSHPlan(s, ctx, plan, out, hold, guard)
+		if err != nil && res != nil && !res.Written {
+			// Refused before its write: another save changed the files since
+			// the snapshot, or the watchdog settled the change first, and
+			// putting the snapshot back would undo that other save.
+			if _, aerr := s.modules.network.AbandonSSHChange(ctx, change); aerr != nil {
+				return fmt.Errorf("SSH recovery needs attention: %w", errors.Join(err, aerr))
+			}
+			return fmt.Errorf("%w; nothing was written", err)
+		}
 		if err == nil {
 			err = res.Failure()
 		}
@@ -256,8 +358,7 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		out.Status("Applied until confirmed. Verify a new dashboard response and confirm before %s, or the host restores the previous SSH configuration.",
 			change.ExpiresAt.Local().Format(time.TimeOnly))
 		return nil
-	})
-	return nil
+	}
 }
 
 // handleDisconnectSession ends one interactive login.
@@ -276,6 +377,47 @@ func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request)
 	}
 	httpx.JSON(w, http.StatusOK, session)
 	return nil
+}
+
+// handleDisconnectSessionID ends one interactive login by logind's session
+// id: the way to end a session whose leader has gone and that lists with no
+// process. The id is checked against the live list inside netsec, as the PID
+// is, and the answers and the audit are the PID route's.
+func (s *Server) handleDisconnectSessionID(w http.ResponseWriter, r *http.Request) error {
+	id := chi.URLParam(r, "id")
+	session, err := s.modules.netsec.DisconnectSessionID(r.Context(), id)
+	if errors.Is(err, netsec.ErrInvalidSessionID) {
+		return httpx.BadRequest("invalid session id")
+	}
+	detail := map[string]any{"session": id, "tty": session.TTY, "from": session.From}
+	if errors.Is(err, netsec.ErrSessionStillOpen) {
+		detail["result"] = "still_open"
+		httpx.SetAudit(r, "ssh.session.disconnect", session.User, detail)
+	}
+	if err != nil {
+		return disconnectRefusal(err)
+	}
+	httpx.SetAudit(r, "ssh.session.disconnect", session.User, detail)
+	httpx.NoContent(w)
+	return nil
+}
+
+// disconnectRefusal is the answer for a session that was not ended, the same
+// from the Logins page and from an account's page: gone already (404), the
+// dashboard's own (409), or asked and still open (409).
+func disconnectRefusal(err error) error {
+	switch {
+	case errors.Is(err, netsec.ErrSessionNotFound):
+		return httpx.Err(http.StatusNotFound, "session_not_found",
+			"That login is no longer running; it may have ended already.")
+	case errors.Is(err, netsec.ErrSessionHoldsDashboard):
+		return httpx.Err(http.StatusConflict, "session_holds_dashboard",
+			"The dashboard itself runs inside this session; ending it would stop the dashboard.")
+	case errors.Is(err, netsec.ErrSessionStillOpen):
+		return httpx.Err(http.StatusConflict, "session_still_open",
+			"The session was asked to end and is still open.")
+	}
+	return httpx.Refused(err)
 }
 
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) error {
@@ -499,6 +641,9 @@ func (s *Server) handleJailUnbanAll(w http.ResponseWriter, r *http.Request) erro
 	jail := chi.URLParam(r, "jail")
 	count, err := s.modules.netsec.UnbanAll(r.Context(), jail)
 	if err != nil {
+		// Released in batches: a batch that failed after others went through
+		// still released those, and the trail says how many.
+		httpx.SetAudit(r, "fail2ban.unban.all", jail, map[string]any{"count": count, "result": "failed"})
 		return httpx.Refused(err)
 	}
 	httpx.SetAudit(r, "fail2ban.unban.all", jail, map[string]any{"count": count})

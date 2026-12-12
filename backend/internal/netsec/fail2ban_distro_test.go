@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -354,6 +355,37 @@ func TestBanRefusesEveryAddressAndLoopback(t *testing.T) {
 	}
 }
 
+// fail2ban holds an address as the ban route wrote it, and answers 0 to the
+// same address written another way (captured on Debian 12: unbanip of
+// ::ffff:192.0.2.6 released nothing, 192.0.2.6 released it). Nothing that
+// starts with a dash or is not an address reaches the client.
+func TestReleaseFindsAnAddressWrittenAnotherWay(t *testing.T) {
+	calls := f2bHost(t, map[string]string{
+		"set sshd unbanip ::ffff:192.0.2.6": "0",
+		"set sshd unbanip 192.0.2.6":        "1",
+		"set sshd unbanip 2001:DB8::7":      "0",
+		"set sshd unbanip 2001:db8::7":      "1",
+	})
+	s := New()
+	if _, err := s.Unban(t.Context(), "sshd", "::ffff:192.0.2.6"); err != nil {
+		t.Errorf("mapped: %v", err)
+	}
+	if _, err := s.Unban(t.Context(), "sshd", "2001:DB8::7"); err != nil {
+		t.Errorf("upper case: %v", err)
+	}
+	for _, bad := range []string{"-1.2.3.4", "--all", "-h", "192.0.2.1 198.51.100.1", "192.0.2.0/33"} {
+		if _, err := s.Unban(t.Context(), "sshd", bad); err == nil {
+			t.Errorf("unban %q reached the client", bad)
+		}
+		if _, err := s.Ban(t.Context(), "sshd", bad, ""); err == nil {
+			t.Errorf("ban %q reached the client", bad)
+		}
+	}
+	if len(*calls) != 4 {
+		t.Errorf("calls = %v", *calls)
+	}
+}
+
 // Releasing every ban names them, many to a call: `set <jail> unbanip --all`
 // releases nothing (every release above answers 0 to it).
 func TestUnbanAllReleasesByNameInBatches(t *testing.T) {
@@ -437,182 +469,497 @@ func TestJournalBansAreLinear(t *testing.T) {
 }
 
 // fakeFail2banDir points the configuration at a directory of the test's own,
-// with an sshd filter that names a journal match.
+// with a jail.conf, an sshd filter that names a journal match, and nothing
+// of the host's: fail2banPython reads no server script.
 func fakeFail2banDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "filter.d"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, sub := range []string{"filter.d", "jail.d", "action.d"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "filter.d", "sshd.conf"),
-		[]byte("[Definition]\njournalmatch = _SYSTEMD_UNIT=sshd.service + _COMM=sshd\n"), 0o644); err != nil {
-		t.Fatal(err)
+	files := map[string]string{
+		"jail.conf":                     "[INCLUDES]\nbefore = paths-debian.conf\n[sshd]\nenabled = false\n",
+		"paths-debian.conf":             "[DEFAULT]\nsshd_log = /var/log/auth.log\n",
+		"jail.d/defaults-debian.conf":   "[sshd]\nenabled = true\n",
+		"filter.d/sshd.conf":            "[Definition]\njournalmatch = _SYSTEMD_UNIT=sshd.service + _COMM=sshd\n",
+		"filter.d/nginx-http-auth.conf": "[Definition]\nfailregex = x\n",
 	}
-	if err := os.WriteFile(filepath.Join(dir, "filter.d", "nginx-http-auth.conf"), []byte("[Definition]\nfailregex = x\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	prev := fail2banDirs
-	fail2banDirs = []string{dir}
-	t.Cleanup(func() { fail2banDirs = prev })
+	prev, prevServers := fail2banDirs, fail2banServers
+	fail2banDirs, fail2banServers = []string{dir}, nil
+	t.Cleanup(func() { fail2banDirs, fail2banServers = prev, prevServers })
 	return dir
 }
 
-// A write fail2ban refuses is put back; a configuration that was already
-// refused before the write (Debian 12's sshd on a missing auth.log) keeps it
-// with a warning rather than refusing every change.
-func TestDropInWritesAreTestedAndPutBack(t *testing.T) {
+// f2bTestRun is a fake fail2ban-client -t over the test's directory: the
+// configuration "fails" when its drop-in is one of refused, and on the line
+// refused names. It records what the live drop-in held while a copy was
+// tested, and refuses to run on a cancelled context, as runOnHost does.
+type f2bTestRun struct {
+	t       *testing.T
+	live    string
+	refused map[string]string
+	// seenLive is the live drop-in as it was during each copy's test.
+	seenLive []string
+	copies   []string
+}
+
+func (f *f2bTestRun) run(ctx context.Context, name string, args ...string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if name != fail2banClient {
+		return "", errors.New("unexpected " + name)
+	}
+	dropIn := f.live
+	switch {
+	case len(args) == 3 && args[0] == "-c" && args[2] == "-t":
+		dropIn = filepath.Join(args[1], "jail.d", jailOverrideFile)
+		f.copies = append(f.copies, args[1])
+		body, _ := os.ReadFile(f.live)
+		f.seenLive = append(f.seenLive, string(body))
+		if _, err := os.Stat(filepath.Join(args[1], "filter.d", "sshd.conf")); err != nil {
+			f.t.Errorf("the copy is not whole: %v", err)
+		}
+	case len(args) == 1 && args[0] == "-t":
+	default:
+		return "", errors.New("unexpected " + strings.Join(args, " "))
+	}
+	body, _ := os.ReadFile(dropIn)
+	if line, ok := f.refused[string(body)]; ok {
+		return "ERROR   Failed during configuration: " + line + "\nERROR   ERROR: test configuration failed\n",
+			errors.New("exit status 255")
+	}
+	return "OK: configuration test is successful\n", nil
+}
+
+// Every write to the drop-in is tested in a copy before it replaces the
+// live file, so the live file is never one fail2ban refused: not during the
+// test, not after a refusal, not when the request is cancelled part way.
+func TestDropInIsTestedInACopyBeforeItReplacesTheLiveFile(t *testing.T) {
 	dir := fakeFail2banDir(t)
 	path := filepath.Join(dir, "jail.d", jailOverrideFile)
 	prevRun, prevHas := run, hasTool
 	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
 	hasTool = func(string) bool { return true }
-
-	refuse := map[string]bool{}
-	run = func(_ context.Context, name string, args ...string) (string, error) {
-		if strings.Join(args, " ") != "-t" {
-			return "", errors.New("unexpected")
-		}
-		body, _ := os.ReadFile(path)
-		if refuse[string(body)] {
-			return testdata(t, "fail2ban/debian-12/test-broken.txt"), errors.New("exit status 255")
-		}
-		return "OK: configuration test is successful\n", nil
-	}
+	fake := &f2bTestRun{t: t, live: path, refused: map[string]string{}}
+	run = fake.run
 	s := New()
+	set := func(body string) func(string) string { return func(string) string { return body } }
+	read := func() string { b, _ := os.ReadFile(path); return string(b) }
 
-	// Accepted: kept.
-	if _, err := s.writeTestedOverride(t.Context(), path, "", "[sshd]\nbantime = 600\n"); err != nil {
+	// Accepted: kept, and the live file was not the candidate during its test.
+	if _, err := s.updateOverride(t.Context(), path, set("[sshd]\nbantime = 600\n")); err != nil {
 		t.Fatal(err)
 	}
-	// Refused, where the old one passes: put back, and the reason said.
-	refuse["[sshd]\nbantime = nonsense\n"] = true
-	_, err := s.writeTestedOverride(t.Context(), path, "[sshd]\nbantime = 600\n", "[sshd]\nbantime = nonsense\n")
-	if err == nil || !strings.Contains(err.Error(), "no section headers") {
+	if read() != "[sshd]\nbantime = 600\n" || fake.seenLive[0] != "" {
+		t.Fatalf("accepted: live %q, seen during the test %q", read(), fake.seenLive)
+	}
+
+	// Refused where the live configuration loads: nothing written, at any
+	// moment, and the reason said.
+	fake.refused["[sshd]\nbantime = nonsense\n"] = "no section headers"
+	_, err := s.updateOverride(t.Context(), path, set("[sshd]\nbantime = nonsense\n"))
+	if err == nil || !strings.Contains(err.Error(), "no section headers") || !strings.Contains(err.Error(), "nothing was written") {
 		t.Fatalf("refused write: %v", err)
 	}
-	if body, _ := os.ReadFile(path); string(body) != "[sshd]\nbantime = 600\n" {
-		t.Errorf("not put back: %q", body)
+	if read() != "[sshd]\nbantime = 600\n" || fake.seenLive[1] != "[sshd]\nbantime = 600\n" {
+		t.Errorf("a refused write reached the live file: %q, during the test %q", read(), fake.seenLive[1])
 	}
-	// Refused before and after: kept, with a warning.
-	refuse["[sshd]\nbantime = 600\n"] = true
-	refuse["[sshd]\nbantime = 900\n"] = true
-	warn, err := s.writeTestedOverride(t.Context(), path, "[sshd]\nbantime = 600\n", "[sshd]\nbantime = 900\n")
-	if err != nil || !strings.Contains(warn, "does not load as it stands") {
-		t.Fatalf("already broken: %q %v", warn, err)
+
+	// A request that goes away part way does not keep a refused file: the
+	// test runs on its own clock, so the refusal is read as a refusal and not
+	// as "it was broken before".
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.updateOverride(cancelled, path, set("[sshd]\nbantime = nonsense\n")); err == nil {
+		t.Error("a cancelled request kept a refused file")
 	}
-	if body, _ := os.ReadFile(path); string(body) != "[sshd]\nbantime = 900\n" {
-		t.Errorf("an already broken configuration lost the change: %q", body)
+	if read() != "[sshd]\nbantime = 600\n" {
+		t.Errorf("a cancelled request changed the live file: %q", read())
 	}
-	// A first write refused is removed, not left half there.
-	other := filepath.Join(dir, "jail.d", "other.local")
-	refuse["[x]\n"] = true
-	path = other
-	if _, err := s.writeTestedOverride(t.Context(), other, "", "[x]\n"); err == nil {
-		t.Error("a refused first write was kept")
+	if _, err := s.updateOverride(cancelled, path, set("[sshd]\nbantime = 700\n")); err != nil || read() != "[sshd]\nbantime = 700\n" {
+		t.Errorf("a cancelled request dropped an accepted change: %v %q", err, read())
 	}
-	if _, err := os.Stat(other); !os.IsNotExist(err) {
-		t.Errorf("a refused first write left a file: %v", err)
+
+	// Refused before and after on the same line (Debian 12's missing
+	// auth.log): kept, with a warning.
+	fake.refused["[sshd]\nbantime = 700\n"] = "Have not found any log file for sshd jail"
+	fake.refused["[sshd]\nbantime = 900\n"] = "Have not found any log file for sshd jail"
+	warn, err := s.updateOverride(t.Context(), path, set("[sshd]\nbantime = 900\n"))
+	if err != nil || !strings.Contains(warn, "does not load as it stands") || read() != "[sshd]\nbantime = 900\n" {
+		t.Fatalf("already broken: %q %v %q", warn, err, read())
+	}
+	// Refused on another line than the live one: this change broke it.
+	fake.refused["[sshd]\nbantime = 900\nbroken\n"] = "File contains no section headers"
+	if _, err := s.updateOverride(t.Context(), path, set("[sshd]\nbantime = 900\nbroken\n")); err == nil {
+		t.Error("a change that fails on a line of its own was kept on a broken configuration")
+	}
+	if read() != "[sshd]\nbantime = 900\n" {
+		t.Errorf("live = %q", read())
+	}
+
+	// No copy is left behind, and one a dead process left is cleared; one
+	// young enough that another process may still be reading it is kept.
+	stale := filepath.Join(dir, scratchPrefix+"dead")
+	young := filepath.Join(dir, scratchPrefix+"other")
+	for _, d := range []string{stale, young} {
+		if err := os.MkdirAll(filepath.Join(d, "jail.d"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	then := time.Now().Add(-fail2banCopyLife - time.Minute)
+	if err := os.Chtimes(stale, then, then); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.updateOverride(t.Context(), path, set("[sshd]\nbantime = 1000\n")); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*")); len(left) != 1 || left[0] != young {
+		t.Errorf("copies left behind: %v", left)
+	}
+	for _, c := range fake.copies {
+		if strings.Contains(c, scratchPrefix+"dead") || strings.Contains(c, scratchPrefix+"other") {
+			t.Error("a copy was made of an old copy")
+		}
+	}
+}
+
+// fail2ban run on an empty directory answers that the configuration test
+// is successful, so a copy that is not whole is never tested.
+func TestAnIncompleteCopyIsNeverTested(t *testing.T) {
+	dir := fakeFail2banDir(t)
+	path := filepath.Join(dir, "jail.d", jailOverrideFile)
+	if err := os.Remove(filepath.Join(dir, "jail.conf")); err != nil {
+		t.Fatal(err)
+	}
+	prevRun, prevHas := run, hasTool
+	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
+	hasTool = func(string) bool { return true }
+	run = func(context.Context, string, ...string) (string, error) {
+		return "OK: configuration test is successful\n", nil
+	}
+	if _, err := New().updateOverride(t.Context(), path, func(string) string { return "[sshd]\n" }); err == nil {
+		t.Fatal("a copy without jail.conf was tested and kept")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the drop-in was written: %v", err)
+	}
+}
+
+// Two changes at once each keep their section: they are merged one after
+// the other, never both into the file the other replaces.
+func TestDropInChangesAtOnceKeepEverySection(t *testing.T) {
+	dir := fakeFail2banDir(t)
+	path := filepath.Join(dir, "jail.d", jailOverrideFile)
+	prevRun, prevHas := run, hasTool
+	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
+	hasTool = func(string) bool { return true }
+	run = func(context.Context, string, ...string) (string, error) { return "OK", nil }
+	s := New()
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			jail := "jail" + strconv.Itoa(i)
+			if _, err := s.PersistJailValue(t.Context(), jail, "bantime", "60"); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	body, _ := os.ReadFile(path)
+	for i := range 12 {
+		if !strings.Contains(string(body), "[jail"+strconv.Itoa(i)+"]") {
+			t.Errorf("jail%d lost: %s", i, body)
+		}
+	}
+}
+
+// A jail's name from the address never becomes one of the configuration's
+// own sections: [DEFAULT] in the drop-in sets the value for every jail, and
+// fail2ban's test passes it.
+func TestNoWriteNamesTheConfigurationsOwnSections(t *testing.T) {
+	dir := fakeFail2banDir(t)
+	path := filepath.Join(dir, "jail.d", jailOverrideFile)
+	prevRun, prevHas := run, hasTool
+	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
+	hasTool = func(string) bool { return true }
+	var ran []string
+	run = func(_ context.Context, name string, args ...string) (string, error) {
+		ran = append(ran, strings.Join(args, " "))
+		if len(args) > 1 && args[0] == "set" {
+			return "Sorry but the jail '" + args[1] + "' does not exist\n", errors.New("exit status 255")
+		}
+		return "OK", nil
+	}
+	s := New()
+	for _, jail := range []string{"DEFAULT", "default", "INCLUDES", "Definition", "Init", "-x", ".hidden", "../sshd", "a/b", ""} {
+		if _, err := s.SetJailParams(t.Context(), jail, map[string]int{"bantime": 600}); err == nil {
+			t.Errorf("SetJailParams(%q) was taken", jail)
+		}
+		if _, err := s.PersistJailValue(t.Context(), jail, "ignoreip", "192.0.2.1"); err == nil {
+			t.Errorf("PersistJailValue(%q) was taken", jail)
+		}
+		if _, err := s.ReadJournal(t.Context(), jail); err == nil {
+			t.Errorf("ReadJournal(%q) was taken", jail)
+		}
+	}
+	if len(ran) != 0 {
+		t.Errorf("a refused name reached the client: %v", ran)
+	}
+	// A running server with no such jail: no section is written for it.
+	if _, err := s.SetJailParams(t.Context(), "nosuch", map[string]int{"bantime": 600}); err == nil ||
+		!strings.Contains(err.Error(), "no jail named nosuch") {
+		t.Errorf("a jail the server does not have: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		body, _ := os.ReadFile(path)
+		t.Errorf("a section was written for a jail nobody has: %s", body)
+	}
+}
+
+// journalHost is a fake host for ReadJournal: systemd present or not, the
+// journal module importable or not, fail2ban running with or without the
+// jail, and whether the jail comes up after a start.
+type journalHost struct {
+	systemd, module, server, jail, comesUp bool
+	ran                                    []string
+	// refuse fails a reload or a start it names, and changes nothing.
+	refuse func(line string) bool
+}
+
+func (h *journalHost) install(t *testing.T) {
+	prevRun, prevHas, prevStat, prevSettle := run, hasTool, statOnHost, journalSettle
+	t.Cleanup(func() { run, hasTool, statOnHost, journalSettle = prevRun, prevHas, prevStat, prevSettle })
+	hasTool = func(string) bool { return true }
+	journalSettle = 50 * time.Millisecond
+	statOnHost = func(p string) (os.FileInfo, error) {
+		if p == "/run/systemd/system" && h.systemd {
+			return nil, nil
+		}
+		return nil, fs.ErrNotExist
+	}
+	run = func(_ context.Context, name string, args ...string) (string, error) {
+		line := name + " " + strings.Join(args, " ")
+		h.ran = append(h.ran, line)
+		switch {
+		case line == "python3 -c import systemd.journal":
+			if h.module {
+				return "", nil
+			}
+			return "ModuleNotFoundError: No module named 'systemd'\n", errors.New("exit status 1")
+		case strings.HasSuffix(line, " -t"):
+			return "OK", nil
+		case line == "fail2ban-client status sshd":
+			if h.jail {
+				return testdata(t, "fail2ban/debian-12/status-sshd-banned.txt"), nil
+			}
+			if h.server {
+				return "Sorry but the jail 'sshd' does not exist\n", errors.New("exit status 255")
+			}
+			return testdata(t, "fail2ban/debian-12/status-down.txt"), errors.New("exit status 255")
+		case line == "fail2ban-client status":
+			if h.server {
+				return testdata(t, "fail2ban/debian-12/status.txt"), nil
+			}
+			return testdata(t, "fail2ban/debian-12/status-down.txt"), errors.New("exit status 255")
+		case h.refuse != nil && h.refuse(line):
+			return "ERROR  Backend 'systemd' failed to initialize\n", errors.New("exit status 255")
+		case line == "fail2ban-client reload sshd", line == "fail2ban-client reload":
+			h.jail = h.comesUp
+			return "OK", nil
+		case line == "systemctl restart fail2ban.service":
+			h.server, h.jail = true, h.comesUp
+			return "", nil
+		}
+		return "", errors.New("unexpected " + line)
 	}
 }
 
 func TestReadJournalWritesTheBackendAndStartsWhatCouldNotStart(t *testing.T) {
 	dir := fakeFail2banDir(t)
-	prevRun, prevHas := run, hasTool
-	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
-	hasTool = func(string) bool { return true }
-	var ran []string
-	running := false
-	run = func(_ context.Context, name string, args ...string) (string, error) {
-		line := name + " " + strings.Join(args, " ")
-		ran = append(ran, line)
-		switch line {
-		case "fail2ban-client -t":
-			return "OK", nil
-		case "fail2ban-client status sshd":
-			if running {
-				return testdata(t, "fail2ban/debian-12/status-sshd-banned.txt"), nil
-			}
-			return testdata(t, "fail2ban/debian-12/status-down.txt"), errors.New("exit status 255")
-		case "fail2ban-client reload sshd":
-			return "OK", nil
-		case "systemctl restart fail2ban.service":
-			return "", nil
-		}
-		return "", errors.New("unexpected " + line)
-	}
+	dropIn := filepath.Join(dir, "jail.d", jailOverrideFile)
+	h := &journalHost{systemd: true, module: true, comesUp: true}
+	h.install(t)
 	s := New()
+
+	// Stopped (Debian 12 refuses to start on the missing auth.log): written
+	// and started, and done only once the jail answers.
 	res, err := s.ReadJournal(t.Context(), "sshd")
 	if err != nil || !res.Restarted {
 		t.Fatalf("stopped fail2ban: %+v %v", res, err)
 	}
-	body, _ := os.ReadFile(filepath.Join(dir, "jail.d", jailOverrideFile))
+	body, _ := os.ReadFile(dropIn)
 	if !strings.Contains(string(body), "[sshd]\nbackend = systemd") {
 		t.Errorf("drop-in = %q", body)
 	}
-	// A running server reloads the one jail and keeps every other's bans.
-	running = true
-	ran = nil
+
+	// Running with the jail: that jail alone reloads, nothing restarts.
+	h.ran = nil
 	res, err = s.ReadJournal(t.Context(), "sshd")
 	if err != nil || !res.Reloaded || res.Restarted {
 		t.Fatalf("running fail2ban: %+v %v", res, err)
 	}
-	for _, line := range ran {
+	for _, line := range h.ran {
 		if strings.HasPrefix(line, "systemctl") {
-			t.Errorf("restarted a running fail2ban: %v", ran)
+			t.Errorf("restarted a running fail2ban: %v", h.ran)
 		}
 	}
+
+	// Running without the jail: the configuration reloads (bans kept), it
+	// is not a restart.
+	h.jail, h.ran = false, nil
+	res, err = s.ReadJournal(t.Context(), "sshd")
+	if err != nil || !res.Reloaded || res.Restarted || !slicesContain(h.ran, "fail2ban-client reload") {
+		t.Fatalf("running without the jail: %+v %v %v", res, err, h.ran)
+	}
+
 	// A filter with no journal match is not switched.
 	if _, err := s.ReadJournal(t.Context(), "nginx-http-auth"); err == nil {
 		t.Error("switched a jail whose filter cannot read the journal")
 	}
-	if _, err := s.ReadJournal(t.Context(), "../sshd"); err == nil {
-		t.Error("a path as a jail")
+}
+
+// What the configuration test does not see: the module the journal is read
+// through, and a host with no systemd. Both refused before anything is
+// written; a jail that does not come up is said, not reported as done.
+func TestReadJournalRefusesWhatTheTestCannotSee(t *testing.T) {
+	dir := fakeFail2banDir(t)
+	dropIn := filepath.Join(dir, "jail.d", jailOverrideFile)
+	h := &journalHost{systemd: true, module: false, comesUp: true}
+	h.install(t)
+	s := New()
+
+	_, err := s.ReadJournal(t.Context(), "sshd")
+	if err == nil || !strings.Contains(err.Error(), "python3-systemd") {
+		t.Fatalf("no python3-systemd: %v", err)
+	}
+	if _, err := os.Stat(dropIn); !os.IsNotExist(err) {
+		t.Error("written without the journal module")
+	}
+
+	h.module, h.systemd = true, false
+	if _, err := s.ReadJournal(t.Context(), "sshd"); err == nil || !strings.Contains(err.Error(), "does not run systemd") {
+		t.Fatalf("no systemd: %v", err)
+	}
+	if _, err := os.Stat(dropIn); !os.IsNotExist(err) {
+		t.Error("written on a host without systemd")
+	}
+
+	// Started with no jails (the server comes up, the jail does not).
+	h.systemd, h.comesUp = true, false
+	res, err := s.ReadJournal(t.Context(), "sshd")
+	if err == nil || !strings.Contains(err.Error(), "sshd is not running") || res == nil || !res.Restarted {
+		t.Fatalf("a jail that never came up read as done: %+v %v", res, err)
 	}
 }
 
-// A switch the running server will not reload is put back and reloaded on
-// the old file, and the error says both: kept, it left the jail down over a
-// change reported as failed.
+func TestShebangInterpreter(t *testing.T) {
+	for head, want := range map[string]string{
+		"#!/usr/bin/python3\nimport x":   "/usr/bin/python3",
+		"#!/usr/bin/python3 -s\n":        "/usr/bin/python3 -s",
+		"#! /usr/bin/env python3\n":      "python3",
+		"#!/usr/bin/env -S python3 -E\n": "python3 -E",
+		"#!/opt/f2b/venv/bin/python\n":   "/opt/f2b/venv/bin/python",
+		"#!/usr/bin/env\n":               "",
+		"import sys\n":                   "",
+		"#!\n":                           "",
+	} {
+		if got := strings.Join(shebangInterpreter(head), " "); got != want {
+			t.Errorf("%q: %q, want %q", head, got, want)
+		}
+	}
+}
+
+func slicesContain(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
+}
+
+// A switch the server will not run is put back and the reload or start run
+// again on the old file, and the error says both: kept, it left the jail, or
+// all of fail2ban, down over a change reported as failed. That holds for each
+// way the switch is taken up, and for a jail that ran before and is not
+// running after; a jail that was not running before keeps the switch.
 func TestReadJournalPutsTheDropInBackWhenTheReloadFails(t *testing.T) {
+	const before = "[nginx-http-auth]\nbantime = 600\n"
+	for _, tc := range []struct {
+		name                 string
+		server, jail, wedged bool
+		again                string
+	}{
+		{name: "the jail's reload", server: true, jail: true, again: "fail2ban-client reload sshd"},
+		{name: "the configuration's reload", server: true, again: "fail2ban-client reload"},
+		{name: "the start", again: "systemctl restart fail2ban.service"},
+		{name: "a jail that stopped", server: true, jail: true, wedged: true, again: "fail2ban-client reload sshd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := fakeFail2banDir(t)
+			path := filepath.Join(dir, "jail.d", jailOverrideFile)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			h := &journalHost{systemd: true, module: true, server: tc.server, jail: tc.jail, comesUp: !tc.wedged}
+			onJournal := func() bool {
+				body, _ := os.ReadFile(path)
+				return strings.Contains(string(body), "backend = systemd")
+			}
+			if !tc.wedged {
+				h.refuse = func(line string) bool { return line == tc.again && onJournal() }
+			}
+			h.install(t)
+			res, err := New().ReadJournal(t.Context(), "sshd")
+			if err == nil || res != nil || !strings.Contains(err.Error(), "put back as it was and "+tc.again+" ran again") {
+				t.Fatalf("res=%+v err=%v", res, err)
+			}
+			if body, _ := os.ReadFile(path); string(body) != before {
+				t.Errorf("drop-in = %q", body)
+			}
+			if n := strings.Count(strings.Join(h.ran, "\n")+"\n", tc.again+"\n"); n != 2 {
+				t.Errorf("%q ran %d times: %v", tc.again, n, h.ran)
+			}
+		})
+	}
+}
+
+// The put-back takes the drop-in's write lock and leaves a file that is no
+// longer the one the switch wrote: another change landed on it since, and the
+// old file over it would undo that change too.
+func TestUndoJournalLeavesAFileChangedSince(t *testing.T) {
 	dir := fakeFail2banDir(t)
 	path := filepath.Join(dir, "jail.d", jailOverrideFile)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	before := "[nginx-http-auth]\nbantime = 600\n"
-	if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+	const since = "[sshd]\nbackend = systemd\nbantime = 3600\n"
+	if err := os.WriteFile(path, []byte(since), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	prevRun, prevHas := run, hasTool
-	t.Cleanup(func() { run, hasTool = prevRun, prevHas })
-	hasTool = func(string) bool { return true }
-	reloads := 0
-	run = func(_ context.Context, name string, args ...string) (string, error) {
-		switch line := name + " " + strings.Join(args, " "); line {
-		case "fail2ban-client -t":
-			return "OK", nil
-		case "fail2ban-client status sshd":
-			return testdata(t, "fail2ban/debian-12/status-sshd-banned.txt"), nil
-		case "fail2ban-client reload sshd":
-			reloads++
-			body, _ := os.ReadFile(path)
-			if strings.Contains(string(body), "backend = systemd") {
-				return "ERROR  Backend 'systemd' failed to initialize", errors.New("exit status 255")
-			}
-			return "OK", nil
-		default:
-			return "", errors.New("unexpected " + line)
-		}
+	prevRun := run
+	t.Cleanup(func() { run = prevRun })
+	ran := 0
+	run = func(context.Context, string, ...string) (string, error) { ran++; return "", nil }
+	err := New().undoJournal(t.Context(), path, "", "[sshd]\nbackend = systemd\n", []string{fail2banClient, "reload", "sshd"}, "sshd did not reload")
+	if err == nil || !strings.Contains(err.Error(), "left as it is") {
+		t.Fatalf("err = %v", err)
 	}
-	res, err := New().ReadJournal(t.Context(), "sshd")
-	if err == nil || res != nil || !strings.Contains(err.Error(), "put back as it was") {
-		t.Fatalf("res=%+v err=%v", res, err)
-	}
-	if body, _ := os.ReadFile(path); string(body) != before {
-		t.Errorf("drop-in = %q", body)
-	}
-	if reloads != 2 {
-		t.Errorf("%d reloads", reloads)
+	if body, _ := os.ReadFile(path); string(body) != since || ran != 0 {
+		t.Fatalf("drop-in = %q, ran %d", body, ran)
 	}
 }
 

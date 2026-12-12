@@ -14,8 +14,11 @@ import {
   methodWords,
   recordAccounts,
   refusedBy,
+  sessionEndPath,
   sessionFrom,
   signedInWords,
+  sourceName,
+  triedAccountWords,
   triedWords,
   unexpectedSession,
   windowWords,
@@ -138,6 +141,43 @@ test("the source is said only when it is not wtmp", () => {
   expect(historySourceWords({ source: "auth.log" })).toContain("auth.log")
 })
 
+test("a source is named as a sentence names it", () => {
+  expect(sourceName("journal")).toBe("the journal")
+  expect(sourceName("btmp")).toBe("btmp")
+  expect(historySourceWords({ source: "journal" })).toBe(
+    "Read from the journal: this server keeps no wtmp",
+  )
+})
+
+test("a name tried that is an account says whether a right guess opens a shell", () => {
+  expect(triedAccountWords({ exists: true })).toEqual({ label: "real account", tone: "warning" })
+  expect(triedAccountWords({ exists: true, noLogin: true })).toEqual({
+    label: "no shell",
+    tone: "faint",
+  })
+  expect(triedAccountWords({ invalid: true })).toEqual({ label: "no such account", tone: "faint" })
+  expect(triedAccountWords({})).toBeUndefined()
+})
+
+test("failures before a key login are no breach: a key cannot be guessed", () => {
+  const found = (method) =>
+    loginFindings({
+      sessions: [],
+      history: {
+        source: "wtmp",
+        more: false,
+        records: [login("deploy", "203.0.113.7", hoursAgo(1), { failedBefore: 3, method })],
+      },
+      exposure: undefined,
+      now: NOW,
+    }).map((f) => f.kind)
+  expect(found("publickey")).toEqual([])
+  expect(found("password")).toEqual(["breach"])
+  expect(found("keyboard-interactive/pam")).toEqual(["breach"])
+  // wtmp alone does not say how; a run of failures before it is still worth a look.
+  expect(found(undefined)).toEqual(["breach"])
+})
+
 test("an address is refused by a deny for it or a range it sits in", () => {
   expect(refusedBy("203.0.113.7", ["203.0.113.0/24"])).toBe(true)
   expect(refusedBy("203.0.113.7", ["203.0.113.7"])).toBe(true)
@@ -246,4 +286,11 @@ test("the old ?failed=1 lands on Failed attempts", () => {
   expect(askedView(new URLSearchParams("tab=history&failed=1"))).toBe("history")
   expect(askedView(new URLSearchParams("tab=nope"))).toBeUndefined()
   expect(askedView(new URLSearchParams(""))).toBeUndefined()
+})
+
+test("a session is ended by its process, or by logind's id when its leader has gone", () => {
+  expect(sessionEndPath({ pid: 4242, id: "c4" })).toBe("/ssh-sessions/4242/disconnect")
+  expect(sessionEndPath({ id: "c7" })).toBe("/ssh-sessions/logind/c7/disconnect")
+  expect(sessionEndPath({ pid: 0, id: "12" })).toBe("/ssh-sessions/logind/12/disconnect")
+  expect(sessionEndPath({})).toBeUndefined()
 })

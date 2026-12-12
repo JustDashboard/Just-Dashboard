@@ -25,7 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useEngineJob } from "@/components/security/engine-parts"
-import { dropShare } from "@/components/security/suricata-model"
+import { dropShare, refusedOutcome } from "@/components/security/suricata-model"
 
 /** What an interface carries, in the words the choice shows beside its name. */
 export function interfaceWords(i: SuricataHostInterface): string {
@@ -89,8 +89,17 @@ export function SuricataSetup({
           previous file is put back if it does not come back.
         </p>
       ),
-      action: () =>
-        job.start("interface", "/security/suricata/interface", { interface: chosen }, "the move"),
+      // The move is a job: its console says how it ends, and the dialog
+      // adds no "completed" of its own when it has only started.
+      action: async () => {
+        await job.start(
+          "interface",
+          "/security/suricata/interface",
+          { interface: chosen },
+          "the move",
+        )
+        return "reported" as const
+      },
     })
 
   const rows: {
@@ -100,6 +109,24 @@ export function SuricataSetup({
     value: React.ReactNode
     verb?: React.ReactNode
   }[] = []
+  // systemd refuses an environment file with a line that is not UTF-8 whole:
+  // the engine starts without it, or, named without "-", does not start.
+  if (data.refused) {
+    rows.push({
+      key: "refused",
+      name: "Settings file",
+      value: (
+        <span>
+          <Status tone={data.refused.stops ? "danger" : "warning"} label="refused by systemd" />
+          <span className="font-mono"> {data.refused.path}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            · a line is not valid UTF-8, so {refusedOutcome(data)}
+          </span>
+        </span>
+      ),
+    })
+  }
   rows.push({
     key: "interface",
     name: "Captures on",
@@ -225,20 +252,34 @@ export function SuricataSetup({
     ),
   })
   if (!data.active) {
+    // A start systemd refuses for the settings file would only fail: the row
+    // says why there is none.
+    const held = data.refused?.stops
     rows.push({
       key: "service",
       name: "Service",
-      value: <Status tone="warning" label="stopped" />,
-      verb: admin ? (
-        <Button
-          size="xs"
-          disabled={job.busy}
-          pending={job.starting === "start"}
-          onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
-        >
-          Start
-        </Button>
-      ) : undefined,
+      value: (
+        <span>
+          <Status tone="warning" label="stopped" />
+          {held && (
+            <span className="text-muted-foreground">
+              {" "}
+              · can start once the settings file is fixed
+            </span>
+          )}
+        </span>
+      ),
+      verb:
+        admin && !held ? (
+          <Button
+            size="xs"
+            disabled={job.busy}
+            pending={job.starting === "start"}
+            onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
+          >
+            Start
+          </Button>
+        ) : undefined,
     })
   }
   const showQueue = data.mode === "ips" || data.inline.queues.length > 0

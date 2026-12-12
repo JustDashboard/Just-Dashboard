@@ -226,7 +226,12 @@ export function IdentityHeader({
         <div
           className={cn("contents sm:block sm:min-w-0", bar ? "sm:space-y-0.5" : "sm:space-y-1")}
         >
-          <p className="min-w-0 truncate text-lg/6 font-semibold tracking-tight">{lineTitle}</p>
+          {/* A title that takes the focus (`data-ring-room`, the exposure
+              grade after a Retry) is clipped 4px out, so its ring has room
+              round the words while the line is still cut at its end. */}
+          <p className="min-w-0 truncate text-lg/6 font-semibold tracking-tight has-[[data-ring-room]]:overflow-clip has-[[data-ring-room]]:[overflow-clip-margin:4px]">
+            {lineTitle}
+          </p>
           <p className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {lineFacts}
           </p>

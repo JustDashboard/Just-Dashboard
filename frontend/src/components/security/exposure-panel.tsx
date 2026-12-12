@@ -9,6 +9,8 @@ import { NetworkFact } from "@/components/client-mark"
 import { Status, type Verdict } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Stale } from "@/components/stale"
+import { useRetryFocus } from "@/components/security/retry-focus"
 
 export const EXPOSURE_GRADE: Record<Exposure["grade"], { label: string; verdict: Verdict }> = {
   tailscale: { label: "Tailscale only", verdict: "ok" },
@@ -49,15 +51,23 @@ const GRADE_GLYPH: Record<Exposure["grade"], Icon> = {
 export function ExposureIdentity({
   exposure,
   failed,
+  stale,
   onRetry,
   aside,
 }: {
   exposure: Exposure | undefined
   /** The read failed and holds nothing: the line says so, with Retry. */
   failed?: boolean
+  /** The read after `exposure` failed: it is the last reading, and says so. */
+  stale?: Error
   onRetry?: () => void
   aside?: React.ReactNode
 }) {
+  // Answered, Retry goes away: the focus goes to the grade it brought.
+  const pressed = useRetryFocus(
+    () => exposure !== undefined,
+    () => document.querySelector<HTMLElement>("[data-slot=exposure-grade]"),
+  )
   if (!exposure && failed) {
     return (
       <IdentityHeader
@@ -72,7 +82,15 @@ export function ExposureIdentity({
             <span className="inline-flex items-center gap-2 align-top">
               <span>how the dashboard is reached</span>
               {onRetry && (
-                <Button size="xs" variant="outline" onClick={onRetry}>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-label="Retry how the dashboard is reached"
+                  onClick={() => {
+                    pressed("exposure")
+                    onRetry()
+                  }}
+                >
                   Retry
                 </Button>
               )}
@@ -110,9 +128,17 @@ export function ExposureIdentity({
       title={
         // A flex box of the name's own 24px line: inline, the grade's 22px
         // line stood on the name's baseline and made the line 26px, two more
-        // than the bone it waits as.
-        <span className="flex h-6 min-w-0 items-center gap-2.5">
+        // than the bone it waits as. It takes the focus after an answered
+        // Retry; the line is cut at its end, so the ring is drawn inside a box
+        // 4px wider than the words, which the line lets show (`data-ring-room`).
+        <span
+          data-slot="exposure-grade"
+          data-ring-room=""
+          tabIndex={-1}
+          className="-mx-1 -my-0.5 flex h-7 w-fit max-w-[calc(100%+0.5rem)] min-w-0 items-center gap-2.5 rounded-sm px-1 focus-ring-inset"
+        >
           <Status verdict={grade.verdict} label={grade.label} className="text-title" />
+          <Stale error={stale} />
         </span>
       }
       facts={

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -89,10 +90,30 @@ type SSHMatch struct {
 	// Own marks the dashboard's own blocks (the backup partners' drop-in),
 	// which are not an override somebody else left behind.
 	Own bool `json:"own,omitempty"`
-	// settings are the block's own values, first one per keyword, so the
-	// lockout guard can tell a block that leaves whoever it matches no way to
-	// authenticate. An Include inside the block is not followed.
+	// Keys are the keywords the block sets, lowercase, so a change to one of
+	// them can say that this block still decides it for whom it matches.
+	Keys []string `json:"keys,omitempty"`
+
+	// criteria is the whole criteria (Criteria is clipped for the page),
+	// body the block's lines as read, and cut says a keyword past the ones
+	// Keys keeps was left out. The Match order rule reads these, so a long
+	// User list or a block with the same criteria and other values is not
+	// taken for something it is not.
+	criteria string
+	body     []string
+	cut      bool
+	// settings are the block's own values, the first one per keyword as sshd
+	// takes it, Included files' too, so the lockout guard can tell a block
+	// that leaves whoever it matches no way to authenticate.
 	settings map[string]string
+}
+
+// fullCriteria is the whole criteria line, and whether it is known whole.
+func (m SSHMatch) fullCriteria() (string, bool) {
+	if m.criteria != "" {
+		return m.criteria, true
+	}
+	return m.Criteria, !strings.HasSuffix(m.Criteria, "…")
 }
 
 // sshTree is the configuration as sshd reads it: every unconditional value in
@@ -178,7 +199,7 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 			// sshd scopes a Match to the file it is in.
 			t.Matches = append(t.Matches, SSHMatch{
 				Criteria: clipText(value, 200), File: p, Line: n,
-				Own: filepath.Base(p) == peersDropIn, settings: map[string]string{},
+				Own: filepath.Base(p) == peersDropIn, criteria: strings.TrimSpace(value),
 			})
 			for sc.Scan() {
 				n++
@@ -189,46 +210,105 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 				if k == "match" {
 					t.Matches = append(t.Matches, SSHMatch{
 						Criteria: clipText(v, 200), File: p, Line: n,
-						Own: filepath.Base(p) == peersDropIn, settings: map[string]string{},
+						Own: filepath.Base(p) == peersDropIn, criteria: strings.TrimSpace(v),
 					})
 					continue
 				}
-				if k == "challengeresponseauthentication" {
-					k = "kbdinteractiveauthentication"
+				last := &t.Matches[len(t.Matches)-1]
+				if k == "include" {
+					// An Include inside a Match is read under it: the
+					// keywords its files set are the block's too.
+					for _, inc := range h.includedFiles(v, overrides) {
+						last.body = append(last.body, "include "+inc)
+						h.addMatchKeys(last, inc, overrides)
+					}
+					continue
 				}
-				// Within a block, as everywhere, the first value counts.
-				if block := t.Matches[len(t.Matches)-1]; block.settings[k] == "" {
-					block.settings[k] = v
-				}
+				addMatchLine(last, k, v)
 			}
 			break
 		}
 		if key == "include" {
 			for _, pattern := range strings.Fields(value) {
-				if !filepath.IsAbs(pattern) {
-					// sshd resolves a relative Include against /etc/ssh, not
-					// against the file it is written in.
-					pattern = filepath.Join(sshConfigDir, pattern)
-				}
-				if dropInPattern(pattern) {
+				if dropInPattern(includePattern(pattern)) {
 					t.IncludesDropIns = true
 				}
-				for _, inc := range h.glob(pattern, overrides) {
-					// A file that cannot be read is skipped as sshd would
-					// fail on it: `sshd -t` is what reports that, not this.
-					_ = h.readConfig(t, inc, overrides, depth+1)
-				}
+			}
+			for _, inc := range h.includedFiles(value, overrides) {
+				// A file that cannot be read is skipped as sshd would
+				// fail on it: `sshd -t` is what reports that, not this.
+				_ = h.readConfig(t, inc, overrides, depth+1)
 			}
 			continue
 		}
-		if key == "challengeresponseauthentication" {
-			// The old name of the same setting since OpenSSH 8.7: whichever
-			// of the two comes first decides it.
-			key = "kbdinteractiveauthentication"
-		}
+		key = sshKeyword(key)
 		t.Values[key] = append(t.Values[key], sshValue{Value: value, File: p, Line: n})
 	}
 	return sc.Err()
+}
+
+// includePattern is an Include pattern as sshd opens it: a relative one is
+// resolved against /etc/ssh, not against the file it is written in.
+func includePattern(pattern string) string {
+	if !filepath.IsAbs(pattern) {
+		return filepath.Join(sshConfigDir, pattern)
+	}
+	return pattern
+}
+
+// includedFiles are the files an Include line names, in sshd's order.
+func (h sshHost) includedFiles(value string, overrides map[string]*string) []string {
+	var out []string
+	for _, pattern := range strings.Fields(value) {
+		out = append(out, h.glob(includePattern(pattern), overrides)...)
+	}
+	return out
+}
+
+// addMatchKeys adds the keywords a file included under a Match sets. One
+// level is read; an Include inside that file is not followed.
+func (h sshHost) addMatchKeys(m *SSHMatch, p string, overrides map[string]*string) {
+	sc, done, err := h.open(p, overrides)
+	if err != nil {
+		return
+	}
+	defer done()
+	for sc.Scan() {
+		if k, v, ok := splitDirective(sc.Text()); ok && k != "match" && k != "include" {
+			addMatchLine(m, k, v)
+		}
+	}
+}
+
+func addMatchLine(m *SSHMatch, k, v string) {
+	k = sshKeyword(k)
+	v = strings.Join(strings.Fields(v), " ")
+	m.body = append(m.body, k+" "+v)
+	// Within a block, as everywhere, the first value counts.
+	if m.settings == nil {
+		m.settings = map[string]string{}
+	}
+	if _, ok := m.settings[k]; !ok {
+		m.settings[k] = v
+	}
+	switch {
+	case slices.Contains(m.Keys, k):
+	case len(m.Keys) < 64:
+		m.Keys = append(m.Keys, k)
+	default:
+		m.cut = true
+	}
+}
+
+// sshKeyword folds a keyword onto the one name sshd keeps its value under.
+// ChallengeResponseAuthentication is the old name of
+// KbdInteractiveAuthentication since OpenSSH 8.7: whichever of the two comes
+// first decides it, so a reader of either has to count both.
+func sshKeyword(key string) string {
+	if key == "challengeresponseauthentication" {
+		return "kbdinteractiveauthentication"
+	}
+	return key
 }
 
 // glob expands an Include pattern in sshd's order (lexical), counting the

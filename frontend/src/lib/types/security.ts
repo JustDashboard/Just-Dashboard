@@ -257,7 +257,11 @@ export type LoginSession = {
   how?: "ssh" | "console" | "dashboard" | "local"
   /** The terminal's foreground command, as `w` shows it. */
   running?: string
-  /** The session comes from the address this browser does. */
+  /**
+   * The session comes from the address this browser does. Only the address
+   * is known, so two people behind one NAT both match: the page says "your
+   * address", never "you".
+   */
   you?: boolean
   /** The dashboard terminal's id, for a session that is one. */
   terminal?: string
@@ -336,6 +340,8 @@ export type TriedAccount = {
   last?: string
   /** This host has an account by this name. */
   exists?: boolean
+  /** The account exists and its shell (nologin, false) refuses a login. */
+  noLogin?: boolean
 }
 
 /** A login from an address that had been refused before it in the window. */
@@ -425,6 +431,8 @@ export type SSHMatch = {
   line: number
   /** The dashboard's own block, written for a backup partner. */
   own?: boolean
+  /** The keywords the block sets, lowercase: it keeps its own value for these. */
+  keys?: string[]
 }
 
 export type SSHFacts = {
@@ -480,6 +488,8 @@ export type SSHDConfig = {
   settings: SSHSetting[]
   ports: string[]
   managedFile?: string
+  /** 0.9.2's drop-in, still there: the next save moves its lines into managedFile. */
+  legacyFile?: string
   keyedAccounts: KeyedAccount[]
   hasMatchBlocks: boolean
   socket?: SSHSocket
@@ -643,6 +653,12 @@ export type SuricataView = {
   version?: string
   mode: "ids" | "ips"
   modeSource?: string
+  /**
+   * An environment file the unit names that systemd refuses whole (a line is
+   * not valid UTF-8); `stops` is the unit naming it without "-", so it does
+   * not start.
+   */
+  refused?: { path: string; stops: boolean }
   alerts: {
     time: string
     srcIp: string

@@ -63,6 +63,8 @@ func TestNetworkConfirmationRoutesRequireAdminSession(t *testing.T) {
 }
 
 func TestNetworkConfirmationRequiresReceivedFreshResponse(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	_, router, _ := confirmationRouter(t, auth.RoleAdmin, "session", 7)
 	if response := gwDo(router, http.MethodPost, "/network/changes/pending-one/confirm", `{"challenge":"no-response"}`); response.Code != http.StatusConflict {
 		t.Fatalf("confirmed without fresh response: %d %s", response.Code, response.Body.String())
@@ -97,6 +99,75 @@ func TestOtherAdministratorCannotVerifyPendingChange(t *testing.T) {
 	}
 }
 
+// A degraded change holds every later change until a restore succeeds. When
+// the account that applied it is gone, disabled or no longer an
+// administrator who may restore, any administrator who may restores it
+// through the same route; while that account can, nobody else may. The
+// journal is a selected repair with nothing in it, so its restore runs no
+// host command.
+func TestAChangeWhoseOwnerIsGoneIsRestoredByAnotherAdministrator(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		owner    func(t *testing.T, s *Server) int64
+		orphaned bool
+	}{
+		{"owner deleted", func(*testing.T, *Server) int64 { return 4242 }, true},
+		{"owner an administrator", func(t *testing.T, s *Server) int64 { return adminOwner(t, s, "owner-admin", auth.RoleAdmin, false) }, false},
+		{"owner now limited", func(t *testing.T, s *Server) int64 { return adminOwner(t, s, "owner-limited", auth.RoleLimited, false) }, true},
+		{"owner disabled", func(t *testing.T, s *Server) int64 { return adminOwner(t, s, "owner-disabled", auth.RoleAdmin, true) }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, router, dir := confirmationRouter(t, auth.RoleAdmin, "session", 8)
+			owner := tc.owner(t, s)
+			j := map[string]any{"id": "pending-one", "phase": "degraded", "generation": strings.Repeat("a", 64), "updatedAt": time.Now(),
+				"watchdog": "recovered", "runtime": "unknown", "persistence": "unknown", "boot": "not_applicable", "ownerUserId": owner,
+				"selectedDriftRepair": true, "recoveryErrors": []string{"restore failed"},
+				"files": []any{}, "commands": []any{}}
+			// The paths confirmationRouter's journal was written with.
+			var was struct{ Paths netx.Paths }
+			current, _ := os.ReadFile(filepath.Join(dir, "change.json"))
+			if err := json.Unmarshal(current, &was); err != nil {
+				t.Fatal(err)
+			}
+			j["paths"] = was.Paths
+			b, _ := json.Marshal(j)
+			if err := os.WriteFile(filepath.Join(dir, "change.json"), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			view := gwDo(router, http.MethodGet, "/network/changes/current", "")
+			if got := strings.Contains(view.Body.String(), `"orphaned":true`); view.Code != http.StatusOK || got != tc.orphaned {
+				t.Fatalf("view: %d %s", view.Code, view.Body.String())
+			}
+			recovered := gwDo(router, http.MethodPost, "/network/changes/pending-one/recover", "")
+			if tc.orphaned {
+				if recovered.Code != http.StatusOK || !strings.Contains(recovered.Body.String(), `"phase":"recovered"`) {
+					t.Fatalf("restore by another administrator: %d %s", recovered.Code, recovered.Body.String())
+				}
+				return
+			}
+			if recovered.Code != http.StatusConflict {
+				t.Fatalf("restored an active owner's change: %d %s", recovered.Code, recovered.Body.String())
+			}
+		})
+	}
+}
+
+func adminOwner(t *testing.T, s *Server, name string, role auth.Role, disabled bool) int64 {
+	t.Helper()
+	u, err := s.Auth.CreateUser(t.Context(), name, "Correct-Horse-Battery-9", role, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disabled {
+		// Another administrator stays, as the last one may not be disabled.
+		adminOwner(t, s, name+"-other", auth.RoleAdmin, false)
+		if err := s.Auth.SetDisabled(t.Context(), u.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return u.ID
+}
+
 func TestPendingHeaderDoesNotEnrollUnsupportedNetworkOwners(t *testing.T) {
 	s, _, _ := confirmationRouter(t, auth.RoleAdmin, "session", 7)
 	for _, path := range []string{"/network/vpn/tailscale", "/network/dns", "/network/firewall/rules", "/network/namespaces", "/network/changes/pending-one/confirm", "/network/gateway/admission/repair"} {
@@ -115,6 +186,8 @@ func TestPendingHeaderDoesNotEnrollUnsupportedNetworkOwners(t *testing.T) {
 // The verification a confirming session receives carries the access boundary
 // as it is now, paired with the picture taken before the pending apply.
 func TestVerificationComparesTheBoundaryWithItsBeforePicture(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	_, router, _ := confirmationRouter(t, auth.RoleAdmin, "session", 7)
 	held := netsec.AccessBoundary{Checks: []netsec.BoundaryCheck{
 		{ID: "ingress", State: netsec.BoundaryHeld}, {ID: "allowlist", State: netsec.BoundaryHeld},

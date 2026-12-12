@@ -1,6 +1,7 @@
 package netsec
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,73 @@ func TestMergeBlocksFoldsEnginesByAddressAndNamesCoveringRanges(t *testing.T) {
 	}
 	if v.Engines[0].Count != 3 || v.Engines[1].Count != 4 || v.Engines[2].Count != 3 {
 		t.Fatalf("engines=%+v", v.Engines)
+	}
+}
+
+// One address written three ways by three engines is one entry, in either
+// family, and a network in one family never covers an address in the other.
+func TestMergeBlocksFoldsIPv6AndMappedFormsAcrossEngines(t *testing.T) {
+	f2b := &Fail2banStatus{Available: true, Running: true, Jails: []Jail{
+		{Name: "sshd", BannedIPs: []string{"2001:DB8::7", "::ffff:192.0.2.6", "2001:db8:1::/48"}},
+	}}
+	decisions := []CrowdSecDecision{
+		{ID: 1, Origin: "cscli", Scope: "Ip", Value: "2001:db8::7", Type: "ban"},
+		{ID: 2, Origin: "cscli", Scope: "Range", Value: "::ffff:192.0.2.0/120", Type: "ban"},
+	}
+	fw := &FirewallStatus{Available: true, Rules: []Rule{
+		{Number: 1, Action: "DENY", Direction: "IN", From: "2001:0db8:0000::0007 (v6)", IPv6: true},
+		{Number: 2, Action: "DENY", Direction: "IN", From: "2001:db8:1:2::9 (v6)", IPv6: true},
+	}}
+	v := MergeBlocks(f2b, decisions, true, fw)
+	by := map[string]BlockedEntry{}
+	for _, e := range v.Entries {
+		by[e.Value] = e
+	}
+	if e := by["2001:db8::7"]; len(e.Sources) != 3 {
+		t.Errorf("2001:db8::7 written three ways: %+v", e)
+	}
+	if e := by["192.0.2.6"]; len(e.Sources) != 1 || strings.Join(e.CoveredBy, ",") != "192.0.2.0/24" {
+		t.Errorf("mapped address: %+v", e)
+	}
+	if e := by["2001:db8:1:2::9"]; strings.Join(e.CoveredBy, ",") != "2001:db8:1::/48" {
+		t.Errorf("IPv6 range: %+v", e)
+	}
+	if e := by["2001:db8::7"]; len(e.CoveredBy) != 0 {
+		t.Errorf("covered across families or by a sibling: %+v", e)
+	}
+	if v.Distinct != 5 {
+		t.Errorf("distinct = %d, entries %v", v.Distinct, v.Entries)
+	}
+}
+
+// A campaign's worth of networks and addresses folds in linear time: every
+// entry asks each prefix length once, not every range.
+func TestMergeBlocksIsLinearInTheRanges(t *testing.T) {
+	jails := make([]Jail, 0, 6)
+	for j := range 6 {
+		var banned []string
+		for i := range 2000 {
+			if i%2 == 0 {
+				banned = append(banned, fmt.Sprintf("10.%d.%d.0/24", j, i/8))
+			} else {
+				banned = append(banned, fmt.Sprintf("2001:db8:%x:%x::/64", j, i))
+			}
+		}
+		jails = append(jails, Jail{Name: fmt.Sprintf("jail%d", j), BannedIPs: banned})
+	}
+	f2b := &Fail2banStatus{Available: true, Running: true, Jails: jails}
+	var decisions []CrowdSecDecision
+	for i := range 500 {
+		decisions = append(decisions, CrowdSecDecision{ID: int64(i), Origin: "crowdsec", Scope: "Ip",
+			Value: fmt.Sprintf("10.%d.%d.%d", i%6, i%250, i%200+1), Type: "ban"})
+	}
+	started := time.Now()
+	v := MergeBlocks(f2b, decisions, true, nil)
+	if took := time.Since(started); took > 500*time.Millisecond {
+		t.Errorf("12,500 entries took %s", took)
+	}
+	if !v.Truncated || len(v.Entries) != maxBlockEntries || v.Covered == 0 {
+		t.Errorf("truncated=%v entries=%d covered=%d", v.Truncated, len(v.Entries), v.Covered)
 	}
 }
 

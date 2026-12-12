@@ -118,7 +118,9 @@ function SuricataFindings({
   onChanged: () => void
 }) {
   const job = useEngineJob(onChanged)
-  if (findings.length === 0) return null
+  // The console stays while its job runs and after, as CrowdSec's does: a
+  // start or an update clears its own finding before the job ends.
+  if (findings.length === 0 && !job.panel) return null
   const actionOf = (f: SuricataFinding): Finding["action"] => {
     switch (f.fix?.kind) {
       case "start":
@@ -143,16 +145,18 @@ function SuricataFindings({
   }
   return (
     <div data-slot="suricata-findings" className="flex min-w-0 flex-col gap-3">
-      <NeedsAttention
-        slot="suricata-finding-list"
-        findings={findings.map((f) => ({
-          id: f.id,
-          level: f.level,
-          title: f.title,
-          detail: f.detail,
-          action: actionOf(f),
-        }))}
-      />
+      {findings.length > 0 && (
+        <NeedsAttention
+          slot="suricata-finding-list"
+          findings={findings.map((f) => ({
+            id: f.id,
+            level: f.level,
+            title: f.title,
+            detail: f.detail,
+            action: actionOf(f),
+          }))}
+        />
+      )}
       {job.panel}
     </div>
   )

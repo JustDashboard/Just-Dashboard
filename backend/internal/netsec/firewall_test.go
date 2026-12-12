@@ -232,7 +232,21 @@ func TestServiceRefusesWritesOnAReadOnlyBackend(t *testing.T) {
 	}
 }
 
+// fwNoHostTools fails the test if a firewall tool of this machine's runs:
+// a request refused for what it asks must be refused before the host is
+// read, let alone changed.
+func fwNoHostTools(t *testing.T) {
+	t.Helper()
+	prev := availableOnHost
+	availableOnHost = func(name string) bool {
+		t.Errorf("asked the host for %s", name)
+		return false
+	}
+	t.Cleanup(func() { availableOnHost = prev })
+}
+
 func TestSetDefaultPolicyRejectsBadInput(t *testing.T) {
+	fwNoHostTools(t)
 	s := New()
 	if _, err := s.SetDefaultPolicy(t.Context(), "sideways", "deny"); err == nil {
 		t.Error("accepted an unknown direction")
@@ -243,6 +257,7 @@ func TestSetDefaultPolicyRejectsBadInput(t *testing.T) {
 }
 
 func TestSetLoggingRejectsUnknownLevels(t *testing.T) {
+	fwNoHostTools(t)
 	s := New()
 	if _, err := s.SetLogging(t.Context(), "verbose"); err == nil {
 		t.Error("accepted an unknown level")

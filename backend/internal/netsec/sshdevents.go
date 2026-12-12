@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"regexp"
 	"strconv"
@@ -201,16 +202,14 @@ var journalLineRe = regexp.MustCompile(`^(\d+)(?:\.(\d{1,9}))? \S+ ([^\s\[:]+)(?
 // record cut at its cap from one that ended.
 func readJournalSSHD(r io.Reader, emit func(AuthEvent)) (lines int, first, last time.Time) {
 	f := newSSHDFolder(emit)
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		m := journalLineRe.FindStringSubmatch(sc.Text())
+	eachLogLine(r, func(text string) {
+		m := journalLineRe.FindStringSubmatch(text)
 		if m == nil || !sshdIdentifiers[m[3]] {
-			continue
+			return
 		}
 		sec, err := strconv.ParseInt(m[1], 10, 64)
 		if err != nil {
-			continue
+			return
 		}
 		var nsec int64
 		if m[2] != "" {
@@ -225,9 +224,39 @@ func readJournalSSHD(r io.Reader, emit func(AuthEvent)) (lines int, first, last 
 		}
 		last = at
 		f.line(at, pid, m[5])
-	}
+	})
 	f.done()
 	return lines, first, last
+}
+
+// maxLogLine is the longest line the readers look at. sshd logs what a client
+// sent as the account name, and a line longer than this is no sentence of
+// sshd's that matters here.
+const maxLogLine = 64 << 10
+
+// eachLogLine hands every line of r to fn, skipping the ones longer than
+// maxLogLine rather than stopping at them: bufio.Scanner gives up on the first
+// line past its buffer, and one such line, which anybody who can open a
+// connection can have sshd write, ended the read of the whole log there.
+func eachLogLine(r io.Reader, fn func(string)) {
+	br := bufio.NewReaderSize(r, maxLogLine)
+	skipping := false
+	for {
+		line, err := br.ReadSlice('\n')
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			// The rest of this line is passed over as it arrives.
+			skipping = true
+			continue
+		case skipping:
+			skipping = false
+		case len(line) > 0:
+			fn(strings.TrimRight(string(line), "\r\n"))
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 var (
@@ -251,51 +280,59 @@ type syslogClock struct {
 
 func (c syslogClock) date(month, day, clock string) (time.Time, bool) {
 	ref := c.ref.In(c.loc)
-	at, err := time.ParseInLocation("2006 Jan 2 15:04:05", strconv.Itoa(ref.Year())+" "+month+" "+day+" "+clock, c.loc)
-	if err != nil {
-		return time.Time{}, false
+	// The newest year that holds the date and does not put it past ref, with
+	// a day's grace for a clock that was set back. Feb 29 is the date that
+	// needs more than one year back: read in 2027, it was written in 2024.
+	for year := ref.Year(); year >= ref.Year()-4; year-- {
+		at, err := time.ParseInLocation("2006 Jan 2 15:04:05", strconv.Itoa(year)+" "+month+" "+day+" "+clock, c.loc)
+		if err != nil || at.After(ref.Add(24*time.Hour)) {
+			continue
+		}
+		return at.UTC(), true
 	}
-	// A day's grace for a clock that was set back, then a year earlier.
-	if at.After(ref.Add(24 * time.Hour)) {
-		at = at.AddDate(-1, 0, 0)
-	}
-	return at.UTC(), true
+	return time.Time{}, false
 }
 
-// readSyslogSSHD folds an auth log in either of rsyslog's forms.
+// readSyslogSSHD folds an auth log in either of rsyslog's forms. first is the
+// time on the first line read, from any program, since that is where the read
+// begins; last is sshd's last line.
 func readSyslogSSHD(r io.Reader, clock syslogClock, f *sshdFolder) (lines int, first, last time.Time) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		text := sc.Text()
+	eachLogLine(r, func(text string) {
+		// Every identifier sshd writes under names it: the other programs'
+		// lines, which are most of an auth log, skip both expressions once
+		// the first line has said when the read begins.
+		sshd := strings.Contains(text, "sshd")
+		if !sshd && !first.IsZero() {
+			return
+		}
 		var at time.Time
 		var ident, pidText, msg string
 		if m := syslogRFC3339Re.FindStringSubmatch(text); m != nil {
 			parsed, err := time.Parse(time.RFC3339Nano, normaliseOffset(m[1]))
 			if err != nil {
-				continue
+				return
 			}
 			at, ident, pidText, msg = parsed.UTC(), m[2], m[3], m[4]
 		} else if m := syslogTraditionalRe.FindStringSubmatch(text); m != nil {
 			parsed, ok := clock.date(m[1], m[2], m[3])
 			if !ok {
-				continue
+				return
 			}
 			at, ident, pidText, msg = parsed, m[4], m[5], m[6]
 		} else {
-			continue
+			return
 		}
-		if !sshdIdentifiers[ident] {
-			continue
-		}
-		pid, _ := strconv.Atoi(pidText)
-		lines++
 		if first.IsZero() {
 			first = at
 		}
+		if !sshd || !sshdIdentifiers[ident] {
+			return
+		}
+		pid, _ := strconv.Atoi(pidText)
+		lines++
 		last = at
 		f.line(at, pid, msg)
-	}
+	})
 	return lines, first, last
 }
 

@@ -44,6 +44,11 @@ export type Read<T> = {
   failed: boolean
   /** The reader may not make it (`system.admin`), so it is not asked for. */
   closed?: boolean
+  /**
+   * The latest read failed while an earlier answer is held: `data` is that
+   * answer, drawn as the last reading and never as the live one.
+   */
+  stale?: Error
 }
 
 export type OverviewReads = {
@@ -92,11 +97,87 @@ export const ATTEMPTS_WORTH_A_LOOK = 100
 
 const ORDER: Record<FindingLevel, number> = { critical: 0, warning: 1, notice: 2 }
 
+/**
+ * A poll's answer as the overview holds it. An answer that outlived a failure
+ * is the last reading (`stale`). A refusal for the reader's role (403
+ * `forbidden`) is the server saying this account may not see it, which is the
+ * reader's limit and not a layer that could not be read: it is closed, as a
+ * read the page never asks for is. Any other 403 is a failure like a 503: an
+ * address the allowlist stopped admitting (`network_denied`), a session that
+ * must change its password, a disabled account. Said "administrators only",
+ * it would tell an administrator a thing that is not so.
+ */
+export function held<T>(data: T | undefined, error: Error | undefined, closed = false): Read<T> {
+  const refusal = error as { status?: unknown; code?: unknown } | undefined
+  const refused = data === undefined && refusal?.status === 403 && refusal.code === "forbidden"
+  const shut = closed || refused
+  return {
+    data: shut ? undefined : data,
+    failed: !shut && Boolean(error && data === undefined),
+    closed: shut,
+    stale: !shut && data !== undefined ? error : undefined,
+  }
+}
+
 /** Every read the findings are worked out from has answered, one way or the other. */
 export function settled(reads: OverviewReads): boolean {
   return Object.values(reads).every(
     (read: Read<unknown>) => read.closed || read.failed || read.data !== undefined,
   )
+}
+
+/**
+ * How long the overview waits for every read before it draws what has
+ * answered. The slowest, the day's failed sign-ins, reads sshd's journal, which
+ * takes a second or two on a busy host and up to its 25-second bound
+ * (`journalTimeout`) on one under a flood; nothing waits as bones for that.
+ */
+export const OVERVIEW_PATIENCE_MS = 5_000
+
+/**
+ * The reads as the overview draws them once its wait is over: one still out
+ * is marked as one that failed, so the row says it is unreadable, with Retry,
+ * rather than waiting as bones for an answer that may never come. An answer
+ * that lands after it is drawn in place, as every later poll is.
+ */
+export function overdue(reads: OverviewReads): OverviewReads {
+  const out = { ...reads } as Record<keyof OverviewReads, Read<unknown>>
+  for (const [key, read] of Object.entries(reads) as [keyof OverviewReads, Read<unknown>][])
+    if (!read.closed && !read.failed && read.data === undefined)
+      out[key] = { ...read, failed: true }
+  return out as OverviewReads
+}
+
+/** The reads a row, the identity line or the boundary panel says it could not make. */
+const SHOWN_READS = [
+  "exposure",
+  "firewall",
+  "fail2ban",
+  "crowdsec",
+  "suricata",
+  "sshd",
+  "sessions",
+  "connections",
+  "boundary",
+] as const satisfies readonly (keyof OverviewReads)[]
+
+/**
+ * What the line says in place of "Nothing needs attention" when a read failed
+ * and holds nothing, or undefined when nothing was missed: an empty list
+ * would otherwise be said of layers nobody could look at.
+ *
+ * A failed layer says which on its own row, with Retry, so the line is
+ * general. The day's failed sign-ins have no row: the one finding they make
+ * is about guessing while sshd takes passwords, so their failure is missed
+ * only then, and the line names them (a host with no sign-in record at all
+ * would otherwise be amber for ever, on a page where every row reads).
+ */
+export function unreadLine(reads: OverviewReads): string | undefined {
+  const missed = (read: Read<unknown>) => !read.closed && read.failed
+  if (SHOWN_READS.some((key) => missed(reads[key]))) return "Not every layer could be read"
+  if (missed(reads.attempts) && passwordsOn(reads.sshd.data))
+    return "Failed sign-ins could not be read"
+  return undefined
 }
 
 /** The intrusion engines as their own page reads them, from the overview's reads. */
@@ -358,6 +439,8 @@ export type LayerState =
       now: LayerFact[]
       /** Who it lets in: ports open to anyone, allowed ranges, where shells come from. */
       open: LayerFact[]
+      /** Why the latest read failed, when this is the one before it. */
+      stale?: Error
     }
 
 export type Layer = { id: LayerId; name: string; href: string; state: LayerState }
@@ -382,8 +465,13 @@ export const LAYER_HREF: Record<LayerId, string> = {
 
 function gate<T>(read: Read<T>, draw: (data: T) => LayerState): LayerState {
   if (read.closed) return { kind: "closed" }
-  if (read.data !== undefined) return draw(read.data)
+  if (read.data !== undefined) return staled(draw(read.data), read.stale)
   return read.failed ? { kind: "failed" } : { kind: "reading" }
+}
+
+/** A drawn state marked as the last reading when the read after it failed. */
+function staled(state: LayerState, stale: Error | undefined): LayerState {
+  return stale && state.kind === "read" ? { ...state, stale } : state
 }
 
 const LOOPBACK = new Set(["127.0.0.1/32", "::1/128"])
@@ -424,6 +512,7 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
   if (f2b.data === undefined && !f2b.failed) return { kind: "reading" }
   if (others.some((read) => !read.closed && !read.failed && read.data === undefined))
     return { kind: "reading" }
+  const stale = [f2b, ...others].find((read) => read.stale)?.stale
   const present = engines.filter(
     (engine) => engine.kind !== "absent" && engine.kind !== "closed" && engine.kind !== "unread",
   )
@@ -432,7 +521,10 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
   // not empty.
   if (present.length === 0 && unread.length > 0) return { kind: "failed" }
   if (present.length === 0)
-    return { kind: "read", tone: "stopped", word: "none installed", through: [], now: [], open: [] }
+    return staled(
+      { kind: "read", tone: "stopped", word: "none installed", through: [], now: [], open: [] },
+      stale,
+    )
   const watching = present.filter((engine) => engine.kind === "watching")
   const worst =
     present.find((engine) => engine.kind === "failing") ??
@@ -443,18 +535,21 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
   for (const engine of present)
     if (engine.count)
       now.push({ text: engine.id === "fail2ban" ? engine.count : `${engine.name} ${engine.count}` })
-  return {
-    kind: "read",
-    tone: worst ? worst.tone : "running",
-    word: worst
-      ? `${worst.name} ${worst.word}`
-      : watching.length === 1
-        ? "watching"
-        : `${watching.length} watching`,
-    through: present.map((engine) => ({ text: engine.name, product: engine.id })),
-    now,
-    open: [],
-  }
+  return staled(
+    {
+      kind: "read",
+      tone: worst ? worst.tone : "running",
+      word: worst
+        ? `${worst.name} ${worst.word}`
+        : watching.length === 1
+          ? "watching"
+          : `${watching.length} watching`,
+      through: present.map((engine) => ({ text: engine.name, product: engine.id })),
+      now,
+      open: [],
+    },
+    stale,
+  )
 }
 
 export function sshLayer(read: Read<SSHDConfig>): LayerState {
@@ -495,16 +590,20 @@ export function sshLayer(read: Read<SSHDConfig>): LayerState {
 export function accessLayer(read: Read<Exposure>, boundary?: AccessBoundary): LayerState {
   return gate(read, (exposure) => {
     const ranges = exposure.allowlist.filter((cidr) => !LOOPBACK.has(cidr))
+    // A list graded open with no /0 in it is one whose entries admit every
+    // address between them (0.0.0.0/1 and 128.0.0.0/1): each is part of it.
+    const everything = (cidr: string) => cidr.endsWith("/0")
+    const split = exposure.grade === "open" && !ranges.some(everything)
+    // An empty list is loopback to the backend (`DescribeExposure`), as the
+    // configuration's own default is; only the grade says "anyone".
     const open: LayerFact[] =
-      exposure.allowlist.length === 0
-        ? [{ text: "every address", tone: "danger" }]
-        : ranges.length === 0
-          ? [{ text: "loopback only" }]
-          : ranges.map((cidr) => ({
-              text: cidr,
-              mono: true,
-              tone: cidr === "0.0.0.0/0" || cidr === "::/0" ? "danger" : undefined,
-            }))
+      ranges.length === 0
+        ? [{ text: "loopback only" }]
+        : ranges.map((cidr) => ({
+            text: cidr,
+            mono: true,
+            tone: split || everything(cidr) ? "danger" : undefined,
+          }))
     const through: LayerFact[] = [{ text: "Caddy", product: "caddy" }]
     if (boundary?.caddyPort)
       through.push({ text: String(boundary.caddyPort), port: true, mono: true })
@@ -570,6 +669,19 @@ export function connectionsLayer(read: Read<Connections>): LayerState {
       open: internet.slice(0, 3).map((peer) => ({ text: peer.address, mono: true })),
     }
   })
+}
+
+/**
+ * The rows as they stand until every read has answered: each layer that
+ * would read, or say it is unreadable, waits with its bones. The findings
+ * above the table are not known until then, and a table drawn early was
+ * pushed down by them the moment they landed (D11); only "administrators
+ * only", which is known before anything is asked, is said at once.
+ */
+export function waitingLayers(layers: Layer[]): Layer[] {
+  return layers.map((layer) =>
+    layer.state.kind === "closed" ? layer : { ...layer, state: { kind: "reading" } },
+  )
 }
 
 /** The Protection table's rows, in the order a connection meets them. */

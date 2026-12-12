@@ -75,7 +75,9 @@ export function IntrusionLog({
     [own, crowdsec, suricata],
   )
 
-  if (fail2ban && !own && fail2ban.error)
+  // fail2ban's files not found is no reason to hide the other engines'
+  // units: they are the picker's choices without it.
+  if (fail2ban && !own && fail2ban.error && sources.length === 0)
     return (
       <div className="p-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]">
         <ErrorState error={fail2ban.error} onRetry={fail2ban.refresh} retryable />
@@ -83,7 +85,7 @@ export function IntrusionLog({
     )
   // fail2ban's files are still being asked after: the pane waits for them
   // rather than opening on another engine's unit and moving.
-  if (fail2ban && !own)
+  if (fail2ban && !own && !fail2ban.error)
     return (
       <div className="p-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]">
         <LoadingRows rows={8} hold />

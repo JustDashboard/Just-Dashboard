@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
 import {
-  PENDING,
   alarmingHistory,
   alarmingSessions,
   attackSummary,
@@ -163,14 +162,15 @@ test.describe("logins", () => {
     ])
     const own = rowOf(page, "Signed in now", "pts/0")
     await expect(own).toContainText("ubuntu")
-    await expect(own).toContainText("you")
+    // Only the address is known, and two people behind one NAT share it.
+    await expect(own).toContainText("your address")
     await expect(own).toContainText("100.110.34.9")
     await expect(own).toContainText("active")
     await expect(own).toContainText("vim deploy.yml")
     const deploy = rowOf(page, "Signed in now", "pts/1")
     await expect(deploy).toContainText("198.51.100.77")
     await expect(deploy).toContainText("4m")
-    await expect(deploy).not.toContainText("you")
+    await expect(deploy).not.toContainText("your address")
     await expect(rowOf(page, "Signed in now", "tty1")).toContainText("console")
     // The dashboard's own terminal is named as one, not taken for an intruder.
     await expect(rowOf(page, "Signed in now", "pts/3")).toContainText("dashboard terminal")
@@ -181,6 +181,45 @@ test.describe("logins", () => {
     )
     expect(count).toBe(4)
     expect(heights).toEqual([48])
+  })
+
+  test("a long address stays inside its column on every table", async ({ page }) => {
+    const long = "2001:db8:85a3:1234:5678:8a2e:370:7334"
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mock(page, [], {
+      overrides: {
+        "/ssh-sessions": [{ ...loginSessions[1], from: long, pid: 9911, tty: "pts/12" }],
+        "/logins/history": {
+          source: "wtmp",
+          more: false,
+          records: [{ ...loginHistory.records[0], from: long, tty: "pts/12" }],
+        },
+        "/logins/attackers": {
+          ...attackSummary,
+          attackers: [{ ...attackSummary.attackers[0], address: long }],
+        },
+      },
+    })
+    // Each cell's contents end at its own right edge, not in the next column.
+    const spill = (name: string) =>
+      table(page, name).evaluate((grid) =>
+        Array.from(grid.querySelectorAll("[role=cell]")).flatMap((cell) => {
+          const edge = cell.getBoundingClientRect().right
+          return Array.from(cell.querySelectorAll("span"))
+            .map((span) => span.getBoundingClientRect().right - edge)
+            .filter((over) => over > 1)
+        }),
+      )
+    await page.goto(LOGINS)
+    await loaded(page)
+    await expect(rowOf(page, "Signed in now", "pts/12")).toContainText("2001:db8")
+    expect(await spill("Signed in now")).toEqual([])
+    await tab(page, "History").click()
+    await expect(rowOf(page, "Login history", "pts/12")).toContainText("2001:db8")
+    expect(await spill("Login history")).toEqual([])
+    await tab(page, "Failed attempts").click()
+    await expect(table(page, "Failed attempts by address")).toContainText("2001:db8")
+    expect(await spill("Failed attempts by address")).toEqual([])
   })
 
   test("a session is ended after a confirmation that names it; the reader's own says so", async ({
@@ -204,10 +243,64 @@ test.describe("logins", () => {
     await expect(dialog).toHaveCount(0)
 
     await page.getByRole("button", { name: "End ubuntu's session on pts/0", exact: true }).click()
-    await expect(dialog).toContainText("End your own session")
-    await expect(dialog).toContainText("the address you are using now")
+    await expect(dialog).toContainText("End ubuntu's session")
+    await expect(dialog).toContainText("This session comes from your address. If it is yours")
     await page.keyboard.press("Escape")
     expect(mutations).toHaveLength(1)
+  })
+
+  test("a session already gone is said so and read again, not left standing", async ({ page }) => {
+    await mock(page)
+    let reads = 0
+    page.on("request", (request) => {
+      if (request.method() === "GET" && new URL(request.url()).pathname === "/api/v1/ssh-sessions")
+        reads++
+    })
+    await page.route("**/api/v1/ssh-sessions/5151/disconnect", (route) =>
+      route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "session_not_found",
+            message: "That login is no longer running; it may have ended already.",
+          },
+        }),
+      }),
+    )
+    await page.goto(LOGINS)
+    await loaded(page)
+    const before = reads
+    await page.getByRole("button", { name: "End deploy's session on pts/1", exact: true }).click()
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+    await dialog.getByRole("button", { name: "End", exact: true }).click()
+    await expect(page.getByText(/it may have ended already/).first()).toBeVisible()
+    await expect.poll(() => reads).toBeGreaterThan(before)
+  })
+
+  test("a session whose leader has gone is ended by logind's id; one with neither has no End", async ({
+    page,
+  }) => {
+    const mutations: Mutation[] = []
+    const leaderless = { ...loginSessions[1], pid: undefined, id: "c7", tty: "pts/7" }
+    const neither = { ...loginSessions[1], pid: undefined, id: undefined, tty: "pts/8" }
+    await mock(page, mutations, {
+      overrides: { "/ssh-sessions": [...loginSessions, leaderless, neither] },
+    })
+    await page.goto(LOGINS)
+    await loaded(page)
+    await expect(rowOf(page, "Signed in now", "pts/8")).toBeVisible()
+    await expect(
+      rowOf(page, "Signed in now", "pts/8").getByRole("button", { name: /^End/ }),
+    ).toHaveCount(0)
+    await page.getByRole("button", { name: "End deploy's session on pts/7", exact: true }).click()
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+    await expect(dialog).toContainText("End deploy's session")
+    await dialog.getByRole("button", { name: "End", exact: true }).click()
+    await expect
+      .poll(() => mutations.map((m) => `${m.method} ${m.path}`))
+      .toEqual(["POST /ssh-sessions/logind/c7/disconnect"])
+    await expect(dialog).toHaveCount(0)
   })
 
   test("each finding has its one button: End, Block or the SSH setting", async ({ page }) => {
@@ -415,6 +508,10 @@ test.describe("logins", () => {
     await expect(byAccount.getByRole("row").filter({ hasText: "deploy" })).toContainText(
       "real account",
     )
+    // An account whose shell refuses a login is no "real account" a guess opens.
+    const service = byAccount.getByRole("row").filter({ hasText: "www-data" })
+    await expect(service).toContainText("no shell")
+    await expect(service).not.toContainText("real account")
     await expect(byAccount.getByRole("row").filter({ hasText: "admin" })).toContainText(
       "no such account",
     )
@@ -468,6 +565,11 @@ test.describe("logins", () => {
       "failed",
     )
     await expect(page.getByRole("button", { name: /^End / })).toHaveCount(0)
+    // SSH's settings are an administrator's: the finding stands without a
+    // button that leads to a page that refuses them.
+    const findings = page.locator("[data-slot=login-findings]")
+    await expect(findings).toContainText("deploy is in from the internet")
+    await expect(findings.getByRole("link")).toHaveCount(0)
     expect(asked.filter((path) => path.includes("/logins/attackers"))).toEqual([])
     expect(asked.filter((path) => path.includes("/security/blocks"))).toEqual([])
     await tab(page, "History").click()
@@ -531,6 +633,8 @@ test.describe("logins", () => {
       "href",
       "/packages",
     )
+    // The line keeps its facts' row, so it holds its height when the record
+    // turns out to be unreadable (D11), and says so in a few words.
     await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
       "no login record this server can read",
     )

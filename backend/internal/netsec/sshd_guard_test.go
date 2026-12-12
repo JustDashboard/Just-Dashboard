@@ -189,16 +189,14 @@ func TestApplyPutsTheSocketBackWhenItWillNotMove(t *testing.T) {
 			readSSHSocket = func(context.Context) SSHSocket {
 				return SSHSocket{Unit: "ssh.socket", Ports: []string{"22"}, Listen: []string{"0.0.0.0:22"}, DropIn: dropIn}
 			}
-			oldRestart := restartSocket
-			t.Cleanup(func() { restartSocket = oldRestart })
 			restarts := 0
-			restartSocket = func(context.Context, string) error {
-				restarts++
-				if restarts == 1 || tc.undoFails {
-					return errors.New("Address already in use")
+			stubSSHSocketSystemctl(t, func(args []string) bool {
+				if args[0] != "restart" {
+					return false
 				}
-				return nil
-			}
+				restarts++
+				return restarts == 1 || tc.undoFails
+			})
 			reloaded := false
 			reloadSSHD = func(context.Context) (bool, error) { reloaded = true; return true, nil }
 

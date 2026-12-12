@@ -1,5 +1,7 @@
 package netsec
 
+import "fmt"
+
 // Where CrowdSec and Suricata come from differs by distribution, and a
 // button that ends in "Unable to locate package" is worse than a sentence.
 // The page asks the package manager whether it has the package (GET
@@ -79,6 +81,11 @@ func suricataInstallHint(r osRelease) InstallHint {
 	case r.is("rhel", "centos"):
 		h.Words = "Suricata comes from EPEL on this distribution. Enable EPEL, then install suricata."
 		h.Commands = []string{"dnf install epel-release"}
+		// Rocky, Alma and CentOS carry epel-release; Red Hat's own
+		// repositories do not, and EPEL's release package is fetched.
+		if r.id == "rhel" && r.major() > 0 {
+			h.Commands = []string{fmt.Sprintf("dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-%d.noarch.rpm", r.major())}
+		}
 	case r.id == "opensuse-tumbleweed":
 		h.InRepos = true
 		h.Words = "suricata is in openSUSE Tumbleweed's repositories."

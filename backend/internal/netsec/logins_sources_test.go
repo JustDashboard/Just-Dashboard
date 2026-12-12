@@ -581,8 +581,8 @@ func stubHost(t *testing.T, journal func(args []string) ([]byte, error), tools f
 	summaryCache.summary = nil
 	summaryCache.mu.Unlock()
 	t.Cleanup(func() {
-		runJournal, hostCommand, hostPathOf = oldJournal, oldHost, oldPath
 		resetLoginCaches()
+		runJournal, hostCommand, hostPathOf = oldJournal, oldHost, oldPath
 	})
 }
 
@@ -794,9 +794,12 @@ func TestLoginRecordFallsBackToTheJournal(t *testing.T) {
 // session outlives the request.
 func TestDisconnectGuardsTheProcess(t *testing.T) {
 	sessions := []LoginSession{{User: "deploy", TTY: "pts/0", PID: 4242, ID: "c4", How: "ssh"}}
-	oldList, oldHost, oldWait := listSessions, hostCommand, endWait
-	t.Cleanup(func() { listSessions, hostCommand, endWait = oldList, oldHost, oldWait })
+	oldList, oldHost, oldWait, oldRoot := listSessions, hostCommand, endWait, procRoot
+	t.Cleanup(func() { listSessions, hostCommand, endWait, procRoot = oldList, oldHost, oldWait, oldRoot })
 	endWait = time.Millisecond
+	// The guard reads this process's ancestors; an empty /proc has none, so
+	// the test never depends on whether 4242 is one of the real ones.
+	procRoot = t.TempDir()
 	listSessions = func(context.Context) ([]LoginSession, error) { return sessions, nil }
 	var ran [][]string
 	hostCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {

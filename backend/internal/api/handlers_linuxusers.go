@@ -649,15 +649,24 @@ func loginsOf(records []netsec.LoginRecord, name string, limit int) []netsec.Log
 	return out
 }
 
-// handleSysUserSessionsEnd ends one sign-in by its process, or everything the
-// account is running when none is named.
+// handleSysUserSessionsEnd ends one sign-in by its process, one by logind's
+// session id (a sign-in whose leader has gone lists with no process), or
+// everything the account is running when none is named.
 func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request) error {
 	name := chi.URLParam(r, "name")
 	ctx := r.Context()
+	if id := r.URL.Query().Get("session"); id != "" && r.URL.Query().Get("pid") == "" {
+		return s.endSysUserSessionID(w, r, name, id)
+	}
 	if raw := r.URL.Query().Get("pid"); raw != "" {
 		pid, err := strconv.ParseInt(raw, 10, 32)
 		if err != nil {
 			return httpx.BadRequest("pid must be a number")
+		}
+		// No sign-in leads from PID 0 or 1: one that has lost its leader
+		// lists with PID 0, and is ended by its session id.
+		if pid <= 1 {
+			return httpx.BadRequest("invalid process id")
 		}
 		sessions, err := s.modules.netsec.Sessions(ctx)
 		if err != nil {
@@ -665,15 +674,12 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 		}
 		// The account is in the URL and the process in the query: ask that they
 		// agree, so this route cannot be pointed at somebody else's login.
-		owned := false
-		for _, session := range sessions {
-			if session.User == name && int64(session.PID) == pid {
-				owned = true
-			}
+		if err := sessionOwnedBy(sessions, name, func(sess netsec.LoginSession) bool { return int64(sess.PID) == pid }); err != nil {
+			return err
 		}
-		if !owned {
-			return httpx.BadRequest("%s has no sign-in running as process %d", name, pid)
-		}
+		// The same answers and audit the Logins page's End gets: a session
+		// asked to end that stays is audited and said to be open, not reported
+		// ended.
 		if _, err := s.endLoginSession(r, int(pid), "system.user.session.end", name); err != nil {
 			return err
 		}
@@ -686,6 +692,54 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 	httpx.SetAudit(r, "system.user.sessions.end", name, nil)
 	httpx.NoContent(w)
 	return nil
+}
+
+// endSysUserSessionID ends one of the account's sign-ins by logind's id, with
+// the guard, answers and audit the process form has: the session must be the
+// account's, and the dashboard's own is refused.
+func (s *Server) endSysUserSessionID(w http.ResponseWriter, r *http.Request, name, id string) error {
+	ctx := r.Context()
+	sessions, err := s.modules.netsec.Sessions(ctx)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	if err := sessionOwnedBy(sessions, name, func(sess netsec.LoginSession) bool { return sess.ID == id }); err != nil {
+		return err
+	}
+	_, err = s.modules.netsec.DisconnectSessionID(ctx, id)
+	if errors.Is(err, netsec.ErrInvalidSessionID) {
+		return httpx.BadRequest("invalid session id")
+	}
+	if errors.Is(err, netsec.ErrSessionStillOpen) {
+		httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id, "result": "still_open"})
+	}
+	if err != nil {
+		return disconnectRefusal(err)
+	}
+	httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id})
+	httpx.NoContent(w)
+	return nil
+}
+
+// sessionOwnedBy is nil when the sign-in that matches is the account's own.
+// One on the list as somebody else's is refused, so an account's page cannot
+// end another's; one no longer on the list has ended already, which the page
+// says in the same words the Logins page's End gets.
+func sessionOwnedBy(sessions []netsec.LoginSession, name string, match func(netsec.LoginSession) bool) error {
+	listed := false
+	for _, sess := range sessions {
+		if !match(sess) {
+			continue
+		}
+		if sess.User == name {
+			return nil
+		}
+		listed = true
+	}
+	if listed {
+		return httpx.BadRequest("that sign-in is not %s's", name)
+	}
+	return disconnectRefusal(netsec.ErrSessionNotFound)
 }
 
 // --- sudo ---------------------------------------------------------------------

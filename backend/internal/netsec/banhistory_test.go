@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -115,5 +116,35 @@ func TestBanHistoryReadsOnlyTheTailOfALargeLog(t *testing.T) {
 		if ev.Jail != "sshd" || ev.Action != "ban" || !strings.HasPrefix(ev.IP, "203.0.113.") {
 			t.Errorf("a torn line was parsed as an event: %+v", ev)
 		}
+	}
+}
+
+// fail2ban.log lives in /var/log, which Ubuntu gives the syslog account's
+// group: that account can leave a pipe where a rotated log was, or a link to
+// one. Opened plainly, a pipe with no writer held every poll of the page for
+// good. Only a regular file is opened, and a link is not followed.
+func TestBanHistoryNeverOpensAPipeLeftWhereTheLogWas(t *testing.T) {
+	previousLogs, previousHas := fail2banLogs, hasTool
+	t.Cleanup(func() { fail2banLogs, hasTool = previousLogs, previousHas })
+	// No fail2ban here, so finding no file asks no journal of this machine.
+	hasTool = func(string) bool { return false }
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "fail2ban.log.1")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	link := filepath.Join(dir, "fail2ban.log")
+	real := filepath.Join(dir, "real.log")
+	if err := os.WriteFile(real, []byte(fail2banLog), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	fail2banLogs = []string{link, fifo}
+	var events []BanEvent
+	openerFinishesInTestTime(t, fifo, func() { events, _ = (&Service{}).BanHistory(context.Background(), 100) })
+	if len(events) != 0 {
+		t.Fatalf("read %d events through a link: %v", len(events), events)
 	}
 }
