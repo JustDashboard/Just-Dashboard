@@ -668,14 +668,8 @@ func (s *Server) handleSysUserSessionsEnd(w http.ResponseWriter, r *http.Request
 		}
 		// The account is in the URL and the process in the query: ask that they
 		// agree, so this route cannot be pointed at somebody else's login.
-		owned := false
-		for _, session := range sessions {
-			if session.User == name && int64(session.PID) == pid {
-				owned = true
-			}
-		}
-		if !owned {
-			return httpx.BadRequest("%s has no sign-in running as process %d", name, pid)
+		if err := sessionOwnedBy(sessions, name, func(sess netsec.LoginSession) bool { return int64(sess.PID) == pid }); err != nil {
+			return err
 		}
 		// The same answers the Logins page's End gets: a session asked to end
 		// that stays is audited and said to be open, not reported ended.
@@ -707,14 +701,8 @@ func (s *Server) endSysUserSessionID(w http.ResponseWriter, r *http.Request, nam
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	owned := false
-	for _, session := range sessions {
-		if session.User == name && session.ID == id {
-			owned = true
-		}
-	}
-	if !owned {
-		return httpx.BadRequest("%s has no sign-in in session %q", name, id)
+	if err := sessionOwnedBy(sessions, name, func(sess netsec.LoginSession) bool { return sess.ID == id }); err != nil {
+		return err
 	}
 	_, err = s.modules.netsec.DisconnectSessionID(ctx, id)
 	if errors.Is(err, netsec.ErrInvalidSessionID) {
@@ -729,6 +717,27 @@ func (s *Server) endSysUserSessionID(w http.ResponseWriter, r *http.Request, nam
 	httpx.SetAudit(r, "system.user.session.end", name, map[string]any{"session": id})
 	httpx.NoContent(w)
 	return nil
+}
+
+// sessionOwnedBy is nil when the sign-in that matches is the account's own.
+// One on the list as somebody else's is refused, so an account's page cannot
+// end another's; one no longer on the list has ended already, which the page
+// says in the same words the Logins page's End gets.
+func sessionOwnedBy(sessions []netsec.LoginSession, name string, match func(netsec.LoginSession) bool) error {
+	listed := false
+	for _, sess := range sessions {
+		if !match(sess) {
+			continue
+		}
+		if sess.User == name {
+			return nil
+		}
+		listed = true
+	}
+	if listed {
+		return httpx.BadRequest("that sign-in is not %s's", name)
+	}
+	return disconnectRefusal(netsec.ErrSessionNotFound)
 }
 
 // --- sudo ---------------------------------------------------------------------
