@@ -342,8 +342,9 @@ that route returning (see the decisions page).
   (`suricata-setup.tsx`) is a table of what Suricata needs — the interface from the host's own (Move,
   confirmed, written where the service has it), whether it sees packets, the mode, the rules
   (Update), the log, Start, and a **Settings file** row only when systemd refuses the service's
-environment file (a line that is not valid UTF-8; it says whether Suricata then does not start or
-runs without any of that file) — first while Suricata is not running with rules and last after, with the
+  environment file (a line that is not valid UTF-8; it says whether Suricata does not start, will not
+  start again while it runs now, or starts without any of that file; Needs attention raises it too,
+  and offers no Start that systemd would refuse) — first while Suricata is not running with rules and last after, with the
   read-only **Queue rules** saying whether each queue rule drops when Suricata stops. Both ban forms
   say which engine already holds the typed address (`blocks.ts`) and what the ban does to the access
   boundary, and send the acknowledgement only after showing it. Checked by

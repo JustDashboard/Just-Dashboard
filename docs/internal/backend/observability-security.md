@@ -489,7 +489,12 @@ failures made inside them) and tested table-driven over every capture. Every too
   measured at. Each file is opened when the budget is counted, so a rotation between counting and
   reading reads the files counted; it is opened as a regular file without waiting (`O_PATH`, `fstat`,
   then that descriptor reopened, so a FIFO or a device in a log's place is passed over, never opened),
-  and its first stamp is read from the descriptor held, not the name again. A file that is shorter
+  and its first stamp is read from the descriptor held, not the name again. The names are listed
+  and then opened one by one, so each name and the file it leads to are taken again once every file
+  is open, and a rotation in between counts the files again (at most three times): one file opened
+  under two names (auth.log, then auth.log.1) read its lines twice, and the auth.log.2 the list did
+  not hold was missed while `begins` said the record reached past it. A file met under two names in
+  one count is read once. btmp is opened the same way, as a regular file only and each file once. A file that is shorter
   when read than when counted (logrotate's `copytruncate`) is read again as a read stopped by the
   time bound is, from the files listed again, with a budget of half what the first read managed in
   the time it took over the time left (at least 1 MiB, at most the bound). The files are read oldest first, so a read stopped by the time bound,
@@ -1081,7 +1086,9 @@ link lands on the image's file and names the wrong distribution.
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
 the service's collection if it is missing, writes `just-dashboard-<service>.yaml` into the
-`acquisition_dir` that file names (made under the host's root where Debian's 1.4.6 names one
+`acquisition_dir` that file names (CrowdSec's directory found where it resolves on the host, so
+`/etc/crowdsec` as an absolute link to `/opt/...` is followed there, and the directory listed there
+for the view; made under the host's root where Debian's 1.4.6 names one
 and ships none; refused where it names none or cannot be read, because `crowdsec -t`
 passes on a file the engine never opens, where it is not inside `/etc/crowdsec` by name or by its
 links resolved as the host resolves them (an absolute link from the host's root, so one to
@@ -1107,8 +1114,12 @@ is gone: every cscli from 1.4.6 to 1.8.3 refuses such an id with "doesn't exist"
 Where things are is read from Suricata itself, not assumed to be Debian's: `suricata --dump-config`
 for the rule directory, the rule files and the eve-log, and `systemctl show -p ExecStart -p
 EnvironmentFiles -p Environment` for the command line with its environment files expanded as
-systemd does (a regular file opened without waiting, so a FIFO or device is never opened, its links
-resolved only as the host resolves them and never through this process's own, read up to 1 MiB and parsed by
+systemd does (a regular file opened without waiting, so a FIFO or device is never opened, nor a file
+of `/proc`, `/sys` or another filesystem the kernel makes up as it is read, nor one on FUSE (`fstatfs`;
+the host's root is mounted with its `/proc` under it, and `/proc/kmsg` calls itself regular while a
+read takes the kernel's messages), never opened again by name where `/proc/self/fd` cannot be, its links
+resolved only as the host resolves them and never through this process's own, under the host's root
+(`/host`) before the dashboard's own, read up to 1 MiB and parsed by
 env-file.c's rules: quotes that span lines, escapes, a backslash joining lines, a comment ending at its
 newline as since systemd 254, and a name that is not one, `export NAME` included, passed over; checked
 against systemd 252 and 259 running a unit; a file with an assignment, a line holding `=`, whose name or
@@ -1145,7 +1156,10 @@ Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrite
 where the service has it — the first non-default af-packet `interface:` line in `suricata.yaml`
 (every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
 file's variable, written where the host's links lead (read and written at the same resolved path, so a
-link stays a link and the file it leads to is the one changed, said in the job's log) — tests `suricata.yaml` with `suricata -T`, reads back where Suricata will capture
+link stays a link and the file it leads to is the one changed, said in the job's log, with its mode,
+owner and group kept; written only while it holds what the request read, else nothing is written and
+the job says it changed, and put back only while it holds what the job wrote, so an edit made during
+the test or the restart is left) — tests `suricata.yaml` with `suricata -T`, reads back where Suricata will capture
 (the command line with its environment, else `--dump-config`) and puts the file back where that is
 not the new interface, still names the old one beside it, or reads back nothing, restores the file on failure, and restarts a running Suricata, believed
 after a settle, restoring the previous interface and restarting again if it does not come back
