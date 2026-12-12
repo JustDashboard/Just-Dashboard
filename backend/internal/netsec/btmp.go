@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
+	"syscall"
 	"time"
 )
 
@@ -138,15 +138,25 @@ func btmpFiles() []string {
 // there is no btmp at all, or it is not the shape this reader knows — the
 // caller then has other sources to try.
 func readBtmp(cutoff time.Time, visit func(utmpRecord)) (covered bool, oldest time.Time, ok bool) {
+	// Each file once, though a rotation as they are listed gives it two
+	// names.
+	seen := map[[2]uint64]bool{}
 	for _, path := range btmpFiles() {
-		f, err := os.Open(path)
+		// Only a regular file is opened, as the auth log is: /var/log is
+		// writable by the syslog daemon's group, and a pipe left at btmp
+		// held every read of the Logins page, a link to a device was opened
+		// by root (/dev/watchdog arms the machine's watchdog when opened).
+		f, st, err := openRegularNoWait(path, false)
 		if err != nil {
 			continue
 		}
-		st, err := f.Stat()
-		if err != nil || !st.Mode().IsRegular() {
-			f.Close()
-			continue
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			id := [2]uint64{uint64(sys.Dev), sys.Ino}
+			if seen[id] {
+				f.Close()
+				continue
+			}
+			seen[id] = true
 		}
 		reached, first, err := readBtmpWindow(f, st.Size(), cutoff, visit)
 		f.Close()

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -495,6 +496,84 @@ func TestLoginsAuthLogCopytruncateWhileReadingReadsAgain(t *testing.T) {
 	}
 	if _, _, _, late, torn, _ := foldAuthLog(context.Background(), parts, now.Add(-48*time.Hour), time.Time{}); late || !torn {
 		t.Fatalf("late %v torn %v, want torn", late, torn)
+	}
+}
+
+// btmp is opened as the auth log is, only as a regular file: /var/log is
+// writable by the syslog daemon's group, and a pipe left at btmp held every
+// read of the Logins page (its open waits for a writer), and a link was
+// followed by root wherever it led, a device included. A file with two
+// names in one listing, as a rotation leaves it, is counted once.
+func TestLoginsBtmpOpensOnlyARegularFileOnce(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	now := time.Now().UTC()
+	path := hostPathOf("/var/log/btmp")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writer := make(chan *os.File, 1)
+	go func() {
+		if w, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+			writer <- w
+		}
+	}()
+	time.Sleep(50 * time.Millisecond)
+	done := make(chan bool, 1)
+	go func() {
+		_, _, ok := readBtmp(now.Add(-time.Hour), func(utmpRecord) {})
+		done <- ok
+	}()
+	select {
+	case ok := <-done:
+		if ok {
+			t.Fatal("a pipe was read as btmp")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the read waited on a pipe at btmp")
+	}
+	select {
+	case w := <-writer:
+		w.Close()
+		t.Fatal("the pipe was opened for reading")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if r, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+		if w := <-writer; w != nil {
+			w.Close()
+		}
+		r.Close()
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	var records bytes.Buffer
+	records.Write(utmpBytes("root", "203.0.113.9", now.Add(-30*time.Minute)))
+	records.Write(utmpBytes("admin", "203.0.113.9", now.Add(-10*time.Minute)))
+	elsewhere := filepath.Join(t.TempDir(), "records")
+	if err := os.WriteFile(elsewhere, records.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := readBtmp(now.Add(-time.Hour), func(utmpRecord) {}); ok {
+		t.Fatal("btmp was read through a link")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, records.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(path, path+".1"); err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	if _, _, ok := readBtmp(now.Add(-time.Hour), func(utmpRecord) { count++ }); !ok || count != 2 {
+		t.Fatalf("ok %v, %d records counted of 2", ok, count)
 	}
 }
 
