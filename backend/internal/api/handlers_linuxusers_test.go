@@ -790,8 +790,7 @@ func TestEndingALeaderlessSessionFromItsAccount(t *testing.T) {
 	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=4242", "", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("a process not listed: %d %s", w.Code, w.Body.String())
 	}
-	// PID 0 is how a leaderless sign-in lists: it is no process, and never
-	// matches ion's leaderless session, as the Logins page's route refuses it.
+	// PID 0 is how a leaderless sign-in lists, and is no process.
 	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=0", "", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid process id") {
 		t.Fatalf("pid 0: %d %s", w.Code, w.Body.String())
 	}
@@ -866,8 +865,15 @@ func TestEndingASessionHasToBeThatAccountsSession(t *testing.T) {
 			t.Fatalf("mira's sign-in by %s from ion's page: %d %s", query, w.Code, w.Body.String())
 		}
 	}
-	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=1", "", nil); w.Code != http.StatusNotFound {
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=9999", "", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("a process on no list: %d %s", w.Code, w.Body.String())
+	}
+	// No sign-in leads from PID 1 or 0: refused as the Logins page's route
+	// refuses it, not said to have ended.
+	for _, pid := range []string{"1", "0"} {
+		if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid="+pid, "", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid process id") {
+			t.Fatalf("pid %s: %d %s", pid, w.Code, w.Body.String())
+		}
 	}
 	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=abc", "", nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("not a number: %d", w.Code)
@@ -886,6 +892,9 @@ func TestEndingASessionHasToBeThatAccountsSession(t *testing.T) {
 
 func TestAccountReadsAnswerOnABareHost(t *testing.T) {
 	h := newUsersHost(t)
+	// Nothing found by name either: the account's crontab was this
+	// machine's own `crontab -u ion -l`.
+	t.Setenv("PATH", t.TempDir())
 	// The sign-ins and the record come from netsec's reads; they answer from
 	// an empty host here, never from this machine's own last, who, loginctl
 	// or journalctl.
