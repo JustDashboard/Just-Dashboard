@@ -52,17 +52,20 @@ export function DayCounts({
   slot?: string
 }) {
   return (
-    <Panel framed data-slot={slot}>
+    // Its columns follow the panel's width, not the window's: beside the
+    // sidebar on a tablet the panel is a phone's width, and the window's
+    // breakpoints left the last column cut at its edge.
+    <Panel framed data-slot={slot} className="@container">
       <PanelHeader title={title} actions={actions} />
       <Table aria-label={title}>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-44 pl-5 sm:w-56">Counted</TableHead>
+            <TableHead className="w-44 pl-5 @2xl:w-56">Counted</TableHead>
             <TableHead className="w-24 text-right">Lines</TableHead>
-            <TableHead className="w-36 sm:w-56">
+            <TableHead className="w-36 @2xl:w-56">
               <span className="sr-only">Trend</span>
             </TableHead>
-            <TableHead className="hidden pr-5 md:table-cell">
+            <TableHead className="hidden pr-5 @3xl:table-cell">
               <span className="sr-only">What it counts</span>
             </TableHead>
           </TableRow>
@@ -122,7 +125,7 @@ export function DayCounts({
                     )}
                   </span>
                 </TableCell>
-                <TableCell className="hidden max-w-0 truncate pr-5 text-muted-foreground md:table-cell">
+                <TableCell className="hidden max-w-0 truncate pr-5 text-muted-foreground @3xl:table-cell">
                   {figure && value === 0 && reading.requires
                     ? `Logged only with ${reading.requires} set`
                     : reading.hint}
@@ -145,15 +148,15 @@ export function DayCountsWaiting({
   rows?: number
 }) {
   return (
-    <Panel framed aria-hidden data-slot="day-counts">
+    <Panel framed aria-hidden data-slot="day-counts" className="@container">
       <PanelHeader title={title} />
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-44 pl-5 sm:w-56">Counted</TableHead>
+            <TableHead className="w-44 pl-5 @2xl:w-56">Counted</TableHead>
             <TableHead className="w-24 text-right">Lines</TableHead>
-            <TableHead className="w-36 sm:w-56" />
-            <TableHead className="hidden pr-5 md:table-cell" />
+            <TableHead className="w-36 @2xl:w-56" />
+            <TableHead className="hidden pr-5 @3xl:table-cell" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -166,7 +169,7 @@ export function DayCountsWaiting({
               <TableCell>
                 <span className="block h-9 w-full" />
               </TableCell>
-              <TableCell className="hidden pr-5 md:table-cell" />
+              <TableCell className="hidden pr-5 @3xl:table-cell" />
             </TableRow>
           ))}
         </TableBody>

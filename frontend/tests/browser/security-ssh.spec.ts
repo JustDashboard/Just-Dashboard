@@ -474,6 +474,27 @@ test.describe("on a phone", () => {
   })
 })
 
+test("beside the sidebar on a tablet the tables fit their panels", async ({ page }) => {
+  // The panel is a phone's width there: columns sized by the window's
+  // breakpoints left the detail a letter wide and cut the day's last column.
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeHidden()
+  for (const slot of ["ssh-ways", "day-counts"]) {
+    const block = page.locator(`[data-slot=${slot}]`)
+    await expect(block.locator("tbody tr").first()).toBeVisible()
+    const panel = (await block.boundingBox())!
+    const cells = await boxes(block.locator("th:visible, td:visible"))
+    expect(cells.length, slot).toBeGreaterThan(0)
+    for (const cell of cells)
+      expect(cell.x + cell.width, slot).toBeLessThanOrEqual(panel.x + panel.width + 0.5)
+  }
+})
+
 /* States */
 
 test("without the admin capability the page says so and asks for nothing", async ({ page }) => {
