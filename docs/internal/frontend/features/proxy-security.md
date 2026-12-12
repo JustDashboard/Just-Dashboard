@@ -120,7 +120,7 @@ real server name (not `_`, not empty) and falls back to the file name; the Sites
 routes, the rail, the site page's heading and every confirmation and toast say it. The file name
 stays in the address (`/proxy/sites/<name>`), on the row's mono line where it differs from the
 title, as a mono fact on the page's identity line, and in search. Under the title, `siteKind` (the
-Overview's `routeKind` is the same function) says who writes the site: `<project> · <environment>`
+Overview's cards say it too, through `cardKind`) says who writes the site: `<project> · <environment>`
 for a live deployment's route, `Leftover · its deployment was deleted` or `Leftover · <project> is
 archived`, `Caddyfile`, `Ingress Caddyfile` for a `docker-caddy:` row, `Caddy route`, or `nginx
 site`. It never names the engine, which is the tile's corner mark. Search (`matchesSearch`) also
@@ -162,11 +162,24 @@ now. Traffic's old `?site=<name>` lands on that site's page at its Logs view; ch
 **Implementation:** `app/(dashboard)/proxy/`, `components/proxy/`; backend in
 [`../backend/proxy.md`](../../backend/proxy.md#proxy)
 
+The overview (`/proxy`, every account; 0.9.3) is the engine's identity line, then three sections:
+the sites as cards, worst first, each saying whether it answers, how it is encrypted and what it
+carried this hour (`overview-sites.tsx` over `site-card.ts`, at most eight, the rest on Sites); the
+certificates that want a look or run out first beside the recent changes, which are an
+administrator's (`overview-certificates.tsx` over `certificate-digest.ts`; `activity.tsx`); and the
+logs (`overview-logs.tsx`): every site's requests as one record from `GET /proxy/requests`, every
+error log grouped from `GET /proxy/errors?scope=all`, and the engine's own log files, as three
+views of one pane (three kinds of card on a phone). It draws no picture, chart or band. Checked by
+`tests/browser/proxy-overview.spec.ts` and `proxy-engine-overview.spec.ts`; the logic is
+`site-card.ts`, `certificate-digest.ts`, `overview-logs-model.ts` and `site-backend.ts`
+(unit-tested).
+
 Traffic (`/proxy/traffic`, every account) is the last hour across every site from
 `GET /proxy/traffic`: requests a minute, the failing share, the slowest site's response time in
 words and bytes sent, the hour by the minute, the sites busiest first (each opening its site page,
-where its requests are read), and nginx's error log grouped from `GET /proxy/errors` over a window,
-for every site or one (`?tab=errors&site=`). The old one-site address `?site=<name>` redirects to
+where its requests are read), nginx's own counters at its foot (`nginx-counters.tsx`), and the
+error logs grouped from `GET /proxy/errors` over a window, for every site (`scope=all`, every log
+nginx writes) or one (`?tab=errors&site=`). The old one-site address `?site=<name>` redirects to
 `/proxy/sites/<name>`. Checked by `tests/browser/proxy-traffic.spec.ts`; the logic is
 `components/proxy/site-traffic.ts` (unit-tested)
 

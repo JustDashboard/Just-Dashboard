@@ -121,15 +121,18 @@ export function EmbeddedLog({
  * described is asked about once, for its size and its last write; a server
  * that does not answer leaves the card with what the page knew.
  */
-function SourceCard({
+export function SourceCard({
   source,
   ask,
   fallback,
+  arrow,
 }: {
   source: ServiceLogSource
   ask?: LogAsk
   /** The section's title, for a source the server described without a name. */
   fallback: string
+  /** `false` on a page whose cards draw no arrow (*No arrow on a card*). */
+  arrow?: boolean
 }) {
   const described = usePoll(
     (signal) => get<Partial<ServiceLogSource>>("/logs/source", { source: source.id }, signal),
@@ -146,6 +149,7 @@ function SourceCard({
       title={name}
       verb={`Open ${name} in Logs`}
       description={sourceSummary(facts) || undefined}
+      arrow={arrow}
       // A source with no id cannot be named in the address; the Logs page
       // still opens, on the source it would have opened anyway.
       href={source.id ? logsPageHref(source.id, ask) : "/logs"}

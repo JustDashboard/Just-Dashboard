@@ -351,7 +351,7 @@ of one bar and keep their own shapes.
   the filled bar. The container socket's bands carry it; a polled reading has a trail and no cap, even
   beside a head figure that is live.
 - **`ticks`** makes the bar an axis, each part a tick at its `at`: Recent is a day (`timeAt`, anything
-  older on the far end where it can still be reached), the proxy overview's Certificates ninety days.
+  older on the far end where it can still be reached).
 - **`hatch`** draws the share of a span a prune would take, hatched inside it. **`working`** sweeps the
   bar while work on what it draws runs, a registry check or a prune.
 - **`message`** fills the line and the strip, two lines at most: no reading yet, nothing to say, a

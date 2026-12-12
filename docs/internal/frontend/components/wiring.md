@@ -20,7 +20,8 @@ A picture of what is connected to what, drawn first (D2).
 A picture that is the hub shape uses `WireFlow` and lays its nodes by hand only when it is not that
 shape. In 0.9.0 the account's access picture and the link picture (Settings → Connect, Settings →
 Hub) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
-pictures (`alerts/kit.tsx`), the proxy's route picture (`proxy/route-picture.tsx`), the stream
+pictures (`alerts/kit.tsx`), the proxy's route picture, `proxy/route-picture.tsx` (removed with
+the overview's overhaul in 0.9.3), the stream
 picture (`proxy/stream-picture.tsx`) and Remote Desktop's, `remote-desktop/picture.tsx` (removed
 with the page's picture on 11 Dec 2026 under *No illustrations*). The
 others the 0.9.0 pass looked at stay laid by hand on purpose: the procs wiring picture, the stack
@@ -70,7 +71,7 @@ A page writes a node's `title` and `hint` for both forms: no `lg:text-left`, `lg
 or fixed width on them, since in rows the words are centred and a node is about 120px wide. A
 line that must stay whole is a `block truncate` with its `title`. Several facts on one line are
 inline blocks, not a flex row, so the node's own alignment sets them and the line breaks between
-two facts and never inside one (`Facts` in `proxy/route-picture.tsx`). A fact that is the expected
+two facts and never inside one. A fact that is the expected
 state (TLS on a domain whose lock is closed, a forward's protocol) goes to the `title`. A mono
 value set inline in a sans line stands 2px taller than the line: make it a `block`, or the hub
 lands taller than the grey line that waited for it.
@@ -88,8 +89,8 @@ Pointing at a node keeps its way to the hub lit (`beyondInRow`) and steps the re
   above the column wide too), `href` (the heading is the way to the page that lists the column, on a
   phone too), `max` and `more` (past `max` the rest are one "N more" tile, and a column with room
   for one more draws it rather than "1 more"), `empty`, and the loading shape (`loadingRows`,
-  `loadingLines`). A picture whose data is cut before it reaches the column (the route map's
-  eight domains, a stream picture's eight ports) adds the tile as a node of its own: `placeholder`,
+  `loadingLines`). A picture whose data is cut before it reaches the column (a stream
+  picture's eight ports) adds the tile as a node of its own: `placeholder`,
   a `MoreTile` for its mark, and the count in its words.
 - A node (`WireFlowNode`): `id`, `mark` (or a function of the size it is drawn at), `eyebrow`,
   `title`, `hint`, `name` (the node in words: the link's name and the phone's caption), `href` or
@@ -115,7 +116,7 @@ still under reduced motion, while the tab is hidden and while the reader has pau
   are named (the Network overview, the link picture).
 - `marks`: `WireMarks` (below), a row of the start column's marks, the hub with its words under it, and a row of the end
   column's marks, the lines running down between them, for a picture whose nodes a list under it
-  names again (Notifications, Backups, the proxy's alerts, routes and streams, the account). The lines to the end row
+  names again (Notifications, Backups, the proxy's alerts and streams, the account). The lines to the end row
   leave from under the hub's words, so none runs through them. Until 0.9.0 the words were printed
   over the first row, which named that row (the not-found page's "?" read "This server"), and the
   account picture's own phone layout ran its lines through the account's name. A column with

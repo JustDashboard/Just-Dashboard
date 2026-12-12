@@ -117,16 +117,16 @@ begins with a row of tiles since 0.8.7; each opens on its identity line. The ove
 in 0.7.1 (pass 2 has the paragraph): it opens on the engine identity, its facts ending on the sites,
 certificates, streams and internet-facing ports, each a link, the routes' verdict beside the name
 with the engine's state, and its one command at the end with the rest behind `⋯` (pass 2's fifth
-pass); then the route picture, Live traffic, the band of traffic, certificates
-and recent errors, and the routes in the main column with attention in a narrower one. Live traffic
-is the edge's hour added up from every site's access record — nginx's files and the Docker Caddy
-ingress's routes alike, so a host where the ingress holds 80 and 443 is not drawn as idle — as a
-`ChartPanel` of requests a minute with its Min/Mean/Max/Now legend and 4xx and 5xx lines (0.9.0
-dropped the four tiles over it, which restated the legend and the band). The site and stream
+pass); then, since the 0.9.3 overhaul (*The proxy overview*, the last pass), the sites as cards,
+the certificates beside the recent changes, and the logs at the foot: every site's requests as one
+record, every error log grouped, and the engine's own files. The route picture, the Live traffic
+chart and the band of traffic, certificates and recent errors are gone from it; the edge's hour as
+a chart is the Traffic page's. The site and stream
 pages use `DetailPage`, `IdentityVerbs` and `useDetailTab` with `remember`; Settings is never the
 remembered view. A site's Traffic chart has the legend table and "a point a minute, every site" in
 its head. nginx's
-own stub_status counters are a one-line strip under the chart, because they count only what nginx
+own stub_status counters are a one-line strip at the foot of the Traffic page (they stood under the
+overview's chart until 0.9.3), because they count only what nginx
 answers: its switch is a `Switch` beside a `Status` rather than a button, because whether nginx is
 counting is a state of the engine; a switch in flight reads "Switching on…", readings that stop lose
 their figures and say why, and nothing on it breathes as live, since it is a poll. The nginx modules
@@ -188,8 +188,8 @@ the Live tile was at its end and New stream beside it), then a wiring picture �
 the left drawn as their products, nginx in the middle, the addresses they are handed to on the
 right, a forward open to anyone in the warning colour and a database port open to anyone in the
 danger one, a line moving only while nginx holds the port and bytes crossed it in the hour (a
-`WireFlow` since 0.9.1, as the overview's route picture is: rows on level lines across the page,
-five forwards 226px tall where the two columns stood 404, one forward on its own page a single
+`WireFlow` since 0.9.1, as the overview's route picture was until 0.9.3: rows on level lines
+across the page, five forwards 226px tall where the two columns stood 404, one forward on its own page a single
 line; a port says its number, its name and who may connect, its protocol and hour a hover away)
 — and then the forwards as one-line `ChoiceRow`s, one height in every state: the name over where it
 listens and where that goes, the protocol, who may connect and the hour's sessions in aligned
@@ -307,7 +307,10 @@ boundary; forms and sections remain plain.
 navigation, site-kind choices and read-only access; `proxy-engine-overview.spec.ts` covers the
 overview's failure states, its freshness and Refresh, its routes by role and the engine controls,
 including a stopped, failed, masked and boot-disabled unit, a refused start, restart or reload, and
-the config test panel; `proxy-insights.spec.ts` covers Live traffic, the ingress's routes in it, Recent errors, the nginx counters' switch (pressed on the card as well as the switch) and a phone;
+the config test panel; `proxy-overview.spec.ts` covers the overview's order, its cards (worst first, their columns, one
+height while the readings land), the certificates beside the changes, a reader's page and the three
+log views; `proxy-insights.spec.ts` covers the nginx counters on the Traffic page, their switch
+(pressed on the card as well as the switch) and a phone;
 `proxy-alerts.spec.ts` covers the Alerts page — its picture, what fires, the rule form — and the
 overview bar's firing count.
 
@@ -382,7 +385,7 @@ source fails; the sites are also the picture's Domains lane and the Routes head'
 The line's right end carries a verdict beside the service commands: how many routes are down,
 or partly down, or that all of them answer, from the upstream check (`routeVerdict`), and nothing
 until that check has answered. Under it the proxy is drawn as what it does
-(`components/proxy/route-picture.tsx`, over the pure, unit-tested `route-map.ts`): the domains
+(`components/proxy/route-picture.tsx` (removed in 0.9.3), over the pure, unit-tested `route-map.ts` (removed: `site-backend.ts`)): the domains
 on the left, each a lock in green for TLS or amber for plain HTTP with its hour and 5xx share,
 wired through the engine in the middle — its front door under it — to the applications on the
 right, each the product that answers on its address (`backendOf`: a loopback port read against
@@ -390,7 +393,7 @@ the sockets this host holds, a container as its image, a program as itself, a na
 network as its container, a socket as its program, and a glyph where nothing names it), with
 the upstream check's state in the tile's corner. Down routes lead, then the busiest, up to
 eight. A wire is the route's last hour from its access log: it pulses while the route served
-more than a request a minute, quicker the busier (`requestPulse`, the Network section's curve
+more than a request a minute, quicker the busier (`requestPulse` (removed with the picture), the Network section's curve
 over requests), red where it fails or the upstream refuses (dashed then), amber in plain HTTP
 or where the upstream times out; pointing at a domain lights the application it reaches and the
 other way round. Since 0.9.1 the picture is a `WireFlow` (`components/wire/wire-flow.tsx`): it was
@@ -402,7 +405,7 @@ way to its page. Under a mark a domain says its name and one line: its hour and 
 HTTP where it is served so, and "TLS" with its issuer only where there is no hour to read (the lock
 says it, and the rest is the line's tooltip). While the sites are read the picture waits as itself,
 the engine named and grey nodes a side; a grey block 288px tall stood in for it, and the band under
-it moved 12px when the sites landed. The band under it (`overview-band.tsx`) is three bar readings
+it moved 12px when the sites landed. The band under it (`overview-band.tsx` (removed in 0.9.3)) is three bar readings
 (§10): Traffic, the
 hour's requests shared out over the busiest five, each rank a `LANES` hue, its 5xx share and its
 trail on the line; Certificates, the five that run out first as ticks in the colour of their state
@@ -419,7 +422,7 @@ route cards lead with the application's own mark and the engine in the tile's co
 (`RouteMark`), and are one line: what serves the route and the way a request goes (its names,
 only where they differ from the route's own, then the upstream or folder) under the name, and
 the hour's traffic, the ports said once each (`listenPorts`: `80` and `[::]:80` are one), TLS
-and the serving state at the far end. nginx's `_` reads "any host" (`routeNames`). They were
+and the serving state at the far end. nginx's `_` reads "any host" (`routeNames` (removed in 0.9.3)). They were
 two lines with the listen addresses spelled out at the far edge, twice the height of what they
 said.
 
@@ -520,7 +523,8 @@ its own. The overview's command is the one the service calls for; its menu (`Eng
 with Test config and Alerts, then Refresh with the page's age beside it, counted only while the
 menu is open, then Service details and, last, Restart and Stop. What fires is a red link on the
 line ("1 alert firing"), since a way to the Alerts page with nothing beside it said nothing. A
-route is one line in every state: its upstream's reading is a word on the line (`UpstreamWord`,
+route is one line in every state: its upstream's reading is a word on the line (`UpstreamWord` (removed in 0.9.3, when the card's
+state column took its place),
 every address in its tooltip, shown at a phone's width only when something is down) where a
 list hung under the row; the rows are a plain `ChoiceRow`, the size Streams, Sites and
 Certificates draw; and the engine's log is the height every service's log takes. Each line has
@@ -533,6 +537,65 @@ account that only reads is told the page is an administrator's rather than shown
 The Streams form's field help is behind each label (`Field`'s `info`), a line staying under a
 field only where it says what is wrong with what was entered. `proxy-opening-lines.spec.ts`
 walks the section at 1280 and 390.
+
+A sixth pass on 2026-12-11 (0.9.3) rebuilt the page under the identity line, at the operator's
+request: the picture "just looks bad", the band of bars was "fancy stuff" that put nothing
+important first, the cards ended on an arrow, and the engine log was "a container showing logs that
+nobody would understand or use" (it opened on nginx's own error log, which is empty on a healthy
+host). What the page says now, in order:
+
+- **Sites** (`overview-sites.tsx`, over the pure `site-card.ts`). One card a site, a `ChoiceRow`
+  with no arrow: the application's mark with the engine in its corner, the name over who writes the
+  route, what answers behind it where the listeners name it (`cardAnswering`) and where its requests
+  go, then three readings in columns of a fixed width so they line up down the list. *State* is one
+  word with its dot over its evidence (`siteStanding`): Serving · answers in 2 ms, Not answering ·
+  upstream refused, Partly down, Leftover, Maintenance, Disabled, Broken link. *Encryption* is TLS
+  over what the certificate has left, or Plain HTTP, amber only where the site is on and forwards to
+  an application (`siteEncryption`). *The hour* is its requests and the share that failed
+  (`siteHour`), a dash where the site keeps no record, never a zero. The cards are worst first
+  (`worstFirst`: what fails, what wants a look, what serves, what is off; the Sites page's order
+  within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
+  as the section's verb for an administrator. The cards wait as their ghosts, as many as they will
+  be, for the upstream check's first answer (5 s at the most, what a cold check of a slow upstream
+  takes), so they land in their order rather than change places under the pointer when it comes;
+  only where its answer can move a card (`checkCanMove`), so a stopped engine, a single site or a
+  host of switched-off, broken, leftover or maintenance sites is drawn as soon as it is read. A
+  card is one height in every state and while the hour lands; the columns leave from the right as the section narrows (a
+  container query), and on a phone the state is a toned word on the line under the name. The card
+  is the thing a thumb presses: `touch-targets-pages.spec.ts` measures it (44px at the least) and
+  hands off the 20px name inside it, which is the link a keyboard and a reader land on.
+- **Certificates** beside **Recent changes** (`overview-certificates.tsx` over
+  `certificate-digest.ts`; `activity.tsx`). Both are `RowList`s of one-line rows. Certificates are
+  the five that need a look or run out first, each its issuer's mark, where it came from and what it
+  has left in its tone, opening the certificate's page; the head says the one thing to know (*1
+  expiring*, *2 not valid*, or *next expiry in 61 days*), and the engine's line says the same of
+  them, where it read "1 not valid" for a certificate that was only running out. Recent changes is an administrator's
+  (the audit read), so a reader's Certificates take the row's width.
+- **Logs** (`overview-logs.tsx`, views from `overview-logs-model.ts`). One pane as tall as the
+  window less the header (40rem at the least), with three views in a `ViewTabs` strip, in the
+  address (`?tab=errors`, `?tab=files`, `useViewTab`), a bare address opening on the view last
+  chosen. *Requests* is `RequestsWorkspace` over `GET /proxy/requests`, the request record
+  of every site read as one window with a Site column (`siteLabel`), the same console a site's own
+  page and a project's Logs draw; it has no live tail and no export, which are a single record's,
+  and says which sites are not in it and why, each by the name its visitors type. *Errors* is `ErrorLog` over
+  `GET /proxy/errors?scope=all`: every error log nginx writes (its own and each site's), grouped by
+  what went wrong, worst first, each group naming its site and opening it, with the window as
+  `Segments` (24 hours by default) and the count of failures on the tab; a 503 `busy` (another
+  request's read under way) is asked again a moment later with the last report still drawn
+  (`askWhileBusy`), for 45 seconds after the first ask at most (each busy answer comes after the
+  server's own 30-second wait), and only then shown, as the busy answer it is. *Log files* is the old
+  engine log (`ServiceLogs` over `useEngineLogSources`), for the raw lines. A host with only the
+  Docker Caddy ingress has Requests alone. On a phone the pane is not drawn (D12): the section is
+  three kinds of card, Requests and Errors leading to the Traffic page with the hour and the count
+  as their line, and each log file opening as a page.
+
+What left: `route-picture.tsx` (removed: no illustrations, at the operator's word),
+`overview-band.tsx` (removed: `BarReading` is retired), the Live traffic chart and
+`live-metrics.tsx` (removed: the nginx counters are `nginx-counters.tsx` at the foot of the Traffic
+page), `front-door.ts` (removed) and `overview-routes.ts` (removed).
+`route-map.ts` (removed) kept only what names a site's far end and is `site-backend.ts`. The Traffic page's
+*Every site* errors read the same `scope=all`, where they read nginx's main log alone and so
+showed nothing on a host whose sites each write their own.
 
 ## Security's second pass (§15 pass 2)
 

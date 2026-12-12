@@ -5,8 +5,6 @@ import { get } from "@/lib/api"
 import type { LogSource } from "@/lib/types"
 import { dockerSource, fileSource, journalSource } from "@/lib/log/sources"
 import { usePoll } from "@/hooks/use-poll"
-import { kindViews } from "@/components/logs/kind-views"
-import { EmbeddedLog } from "@/components/logs/embedded-log"
 import type { ServiceLogSource } from "@/components/logs/service-logs"
 import type { ProxyStatus } from "@/components/proxy/proxy-context"
 
@@ -97,18 +95,14 @@ export function engineLogSources(
 }
 
 /**
- * The engine's own log, on the page about the engine: what nginx said when
- * the reload was refused, which upstream stopped answering, what the ingress
- * logged as it renewed a certificate. It used to be a unit behind "Service
- * details" and a file on the Logs page, and neither was where the question —
- * why is the proxy unhappy — gets asked. The page already opens on four
- * figures, so the log's own readings stay in its quick views and Insights.
- * On a phone each source is a card into the Logs page (`EmbeddedLog`).
+ * The engine's own logs, for the overview's Logs pane: `engineLogSources`
+ * once each source that may not be there has been asked about. A container
+ * that is not there, or a file Caddy was never told to write, would be a
+ * picker entry that answers with an error. Undefined while a pane whose only
+ * log is the ingress waits for that answer; the host's own logs are there to
+ * read meanwhile.
  */
-export function EngineLog({ status }: { status: ProxyStatus }) {
-  // One question about each source that may not be there before it is
-  // offered: a container that is not there, or a file Caddy was never told
-  // to write, would be a picker entry that answers with an error.
+export function useEngineLogSources(status: ProxyStatus): ServiceLogSource[] | undefined {
   const name = status.ingressContainer
   const container = usePoll(
     (signal) => get<LogSource>("/logs/source", { source: dockerSource(name ?? "") }, signal),
@@ -130,16 +124,5 @@ export function EngineLog({ status }: { status: ProxyStatus }) {
     () => engineLogSources(status, { ingress, caddyAccess }),
     [status, ingress, caddyAccess],
   )
-  // The host's own logs are there to read while the ingress is asked about;
-  // a pane whose only log is the ingress waits for the answer.
-  const waiting = !status.nginx && !host && !settled
-  return (
-    <EmbeddedLog
-      title="Engine log"
-      sources={waiting ? undefined : sources}
-      views={kindViews}
-      storageKey="proxy.engine"
-      pickerLabel="Engine log"
-    />
-  )
+  return !status.nginx && !host && !settled ? undefined : sources
 }

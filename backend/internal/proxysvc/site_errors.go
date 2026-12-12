@@ -2,6 +2,7 @@ package proxysvc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -29,7 +31,16 @@ const errorTailBytes = 8 << 20
 
 // maxErrorGroups bounds the answer: past this many distinct failures the rest
 // are the long tail, and the report says how many lines it did not group.
+// Which sixty is decided once every line is read — the worst, and among
+// equally bad the most frequent — so sixty kinds of warning early in one log
+// cannot push a later log's errors out of sight.
 const maxErrorGroups = 60
+
+// maxCollectedGroups bounds what is held while the lines are read, before the
+// sixty are chosen; past it a new kind of line is counted ungrouped as it
+// arrives. The bytes read already bound the lines, so this only keeps a log
+// of nothing but distinct lines from becoming a map of millions.
+const maxCollectedGroups = 4096
 
 // ErrorGroup is one kind of failure over the window.
 type ErrorGroup struct {
@@ -44,6 +55,10 @@ type ErrorGroup struct {
 	Sample   string `json:"sample"`
 	Upstream string `json:"upstream,omitempty"`
 	Server   string `json:"server,omitempty"`
+	// Site is the site whose own error log the lines were read from, in the
+	// report of every log; empty for nginx's main one, and in a report of
+	// one log.
+	Site string `json:"site,omitempty"`
 	// Title is the failure in plain words and Advice what to do about it;
 	// both are empty for a line this does not recognise, and the page then
 	// shows the pattern.
@@ -56,7 +71,7 @@ type ErrorReport struct {
 	Site string `json:"site,omitempty"`
 	// Scope says whose log this is: "site" for one the site names, "shared"
 	// for nginx's own narrowed to the site's server names, "main" for nginx's
-	// own whole.
+	// own whole, "all" for nginx's own and every site's own together.
 	Scope  string    `json:"scope"`
 	Path   string    `json:"path"`
 	Exists bool      `json:"exists"`
@@ -68,6 +83,22 @@ type ErrorReport struct {
 	Ungrouped int          `json:"ungrouped,omitempty"`
 	Groups    []ErrorGroup `json:"groups"`
 	Note      string       `json:"note,omitempty"`
+	// Sources is each file the "all" scope read, nginx's main log first.
+	Sources []ErrorSource `json:"sources,omitempty"`
+}
+
+// ErrorSource is one file an "all" report read and what it gave.
+type ErrorSource struct {
+	// Site is the site the file is the own log of; empty for nginx's main
+	// one.
+	Site   string `json:"site,omitempty"`
+	Path   string `json:"path"`
+	Exists bool   `json:"exists"`
+	// Lines counts the window's lines read from this file.
+	Lines int `json:"lines"`
+	// Complete is false when this file's byte bound cut into the window.
+	Complete bool   `json:"complete"`
+	Note     string `json:"note,omitempty"`
 }
 
 // SiteErrors reads the error log a site writes to — its own, or nginx's main
@@ -115,34 +146,72 @@ func (s *Service) SiteErrors(ctx context.Context, site string, since time.Time) 
 		return report, err
 	}
 	report.Exists = exists
-	report.Complete = reachedStart
-	groups := map[string]*ErrorGroup{}
-	largest := map[string]float64{}
+	grouper := newErrorGrouper(&report, since)
+	_, sawBefore := grouper.add(lines, func(line errorLine) (string, string, bool) {
+		if len(names) > 0 && !servesName(names, line.server, line.host) {
+			return "", "", false
+		}
+		return "", bodyLimit, true
+	})
+	// The window's start is inside the read when any line before it was
+	// read; the bound only cut into the window when none was.
+	report.Complete = reachedStart || sawBefore
+	grouper.finish()
+	return report, nil
+}
+
+// errorGrouper folds error-log lines into the report's groups, across one
+// file or several: the cap on groups is the report's, not a file's, and is
+// applied once every file is read (finish).
+type errorGrouper struct {
+	report  *ErrorReport
+	since   time.Time
+	groups  map[string]*ErrorGroup
+	largest map[string]float64
+	limits  map[string]string
+}
+
+func newErrorGrouper(report *ErrorReport, since time.Time) *errorGrouper {
+	return &errorGrouper{
+		report:  report,
+		since:   since,
+		groups:  map[string]*ErrorGroup{},
+		largest: map[string]float64{},
+		limits:  map[string]string{},
+	}
+}
+
+// add groups one file's lines in the window. place says, for each parsed
+// line, the site to stamp its group with, the body limit its advice names,
+// and whether the line counts at all. It answers how many lines it counted
+// and whether any line before the window's start was read.
+func (e *errorGrouper) add(lines []string, place func(errorLine) (site, bodyLimit string, ok bool)) (counted int, sawBefore bool) {
 	for _, raw := range lines {
 		line, ok := parseErrorLine(raw)
 		if !ok {
 			continue
 		}
-		// The window's start is inside the read when any line before it was
-		// read; the bound only cut into the window when none was.
-		if line.at.Before(since) {
-			report.Complete = true
+		if line.at.Before(e.since) {
+			sawBefore = true
 			continue
 		}
-		if len(names) > 0 && !servesName(names, line.server, line.host) {
+		site, bodyLimit, ok := place(line)
+		if !ok {
 			continue
 		}
-		report.Lines++
-		key := line.level + "\x00" + line.pattern + "\x00" + line.upstream
-		g := groups[key]
+		counted++
+		e.report.Lines++
+		key := site + "\x00" + line.level + "\x00" + line.pattern + "\x00" + line.upstream
+		g := e.groups[key]
 		if g == nil {
-			if len(groups) >= maxErrorGroups {
-				report.Ungrouped++
+			if len(e.groups) >= maxCollectedGroups {
+				e.report.Ungrouped++
 				continue
 			}
-			g = &ErrorGroup{Pattern: line.pattern, Level: line.level, First: line.at, Upstream: line.upstream, Server: line.server}
+			g = &ErrorGroup{Pattern: line.pattern, Level: line.level, First: line.at, Upstream: line.upstream, Server: line.server, Site: site}
 			g.Title, g.Advice = explainError(line, bodyLimit)
-			groups[key] = g
+			e.groups[key] = g
+			e.limits[key] = bodyLimit
 		}
 		g.Count++
 		if line.at.Before(g.First) {
@@ -152,29 +221,53 @@ func (s *Service) SiteErrors(ctx context.Context, site string, since time.Time) 
 			g.Last = line.at
 			g.Sample = clip(raw, 600)
 		}
-		if size := bodySize(line.message); size > largest[key] {
-			largest[key] = size
+		if size := bodySize(line.message); size > e.largest[key] {
+			e.largest[key] = size
 		}
 	}
-	for key, g := range groups {
+	return counted, sawBefore
+}
+
+// finish puts the groups in the report, worst first, and the worst
+// maxErrorGroups of them only: the lines of the rest are counted ungrouped.
+func (e *errorGrouper) finish() {
+	groups := make([]ErrorGroup, 0, len(e.groups))
+	for key, g := range e.groups {
 		// The advice for a body that was too large names a size, and the
 		// size to name is the largest refused, not the first.
-		if size := largest[key]; size > 0 {
-			g.Advice = bodyAdvice(size, bodyLimit)
+		if size := e.largest[key]; size > 0 {
+			g.Advice = bodyAdvice(size, e.limits[key])
 		}
-		report.Groups = append(report.Groups, *g)
+		groups = append(groups, *g)
 	}
-	sort.Slice(report.Groups, func(i, j int) bool {
-		a, b := report.Groups[i], report.Groups[j]
+	sort.Slice(groups, func(i, j int) bool {
+		a, b := groups[i], groups[j]
 		if rank(a.Level) != rank(b.Level) {
 			return rank(a.Level) < rank(b.Level)
 		}
 		if a.Count != b.Count {
 			return a.Count > b.Count
 		}
-		return a.Last.After(b.Last)
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
+		if a.Site != b.Site {
+			return a.Site < b.Site
+		}
+		// A full order, so which group is the sixtieth never depends on
+		// the map's.
+		if a.Pattern != b.Pattern {
+			return a.Pattern < b.Pattern
+		}
+		return a.Upstream < b.Upstream
 	})
-	return report, nil
+	if len(groups) > maxErrorGroups {
+		for _, g := range groups[maxErrorGroups:] {
+			e.report.Ungrouped += g.Count
+		}
+		groups = groups[:maxErrorGroups]
+	}
+	e.report.Groups = append(e.report.Groups, groups...)
 }
 
 // mainErrorLog is the error log nginx's own configuration names: the http
@@ -232,28 +325,45 @@ func (s *Service) siteBodyLimit(file string) string {
 // tailLines reads the last `limit` bytes of a file as whole lines, and says
 // whether that reached the file's start.
 func tailLines(path string, limit int64) (lines []string, reachedStart, exists bool, err error) {
-	file, err := os.Open(path)
+	lines, reachedStart, exists, _, err = tailRead(path, limit)
+	return lines, reachedStart, exists, err
+}
+
+// errNotALogFile is a path under the log root that is not a plain file: a
+// FIFO would hold the read open until something wrote to it, and a device
+// is not a log.
+var errNotALogFile = errors.New("not a regular file")
+
+// tailRead is tailLines with the bytes it read, which a read of several
+// files counts against what it may read in all. The path is opened as
+// confineLog resolved it, so a link put in its place since is refused
+// rather than followed out of the log root, and it must be a plain file.
+func tailRead(path string, limit int64) (lines []string, reachedStart, exists bool, read int64, err error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, true, false, nil
+			return nil, true, false, 0, nil
 		}
-		return nil, false, false, err
+		return nil, false, false, 0, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, false, true, err
+		return nil, false, true, 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, false, true, 0, fmt.Errorf("%s: %w", path, errNotALogFile)
 	}
 	offset := info.Size() - limit
 	if offset < 0 {
 		offset = 0
 	}
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
-		return nil, false, true, err
+		return nil, false, true, 0, err
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit))
 	if err != nil {
-		return nil, false, true, err
+		return nil, false, true, int64(len(data)), err
 	}
 	text := string(data)
 	if offset > 0 {
@@ -263,7 +373,7 @@ func tailLines(path string, limit int64) (lines []string, reachedStart, exists b
 			text = text[i+1:]
 		}
 	}
-	return strings.Split(text, "\n"), offset == 0, true, nil
+	return strings.Split(text, "\n"), offset == 0, true, int64(len(data)), nil
 }
 
 type errorLine struct {
@@ -278,7 +388,14 @@ type errorLine struct {
 
 // errorLineRe matches nginx's error-log line: a local timestamp, the level,
 // the worker, and the connection number when a request was involved.
-var errorLineRe = regexp.MustCompile(`^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[([a-z]+)\] \d+#\d+: (?:\*\d+ )?(.*)$`)
+// Only the line's head is matched against it: what follows is the message
+// whole, and running a pattern over a megabyte of message to find where the
+// head ends is most of what a long line costs.
+var errorLineRe = regexp.MustCompile(`^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[([a-z]+)\] \d+#\d+: (?:\*\d+ )?`)
+
+// errorHeadBytes is as far into a line as its head can reach: the time, the
+// longest level, two 32-bit ids and a 64-bit connection number.
+const errorHeadBytes = 96
 
 var (
 	errorUpstreamRe = regexp.MustCompile(`, upstream: "([^"]*)"`)
@@ -289,10 +406,13 @@ var (
 )
 
 func parseErrorLine(raw string) (errorLine, bool) {
-	m := errorLineRe.FindStringSubmatch(strings.TrimRight(raw, "\r"))
-	if m == nil {
+	raw = strings.TrimRight(raw, "\r")
+	head := raw[:min(len(raw), errorHeadBytes)]
+	m := errorLineRe.FindStringSubmatch(head)
+	if m == nil || strings.ContainsRune(raw, '\n') {
 		return errorLine{}, false
 	}
+	m = append(m, raw[len(m[0]):])
 	// nginx writes its own local time with no zone. The dashboard runs on the
 	// same host, so its zone is nginx's.
 	at, err := time.ParseInLocation("2006/01/02 15:04:05", m[1], time.Local)
@@ -315,9 +435,24 @@ func parseErrorLine(raw string) (errorLine, bool) {
 			line.host = h[1]
 		}
 	}
-	line.pattern = numberRe.ReplaceAllString(quotedRe.ReplaceAllString(line.message, `"…"`), "N")
+	// The pattern is what lines are grouped by and what the page shows, so it
+	// is the message's first stretch: a line nginx wrote with a request's
+	// whole megabyte of a URI in it is one group of one bounded key, not a
+	// key, a pattern and an answer as long as the line.
+	stretch := line.message
+	if len(stretch) > patternInput {
+		stretch = stretch[:patternInput]
+	}
+	line.pattern = clip(numberRe.ReplaceAllString(quotedRe.ReplaceAllString(stretch, `"…"`), "N"), patternLength)
 	return line, true
 }
+
+// patternInput is how much of a message its pattern is made from, and
+// patternLength how long a pattern may be; a sample is clipped as long.
+const (
+	patternInput  = 2048
+	patternLength = 600
+)
 
 // upstreamAddress reduces "http://127.0.0.1:3000/api/x" to the address the
 // app listens on, which is what the operator starts it on.

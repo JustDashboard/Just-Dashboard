@@ -28,6 +28,7 @@ type RetiredRoute struct {
 // asks for it, so the certificate stayed listed, and renewed, for a domain
 // nothing answers.
 func (s *Service) RetireDeploymentRoute(ctx context.Context, name string) (RetiredRoute, error) {
+	defer s.forgetIngressRoutes()
 	out := RetiredRoute{Name: name, Certificates: []string{}}
 	edge, err := s.dockerCaddy(ctx)
 	if err != nil {

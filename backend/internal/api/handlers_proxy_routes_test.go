@@ -77,6 +77,10 @@ var proxyRoutes = []struct {
 	{http.MethodPost, "/api/v1/certificates/revoke", proxyDestructive},
 
 	{http.MethodGet, "/api/v1/ports", proxyRead},
+
+	// Added since: every site's requests as one window, a read like each
+	// site's own.
+	{http.MethodGet, "/api/v1/proxy/requests", proxyRead},
 }
 
 // routeGates counts, for each walked route, the capability checks and the rate

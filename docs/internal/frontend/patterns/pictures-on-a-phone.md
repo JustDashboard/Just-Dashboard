@@ -30,7 +30,6 @@ now, and one component draws it.
 
 | Picture | Phone | Why |
 | --- | --- | --- |
-| Proxy overview, `RoutePicture` | marks (`WireFlow phone="marks"`): domains, the engine named, applications | Routes lists every domain and its upstream |
 | Streams and a stream, `StreamPicture` | marks (`WireFlow phone="marks"`): ports, nginx named, addresses | the stream rows name each port and address |
 | Ports, `PortsPicture` | marks, two rows and no hub: networks over programs, each row's heading shown | the socket list names every program and port; a network mark still narrows the list |
 | Tunnel, `TunnelPicture` | marks: hostnames, then the edge, the connector and this server, each named | Hostnames lists the hostnames; the three middle things are named nowhere else |
