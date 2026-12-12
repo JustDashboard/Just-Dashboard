@@ -502,7 +502,7 @@ func TestSuricataRuleLookupStaysInTheRuleDirectories(t *testing.T) {
 func TestSuricataRuleLookupIsLinear(t *testing.T) {
 	h := newSuricataHost(t)
 	var b strings.Builder
-	line := `alert tcp 111.111.111.111 any -> 111.111.111.111 1111 (msg:"` + strings.Repeat("1;", 40) + `"; sid:11111; rev:1; gid:1;)` + "\n"
+	line := `alert tcp 203.0.113.11 any -> 203.0.113.111 1111 (msg:"` + strings.Repeat("1;", 40) + `"; sid:11111; rev:1; gid:1;)` + "\n"
 	for b.Len() < 24<<20 {
 		b.WriteString(line)
 	}
