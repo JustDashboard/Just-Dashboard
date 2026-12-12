@@ -58,7 +58,14 @@ export function useEndSession(onEnded: () => void) {
         </p>
       ),
       action: async () => {
-        await post(`/ssh-sessions/${session.pid}/disconnect`, {})
+        try {
+          await post(`/ssh-sessions/${session.pid}/disconnect`, {})
+        } catch (err) {
+          // Refused or gone already (404), or still open (409): the list is
+          // read again either way, so a row that has ended does not stay.
+          onEnded()
+          throw err
+        }
         notify.success(`${session.user}'s session ended`)
         onEnded()
       },

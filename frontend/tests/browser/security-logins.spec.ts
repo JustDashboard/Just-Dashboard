@@ -249,6 +249,35 @@ test.describe("logins", () => {
     expect(mutations).toHaveLength(1)
   })
 
+  test("a session already gone is said so and read again, not left standing", async ({ page }) => {
+    await mock(page)
+    let reads = 0
+    page.on("request", (request) => {
+      if (request.method() === "GET" && new URL(request.url()).pathname === "/api/v1/ssh-sessions")
+        reads++
+    })
+    await page.route("**/api/v1/ssh-sessions/5151/disconnect", (route) =>
+      route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "session_not_found",
+            message: "No interactive login is running as that process; it may have ended already.",
+          },
+        }),
+      }),
+    )
+    await page.goto(LOGINS)
+    await loaded(page)
+    const before = reads
+    await page.getByRole("button", { name: "End deploy's session on pts/1", exact: true }).click()
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+    await dialog.getByRole("button", { name: "End", exact: true }).click()
+    await expect(page.getByText(/it may have ended already/).first()).toBeVisible()
+    await expect.poll(() => reads).toBeGreaterThan(before)
+  })
+
   test("each finding has its one button: End, Block or the SSH setting", async ({ page }) => {
     const mutations: Mutation[] = []
     await mock(page, mutations, {
