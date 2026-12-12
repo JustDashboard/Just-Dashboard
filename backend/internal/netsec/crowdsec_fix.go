@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,18 +144,28 @@ func crowdsecAcquisitionTarget() (string, error) {
 // made. Where that leads outside CrowdSec's directory, or cannot be
 // followed, the error says so.
 func crowdsecAcquisitionPlace(acqDir string) (root, cfg, rel string, err error) {
-	found := false
-	for _, r := range hostRoots {
-		if _, err := os.Stat(r + crowdsecConfigDir); err == nil {
-			root, found = r, true
+	// Found where it resolves as on the host: os.Stat followed an absolute
+	// link (/etc/crowdsec -> /opt/crowdsec/etc) in this process's own
+	// filesystem, where it led nowhere, and the directory read as not there.
+	var followErr error
+	for _, r := range hostRootsHostFirst() {
+		got, rerr := resolveInRoot(r, crowdsecConfigDir)
+		if rerr != nil {
+			if followErr == nil && !errors.Is(rerr, fs.ErrNotExist) {
+				followErr = rerr
+			}
+			continue
+		}
+		if st, serr := os.Stat(r + got); serr == nil && st.IsDir() {
+			root, cfg = r, got
 			break
 		}
 	}
-	if !found {
+	switch {
+	case cfg == "" && followErr != nil:
+		return "", "", "", fmt.Errorf("but %s could not be followed (%v)", crowdsecConfigDir, followErr)
+	case cfg == "":
 		return "", "", "", fmt.Errorf("but %s is not there", crowdsecConfigDir)
-	}
-	if cfg, err = resolveInRoot(root, crowdsecConfigDir); err != nil {
-		return "", "", "", fmt.Errorf("but %s could not be followed (%v)", crowdsecConfigDir, err)
 	}
 	real, err := resolveForNew(root, acqDir)
 	if err != nil {

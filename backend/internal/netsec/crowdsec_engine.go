@@ -488,16 +488,7 @@ func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcq
 	path, dir, _ := crowdsecAcquisitionConfig()
 	files := []string{path}
 	if dir != "" {
-		var more []string
-		for _, pattern := range []string{"*.yaml", "*.yml"} {
-			if m, err := filepath.Glob(filepath.Join(hostPath(dir), pattern)); err == nil {
-				more = append(more, m...)
-			}
-		}
-		sort.Strings(more)
-		for _, m := range more {
-			files = append(files, filepath.Join(dir, filepath.Base(m)))
-		}
+		files = append(files, crowdsecAcquisitionFiles(dir)...)
 	}
 	out := []CrowdSecAcquisition{}
 	for _, file := range files {
@@ -519,6 +510,32 @@ func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcq
 			out = append(out, a)
 		}
 	}
+	return out
+}
+
+// crowdsecAcquisitionFiles is each .yaml and .yml file of the acquisition
+// directory, by its name in that directory, sorted. The directory is listed
+// where its links lead on the host (resolveHostOpen), as the page's own write
+// into it goes: listed through this process's links, an acquis.d that is a
+// link to /opt/... listed nothing, and the file the page had just written
+// there read as never written.
+func crowdsecAcquisitionFiles(dir string) []string {
+	_, open, err := resolveHostOpen(dir)
+	if err != nil {
+		return nil
+	}
+	entries, err := os.ReadDir(open)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml") {
+			out = append(out, filepath.Join(dir, name))
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 

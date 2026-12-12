@@ -366,6 +366,48 @@ func TestCrowdSecAcquisitionFollowsLinksAsTheHost(t *testing.T) {
 	}
 }
 
+// /etc/crowdsec itself an absolute link, as an install under /opt leaves it:
+// the directory was looked for with os.Stat, which followed the link in this
+// process's own filesystem, where it led nowhere, so the write was refused
+// as "not there"; and acquis.d, a link out to where the engine reads, was
+// listed through this process's links and its files not seen.
+func TestCrowdSecDirectoryThatIsALinkOnTheHost(t *testing.T) {
+	newCscliHost(t, true)
+	host := t.TempDir()
+	prevRoots, prevConfig := hostRoots, crowdsecConfigDir
+	hostRoots, crowdsecConfigDir = []string{host}, "/etc/crowdsec"
+	t.Cleanup(func() { hostRoots, crowdsecConfigDir = prevRoots, prevConfig })
+	for _, d := range []string{"etc", "opt/jd-r6b-crowdsec/etc", "srv/jd-r6b-acquis"} {
+		if err := os.MkdirAll(filepath.Join(host, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("/opt/jd-r6b-crowdsec/etc", filepath.Join(host, "etc/crowdsec")); err != nil {
+		t.Fatal(err)
+	}
+	cscliJobs(t, nil, nil)
+	if err := writeCrowdSecAcquisition(t.Context(), "/etc/crowdsec/acquis.d", "sshd", "source: journalctl\n", &recordingLines{}); err != nil {
+		t.Fatalf("CrowdSec's directory as a link was refused: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(host, "opt/jd-r6b-crowdsec/etc/acquis.d/just-dashboard-sshd.yaml")); err != nil {
+		t.Fatalf("not written where the link leads: %v", err)
+	}
+	if got := crowdsecAcquisitionFiles("/etc/crowdsec/acquis.d"); strings.Join(got, ",") != "/etc/crowdsec/acquis.d/just-dashboard-sshd.yaml" {
+		t.Fatalf("listed %v", got)
+	}
+	// An acquisition directory that is a link out of CrowdSec's directory
+	// is listed where it leads on the host, though never written to.
+	if err := os.WriteFile(filepath.Join(host, "srv/jd-r6b-acquis/nginx.yml"), []byte("source: file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/srv/jd-r6b-acquis", filepath.Join(host, "opt/jd-r6b-crowdsec/etc/elsewhere")); err != nil {
+		t.Fatal(err)
+	}
+	if got := crowdsecAcquisitionFiles("/etc/crowdsec/elsewhere"); strings.Join(got, ",") != "/etc/crowdsec/elsewhere/nginx.yml" {
+		t.Fatalf("listed %v", got)
+	}
+}
+
 // A refused configuration takes away the directory the job made for its file,
 // every level of it, and leaves one that was already there.
 func TestReadCrowdSecLogPutsBackTheDirectoryItMade(t *testing.T) {
