@@ -45,8 +45,10 @@ func (s *Service) UpgradeCrowdSecHub(ctx context.Context, out LineWriter) error 
 // ReadCrowdSecLog makes the engine read one service's log: the collection
 // with its parsers and scenarios, where it is not installed, and an
 // acquisition file naming the log, where nothing names it. The file is
-// acquis.d/just-dashboard-<service>.yaml, the configuration is tested with
-// `crowdsec -t` before the reload, and a file that fails the test is removed.
+// just-dashboard-<service>.yaml in the acquisition_dir config.yaml names,
+// which must be inside /etc/crowdsec; the configuration is tested with
+// `crowdsec -t` before the reload, and a file that fails the test is removed
+// with any directory the job made for it.
 func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineWriter) error {
 	if !hasTool("cscli") {
 		return ErrCrowdSecMissing
@@ -71,6 +73,17 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		return nil
 	}
 	defer forgetCrowdSecHub()
+	// Where the file goes is settled before anything changes: a refusal
+	// after the collection was installed said "nothing was written" of a
+	// host the job had already changed.
+	var acqDir string
+	if gap.Problem == "unread" {
+		dir, err := crowdsecAcquisitionTarget()
+		if err != nil {
+			return err
+		}
+		acqDir = dir
+	}
 	if hub == nil || !slices.Contains(hub.Collections, c.collection) {
 		out.Status("Installing %s", c.collection)
 		text, err := runLong(ctx, 5*time.Minute, "cscli", "collections", "install", c.collection)
@@ -80,41 +93,105 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		}
 	}
 	if gap.Problem == "unread" {
-		_, acqDir, known := crowdsecAcquisitionConfig()
-		switch {
-		case !known:
-			return fmt.Errorf("%s could not be read, so where CrowdSec reads its acquisition is not known; nothing was written",
-				filepath.Join(crowdsecConfigDir, "config.yaml"))
-		case acqDir == "":
-			return fmt.Errorf("%s names no acquisition_dir, so CrowdSec reads only its acquisition file; add the %s log there, nothing was written",
-				filepath.Join(crowdsecConfigDir, "config.yaml"), service)
-		}
-		path := filepath.Join(acqDir, "just-dashboard-"+service+".yaml")
-		body := acquisitionFor(c, gap.Log)
-		out.Status("Writing %s", path)
-		// Debian names acquis.d and ships none: the directory is made where
-		// the configuration around it is, the host's.
-		dir := hostPathForNew(acqDir)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := writeCrowdSecAcquisition(ctx, acqDir, service, acquisitionFor(c, gap.Log), out); err != nil {
 			return err
-		}
-		target := filepath.Join(dir, filepath.Base(path))
-		if _, err := os.Lstat(target); err == nil {
-			return fmt.Errorf("%s already exists and does not name this log; it was left as it is", path)
-		}
-		if err := writeFileKeepingMode(target, []byte(body), 0o644); err != nil {
-			return err
-		}
-		out.Status("Testing the configuration with crowdsec -t")
-		if text, err := runLong(ctx, 2*time.Minute, "crowdsec", "-t"); err != nil {
-			lines(out, text)
-			if rerr := os.Remove(target); rerr != nil {
-				return fmt.Errorf("crowdsec rejected the configuration and removing %s failed: %w", path, rerr)
-			}
-			return fmt.Errorf("crowdsec rejected the configuration; %s was removed", path)
 		}
 	}
 	return reloadCrowdSec(ctx, out)
+}
+
+// crowdsecAcquisitionTarget is the acquisition_dir config.yaml names, where
+// the page may write into it: inside CrowdSec's own configuration directory,
+// its links resolved. The dashboard writes as root through the host's root,
+// and a configuration naming /etc/sudoers.d or /etc/cron.d (by mistake, or
+// by a link inside /etc/crowdsec) would have had a file the engine reads
+// written where sudo or cron reads it instead.
+func crowdsecAcquisitionTarget() (string, error) {
+	config := filepath.Join(crowdsecConfigDir, "config.yaml")
+	_, dir, known := crowdsecAcquisitionConfig()
+	switch {
+	case !known:
+		return "", fmt.Errorf("%s could not be read, so where CrowdSec reads its acquisition is not known; nothing was changed", config)
+	case dir == "":
+		return "", fmt.Errorf("%s names no acquisition_dir, so CrowdSec reads only its acquisition file; nothing was changed", config)
+	}
+	clean := filepath.Clean(dir)
+	outside := fmt.Errorf("%s names %s as acquisition_dir, outside %s; the page writes only inside CrowdSec's own directory, nothing was changed",
+		config, dir, crowdsecConfigDir)
+	if !filepath.IsAbs(clean) || !strings.HasPrefix(clean, crowdsecConfigDir+"/") {
+		return "", outside
+	}
+	root, err := filepath.EvalSymlinks(hostPath(crowdsecConfigDir))
+	if err != nil {
+		return "", fmt.Errorf("%s could not be resolved; nothing was changed", crowdsecConfigDir)
+	}
+	// The deepest part of the directory that exists, its links resolved,
+	// must still be inside: the rest is made below it.
+	for existing := clean; existing != crowdsecConfigDir; existing = filepath.Dir(existing) {
+		real, err := filepath.EvalSymlinks(hostPathForNew(existing))
+		if err != nil {
+			continue
+		}
+		if real != root && !strings.HasPrefix(real, root+"/") {
+			return "", outside
+		}
+		break
+	}
+	return clean, nil
+}
+
+// writeCrowdSecAcquisition writes the acquisition file into dir, tests the
+// configuration and takes the file away again, and the directory if it made
+// it, when crowdsec -t refuses it.
+func writeCrowdSecAcquisition(ctx context.Context, acqDir, service, body string, out LineWriter) error {
+	path := filepath.Join(acqDir, "just-dashboard-"+service+".yaml")
+	out.Status("Writing %s", path)
+	// Debian names acquis.d and ships none: the directory is made where the
+	// configuration around it is, the host's.
+	dir := hostPathForNew(acqDir)
+	// The highest directory this makes, so a put-back takes away every one.
+	made := ""
+	for d := dir; d != "/" && d != "."; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		made = d
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	target := filepath.Join(dir, filepath.Base(path))
+	if _, err := os.Lstat(target); err == nil {
+		return fmt.Errorf("%s already exists and does not name this log; it was left as it is", path)
+	}
+	if err := writeFileKeepingMode(target, []byte(body), 0o644); err != nil {
+		removeMadeDirs(dir, made)
+		return err
+	}
+	out.Status("Testing the configuration with crowdsec -t")
+	if text, err := runLong(ctx, 2*time.Minute, "crowdsec", "-t"); err != nil {
+		lines(out, text)
+		if rerr := os.Remove(target); rerr != nil {
+			return fmt.Errorf("crowdsec rejected the configuration and removing %s failed: %w", path, rerr)
+		}
+		removeMadeDirs(dir, made)
+		return fmt.Errorf("crowdsec rejected the configuration; %s was removed", path)
+	}
+	return nil
+}
+
+// removeMadeDirs takes away the directories the job made, from dir up to
+// top, each only while it is empty: anything somebody put there meanwhile
+// stays.
+func removeMadeDirs(dir, top string) {
+	if top == "" {
+		return
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		if os.Remove(d) != nil || d == top || d == "/" {
+			return
+		}
+	}
 }
 
 // acquisitionFor is the acquisition document for one log. sshd's log is

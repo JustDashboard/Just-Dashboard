@@ -123,22 +123,74 @@ func TestReadCrowdSecLogWritesWhereTheEngineReads(t *testing.T) {
 	if entries, _ := os.ReadDir(crowdsecConfigDir); len(entries) != 1 {
 		t.Fatalf("something was written: %v", entries)
 	}
-	// A directory of its own, elsewhere, made where it is named and read back
-	// with a .yml beside it.
-	elsewhere := filepath.Join(t.TempDir(), "acquisition")
-	crowdsecFixConfig(t, elsewhere)
+	// A directory of its own inside CrowdSec's, made where it is named and
+	// read back with a .yml beside it.
+	own := filepath.Join(crowdsecConfigDir, "sources")
+	crowdsecFixConfig(t, own)
 	if err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(elsewhere, "just-dashboard-sshd.yaml")); err != nil {
+	if _, err := os.Stat(filepath.Join(own, "just-dashboard-sshd.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(elsewhere, "caddy.yml"), []byte("filenames:\n  - /var/log/caddy/access.log\nlabels:\n  type: caddy\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(own, "caddy.yml"), []byte("filenames:\n  - /var/log/caddy/access.log\nlabels:\n  type: caddy\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	acq := readCrowdSecAcquisition(nil)
 	if len(acq) != 2 || acq[0].Type != "caddy" || acq[1].Source != "journalctl" {
 		t.Fatalf("acquisition = %+v", acq)
+	}
+}
+
+// An acquisition_dir outside CrowdSec's own directory, by name, by a relative
+// path or by a link inside it, is refused before anything changes: the page
+// writes as root, and a configuration naming /etc/sudoers.d would have had a
+// YAML file written where sudo reads it. The collection is not installed
+// either, since the job ends there.
+func TestReadCrowdSecLogStaysInsideCrowdSecsDirectory(t *testing.T) {
+	h := newCscliHost(t, true)
+	h.replies["systemctl is-active crowdsec"] = "active\n"
+	// No hub answer: the collection would be installed first.
+	elsewhere := t.TempDir()
+	link := filepath.Join(crowdsecConfigDir, "linked")
+	if err := os.Symlink(elsewhere, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{
+		elsewhere,
+		"acquis.d",
+		filepath.Join(crowdsecConfigDir, "..", filepath.Base(elsewhere)),
+		link,
+		filepath.Join(link, "deeper"),
+	} {
+		crowdsecFixConfig(t, dir)
+		calls := cscliJobs(t, nil, nil)
+		err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{})
+		if err == nil || !strings.Contains(err.Error(), "outside") || len(*calls) != 0 {
+			t.Errorf("%s: %v, calls %q", dir, err, *calls)
+		}
+		if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
+			t.Fatalf("%s: written outside: %v", dir, entries)
+		}
+	}
+}
+
+// A refused configuration takes away the directory the job made for its file,
+// every level of it, and leaves one that was already there.
+func TestReadCrowdSecLogPutsBackTheDirectoryItMade(t *testing.T) {
+	h := newCscliHost(t, true)
+	h.replies["systemctl is-active crowdsec"] = "active\n"
+	h.replies["cscli hub list"] = testdata(t, "crowdsec-v1.6.4-hub.txt")
+	crowdsecFixConfig(t, filepath.Join(crowdsecConfigDir, "made", "acquis.d"))
+	cscliJobs(t, map[string]bool{"crowdsec -t": true}, nil)
+	if err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{}); err == nil || !strings.Contains(err.Error(), "was removed") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(crowdsecConfigDir, "made")); !os.IsNotExist(err) {
+		t.Fatalf("the directory the job made stayed: %v", err)
+	}
+	if _, err := os.Stat(crowdsecConfigDir); err != nil {
+		t.Fatalf("the configuration directory went: %v", err)
 	}
 }
 
