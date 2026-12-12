@@ -2,6 +2,7 @@ package proxysvc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -386,13 +387,14 @@ func TestAllErrorsStopsAtItsByteBudget(t *testing.T) {
 	h.log(t, "error.log")
 	a := h.log(t, "a.error.log", line, line)
 	b := h.log(t, "b.error.log", refusedLine(time.Minute, "b.test", "127.0.0.1:3000"))
-	c := h.log(t, "c.error.log", refusedLine(time.Minute, "c.test", "127.0.0.1:3000"))
+	c := h.log(t, "c.error.log", line, line, line, line)
 	h.site(t, "a", "a.test", fmt.Sprintf("    error_log %s;\n", a))
 	h.site(t, "b", "b.test", fmt.Sprintf("    error_log %s;\n", b))
 	h.site(t, "c", "c.test", fmt.Sprintf("    error_log %s;\n", c))
 	previous := errorReportBudget
-	// a's two lines and half of b's one.
-	errorReportBudget = int64(2*(len(line)+1) + len(line)/2)
+	// The main log, a's two lines, b's one and half of c's four.
+	size := int64(len(line) + 1)
+	errorReportBudget = 1 + 3*size + 2*size
 	t.Cleanup(func() { errorReportBudget = previous })
 
 	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
@@ -406,15 +408,104 @@ func TestAllErrorsStopsAtItsByteBudget(t *testing.T) {
 	for _, s := range report.Sources {
 		bySite[s.Site] = s
 	}
+	// The smaller files take what they hold, wherever their names sort.
 	if s := bySite["a"]; s.Lines != 2 || !s.Complete || s.Note != "" {
 		t.Fatalf("a = %+v", s)
 	}
-	// b is read as far as the budget reaches, which is not its start.
-	if s := bySite["b"]; s.Complete || s.Lines != 0 {
+	if s := bySite["b"]; s.Lines != 1 || !s.Complete {
 		t.Fatalf("b = %+v", s)
 	}
-	if s := bySite["c"]; s.Complete || s.Lines != 0 || !s.Exists || !strings.HasPrefix(s.Note, "Not read") {
+	// The largest is read from its end as far as what is left reaches, which
+	// is not its start, rather than not at all.
+	if s := bySite["c"]; s.Complete || s.Lines == 0 || s.Lines >= 4 || s.Note != "" {
 		t.Fatalf("c = %+v", s)
+	}
+}
+
+// The budget is shared, not spent in the order of the files' names: with
+// room for a tenth of each of ten large logs, every one is read from its end
+// and none is left unopened, and the bytes read stay within the budget.
+func TestAllErrorsSharesItsBudgetAcrossEveryLog(t *testing.T) {
+	h := newErrorLogHost(t)
+	h.log(t, "error.log")
+	line := refusedLine(time.Minute, "x.test", "127.0.0.1:3000")
+	lines := make([]string, 50)
+	for i := range lines {
+		lines[i] = line
+	}
+	for i := 0; i < 10; i++ {
+		name := fmt.Sprintf("s%d", i)
+		path := h.log(t, name+".error.log", lines...)
+		h.site(t, name, name+".test", fmt.Sprintf("    error_log %s;\n", path))
+	}
+	previous := errorReportBudget
+	errorReportBudget = int64(10 * 5 * (len(line) + 1))
+	t.Cleanup(func() { errorReportBudget = previous })
+
+	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, s := range report.Sources {
+		if s.Site == "" {
+			continue
+		}
+		if s.Lines == 0 || s.Complete || strings.HasPrefix(s.Note, "Not read") {
+			t.Fatalf("%s was not read as far as its share: %+v", s.Site, s)
+		}
+		read += s.Lines
+	}
+	if read > 10*5 {
+		t.Fatalf("read %d lines, more than the budget holds", read)
+	}
+	if report.Complete || !strings.Contains(report.Note, "at most") {
+		t.Fatalf("report = %+v", report)
+	}
+}
+
+// With no budget left a log is not opened, and says it was not read.
+func TestAllErrorsListsALogItHadNoBudgetFor(t *testing.T) {
+	h := newErrorLogHost(t)
+	h.log(t, "error.log", refusedLine(time.Minute, "a.test", "127.0.0.1:3000"))
+	a := h.log(t, "a.error.log", refusedLine(time.Minute, "a.test", "127.0.0.1:3000"))
+	h.site(t, "a", "a.test", fmt.Sprintf("    error_log %s;\n", a))
+	previous := errorReportBudget
+	errorReportBudget = 0
+	t.Cleanup(func() { errorReportBudget = previous })
+
+	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range report.Sources {
+		if !strings.HasPrefix(s.Note, "Not read") || s.Lines != 0 {
+			t.Fatalf("source = %+v", s)
+		}
+	}
+	if report.Complete || !strings.Contains(report.Note, "at most") {
+		t.Fatalf("report = %+v", report)
+	}
+}
+
+// One report is read at a time: a request that comes while another reads
+// waits for it, and one whose time runs out while it waits reads nothing.
+func TestAllErrorsReadsOneReportAtATime(t *testing.T) {
+	h := newErrorLogHost(t)
+	h.log(t, "error.log", refusedLine(time.Minute, "a.test", "127.0.0.1:3000"))
+	release, err := h.service.allErrors.acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := h.service.AllErrors(ctx, time.Now().Add(-time.Hour)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a report read while another was being read: err = %v", err)
+	}
+	release()
+	report, err := h.service.AllErrors(context.Background(), time.Now().Add(-time.Hour))
+	if err != nil || report.Lines != 1 {
+		t.Fatalf("report = %+v, err = %v", report, err)
 	}
 }
 

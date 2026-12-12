@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -291,6 +292,10 @@ func (s *Server) handleSiteErrors(w http.ResponseWriter, r *http.Request) error 
 	switch {
 	case errors.Is(err, proxysvc.ErrSiteNotFound):
 		return httpx.Err(http.StatusNotFound, "site_not_found", err.Error())
+	case errors.Is(err, context.DeadlineExceeded) && r.Context().Err() == nil:
+		// The read of every log waits for one already under way, and ran
+		// out of time before it could start: nothing was wrong with a log.
+		return httpx.Err(http.StatusServiceUnavailable, "busy", "The error logs are being read for another request. Try again in a moment.").Retry()
 	case err != nil:
 		return httpx.Err(http.StatusBadGateway, "log_unreadable", "The error log could not be read.")
 	}

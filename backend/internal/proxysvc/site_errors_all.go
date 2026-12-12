@@ -23,13 +23,18 @@ import (
 // What one report costs. The page asks every thirty seconds, and a host's
 // logs mostly have nothing new: a file last written before the window opens
 // has no line in it and is not opened; a report whose files are unchanged
-// since one answered a moment ago is that answer; and one report reads at
-// most errorReportBudget bytes across every file, so a host of a hundred
-// sites does not read a hundred tails of 8 MB on every poll.
+// since one answered a moment ago is that answer; one report reads at most
+// errorReportBudget bytes across every file, so a host of a hundred sites
+// does not read a hundred tails of 8 MB on every poll; and one report is
+// read at a time, so ten tabs asking at once read it once and the other nine
+// are answered from memory, rather than reading ten times the budget.
 
-// errorReportBudget bounds the bytes one report reads across every file. A
-// file past it is listed unread, and the report says its counts are floors.
-// A variable so a test can spend it with small files.
+// errorReportBudget bounds the bytes one report reads across every file. It
+// is shared out smallest file first (errorShares), so every file written in
+// the window is read as far as its share reaches, rather than the first few
+// in the order of their names to the end and the rest not at all. A file cut
+// short says so, and the report says its counts are floors. A variable so a
+// test can spend it with small files.
 var errorReportBudget int64 = 32 << 20
 
 // allErrorsCacheFor is how long a report stands for a window that starts
@@ -64,6 +69,30 @@ type allErrorsCache struct {
 	files  []errorFileStat
 	since  time.Time
 	at     time.Time
+	// reading is held while a report is read, so the reads are one at a
+	// time (acquire). A channel rather than a mutex, so a request that ends
+	// while it waits stops waiting.
+	once    sync.Once
+	reading chan struct{}
+}
+
+// acquire waits for the report being read, if one is, and holds the read for
+// the caller until release is called; it gives up when ctx ends.
+func (c *allErrorsCache) acquire(ctx context.Context) (release func(), err error) {
+	c.once.Do(func() { c.reading = make(chan struct{}, 1) })
+	// A free read is taken whatever ctx says, so a request that is already
+	// over still answers with what it could list, as it did before the wait.
+	select {
+	case c.reading <- struct{}{}:
+		return func() { <-c.reading }, nil
+	default:
+	}
+	select {
+	case c.reading <- struct{}{}:
+		return func() { <-c.reading }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (c *allErrorsCache) get(files []errorFileStat, since, now time.Time) (ErrorReport, bool) {
@@ -146,13 +175,25 @@ func (s *Service) allErrorsAt(ctx context.Context, since, now time.Time) (ErrorR
 	if hit, ok := s.allErrors.get(stats, since, now); ok {
 		return hit, nil
 	}
+	release, err := s.allErrors.acquire(ctx)
+	if err != nil {
+		return report, err
+	}
+	defer release()
+	// Another request may have read the same files while this one waited.
+	if hit, ok := s.allErrors.get(stats, since, now); ok {
+		return hit, nil
+	}
 
 	grouper := newErrorGrouper(&report, since)
 	report.Complete = true
-	read, cut := false, false
+	read, cut, short := false, false, false
 	var firstErr error
 	limits := map[string]string{}
-	budget := errorReportBudget
+	shares := errorShares(files, since, errorReportBudget)
+	// What was read, so a file that grew between its stat and its read never
+	// takes the report past its budget.
+	var spent int64
 	for i, f := range files {
 		if err := ctx.Err(); err != nil {
 			// What was read is still worth showing; the rest is unread, so
@@ -174,19 +215,16 @@ func (s *Service) allErrorsAt(ctx context.Context, since, now time.Time) (ErrorR
 			report.Sources = append(report.Sources, source)
 			continue
 		}
-		limit := min(int64(errorTailBytes), budget)
+		limit := min(shares[i], errorReportBudget-spent)
 		if f.stat.exists && limit <= 0 {
-			report.Complete = false
-			report.Note = "Not every error log was read: one report reads at most " + byteSize(errorReportBudget) + " across them."
+			report.Complete, short = false, true
 			source.Exists = true
 			source.Note = strings.TrimSpace("Not read: the report had read as much as it reads at once. " + source.Note)
 			report.Sources = append(report.Sources, source)
 			continue
 		}
-		if f.stat.exists {
-			budget -= min(f.stat.size, limit)
-		}
-		lines, reachedStart, exists, err := tailLines(f.path, max(limit, 0))
+		lines, reachedStart, exists, n, err := tailRead(f.path, max(limit, 0))
+		spent += n
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -214,7 +252,13 @@ func (s *Service) allErrorsAt(ctx context.Context, since, now time.Time) (ErrorR
 		source.Lines = counted
 		source.Complete = reachedStart || sawBefore
 		report.Complete = report.Complete && source.Complete
+		// Cut by its share of the budget rather than by the 8 MB a file is
+		// read to at most: the note says why.
+		short = short || (!source.Complete && limit < errorTailBytes)
 		report.Sources = append(report.Sources, source)
+	}
+	if short && !cut {
+		report.Note = "Not every error log was read to the start of the window: one report reads at most " + byteSize(errorReportBudget) + " across them."
 	}
 	grouper.finish()
 	if !read && firstErr != nil {
@@ -224,6 +268,37 @@ func (s *Service) allErrorsAt(ctx context.Context, since, now time.Time) (ErrorR
 		s.allErrors.put(stats, since, now, report)
 	}
 	return report, nil
+}
+
+// errorShares is how many bytes the report reads from each file: nothing
+// from one last written before the window (it is not opened), and for the
+// rest the budget shared out smallest first, each at most errorTailBytes. A
+// file smaller than its share takes only its size and leaves the rest to the
+// larger ones, so fifty quiet logs beside one busy one do not cut the busy
+// one to a fiftieth. A file whose size could not be read is given its share
+// as if it were large.
+func errorShares(files []errorFile, since time.Time, budget int64) []int64 {
+	shares := make([]int64, len(files))
+	order := make([]int, 0, len(files))
+	for i, f := range files {
+		if f.stat.exists && f.stat.modified.Before(since) {
+			continue
+		}
+		order = append(order, i)
+	}
+	size := func(i int) int64 {
+		if !files[i].stat.exists {
+			return errorTailBytes
+		}
+		return files[i].stat.size
+	}
+	sort.SliceStable(order, func(a, b int) bool { return size(order[a]) < size(order[b]) })
+	for n, i := range order {
+		share := min(int64(errorTailBytes), budget/int64(len(order)-n))
+		shares[i] = share
+		budget -= min(size(i), share)
+	}
+	return shares
 }
 
 // statErrorFile is the file as the read is about to find it. A file that

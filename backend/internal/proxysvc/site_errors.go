@@ -2,6 +2,7 @@ package proxysvc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -323,28 +325,45 @@ func (s *Service) siteBodyLimit(file string) string {
 // tailLines reads the last `limit` bytes of a file as whole lines, and says
 // whether that reached the file's start.
 func tailLines(path string, limit int64) (lines []string, reachedStart, exists bool, err error) {
-	file, err := os.Open(path)
+	lines, reachedStart, exists, _, err = tailRead(path, limit)
+	return lines, reachedStart, exists, err
+}
+
+// errNotALogFile is a path under the log root that is not a plain file: a
+// FIFO would hold the read open until something wrote to it, and a device
+// is not a log.
+var errNotALogFile = errors.New("not a regular file")
+
+// tailRead is tailLines with the bytes it read, which a read of several
+// files counts against what it may read in all. The path is opened as
+// confineLog resolved it, so a link put in its place since is refused
+// rather than followed out of the log root, and it must be a plain file.
+func tailRead(path string, limit int64) (lines []string, reachedStart, exists bool, read int64, err error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, true, false, nil
+			return nil, true, false, 0, nil
 		}
-		return nil, false, false, err
+		return nil, false, false, 0, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, false, true, err
+		return nil, false, true, 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, false, true, 0, fmt.Errorf("%s: %w", path, errNotALogFile)
 	}
 	offset := info.Size() - limit
 	if offset < 0 {
 		offset = 0
 	}
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
-		return nil, false, true, err
+		return nil, false, true, 0, err
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit))
 	if err != nil {
-		return nil, false, true, err
+		return nil, false, true, int64(len(data)), err
 	}
 	text := string(data)
 	if offset > 0 {
@@ -354,7 +373,7 @@ func tailLines(path string, limit int64) (lines []string, reachedStart, exists b
 			text = text[i+1:]
 		}
 	}
-	return strings.Split(text, "\n"), offset == 0, true, nil
+	return strings.Split(text, "\n"), offset == 0, true, int64(len(data)), nil
 }
 
 type errorLine struct {
@@ -369,7 +388,14 @@ type errorLine struct {
 
 // errorLineRe matches nginx's error-log line: a local timestamp, the level,
 // the worker, and the connection number when a request was involved.
-var errorLineRe = regexp.MustCompile(`^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[([a-z]+)\] \d+#\d+: (?:\*\d+ )?(.*)$`)
+// Only the line's head is matched against it: what follows is the message
+// whole, and running a pattern over a megabyte of message to find where the
+// head ends is most of what a long line costs.
+var errorLineRe = regexp.MustCompile(`^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[([a-z]+)\] \d+#\d+: (?:\*\d+ )?`)
+
+// errorHeadBytes is as far into a line as its head can reach: the time, the
+// longest level, two 32-bit ids and a 64-bit connection number.
+const errorHeadBytes = 96
 
 var (
 	errorUpstreamRe = regexp.MustCompile(`, upstream: "([^"]*)"`)
@@ -380,10 +406,13 @@ var (
 )
 
 func parseErrorLine(raw string) (errorLine, bool) {
-	m := errorLineRe.FindStringSubmatch(strings.TrimRight(raw, "\r"))
-	if m == nil {
+	raw = strings.TrimRight(raw, "\r")
+	head := raw[:min(len(raw), errorHeadBytes)]
+	m := errorLineRe.FindStringSubmatch(head)
+	if m == nil || strings.ContainsRune(raw, '\n') {
 		return errorLine{}, false
 	}
+	m = append(m, raw[len(m[0]):])
 	// nginx writes its own local time with no zone. The dashboard runs on the
 	// same host, so its zone is nginx's.
 	at, err := time.ParseInLocation("2006/01/02 15:04:05", m[1], time.Local)
@@ -406,9 +435,24 @@ func parseErrorLine(raw string) (errorLine, bool) {
 			line.host = h[1]
 		}
 	}
-	line.pattern = numberRe.ReplaceAllString(quotedRe.ReplaceAllString(line.message, `"…"`), "N")
+	// The pattern is what lines are grouped by and what the page shows, so it
+	// is the message's first stretch: a line nginx wrote with a request's
+	// whole megabyte of a URI in it is one group of one bounded key, not a
+	// key, a pattern and an answer as long as the line.
+	stretch := line.message
+	if len(stretch) > patternInput {
+		stretch = stretch[:patternInput]
+	}
+	line.pattern = clip(numberRe.ReplaceAllString(quotedRe.ReplaceAllString(stretch, `"…"`), "N"), patternLength)
 	return line, true
 }
+
+// patternInput is how much of a message its pattern is made from, and
+// patternLength how long a pattern may be; a sample is clipped as long.
+const (
+	patternInput  = 2048
+	patternLength = 600
+)
 
 // upstreamAddress reduces "http://127.0.0.1:3000/api/x" to the address the
 // app listens on, which is what the operator starts it on.
