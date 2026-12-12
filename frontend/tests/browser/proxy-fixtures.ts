@@ -3,6 +3,7 @@ import * as certTools from "./fixtures/proxy/cert-tools"
 import * as certs from "./fixtures/proxy/certs"
 import * as engine from "./fixtures/proxy/engine"
 import * as insights from "./fixtures/proxy/insights"
+import { overview } from "./fixtures/proxy/overview"
 import * as ports from "./fixtures/proxy/ports"
 import * as portsHistory from "./fixtures/proxy/ports-history"
 import { json, user, type ProxyMockOptions, type ProxyRoutes } from "./fixtures/proxy/shared"
@@ -109,4 +110,15 @@ export async function mockProxy(page: Page, options: ProxyMockOptions) {
 /** The same host with every section populated, for the layout and phone checks. */
 export async function mockShowcase(page: Page) {
   await serve(page, { included: true }, [SHOWCASE, ROUTES])
+}
+
+/**
+ * The showcase with the overview's own host over it (`fixtures/proxy/overview.ts`):
+ * nine sites, most of them deployment routes, their hour, the upstream check,
+ * every error log and the request record read across them, and the recent
+ * changes. For the overview's own specs: the other proxy pages keep the
+ * three-site host their assertions were written against.
+ */
+export async function mockOverview(page: Page) {
+  await serve(page, { included: true }, [overview, SHOWCASE, ROUTES])
 }

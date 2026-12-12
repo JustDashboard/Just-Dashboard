@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -34,14 +35,27 @@ func (a *RepoAccess) branchOf(raw rawBranch) Branch {
 	return Branch{Name: raw.Name, SHA: raw.Commit.SHA, Protected: raw.Protected, Default: raw.Name == a.Repository.DefaultBranch}
 }
 
-// Branches reads one page of 100 branches, the default one marked.
+// Branches reads one page of 100 branches, the default one marked. GitHub
+// lists them by name, so past a hundred the default may sit on a later page:
+// the first page then carries it first, read alone, so the page opens on it
+// and a select of branches holds it. Its own page lists it again; a reader
+// of several pages keeps the first. Should that read fail, the page is
+// answered as GitHub listed it.
 func (a *RepoAccess) Branches(ctx context.Context, page int) (*BranchPage, error) {
 	var raw []rawBranch
 	more, err := a.Client.Page(ctx, pagedPath(a.Path("/branches"), 100, page, nil), &raw)
 	if err != nil {
 		return nil, err
 	}
-	out := &BranchPage{Branches: make([]Branch, 0, len(raw)), HasMore: more}
+	out := &BranchPage{Branches: make([]Branch, 0, len(raw)+1), HasMore: more}
+	def := a.Repository.DefaultBranch
+	listed := slices.ContainsFunc(raw, func(item rawBranch) bool { return item.Name == def })
+	if pageOf(page) == 1 && more && def != "" && !listed {
+		var head rawBranch
+		if _, err := a.Client.Do(ctx, http.MethodGet, a.Path("/branches/"+EscapeRef(def)), nil, &head); err == nil && head.Name == def {
+			out.Branches = append(out.Branches, a.branchOf(head))
+		}
+	}
 	for _, item := range raw {
 		out.Branches = append(out.Branches, a.branchOf(item))
 	}

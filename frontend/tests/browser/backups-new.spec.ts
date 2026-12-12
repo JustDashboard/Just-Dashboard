@@ -1,0 +1,597 @@
+import { expect, test, type Page } from "@playwright/test"
+import { risen } from "./risen"
+import { jobs, mockWorkbench, pickName } from "./workbench-fixture"
+
+/**
+ * Making a backup and editing one, each a page of its own since 11 Dec 2026.
+ *
+ * `/backups/new` asks three questions a screen at a time (what, where, when;
+ * §17, with `/deploy/new` as its reference), in `?step=`, with what the
+ * answers add up to beside them. It was a dialog of some thirty controls over
+ * the list. `/backups/[job]/edit` is the same answers as one settings column
+ * under the floating save bar.
+ */
+
+test.beforeEach(async ({ page }) => {
+  await mockWorkbench(page)
+})
+
+const question = (page: Page) => page.getByRole("heading", { level: 1 })
+const panel = (page: Page) => page.locator("[data-slot=flow-panel]")
+const foot = (page: Page) => page.locator("[data-slot=flow-actions]")
+const steps = (page: Page) => page.locator("[data-slot=flow-steps]")
+const next = (page: Page) => foot(page).getByRole("button", { name: "Continue", exact: true })
+/** Continue, then the next question: a second press before it lands asks the same step again. */
+async function onward(page: Page) {
+  const asked = await page.getByRole("heading", { level: 1 }).textContent()
+  await next(page).click()
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(asked ?? "")
+}
+const back = (page: Page) => foot(page).getByRole("button", { name: "Back", exact: true })
+const create = (page: Page) =>
+  foot(page).getByRole("button", { name: "Create backup", exact: true })
+const startOver = (page: Page) => page.getByRole("button", { name: "Start over", exact: true })
+const summary = (page: Page) => page.getByRole("region", { name: "This backup" })
+const pick = (page: Page, name: string) => panel(page).getByRole("button", { name: pickName(name) })
+const destination = (page: Page, name: RegExp) =>
+  page.getByRole("radiogroup", { name: "Destination" }).getByRole("radio", { name })
+const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true })
+const saveBar = (page: Page) => page.getByRole("region", { name: "Save changes" })
+const posted = (page: Page, path: string) =>
+  page.waitForRequest(
+    (request) => request.url().endsWith(`/api/v1${path}`) && request.method() === "POST",
+  )
+
+const WHAT = "What do you want to back up?"
+const WHERE = "Where should the copies go?"
+const WHEN = "When should it run?"
+
+const reader = {
+  authenticated: true,
+  needsTotp: false,
+  needsEnrollment: false,
+  require2fa: false,
+  capabilities: ["read"],
+  user: { id: 2, username: "viewer", role: "viewer", totpEnabled: true },
+}
+
+test("three questions, one at a time, and Continue says why it waits", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/backups/new")
+  await expect(question(page)).toHaveText(WHAT)
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1)
+  await expect(steps(page).getByRole("listitem")).toHaveText(["What", "Where", "When"])
+  await expect(steps(page).getByRole("listitem").nth(0)).toHaveAttribute("aria-current", "step")
+  await expect(panel(page)).toHaveCount(1)
+  // Nothing picked: Continue is held, and the foot says what it waits for.
+  await expect(next(page)).toBeDisabled()
+  await expect(foot(page)).toContainText("Pick something to back up, or add a folder.")
+  await expect(back(page)).toHaveCount(0)
+  await expect(startOver(page)).toHaveCount(0)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+
+  await pick(page, "Caddy configuration").click()
+  await expect(pick(page, "Caddy configuration")).toHaveAttribute("aria-pressed", "true")
+  await expect(next(page)).toBeEnabled()
+  await expect(foot(page)).not.toContainText("Pick something to back up")
+  await expect(startOver(page)).toBeVisible()
+
+  await onward(page)
+  await expect(page).toHaveURL(/\/backups\/new\?step=where$/)
+  await expect(question(page)).toHaveText(WHERE)
+  await expect(steps(page).getByRole("listitem").nth(1)).toHaveAttribute("aria-current", "step")
+  await expect(destination(page, /^This server/)).toHaveAttribute("aria-checked", "true")
+  const folder = page.getByRole("textbox", { name: "Folder", exact: true })
+  await expect(folder).toHaveValue("/var/backups/just-dashboard")
+  await folder.fill("")
+  await expect(next(page)).toBeDisabled()
+  await expect(foot(page)).toContainText("Name the folder the backups are kept in.")
+  await folder.fill("backups")
+  await expect(foot(page)).toContainText("The folder is named from the root, starting with /.")
+  await folder.fill("/srv/backups")
+  await expect(next(page)).toBeEnabled()
+
+  await onward(page)
+  await expect(page).toHaveURL(/\/backups\/new\?step=when$/)
+  await expect(question(page)).toHaveText(WHEN)
+  await expect(next(page)).toHaveCount(0)
+  await expect(create(page)).toBeEnabled()
+  const name = field(page, "Name")
+  await expect(name).toHaveValue("Caddy configuration")
+  await name.fill("")
+  await expect(create(page)).toBeDisabled()
+  await expect(foot(page)).toContainText("Give the backup a name.")
+  await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("")
+  await expect(foot(page)).toContainText("Say how many backups to keep. 0 keeps every one.")
+})
+
+test("a link to a later step of an empty draft opens the first", async ({ page }) => {
+  await page.goto("/backups/new?step=when")
+  await expect(question(page)).toHaveText(WHAT)
+  await expect(steps(page).getByRole("listitem").nth(0)).toHaveAttribute("aria-current", "step")
+  await expect(next(page)).toBeDisabled()
+  await expect(create(page)).toHaveCount(0)
+})
+
+test("Back keeps the answers", async ({ page }) => {
+  await page.goto("/backups/new")
+  await pick(page, "Caddy configuration").click()
+  await onward(page)
+  await destination(page, /^S3 bucket/).click()
+  await field(page, "Bucket").fill("caddy-copies")
+  await onward(page)
+  await expect(question(page)).toHaveText(WHEN)
+  await field(page, "Name").fill("Caddy offsite")
+
+  await back(page).click()
+  await expect(page).toHaveURL(/step=where/)
+  await expect(question(page)).toHaveText(WHERE)
+  await expect(destination(page, /^S3 bucket/)).toHaveAttribute("aria-checked", "true")
+  await expect(field(page, "Bucket")).toHaveValue("caddy-copies")
+  await back(page).click()
+  await expect(question(page)).toHaveText(WHAT)
+  await expect(pick(page, "Caddy configuration")).toHaveAttribute("aria-pressed", "true")
+  // The browser's own Back is the same step back, and forward keeps them too.
+  await onward(page)
+  await onward(page)
+  await expect(field(page, "Name")).toHaveValue("Caddy offsite")
+  await page.goBack()
+  await expect(question(page)).toHaveText(WHERE)
+  await expect(field(page, "Bucket")).toHaveValue("caddy-copies")
+})
+
+test("Start over lets every answer go", async ({ page }) => {
+  await page.goto("/backups/new")
+  await pick(page, "Caddy configuration").click()
+  await field(page, "Or a folder").fill("/srv/extra")
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(page.getByRole("list", { name: "Folders" })).toContainText("/srv/extra")
+  await onward(page)
+  await destination(page, /^S3 bucket/).click()
+  await field(page, "Bucket").fill("caddy-copies")
+
+  await startOver(page).click()
+  await expect(page).toHaveURL(/\/backups\/new$/)
+  await expect(question(page)).toHaveText(WHAT)
+  await expect(pick(page, "Caddy configuration")).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("list", { name: "Folders" })).toHaveCount(0)
+  await expect(startOver(page)).toHaveCount(0)
+  await expect(summary(page)).toContainText("Nothing picked yet")
+  await pick(page, "Caddy configuration").click()
+  await onward(page)
+  await expect(destination(page, /^This server/)).toHaveAttribute("aria-checked", "true")
+})
+
+test("a link that names a thing arrives with it picked and named", async ({ page }) => {
+  await page.goto("/backups/new?resource=volume%3Atrilium-data")
+  await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "true")
+  await expect(summary(page)).toContainText("trilium-data")
+  await expect(startOver(page)).toBeVisible()
+  await onward(page)
+  await onward(page)
+  await expect(field(page, "Name")).toHaveValue("trilium-data")
+  // A link for another thing starts from that thing, not from what was left.
+  await page.goto("/backups/new?resource=proxy%3Acaddy")
+  await expect(pick(page, "Caddy configuration")).toHaveAttribute("aria-pressed", "true")
+  await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "false")
+})
+
+test("a folder that is exactly a volume's arrives with the volume picked", async ({ page }) => {
+  // A volume's menu and a deployment's storage name the folder; the volume
+  // itself is what brings its name and the containers to hold still.
+  await page.goto(
+    `/backups/new?source=${encodeURIComponent("/var/lib/docker/volumes/trilium-data/_data")}`,
+  )
+  await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("list", { name: "Folders" })).toHaveCount(0)
+  // A folder that is no one thing's is the folder.
+  await page.goto(`/backups/new?source=${encodeURIComponent("/srv/extra")}`)
+  await expect(page.getByRole("list", { name: "Folders" })).toContainText("/srv/extra")
+  await expect(pick(page, "trilium-data")).toHaveAttribute("aria-pressed", "false")
+})
+
+test("the draft survives a reload of the step, and its keys are never written down", async ({
+  page,
+}) => {
+  const stored = () =>
+    page.evaluate(() => JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage }))
+  await page.goto("/backups/new")
+  await pick(page, "Caddy configuration").click()
+  await onward(page)
+  await destination(page, /^S3 bucket/).click()
+  await field(page, "Bucket").fill("caddy-copies")
+  await field(page, "Access key ID").fill("fixture-kept-access")
+  await page.getByLabel("Secret access key", { exact: true }).fill("fixture-kept-secret")
+  await expect.poll(stored).toContain("caddy-copies")
+  const written = await stored()
+  expect(written).not.toContain("fixture-kept-access")
+  expect(written).not.toContain("fixture-kept-secret")
+
+  await page.reload()
+  await expect(question(page)).toHaveText(WHERE)
+  await expect(field(page, "Bucket")).toHaveValue("caddy-copies")
+  // The keys lived in the page's memory, so a reload asks for them again.
+  await expect(field(page, "Access key ID")).toHaveValue("")
+  await expect(page.getByLabel("Secret access key", { exact: true })).toHaveValue("")
+  // Amazon's S3 would take a blank pair as "sign in as the server's role", so
+  // the step waits for the keys rather than let Create save without them.
+  await expect(next(page)).toBeDisabled()
+  await expect(foot(page)).toContainText("Keys are not kept through a reload.")
+  await field(page, "Access key ID").fill("fixture-kept-access")
+  await page.getByLabel("Secret access key", { exact: true }).fill("fixture-kept-secret")
+  await expect(next(page)).toBeEnabled()
+  expect(await stored()).not.toContain("fixture-kept-secret")
+
+  await startOver(page).click()
+  await expect(question(page)).toHaveText(WHAT)
+  await expect.poll(stored).not.toContain("caddy-copies")
+})
+
+test("the summary says what the answers add up to, a step at a time", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/backups/new")
+  const beside = summary(page)
+  await expect(beside).toContainText("Nothing picked yet")
+  await pick(page, "LOL").click()
+  await field(page, "Or a folder").fill("/srv/extra")
+  await field(page, "Or a folder").press("Enter")
+  await expect(beside).toContainText("LOL")
+  await expect(beside).toContainText("/srv/extra")
+  await expect(beside).toContainText("The database is dumped, not copied as files.")
+  // A step not reached says nothing rather than a default nobody chose.
+  await expect(beside).not.toContainText("Goes to")
+  await expect(beside).not.toContainText("Runs")
+  // On a wide screen it stands beside the steps, not under them.
+  const panelBox = (await panel(page).boundingBox())!
+  const besideBox = (await beside.boundingBox())!
+  expect(besideBox.x).toBeGreaterThan(panelBox.x + panelBox.width - 1)
+
+  await onward(page)
+  await expect(beside).toContainText("Goes to")
+  await expect(beside).toContainText("/var/backups/just-dashboard")
+  await expect(beside).toContainText("Not encrypted")
+  await destination(page, /^S3 bucket/).click()
+  await field(page, "Bucket").fill("db-copies")
+  await expect(beside).toContainText("S3 · db-copies")
+  await expect(beside).toContainText("Encrypted")
+  await onward(page)
+  await expect(beside).toContainText("Runs")
+  await expect(beside).toContainText("Keeps last 7 archives")
+})
+
+test("Create sends the answers, takes the first backup and lands on the job", async ({ page }) => {
+  await page.goto("/backups/new")
+  await pick(page, "Caddy configuration").click()
+  await onward(page)
+  await destination(page, /^S3 bucket/).click()
+  await field(page, "Bucket").fill("caddy-copies")
+  await field(page, "Folder in the bucket").fill("caddy/")
+  await field(page, "Region").fill("eu-west-1")
+  await field(page, "Access key ID").fill("fixture-access")
+  await page.getByLabel("Secret access key", { exact: true }).fill("fixture-secret")
+  // Test tries the place as typed, before anything is saved.
+  const tried = posted(page, "/backups/test")
+  await page.getByRole("button", { name: "Test", exact: true }).click()
+  expect((await tried).postDataJSON()).toMatchObject({
+    targetKind: "s3",
+    target: { bucket: "caddy-copies", prefix: "caddy/", region: "eu-west-1", endpoint: "" },
+    secrets: { accessKeyId: "fixture-access", secretAccessKey: "fixture-secret" },
+  })
+  await expect(page.getByText("Reachable and writable", { exact: true })).toBeVisible()
+  await onward(page)
+  await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("5")
+  await field(page, "Name").fill("Caddy offsite")
+  await expect(page.getByRole("switch", { name: "Take the first backup now" })).toBeChecked()
+
+  const made = posted(page, "/backups/")
+  const started = posted(page, "/backups/4/run")
+  await create(page).click()
+  expect((await made).postDataJSON()).toEqual({
+    name: "Caddy offsite",
+    sources: ["/etc/caddy"],
+    excludes: [],
+    targetKind: "s3",
+    target: { bucket: "caddy-copies", region: "eu-west-1", endpoint: "", prefix: "caddy/" },
+    schedule: "0 3 * * *",
+    retention: 5,
+    retentionDays: 0,
+    enabled: true,
+    sqlitePaths: [],
+    databaseDumps: [],
+    pauseContainers: [],
+    encrypt: true,
+    recovery: null,
+    secrets: { accessKeyId: "fixture-access", secretAccessKey: "fixture-secret" },
+  })
+  await started
+  await expect(page).toHaveURL(/\/backups\/4$/)
+  await expect(page.getByRole("heading", { name: "Caddy offsite" })).toBeAttached()
+  // The keys went to the server once and were never kept in the tab.
+  const storage = await page.evaluate(() =>
+    JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }),
+  )
+  expect(storage).not.toContain("fixture-secret")
+})
+
+test("a backup made without its first run sends no run", async ({ page }) => {
+  const runs: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/run$/.test(request.url())) runs.push(request.url())
+  })
+  await page.goto("/backups/new?resource=proxy%3Acaddy")
+  await onward(page)
+  await onward(page)
+  await page.getByRole("switch", { name: "Take the first backup now" }).click()
+  await create(page).click()
+  await expect(page).toHaveURL(/\/backups\/4$/)
+  expect(runs).toEqual([])
+})
+
+test("a place another job writes to is one press, with its keys, and Test asks that job", async ({
+  page,
+}) => {
+  await page.goto("/backups/new?resource=proxy%3Acaddy")
+  await onward(page)
+  const radios = page.getByRole("radiogroup", { name: "Destination" }).getByRole("radio")
+  // The places already in use off this server come first.
+  await expect(radios.nth(0)).toContainText("where Databases nightly goes")
+  await expect(radios.nth(1)).toContainText("where n8n data goes")
+  await expect(radios.nth(2)).toContainText("This server")
+  await radios.nth(0).click()
+  await expect(radios.nth(0)).toHaveAttribute("aria-checked", "true")
+  await expect(
+    page.getByText("Written to the same place as Databases nightly, with the keys saved for it."),
+  ).toBeVisible()
+  await expect(field(page, "Bucket")).toHaveCount(0)
+  await expect(summary(page)).toContainText("The same place as Databases nightly")
+  const tried = posted(page, "/backups/2/test")
+  await page.getByRole("button", { name: "Test", exact: true }).click()
+  await tried
+  await expect(page.getByText("Reachable and writable", { exact: true })).toBeVisible()
+  await onward(page)
+  const made = posted(page, "/backups/")
+  await create(page).click()
+  const body = (await made).postDataJSON() as Record<string, unknown>
+  expect(body).toMatchObject({ targetKind: "b2", destinationFrom: 2, encrypt: true })
+  expect(body.secrets).toBeUndefined()
+})
+
+test("a refusal is said in the foot and the draft is kept", async ({ page }) => {
+  await page.route("**/api/v1/backups/", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "invalid_backup_job", message: "The folder /srv/nope is not allowed" },
+          }),
+        })
+      : route.fallback(),
+  )
+  await page.goto("/backups/new?resource=proxy%3Acaddy")
+  await onward(page)
+  await field(page, "Folder").fill("/srv/nope")
+  await onward(page)
+  await field(page, "Name").fill("Kept draft")
+  await create(page).click()
+  await expect(foot(page).getByRole("alert")).toHaveText("The folder /srv/nope is not allowed")
+  await expect(page).toHaveURL(/step=when/)
+  await expect(field(page, "Name")).toHaveValue("Kept draft")
+  await expect(create(page)).toBeEnabled()
+  await back(page).click()
+  await expect(foot(page).getByRole("alert")).toHaveCount(0)
+  await expect(field(page, "Folder")).toHaveValue("/srv/nope")
+})
+
+test("a read-only account is told a backup needs an admin, and is shown no form", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(reader) }),
+  )
+  await page.goto("/backups/new")
+  await expect(page.getByText("A new backup needs an administrator")).toBeVisible()
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.getByRole("textbox")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Back up / })).toHaveCount(0)
+
+  await page.goto("/backups/1/edit")
+  await expect(page.getByText("A backup's settings need an administrator")).toBeVisible()
+  await expect(page.getByRole("textbox")).toHaveCount(0)
+  await expect(page.getByRole("switch")).toHaveCount(0)
+  await expect(saveBar(page)).toHaveCount(0)
+})
+
+test("the edit page is the job's three answers, saved through the save bar", async ({ page }) => {
+  await page.goto("/backups/1/edit")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit Nginx configuration")
+  for (const section of ["What it backs up", "Where the copies go", "When it runs"]) {
+    await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible()
+  }
+  // The job's folder is the thing on the server it is, picked.
+  await expect(page.getByRole("button", { name: pickName("Nginx configuration") })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await expect(saveBar(page)).toHaveCount(0)
+  await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("9")
+  await expect(saveBar(page)).toBeVisible()
+  const saved = page.waitForRequest(
+    (request) => request.url().endsWith("/api/v1/backups/1") && request.method() === "PUT",
+  )
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  const body = (await saved).postDataJSON() as Record<string, unknown>
+  expect(body).toMatchObject({
+    expectedRevision: 1,
+    name: "Nginx configuration",
+    sources: ["/etc/nginx"],
+    targetKind: "local",
+    target: { path: "/var/backups/just-dashboard" },
+    schedule: "0 3 * * *",
+    retention: 9,
+  })
+  expect(body.secrets).toBeUndefined()
+  await expect(page).toHaveURL(/\/backups\/1$/)
+})
+
+test("a job that cannot be read says so on its edit page", async ({ page }) => {
+  await page.route("**/api/v1/backups/1", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "No such backup job" } }),
+    }),
+  )
+  await page.goto("/backups/1/edit")
+  await expect(page.getByText("No such backup job")).toBeVisible()
+  await expect(page.getByRole("textbox")).toHaveCount(0)
+})
+
+test("the dashboard's own containers are not offered to pause", async ({ page }) => {
+  await page.goto("/backups/new")
+  await page.getByRole("button", { name: /^Options/ }).click()
+  await expect(page.getByRole("checkbox", { name: "Pause n8n", exact: true })).toBeVisible()
+  await expect(page.getByRole("checkbox", { name: "Pause epgjauto-db-1" })).toBeVisible()
+  await expect(page.getByRole("checkbox", { name: /^Pause just-dashboard-/ })).toHaveCount(0)
+})
+
+/** Elements drawn past the window's right edge that nothing clips. */
+function overflowing(page: Page) {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth
+    const clips = (el: Element) => {
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        const style = getComputedStyle(up)
+        if (style.overflowX !== "visible" && up.getBoundingClientRect().right <= width + 1)
+          return true
+      }
+      return false
+    }
+    const bad: string[] = []
+    for (const el of document.querySelectorAll("[data-slot=page] *")) {
+      const box = el.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) continue
+      if (box.right > width + 1 && !clips(el)) bad.push(el.outerHTML.slice(0, 140))
+    }
+    return bad
+  })
+}
+
+const sideways = (page: Page) =>
+  page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll("[data-slot=page]")]
+      .map((el) => el.parentElement ?? el)
+      .some((el) => el.scrollWidth > el.clientWidth + 1),
+  )
+
+test("at 390px neither page scrolls sideways and nothing runs off the edge", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/backups/new?resource=proxy%3Acaddy")
+  await page.getByRole("button", { name: /^Options/ }).click()
+  await risen(page)
+  expect(await sideways(page), "What scrolls sideways").toBe(false)
+  expect(await overflowing(page), "off the edge on What").toEqual([])
+
+  await onward(page)
+  await destination(page, /^SFTP server/).click()
+  await risen(page)
+  expect(await sideways(page), "Where scrolls sideways").toBe(false)
+  expect(await overflowing(page), "off the edge on Where").toEqual([])
+  await destination(page, /^This server/).click()
+
+  await onward(page)
+  await page.getByRole("button", { name: /^Recovery check/ }).click()
+  await page.getByRole("switch", { name: "Application recovery check" }).click()
+  await risen(page)
+  expect(await sideways(page), "When scrolls sideways").toBe(false)
+  expect(await overflowing(page), "off the edge on When").toEqual([])
+  // On a phone the summary stands under the steps, the width of the column.
+  const panelBox = (await panel(page).boundingBox())!
+  const besideBox = (await summary(page).boundingBox())!
+  expect(besideBox.y).toBeGreaterThan(panelBox.y + panelBox.height - 1)
+
+  await page.goto("/backups/2/edit")
+  await expect(field(page, "Bucket")).toHaveValue("operator-backups")
+  await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("3")
+  await expect(saveBar(page)).toBeVisible()
+  await risen(page)
+  expect(await sideways(page), "the edit page scrolls sideways").toBe(false)
+  expect(await overflowing(page), "off the edge on the edit page").toEqual([])
+})
+
+test("the pick cards and the destinations are worked by keyboard", async ({ page }) => {
+  await page.goto("/backups/new")
+  await page.getByRole("textbox", { name: "Find something to back up" }).focus()
+  const focusedName = () =>
+    page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "")
+  // Tab walks from the search, past the chips, to the first card.
+  let presses = 0
+  while (!(await focusedName()).startsWith("Back up ") && presses < 25) {
+    await page.keyboard.press("Tab")
+    presses++
+  }
+  const first = await focusedName()
+  expect(first, "a pick card takes the keyboard").toMatch(/^Back up /)
+  await page.keyboard.press("Space")
+  await expect(page.getByRole("button", { name: first, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await page.keyboard.press("Tab")
+  const second = await focusedName()
+  expect(second).toMatch(/^Back up /)
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("button", { name: second, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await page.keyboard.press("Space")
+  await expect(page.getByRole("button", { name: second, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  )
+  await next(page).focus()
+  await page.keyboard.press("Enter")
+  await expect(question(page)).toHaveText(WHERE)
+
+  // The destinations are one tab stop, the picked one, and the arrows move the pick.
+  const here = destination(page, /^This server/)
+  await page.getByRole("heading", { level: 1 }).click()
+  presses = 0
+  while (!(await here.evaluate((el) => el === document.activeElement)) && presses < 25) {
+    await page.keyboard.press("Tab")
+    presses++
+  }
+  await expect(here).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  const bucket = destination(page, /^S3 bucket/)
+  await expect(bucket).toBeFocused()
+  await expect(bucket).toHaveAttribute("aria-checked", "true")
+  await expect(field(page, "Bucket")).toBeVisible()
+  await page.keyboard.press("ArrowLeft")
+  await expect(here).toHaveAttribute("aria-checked", "true")
+  await expect(field(page, "Folder")).toBeVisible()
+})
+
+test("a new backup and an edit, for the pull request @shots", async ({ page }) => {
+  test.skip(!process.env.JD_SHOTS, "JD_SHOTS names where the screenshots go")
+  const shot = (name: string) => page.screenshot({ path: `${process.env.JD_SHOTS}/${name}` })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+    await page.goto("/backups/new?resource=proxy%3Acaddy")
+    await pick(page, "LOL").click()
+    await risen(page)
+    await shot(`backup-new-what-${width}.png`)
+    await onward(page)
+    await risen(page)
+    await shot(`backup-new-where-${width}.png`)
+    await onward(page)
+    await risen(page)
+    await shot(`backup-new-when-${width}.png`)
+    await startOver(page).click()
+    await page.goto(`/backups/${jobs[1].id}/edit`)
+    await expect(field(page, "Bucket")).toHaveValue("operator-backups")
+    await risen(page)
+    await shot(`backup-edit-${width}.png`)
+  }
+})

@@ -79,6 +79,9 @@ type effectiveCache struct {
 	// running is the dump in flight, which every reader that finds the
 	// cache stale waits for rather than starting its own.
 	running *effectiveDump
+	// pinned, set only by UseEffectiveConfigForTest, is answered in place of
+	// any dump, so a handler test never runs the host's nginx.
+	pinned []ConfigFile
 }
 
 type effectiveDump struct {
@@ -122,6 +125,11 @@ func (s *Service) EffectiveConfig(ctx context.Context) ([]ConfigFile, error) {
 func (s *Service) EffectiveConfigAt(ctx context.Context) ([]ConfigFile, time.Time, error) {
 	cache := &s.effective
 	cache.mu.Lock()
+	if cache.pinned != nil {
+		files := append([]ConfigFile(nil), cache.pinned...)
+		cache.mu.Unlock()
+		return files, time.Now(), nil
+	}
 	if cache.files != nil && time.Since(cache.at) < effectiveTTL {
 		files, at := append([]ConfigFile(nil), cache.files...), cache.at
 		cache.mu.Unlock()
@@ -273,4 +281,13 @@ func blockLabel(d Directive) string {
 		}
 	}
 	return strings.Join(words, " ")
+}
+
+// UseEffectiveConfigForTest has the service answer what nginx loads with
+// files, for handler tests that must not run the host's `nginx -T`, however
+// long they take. Production never calls this.
+func (s *Service) UseEffectiveConfigForTest(files []ConfigFile) {
+	s.effective.mu.Lock()
+	s.effective.pinned = append([]ConfigFile{}, files...)
+	s.effective.mu.Unlock()
 }

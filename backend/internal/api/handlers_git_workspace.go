@@ -190,7 +190,8 @@ func (s *Server) handleGitRemoteUpdate(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	return s.gitAction(w, r, "remote.update", func(path string) (*gitx.Result, error) {
-		return s.modules.git.SetRemoteURL(r.Context(), path, req.Name, req.URL)
+		// from, when given, is the address the caller read (gitx.SetRemoteURL).
+		return s.modules.git.SetRemoteURL(r.Context(), path, req.Name, req.URL, req.From)
 	})
 }
 

@@ -66,6 +66,7 @@ const computer = (id: string, name: string, extra: Record<string, unknown>) => (
   updatedAt: nowSec - 86_400 * 3,
   lastSessionAt: 0,
   streamHostId: 0,
+  streamPaired: false,
   live: 0,
   reach: { state: "open", latencyMs: 43.4, checkedAt: nowSec },
   ...extra,
@@ -109,6 +110,7 @@ export function computers() {
       peerId: "mac",
       peer: PEERS[4],
       streamHostId: 41,
+      streamPaired: true,
       reach: { state: "closed", error: "refused", checkedAt: nowSec },
       createdAt: nowSec - 86_400 * 6,
     }),
@@ -190,6 +192,7 @@ export function overview(extra: Record<string, unknown> = {}) {
     stream: BRIDGE,
     tailnet: {
       installed: true,
+      running: true,
       self: { ...peer("self", "web-01", "linux", "100.101.12.1"), id: "" },
       peers: PEERS,
     },

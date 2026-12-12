@@ -116,6 +116,9 @@ export function JobCard({
       verb={verb}
       href={`/backups/${job.id}`}
       busy={working}
+      // The card is its own way in, as its name says: no arrow at its end
+      // (the operator's decision, 11 Dec 2026).
+      arrow={false}
       index={index}
       className={cn(((!job.enabled && job.schedule) || job.imported) && "opacity-80")}
       leading={

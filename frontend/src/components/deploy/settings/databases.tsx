@@ -935,7 +935,7 @@ function DatabasesBody({
                     <ChoiceRow
                       key={`protect-${dependency.resourceId}`}
                       index={index}
-                      href={`/backups?database=${dependency.resourceId}`}
+                      href={`/backups/new?database=${dependency.resourceId}`}
                       verb={`Back up ${name}`}
                       leading={<ProductLogo size="sm" id={link?.driver} fallback={Database} />}
                       title={`Back up ${name}`}

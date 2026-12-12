@@ -1284,7 +1284,7 @@ test.describe("Databases & backups evidence", () => {
     await expect(page.getByText("Persistent storage is not a backup")).toBeVisible()
     await expect(page.getByRole("link", { name: "Back up orders-db" })).toHaveAttribute(
       "href",
-      "/backups?database=9",
+      "/backups/new?database=9",
     )
   })
 

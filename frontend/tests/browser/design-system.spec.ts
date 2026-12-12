@@ -6,7 +6,7 @@ import { mockStackProject, mockStackSources, stackState } from "./deploy-stack-f
 import { risen } from "./risen"
 import { SHIFT_BUDGET, watchShifts } from "./layout-shift"
 import { mockWorkbench } from "./workbench-fixture"
-import { mockProxy, mockShowcase } from "./proxy-fixtures"
+import { mockOverview as mockProxyOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { mockIntrusion } from "./security-intrusion-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
@@ -154,6 +154,8 @@ const SURFACES = [
   "/packages",
   "/security",
   "/backups",
+  // A new backup's three questions: the flow register, on an empty server.
+  "/backups/new",
   "/deploy",
   "/deploy?view=archived",
   "/deploy/notifications",
@@ -564,7 +566,17 @@ const ITEM_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = 
   ["/databases/1/performance/tables/public.orders", (page) => mockDatabases(page, LABELLED)],
   ["/databases/1/performance/sessions/52", (page) => mockDatabases(page, LABELLED)],
   ["/github/northwind/api?account=1", (page) => mockGitHubRepo(page)],
+  // Its Commits workbench: the branches beside the picked branch's history.
+  ["/github/northwind/api?account=1&tab=commits", (page) => mockGitHubRepo(page)],
+  // Its Actions workbench: the workflows beside their runs, the run verbs drawn.
+  ["/github/northwind/api?account=1&tab=actions&workflow=701", (page) => mockGitHubRepo(page)],
+  // Its Access, as a role that has acts held (each with its ⓘ) and as an admin's people.
+  ["/github/acme-labs/design-system?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=settings", (page) => mockGitHubRepo(page)],
   ["/github", (page) => mockGitHubPage(page)],
+  // A backup job's settings: three sections under the save bar, a page to read and change.
+  ["/backups/1/edit", (page) => mockWorkbench(page)],
   // A stack project's page, with something for the person to do on it, so
   // its notices, its service cards and its accounts are all drawn.
   ["/deploy/7/stack", (page) => mockStackProject(page, { state: stackState("action_required") })],
@@ -673,6 +685,59 @@ for (const [label, viewport] of [
     expect(await unnamedControls(page), "unlabelled controls in Connect").toEqual([])
     expect(await offCentreText(page), "text off its centre line in Connect").toEqual([])
     expect(await filledPills(page), "a filled chip in Connect").toEqual([])
+  })
+}
+
+/**
+ * A new backup is §17's flow page, three questions in `?step=`: each step is
+ * walked with a server that has things to pick and places in use, its folds
+ * open, and held to the rules with one foreground and one brand command.
+ */
+for (const [label, viewport] of [
+  ["", { width: 1280, height: 900 }],
+  [" at a phone's width", { width: 390, height: 844 }],
+] as const) {
+  test(`a new backup keeps the rules at every step${label}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(viewport)
+    await mockWorkbench(page)
+    await page.goto("/backups/new?resource=proxy%3Acaddy")
+    const asked = page.getByRole("heading", { level: 1 })
+    for (const [step, question, fold] of [
+      ["what", "What do you want to back up?", /^Options/],
+      ["where", "Where should the copies go?", null],
+      ["when", "When should it run?", /^Recovery check/],
+    ] as const) {
+      await expect(asked, step).toHaveText(question)
+      if (fold) await page.getByRole("button", { name: fold }).click()
+      await page.waitForLoadState("networkidle")
+      await risen(page)
+      const what = `/backups/new at ${step}${label}`
+      expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
+      expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
+      expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+      const seen = await registers(page)
+      expectOneRegister(what, seen)
+      expect(seen.registers, `${what} is a flow page`).toEqual(["flow"])
+      expect(seen.panels, `${what} has its one foreground`).toBe(1)
+      await expect(
+        page.locator("[data-slot=page] [data-slot=button][data-variant=default]:visible"),
+        `${what} has one brand command`,
+      ).toHaveCount(1)
+      expect(await headings(page).then((all) => all.filter((h) => h.level === 1).length)).toBe(1)
+      const sideways = await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll("[data-slot=page]")]
+          .map((el) => el.parentElement ?? el)
+          .some((el) => el.scrollWidth > el.clientWidth + 1),
+      )
+      expect(sideways, `${what} scrolls sideways`).toBe(false)
+      if (step !== "when") {
+        await page
+          .locator("[data-slot=flow-actions]")
+          .getByRole("button", { name: "Continue", exact: true })
+          .click()
+      }
+    }
   })
 }
 
@@ -1708,10 +1773,13 @@ const HOLDING: Holding[] = [
   { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "row", hold: DOCKER_READS },
   { path: "/packages", mock: (page) => mockPackages(page), part: "band" },
   {
+    // Its first block is the sites' cards since 0.9.3 (the band is gone): the
+    // ghosts stand where the cards land, and stay there while the upstream
+    // check and the hour reach the cards after the sites do.
     path: "/proxy",
-    mock: (page) => mockShowcase(page),
-    part: "band",
-    hold: /^\/(proxy\/(vhosts|streams|alerts)|certificates\/|ports)/,
+    mock: (page) => mockProxyOverview(page),
+    part: "row",
+    hold: /^\/(proxy\/(vhosts|streams|alerts|upstreams|traffic)|certificates\/|ports)/,
   },
   { path: "/deploy/drains", mock: (page) => mockSections(page), part: "row" },
   { path: "/deploy/secret-stores", mock: (page) => mockSections(page), part: "row" },
@@ -2206,6 +2274,17 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockProject(page, { showcase: true }),
     (page) => page.locator("[data-slot=request-list-end]"),
   ],
+  // The proxy overview's Logs pane, as tall as the window at the page's foot (0.9.3).
+  [
+    "/proxy",
+    (page) => mockProxyOverview(page),
+    (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=request-origin]"),
+  ],
+  [
+    "/proxy?tab=errors",
+    (page) => mockProxyOverview(page),
+    (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=finding-list] > li"),
+  ],
   // A container's workbench views run to the sheet's edges under its views.
   [
     `/docker/containers/${N8N}?tab=logs`,
@@ -2293,6 +2372,12 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockImages(page),
     (page) => page.getByRole("heading", { name: "Names", exact: true }),
   ],
+  // A GitHub repository's Actions: its workflows beside their runs.
+  [
+    "/github/northwind/api?account=1&tab=actions",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-runs] [data-run='9101']"),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
@@ -2334,6 +2419,23 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     "/databases/5/schema",
     mockLoadedDatabases,
     (page) => page.locator("[data-slot=collection-rail]").getByText("orders"),
+  ],
+  [
+    "/github/northwind/api?account=1&tab=commits",
+    (page) => mockGitHubRepo(page),
+    (page) =>
+      page.locator("[data-slot=github-commits]").getByText("Bill annual plans on the renewal date"),
+  ],
+  // A repository's Pull requests and Issues: the list beside the one read.
+  [
+    "/github/northwind/api?account=1&tab=pulls",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-pull]").getByText("Invoices go out as"),
+  ],
+  [
+    "/github/northwind/api?account=1&tab=issues",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-issue]").getByText("for a GBP refund"),
   ],
 ]
 

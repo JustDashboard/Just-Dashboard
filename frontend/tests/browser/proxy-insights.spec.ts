@@ -10,10 +10,11 @@ import {
 import { risen } from "./risen"
 
 /**
- * The overview's Live traffic panel: the edge's hour added up from every
- * site's access record, nginx's and the Docker Caddy ingress's alike, then
- * nginx's own stub_status counters under it, with the administrator's switch
- * that puts the status server in conf.d and takes it out again.
+ * nginx's own stub_status counters, on the Traffic page under the sites'
+ * hour, with the administrator's switch that puts the status server in
+ * conf.d and takes it out again. They stood under a chart of the hour on the
+ * overview until it was cut to its sites and its logs (11 Dec 2026;
+ * `proxy-overview.spec.ts`).
  */
 
 const METRICS = "**/api/v1/proxy/metrics*"
@@ -27,12 +28,8 @@ function steady(samples: MetricsSample[]): MetricsSample[] {
   ]
 }
 
-function liveTraffic(page: Page) {
-  return page.getByRole("region", { name: "Live traffic" })
-}
-
 function counters(page: Page) {
-  return liveTraffic(page).getByRole("region", { name: "nginx counters" })
+  return page.getByRole("region", { name: "nginx counters" })
 }
 
 /** A minute of a site's hour, `ago` minutes back. */
@@ -69,163 +66,11 @@ async function asReader(page: Page) {
   )
 }
 
-test("live traffic adds up every site's minutes, the ingress's routes included", async ({
-  page,
-}) => {
-  await mockProxy(page, { included: true })
-  await page.route("**/api/v1/proxy/traffic", (route) =>
-    json(route, {
-      observedAt: new Date().toISOString(),
-      sites: [
-        hour("app.example.com", "nginx", [minute(2, 30), minute(1, 40, 2), minute(0, 5)]),
-        hour("just-dashboard-env-7.conf", "caddy-ingress", [
-          minute(2, 10),
-          minute(1, 20, 4),
-          minute(0, 1),
-        ]),
-      ],
-    }),
-  )
-  await page.goto("/proxy")
-
-  const panel = liveTraffic(page)
-  await expect(panel).toContainText("Last hour across 2 sites, by the minute")
-  // The chart carries the minutes and the band under it the hour: no tiles
-  // restate them over the chart.
-  await expect(panel.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  await expect(page.getByRole("region", { name: "Traffic", exact: true })).toContainText("106")
-  await expect(panel.getByRole("heading", { name: "Requests a minute" })).toBeVisible()
-  // A poll is not a socket: nothing here breathes as live.
-  await expect(panel.locator(".animate-breathe")).toHaveCount(0)
-
-  // The ingress's route is a site like any other, and opens its own page.
-  const traffic = page.getByRole("region", { name: "Traffic", exact: true })
-  await expect(traffic).toContainText("requests this hour")
-  await traffic.getByRole("button", { name: "Open just-dashboard-env-7.conf's requests" }).click()
-  await expect(page).toHaveURL(/\/proxy\/sites\/just-dashboard-env-7\.conf$/)
-})
-
-test("recent errors are the hour's 5xx by site", async ({ page }) => {
-  await mockProxy(page, { included: true })
-  await page.route("**/api/v1/proxy/traffic", (route) =>
-    json(route, {
-      observedAt: new Date().toISOString(),
-      sites: [hour("app.example.com", "nginx", [minute(1, 50, 5)])],
-    }),
-  )
-  await page.goto("/proxy")
-  const errors = page.getByRole("region", { name: "Recent errors" })
-  await expect(errors).toContainText("server errors this hour")
-  await expect(
-    errors
-      .getByRole("list", { name: "Sites answering 5xx" })
-      .getByRole("button", { name: "Open app.example.com's requests" }),
-  ).toBeVisible()
-  await expect(errors.locator("[data-slot=bar-reading-line]")).toContainText("app.example.com")
-})
-
-test("what nginx logged sits beside the sites and opens the error log", async ({ page }) => {
-  await mockProxy(page, { included: true })
-  await page.route("**/api/v1/proxy/traffic", (route) =>
-    json(route, {
-      observedAt: new Date().toISOString(),
-      sites: [hour("app.example.com", "nginx", [minute(1, 50, 5)])],
-    }),
-  )
-  await page.route("**/api/v1/proxy/errors?**", (route) =>
-    json(route, {
-      scope: "main",
-      path: "/var/log/nginx/error.log",
-      exists: true,
-      since: new Date().toISOString(),
-      complete: true,
-      lines: 3,
-      groups: [
-        {
-          pattern: "upstream timed out",
-          level: "error",
-          count: 3,
-          first: new Date().toISOString(),
-          last: new Date().toISOString(),
-          sample: "upstream timed out (110: Connection timed out)",
-          title: "The application took too long to answer",
-          advice: "Look at what the application was doing.",
-        },
-        {
-          pattern: "signal process started",
-          level: "notice",
-          count: 9,
-          first: new Date().toISOString(),
-          last: new Date().toISOString(),
-          sample: "signal process started",
-        },
-      ],
-    }),
-  )
-  await page.goto("/proxy")
-
-  const errors = page.getByRole("region", { name: "Recent errors" })
-  const logged = errors.getByRole("button", {
-    name: "Open The application took too long to answer in the error log",
-  })
-  // A notice has nothing to act on, and is not drawn.
-  await expect(errors.getByRole("listitem")).toHaveCount(2)
-  await logged.hover()
-  await expect(errors.locator("[data-slot=bar-reading-line]")).toContainText(
-    "The application took too long to answer",
-  )
-  await expect(logged).toHaveAttribute("title", "Look at what the application was doing.")
-  await logged.click()
-  await expect(page).toHaveURL(/\/proxy\/traffic\?view=errors$/)
-})
-
-test("the band keeps its blocks and its height while the hour's reading lands", async ({
-  page,
-}) => {
-  await mockProxy(page, { included: true })
-  let land: () => void = () => {}
-  const held = new Promise<void>((resolve) => (land = resolve))
-  await page.route("**/api/v1/proxy/traffic", async (route) => {
-    await held
-    await json(route, {
-      observedAt: new Date().toISOString(),
-      sites: [hour("app.example.com", "nginx", [minute(1, 50, 5)])],
-    })
-  })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/proxy")
-
-  const band = page.locator("[data-slot=overview-band]")
-  const blocks = band.locator("[data-slot=bar-reading]")
-  await expect(blocks).toHaveCount(3)
-  await expect(page.getByRole("region", { name: "Traffic", exact: true })).toContainText(
-    "Reading the sites' access logs",
-  )
-  await risen(page)
-  const heights = await blocks.evaluateAll((all) =>
-    all.map((block) => block.getBoundingClientRect().height),
-  )
-  expect(new Set(heights).size).toBe(1)
-  const before = await band.boundingBox()
-
-  land()
-  await expect(page.getByRole("region", { name: "Traffic", exact: true })).toContainText(
-    "requests this hour",
-  )
-  await expect(blocks).toHaveCount(3)
-  await risen(page)
-  const after = await band.boundingBox()
-  // Live traffic above draws the same chart before the read as after,
-  // and anything under a pixel is not a shift.
-  expect(after?.height).toBeCloseTo(before?.height ?? 0, 0)
-  expect(after?.y).toBeCloseTo(before?.y ?? 0, 0)
-})
-
 test("the nginx counters read requests and connections", async ({ page }) => {
   await mockProxy(page, { included: true })
   const samples = steady(metricSeries(60))
   await page.route(METRICS, (route) => json(route, metricsOn(samples)))
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
   const strip = counters(page)
   await expect(strip.getByRole("switch", { name: "Live metrics" })).toBeChecked()
@@ -248,7 +93,7 @@ test("the page asks only for the readings it does not hold", async ({ page }) =>
     const after = Number(url.searchParams.get("after") ?? 0)
     return json(route, metricsOn(after ? [] : samples, { current: samples.at(-1) }))
   })
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
   await expect(counters(page)).toContainText("connections open")
   await expect.poll(() => asked.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
   expect(asked[0].searchParams.has("after")).toBe(false)
@@ -274,7 +119,7 @@ test("switching on sends the switch, says it is under way and draws the readings
     }
     return json(route, on ? metricsOn(steady(metricSeries(3))) : metricsOff())
   })
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
   const panel = counters(page)
   const toggle = panel.getByRole("switch", { name: "Live metrics" })
@@ -310,7 +155,7 @@ test("switching off takes the readings away", async ({ page }) => {
     }
     return json(route, on ? metricsOn(metricSeries(30)) : metricsOff({ epoch: 2 }))
   })
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
   const panel = counters(page)
   await expect(panel).toContainText("requests a second")
@@ -337,9 +182,9 @@ test("a switch the server refused says why and leaves the metrics off", async ({
         })
       : json(route, metricsOff()),
   )
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
-  const toggle = liveTraffic(page).getByRole("switch", { name: "Live metrics" })
+  const toggle = counters(page).getByRole("switch", { name: "Live metrics" })
   await toggle.click()
   await expect(page.getByText("Live metrics not switched on")).toBeVisible()
   await expect(page.getByText("nginx does not read conf.d/*.conf")).toBeVisible()
@@ -358,7 +203,7 @@ test("readings that stopped lose their figures and say why", async ({ page }) =>
       }),
     ),
   )
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
   const panel = counters(page)
   await expect(panel.getByText("No answer", { exact: true })).toBeVisible()
@@ -373,7 +218,7 @@ test("connections nginx turned away are said as a warning", async ({ page }) => 
   await page.route(METRICS, (route) =>
     json(route, metricsOn(metricSeries(20), { hourDropped: 12 })),
   )
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
   const warning = counters(page).locator(".text-warning")
   await expect(warning).toHaveText("12 turned away: worker_connections is full")
 })
@@ -383,7 +228,7 @@ test("a reader sees the readings and no switch", async ({ page }) => {
   await asReader(page)
   let on = false
   await page.route(METRICS, (route) => json(route, on ? metricsOn(metricSeries(10)) : metricsOff()))
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
   const panel = counters(page)
   await expect(panel).toContainText("Off. An administrator can switch these counters on.")
@@ -398,9 +243,9 @@ test("a reader sees the readings and no switch", async ({ page }) => {
 test("somebody else's status file is left alone", async ({ page }) => {
   await mockProxy(page, { included: true })
   await page.route(METRICS, (route) => json(route, metricsOff({ foreign: true })))
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
-  const panel = liveTraffic(page)
+  const panel = counters(page)
   await expect(panel.getByText("The status file is not the dashboard's")).toBeVisible()
   await expect(panel).toContainText(STATUS_FILE)
   await expect(panel.getByRole("switch", { name: "Live metrics" })).toBeDisabled()
@@ -413,10 +258,10 @@ test("a host where the metrics cannot go says why and offers no switch to press"
   const reason =
     "/etc/nginx has no conf.d directory, which is where live metrics put nginx's status server"
   await page.route(METRICS, (route) => json(route, metricsOff({ supported: false, reason })))
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
-  await expect(liveTraffic(page)).toContainText(reason)
-  await expect(liveTraffic(page).getByRole("switch", { name: "Live metrics" })).toBeDisabled()
+  await expect(counters(page)).toContainText(reason)
+  await expect(counters(page).getByRole("switch", { name: "Live metrics" })).toBeDisabled()
 })
 
 test("metrics that cannot be read are an error, not an empty panel", async ({ page }) => {
@@ -433,7 +278,7 @@ test("metrics that cannot be read are an error, not an empty panel", async ({ pa
         })
       : json(route, metricsOff()),
   )
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
   const panel = counters(page)
   await expect(panel.getByRole("alert").filter({ hasText: "metrics went missing" })).toBeVisible()
@@ -443,17 +288,22 @@ test("metrics that cannot be read are an error, not an empty panel", async ({ pa
   await expect(panel.getByText(/^Off\. Switch on/)).toBeVisible()
 })
 
-test("a host with neither nginx nor the ingress has no live traffic to show", async ({ page }) => {
+test("a host with no nginx has no nginx counters, on the Traffic page or the overview", async ({
+  page,
+}) => {
   await mockProxy(page, { included: true })
   await page.route("**/api/v1/proxy/status", (route) =>
     json(route, { ...availability, nginx: false, nginxVersion: "", caddy: true }),
   )
+  await page.goto("/proxy/traffic")
+  await expect(page.locator("[data-slot='host-identity']")).toBeVisible()
+  await expect(counters(page)).toHaveCount(0)
   await page.goto("/proxy")
-  await expect(page.getByRole("heading", { name: "Routes" })).toBeVisible()
-  await expect(liveTraffic(page)).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Sites" })).toBeVisible()
+  await expect(counters(page)).toHaveCount(0)
 })
 
-test("live traffic fits a phone", async ({ page }) => {
+test("the counters stand under the sites' hour, and fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockShowcase(page)
   await page.route("**/api/v1/proxy/traffic", (route) =>
@@ -462,18 +312,19 @@ test("live traffic fits a phone", async ({ page }) => {
       sites: [hour("app.example.com", "nginx", [minute(2, 30), minute(1, 40, 2), minute(0, 5)])],
     }),
   )
-  await page.goto("/proxy")
+  await page.goto("/proxy/traffic")
 
-  const panel = liveTraffic(page)
-  await expect(panel.getByRole("heading", { name: "Requests a minute" })).toBeVisible()
-  const toggle = panel.getByRole("switch", { name: "Live metrics" })
+  const hourBlock = page.locator("[data-slot=traffic-hour]")
+  await expect(hourBlock).toBeVisible()
+  const toggle = counters(page).getByRole("switch", { name: "Live metrics" })
   await toggle.scrollIntoViewIfNeeded()
   await expect(toggle).toBeInViewport()
+  await risen(page)
+  const above = (await hourBlock.boundingBox())!
+  const card = (await counters(page).boundingBox())!
+  expect(card.y).toBeGreaterThan(above.y + above.height - 1)
   const overflow = await page
     .locator("[data-slot='page']")
     .evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
-  // The chart takes the panel's width, so no reading is cut.
-  const chart = await panel.locator("[data-slot=panel-body]").first().boundingBox()
-  expect(chart?.width ?? 0).toBeGreaterThan(300)
 })

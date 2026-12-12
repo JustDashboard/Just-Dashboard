@@ -320,7 +320,7 @@ function StorageForm({
               {unprotected.map(({ source, folder }) => (
                 <ChoiceRow
                   key={`protect-${source}`}
-                  href={`/backups?source=${encodeURIComponent(folder)}`}
+                  href={`/backups/new?source=${encodeURIComponent(folder)}`}
                   verb={`Back up ${source}`}
                   leading={<ProductLogo id={product} size="sm" fallback={Archive} />}
                   title={`Back up ${source}`}

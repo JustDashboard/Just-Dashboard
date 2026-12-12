@@ -125,7 +125,13 @@ export function useDetailTab<T extends string>(
       const url = new URL(window.location.href)
       if (next === first) url.searchParams.delete(param)
       else url.searchParams.set(param, next)
-      window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+      // An address that already says the view is not written again: every
+      // write drops a navigation the router has pending, and a page that
+      // keeps its view in step from an effect (the GitHub repository's) ran
+      // this just after a link had landed, under the reader's next press.
+      if (url.href !== window.location.href) {
+        window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+      }
     },
     [first, param, remember, keep],
   )

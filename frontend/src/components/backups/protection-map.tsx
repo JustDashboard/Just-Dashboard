@@ -1,14 +1,14 @@
 "use client"
 
 import { useRef, type RefObject } from "react"
-import { CloudUpload, Database, FolderOpen } from "@/components/icons"
+import { Database, FolderOpen } from "@/components/icons"
 import { bytes, plural, relativeTime } from "@/lib/format"
-import type { BackupJob, BackupResource, BackupResourceKind, Container } from "@/lib/types"
+import type { BackupJob, BackupResource, Container } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { ProductLogo } from "@/components/product-logo"
-import { WireHost, WireLink, WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
+import { WireHost, WireMark, WireNode } from "@/components/wire/wire"
 import { LastRun } from "@/components/backups/job-card"
 import {
   DestinationGlyph,
@@ -17,137 +17,16 @@ import {
   resourceProducts,
   type Destination,
 } from "@/components/backups/marks"
-import {
-  RESOURCE_KIND_GROUP,
-  RESOURCE_KIND_LABEL,
-  RESOURCE_KIND_ORDER,
-  scheduleLabel,
-} from "@/components/backups/shared"
+import { RESOURCE_KIND_LABEL, scheduleLabel } from "@/components/backups/shared"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 type Line = { still: boolean; dashed?: boolean; tone: "default" | "success" | "warning" | "danger" }
 
-/** One kind of thing on the server, and how much of it a job covers. */
-type KindGroup = {
-  kind: BackupResourceKind
-  total: number
-  /** Covered by an enabled job. */
-  covered: number
-  /** Covered only by a paused job, which is the same as not covered on the night it matters. */
-  paused: number
-  products: string[]
-  /** A job covering one of these is taking a backup now. */
-  running: boolean
-}
-
 /**
- * Where this server's data goes: what it has, by kind, wired into this server,
- * and this server wired out to every place a job writes — in the vocabulary
- * Notifications, Credentials and the configuration's request path already
- * speak (`components/wire/wire`), so a reader who has understood one of those pictures
- * has understood this one.
- *
- * The lines are the state, and nothing else on them is decoration:
- *
- * - from a kind, **green** when an enabled job covers all of it, **amber**
- *   when only part of it is covered or the job that covers it is paused, and
- *   **dashed** when nothing does — the hop that is missing;
- * - to a destination, **green** when every job writing there last succeeded,
- *   **red** when one failed, **amber** when one has gone quiet, still and grey
- *   while they are paused, and dashed before anything has been written;
- * - and a pulse travels along both while a job is taking a backup, because
- *   that is when something is actually moving down them (§11 *live*).
- *
- * A server whose every archive is on its own disk gets a dashed ring where an
- * off-site copy would go: the disk failing is the thing a backup is for, and a
- * copy beside the original does not survive it. Pressing it (or any ring) is
- * the way to write that job.
- *
- * Pressing a kind narrows the coverage list below to it. Wide, the three
- * columns balance across the page; on a phone the coverage list already names
- * every thing, so the picture shrinks to its marks with the lines running down.
- */
-export function ProtectionMap({
-  jobs,
-  resources,
-  containers,
-  onKind,
-  onAdd,
-}: {
-  /** Worst first, as the cards below are, so the worst destination leads its column. */
-  jobs: BackupJob[]
-  resources: BackupResource[]
-  containers: Container[]
-  onKind: (kind: BackupResourceKind) => void
-  onAdd?: () => void
-}) {
-  const wide = useBreakpoint("lg")
-  const container = useRef<HTMLDivElement>(null)
-  const hub = useRef<HTMLDivElement>(null)
-  const running = new Set(jobs.filter((job) => job.lastRun?.status === "running").map((j) => j.id))
-  const groups = kindGroups(resources, containers, running)
-  const places = destinations(jobs)
-  const busy = jobs.filter((job) => running.has(job.id))
-
-  // The middle says what is moving through it, and nothing while nothing is:
-  // how many jobs there are, what they hold and when the next one runs stood
-  // here until the page's identity line took them, a line above.
-  const title =
-    busy.length > 0 ? (
-      <TextShimmer>{`Backing up ${busy.map((job) => job.name).join(", ")}`}</TextShimmer>
-    ) : undefined
-  const hint = jobs.length === 0 ? "nothing leaves this server yet" : undefined
-
-  const kinds = groups.map((group) => (
-    <KindNode
-      key={group.kind}
-      group={group}
-      compact={!wide}
-      containerRef={container}
-      hubRef={hub}
-      onPress={() => onKind(group.kind)}
-    />
-  ))
-  const targets = (
-    <>
-      {places.map((place) => (
-        <DestinationNode
-          key={place.key}
-          destination={place}
-          compact={!wide}
-          containerRef={container}
-          hubRef={hub}
-        />
-      ))}
-      {!places.some((place) => place.offsite) && (
-        <OffsiteRing
-          compact={!wide}
-          containerRef={container}
-          hubRef={hub}
-          hasJobs={jobs.length > 0}
-          onAdd={onAdd}
-        />
-      )}
-    </>
-  )
-  return (
-    <Picture
-      wide={wide}
-      containerRef={container}
-      hubRef={hub}
-      title={title}
-      hint={hint}
-      from={kinds}
-      fromLabel="What this server has"
-      to={targets}
-      toLabel="Where the archives go"
-    />
-  )
-}
-
-/**
- * The layout both pictures share: a column of things on the left wired into
- * this server, and this server wired out to a column on the right.
+ * The layout of a job's picture: a column of things on the left wired into
+ * this server, and this server wired out to where the job writes. The list
+ * page drew every job this way too (`ProtectionMap`) until the operator had
+ * that picture removed on 11 Dec 2026.
  *
  * Wide, the three balance around the lines across the page. Narrow, the words
  * go over the marks and the two columns become rows above and below this
@@ -225,135 +104,6 @@ function Picture({
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function kindGroups(
-  resources: BackupResource[],
-  containers: Container[],
-  running: Set<number>,
-): KindGroup[] {
-  return RESOURCE_KIND_ORDER.flatMap((kind) => {
-    // A volume kept where no backup here reaches is no gap in this server's
-    // line: it is counted in neither the covered nor the total.
-    const items = resources.filter((r) => r.kind === kind && !r.elsewhere)
-    if (items.length === 0) return []
-    return [
-      {
-        kind,
-        total: items.length,
-        covered: items.filter((r) => r.protected).length,
-        paused: items.filter((r) => !r.protected && r.coveredBy.some((c) => !c.enabled)).length,
-        products: [...new Set(items.flatMap((r) => resourceProducts(r, containers, resources)))],
-        running: items.some((r) => r.coveredBy.some((c) => c.enabled && running.has(c.jobId))),
-      },
-    ]
-  })
-}
-
-function kindLine(group: KindGroup): Line {
-  if (group.running) return { still: false, tone: "default" }
-  if (group.covered === group.total) return { still: true, tone: "success" }
-  if (group.covered > 0 || group.paused > 0) return { still: true, tone: "warning" }
-  return { still: true, dashed: true, tone: "default" }
-}
-
-function kindWords(group: KindGroup) {
-  if (group.running) return <TextShimmer>backing up now</TextShimmer>
-  if (group.covered === group.total)
-    return group.total === 1 ? "backed up" : `all ${group.total} backed up`
-  const paused = group.paused > 0 ? ` · ${group.paused} paused` : ""
-  if (group.covered === 0) {
-    const none = group.total === 1 ? "not backed up" : `none of ${group.total} backed up`
-    return `${none}${paused}`
-  }
-  return `${group.covered} of ${group.total} backed up${paused}`
-}
-
-/**
- * One kind of thing on this server, drawn as the products it holds — the
- * engines its databases speak, the images its volumes belong to — with its
- * line into this server. The name is a button that narrows the coverage list
- * to the kind.
- */
-function KindNode({
-  group,
-  compact,
-  containerRef,
-  hubRef,
-  onPress,
-}: {
-  group: KindGroup
-  compact: boolean
-  containerRef: RefObject<HTMLDivElement | null>
-  hubRef: RefObject<HTMLDivElement | null>
-  onPress: () => void
-}) {
-  const mark = useRef<HTMLDivElement>(null)
-  const line = kindLine(group)
-  const name = RESOURCE_KIND_GROUP[group.kind]
-  // On a phone seven stacks do not fit across, so a kind is its first product.
-  const drawn = (
-    <ResourceMark kind={group.kind} ids={compact ? group.products.slice(0, 1) : group.products} />
-  )
-  const beam = (
-    <AnimatedBeam
-      containerRef={containerRef}
-      fromRef={mark}
-      toRef={hubRef}
-      shape="s"
-      still={line.still}
-      dashed={line.dashed}
-      tone={line.tone}
-      duration={2.4}
-    />
-  )
-  const words = kindWords(group)
-  if (compact)
-    return (
-      <div className="min-w-0">
-        {beam}
-        <button
-          type="button"
-          onClick={onPress}
-          aria-label={`Show ${name.toLowerCase()} in coverage`}
-          className="rounded-lg focus-ring"
-        >
-          <div ref={mark} className="relative z-raised flex">
-            {drawn}
-          </div>
-        </button>
-      </div>
-    )
-  return (
-    <div className="max-w-full min-w-0">
-      {beam}
-      <WireNode
-        nodeRef={mark}
-        align="end"
-        mark={drawn}
-        title={
-          <button
-            type="button"
-            onClick={onPress}
-            aria-label={`Show ${name.toLowerCase()} in coverage`}
-            className="rounded-sm focus-ring hover:underline"
-          >
-            {name}
-          </button>
-        }
-        hint={
-          <span
-            className={cn(
-              line.tone === "warning" && "text-warning",
-              line.tone === "success" && "text-success",
-            )}
-          >
-            {words}
-          </span>
-        }
-      />
     </div>
   )
 }
@@ -436,62 +186,6 @@ function DestinationNode({
           </span>
         }
         aside={outcome ? <LastRun job={jobs[0]} /> : undefined}
-      />
-    </div>
-  )
-}
-
-/**
- * Where an off-site copy would go, while there is none: a dashed ring holding
- * a cloud, pressed to write the job that makes one.
- */
-function OffsiteRing({
-  compact,
-  containerRef,
-  hubRef,
-  hasJobs,
-  onAdd,
-}: {
-  compact: boolean
-  containerRef: RefObject<HTMLDivElement | null>
-  hubRef: RefObject<HTMLDivElement | null>
-  hasJobs: boolean
-  onAdd?: () => void
-}) {
-  const mark = useRef<HTMLDivElement>(null)
-  const drawn = (
-    <WireLink label="Write a job that copies off this server" onClick={onAdd}>
-      <WirePlaceholder size={compact ? "sm" : "md"} fallback={CloudUpload} />
-    </WireLink>
-  )
-  const beam = (
-    <AnimatedBeam
-      containerRef={containerRef}
-      fromRef={hubRef}
-      toRef={mark}
-      shape="s"
-      still
-      dashed
-    />
-  )
-  if (compact)
-    return (
-      <div className="min-w-0">
-        {beam}
-        <div ref={mark} className="relative z-raised flex">
-          {drawn}
-        </div>
-      </div>
-    )
-  return (
-    <div className="min-w-0">
-      {beam}
-      <WireNode
-        nodeRef={mark}
-        mark={drawn}
-        eyebrow="Off-site"
-        title={<span className="font-normal text-muted-foreground">No copy off this server</span>}
-        hint={hasJobs ? "every archive is on this server's disk" : "a bucket on S3 or Backblaze B2"}
       />
     </div>
   )

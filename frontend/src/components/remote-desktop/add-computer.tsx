@@ -22,8 +22,9 @@ import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { get, post } from "@/lib/api"
+import { ApiError, get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import {
   candidates,
@@ -49,6 +50,7 @@ import {
   type ComputerDraft,
 } from "@/components/remote-desktop/computer-form"
 import { ComputerMark } from "@/components/remote-desktop/marks"
+import { RemoteDesktopNeedsAdmin } from "@/components/remote-desktop/needs-admin"
 import { useRemoteDesktop } from "@/components/remote-desktop/use-remote-desktop"
 
 const STEPS = [
@@ -126,7 +128,8 @@ function protocolFor(os: RdOS, edition: Edition): RdProtocol {
  */
 export function AddComputer({ peer: first }: { peer?: string }) {
   const router = useRouter()
-  const { data, error, refresh } = useRemoteDesktop(0)
+  const admin = useAuth().can("system.admin")
+  const { data, error, refresh } = useRemoteDesktop(0, admin)
   const [step, setStep] = useState(0)
   const [draft, setDraft] = useState<ComputerDraft>(blankDraft)
   const [edition, setEdition] = useState<Edition>("pro")
@@ -185,6 +188,11 @@ export function AddComputer({ peer: first }: { peer?: string }) {
     `Turn on ${protocolLabel(draft.protocol, draft.os)} on ${draft.name || "the computer"}`,
     `How does the dashboard sign in to ${draft.name || "it"}?`,
   ]
+
+  // Every route the flow asks is the administrator's, as on the overview.
+  if (!admin || (error instanceof ApiError && error.status === 403 && !data)) {
+    return <RemoteDesktopNeedsAdmin />
+  }
 
   return (
     <Page register="flow" rise>

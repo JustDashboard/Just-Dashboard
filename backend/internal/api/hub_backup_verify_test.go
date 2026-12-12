@@ -194,7 +194,7 @@ func TestAHubRestoreTestIsRefusedWithTheRightWord(t *testing.T) {
 	}
 	refused(1, 999, accountlink.ReasonNotFound, "backup job 999 does not exist")
 
-	plain, err := store.Create(ctx, &backups.Job{Name: "plain", Sources: []string{f.s.Cfg.FileRoots[0]}, TargetKind: backups.TargetLocal,
+	plain, err := store.Create(ctx, &backups.Job{Name: "plain", Sources: []string{filepath.Join(f.s.Cfg.FileRoots[0], "plain")}, TargetKind: backups.TargetLocal,
 		Target: backups.TargetConfig{Path: filepath.Join(f.s.Cfg.FileRoots[0], "plain-artifacts")}}, nil)
 	if err != nil {
 		t.Fatal(err)

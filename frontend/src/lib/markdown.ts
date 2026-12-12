@@ -59,31 +59,124 @@ const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 const DETAILS = /^\s*<\/?details(?: open)?>\s*$/
 const SUMMARY = /^\s*<summary>(.*?)(?:<\/summary>)?\s*$/
 
-const attribute = (tag: string, name: string) =>
-  new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag)?.slice(1).find(Boolean)
+/**
+ * One attribute and its value, read where the last one ended: a `/` parts
+ * them as a space does, a quoted value needs nothing after it before the next
+ * name (`alt="x"src="a.png"`), and an unquoted one runs to a space, `=` and
+ * all (`href=https://x.test/?a=b`), as HTML reads a well-formed tag. A quote
+ * after `=` always opens a quoted value, so one left open is no value.
+ */
+const ATTRIBUTE = /[\s/]*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/y
 
-/** The HTML people write in a description, as the Markdown it means, or gone if it is layout. */
+/**
+ * A tag's attribute, read one attribute at a time from its name on, as HTML
+ * reads it: `data-src` is not `src`, and an `alt` holding the words ` src=`
+ * is the alt's. One written bare (`<details open>`) or empty is `""`; one the
+ * tag does not have is undefined.
+ */
+function attributeOf(tag: string, name: string): string | undefined {
+  ATTRIBUTE.lastIndex = /^<[^\s/>]*/.exec(tag)?.[0].length ?? 0
+  for (let read = ATTRIBUTE.exec(tag); read; read = ATTRIBUTE.exec(tag)) {
+    if (read[1].toLowerCase() === name) return read[2] ?? read[3] ?? read[4] ?? ""
+  }
+  return undefined
+}
+
+/** A tag's attribute with a value, or none. */
+const attribute = (tag: string, name: string) => attributeOf(tag, name) || undefined
+
+/**
+ * A wrapped line's end and what the block it stands in puts before it: a
+ * list's indent, a quote's marks, which Markdown takes off before HTML is
+ * read.
+ */
+const WRAPPED = /\n[ \t]*(?:>[ \t]*)*/g
+
+/** An address as a browser reads one from an attribute: wrapped lines and tabs dropped. */
+const address = (value: string | undefined) =>
+  value?.replace(WRAPPED, "").replace(/[\t\r]/g, "") || undefined
+
+/**
+ * What may stand between a tag's name and its `>`: attributes, a quoted
+ * value held whole (a `>` in it too, and after `=` a line end, as a long
+ * `alt` wraps), and line ends, but never a blank line (a tag in Markdown
+ * does not cross one), never a `<`, and no `>` outside a quote. Each part
+ * starts with a different character and none passes a `<`, so a tag that
+ * never closes is read once, not from each start.
+ */
+const LINE_END = String.raw`\n(?![ \t]*\n)`
+// Only a value after `=` may wrap; a quote standing alone stays on its line,
+// so an apostrophe in words never pairs with one lines below.
+const WRAPS = String.raw`=[ \t]*(?:${LINE_END}[ \t]*)?(?:"(?:[^"<\n]|${LINE_END})*"|'(?:[^'<\n]|${LINE_END})*'|(?![ \t\n"']))`
+const TAG_BODY = String.raw`(?:[^<>"'\n=]|${WRAPS}|"[^"<\n]*"|'[^'<\n]*'|${LINE_END})*`
+/** The same on one line: a break is never written across one. */
+const LINE_TAG_BODY = String.raw`(?:[^<>"'\n]|"[^"<\n]*"|'[^'<\n]*')*`
+
+/** A tag `head` names, to its `>`, then `tail`. */
+const tagPattern = (head: string, tail = "", body = TAG_BODY) =>
+  new RegExp(`${head}${body}>${tail}`, "gi")
+
+// A tag's name ends at a space, `/` or `>`, so `<img-card>` and `<a-b>` are
+// other elements; layout goes, and so does an element named after it
+// (`<p-x>`), as GitHub drops one.
+// Words such as `use <br or two spaces` keep the line under them.
+const BR_TAG = tagPattern(String.raw`<br(?=[\s/>])`, "", LINE_TAG_BODY)
+const MEDIA_TAG = tagPattern(String.raw`<(?:img|video)(?=[\s/>])`, String.raw`(?:\s*<\/video>)?`)
+const CODE_TAG = tagPattern(String.raw`<code(?=[\s/>])`, String.raw`([^<\n]*)<\/code>`)
+const LINK_TAG = tagPattern(String.raw`<a(?=[\s/>])`, String.raw`([^<\n]*)<\/a>`)
+const LAYOUT_TAG = tagPattern(String.raw`<\/?(?:p|div|sub|sup|kbd|picture|source|center)\b`)
+const DETAILS_TAG = tagPattern(String.raw`<details(?=[\s/>])`)
+const SUMMARY_TAG = tagPattern(String.raw`<summary(?=[\s/>])`, String.raw`\s*`)
+// Tried only where the spaces before it begin, so a long run of them is read once.
+const SUMMARY_END = /(?<!\s)\s*<\/summary\s*>/gi
+
+/**
+ * The HTML people write in a description, as the Markdown it means, or gone
+ * if it is layout. Anything else, and a tag that does not close as above,
+ * stays the words written.
+ */
 function readHtml(text: string): string {
   return text
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<(img|video)\b[^>]*>(?:\s*<\/video>)?/gi, (tag) => {
-      const src = attribute(tag, "src")
-      return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
+    .replace(BR_TAG, "\n")
+    .replace(MEDIA_TAG, (tag) => {
+      const src = address(attribute(tag, "src"))
+      const alt = (attribute(tag, "alt") ?? "")
+        .replace(/[[\]]/g, "")
+        .replace(WRAPPED, " ")
+        .replace(/[ \t]+/g, " ")
+      return src ? `![${alt}](${src})` : ""
     })
-    .replace(/<code>([^<\n]*)<\/code>/gi, "`$1`")
+    .replace(CODE_TAG, "`$1`")
     .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
     .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
-    .replace(/<a\b[^>]*>([^<\n]*)<\/a>/gi, (tag, label: string) => {
-      const href = attribute(tag, "href")
+    .replace(LINK_TAG, (tag, label: string) => {
+      const href = address(attribute(tag, "href"))
       return href ? `[${label}](${href})` : label
     })
-    .replace(/<\/?(p|div|sub|sup|kbd|picture|source|center)\b[^>]*>/gi, "")
-    .replace(/<details\b([^>]*)>/gi, (_, attrs: string) =>
-      /\bopen\b/i.test(attrs) ? "\n<details open>\n" : "\n<details>\n",
+    .replace(LAYOUT_TAG, "")
+    .replace(DETAILS_TAG, (tag) =>
+      attributeOf(tag, "open") === undefined ? "\n<details>\n" : "\n<details open>\n",
     )
     .replace(/<\/details\s*>/gi, "\n</details>\n")
-    .replace(/<summary\b[^>]*>\s*/gi, "\n<summary>")
-    .replace(/\s*<\/summary\s*>/gi, "</summary>\n")
+    .replace(SUMMARY_TAG, "\n<summary>")
+    .replace(SUMMARY_END, "</summary>\n")
+}
+
+/**
+ * The text with each `<!-- … -->` taken out, and one never closed left as it
+ * is. Looked for with `indexOf`, so a run of openings that never close is
+ * read once rather than once from each.
+ */
+function withoutComments(text: string): string {
+  let out = ""
+  let from = 0
+  for (;;) {
+    const open = text.indexOf("<!--", from)
+    const close = open < 0 ? -1 : text.indexOf("-->", open + 4)
+    if (close < 0) return out + text.slice(from)
+    out += text.slice(from, open)
+    from = close + 3
+  }
 }
 
 /**
@@ -95,7 +188,7 @@ function stripHtml(source: string): string {
   let prose: string[] = []
   let fence = ""
   const flush = () => {
-    const text = prose.join("\n").replace(/<!--[\s\S]*?-->/g, "")
+    const text = withoutComments(prose.join("\n"))
     out.push(
       text
         .split(/(`[^`\n]*`)/)
@@ -129,13 +222,32 @@ function stripHtml(source: string): string {
  */
 let keepRelative = false
 
-export function parseMarkdown(source: string, options: { relative?: boolean } = {}): Block[] {
-  const lines = stripHtml(source.replace(/\r\n?/g, "\n")).split("\n")
+/**
+ * A reference with no scheme made a whole address, by what it is read as: a
+ * README on GitHub, whose `docs/setup.md` and `./shot.png` name files beside
+ * it there. Asked only for what the parse reads as a link or a picture, so
+ * code stays the words typed; nothing answered, or an answer `safeHref`
+ * refuses, leaves the reference as words.
+ */
+export type MarkdownResolve = (ref: string, kind: "link" | "image") => string | undefined
+
+/** The `resolve` of the `parseMarkdown` running, for its length only. */
+let resolveRef: MarkdownResolve | undefined
+
+export function parseMarkdown(
+  source: string,
+  options: { relative?: boolean; resolve?: MarkdownResolve } = {},
+): Block[] {
+  // Kept for a parse this one runs inside (a resolver that reads Markdown
+  // itself), which goes on with its own once this one ends.
+  const outer = { keepRelative, resolveRef }
   keepRelative = options.relative === true
+  resolveRef = options.resolve
   try {
-    return parseBlocks(lines)
+    return parseBlocks(stripHtml(source.replace(/\r\n?/g, "\n")).split("\n"))
   } finally {
-    keepRelative = false
+    keepRelative = outer.keepRelative
+    resolveRef = outer.resolveRef
   }
 }
 
@@ -363,7 +475,17 @@ export function relativeRef(ref: string): string | undefined {
   return value
 }
 
-const linkable = (href: string) => safeHref(href) ?? (keepRelative ? relativeRef(href) : undefined)
+function linkable(href: string, kind: "link" | "image"): string | undefined {
+  const whole = safeHref(href)
+  if (whole) return whole
+  const ref = relativeRef(href)
+  if (!ref) return undefined
+  if (resolveRef) {
+    const made = resolveRef(ref, kind)
+    return made === undefined ? undefined : safeHref(made)
+  }
+  return keepRelative ? ref : undefined
+}
 
 /**
  * Whether the server will read this address for the page. The same rule as
@@ -435,7 +557,7 @@ export function parseInline(text: string): Inline[] {
     // A picture that is also a link, which is how a badge is written. The
     // picture is what the reader came for, and the lightbox links onwards.
     const linked = /^\[!\[([^\]]*)\]\(\s*<?([^()\s>]+)>?(?:\s+"[^"]*")?\s*\)\]\([^)]*\)/.exec(rest)
-    const linkedSrc = linked && linkable(linked[2])
+    const linkedSrc = linked && linkable(linked[2], "image")
     if (linked && linkedSrc) {
       flush()
       out.push({ t: "image", src: linkedSrc, alt: linked[1] })
@@ -449,7 +571,7 @@ export function parseInline(text: string): Inline[] {
         rest,
       )
     if (link) {
-      const href = linkable(link[3])
+      const href = linkable(link[3], link[1] ? "image" : "link")
       flush()
       const label = link[2] || (link[1] ? "image" : link[3])
       if (href && link[1]) out.push({ t: "image", src: href, alt: link[2] })

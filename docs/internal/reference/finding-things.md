@@ -30,7 +30,7 @@ the route every other feature takes.
 | --- | --- | --- |
 | Sidebar entry | `frontend/src/components/shell/nav.ts` | `NAV`, group "Protection": `{ title: "Backups", href: "/backups" }`. `SECTION_KEYS` in `frontend/src/lib/sidebar-sections.ts` is what lets an account hide it |
 | Page route | `frontend/src/app/(dashboard)/backups/page.tsx` | The list page; `[job]/page.tsx` beside it is one job. A page file holds state, polling and composition |
-| Components | `frontend/src/components/backups/` | `job-form.tsx`, `job-card.tsx`, `import-dialog.tsx`; pure logic as `import-model.ts` with `import-model.test.js` beside it |
+| Components | `frontend/src/components/backups/` | `new-backup.tsx` (the three-step flow), `edit-backup.tsx` (a job's settings), `job-what.tsx`, `job-where.tsx`, `job-when.tsx` (the fields both use), `job-card.tsx`, `import-dialog.tsx`; pure logic as `job-draft.ts` and `import-model.ts`, each with its `.test.js` beside it |
 | Types | `frontend/src/lib/types/backups.ts` | `BackupJob`, `BackupResourceReport`: the API's shapes, written by hand, imported from `@/lib/types` |
 | API call | `frontend/src/lib/api.ts` | `get<BackupJob[]>("/backups/")` inside `usePoll`; `post`, `put` and `del` for changes. Paths are relative to `/api/v1` |
 | Route mount | `backend/internal/api/routes.go` | `Routes` calls `mountBackupRoutes`, which is at the top of `handlers_backups.go` |

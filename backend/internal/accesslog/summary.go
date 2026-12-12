@@ -361,6 +361,10 @@ const facetCap = 20_000
 type Collector struct {
 	filter  Filter
 	entries []Entry
+	// newest replaces entries when the collector is fed several records one
+	// after another (KeepNewest): "the last fed" is then the last record's
+	// tail, not the newest requests.
+	newest  *newestRows
 	total   int
 	scanned int
 
@@ -556,6 +560,10 @@ func (c *Collector) Feed(e Entry) {
 	}
 	c.feedAudience(e, page, failed, refused, agent.bot, source, bucket)
 
+	if c.newest != nil {
+		c.newest.keep(e)
+		return
+	}
 	// The rows are the newest N, so the window slides rather than filling up
 	// and then ignoring everything after it — a table that stopped at the
 	// oldest 500 requests of a day is the opposite of what a log is for.
@@ -714,16 +722,7 @@ func (c *Collector) Result() *Result {
 		Bytes: c.bytes, Truncated: c.truncated,
 	}, Format: c.format}
 
-	entries := c.entries
-	if len(entries) > c.filter.Limit {
-		entries = entries[len(entries)-c.filter.Limit:]
-	}
-	// Newest first: a request log is read from the top, and the row the reader
-	// wants is almost always the most recent one.
-	out.Entries = make([]Entry, 0, len(entries))
-	for i := len(entries) - 1; i >= 0; i-- {
-		out.Entries = append(out.Entries, entries[i])
-	}
+	out.Entries = c.rows()
 
 	if c.total > 0 {
 		out.Summary.ErrorRate = float64(c.classes["5xx"]) / float64(c.total)
@@ -774,6 +773,24 @@ func (c *Collector) Result() *Result {
 	out.Summary.Statuses = rankStatuses(c.statuses)
 	out.Summary.Buckets, out.Summary.BucketSeconds = c.histogram()
 	out.Slowest = c.slowest()
+	return out
+}
+
+// rows is the newest Limit requests, newest first: a request log is read
+// from the top, and the row the reader wants is almost always the most
+// recent one.
+func (c *Collector) rows() []Entry {
+	if c.newest != nil {
+		return c.newest.sorted()
+	}
+	entries := c.entries
+	if len(entries) > c.filter.Limit {
+		entries = entries[len(entries)-c.filter.Limit:]
+	}
+	out := make([]Entry, 0, len(entries))
+	for i := len(entries) - 1; i >= 0; i-- {
+		out = append(out, entries[i])
+	}
 	return out
 }
 

@@ -20,7 +20,7 @@ import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import { LANES } from "@/lib/hue"
 import { latencyTerm, latencyWords } from "@/lib/latency-words"
-import { latency, latencyTone, perMinute, REQUEST_RANGES } from "@/lib/requests"
+import { latency, latencyTone, perMinute } from "@/lib/requests"
 import type { SiteTrafficReading, SiteTrafficSummary, VHost } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
@@ -60,8 +60,17 @@ import { EngineSetup } from "@/components/proxy/engine-setup"
 import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
 import { engineProduct } from "@/components/proxy/marks"
 import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
-import { siteBackend } from "@/components/proxy/route-map"
-import { ErrorLog, actionableCount, useErrorReport } from "@/components/proxy/site-errors"
+import { NginxCounters } from "@/components/proxy/nginx-counters"
+import { siteBackend } from "@/components/proxy/site-backend"
+import { siteTitle } from "@/components/proxy/site-details"
+import {
+  ERROR_WINDOWS,
+  ErrorLog,
+  actionableCount,
+  errorWindow,
+  useErrorReport,
+  type ErrorWindow,
+} from "@/components/proxy/site-errors"
 import {
   busiestSites,
   edgeHour,
@@ -72,20 +81,6 @@ import {
   type EdgeHour,
   type TrafficTab,
 } from "@/components/proxy/site-traffic"
-
-/** The windows the error log is read over: the request record's own presets. */
-// The windows `/proxy/errors` reads the error log over (`trafficWindows` in
-// handlers_proxy_traffic.go), which stop at a week. The request record's
-// thirty days is not one of them: the server reads any other word as the last
-// hour, and a "30d" segment would show that hour under its name.
-type ErrorWindow = Exclude<(typeof REQUEST_RANGES)[number]["id"], "30d">
-const ERROR_WINDOWS = REQUEST_RANGES.flatMap((r) =>
-  r.id === "30d" ? [] : [{ value: r.id, label: windowWord(r.id) }],
-)
-
-function windowWord(id: ErrorWindow) {
-  return id === "15m" ? "15 min" : id
-}
 
 /**
  * The deployment Logs page's request series, for the edge's hour: volume as an
@@ -165,9 +160,7 @@ function TrafficPage() {
   }
 
   const [stored, setRange] = useSessionState<string>("proxy.traffic.range", "1h")
-  const range: ErrorWindow = ERROR_WINDOWS.some((w) => w.value === stored)
-    ? (stored as ErrorWindow)
-    : "1h"
+  const range = errorWindow(stored, "1h")
 
   const summary = usePoll(
     (signal) => get<SiteTrafficSummary>("/proxy/traffic", undefined, signal),
@@ -320,6 +313,10 @@ function TrafficPage() {
           listeners={ports.data}
         />
       )}
+
+      {/* nginx's own count of what it answers, beside the records' reading of
+          the hour: the switch for it lives here. */}
+      {nginx && <NginxCounters admin={admin} />}
     </Page>
   )
 }
@@ -757,8 +754,9 @@ function SitesView({
 }
 
 /**
- * nginx's error log over a window, grouped and explained, for every site or
- * narrowed to one: a site's own log, or nginx's narrowed to its names.
+ * nginx's error logs over a window, grouped and explained: every log it
+ * writes read as one, each failure naming its site, or narrowed to one
+ * site: its own log, or nginx's narrowed to its names.
  */
 function ErrorsView({
   poll,
@@ -807,7 +805,16 @@ function ErrorsView({
       ) : !report ? (
         <LoadingPanel plain rows={4} />
       ) : (
-        <ErrorLog report={report} site={site || undefined} />
+        <ErrorLog
+          report={report}
+          site={site || undefined}
+          // A deployment's route is named for its file; its visitors' name
+          // says whose failure a line of the whole read is.
+          labelOf={(name) => {
+            const host = sites.find((v) => v.name === name)
+            return host ? siteTitle(host) : name
+          }}
+        />
       )}
     </div>
   )

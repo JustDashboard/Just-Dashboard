@@ -41,7 +41,7 @@ func TestBackupJobEncryptionDefaultsByDestinationAndSurvivesOlderCallers(t *test
 		t.Fatalf("a new remote job does not encrypt: %d %s", remote.Code, remote.Body.String())
 	}
 	optedOut := admin.do(http.MethodPost, "/api/v1/backups/", `{"name":"offsite-clear","sources":["`+s.Cfg.FileRoots[0]+`"],
-		"targetKind":"b2","target":{"bucket":"clear","endpoint":"s3.us-west-004.backblazeb2.com"},"retention":3,"enabled":false,"schedule":"","encrypt":false}`, nil)
+		"targetKind":"b2","target":{"bucket":"clear","endpoint":"s3.us-west-004.backblazeb2.com"},"secrets":{"accessKeyId":"fixture-key","secretAccessKey":"fixture-secret"},"retention":3,"enabled":false,"schedule":"","encrypt":false}`, nil)
 	if optedOut.Code != http.StatusCreated || decodeBackupJob(t, optedOut.Body.Bytes()).Encrypt {
 		t.Fatalf("an explicit opt-out was not kept: %d %s", optedOut.Code, optedOut.Body.String())
 	}

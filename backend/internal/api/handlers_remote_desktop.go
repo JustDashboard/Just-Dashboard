@@ -81,7 +81,7 @@ func (s *Server) remoteDesktopTailnet(ctx context.Context) (remotedesk.Tailnet, 
 	if view == nil {
 		return t, err
 	}
-	t.Installed = view.Installed
+	t.Installed, t.Running = view.Installed, view.Running
 	if view.Self != nil {
 		t.Self = &remotedesk.Peer{Name: view.Self.HostName, DNSName: view.Self.DNSName, OS: view.Self.OS,
 			Address: firstAddress(view.Self.TailscaleIPs), Online: view.Self.Online}

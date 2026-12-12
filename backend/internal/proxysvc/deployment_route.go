@@ -618,6 +618,7 @@ type DeploymentRouteResult struct {
 // a deployment-owned nginx route. If apply or reload fails, the exact prior
 // bytes/link are restored and reloaded before the failure is returned.
 func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRoute) (DeploymentRouteResult, error) {
+	defer s.forgetIngressRoutes()
 	route = s.onDashboardName(route)
 	route = s.withAppDomainCertificates(ctx, route)
 	if err := validateDeploymentRules(route); err != nil {
@@ -704,6 +705,7 @@ func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRout
 }
 
 func (s *Service) RestoreDeploymentRoute(ctx context.Context, snapshot DeploymentRouteSnapshot) error {
+	defer s.forgetIngressRoutes()
 	if snapshot.Driver == TailnetGateDriver {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -747,6 +749,7 @@ func (s *Service) SnapshotDeploymentRoute(ctx context.Context, name string) (Dep
 // cutover. It is intentionally name-scoped so preview cleanup cannot select
 // or remove a route owned by another feature.
 func (s *Service) RemoveDeploymentRoute(ctx context.Context, name string) error {
+	defer s.forgetIngressRoutes()
 	// A tailnet address's front — a preview's, a tailnet-only environment's
 	// gate — goes with its route, from the gate Caddy that holds it; on nginx
 	// it is the file of the route's own name.

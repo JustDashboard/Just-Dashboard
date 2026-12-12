@@ -1,14 +1,15 @@
 # Proxy & TLS
 
-Every domain drawn through nginx or Caddy to the application it reaches, with its certificate beside it.
+Every domain nginx or Caddy serves, with the application it reaches, its certificate and its traffic beside it.
 
-<a href="../readme/proxy.png"><img src="../readme/proxy.png" alt="The proxy overview drawing domains through nginx to their applications, over the last hour of traffic across every site"></a>
+<a href="../readme/proxy.png"><img src="../readme/proxy.png" alt="The proxy overview: every site as a card saying whether it answers, how it is encrypted and what it carried this hour, over the certificates and the recent changes"></a>
 
-<p align="center"><sub><b>Proxy overview</b> — domains, applications and the hour's traffic</sub></p>
+<p align="center"><sub><b>Proxy overview</b> — every site, whether it answers, its certificate and its hour</sub></p>
 
 ## What you get
 
-- Every domain drawn through nginx or Caddy to the application it reaches
+- Every site on one page, worst first: whether it answers, how it is encrypted and what it carried this hour
+- Every site's requests read as one record, and every error log grouped by what went wrong
 - Sites written as ordinary config, with a builder for auth and access rules
 - Sites called by their domain, and the routes a deleted deployment left marked and removed in one
   step; a new deployment of the same domain takes it over by itself

@@ -388,6 +388,12 @@ class PlanTest(unittest.TestCase):
                          ["tests/browser/design-system.spec.ts", "tests/browser/navigation.spec.ts"])
         self.assertEqual(plan["Script tests"].strip(), "")
 
+    def test_a_data_file_a_unit_test_imports_runs_the_unit_tests(self):
+        (self.root / "frontend/src/lib/cases.json").write_text("[]\n")
+        plan = self.plan()
+        self.assertEqual(plan["Unit tests"].strip(), "src")
+        self.assertEqual(plan["Lint"].strip(), "")
+
     def test_a_document_picks_nothing(self):
         plan = self.plan("README.md")
         self.assertEqual({key: value.strip() for key, value in plan.items() if not key.startswith("Against")},

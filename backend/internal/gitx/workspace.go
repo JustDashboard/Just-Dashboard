@@ -115,7 +115,15 @@ func (s *Service) Recover(ctx context.Context, path, name, ref string) (*Result,
 	return s.op(ctx, path, time.Minute, "branch", "--", name, sha)
 }
 
-func (s *Service) SetRemoteURL(ctx context.Context, path, name, url string) (*Result, error) {
+// SetRemoteURL points a remote at url. A caller that worked url out from the
+// address it read (the GitHub page moving checkouts after a rename) passes
+// that address as was, and the remote is changed only while its configured
+// address is still exactly that one, or already url. The list reads an
+// address with the account's url.<base>.insteadOf applied, so writing a
+// rewritten form back would put the account's rewrite into the repository's
+// own configuration; and an address changed since it was read is not the
+// caller's to overwrite.
+func (s *Service) SetRemoteURL(ctx context.Context, path, name, url, was string) (*Result, error) {
 	if err := validateRemoteName(name); err != nil {
 		return nil, err
 	}
@@ -124,6 +132,13 @@ func (s *Service) SetRemoteURL(ctx context.Context, path, name, url string) (*Re
 	}
 	if strings.Contains(url, "***@") {
 		return nil, fmt.Errorf("%w: enter the complete remote URL", ErrInvalidRef)
+	}
+	if was != "" {
+		out, err := s.run(ctx, path, "config", "--get-all", "remote."+name+".url")
+		set := nonEmptyLines(out)
+		if err != nil || len(set) != 1 || (strings.TrimSpace(set[0]) != was && strings.TrimSpace(set[0]) != url) {
+			return nil, fmt.Errorf("%w: %s is not %s here", ErrRemoteMismatch, name, was)
+		}
 	}
 	return s.op(ctx, path, time.Minute, "remote", "set-url", "--", name, url)
 }

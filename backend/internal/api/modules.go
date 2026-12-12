@@ -474,13 +474,18 @@ func (s *Server) initModules() {
 	s.modules.captures = netcapture.New(s.Store.DB, s.modules.jobs, s.modules.captureNative.Capture)
 
 	databaseDumper := &backupDatabaseDumper{server: s}
+	backupStaging := filepath.Join(s.Cfg.DataDir, "staging")
 	s.modules.backupStore = backups.NewStore(s.Store, s.Sealer, s.modules.files).
-		WithDatabaseValidator(databaseDumper.DescribeDatabase)
+		WithDatabaseValidator(databaseDumper.DescribeDatabase).
+		WithStaging(backupStaging).
+		// Where docker-compose.yml mounts the server's whole tree, so a save
+		// can tell the server's folders from the container's own.
+		WithHostRoot(backupHostRoot)
 	s.modules.backupRunner = backups.NewRunner(s.modules.backupStore,
-		filepath.Join(s.Cfg.DataDir, "staging"), s.Log).
+		backupStaging, s.Log).
 		WithRecoveryChecker(&backupRecoveryChecker{server: s}).
 		WithDatabaseDumper(databaseDumper).
-		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker}).
+		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, own: s.dashboardsOwnContainers}).
 		WithVolumeProvisioner(&backupVolumeProvisioner{docker: s.modules.docker}).
 		WithSQLiteSnapshotter(func(ctx context.Context, source, directory string) (string, error) {
 			dump, err := dbx.Dump(ctx, dbx.DriverSQLite, source, "", directory)

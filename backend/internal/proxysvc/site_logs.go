@@ -24,6 +24,15 @@ import (
 // its own.
 var nginxLogRoot = "/var/log/nginx"
 
+// UseNginxLogRootForTest points nginxLogRoot at a test's own directory, for
+// handler tests whose sites log under a temporary one. Production never
+// calls this.
+func UseNginxLogRootForTest(root string) (restore func()) {
+	previous := nginxLogRoot
+	nginxLogRoot = root
+	return func() { nginxLogRoot = previous }
+}
+
 // SiteLogs is where one nginx site writes. Access or Error is empty when the
 // site names none of its own, and the note beside it says why, in words the
 // traffic page shows as they are.

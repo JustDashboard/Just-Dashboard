@@ -12,10 +12,13 @@ import type {
   GitHubRun,
   GitHubWorkflow,
 } from "../../src/lib/github-types"
+import type { GitRepo } from "../../src/lib/types"
 import {
+  abilitiesFor,
   apiError,
   iso,
   json,
+  localRepos,
   mockGitHub,
   now,
   repositories,
@@ -88,6 +91,17 @@ export const commits: GitHubCommit[] = [
     message: "Retry the payment webhook twice",
     author: { name: "Sam K", date: minutes(600) },
     htmlUrl: "https://github.com/northwind/api/commit/1234567890abcdef1234567890abcdef12345678",
+    parents: 1,
+  },
+]
+
+/** The history of `release/2.4`, which the default branch's does not hold. */
+export const releaseCommits: GitHubCommit[] = [
+  {
+    sha: "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+    message: "Pin the 2.4 tax tables",
+    author: { name: "Lee", login: "lee-ops", date: minutes(4000) },
+    htmlUrl: "https://github.com/northwind/api/commit/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
     parents: 1,
   },
 ]
@@ -183,6 +197,8 @@ export const workflows: GitHubWorkflow[] = [
         { name: "environment", required: true, type: "choice", options: ["staging", "production"] },
         { name: "dry_run", required: false, type: "boolean", default: "true" },
         { name: "note", required: false, type: "string" },
+        // Left blank it is not sent: the backend refuses "" for a number.
+        { name: "replicas", required: false, type: "number" },
       ],
     },
   },
@@ -197,6 +213,14 @@ export const workflows: GitHubWorkflow[] = [
       inputs: [],
       message: "It has no workflow_dispatch trigger, so it runs only on push and pull_request.",
     },
+  },
+  {
+    id: 703,
+    name: "Nightly audit",
+    path: ".github/workflows/audit.yml",
+    state: "disabled_manually",
+    htmlUrl: "https://github.com/northwind/api/actions/workflows/audit.yml",
+    dispatch: { available: false, inputs: [] },
   },
 ]
 
@@ -221,14 +245,31 @@ const run = (id: number, over: Partial<GitHubRun> = {}): GitHubRun => ({
 
 export const runs: GitHubRun[] = [
   run(9103, { status: "in_progress", conclusion: undefined }),
-  run(9102, { conclusion: "failure", title: "Retry the payment webhook twice" }),
+  run(9102, {
+    name: "Deploy",
+    workflowId: 701,
+    event: "workflow_dispatch",
+    conclusion: "failure",
+    title: "Retry the payment webhook twice",
+  }),
   run(9101),
+  // The other workflow's last run on main, so the Overview's Checks names two.
+  run(9090, {
+    name: "Deploy",
+    workflowId: 701,
+    event: "workflow_dispatch",
+    title: "Deploy",
+    createdAt: minutes(400),
+    updatedAt: minutes(390),
+  }),
 ]
 
+// Roles as the backend sends them: GitHub's `role_name` (read, triage, write,
+// maintain, admin or an organisation's own), never the older pull/push.
 export const collaborators: GitHubCollaborators = {
   collaborators: [
     { login: "mira-dev", type: "User", role: "admin" },
-    { login: "sam-k", type: "User", role: "push" },
+    { login: "sam-k", type: "User", role: "write" },
   ],
   readable: true,
   invitations: [
@@ -237,7 +278,12 @@ export const collaborators: GitHubCollaborators = {
   invitationsReadable: true,
 }
 
-export type RepoMock = { calls: RepoCall[]; repos: GitHubRepository[] }
+export type RepoMock = {
+  calls: RepoCall[]
+  repos: GitHubRepository[]
+  /** Local Git's remote changes (`POST /git/remote/update`): the checkout and the body. */
+  remotes: { path: string; body: { name: string; url: string; from?: string } }[]
+}
 
 /**
  * `mockGitHub` with the repository routes added. `repos` is the first
@@ -248,11 +294,73 @@ export async function mockGitHubRepo(
   options: Omit<GitHubMockOptions, "handle" | "repositories"> & {
     /** Collaborators of a repository whose role cannot list them. */
     unreadableCollaborators?: boolean
+    /** Workflows GitHub will not list to this account. */
+    unreadableWorkflows?: boolean
+    /** The repository has its issues switched off. */
+    issuesOff?: boolean
+    /** The people GitHub lists, in place of `collaborators`. */
+    people?: GitHubCollaborators
+    /**
+     * Repositories changed for one spec, by full name (archived, a fork),
+     * their abilities worked out again from the change.
+     */
+    patch?: Record<string, Partial<GitHubRepository>>
+    /** The checkouts Local Git lists, in place of `localRepos`. */
+    checkouts?: GitRepo[]
+    /** Checkouts whose remote change Local Git refuses. */
+    remoteRefused?: string[]
+    /** Local Git answers a remote change only once this settles. */
+    remoteHeld?: Promise<unknown>
   } = {},
 ): Promise<RepoMock> {
-  const repos = repositories.map((repo) => ({ ...repo }))
+  const repos = repositories.map((repo) => {
+    const over = options.patch?.[repo.fullName]
+    if (!over) return { ...repo }
+    const next = { ...repo, ...over }
+    return { ...next, can: abilitiesFor(next.role, repositoryDetail(next).installation, next) }
+  })
+  // The branches as this page's writes leave them: one made is listed, one
+  // deleted is gone from the next read.
+  const branchList = branches.map((branch) => ({ ...branch }))
   const calls: RepoCall[] = []
+  // Local Git's list as its remote changes leave it: a checkout pointed at a
+  // new name is listed with it, and so are the worktrees sharing its remote.
+  const checkouts: GitRepo[] = (options.checkouts ?? localRepos).map((repo) => ({ ...repo }))
+  const remotes: RepoMock["remotes"] = []
   const handle = async (route: Route, path: string, url: URL) => {
+    if (path === "/git/" && route.request().method() === "GET") {
+      await json(route, { available: true, repos: checkouts })
+      return true
+    }
+    if (path === "/git/remote/update" && route.request().method() === "POST") {
+      const at = url.searchParams.get("path") ?? ""
+      const body = JSON.parse(route.request().postData() ?? "{}")
+      remotes.push({ path: at, body })
+      await options.remoteHeld
+      if (options.remoteRefused?.includes(at)) {
+        await apiError(route, 400, "bad_request", "error: could not lock config file")
+        return true
+      }
+      // As the backend: a remote set to another address than the one read is left.
+      const listed = checkouts.find((c) => c.path === at)?.remote
+      if (body.from && listed !== body.from && listed !== body.url) {
+        await apiError(
+          route,
+          409,
+          "remote_mismatch",
+          `the remote is not set to the address read: origin is not ${body.from} here`,
+        )
+        return true
+      }
+      const main = checkouts.find((c) => c.path === at)?.main ?? at
+      for (const checkout of checkouts) {
+        if (checkout.path === at || checkout.path === main || checkout.main === main) {
+          checkout.remote = body.url
+        }
+      }
+      await json(route, { output: "" })
+      return true
+    }
     const match = path.match(/^\/github\/connections\/(\d+)\/repos\/([^/]+)\/([^/]+)(\/.*)?$/)
     if (!match) return false
     const request = route.request()
@@ -279,6 +387,11 @@ export async function mockGitHubRepo(
     const page1 = (url.searchParams.get("page") ?? "1") === "1"
 
     if (rest === "") {
+      if (method === "GET" && options.issuesOff) {
+        const detail = repositoryDetail(repo)
+        await json(route, { ...detail, settings: { ...detail.settings, hasIssues: false } })
+        return true
+      }
       if (method === "GET") return false // the shared mock answers the detail
       if (method === "PATCH") {
         const next = { ...repo, ...body }
@@ -304,10 +417,16 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/branches") {
-      if (method === "GET") await json(route, { branches: page1 ? branches : [], hasMore: false })
+      if (method === "GET") await json(route, { branches: page1 ? branchList : [], hasMore: false })
       else if (method === "POST") {
-        await json(route, { name: body.name, sha: HEAD_SHA, protected: false, default: false })
-      } else await route.fulfill({ status: 204 })
+        const made = { name: body.name, sha: HEAD_SHA, protected: false, default: false }
+        branchList.push(made)
+        await json(route, made)
+      } else {
+        const gone = branchList.findIndex((b) => b.name === url.searchParams.get("name"))
+        if (gone >= 0) branchList.splice(gone, 1)
+        await route.fulfill({ status: 204 })
+      }
       return true
     }
     if (rest === "/branches/protection") {
@@ -315,7 +434,10 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/commits") {
-      await json(route, { commits: page1 ? commits : [], hasMore: page1 })
+      // A branch's own history: only the default's runs to a second page.
+      if (url.searchParams.get("sha") === "release/2.4") {
+        await json(route, { commits: page1 ? releaseCommits : [], hasMore: false })
+      } else await json(route, { commits: page1 ? commits : [], hasMore: page1 })
       return true
     }
     if (rest === "/pulls") {
@@ -381,11 +503,22 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/actions/workflows") {
-      await json(route, { workflows, readable: true })
+      if (options.unreadableWorkflows) {
+        await json(route, {
+          workflows: [],
+          readable: false,
+          message: "GitHub lists the workflows only to people with push access or more.",
+        })
+      } else await json(route, { workflows, readable: true })
       return true
     }
     if (rest === "/actions/runs") {
-      await json(route, { runs: page1 ? runs : [], hasMore: false })
+      const branch = url.searchParams.get("branch")
+      const workflow = url.searchParams.get("workflow")
+      const listed = runs.filter(
+        (r) => (!branch || r.branch === branch) && (!workflow || String(r.workflowId) === workflow),
+      )
+      await json(route, { runs: page1 ? listed : [], hasMore: false })
       return true
     }
     if (/^\/actions\/workflows\/\d+\/dispatch$/.test(rest)) {
@@ -401,11 +534,12 @@ export async function mockGitHubRepo(
         await json(route, {
           collaborators: [],
           readable: false,
-          message: "GitHub shows who has access only to people with push access or more.",
+          // The backend's sentence: refusalWords with GitHub's own words, then its rule.
+          message: `GitHub would not show who has access to ${repo.fullName} to this account: Must have push access to view repository collaborators. GitHub lists collaborators to people with write access.`,
           invitations: [],
           invitationsReadable: false,
         })
-      } else await json(route, collaborators)
+      } else await json(route, options.people ?? collaborators)
       return true
     }
     if (rest.startsWith("/collaborators/")) {
@@ -420,5 +554,5 @@ export async function mockGitHubRepo(
     return false
   }
   await mockGitHub(page, { ...options, repositories: { 1: repos, 2: [] }, handle })
-  return { calls, repos }
+  return { calls, repos, remotes }
 }

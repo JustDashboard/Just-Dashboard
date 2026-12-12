@@ -289,7 +289,7 @@ export function Alerts() {
                     <>
                       No backup job dumps {conn.name} yet.{" "}
                       <Link
-                        href={`/backups?database=${id}`}
+                        href={`/backups/new?database=${id}`}
                         className="rounded-sm text-foreground underline underline-offset-2 focus-ring"
                       >
                         Schedule one

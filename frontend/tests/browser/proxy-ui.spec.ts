@@ -68,18 +68,21 @@ test("the overview's sites are cards drawn as what they reach, the engine in the
   const app = cards.filter({ hasText: "app.example.com" })
   await expect(app.locator("img[src='/logos/nodejs.svg']")).toHaveCount(1)
   await expect(app.locator("img[src='/logos/nginx.svg']")).toHaveCount(1)
-  await expect(app).toContainText("nginx site → node")
+  // Who writes it, what answers there, and where its requests go, on one line.
+  await expect(app).toContainText("nginx site")
+  await expect(app).toContainText("node")
+  await expect(app).toContainText("127.0.0.1:3000")
   // Nothing listens behind the shop's address, so no product is guessed.
   // Titled by the domain its visitors type, not by the route's file.
   const shop = cards.filter({ hasText: "shop.example.com" })
   await expect(shop).not.toContainText("just-dashboard-shop")
   await expect(shop.locator("img[src='/logos/caddy.svg']")).toHaveCount(1)
   await expect(shop.locator("img")).toHaveCount(1)
-  // A site whose certificate is certbot's says so with Let's Encrypt's mark.
-  await expect(app.locator("img[src='/logos/lets-encrypt.svg']")).toHaveCount(1)
 })
 
-test("the overview draws each domain wired through nginx to what answers it", async ({ page }) => {
+test("a site's card says whether it answers, how it is encrypted and what it carried", async ({
+  page,
+}) => {
   await mockProxy(page, { included: true })
   const target = (site: string, address: string, state: string, extra = {}) => ({
     site,
@@ -123,29 +126,29 @@ test("the overview draws each domain wired through nginx to what answers it", as
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("1 route down")).toBeVisible()
 
-  const picture = page.locator("[data-slot='route-picture']")
-  const domains = picture.getByRole("region", { name: "Domains" })
-  // The route that is down leads, then the busiest.
-  await expect(domains.getByRole("listitem").first()).toContainText("legacy.example.com")
-  await expect(domains.getByRole("link", { name: "app.example.com" })).toHaveAttribute(
-    "href",
-    "/proxy/sites/app.example.com",
-  )
-  await expect(domains).toContainText("1.2k req/h")
-  // A domain in plain HTTP says so.
-  await expect(domains.getByRole("listitem").first()).toContainText("plain HTTP")
-  const apps = picture.getByRole("region", { name: "Applications" })
-  await expect(apps.locator("img[src='/logos/nodejs.svg']")).toHaveCount(1)
-  await expect(apps.getByText("up 2 ms")).toBeVisible()
-  await expect(apps.getByText("refused")).toBeVisible()
-  // A port the engine itself holds is "open": the line hangs under nginx's tile.
-  await expect(picture.getByText(":443 open")).toBeVisible()
+  // No picture of the routes: the cards say it (11 Dec 2026).
+  await expect(page.locator("[data-slot='route-picture']")).toHaveCount(0)
+  const cards = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
+  await expect(cards).toHaveCount(3)
+  // The site that is down leads.
+  const legacy = cards.nth(0)
+  await expect(legacy).toContainText("legacy.example.com")
+  await expect(legacy.locator("[data-site-reading=state]")).toContainText("Not answering")
+  await expect(legacy.locator("[data-site-reading=state]")).toContainText("upstream refused")
+  // A site that sends its visitors to an application in plain HTTP says so.
+  await expect(legacy.locator("[data-site-reading=tls]")).toContainText("Plain HTTP")
+  await expect(legacy.locator("[data-site-reading=tls]")).toContainText("not encrypted")
+  await expect(legacy.locator("[data-site-reading=hour]")).toContainText("80 req/h")
+  await expect(legacy.locator("[data-site-reading=hour]")).toContainText("failed")
 
-  // The hour's traffic is shared out by site, and a site opens its page.
-  const traffic = page.getByRole("region", { name: "Traffic", exact: true })
-  await expect(traffic.getByText("requests this hour")).toBeVisible()
-  await expect(traffic).toContainText("1.3k")
-  await traffic.getByRole("button", { name: "Open app.example.com's requests" }).click()
+  const app = cards.filter({ hasText: "app.example.com" })
+  await expect(app.locator("img[src='/logos/nodejs.svg']")).toHaveCount(1)
+  await expect(app.locator("[data-site-reading=state]")).toContainText("Serving")
+  await expect(app.locator("[data-site-reading=state]")).toContainText("answers in 2 ms")
+  await expect(app.locator("[data-site-reading=tls]")).toContainText("TLS")
+  await expect(app.locator("[data-site-reading=hour]")).toContainText("1.2k req/h")
+  // A site opens its own page, where its requests are read.
+  await app.getByRole("link", { name: "Open app.example.com" }).click()
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com$/)
 })
 
@@ -1014,12 +1017,15 @@ test("a site's Logs verb opens its page rather than the host Logs page", async (
   await expect(page.getByRole("navigation", { name: "Log view" })).toBeVisible()
 })
 
-test("/proxy reads the engine's own log inline", async ({ page }) => {
+test("/proxy reads the engine's own log files in its Logs pane", async ({ page }) => {
   await mockProxy(page, { included: true })
   const logs = await mockLogs(page)
   await page.goto("/proxy")
 
-  await expect(page.getByRole("heading", { name: "Engine log" })).toBeVisible()
+  // The engine's files are the Logs pane's third view, after every site's
+  // requests and errors.
+  await expect(page.getByRole("heading", { name: "Logs" })).toBeVisible()
+  await page.getByRole("tab", { name: "Log files" }).click()
   await expect(page.getByText("a line from file:/var/log/nginx/error.log")).toBeVisible()
   expect(logs.sockets[0].get("lens")).toBe("nginx-error")
   // nginx's two files and its unit are one picker.
@@ -1559,7 +1565,7 @@ test("/proxy reads the Docker Caddy ingress beside nginx, once it is there", asy
   )
   await page.goto("/proxy")
 
-  await expect(page.getByRole("heading", { name: "Engine log" })).toBeVisible()
+  await page.getByRole("tab", { name: "Log files" }).click()
   await page.getByRole("combobox", { name: "Engine log" }).click()
   await expect(page.getByRole("option", { name: "error.log" })).toBeVisible()
   await expect(page.getByRole("option", { name: "edge" })).toBeVisible()
@@ -1594,5 +1600,7 @@ test("/proxy does not offer an ingress that is only the name one would have", as
 
   await expect(page.getByRole("list", { name: "Sites" })).toBeVisible()
   await expect.poll(() => probed).toContain("docker:just-dashboard-ingress")
-  await expect(page.getByRole("heading", { name: "Engine log" })).toHaveCount(0)
+  // No container, so no log of it to offer: the pane has no Log files view.
+  await expect(page.getByRole("tab", { name: "Requests" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Log files" })).toHaveCount(0)
 })
