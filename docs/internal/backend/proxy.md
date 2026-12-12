@@ -2538,11 +2538,21 @@
   `complete` and a `note` when it could not be read; `complete` is every file's, and the request fails
   only when no file could be read. A file last modified before the window opens is not opened: it is
   a source that exists with no lines, complete. One report reads at most `errorReportBudget` (32 MB)
-  across its files; a file past it is listed unread with a note and the report is not complete. A
-  report is kept for 25 seconds (`allErrorsCacheFor`, under the page's 30-second poll) and answers a
-  window starting within as much of its own while every file's size and modification time are
-  unchanged, so two tabs share one read. It stops between files once the request's context is done
-  and says so. `scope=all` with a `site`, or any other `scope`, is a 400.
+  across its files, shared out smallest file first (`errorShares`: each file at most 8 MB, a file
+  under its share leaving the rest to the larger ones) and held to what was really read, so every
+  file written in the window is read from its end as far as its share reaches rather than the first
+  few by name in full; a file cut by its share is not complete and the report's `note` says the
+  budget cut it, and a file with no share left is listed unread. A report is kept for 25 seconds
+  (`allErrorsCacheFor`, under the page's 30-second poll) and answers a window starting within as much
+  of its own while every file's size and modification time are unchanged, so two tabs share one
+  read; and reports are read one at a time (`allErrorsCache.acquire`), so requests that arrive
+  together wait for the one under way and are answered from its report, and one whose time runs out
+  while it waits is a 503 `busy`. A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
+  a regular file (`tailRead`), so a link put where a confined path was is refused and a FIFO under
+  the log root cannot hold the read open; a line's head alone is matched for its time and level, and
+  its pattern is made from its message's first 2 KB and clipped to 600 bytes, so a megabyte-long line
+  costs its bytes once and no group or answer carries it whole. It stops between files once the
+  request's context is done and says so. `scope=all` with a `site`, or any other `scope`, is a 400.
 - **Proxy alerts** (`api/proxy_alerts.go`, `api/handlers_proxy_alerts.go`; tables `proxy_alert_rules`,
   `proxy_alert_state`, `proxy_alert_events` in `store/schema_proxy.go`): rules of kind `cert_expiring`
   (`params.days` from 21/7/3/1), `cert_expired`, `renewal_failed` (the last certbot run or its reload
