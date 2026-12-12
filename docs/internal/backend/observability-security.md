@@ -484,9 +484,13 @@ failures made inside them) and tested table-driven over every capture. Every too
   file's mtime in the host's zone and never in the future, Feb 29 in the last leap year) with `begins`
   set where the source starts inside the window. The auth log is bounded at 256 MiB, spent from the
   newest file back (a compressed rotation is charged ten times its size), so a cut drops the oldest
-  part and `begins` is the oldest line read. The file read partway starts at the line after the
+  part and `begins` is the first line read, from any program. The file read partway starts at the line after the
   byte the budget reaches (passing over that line without holding it) and stops at the size it was
-  measured at; a read past 20 s is cut the same way. Every reader passes over a line longer than 64 KiB
+  measured at. The files are read oldest first, so a read past 20 s, which would have kept the oldest
+  lines and lost the newest, is thrown away and the log read again from the newest back, a quarter of
+  what the 20 s reached (at least 1 MiB), and cut like a byte-bound read. A compressed rotation holding
+  more than its allowance is read short of its end; what came before it is let go and `begins` is the
+  next file's first line, so no window has a hole in it. Every reader passes over a line longer than 64 KiB
   rather than stopping at it: sshd logs what a client sends as the account name. The sources are never summed. Each "Failed …" line is one attempt; a connection
   that named an account and left without one is one more; PAM's lines are never counted (they repeat
   sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
@@ -519,7 +523,8 @@ ended; an unknown PID is `404 session_not_found`. A session whose leader has gon
 `POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`)
 ends it by logind's id (letters and digits, at most 64) with the same guard, the same answers and
 the same three-second check, by `loginctl terminate-session` alone. An account's page ends one sign-in
-(`DELETE /system-users/{name}/sessions?pid=`) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
+(`DELETE /system-users/{name}/sessions?pid=`, or `?session=` with logind's id for one whose leader
+has gone) through the same check, the session the account's own, and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
 the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
 13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 
@@ -1060,9 +1065,10 @@ the service's collection if it is missing, writes `just-dashboard-<service>.yaml
 `acquisition_dir` that file names (made under the host's root where Debian's 1.4.6 names one
 and ships none; refused where it names none or cannot be read, because `crowdsec -t`
 passes on a file the engine never opens, where it is not inside `/etc/crowdsec` by name or by its
-links resolved, since the dashboard writes as root and `/etc/sudoers.d` would be read by sudo, and
-where that file exists), all settled before the collection is installed, tests it with
-`crowdsec -t`, removes it and any directory it made on failure and reloads. An engine's jobs run one at a time (`StartExclusive` on
+links resolved, since the dashboard writes as root and `/etc/sudoers.d` would be read by sudo, where
+a level is there and does not resolve, and where that file exists), all settled before the collection
+is installed and checked again once the directory is made, tests it with `crowdsec -t`, removes it
+and any directory it made on failure and reloads. An engine's jobs run one at a time (`StartExclusive` on
 `crowdsec.` and `suricata.`): a second one answers 409 `engine_busy` naming what holds it. A
 release (`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value,
 scope, origin and scenario whatever came of it, and answers 409 `decision_gone` where the decision
@@ -1074,7 +1080,8 @@ is gone: every cscli from 1.4.6 to 1.8.3 refuses such an id with "doesn't exist"
 Where things are is read from Suricata itself, not assumed to be Debian's: `suricata --dump-config`
 for the rule directory, the rule files and the eve-log, and `systemctl show -p ExecStart -p
 EnvironmentFiles -p Environment` for the command line with its environment files expanded as
-systemd does (a file read up to 1 MiB, a line ending in a backslash going on to the next), a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
+systemd does (a file read up to 1 MiB and parsed by env-file.c's rules: quotes that span lines, escapes,
+a backslash joining lines, a comment ending at its newline as since systemd 254), a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
 `SURICATA_OPTIONS` on openSUSE). Debian's paths are the fallback where Suricata cannot answer.
 `testdata/suricata-<distro>-*` holds each distribution's own output.
 
@@ -1090,7 +1097,8 @@ the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a uni
 does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation;
 up to 200 alerts are listed and every distinct signature in the part read is counted.
 `GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
-followed, to a regular file inside the rule directory or the configuration's directory (it returns
+followed as the host would (an absolute link from the host's root, `..` never above it:
+`hostresolve.go`), to a regular file inside the rule directory or the configuration's directory (it returns
 a line of what it opens), one pass over each file with the `sid:` checked before any parse, and
 returns its text,
 message, rev, classtype and references (https links for url, cve and bugtraq), 404
