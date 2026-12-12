@@ -258,9 +258,10 @@ export function EditBackup() {
             canEdit
             dirty={dirty}
             changes={changes}
+            invalid={invalid}
             // While the job has changed under the draft the bar's Save would
             // only be refused again: the notice's two choices are the way on.
-            invalid={invalid || conflict}
+            held={conflict ? "changed while you were editing; choose above" : undefined}
             applies="immediately"
             error={refusal}
             onSave={() => save()}

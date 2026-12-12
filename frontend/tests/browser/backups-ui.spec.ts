@@ -820,6 +820,8 @@ test("a held backup draft keeps its original revision after dashboard navigation
   // While the notice is up the bar's Save would only be refused again: its
   // two choices are the way on, so Save is held.
   await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await expect(saveBar(page)).toContainText("changed while you were editing; choose above")
+  await expect(saveBar(page)).not.toContainText("out of range")
   // Another account taking over the tab lets the draft and its keys go
   // (forgetWorkingState), and the page starts again from the job as it is now.
   await page.route("**/api/v1/auth/session", (route) =>
