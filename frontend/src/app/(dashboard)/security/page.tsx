@@ -157,10 +157,11 @@ export default function SecurityOverviewPage() {
       <ExposureIdentity
         exposure={exposure}
         // Refused, the line has nothing to wait for: it says it is unreadable
-        // rather than standing as bones for good.
+        // rather than standing as bones for good, with no Retry, which would
+        // be refused the same.
         failed={reads.exposure.failed || reads.exposure.closed}
         stale={reads.exposure.stale}
-        onRetry={refreshExposure}
+        onRetry={reads.exposure.closed ? undefined : refreshExposure}
       />
 
       {/* Until every read has answered the findings are not known, and what
