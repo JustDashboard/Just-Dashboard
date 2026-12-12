@@ -31,8 +31,7 @@ function stateTone(stream: StreamEntry): DotTone {
  * The forwards as the thing they are: the host's ports on the left, each
  * drawn as the service its number is (5432 as PostgreSQL), nginx's stream
  * module in the middle, and on the right every address those ports are
- * handed to. The overview's route picture (`route-picture.tsx`) with ports
- * where the domains are, and since 0.9.1 the same `WireFlow`.
+ * handed to, as a `WireFlow`.
  *
  * A port open to anyone is drawn in the warning colour, a database port open
  * to anyone in the danger one; a port nginx does not hold is a dashed red

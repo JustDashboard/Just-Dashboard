@@ -355,8 +355,29 @@ func TestRemovingTheEngineWaitsForOpenSessions(t *testing.T) {
 	svc := newTestService(t, &fakeEngine{})
 	svc.live["abc"] = 2
 	var busy *BusyError
-	if err := svc.RemoveEngine(context.Background()); !errors.As(err, &busy) || busy.Live != 2 {
+	if err := svc.RemoveEngine(context.Background()); !errors.As(err, &busy) || busy.Live != 2 ||
+		busy.Error() != "2 remote sessions are open; end them before removing the engine" {
 		t.Fatalf("removed under open sessions: %v", err)
+	}
+}
+
+// A computer in a session is not removed, and the refusal names the
+// computer rather than the engine, which the page says in its own words.
+func TestRemovingAComputerWaitsForItsSessionAndSaysSo(t *testing.T) {
+	ctx := context.Background()
+	svc := newTestService(t, &fakeEngine{})
+	pc, err := svc.Add(ctx, ComputerInput{Name: "office-pc", OS: "windows", Host: "office-pc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.live[pc.ID] = 1
+	var busy *BusyError
+	if err := svc.Delete(ctx, pc.ID); !errors.As(err, &busy) ||
+		busy.Error() != "a remote session is open; end it before removing this computer" {
+		t.Fatalf("removed under its session: %v", err)
+	}
+	if _, err := svc.Computer(ctx, pc.ID); err != nil {
+		t.Fatalf("refused, yet gone: %v", err)
 	}
 }
 

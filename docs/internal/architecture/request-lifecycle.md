@@ -448,7 +448,7 @@ the [route table](../backend/databases.md#routes).
   `JD_LOG_ROOTS` itself: the live file passing says nothing about where `app.log.1` leads. The reads the
   service logs added sit at `read` beside their siblings: `GET /logs/source`, `GET
   /databases/{id}/logs/sources` and `/querylog`, `GET /proxy/sites/{name}/requests` with `/stream` and
-  `/export`, `agent=` and `referer=` on a deployment's request routes, and `container=`/`stack=` on `GET
+  `/export` (and `GET /proxy/requests`, every site's record as one window), `agent=` and `referer=` on a deployment's request routes, and `container=`/`stack=` on `GET
   /docker/events` and its socket (refused with a 400 before the upgrade). The per-feature log reads they
   replaced — `/docker/containers/{id}/logs` and its `/stream`, `/docker/stacks/{name}/logs/stream`,
   `/systemd/{name}/journal` and its `/stream`, and `/pm2/{name}/logs/stream` — are gone, so no second

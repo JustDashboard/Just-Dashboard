@@ -3,8 +3,8 @@ import {
   bridgeSettings,
   defaultSessionMode,
   candidates,
+  peerNamed,
   combosFor,
-  computerHues,
   desktopApp,
   displaySize,
   pathLabel,
@@ -12,11 +12,13 @@ import {
   peerOS,
   reachability,
   sessionMode,
+  settledMode,
   sessionProblem,
   screenShape,
   streamOverscan,
   streamPageUrl,
   streamStage,
+  tailnetState,
 } from "./remote-desktop"
 
 const peer = (over) => ({
@@ -85,21 +87,67 @@ describe("candidates", () => {
     expect(offered.map((p) => p.id)).toEqual(["pc", "mac"])
     expect(peerOS("darwin")).toBe("macos")
     expect(peerOS("android")).toBeUndefined()
+
+    // Added by its full MagicDNS name, its host name, or matched by the
+    // backend to the device: each is taken, not offered again.
+    expect(
+      candidates(tailnet, [view({ host: "Workshop-PC.example.ts.net." })]).map((p) => p.id),
+    ).toEqual(["added", "mac"])
+    expect(candidates(tailnet, [view({ host: "studio" })]).map((p) => p.id)).toEqual([
+      "added",
+      "pc",
+    ])
+    expect(
+      candidates(tailnet, [view({ host: "10.0.0.4", peer: peer({ id: "pc" }) })]).map((p) => p.id),
+    ).toEqual(["added", "mac"])
+  })
+
+  test("takes only the device an address names, not every device sharing a host name", () => {
+    // Two machines both called DESKTOP: the tailnet names them desktop and
+    // desktop-1. A computer added as "desktop" is the first one only.
+    const twins = {
+      installed: true,
+      running: true,
+      peers: [
+        peer({
+          id: "one",
+          name: "DESKTOP",
+          dnsName: "desktop-1.example.ts.net.",
+          address: "100.64.0.1",
+        }),
+        peer({
+          id: "two",
+          name: "DESKTOP",
+          dnsName: "desktop.example.ts.net.",
+          address: "100.64.0.2",
+        }),
+      ],
+    }
+    const ids = (host) => candidates(twins, [view({ host })]).map((p) => p.id)
+    expect(ids("desktop")).toEqual(["one"])
+    expect(ids("Desktop-1.")).toEqual(["two"])
+    expect(ids("DESKTOP-1.EXAMPLE.TS.NET")).toEqual(["two"])
+    expect(ids("100.64.0.2")).toEqual(["one"])
+    // Neither device's own name says which one "lab" is, so neither is taken.
+    const lab = {
+      ...twins,
+      peers: [
+        peer({ id: "a", name: "lab", dnsName: "", address: "100.64.0.3" }),
+        peer({ id: "b", name: "LAB", dnsName: "", address: "100.64.0.4" }),
+      ],
+    }
+    expect(candidates(lab, [view({ host: "lab" })]).map((p) => p.id)).toEqual(["a", "b"])
+    expect(peerNamed("lab", lab.peers)).toBeUndefined()
+    expect(peerNamed("", twins.peers)).toBeUndefined()
+    expect(peerNamed("example", twins.peers)).toBeUndefined()
   })
 })
 
-describe("computerHues", () => {
-  test("deals hues in the order computers were added, so a new one moves nobody", () => {
-    const first = computerHues([view({ id: "b", createdAt: 2 }), view({ id: "a", createdAt: 1 })])
-    const later = computerHues([
-      view({ id: "a", createdAt: 1 }),
-      view({ id: "b", createdAt: 2 }),
-      view({ id: "c", createdAt: 3 }),
-    ])
-    expect(later.get("a")).toBe(first.get("a"))
-    expect(later.get("b")).toBe(first.get("b"))
-    expect(new Set(later.values()).size).toBe(3)
-    expect([...later.values()]).not.toContain("var(--tag-slate)")
+describe("tailnetState", () => {
+  test("says a tailnet that cannot carry a session apart from one that can", () => {
+    expect(tailnetState({ installed: true, running: true })).toBe("on")
+    expect(tailnetState({ installed: true, running: false })).toBe("off")
+    expect(tailnetState({ installed: false, running: false })).toBe("absent")
   })
 })
 
@@ -137,6 +185,8 @@ describe("overviewVerdict", () => {
     expect(overviewVerdict(overview([view()], "missing")).label).toBe("Engine not running")
     expect(overviewVerdict(overview([view({ live: 2 })])).label).toBe("2 sessions open")
     expect(overviewVerdict(overview([view(), view({ id: "b" })])).label).toBe("All 2 ready")
+    // One computer is not "All 1".
+    expect(overviewVerdict(overview([view()])).label).toBe("Ready")
     const half = overviewVerdict(
       overview([view(), view({ id: "b", reach: { state: "offline", checkedAt: 0 } })]),
     )
@@ -187,11 +237,30 @@ describe("pathLabel", () => {
   })
 })
 
+describe("settledMode", () => {
+  test("moves an unchosen session to its computer's mode once, on the first reading", () => {
+    const first = { chosen: false, settled: false, mode: "control" }
+    expect(settledMode({ ...first, preferred: undefined })).toEqual({ settled: false })
+    expect(settledMode({ ...first, preferred: "stream" })).toEqual({ settled: true, to: "stream" })
+    expect(settledMode({ ...first, preferred: "control" })).toEqual({ settled: true })
+    // Settled in Control, a later reading that the Mac is paired, or a slow
+    // bridge's reading that it is not, moves nothing.
+    expect(settledMode({ ...first, settled: true, preferred: "stream" })).toEqual({
+      settled: true,
+    })
+    expect(
+      settledMode({ chosen: false, settled: true, mode: "stream", preferred: "control" }),
+    ).toEqual({ settled: true })
+    // A mode the address or the reader chose is never moved.
+    expect(settledMode({ ...first, chosen: true, preferred: "stream" })).toEqual({ settled: true })
+  })
+})
+
 describe("defaultSessionMode", () => {
   test("opens a Mac paired with Sunshine in Stream and everything else in Control", () => {
-    expect(defaultSessionMode({ os: "macos", streamHostId: 41 })).toBe("stream")
-    expect(defaultSessionMode({ os: "macos", streamHostId: 0 })).toBe("control")
-    expect(defaultSessionMode({ os: "windows", streamHostId: 41 })).toBe("control")
+    expect(defaultSessionMode({ os: "macos", streamPaired: true })).toBe("stream")
+    expect(defaultSessionMode({ os: "macos", streamPaired: false })).toBe("control")
+    expect(defaultSessionMode({ os: "windows", streamPaired: true })).toBe("control")
   })
 })
 

@@ -110,7 +110,7 @@ export function DumpsPicture({
       }
       hint={
         <Link
-          href={`/backups?database=${id}`}
+          href={`/backups/new?database=${id}`}
           className="rounded-sm underline underline-offset-2 focus-ring"
         >
           Manage backup schedule

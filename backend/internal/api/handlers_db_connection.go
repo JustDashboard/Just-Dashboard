@@ -20,6 +20,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -238,6 +239,10 @@ type forgottenConnection struct {
 	// pooler is what became of the connection's pooler container, when it
 	// had one: it goes with the connection, and the entry says so.
 	pooler string
+	// backupJobs are the backup jobs that stopped dumping the connection, and
+	// backupJobsKept those that dumped nothing else and still name it
+	// (backups.Store.DropDatabaseDump).
+	backupJobs, backupJobsKept []string
 }
 
 // audited adds the mark to the audit detail of the request that forgot the
@@ -245,7 +250,7 @@ type forgottenConnection struct {
 // what the next sync does, so the entry that records the one records the
 // other.
 func (f forgottenConnection) audited(detail map[string]any) map[string]any {
-	if !f.ignored && f.pooler == "" {
+	if !f.ignored && f.pooler == "" && len(f.backupJobs) == 0 && len(f.backupJobsKept) == 0 {
 		return detail
 	}
 	if detail == nil {
@@ -256,6 +261,12 @@ func (f forgottenConnection) audited(detail map[string]any) map[string]any {
 	}
 	if f.pooler != "" {
 		detail["pooler"] = f.pooler
+	}
+	if len(f.backupJobs) > 0 {
+		detail["backupJobs"] = f.backupJobs
+	}
+	if len(f.backupJobsKept) > 0 {
+		detail["backupJobsKept"] = f.backupJobsKept
 	}
 	return detail
 }
@@ -282,13 +293,30 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 		// once the row, and the string with it, has gone.
 		poolerConn, poolerDSN, _ = s.dbConnRow(ctx, id)
 	}
-	result, err := s.Store.DB.ExecContext(ctx,
+	// The row and every backup job's dump of it go in one transaction: a job
+	// left dumping a connection that is gone fails every run, and a forget
+	// that cannot change the jobs is better refused than half done.
+	tx, err := s.Store.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return forgottenConnection{}, httpx.Internal(err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx,
 		`DELETE FROM db_connections WHERE id=? AND NOT EXISTS (SELECT 1 FROM deploy_database_bindings WHERE connection_id=?)`, id, id)
 	if err != nil {
 		return forgottenConnection{}, httpx.Internal(err)
 	}
 	if affected, _ := result.RowsAffected(); affected != 1 {
 		return forgottenConnection{}, nil
+	}
+	// A backup job that dumps it would fail every run, its files with it;
+	// one that keeps something else to back up stops dumping it instead.
+	backupJobs, backupJobsKept, err := backups.DropDatabaseDumpIn(ctx, tx, id)
+	if err != nil {
+		return forgottenConnection{}, httpx.Internal(fmt.Errorf("taking the connection off the backup jobs that dump it: %w", err))
+	}
+	if err := tx.Commit(); err != nil {
+		return forgottenConnection{}, httpx.Internal(err)
 	}
 	s.modules.dbs.Close(id)
 	s.dbConns.forget(id)
@@ -299,8 +327,9 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 	}
 	return forgottenConnection{
 		removed: true, origin: origin,
-		ignored: s.afterConnectionForgotten(ctx, id, origin, actor),
-		pooler:  s.forgetPooler(ctx, pooler, poolerConn, poolerDSN),
+		ignored:    s.afterConnectionForgotten(ctx, id, origin, actor),
+		pooler:     s.forgetPooler(ctx, pooler, poolerConn, poolerDSN),
+		backupJobs: backupJobs, backupJobsKept: backupJobsKept,
 	}, nil
 }
 

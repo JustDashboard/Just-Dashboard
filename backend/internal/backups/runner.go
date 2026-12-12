@@ -184,8 +184,15 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 				r.log.Warn("backup recovery check failed", "job", job.Name, "run", runID)
 			}
 		}
-		if pruneErr := r.prune(ctx, job); pruneErr != nil {
+		notes, pruneErr := r.prune(ctx, job)
+		if pruneErr != nil {
 			r.log.Warn("retention prune failed", "job", job.Name, "err", pruneErr)
+			notes = append(notes, pruneErr.Error())
+		}
+		// The run stays a success: its own archive is whole. What retention
+		// could not remove is said where the job's page shows it.
+		for _, note := range notes {
+			r.appendRunLog(ctx, runID, "\n"+note+"\n")
 		}
 	}
 	readCtx, readCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -206,10 +213,16 @@ const noRoomAutomaticTestNote = "\nSKIPPED: the automatic restore test could not
 const unreachableAutomaticTestNote = "\nSKIPPED: the automatic restore test could not run to its end, because Docker does not answer. Once it does, use Verify restore to test this run.\n"
 
 func (r *Runner) skippedAutomaticTest(ctx context.Context, runID int64, note string) {
+	r.appendRunLog(ctx, runID, note)
+}
+
+// appendRunLog adds to a run's log once the run is recorded, for what
+// happens after its archive is written.
+func (r *Runner) appendRunLog(ctx context.Context, runID int64, note string) {
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if _, err := r.store.st.DB.ExecContext(writeCtx, `UPDATE backup_runs SET log=substr(log || ?, -16000) WHERE id=?`, note, runID); err != nil {
-		r.log.Warn("the run's log could not say its automatic restore test was skipped", "run", runID, "err", err)
+		r.log.Warn("could not add to a run's log", "run", runID, "err", err)
 	}
 }
 
@@ -235,7 +248,7 @@ func (r *Runner) performWithManifest(ctx context.Context, job *Job, runID int64,
 		// A source that contains the staging directory would archive the
 		// archive being written. The dashboard's own data directory is the
 		// one source where that is legitimate — and it is excluded there.
-		if relative, err := filepath.Rel(source, r.stage); err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !excluded(r.stage, job.Excludes) {
+		if relative, err := filepath.Rel(source, r.stage); err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !Excluded(r.stage, job.Excludes) {
 			return "", 0, manifest, fmt.Errorf("backup staging %s must be outside every source directory, or excluded", r.stage)
 		}
 	}
@@ -369,6 +382,13 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 
 	count := 0
 	archivedSnapshots := map[string]bool{}
+	// A destination inside a source would put every earlier archive into
+	// the next one. A save refuses that now; a job saved before still runs,
+	// and passes over its own destination.
+	ownDestination, saidOwn := "", false
+	if job.TargetKind == TargetLocal && strings.TrimSpace(job.Target.Path) != "" {
+		ownDestination = filepath.Clean(job.Target.Path)
+	}
 	for index, source := range job.Sources {
 		if ctx.Err() != nil {
 			return 0, count, ctx.Err()
@@ -384,7 +404,14 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 			if sqliteSidecar(path, snapshots) {
 				return nil
 			}
-			if excluded(path, job.Excludes) {
+			if ownDestination != "" && info.IsDir() && path == ownDestination {
+				if !saidOwn {
+					fmt.Fprintf(logBuf, "left out %s: it is where this backup writes its archives\n", path)
+					saidOwn = true
+				}
+				return filepath.SkipDir
+			}
+			if Excluded(path, job.Excludes) {
 				if info.IsDir() {
 					return filepath.SkipDir
 				}
@@ -524,11 +551,16 @@ func archiveStagedFile(tw *tar.Writer, extra archiveExtra) error {
 	return nil
 }
 
-// excluded matches a path against glob patterns, testing both the full path
+// Excluded matches a path against glob patterns, testing both the full path
 // and the base name so "*.log" and "/var/cache/*" both behave as expected.
-func excluded(path string, patterns []string) bool {
+// A trailing slash is read as the folder it names: a save trims it now
+// (normaliseExcludes), and jobs saved before that still carry it.
+func Excluded(path string, patterns []string) bool {
 	base := filepath.Base(path)
 	for _, p := range patterns {
+		if p != "/" {
+			p = strings.TrimRight(p, "/")
+		}
 		if p == "" {
 			continue
 		}
@@ -584,25 +616,28 @@ func writeNewFile(path string, data []byte) error {
 // An imported job is never pruned, and neither is an imported run: those
 // archives were written by another server, which may still be keeping them
 // by its own rules, and this one has no business deleting them.
-func (r *Runner) prune(ctx context.Context, job *Job) error {
+//
+// notes are the older archives it could not remove and went on past, one
+// line each, for the run's log.
+func (r *Runner) prune(ctx context.Context, job *Job) (notes []string, err error) {
 	if job.Imported {
-		return nil
+		return nil, nil
 	}
 	if job.Retention <= 0 && job.RetentionDays <= 0 {
-		return nil
+		return nil, nil
 	}
 	runs, err := r.store.SuccessfulRuns(ctx, job.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	expired := pruneCandidates(runs, job.Retention, job.RetentionDays, time.Now())
 	if len(expired) == 0 {
-		return nil
+		return nil, nil
 	}
 	var secrets *TargetSecrets
 	if job.TargetKind != TargetLocal {
 		if secrets, err = r.store.Secrets(ctx, job.ID); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, old := range expired {
@@ -630,10 +665,10 @@ func (r *Runner) prune(ctx context.Context, job *Job) error {
 			case TargetLocal:
 				path, err := r.store.paths.ResolveEntry(old.Artifact)
 				if err != nil {
-					return err
+					return fmt.Errorf("could not remove the older backup %s: %w", old.Artifact, err)
 				}
 				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-					return err
+					return fmt.Errorf("could not remove the older backup %s: %w", old.Artifact, err)
 				}
 				if hasSidecar(old) {
 					_ = os.Remove(path + sidecarSuffix)
@@ -647,6 +682,7 @@ func (r *Runner) prune(ctx context.Context, job *Job) error {
 				target, pin := r.store.transferJob(job, old)
 				if err := deleteArtifact(ctx, target, secrets, pin, old.Artifact); err != nil {
 					r.log.Warn("could not delete remote artifact", "key", old.Artifact, "err", err)
+					notes = append(notes, fmt.Sprintf("could not remove the older backup %s: %v", old.Artifact, err))
 					return nil
 				}
 				if hasSidecar(old) {
@@ -658,10 +694,10 @@ func (r *Runner) prune(ctx context.Context, job *Job) error {
 			return r.store.DeleteRun(ctx, old.ID)
 		}()
 		if pruneErr != nil {
-			return pruneErr
+			return notes, pruneErr
 		}
 	}
-	return nil
+	return notes, nil
 }
 
 // hasSidecar says whether a run's archive was written with its manifest beside

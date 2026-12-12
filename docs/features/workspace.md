@@ -63,7 +63,7 @@ App the dashboard sets up for itself and each person's own GitHub sign-in ([how 
 <p align="center"><b>Excalidraw</b><br><sub>Drawings kept on the server and edited together live</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/remote-desktop.png"><img src="../readme/remote-desktop.png" alt="The Remote Desktop overview drawing this browser, the server and four computers"></a>
+<a href="../readme/remote-desktop.png"><img src="../readme/remote-desktop.png" alt="The Remote Desktop overview with four computers as cards and a desktop on the tailnet to add"></a>
 <p align="center"><b>Remote Desktop</b><br><sub>Your own PCs and Macs in a tab, over Tailscale</sub></p>
 </td>
 </tr>

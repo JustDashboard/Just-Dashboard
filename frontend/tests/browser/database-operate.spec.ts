@@ -677,7 +677,7 @@ test("backups show their schedule action and every dump without metric cards", a
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Manage backup schedule" })).toHaveAttribute(
     "href",
-    "/backups?database=1",
+    "/backups/new?database=1",
   )
 
   await expect(dumpRow(page, "shop_main-new.dump")).toContainText("before the migration")
@@ -787,7 +787,7 @@ test("the backup schedule keeps its state and next run beside its action", async
   await expect(page.getByText("Nightly database dump · Paused")).toBeVisible()
   await expect(page.getByRole("link", { name: "Manage backup schedule" })).toHaveAttribute(
     "href",
-    "/backups?database=1",
+    "/backups/new?database=1",
   )
   enabled = true
   await page.reload()

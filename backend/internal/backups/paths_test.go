@@ -58,7 +58,7 @@ func TestExistingBackupRechecksRootsAndCanBeRepaired(t *testing.T) {
 	if _, err := os.Stat(job.Target.Path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("blocked run touched its target: %v", err)
 	}
-	job.Sources = []string{root}
+	job.Sources = []string{filepath.Join(root, "data")}
 	if _, err := restricted.Update(ctx, job.ID, job, nil); err != nil {
 		t.Fatalf("could not repair invalid legacy job: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestBackupArtifactReadsRespectCurrentRoots(t *testing.T) {
 	defer db.Close()
 	root, outside := t.TempDir(), t.TempDir()
 	s := NewStore(db, nil, files.New([]string{root}))
-	job, err := s.Create(ctx, &Job{Name: "archive", Sources: []string{root}, TargetKind: TargetLocal, Target: TargetConfig{Path: root}}, nil)
+	job, err := s.Create(ctx, &Job{Name: "archive", Sources: []string{filepath.Join(root, "data")}, TargetKind: TargetLocal, Target: TargetConfig{Path: filepath.Join(root, "archives")}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

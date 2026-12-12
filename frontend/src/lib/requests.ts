@@ -235,12 +235,21 @@ export function requestURI(entry: RequestEntry): string {
 }
 
 /**
+ * The site a request was read from, in a record merged across several: a
+ * sequence numbers a request within one route's record, so two sites' rows
+ * can carry the same one.
+ */
+function originKey(entry: RequestEntry): string {
+  return entry.site ? `${entry.site}:` : ""
+}
+
+/**
  * A stable identity for a row, so a live prepend does not remount the list.
  * The server's sequence is the identity where there is one; the composite is
  * for rows from a record too old to carry it.
  */
 export function requestKey(entry: RequestEntry, index: number): string {
-  if (entry.seq) return `s${entry.seq}`
+  if (entry.seq) return `${originKey(entry)}s${entry.seq}`
   return `${entry.time}:${entry.method}:${entry.status}:${entry.path}:${index}`
 }
 
@@ -252,8 +261,9 @@ export function requestKey(entry: RequestEntry, index: number): string {
  * every time a newer request lands above it.
  */
 export function requestIdentity(entry: RequestEntry): string {
-  if (entry.seq) return `s${entry.seq}`
+  if (entry.seq) return `${originKey(entry)}s${entry.seq}`
   return [
+    entry.site ?? "",
     entry.time,
     entry.method,
     entry.status,

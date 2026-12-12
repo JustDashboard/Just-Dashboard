@@ -1,27 +1,18 @@
 "use client"
 
-import { useId, useMemo, useRef, useState } from "react"
-import Link from "next/link"
-import { ArrowRight, FileText, Warning } from "@/components/icons"
+import { useId, useRef, useState } from "react"
+import { Warning } from "@/components/icons"
 import { ApiError, get, put } from "@/lib/api"
-import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ProxyMetrics } from "@/lib/proxy/types-metrics"
-import type { SiteTrafficReading } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Stale } from "@/components/stale"
-import { ChartPanel } from "@/components/chart-panel"
-import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
 import { Status } from "@/components/status-dot"
 import { ErrorState, Notice } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
 import { ProductLogo } from "@/components/product-logo"
 import { cn } from "@/lib/utils"
-import { sitePath } from "@/components/proxy/site-verbs"
 import {
   connectionStates,
   mergeSeries,
@@ -31,106 +22,13 @@ import {
   readingsStopped,
   type MetricsSeries,
 } from "@/components/proxy/live-metrics-series"
-import { edgeTraffic } from "@/components/proxy/site-traffic"
 
 /**
- * Module constants: `ChartPanel` is memoised on its props, and a series array
- * rebuilt per render is a chart rebuilt per render.
- */
-const EDGE_SERIES: Series[] = [
-  // The chart ramp's blue rather than the brand, which is near white and drew
-  // the hour as a grey wash under the coloured error lines.
-  { key: "total", label: "Requests", color: "var(--chart-2)", kind: "area" },
-  { key: "refused", label: "4xx client error", color: "var(--warning)", kind: "line" },
-  { key: "failed", label: "5xx server error", color: "var(--destructive)", kind: "line" },
-]
-
-const count = (value: number) => Math.round(value).toLocaleString()
-
-/**
- * What came through the edge this last hour, minute by minute: every site's
- * access record added up — nginx's files and the Docker Caddy ingress's
- * routes alike — so the reading is the host's traffic whichever engine holds
- * ports 80 and 443. It used to be nginx's stub_status alone, which on a host
- * where the ingress answers counted nothing and drew two zeros forever; those
- * counters are still here, under the chart, for the nginx they describe.
- *
- * The records are polled, so nothing here is drawn as live (§11).
- */
-export function LiveTraffic({
-  admin,
-  nginx,
-  sites,
-  error,
-  onRetry,
-}: {
-  admin: boolean
-  /** nginx is on this host, so its own counters are offered under the chart. */
-  nginx: boolean
-  sites?: SiteTrafficReading[]
-  error?: Error
-  onRetry?: () => void
-}) {
-  const read = useMemo(() => (sites ?? []).filter((s) => s.status === "available"), [sites])
-  const points = useMemo(() => edgeTraffic(read), [read])
-  const rows = useMemo<ChartRowLike[]>(
-    () =>
-      points.map((p) => ({
-        ts: Date.parse(p.start),
-        total: p.total,
-        refused: p.refused,
-        failed: p.failed,
-      })),
-    [points],
-  )
-
-  return (
-    <Panel plain aria-label="Live traffic">
-      <PanelHeader
-        title="Live traffic"
-        count={
-          sites &&
-          read.length > 0 &&
-          `Last hour across ${plural(read.length, "site")}, by the minute`
-        }
-      />
-      <PanelBody className="space-y-4 pt-2">
-        {error ? (
-          <ErrorState error={error} what="the sites' access logs" onRetry={onRetry} />
-        ) : sites && read.length === 0 ? (
-          <QuietEdge sites={sites} />
-        ) : (
-          // The same chart before the first read as after it, so the band
-          // under it is not pushed down when the readings land. Four tiles
-          // stood over it (Requests, This hour, Server errors, Served): the
-          // chart's legend says the minutes, and the band under it the
-          // hour's requests and 5xx, so the tiles said each figure twice.
-          <div className="animate-rise space-y-4">
-            {/* As tall as the chart and its legend, which an empty chart does not draw. */}
-            <div className="min-h-[329px]">
-              <ChartPanel
-                plain
-                title="Requests a minute"
-                rows={rows}
-                series={EDGE_SERIES}
-                height={180}
-                format={count}
-                showPeaks={false}
-                note={sites ? "No requests in the last hour." : "Reading the access logs…"}
-              />
-            </div>
-          </div>
-        )}
-        {nginx && <NginxCounters admin={admin} />}
-      </PanelBody>
-    </Panel>
-  )
-}
-
-/**
- * nginx's own requests and connections, as its stub_status counts them — a
- * strip under the edge's chart rather than the panel's headline, because it
- * counts only what nginx answers.
+ * nginx's own requests and connections, as its stub_status counts them: a
+ * card under the Traffic page's sites rather than a headline, because it
+ * counts only what nginx answers. It stood under a chart of the hour on the
+ * proxy's overview, which went when the overview was cut to what its reader
+ * asks first (11 Dec 2026); the hour is this page's.
  *
  * The server reads the counters every five seconds from a status server it
  * writes into conf.d on loopback only, and only while an administrator has
@@ -138,7 +36,7 @@ export function LiveTraffic({
  * lacks on the same cadence, and not while the tab is hidden. It is a poll,
  * so nothing here is drawn as live (§11).
  */
-function NginxCounters({ admin }: { admin: boolean }) {
+export function NginxCounters({ admin }: { admin: boolean }) {
   const held = useRef<MetricsSeries | undefined>(undefined)
   const [switching, setSwitching] = useState<"on" | "off">()
   // Not asked while a switch is in flight: the file goes in before nginx
@@ -314,57 +212,4 @@ function Readings({
       )}
     </span>
   )
-}
-
-/**
- * Live traffic on a host where no site keeps a record the dashboard reads:
- * why there is nothing to count, and the page that says what each site
- * logs — the site's own where there is one, Sites otherwise.
- */
-function QuietEdge({ sites }: { sites: SiteTrafficReading[] }) {
-  const only = sites.length === 1 ? sites[0] : undefined
-  // The server's reason, where it gives one, is the why: led by our own
-  // "writes no access log the dashboard can read", a reason that said the
-  // requests go to nginx's shared log read as the opposite.
-  const why = only?.reason ? sentence(only.reason) : undefined
-  return (
-    <OverviewEmpty
-      // The engine whose log is missing, with the log in its corner: the
-      // chart glyph said "traffic" about a block whose news is that there is
-      // none to draw.
-      mark={
-        <EmptyMark
-          product={sites.some((s) => s.engine === "caddy-ingress") ? "caddy" : "nginx"}
-          corner={FileText}
-        />
-      }
-      title="No traffic to count yet"
-      action={
-        sites.length > 0 && (
-          <Button asChild size="sm" variant="outline">
-            <Link href={only ? sitePath(only.site) : "/proxy/sites"}>
-              {only ? `Open the ${only.site} site` : "Open Sites"}
-              <ArrowRight />
-            </Link>
-          </Button>
-        )
-      }
-    >
-      {sites.length === 0
-        ? "No site is configured yet. Each site's requests are counted here, minute by minute, from its access log."
-        : why
-          ? `${why} Add an access_log line to it and its requests are counted here.`
-          : `${
-              only
-                ? `${only.site} writes no access log`
-                : `None of ${plural(sites.length, "site")} writes an access log`
-            } the dashboard can read, so there are no requests to count.`}
-    </OverviewEmpty>
-  )
-}
-
-/** A reason the server words in lower case without a stop, as a sentence. */
-function sentence(text: string): string {
-  const trimmed = text.trim().replace(/\.$/, "")
-  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}.`
 }

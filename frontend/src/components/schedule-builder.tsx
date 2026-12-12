@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { describeCron, isValidCron, nextCronRun, nextCronRunsIn } from "@/lib/cron"
+import { describeCron, isValidCron, nextCronRun, nextCronRunsIn, zoneName } from "@/lib/cron"
 import { calendarDate, clock } from "@/lib/format"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { Input } from "@/components/ui/input"
@@ -203,7 +203,7 @@ export function ScheduleBuilder({
             htmlFor={`${idPrefix}-time`}
             // The field draws its clock in the browser's own convention, which
             // may be twelve-hour, so the hint says only whose clock it is.
-            hint={timeZone ? `In ${timeZone}.` : "Server time."}
+            hint={timeZone ? `In ${zoneName(timeZone)}.` : "Server time."}
           >
             {fields.preset === "hourly" ? (
               <Input

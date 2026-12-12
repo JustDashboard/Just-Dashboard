@@ -28,6 +28,10 @@ type Store struct {
 	// describeDatabase is the Databases owner's answer for a saved connection
 	// id; nil means a job's dump list is bounded but not checked for existence.
 	describeDatabase func(context.Context, int64) (DatabaseDescription, error)
+	// staging and hostRoot are for the checks only a save makes
+	// (save_checks.go); empty skips them.
+	staging  string
+	hostRoot string
 }
 
 func NewStore(st *store.Store, sealer *auth.Sealer, pathServices ...*files.Service) *Store {
@@ -244,7 +248,14 @@ func (s *Store) Secrets(ctx context.Context, id int64) (*TargetSecrets, error) {
 }
 
 func (s *Store) Create(ctx context.Context, j *Job, secrets *TargetSecrets) (*Job, error) {
-	if err := s.ValidatePaths(j); err != nil {
+	// A partner job is the copy of a job saved here already, made when Just
+	// Hub pairs the two servers: it takes the job as it is, and a pairing
+	// must not fail on a check that job was saved before.
+	check := s.validateForSave
+	if j.Peer != "" {
+		check = func(_ context.Context, j *Job) error { return s.ValidatePaths(j) }
+	}
+	if err := check(ctx, j); err != nil {
 		return nil, err
 	}
 	if err := checkPartner(j); err != nil {
@@ -297,7 +308,7 @@ func (s *Store) Update(ctx context.Context, id int64, j *Job, secrets *TargetSec
 	// A partner job stays one: an edit cannot point it off the tailnet's
 	// SFTP or stop it encrypting (partner.go).
 	j.Peer, j.SourceJobID, j.PeerName = current.Peer, current.SourceJobID, current.PeerName
-	if err := s.ValidatePaths(j); err != nil {
+	if err := s.validateForSave(ctx, j); err != nil {
 		return nil, err
 	}
 	if err := checkPartner(j); err != nil {
@@ -317,8 +328,11 @@ func (s *Store) Update(ctx context.Context, id int64, j *Job, secrets *TargetSec
 		enabled = 1
 	}
 	sealed := ""
-	replaceSecrets := !secrets.Empty()
-	if replaceSecrets {
+	// Keys saved for one kind of destination are never carried to another:
+	// an edit that changes the kind without new keys drops them. The kinds
+	// that cannot work without keys were refused above.
+	replaceSecrets := !secrets.Empty() || current.TargetKind != j.TargetKind
+	if !secrets.Empty() {
 		var err error
 		sealed, err = s.sealer.Seal(encodeJSON(secrets))
 		if err != nil {
@@ -375,7 +389,17 @@ func (s *Store) AddDatabaseDump(ctx context.Context, id, connectionID int64) (*J
 		if !found {
 			job.DatabaseDumps = append(job.DatabaseDumps, connectionID)
 		}
-		if err := s.validateDatabaseDumps(ctx, job); err != nil {
+		// Adding a dump is a save of it, held to what a save asks of one.
+		var added func(int64, DatabaseDescription) error
+		if !found {
+			added = func(id int64, description DatabaseDescription) error {
+				if id != connectionID {
+					return nil
+				}
+				return refuseDumpWithoutDatabase(description)
+			}
+		}
+		if err := s.checkDatabaseDumps(ctx, job, added); err != nil {
 			return nil, err
 		}
 		if found {
@@ -392,6 +416,79 @@ func (s *Store) AddDatabaseDump(ctx context.Context, id, connectionID int64) (*J
 		}
 	}
 	return nil, ErrConflict
+}
+
+// DropDatabaseDump takes a forgotten connection off every job of this server
+// that dumps it and keeps something else to back up, each such job's revision
+// moved on so an open form sees the change. A job that dumped only that
+// connection keeps it, and fails each run saying so, rather than becoming a
+// job of nothing: what it was for is the operator's to decide. It answers
+// the names of the jobs changed and of those left as they were.
+func (s *Store) DropDatabaseDump(ctx context.Context, connectionID int64) (changed, kept []string, err error) {
+	tx, err := s.st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	changed, kept, err = DropDatabaseDumpIn(ctx, tx, connectionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return changed, kept, nil
+}
+
+// DropDatabaseDumpIn is DropDatabaseDump inside a transaction the caller
+// holds, so the connection's own removal and the jobs' change commit as one:
+// a forget that fails leaves both, and two forgets of one connection take it
+// off each job once.
+func DropDatabaseDumpIn(ctx context.Context, tx *sql.Tx, connectionID int64) (changed, kept []string, err error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, sources, database_dumps FROM backup_jobs WHERE imported = 0 AND database_dumps != '' AND database_dumps != '[]'`)
+	if err != nil {
+		return nil, nil, err
+	}
+	type update struct {
+		id    int64
+		dumps []int64
+	}
+	var updates []update
+	for rows.Next() {
+		var (
+			id                   int64
+			name, sources, dumps string
+		)
+		if err := rows.Scan(&id, &name, &sources, &dumps); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		list := decodeInt64s(dumps)
+		remaining := make([]int64, 0, len(list))
+		for _, dump := range list {
+			if dump != connectionID {
+				remaining = append(remaining, dump)
+			}
+		}
+		if len(remaining) == len(list) {
+			continue
+		}
+		if len(remaining) == 0 && len(decodeStrings(sources)) == 0 {
+			kept = append(kept, name)
+			continue
+		}
+		changed = append(changed, name)
+		updates = append(updates, update{id: id, dumps: remaining})
+	}
+	if err := rows.Close(); err != nil {
+		return nil, nil, err
+	}
+	for _, u := range updates {
+		if _, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET database_dumps = ?, revision = revision + 1 WHERE id = ?`, encodeJSON(u.dumps), u.id); err != nil {
+			return nil, nil, err
+		}
+	}
+	return changed, kept, nil
 }
 
 func (s *Store) Delete(ctx context.Context, id int64) error {
@@ -567,6 +664,26 @@ func (s *Store) DeleteRun(ctx context.Context, runID int64) error {
 func prepareRemoteTarget(j *Job, secrets *TargetSecrets, current *Job) error {
 	sameKind := current != nil && current.TargetKind == j.TargetKind && current.HasCredentials
 	switch j.TargetKind {
+	case TargetS3, TargetB2:
+		var keyID, secret string
+		if secrets != nil {
+			keyID, secret = strings.TrimSpace(secrets.AccessKeyID), strings.TrimSpace(secrets.SecretAccessKey)
+		}
+		if (keyID == "") != (secret == "") {
+			return errors.New("Enter both the access key ID and the secret access key.")
+		}
+		if keyID != "" || sameKind {
+			return nil
+		}
+		// Plain Amazon S3 may sign in with the server's own role. B2 and
+		// another service behind an endpoint have nothing to fall back on,
+		// and would fail at the first run.
+		if j.TargetKind == TargetB2 {
+			return errors.New("Backblaze B2 needs an access key ID and a secret access key.")
+		}
+		if strings.TrimSpace(j.Target.Endpoint) != "" {
+			return errors.New("This storage service needs an access key ID and a secret access key.")
+		}
 	case TargetSFTP:
 		if secrets.Empty() && !sameKind {
 			return errors.New("an SFTP destination needs a password or a private key")

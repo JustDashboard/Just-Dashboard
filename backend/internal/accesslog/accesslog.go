@@ -78,6 +78,11 @@ type Entry struct {
 	// it — or "crowdsec" for an address CrowdSec's list refused. Empty when
 	// no rule did (proxysvc/deployment_edge.go).
 	EdgeRule string `json:"edgeRule,omitempty"`
+	// Site is the proxy site whose record the request was read from, on an
+	// answer over several records (Store.Merged) — the name the proxy
+	// overview addresses the site by. Empty on a record read on its own,
+	// where the page already knows whose it is.
+	Site string `json:"site,omitempty"`
 
 	// at is unix nanoseconds, kept unexported so every consumer sorts and
 	// buckets on the same value rather than re-parsing a string.

@@ -279,34 +279,79 @@ func (s *Store) window(ctx context.Context, route string, filter Filter, minGap 
 			return hit, nil
 		}
 	}
-	snap, err := s.snapshot(ctx, route, now, minGap)
+	c := NewCollector(filter)
+	read, err := s.feed(ctx, route, filter, now, minGap, feeding{into: c, alone: true})
 	if err != nil {
 		return Window{}, err
 	}
-	s.enforceCap(route)
-	p := s.plan(ctx, route, filter, snap.span())
+	window := Window{Result: c.Result(), Coverage: read.coverage, Facts: read.facts}
+	if key != "" && read.archived {
+		s.cache.put(key, window, now)
+	}
+	return window, nil
+}
 
-	c := NewCollector(filter)
+// feeding is where one record's part of an answer goes: the collector, the
+// site its rows are stamped with (none for a record answered on its own),
+// and whether the collector is this record's alone, which decides what a
+// history that fails part way can still do about it.
+type feeding struct {
+	into  *Collector
+	site  string
+	alone bool
+	// merged is the routes of the merged answer this record is read for,
+	// whose cap Merged settles once each record is read (settleMerged);
+	// nil for a record answered on its own, which enforceCap keeps to the
+	// cap as it always has.
+	merged map[string]bool
+}
+
+// fedRecord is what reading one record into a collector found.
+type fedRecord struct {
+	coverage Coverage
+	facts    Facts
+	archived bool
+}
+
+// feed answers the filter over one route's record into a collector: the
+// history's part of the window, then memory's from where the two meet.
+func (s *Store) feed(ctx context.Context, route string, filter Filter, now time.Time, minGap time.Duration, to feeding) (fedRecord, error) {
+	snap, err := s.snapshot(ctx, route, now, minGap)
+	if err != nil {
+		return fedRecord{}, err
+	}
+	if to.merged == nil {
+		s.enforceCap(route)
+	}
+	p := s.plan(ctx, route, filter, snap.span())
+	c := to.into
 	if p.archive {
 		err := s.scanArchive(ctx, route, filter, p, func(e Entry) error {
-			c.Feed(e)
+			c.Feed(to.stamp(e))
 			return ctx.Err()
 		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return Window{}, ctx.Err()
-			}
+		switch {
+		case err == nil:
+		case ctx.Err() != nil:
+			return fedRecord{}, ctx.Err()
+		case to.alone:
 			// The history could not be read to the end: the answer is
 			// memory's alone, as it was before there was a history.
-			c, p = NewCollector(filter), answerPlan{complete: snap.complete, exists: snap.coverage.Exists, history: p.history}
+			*c = *NewCollector(filter)
+			p = answerPlan{complete: snap.complete, exists: snap.coverage.Exists, history: p.history}
+		default:
+			// Other records' requests are in the collector already, so
+			// what the history gave stays, memory answers from the cut as
+			// planned, and the answer says it is a floor.
+			p.complete = false
 		}
 	}
 	for _, entry := range snap.from(filter.Since, p.cut) {
 		if err := ctx.Err(); err != nil {
-			return Window{}, err
+			return fedRecord{}, err
 		}
 		if entry.at >= p.cut {
-			c.Feed(entry)
+			c.Feed(to.stamp(entry))
 		}
 	}
 	c.Format(snap.facts.Format)
@@ -318,11 +363,16 @@ func (s *Store) window(ctx context.Context, route string, filter Filter, minGap 
 	if p.from != nil {
 		coverage.From = p.from
 	}
-	window := Window{Result: c.Result(), Coverage: coverage, Facts: snap.facts}
-	if key != "" && p.archive {
-		s.cache.put(key, window, now)
+	return fedRecord{coverage: coverage, facts: snap.facts, archived: p.archive}, nil
+}
+
+// stamp names the site a row came from. The entry is a copy: a held one is
+// published to every reader and never written to.
+func (to feeding) stamp(e Entry) Entry {
+	if to.site != "" {
+		e.Site = to.site
 	}
-	return window, nil
+	return e
 }
 
 // heldSnapshot is a route's record as one answer reads it, taken under the
@@ -685,6 +735,25 @@ func (r *record) vanish() {
 	r.cursor = fileCursor{}
 	r.seeded, r.complete, r.exists = false, false, false
 	r.held.Store(0)
+}
+
+// shrink drops the oldest requests past limit, for a merged answer's share of
+// the store (settleMerged). Like trim, it copies, and the record no longer
+// reaches the start of what is retained.
+func (r *record) shrink(limit int) {
+	drop := len(r.entries) - limit
+	if drop <= 0 {
+		return
+	}
+	if drop >= len(r.entries) {
+		r.entries, r.ceil = nil, nil
+	} else {
+		r.entries = append([]Entry(nil), r.entries[drop:]...)
+		r.ceil = append([]int64(nil), r.ceil[drop:]...)
+	}
+	r.seqBase += uint64(drop)
+	r.complete = false
+	r.held.Store(int64(len(r.entries)))
 }
 
 // feed parses one line into the record.
