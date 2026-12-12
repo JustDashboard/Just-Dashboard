@@ -1,6 +1,7 @@
 package netx
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -245,7 +246,8 @@ func (s *Service) FinishSSHChange(ctx context.Context, change *SSHChange, applyE
 // either settled the change before (nothing written: refused here with
 // ErrSSHChangeSettled) or runs after the write and puts it back whole; it
 // never restores the snapshot while the apply waits to write, over a save
-// that another apply made meanwhile.
+// that another apply made meanwhile. A snapshot that is not what the files
+// hold now is refused too (ErrSSHSnapshotChanged).
 //
 // It takes the journal lock alone, not s.mu. The journal lock is what the
 // watchdog, boot recovery and every other reader or writer of the journal
@@ -271,8 +273,12 @@ func (s *Service) HoldSSHChange(change *SSHChange) (func(), error) {
 	case j.Phase != sshBegun:
 		err = ErrSSHChangeSettled
 	default:
-		j.Phase = "prepared"
-		err = j.save()
+		if path := snapshotBehind(j); path != "" {
+			err = fmt.Errorf("%w (%s)", ErrSSHSnapshotChanged, path)
+		} else {
+			j.Phase = "prepared"
+			err = j.save()
+		}
 	}
 	if err != nil {
 		unlockChange(lock)
@@ -280,6 +286,27 @@ func (s *Service) HoldSSHChange(change *SSHChange) (func(), error) {
 	}
 	var once sync.Once
 	return func() { once.Do(func() { unlockChange(lock) }) }, nil
+}
+
+// ErrSSHSnapshotChanged refuses the write of a change whose snapshot is not
+// what its files hold now. The apply has just found them as its plan read
+// them, under the lock every SSH write takes, so a snapshot that differs was
+// taken in between, while another save's files were on disk: one that save
+// then put back because sshd refused it or it did not take. Put back by this
+// change's watchdog, it would bring that refused configuration back.
+// Nothing was written.
+var ErrSSHSnapshotChanged = errors.New("the SSH configuration changed while this change was being set up; review it again")
+
+// snapshotBehind names the first file whose snapshot is not what it holds
+// now, or "" when every one is.
+func snapshotBehind(j *changeJournal) string {
+	for _, f := range j.Files {
+		now, err := saveNetworkFile(f.Path)
+		if err != nil || now.exists != f.Exists || !bytes.Equal(now.data, f.Data) {
+			return f.Path
+		}
+	}
+	return ""
 }
 
 // ErrSSHChangeRestored refuses a step of an apply after its write when the

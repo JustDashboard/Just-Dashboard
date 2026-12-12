@@ -275,6 +275,42 @@ func TestAnAbandonedSSHChangeLeavesAnotherSaveInPlace(t *testing.T) {
 	}
 }
 
+// A snapshot taken while another save's files were on disk (the request
+// read its plan, then that save wrote, then this change was begun, then that
+// save was refused and put its own files back) is not what the files hold
+// when this change writes. Its write is refused and the change is settled
+// with nothing put back: kept, its watchdog would restore the configuration
+// sshd had just refused.
+func TestASnapshotOfAnotherSavesFilesRefusesTheWrite(t *testing.T) {
+	h := pendingSSHHost(t)
+	// The other save's file, which sshd will refuse.
+	if err := os.WriteFile(h.dropIn, []byte("Port nonsense\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	change := h.begin(t, false)
+	// That save puts back what was there: no drop-in.
+	if err := os.Remove(h.dropIn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.HoldSSHChange(change); !errors.Is(err, ErrSSHSnapshotChanged) || !strings.Contains(err.Error(), h.dropIn) {
+		t.Fatalf("hold = %v", err)
+	}
+	if _, err := h.AbandonSSHChange(context.Background(), change); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the refused save's file came back: %v", err)
+	}
+	if j, _ := readChange(h.paths.Dir); j.Phase != "recovered" || j.Runtime != "not_applied" {
+		t.Fatalf("settled=%+v", j.ChangeStatus)
+	}
+
+	// A snapshot that matches is held as before.
+	h2 := pendingSSHHost(t)
+	h2.begin(t, false)
+	h2.write(t, false)
+}
+
 // The watchdog can fire while a pending apply still waits to write (another
 // apply holds the SSH write lock past the window). A begun change wrote
 // nothing, so the timer settles it without putting its snapshot back over

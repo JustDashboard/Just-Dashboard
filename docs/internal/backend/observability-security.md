@@ -861,7 +861,10 @@ denying the account. A `Match` block that sets its own
   settles a `begun` change without restoring anything (it wrote nothing, and its snapshot would undo a
   save another apply made while this one waited for the lock), the hold then refuses it
   (`ErrSSHChangeSettled`, nothing written), and a `prepared` change, from this release or a journal
-  0.9.2 left, is put back whole. The socket move, the one step after the write that a restore run
+  0.9.2 left, is put back whole. The hold also refuses a change whose snapshot is not what its files
+  hold at the write (`ErrSSHSnapshotChanged`, then abandoned with nothing put back): the plan was just
+  found current, so such a snapshot was taken while another save's files were on disk, one that save
+  then put back, and the watchdog would have restored that refused configuration. The socket move, the one step after the write that a restore run
   before it does not undo, runs through `netx.GuardSSHChange` (`SSHApplyPlan.GuardSocketMove`): under
   the journal lock while the change is still `prepared`, so the timer waits for it, and refused
   (`ErrSSHChangeRestored`) once the timer has put everything back. The hold, the guard, the abandon
