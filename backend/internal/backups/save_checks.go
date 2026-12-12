@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -274,17 +275,31 @@ func TryLocalTarget(ctx context.Context, path string) error {
 			break
 		}
 	}
-	var made []string
+	// Each folder it made, with what it was then: one is taken away only if
+	// the path still names that same folder (by device and inode), and only
+	// by rmdir, so a file, a link or another folder put there meanwhile, or a
+	// folder on the way swapped for a link elsewhere, is never removed. (An
+	// empty folder made after the try's own was deleted may reuse its inode;
+	// that one alone can still go.)
+	type madeFolder struct {
+		path string
+		info os.FileInfo
+	}
+	var made []madeFolder
 	defer func() {
 		for i := len(made) - 1; i >= 0; i-- {
-			_ = os.Remove(made[i])
+			if now, err := os.Lstat(made[i].path); err == nil && now.IsDir() && os.SameFile(now, made[i].info) {
+				_ = syscall.Rmdir(made[i].path)
+			}
 		}
 	}()
 	for i := len(missing) - 1; i >= 0; i-- {
 		err := tryLocalMkdir(missing[i], 0o700)
 		switch {
 		case err == nil:
-			made = append(made, missing[i])
+			if info, err := os.Lstat(missing[i]); err == nil {
+				made = append(made, madeFolder{missing[i], info})
+			}
 		case !errors.Is(err, os.ErrExist):
 			return err
 		}

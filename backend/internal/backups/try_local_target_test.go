@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -74,6 +75,57 @@ func TestBackupsTryLocalTargetTakesAwayOnlyWhatItMade(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(file); err != nil || string(raw) != "kept" {
 		t.Fatalf("the file in the way changed: %q %v", raw, err)
+	}
+
+	// What the try made is swapped mid-try (the folder it made is moved
+	// aside, so its inode stays in use) for a file, another folder, or a link
+	// to a folder elsewhere that holds an empty folder of the same name.
+	// None of them is what the try made, so none is taken away.
+	elsewhere := filepath.Join(root, "elsewhere")
+	if err := os.MkdirAll(filepath.Join(elsewhere, "child"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, swap := range []struct {
+		name string
+		put  func(path string) error
+		left func(path string) error
+	}{
+		{"a file", func(path string) error { return os.WriteFile(path, []byte("theirs"), 0o600) }, func(path string) error {
+			if raw, err := os.ReadFile(path); err != nil || string(raw) != "theirs" {
+				return errors.Join(err, errors.New("the file put there changed"))
+			}
+			return nil
+		}},
+		{"another folder", func(path string) error { return os.Mkdir(path, 0o700) }, func(path string) error {
+			_, err := os.Stat(path)
+			return err
+		}},
+		{"a link", func(path string) error { return os.Symlink(elsewhere, path) }, func(path string) error {
+			if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSymlink == 0 {
+				return errors.Join(err, errors.New("the link went"))
+			}
+			_, err := os.Stat(filepath.Join(elsewhere, "child"))
+			return err
+		}},
+	} {
+		parent := filepath.Join(root, "swap-"+strings.ReplaceAll(swap.name, " ", "-"))
+		deepest := filepath.Join(parent, "child", "leaf")
+		tryLocalMkdir = func(name string, perm os.FileMode) error {
+			if name == deepest {
+				if err := os.Rename(parent, parent+".moved"); err != nil {
+					return err
+				}
+				if err := swap.put(parent); err != nil {
+					return err
+				}
+			}
+			return os.Mkdir(name, perm)
+		}
+		_ = TryLocalTarget(ctx, deepest)
+		tryLocalMkdir = os.Mkdir
+		if err := swap.left(parent); err != nil {
+			t.Fatalf("%s put where the try had made a folder was taken away: %v", swap.name, err)
+		}
 	}
 
 	if err := TryLocalTarget(ctx, "relative/path"); !errors.Is(err, errRelativePath) {
