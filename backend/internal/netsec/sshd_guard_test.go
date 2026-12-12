@@ -96,6 +96,58 @@ func TestGuardRefusesListsThatAdmitNobody(t *testing.T) {
 	}
 }
 
+// A DenyUsers pattern with a host part refuses the account from that host
+// only, so it is not a list that admits nobody, nor one that shuts out every
+// account holding a key. And a host that also takes accounts from sssd, LDAP
+// or NIS logs people in as accounts no local file lists, so the list guard
+// does not judge it.
+func TestGuardKnowsADenyFromOneHostAndAccountsFromElsewhere(t *testing.T) {
+	current := &SSHDConfig{
+		Settings:      []SSHSetting{{Key: "permitrootlogin", Value: "no"}},
+		KeyedAccounts: []KeyedAccount{{User: "deploy", Keys: 1}},
+		loginAccounts: []loginAccount{{User: "root", Groups: []string{"root"}}, {User: "deploy", Groups: []string{"deploy"}}},
+	}
+	for _, change := range []map[string]string{
+		{"denyusers": "deploy@203.0.113.5"},
+		{"denyusers": "*@198.51.100.0/24"},
+		{"denyusers": "deploy@203.0.113.5", "passwordauthentication": "no", "kbdinteractiveauthentication": "no"},
+	} {
+		if err := guardSSHLockout(current, change); err != nil {
+			t.Errorf("%v: refused a deny from one host: %v", change, err)
+		}
+	}
+	if err := guardSSHLockout(current, map[string]string{"denyusers": "deploy"}); !errors.Is(err, ErrLockout) {
+		t.Errorf("a deny from everywhere: %v", err)
+	}
+
+	root := writeHost(t, map[string]string{
+		"/etc/passwd": "root:x:0:0:root:/root:/bin/bash\ndeploy:x:1000:1000::/home/deploy:/bin/bash\n",
+		"/etc/group":  "root:x:0:\ndeploy:x:1000:\n",
+	})
+	h := sshHost{root: root}
+	if addGroups(h, nil) == nil {
+		t.Fatal("no nsswitch.conf read as accounts from elsewhere")
+	}
+	for conf, local := range map[string]bool{
+		"passwd: files systemd\n":                     true,
+		"passwd:     compat\n":                        true,
+		"passwd: files [NOTFOUND=return] systemd\n":   true,
+		"passwd: files [ NOTFOUND=return ] systemd\n": true,
+		"group: files sss\npasswd: files\n":           true,
+		"# passwd: sss\npasswd: files\n":              true,
+		"passwd: sss files systemd\n":                 false,
+		"passwd: files ldap\n":                        false,
+		"passwd: files winbind\n":                     false,
+	} {
+		if err := os.WriteFile(filepath.Join(root, "etc", "nsswitch.conf"), []byte(conf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := addGroups(h, nil) != nil; got != local {
+			t.Errorf("%q: accounts judged %v, want %v", conf, got, local)
+		}
+	}
+}
+
 // A Match block's own authentication settings outlive a global change: one
 // this change leaves with no method at all is refused, with its line.
 func TestGuardRefusesAMatchBlockLeftWithNoWayIn(t *testing.T) {

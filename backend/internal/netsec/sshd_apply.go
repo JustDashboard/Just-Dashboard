@@ -1146,7 +1146,7 @@ func keyedLoginBlocked(accounts []KeyedAccount, eff func(string) string) string 
 			} else {
 				reasons["root may not log in"] = true
 			}
-		case matchesAny(a.User, denyUsers):
+		case deniedEverywhere(a.User, denyUsers):
 			reasons["DenyUsers names every account holding a key"] = true
 		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
 			reasons["none of the accounts holding an SSH key are on that list"] = true
@@ -1210,7 +1210,7 @@ func listsAdmitAnyone(accounts []loginAccount, eff func(string) string) bool {
 	for _, a := range accounts {
 		switch {
 		case a.User == "root" && (root == "no" || root == "forced-commands-only"):
-		case matchesAny(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
+		case deniedEverywhere(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
 		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
 		case len(allowGroups) > 0 && !anyGroupMatches(a.Groups, allowGroups):
 		default:
@@ -1251,6 +1251,19 @@ func matchesAny(user string, patterns []string) bool {
 	for _, p := range patterns {
 		name, _, _ := strings.Cut(p, "@")
 		if ok, _ := filepath.Match(name, user); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// deniedEverywhere is matchesAny for DenyUsers, where a pattern with a host
+// part refuses the account only from that host: the guards refuse only a
+// certain lockout, and "deny alice from 203.0.113.5" leaves alice every other
+// way in.
+func deniedEverywhere(user string, patterns []string) bool {
+	for _, p := range patterns {
+		if !strings.Contains(p, "@") && matchesAny(user, []string{p}) {
 			return true
 		}
 	}

@@ -398,6 +398,9 @@ func addGroups(h sshHost, accounts []KeyedAccount) []loginAccount {
 	for i := range accounts {
 		accounts[i].Groups = groupsOf(accounts[i].User)
 	}
+	if !localAccountsOnly(h) {
+		return nil
+	}
 	logins := []loginAccount{}
 	for _, e := range entries {
 		if loginShell(e.Shell) {
@@ -405,6 +408,42 @@ func addGroups(h sshHost, accounts []KeyedAccount) []loginAccount {
 		}
 	}
 	return logins
+}
+
+// localAccountsOnly reports whether /etc/passwd holds every account the host
+// knows, by nsswitch.conf's passwd line. A host that also takes accounts from
+// sssd, LDAP, winbind or NIS logs people in as accounts no local file lists,
+// so a list naming only them is not one that admits nobody. No
+// nsswitch.conf is glibc's own default, the local files.
+func localAccountsOnly(h sshHost) bool {
+	data, err := os.ReadFile(h.path("/etc/nsswitch.conf"))
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		key, sources, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "passwd" {
+			continue
+		}
+		inAction := false
+		for _, src := range strings.Fields(sources) {
+			// [NOTFOUND=return] and the like are actions, not sources.
+			if strings.HasPrefix(src, "[") {
+				inAction = true
+			}
+			if inAction {
+				inAction = !strings.HasSuffix(src, "]")
+				continue
+			}
+			switch src {
+			case "files", "compat", "systemd", "altfiles", "usrfiles":
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // loginAccount is an account whose shell lets it log in, with its groups.

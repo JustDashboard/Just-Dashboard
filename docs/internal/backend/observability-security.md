@@ -815,7 +815,11 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   (wildcards included) and `DenyUsers`/`DenyGroups` let in and whose shell allows a login, and only when
   some `AuthenticationMethods` list can be satisfied, and not when its every key is `confined`. Whatever
   passwords do, a change to the allow and deny lists or root login that admits no account with a login
-  shell is refused (only when the account files could be read). A `Match` block that sets its own
+  shell is refused (only when the account files could be read, and only where `nsswitch.conf`'s
+`passwd` line names local sources alone: a host that also takes accounts from sssd, LDAP, winbind or
+NIS logs people in as accounts no local file lists). A `DenyUsers` pattern with a host part
+(`alice@203.0.113.5`) shuts the account out from that host only, so neither guard counts it as
+denying the account. A `Match` block that sets its own
   authentication keeps it for whom it matches (its first value per keyword, an `Include`d file's
   included), so an authentication change that leaves an existing block other than the dashboard's own
   with no way to authenticate is refused, naming its file and line. Disabling
