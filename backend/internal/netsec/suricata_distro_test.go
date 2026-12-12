@@ -628,6 +628,41 @@ func TestSuricataEnvFileNotUTF8IsRefusedAsSystemdRefusesIt(t *testing.T) {
 	}
 }
 
+// While systemd refuses the settings file without "-", the capture is not
+// moved: a move restarts a running Suricata, systemd refuses that start, and
+// the put-back's restart too, so the engine was left stopped. Named with
+// "-", the file is left out of a start and the move goes on.
+func TestSuricataInterfaceHeldWhileTheSettingsFileStopsTheUnit(t *testing.T) {
+	show := testdata(t, "suricata-rocky9-show.txt")
+	for _, tc := range []struct {
+		name, show string
+		held       bool
+	}{
+		{"without -", strings.ReplaceAll(show, "ignore_errors=yes", "ignore_errors=no"), true},
+		{"with -", show, false},
+	} {
+		h := newSuricataHost(t)
+		h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+		envPath := filepath.Join(h.dir, "sysconfig-suricata")
+		h.file("sysconfig-suricata", "OPTIONS=\"-i eth0 \xff\"\n")
+		h.execs = strings.ReplaceAll(tc.show, "/etc/sysconfig/suricata", envPath)
+		v, err := New().Suricata(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Refused == nil || v.Refused.Stops != tc.held {
+			t.Fatalf("%s: refused %+v", tc.name, v.Refused)
+		}
+		if v.Interfaces.Editable == tc.held || tc.held != strings.Contains(v.Interfaces.Reason, "settings file") {
+			t.Fatalf("%s: editable %v, reason %q", tc.name, v.Interfaces.Editable, v.Interfaces.Reason)
+		}
+		_, err = New().PlanSuricataInterface(t.Context(), "ens4")
+		if tc.held != (err != nil && strings.Contains(err.Error(), "settings file")) {
+			t.Fatalf("%s: plan %v", tc.name, err)
+		}
+	}
+}
+
 // The environment file is read where the host's links lead: an absolute
 // link resolves under the host's root, never in the dashboard's own files,
 // and a pipe at the path is refused rather than waited on.

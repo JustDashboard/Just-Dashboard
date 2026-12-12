@@ -172,6 +172,11 @@ func suricataInterfaces(svc suricataService, layout suricataLayout, mode string)
 		}
 	}
 	switch {
+	// A move restarts a running Suricata, and systemd refuses that start
+	// while the unit's settings file is refused: the put-back's restart is
+	// refused too, and the engine was left stopped.
+	case svc.Refused != "" && svc.RefusedStops:
+		in.Reason = "Held until the settings file systemd refuses is fixed."
 	case mode == "ips" && svc.Queue:
 		in.Reason = "Inline mode reads a netfilter queue, not an interface."
 	case svc.Iface != "" && svc.IfaceFile == "":
