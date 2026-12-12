@@ -1,8 +1,10 @@
 package remotedesk
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"slices"
@@ -10,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/docker/docker/pkg/stdcopy"
 )
 
 // driveEngine is an engine that keeps drive folders, as the dashboard's
@@ -99,6 +103,38 @@ func TestTheEnginesFolderListIsReadBackIntoIDsOnly(t *testing.T) {
 	}
 	if took := time.Since(started); took > 500*time.Millisecond {
 		t.Fatalf("10 MB of junk took %s", took)
+	}
+}
+
+// A home with more folders than one listing holds is read up to the last
+// whole line rather than refused: refused, the sweep took none of them, ever.
+func TestAListingPastItsLimitIsReadUpToItsLastWholeLine(t *testing.T) {
+	var frames bytes.Buffer
+	out := stdcopy.NewStdWriter(&frames, stdcopy.Stdout)
+	errOut := stdcopy.NewStdWriter(&frames, stdcopy.Stderr)
+	for i := range 3000 {
+		fmt.Fprintf(out, "/home/guacd/%032x\n", i)
+		if i%500 == 0 {
+			fmt.Fprintf(errOut, "find: %s\n", strings.Repeat("e", 2000))
+		}
+	}
+	limit := int64(maxDriveFolders * 64)
+	stdout, stderr, err := readExec(&frames, limit)
+	if !errors.Is(err, errPrintedTooMuch) || int64(len(stdout)) != limit || len(stderr) > 4096 {
+		t.Fatalf("err %v, %d bytes out, %d bytes of errors", err, len(stdout), len(stderr))
+	}
+	whole := wholeLines(stdout)
+	if len(whole) == 0 || whole[len(whole)-1] != '\n' {
+		t.Fatalf("cut line kept: %q", whole[max(len(whole)-40, 0):])
+	}
+	if ids := driveIDs(whole); len(ids) != maxDriveFolders || ids[0] != fmt.Sprintf("%032x", 0) {
+		t.Fatalf("%d ids from a long listing, first %q", len(ids), ids[0])
+	}
+	// One within the limit is read whole.
+	frames.Reset()
+	fmt.Fprintf(out, "/home/guacd/%032x\n", 7)
+	if stdout, _, err := readExec(&frames, limit); err != nil || len(driveIDs(stdout)) != 1 {
+		t.Fatalf("short listing: %v %q", err, stdout)
 	}
 }
 

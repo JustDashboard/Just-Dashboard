@@ -76,10 +76,20 @@ func driveIDs(out []byte) []string {
 func (d *dockerEngine) DriveFolders(ctx context.Context) ([]string, error) {
 	// 34 bytes a line for an id under /home/guacd; room for what is not.
 	out, err := d.execInEngine(ctx, []string{"find", engineHome, "-mindepth", "1", "-maxdepth", "1", "-type", "d"}, maxDriveFolders*64)
+	if errors.Is(err, errPrintedTooMuch) {
+		// A home with more folders than that is swept a part at a time: the
+		// list up to the last whole line is as good as the whole of it.
+		out, err = wholeLines(out), nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	return driveIDs(out), nil
+}
+
+// wholeLines is out without a line cut short at its end.
+func wholeLines(out []byte) []byte {
+	return out[:bytes.LastIndexByte(out, '\n')+1]
 }
 
 func (d *dockerEngine) RemoveDriveFolder(ctx context.Context, id string) error {
@@ -126,9 +136,11 @@ func (d *dockerEngine) execInEngine(ctx context.Context, argv []string, limit in
 	if err != nil {
 		return nil, err
 	}
-	var stdout, stderr bytes.Buffer
-	_, copyErr := stdcopy.StdCopy(&stdout, &stderr, io.LimitReader(att.Reader, limit))
+	stdout, stderr, copyErr := readExec(att.Reader, limit)
 	att.Close()
+	if errors.Is(copyErr, errPrintedTooMuch) {
+		return stdout, copyErr
+	}
 	if copyErr != nil {
 		return nil, copyErr
 	}
@@ -137,14 +149,50 @@ func (d *dockerEngine) execInEngine(ctx context.Context, argv []string, limit in
 		return nil, err
 	}
 	if result.Running {
-		return nil, fmt.Errorf("%s printed more than %d bytes", argv[0], limit)
+		return stdout, errPrintedTooMuch
 	}
 	if result.ExitCode != 0 {
-		msg := strings.TrimSpace(stderr.String())
+		msg := strings.TrimSpace(string(stderr))
 		if len(msg) > 200 {
 			msg = msg[:200]
 		}
 		return nil, fmt.Errorf("%s exited %d: %s", argv[0], result.ExitCode, msg)
 	}
-	return stdout.Bytes(), nil
+	return stdout, nil
+}
+
+// readExec splits an exec's stream into what it printed and its errors,
+// keeping at most limit bytes of the one and 4 KiB of the other. Past the
+// limit it stops, with errPrintedTooMuch and what came before it.
+func readExec(r io.Reader, limit int64) (stdout, stderr []byte, err error) {
+	out := &cappedBuffer{limit: int(limit), refuse: true}
+	errs := &cappedBuffer{limit: 4096}
+	// The stream also carries a header for each frame, and what went to
+	// stderr: room for both, still bounded.
+	_, err = stdcopy.StdCopy(out, errs, io.LimitReader(r, 2*limit+64<<10))
+	return out.Bytes(), errs.Bytes(), err
+}
+
+// errPrintedTooMuch is a command in the engine that printed more than its
+// limit; what it printed up to the limit comes with it.
+var errPrintedTooMuch = errors.New("the command printed more than it may")
+
+// cappedBuffer keeps at most limit bytes. Past it, one that refuses stops
+// the copy with errPrintedTooMuch; one that does not drops the rest.
+type cappedBuffer struct {
+	bytes.Buffer
+	limit  int
+	refuse bool
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	room := c.limit - c.Len()
+	if len(p) <= room {
+		return c.Buffer.Write(p)
+	}
+	c.Buffer.Write(p[:max(room, 0)])
+	if c.refuse {
+		return max(room, 0), errPrintedTooMuch
+	}
+	return len(p), nil
 }

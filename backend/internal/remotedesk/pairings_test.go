@@ -233,3 +233,207 @@ func TestAPeerIsMatchedByItsSurestName(t *testing.T) {
 		t.Errorf("the device a computer was added from did not win: %+v", got)
 	}
 }
+
+// A read of the bridge under way when this dashboard changed its hosts
+// answered from before the change: it is not kept, so the next read asks
+// again and a computer paired a moment ago reads as paired.
+func TestAReadFromBeforeAPairingChangeIsNotKept(t *testing.T) {
+	var asked atomic.Int32
+	var paired atomic.Bool
+	first := make(chan struct{})
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The answer is as the bridge stood when asked.
+		state := "NotPaired"
+		if paired.Load() {
+			state = "Paired"
+		}
+		if asked.Add(1) == 1 {
+			close(first)
+			<-release
+		}
+		json.NewEncoder(w).Encode(map[string]any{"hosts": []map[string]any{{"host_id": 41, "paired": state}}})
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(t, &fakeEngine{status: EngineStatus{State: EngineRunning}})
+	bridge := EngineStatus{State: EngineRunning, Address: strings.TrimPrefix(srv.URL, "http://")}
+	computers := []Computer{{ID: strings.Repeat("0a", 16), StreamHostID: 41}}
+	done := make(chan map[int]bool)
+	go func() { done <- s.streamPairings(t.Context(), bridge, computers) }()
+	<-first
+	// The pairing finishes while the read is on its way back.
+	paired.Store(true)
+	s.pairings.invalidate()
+	close(release)
+	if before := <-done; before[41] {
+		t.Fatalf("the read from before the change said paired: %v", before)
+	}
+	if after := s.streamPairings(t.Context(), bridge, computers); !after[41] || asked.Load() != 2 {
+		t.Fatalf("after the change: %v, asked %d", after, asked.Load())
+	}
+	if again := s.streamPairings(t.Context(), bridge, computers); !again[41] || asked.Load() != 2 {
+		t.Fatalf("a fresh answer was not kept: %v, asked %d", again, asked.Load())
+	}
+}
+
+// ownedBridge is the dashboard's own bridge, as the container is: every
+// host on it is the dashboard's.
+type ownedBridge struct{ fakeEngine }
+
+func (ownedBridge) ownsHosts() bool { return true }
+
+func hostsOn(b *fakeBridge) map[int]bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := map[int]bool{}
+	for id := range b.hosts {
+		out[id] = true
+	}
+	return out
+}
+
+// A host left on the dashboard's own bridge by a removal the dashboard did
+// not live to finish is named by no computer, and is taken at the first
+// read after start; one a computer names is kept, and the check is not made
+// again for a while.
+func TestTheOwnBridgeLosesTheHostsNoComputerNames(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	s.bridge = &ownedBridge{fakeEngine{status: EngineStatus{State: EngineRunning, Address: b.address()}}}
+	clock := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	s.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+	ctx := t.Context()
+	c, _ := s.Add(ctx, ComputerInput{Name: "office-pc", OS: "windows", Host: "192.0.2.10"})
+	if err := s.store.setStreamHost(ctx, c.ID, 52); err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	b.hosts[41], b.hosts[52] = true, true
+	b.mu.Unlock()
+
+	if v := pairedInOverview(t, s, c.ID); !v.StreamPaired {
+		t.Fatalf("not paired: %+v", v)
+	}
+	eventually(t, "the host no computer names stayed", func() bool { return !hostsOn(b)[41] })
+	if !hostsOn(b)[52] {
+		t.Fatal("the computer's own host was taken")
+	}
+	eventually(t, "the tidy-up never finished", func() bool { return !s.tidying.Load() })
+
+	// Checked again only once bridgeSweepEvery has passed.
+	b.mu.Lock()
+	b.hosts[63] = true
+	b.mu.Unlock()
+	s.pairings.invalidate()
+	pairedInOverview(t, s, c.ID)
+	eventually(t, "the tidy-up never finished", func() bool { return !s.tidying.Load() })
+	if !hostsOn(b)[63] {
+		t.Fatal("checked again before bridgeSweepEvery")
+	}
+	mu.Lock()
+	clock = clock.Add(bridgeSweepEvery)
+	mu.Unlock()
+	s.pairings.invalidate()
+	pairedInOverview(t, s, c.ID)
+	eventually(t, "the host stayed past bridgeSweepEvery", func() bool { return !hostsOn(b)[63] })
+
+	// Nothing is taken while a stream is open.
+	b.mu.Lock()
+	b.hosts[74] = true
+	b.mu.Unlock()
+	mu.Lock()
+	clock = clock.Add(bridgeSweepEvery)
+	mu.Unlock()
+	s.StreamOpened()
+	s.flushForgotten(ctx)
+	if !hostsOn(b)[74] {
+		t.Fatal("a host was taken while a stream was open")
+	}
+	s.StreamClosed()
+	eventually(t, "the host stayed after the stream ended", func() bool { return !hostsOn(b)[74] })
+}
+
+// A bridge JD_REMOTE_DESKTOP_BRIDGE names may carry computers the operator
+// paired there themselves: only the hosts this dashboard forgot are taken.
+func TestABridgeElsewhereKeepsTheHostsTheDashboardDidNotMake(t *testing.T) {
+	b := newFakeBridge(t)
+	s := newStreamService(t, b)
+	ctx := t.Context()
+	c, _ := s.Add(ctx, ComputerInput{Name: "office-pc", OS: "windows", Host: "192.0.2.10"})
+	if err := s.store.setStreamHost(ctx, c.ID, 52); err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	b.hosts[41], b.hosts[52], b.hosts[63] = true, true, true
+	b.mu.Unlock()
+	s.mu.Lock()
+	s.forgotten[63] = true
+	s.mu.Unlock()
+	pairedInOverview(t, s, c.ID)
+	eventually(t, "the forgotten host stayed", func() bool { return !hostsOn(b)[63] })
+	s.flushForgotten(ctx)
+	if on := hostsOn(b); !on[41] || !on[52] {
+		t.Fatalf("hosts the dashboard did not make were taken: %v", on)
+	}
+	// The real bridge elsewhere is never the dashboard's own.
+	remote, err := NewRemoteBridge("100.64.0.20:8080")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owner, ok := remote.(hostOwner); ok && owner.ownsHosts() {
+		t.Fatal("a bridge elsewhere was taken for the dashboard's own")
+	}
+	if own := NewDockerStreamBridge("unix:///nonexistent.sock", nil).(hostOwner); !own.ownsHosts() {
+		t.Fatal("the dashboard's container is not its own bridge")
+	}
+	if guacd := newDockerEngine("unix:///nonexistent.sock", guacdSpec).(hostOwner); guacd.ownsHosts() {
+		t.Fatal("guacd was taken for a bridge")
+	}
+}
+
+// A host the bridge has just added, and the dashboard has not yet saved as
+// the computer's, is named by no computer for that moment: a tidy-up then
+// leaves the bridge alone.
+func TestAHostBeingAddedIsNotTakenBeforeItIsSaved(t *testing.T) {
+	b := newFakeBridge(t)
+	held := make(chan struct{})
+	var release sync.Once
+	b.addHeld = held
+	// A failing check leaves the add waiting, and the server's Close on it.
+	t.Cleanup(func() { release.Do(func() { close(held) }) })
+	s := newStreamService(t, b)
+	s.bridge = &ownedBridge{fakeEngine{status: EngineStatus{State: EngineRunning, Address: b.address()}}}
+	ctx := t.Context()
+	c, _ := s.Add(ctx, ComputerInput{Name: "studio-mac", OS: OSMac, Host: "192.0.2.10"})
+	paired := make(chan error, 1)
+	go func() {
+		_, err := s.Pair(ctx, c.ID)
+		paired <- err
+	}()
+	eventually(t, "the bridge never added the host", func() bool { return hostsOn(b)[41] })
+	s.flushForgotten(ctx)
+	if !hostsOn(b)[41] {
+		t.Fatal("the host being added was taken before it was saved")
+	}
+	release.Do(func() { close(held) })
+	b.accepts <- true
+	if err := <-paired; err != nil {
+		t.Fatal(err)
+	}
+	s.flushForgotten(ctx)
+	if !hostsOn(b)[41] {
+		t.Fatal("the saved host was taken")
+	}
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatal(what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

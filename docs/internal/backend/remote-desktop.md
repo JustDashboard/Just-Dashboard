@@ -124,7 +124,7 @@ a container removed by hand reads as missing.
   guacd removes one, so the dashboard does (`drives.go`): removing a computer takes its folder away
   while the engine runs, and `UpgradeEngine` at start sweeps the folders whose computer is gone
   (`SweepDrives`; folders listed before computers, one with a session open or opening kept, at most
-  1,024). Both run an explicit argv in the dashboard's own running guacd as its user (`find` over
+  1,024 a start, a longer listing read up to its last whole line). Both run an explicit argv in the dashboard's own running guacd as its user (`find` over
   the home, `rm -rf --` one folder), and the path is made from a computer's id alone (`drivePath`
   refuses anything that is not 32 lower-case hex), never from a request's text.
 - **Install** is a job (`remote-desktop.install`, started exclusive of another): pull, verify the
@@ -309,7 +309,15 @@ bridge does. The host is kept on a list (`forgotten`) until the bridge has taken
 stopped or does not answer is asked again the next time it lists its hosts, and one carrying a stream
 when the last stream closes, since a host taken from under a stream ends it. A host a computer names
 again is dropped from the list untaken (a bridge installed again numbers hosts from the start). The
-list is in memory: one left when the dashboard restarts stays on the bridge, named by no computer.
+list is in memory, so the dashboard's own bridge (the container; `hostOwner`) is also checked for
+hosts no computer names, at the first answer after start and then every ten minutes
+(`bridgeSweepEvery`, `bridge_hosts.go`): a host left by a restart, or by a pairing whose request
+failed after the bridge added it, is taken there, never while a stream is open. The bridge's list is
+read before the computers, and nothing is taken while a host is being added and not yet saved as a
+computer's (`addStreamHost`). A bridge `JD_REMOTE_DESKTOP_BRIDGE` names is never checked this way:
+it may carry computers the operator paired there, so only the hosts this dashboard forgot are taken
+off it, and one forgotten just before a restart stays there. A host added by hand through the own
+bridge's page under the proxy is named by no computer either, and goes at the next check.
 
 A removal is refused while the computer has a session open or opening: `Connect` counts a session
 from before its first read of the computer, and `Delete` marks the computer while it removes it, so a
@@ -321,8 +329,9 @@ opened on the pairing step. The overview and `Service.View` read the bridge's ho
 (`streamPairings`, beside the port probes, two seconds at most) and set each computer's
 `streamPaired` from it; a bridge that is not running, or does not answer, pairs nothing. The list is
 shared: reads at the same moment wait on one question to the bridge, an answer is used for five
-seconds (dropped at once when this dashboard pairs, unpairs or forgets a host), and a bridge that did
-not answer is left alone for thirty, so a hung bridge costs one poll the wait rather than every one.
+seconds (dropped at once when this dashboard pairs, unpairs or forgets a host, and not kept at all
+when such a change lands while the read is on its way), and a bridge that did not answer is left
+alone for thirty, so a hung bridge costs one poll the wait rather than every one.
 
 **Sunshine is probed by asking it, not by connecting** (`probeSunshine`): a `GET /serverinfo` on
 47989 with three seconds to answer, which is the bridge's own first request for a new host. A
@@ -419,11 +428,15 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
   UUID first, whole-instruction frames, echoed pings that never reach guacd; refusals; the history;
   a computer in a session refused removal in words that name the computer, not the engine.
 - `drives_test.go`, `pairings_test.go`: a drive folder named by an id alone and anything else refused;
-  the engine's folder list read back into ids only, bounded and linear over 10 MB of junk; a removed
+  the engine's folder list read back into ids only, bounded and linear over 10 MB of junk, and a
+  listing past its limit read up to its last whole line rather than refused; a removed
   computer's folder taken while the engine runs and swept at the next start otherwise, a saved or
   busy computer's kept; a session opening holds off a removal and a removal a session; a bridge that
-  hangs asked once by six reads at once and not again in its quiet; a forgotten host kept through an
-  open stream and a stopped bridge and taken after, and kept when a computer names it again; a
+  hangs asked once by six reads at once and not again in its quiet; a read from before a pairing
+  change not kept; a forgotten host kept through an open stream and a stopped bridge and taken
+  after, and kept when a computer names it again; the own bridge losing the hosts no computer names
+  (not again before `bridgeSweepEvery`, not while a stream is open, not while a host is being
+  added), and a bridge elsewhere keeping every host the dashboard did not forget; a
   device matched by its surest name, a shared host name naming none. Opt-in with the live tests:
   `TestLiveDriveFoldersAreListedAndRemovedInTheEngine` lists and removes folders in the real guacd,
   a link named as an id removed without following it.

@@ -273,14 +273,10 @@ func (s *Service) StreamOpened() {
 func (s *Service) StreamClosed() {
 	s.mu.Lock()
 	s.streams--
-	idle := s.streams <= 0 && len(s.forgotten) > 0
+	idle := s.streams <= 0
 	s.mu.Unlock()
 	if idle {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			s.flushForgotten(ctx)
-		}()
+		s.tidyBridgeLater(context.Background())
 	}
 }
 
@@ -381,16 +377,9 @@ func (s *Service) Pair(ctx context.Context, id string) (StreamView, error) {
 	}
 	hostID := c.StreamHostID
 	if paired, known := hosts[hostID]; !known || hostID == 0 {
-		if hostID, err = api.addHost(ctx, target, SunshinePort); err != nil {
-			if errors.Is(err, context.DeadlineExceeded) {
-				return StreamView{}, &StreamError{Message: fmt.Sprintf("Sunshine on %s did not answer the stream bridge within 15 seconds. Restart it on the computer.", c.Name)}
-			}
-			return StreamView{}, &StreamError{Message: "The stream bridge could not reach Sunshine: " + err.Error()}
-		}
-		if err := s.store.setStreamHost(ctx, id, hostID); err != nil {
+		if hostID, err = s.addStreamHost(ctx, api, c, target); err != nil {
 			return StreamView{}, err
 		}
-		s.pairings.invalidate()
 	} else if paired {
 		return s.Stream(ctx, id)
 	}

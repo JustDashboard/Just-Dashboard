@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -85,6 +86,12 @@ type Service struct {
 	// taken off the bridge: it was stopped or did not answer, or a stream
 	// was open, which taking a host away from under would end.
 	forgotten map[int]bool
+	// adding counts the hosts being added to the bridge and not yet saved
+	// as a computer's, and swept is when the dashboard's own bridge was last
+	// checked for hosts no computer names (see tidyBridge).
+	adding  int
+	swept   time.Time
+	tidying atomic.Bool
 	// pairings is the bridge's last list of hosts, which every overview and
 	// computer read asks for: see streamPairings.
 	pairings    pairingsRead
@@ -436,12 +443,18 @@ type pairingsRead struct {
 	address string
 	until   time.Time
 	asking  chan struct{}
+	// changed counts invalidations. A read under way when this dashboard
+	// changed the list answered from before the change, so its answer is
+	// not kept, and the readers waiting on it ask again: kept, a computer
+	// paired a moment ago read as not paired for another pairingsFresh.
+	changed uint64
 }
 
 // invalidate drops the list, after something this dashboard did changed it.
 func (p *pairingsRead) invalidate() {
 	p.mu.Lock()
 	p.until = time.Time{}
+	p.changed++
 	p.mu.Unlock()
 }
 
@@ -480,6 +493,7 @@ func (s *Service) streamPairings(ctx context.Context, bridge EngineStatus, compu
 	}
 	asking := make(chan struct{})
 	p.asking = asking
+	changed := p.changed
 	p.mu.Unlock()
 
 	// The answer is shared, so one reader leaving does not cut it short.
@@ -489,24 +503,18 @@ func (s *Service) streamPairings(ctx context.Context, bridge EngineStatus, compu
 	p.mu.Lock()
 	p.asking = nil
 	p.address = bridge.Address
-	if err != nil {
+	switch {
+	case p.changed != changed:
+		p.hosts, p.until = nil, time.Time{}
+	case err != nil:
 		p.hosts, p.until = nil, s.now().Add(pairingsQuiet)
-	} else {
+	default:
 		p.hosts, p.until = hosts, s.now().Add(pairingsFresh)
 	}
 	close(asking)
 	p.mu.Unlock()
 	if err == nil {
-		s.mu.Lock()
-		pending := len(s.forgotten) > 0
-		s.mu.Unlock()
-		if pending {
-			go func() {
-				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-				defer cancel()
-				s.flushForgotten(ctx)
-			}()
-		}
+		s.tidyBridgeLater(ctx)
 	}
 	return hosts
 }
@@ -674,53 +682,6 @@ func (s *Service) forgetStream(ctx context.Context, id string, hostID int) {
 	s.mu.Unlock()
 	s.pairings.invalidate()
 	s.flushForgotten(ctx)
-}
-
-// flushForgotten takes the forgotten hosts off the bridge, when it runs and
-// carries no stream. A host a computer names again is not taken: a bridge
-// installed again numbers its hosts from the start, so the id may be
-// another computer's by now.
-func (s *Service) flushForgotten(ctx context.Context) {
-	if s.bridge == nil || s.streamsOpen() > 0 {
-		return
-	}
-	s.mu.Lock()
-	ids := make([]int, 0, len(s.forgotten))
-	for id := range s.forgotten {
-		ids = append(ids, id)
-	}
-	s.mu.Unlock()
-	if len(ids) == 0 {
-		return
-	}
-	st := s.bridge.Status(ctx)
-	if st.State != EngineRunning || st.Address == "" {
-		return
-	}
-	computers, err := s.store.list(ctx)
-	if err != nil {
-		return
-	}
-	named := map[int]bool{}
-	for _, c := range computers {
-		named[c.StreamHostID] = true
-	}
-	api := s.bridgeAPI(st.Address)
-	hosts, err := api.hosts(ctx)
-	if err != nil {
-		return
-	}
-	for _, hostID := range ids {
-		if _, listed := hosts[hostID]; listed && !named[hostID] {
-			if err := api.deleteHost(ctx, hostID); err != nil {
-				continue
-			}
-		}
-		s.mu.Lock()
-		delete(s.forgotten, hostID)
-		s.mu.Unlock()
-	}
-	s.pairings.invalidate()
 }
 
 // Connect opens a session through guacd. The returned session is already

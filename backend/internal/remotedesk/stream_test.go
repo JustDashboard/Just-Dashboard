@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -80,6 +81,9 @@ type fakeBridge struct {
 	added   []string
 	accepts chan bool
 	users   []string
+	// addHeld, when set, holds an added host's answer until it is closed:
+	// the bridge has the host, and the dashboard has not saved it yet.
+	addHeld chan struct{}
 }
 
 func newFakeBridge(t *testing.T) *fakeBridge {
@@ -108,7 +112,11 @@ func newFakeBridge(t *testing.T) *fakeBridge {
 		b.mu.Lock()
 		b.added = append(b.added, net.JoinHostPort(in.Address, "47989"))
 		b.hosts[41] = false
+		held := b.addHeld
 		b.mu.Unlock()
+		if held != nil {
+			<-held
+		}
 		json.NewEncoder(w).Encode(map[string]any{"host": map[string]any{"host_id": 41}})
 	})
 	mux.HandleFunc("POST "+api+"/pair", func(w http.ResponseWriter, r *http.Request) {
@@ -128,8 +136,13 @@ func newFakeBridge(t *testing.T) *fakeBridge {
 		io.WriteString(w, `{"apps":[{"app_id":7,"title":"Steam Big Picture"},{"app_id":3,"title":"Desktop"}]}`)
 	})
 	mux.HandleFunc("DELETE "+api+"/host", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.Atoi(r.URL.Query().Get("host_id"))
+		if err != nil {
+			http.Error(w, "no host_id", http.StatusBadRequest)
+			return
+		}
 		b.mu.Lock()
-		delete(b.hosts, 41)
+		delete(b.hosts, id)
 		b.mu.Unlock()
 	})
 	b.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
