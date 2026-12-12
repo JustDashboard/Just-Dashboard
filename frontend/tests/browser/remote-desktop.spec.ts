@@ -667,6 +667,38 @@ test("an account without the capability is told so before anything is asked", as
   expect(asked).toBe(0)
 })
 
+// The session's socket takes only the terminal's capability, but every read
+// a session makes is the administrator's: a terminal-only account that opens
+// a session's or the add flow's address is told what the overview tells it.
+for (const path of [`/remote-desktop/${MAC}?mode=control`, "/remote-desktop/new"]) {
+  test(`a terminal-only account at ${path.split("?")[0]} is told so and asks nothing`, async ({
+    page,
+  }) => {
+    await mockRemoteDesktop(page)
+    await page.route("**/api/v1/auth/session", (route) =>
+      json(route, {
+        ...user,
+        capabilities: user.capabilities.filter((capability) => capability !== "system.admin"),
+      }),
+    )
+    const asked: string[] = []
+    const note = (address: string) => {
+      const { pathname } = new URL(address)
+      if (pathname.startsWith("/api/v1/remote-desktop")) asked.push(pathname)
+    }
+    page.on("request", (request) => note(request.url()))
+    page.on("websocket", (socket) => note(socket.url()))
+    await page.goto(path)
+    await expect(page.locator("[data-slot=needs-admin]")).toContainText(
+      "Remote Desktop needs an administrator",
+    )
+    await expect(page.locator("[data-slot=held-session]")).toHaveCount(0)
+    await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
+    await page.waitForLoadState("networkidle")
+    expect(asked).toEqual([])
+  })
+}
+
 test("beside the sidebar on a tablet, a card keeps what is not saved and cuts the address instead", async ({
   page,
 }) => {

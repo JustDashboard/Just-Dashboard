@@ -15,7 +15,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
-import { EmptyState, ErrorState, NeedsAdmin } from "@/components/state"
+import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
@@ -49,6 +49,7 @@ import {
 import { agoWord } from "@/components/remote-desktop/computer-reading"
 import { EngineNotice, EngineSetup } from "@/components/remote-desktop/engine"
 import { ComputerMark } from "@/components/remote-desktop/marks"
+import { RemoteDesktopNeedsAdmin } from "@/components/remote-desktop/needs-admin"
 import { useRemoteDesktop } from "@/components/remote-desktop/use-remote-desktop"
 
 const NEW_HREF = `${REMOTE_DESKTOP_HREF}/new`
@@ -86,15 +87,7 @@ export function RemoteDesktopOverview() {
   // Every route here is the administrator's: an account without it is told
   // so, rather than shown the server's refusal as an error.
   if (!admin || (error instanceof ApiError && error.status === 403 && !data)) {
-    return (
-      <Page rise>
-        <PageContext title="Remote Desktop" />
-        <NeedsAdmin
-          what="Remote Desktop"
-          why="A session is a keyboard and a mouse on another computer, and the computers' sign-ins are kept on this server."
-        />
-      </Page>
-    )
+    return <RemoteDesktopNeedsAdmin />
   }
 
   const identity = (

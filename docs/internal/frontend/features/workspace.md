@@ -107,7 +107,9 @@ the line under it. The section's head says how many there are (how many are read
 (a column beside them any narrower cut a card's line short), the tailnet's desktops not added
 yet as rows with Add, or, on a server off the tailnet or without Tailscale, that block's
 missing-thing screen with its step; with neither, the computers take the width. An account that is
-not an administrator is told so and asks nothing. Edit can forget the saved password (sessions then
+not an administrator is told so and asks nothing, here and at a session's or the add flow's address
+(`remote-desktop/needs-admin.tsx`): the session's socket takes only `terminal`, but every read a
+session makes is the administrator's. Edit can forget the saved password (sessions then
 ask for it), and refuses an empty name or address. A server without the engine opens on its install,
 run as a job.
 An engine that is stopped, removed, shadowed by another container or unread is the missing-thing
@@ -1041,11 +1043,11 @@ It also checks all four split directions, mixed nested splits, pointer/keyboard 
 focused-only input, pane shortcuts, reconnect focus, saved layouts, fullscreen and narrow viewport
 containment. It also checks pane detachment, one-tab groups, actual tab drags in all four directions,
 live overlay movement/cancellation, nested drops and menu placement with unchanged socket attachments.
-`terminal-layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
+`lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.
 `tests/browser/terminal-live.spec.ts` is optional proof against the isolated backend PTY harness:
-set `JD_TERMINAL_LIVE_READY` to that harness's `ready.json` and `JD_TERMINAL_EVIDENCE` to a temporary
+set `JD_TERMINAL_LIVE_READY` to the ready file that harness writes and `JD_TERMINAL_EVIDENCE` to a temporary
 output directory, then run that spec against a production frontend build with `JD_BROWSER_BASE_URL`.
 It compares each xterm grid with kernel PTY dimensions after splitting and resizing, checks actual
 input routing and the launch command/directory, and records screenshots and video. Its separate
