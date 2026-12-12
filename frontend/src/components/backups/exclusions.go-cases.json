@@ -798,5 +798,14 @@
   { "p": "*\\", "n": "b", "want": null },
   { "p": "*\\", "n": "ab", "want": null },
   { "p": "*\\", "n": "x.log", "want": null },
-  { "p": "*\\", "n": "/log", "want": null }
+  { "p": "*\\", "n": "/log", "want": null },
+  { "p": "*???", "n": "😀", "want": true },
+  { "p": "*?[é-😀]*", "n": "😀", "want": true },
+  { "p": "??", "n": "😀", "want": false },
+  { "p": "*??", "n": "é", "want": false },
+  { "p": "*?", "n": "é", "want": true },
+  { "p": "*[^a]?", "n": "é", "want": false },
+  { "p": "a*[\uFFFD]", "n": "a😀", "want": true },
+  { "p": "*[\uFFFD]?", "n": "é", "want": false },
+  { "p": "*???", "n": "aé", "want": false }
 ]

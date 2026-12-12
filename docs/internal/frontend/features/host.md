@@ -129,7 +129,8 @@ surface with a default that works (`job-what.tsx`, `job-where.tsx`, `job-when.ts
 answers add up to in a column beside it from `xl`. *What* is the things the server has as pick
 cards (searchable, by kind), a folder typed by hand, and an Options fold for what is left out, the
 SQLite files and the containers to pause (the dashboard's own are not offered); what is left out is read as the
-run reads it (`exclusions.ts`, a port of Go's `filepath.Match`, checked against Go's own answers),
+run reads it (`exclusions.ts`, a port of Go's `filepath.Match` that reads UTF-8 bytes as Go does,
+checked against Go's own answers, which `exclusions_form_test.go` draws again from a seed),
 so a malformed pattern, a relative one and one that leaves a whole source out are said on this
 step, and a folder on this server inside a source counts as left out exactly when a run would pass
 over it; a pick brings its

@@ -14,6 +14,48 @@
 /** Go's `filepath.ErrBadPattern`, as `null` rather than a throw. */
 type Matched = boolean | null
 
+/**
+ * A string as Go holds it: its UTF-8 bytes, one per character. Go's star
+ * skips a byte at a time, so it can land inside a character, and what it then
+ * reads there (`?` takes one byte of a broken character, a class sees
+ * U+FFFD) decides answers a UTF-16 string cannot give: `*???` matches 😀.
+ */
+const encoder = new TextEncoder()
+function goBytes(text: string): string {
+  let out = ""
+  for (const byte of encoder.encode(text)) out += String.fromCharCode(byte)
+  return out
+}
+
+const RUNE_ERROR = 0xfffd
+const continues = (s: string, i: number, lo = 0x80, hi = 0xbf) =>
+  i < s.length && s.charCodeAt(i) >= lo && s.charCodeAt(i) <= hi
+
+/**
+ * Go's `utf8.DecodeRuneInString` on a byte string: the character at its
+ * start and how many bytes it takes, U+FFFD and one for a broken one.
+ */
+function decodeRune(s: string): { rune: number; size: number } {
+  const b0 = s.charCodeAt(0)
+  if (b0 < 0x80) return { rune: b0, size: 1 }
+  const b = (i: number) => s.charCodeAt(i) & 0x3f
+  if (b0 >= 0xc2 && b0 <= 0xdf && continues(s, 1))
+    return { rune: ((b0 & 0x1f) << 6) | b(1), size: 2 }
+  if (b0 >= 0xe0 && b0 <= 0xef) {
+    const lo = b0 === 0xe0 ? 0xa0 : 0x80
+    const hi = b0 === 0xed ? 0x9f : 0xbf
+    if (continues(s, 1, lo, hi) && continues(s, 2))
+      return { rune: ((b0 & 0x0f) << 12) | (b(1) << 6) | b(2), size: 3 }
+  }
+  if (b0 >= 0xf0 && b0 <= 0xf4) {
+    const lo = b0 === 0xf0 ? 0x90 : 0x80
+    const hi = b0 === 0xf4 ? 0x8f : 0xbf
+    if (continues(s, 1, lo, hi) && continues(s, 2) && continues(s, 3))
+      return { rune: ((b0 & 0x07) << 18) | (b(1) << 12) | (b(2) << 6) | b(3), size: 4 }
+  }
+  return { rune: RUNE_ERROR, size: 1 }
+}
+
 /** Splits off the leading `*`s and the run up to the next unescaped one. */
 function scanChunk(pattern: string): { star: boolean; chunk: string; rest: string } {
   let star = false
@@ -43,17 +85,18 @@ function scanChunk(pattern: string): { star: boolean; chunk: string; rest: strin
   return { star, chunk: pattern.slice(0, i), rest: pattern.slice(i) }
 }
 
-/** One character of a class, unescaped. */
-function getEsc(chunk: string): { char: string; rest: string } | null {
+/** One character of a class, unescaped, as a code point. */
+function getEsc(chunk: string): { rune: number; rest: string } | null {
   if (chunk.length === 0 || chunk[0] === "-" || chunk[0] === "]") return null
   if (chunk[0] === "\\") {
     chunk = chunk.slice(1)
     if (chunk.length === 0) return null
   }
-  const char = String.fromCodePoint(chunk.codePointAt(0)!)
-  const rest = chunk.slice(char.length)
+  const { rune, size } = decodeRune(chunk)
+  if (rune === RUNE_ERROR && size === 1) return null
+  const rest = chunk.slice(size)
   if (rest.length === 0) return null
-  return { char, rest }
+  return { rune, rest }
 }
 
 /** Matches one chunk at the start of `s`: what is left of `s`, or why not. */
@@ -65,10 +108,11 @@ function matchChunk(chunk: string, s: string): { rest: string; ok: boolean } | n
     if (!failed && s.length === 0) failed = true
     switch (chunk[0]) {
       case "[": {
-        let char = ""
+        let at = -1
         if (!failed) {
-          char = String.fromCodePoint(s.codePointAt(0)!)
-          s = s.slice(char.length)
+          const { rune, size } = decodeRune(s)
+          at = rune
+          s = s.slice(size)
         }
         chunk = chunk.slice(1)
         let negated = false
@@ -86,17 +130,14 @@ function matchChunk(chunk: string, s: string): { rest: string; ok: boolean } | n
           const lo = getEsc(chunk)
           if (!lo) return null
           chunk = lo.rest
-          let hi = lo.char
+          let hi = lo.rune
           if (chunk[0] === "-") {
             const high = getEsc(chunk.slice(1))
             if (!high) return null
-            hi = high.char
+            hi = high.rune
             chunk = high.rest
           }
-          // By code point, as Go compares runes: a string comparison orders
-          // UTF-16 units, which puts a character past U+FFFF below U+E000.
-          const at = char === "" ? -1 : char.codePointAt(0)!
-          if (lo.char.codePointAt(0)! <= at && at <= hi.codePointAt(0)!) match = true
+          if (lo.rune <= at && at <= hi) match = true
           ranges++
         }
         if (match === negated) failed = true
@@ -105,7 +146,7 @@ function matchChunk(chunk: string, s: string): { rest: string; ok: boolean } | n
       case "?":
         if (!failed) {
           if (s[0] === "/") failed = true
-          s = s.slice(String.fromCodePoint(s.codePointAt(0)!).length)
+          s = s.slice(decodeRune(s).size)
         }
         chunk = chunk.slice(1)
         break
@@ -126,6 +167,10 @@ function matchChunk(chunk: string, s: string): { rest: string; ok: boolean } | n
 
 /** Whether `pattern` matches all of `name`, or null for a malformed pattern. */
 export function match(pattern: string, name: string): Matched {
+  return matchBytes(goBytes(pattern), goBytes(name))
+}
+
+function matchBytes(pattern: string, name: string): Matched {
   pattern: while (pattern.length > 0) {
     const { star, chunk, rest } = scanChunk(pattern)
     pattern = rest
@@ -137,6 +182,7 @@ export function match(pattern: string, name: string): Matched {
       continue
     }
     if (star) {
+      // A byte at a time, as Go skips: see goBytes.
       for (let i = 0; i < name.length && name[i] !== "/"; i++) {
         const skipped = matchChunk(chunk, name.slice(i + 1))
         if (skipped === null) return null
