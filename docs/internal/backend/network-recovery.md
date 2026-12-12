@@ -48,6 +48,9 @@ The serialized snapshot has a 32 MiB limit and refuses an oversized change befor
 - `prepared`, `runtime_applied`, `persisted`, `saved` record actual apply/save progress. A pending
   SSH change reads `begun` until its apply reaches its write; recovery settles a `begun` change
   without restoring anything, since it wrote nothing (see [sshd](observability-security.md#sshd)).
+  An unsettled change whose owner is gone, disabled or no longer an administrator who may restore is
+  restored through the same recover route by any administrator who may (`RecoverChangeAs`, audited as
+  theirs with the owner named); the status read says `orphaned`.
 - `awaiting_confirmation` means a temporary apply is waiting for a fresh dashboard response and an
   explicit owner confirmation; `confirmed` records that interactive transport confirmation.
 - `recovering`, `recovered`, `degraded` describe recovery attempts; failed steps remain visible and an

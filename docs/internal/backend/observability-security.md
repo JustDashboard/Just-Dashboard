@@ -689,16 +689,20 @@ are not seen.
 sshd adds up move as they are (Port, ListenAddress, HostKey, HostCertificate, AcceptEnv and the
 Allow/Deny lists); `SetEnv` keeps its first line and `Subsystem` its first line per name, so a
 losing one of either moves as a comment (OpenSSH 9.2 refuses a second `Subsystem sftp` outright, 9.9
-keeps the first).
+keeps the first). `PerSourcePenalties` (9.8+, global only) keeps each sub-key's first value across
+lines and any sub-key turns penalties on over an earlier `no` (`servconf.c`, 9.8p1 and 10.0p1), so a
+line of it that sets a sub-key no earlier line set moves as it is, and only one whose every value an
+earlier line set moves as a comment (`sshd_penalties.go`).
   `SSHDConfig.LegacyFile` says the old file is still there, and the review names the move.
 - **A save changes only what was staged.** The plan reads the tree before and after the write;
   any unconditional value that moves and was not staged (read as sshd reads it: lines that add up as
-  a set, `Subsystem` by name, anything else by its first line), or a change in the order of the
+  a set, `Subsystem` by name, `PerSourcePenalties` by sub-key, anything else by its first line), or a
+  change in the order of the
   `Match` blocks that can change what a connection gets (of two that match one connection the earlier
   decides, and the fold can move an old block ahead of another; `matchesReordered` counts a swap
-  only of two blocks that set a keyword in common that goes by its first value and are not each a
-  `User` criterion of plain, different names, so an old block for another account moves past the
-  backup partners' `Match User jdpeer-…` blocks, which sort before it), refuses the change as
+  only of two blocks that set a keyword in common that goes by its first value and could both match
+  one connection, so an old block for another account moves past the backup partners'
+  `Match User jdpeer-…` blocks, which sort before it), refuses the change as
   `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). Every captured
   distribution saves its ordinary changes past it, with and without the old drop-in
   (`TestEveryDistributionSavesItsOrdinaryChanges`). A plan is checked under
@@ -708,9 +712,14 @@ keeps the first).
   (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.
   `matchesReordered` reads each block's whole criteria (the page's `Criteria` is clipped at 200
   characters) and its lines, so two blocks with the same criteria that set a keyword to different
-  values are told apart; a quoted, escaped or patterned name, a list past 64 names, a second `User`
-  or an unknown criterion reads as anybody, and the pairing stops at 256 blocks, past which any
-  change of order counts.
+  values are told apart. Two blocks cannot both match when a criterion both carry cannot hold for one
+  connection (`sshd_match_disjoint.go`, read as `match_cfg_line` tests each): `User` and `Host` lists
+  of plain names that share none (`Host` in lower case), `Address` or `LocalAddress` ranges whose every
+  overlap lies inside one negated range of either (`addr_match_list`, `net/netip`), or two `LocalPort`
+  numbers. `Group` never makes two blocks disjoint, since one account is in many groups. A quoted,
+  escaped or patterned name, a list past 64 names or 8 addresses, an IPv4-mapped or zoned address, a
+  repeated criterion or an unknown one reads as able to meet anything, and the pairing stops at 256
+  blocks, past which any change of order counts.
 - The plan is simulated against the tree before anything is written; a value another file still sets
   first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
   open is refused the same way, and so is a port move where a `ListenAddress` names its own port
@@ -760,11 +769,19 @@ keeps the first).
   `systemd-run` timer and only then starts the job. The change reads `begun` until the job reaches
   its write: there, under `sshdWriteMu` and once the plan is found current,
   `netx.HoldSSHChange` (`SSHApplyPlan.HoldWrite`) moves it to `prepared` under the journal lock and
-  holds that lock until the files are written. The timer settles a `begun` change without restoring
-  anything (it wrote nothing, and its snapshot would undo a save another apply made while this one
-  waited for the lock), the hold then refuses it (`ErrSSHChangeSettled`, nothing written), and a
-  `prepared` change, from this release or a journal 0.9.2 left, is put back whole. A change the timer
-  settled before its job finished is never reported as applied. The journal accepts only `sshd_config`,
+  holds that lock until the files are written (deferred too, so a panic cannot keep it). The timer
+  settles a `begun` change without restoring anything (it wrote nothing, and its snapshot would undo a
+  save another apply made while this one waited for the lock), the hold then refuses it
+  (`ErrSSHChangeSettled`, nothing written), and a `prepared` change, from this release or a journal
+  0.9.2 left, is put back whole. The socket move, the one step after the write that a restore run
+  before it does not undo, runs through `netx.GuardSSHChange` (`SSHApplyPlan.GuardSocketMove`): under
+  the journal lock while the change is still `prepared`, so the timer waits for it, and refused
+  (`ErrSSHChangeRestored`) once the timer has put everything back. The hold, the guard, the abandon
+  and the finish take the journal lock alone, never netx's service mutex, so an SSH write does not wait
+  behind an unrelated network change and a failed apply's put-back does not hold up other changes or
+  the drift read. A change the timer settled before its job finished is never reported as applied.
+  The job's body is `pendingSSHJob`; `TestThePendingSSHJobHoldsAbandonsAndGuards` runs its branches
+  against a real journal with the apply stood in (`applyPendingSSHPlan`). The journal accepts only `sshd_config`,
   `sshd_config.d/00-just-dashboard.conf`, `sshd_config.d/99-just-dashboard.conf` (the legacy name, so
   a recovery can put it back) and
   `<ssh|sshd>.socket.d/10-just-dashboard.conf` beside the boot unit, and an undo vocabulary of
@@ -783,6 +800,12 @@ keeps the first).
   its job said done. A change put back only in part (`degraded`) holds it as well, since boot recovery
   restores it again at every boot; the refusal says so, and the global notice offers the administrator
   who applied it "Restore again" (`POST /network/changes/{id}/recover`, which accepts a degraded change).
+  When that account is gone, disabled or no longer an administrator who may restore, any administrator
+  who passes the route's destructive gate may (`netx.RecoverChangeAs`; `GET /network/changes/current`
+  says `orphaned`), audited as that administrator with the owner named. A restore that keeps failing
+  (a read-only `/etc`, say) can be pressed again as often as needed and runs again at every boot; until
+  one succeeds every SSH save and journaled network change stays refused, and there is no verb that
+  clears the journal without restoring.
 
 **Where sshd listens is not always sshd's decision.** Ubuntu ships socket-activated SSH by default on
 24.04+: `ssh.socket` holds the listener, `sshd_config`'s `Port` is read, reported by `sshd -T`, and
