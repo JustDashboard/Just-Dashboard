@@ -441,7 +441,7 @@ blocks repeated failures from a missing fail2ban. CrowdSec and the combined engi
 on Intrusion; a failed overview read stays unknown rather than being described as no protection.
 
 `netsec` reads records the host already keeps rather than polling: the login record, sshd's own
-lines for the failed attempts, and fail2ban's log (`/fail2ban/history`). Polling a jail would invent
+lines for the failed attempts, and fail2ban's log (`handleBanHistory`). Polling a jail would invent
 events between samples and miss every ban shorter than the interval.
 
 ### The login record
@@ -514,7 +514,7 @@ the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-ses
 knows it, `kill -HUP` otherwise, then reads the list again for up to three seconds. A session still
 open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
 ended; an unknown PID is `404 session_not_found`. An account's page ends one sign-in
-(`DELETE /system-users/{name}/sessions?pid=`) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
+(`handleSysUserSessionsEnd`, by the session's PID) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
 the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
 13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 
@@ -1081,7 +1081,7 @@ systemd does, a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/
 
 The view carries the setup evidence: the newest `stats` event in the eve.json tail (kernel packets,
 kernel drops, decoder packets, uptime — absent where there is none), where the interface is
-written (`suricata.yaml` or the environment variable) with the host's interfaces as the choice and
+written (suricata.yaml or the environment variable) with the host's interfaces as the choice and
 any configured one that is missing or down, the loaded rule files with their counts and age, the
 enabled `suricata-update` sources, `unloaded` when suricata-update's output is newer than every
 loaded file and is not one of them, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
@@ -1099,16 +1099,16 @@ message, rev, classtype and references (https links for url, cve and bugtraq), 4
 distribution.
 
 Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the interface
-where the service has it — the first non-default af-packet `interface:` line in `suricata.yaml`
+where the service has it — the first non-default af-packet `interface:` line in suricata.yaml
 (every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
-file's variable — tests `suricata.yaml` with `suricata -T`, reads back where Suricata will capture
+file's variable — tests suricata.yaml with `suricata -T`, reads back where Suricata will capture
 (the command line with its environment, else `--dump-config`) and puts the file back where that is
 not the new interface, restores the file on failure, and restarts a running Suricata, believed
 after a settle, restoring the previous interface and restarting again if it does not come back
 (for an environment file the restart is the test). It is refused in inline mode, where
 the unit's own command line names the interface, for a capture other than af-packet, for an
 interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
-directory `suricata.yaml` loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
+directory suricata.yaml loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
 suricata-update's default) and reloads a running Suricata; `POST /security/suricata/start` runs
 `systemctl enable --now suricata` and checks it stayed up. Inline queue rules are read and never
 changed: a queue without bypass drops what it queues while Suricata is not reading, the dashboard's
