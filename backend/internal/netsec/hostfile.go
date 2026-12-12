@@ -26,9 +26,9 @@ var errHostNotRegular = errors.New("not a regular file")
 // a pipe is not waited on, and a device's driver is not asked to open (some
 // do something when opened, a watchdog among them). Only once that handle
 // says it is a regular file, on a filesystem whose files are what they say
-// (engineRefusedFS), is the same file opened through /proc/self/fd, so
-// nothing swapped in at the path between the check and the read is read
-// instead. With follow false a link at the last level is refused rather than
+// (`refusedFS`: not /proc, /sys or another filesystem the kernel makes up,
+// nor FUSE), is the same file opened through /proc/self/fd, so nothing
+// swapped in at the path between the check and the read is read instead. With follow false a link at the last level is refused rather than
 // followed; the levels above it are followed either way. Where /proc/self/fd
 // cannot be opened the file is not read: opening the path again by name
 // would open whatever had been put there since, a device among them.
@@ -117,7 +117,7 @@ func regularFromPathFD(fd int, path string) (*os.File, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, &os.PathError{Op: "statfs", Path: path, Err: err}
 	}
-	if engineRefusedFS(magic) {
+	if refusedFS(magic) {
 		return nil, nil, &os.PathError{Op: "open", Path: path, Err: errHostNotRegular}
 	}
 	f, err := os.OpenFile(selfFDDir+strconv.Itoa(fd), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
@@ -140,45 +140,6 @@ func regularFromPathFD(fd int, path string) (*os.File, os.FileInfo, error) {
 // selfFDDir is where this process's descriptors are opened again by number;
 // a test points it where nothing is, as on a host without /proc.
 var selfFDDir = "/proc/self/fd/"
-
-// engineKernelMadeFS are the filesystems whose files the kernel makes up as
-// they are read, by the statfs magic numbers of linux/magic.h. Some call
-// themselves regular while a read takes something: /proc/kmsg hands each
-// kernel message to one reader only, so an engine file linked to it would
-// take the host's kernel log from its syslog daemon at every poll, and the
-// read waits when there is none. The host's root is mounted with its /proc
-// and /sys under it, so a host link can lead there. The same list as the
-// shared reader's (readnowait.go's kernelMadeFS); the two are to be one.
-var engineKernelMadeFS = map[uint32]bool{
-	0x9fa0:     true, // proc
-	0x62656572: true, // sysfs
-	0x64626720: true, // debugfs
-	0x74726163: true, // tracefs
-	0x73636673: true, // securityfs
-	0x62656570: true, // configfs
-	0x27e0eb:   true, // cgroup
-	0x63677270: true, // cgroup2
-	0xcafe4a11: true, // bpf
-	0xde5e81e4: true, // efivarfs
-	0x6165676c: true, // pstore
-	0x6e736673: true, // nsfs
-	0x65735543: true, // fusectl
-	0x42494e4d: true, // binfmt_misc
-	0x67596969: true, // rpc_pipefs
-	0x19800202: true, // mqueue
-	0xf97cff8c: true, // selinuxfs
-	0x43415d53: true, // smackfs
-}
-
-// engineFUSEMagic is FUSE's: a FUSE file's open and every read wait on its
-// daemon, and O_NONBLOCK does not change that for a regular file.
-const engineFUSEMagic = 0x65735546
-
-// engineRefusedFS says whether a file on the filesystem of this statfs magic
-// is never opened for an engine read.
-func engineRefusedFS(magic int64) bool {
-	return engineKernelMadeFS[uint32(magic)] || uint32(magic) == engineFUSEMagic
-}
 
 // engineStatfsMagic is fstatfs's type of fd; a test swaps it to stand in for
 // a filesystem this machine cannot mount, such as FUSE.

@@ -44,13 +44,16 @@ func UseHostReadsForTest(root string, tools func(name string, args []string) ([]
 // found, and no sshd. A handler test that posts a destructive route reaches
 // the host's firewall, sshd and sessions through this package; with it, the
 // route answers as on a bare host and the machine running the test is never
-// read or changed. Tools found by name are found on PATH (hostexec), so a
-// caller also empties PATH for the commands this package runs directly.
-// Outside a test binary it panics.
+// read or changed. sshd's files, its socket and Tailscale are the empty root's
+// too (UseBoundaryHostForTest with no sshd), so the SSH page's reads and the
+// keys under every home are never this machine's. Tools found by name are
+// found on PATH (hostexec), so a caller also empties PATH for the commands
+// this package runs directly. Outside a test binary it panics.
 func UseBareHostForTest(root string) (restore func()) {
 	if !testing.Testing() {
 		panic("netsec.UseBareHostForTest called outside a test")
 	}
+	boundary := UseBoundaryHostForTest(root, "")
 	reads := UseHostReadsForTest(root, func(string, []string) ([]byte, error) {
 		return nil, errors.New("no host tool in this test")
 	})
@@ -66,9 +69,10 @@ func UseBareHostForTest(root string) (restore func()) {
 		return "", errors.New("no host tool in this test")
 	}
 	return func() {
-		reads()
 		sshdBinary, hasTool, availableOnHost = prevSSHD, prevHas, prevAvailable
 		run, runLong = prevRun, prevLong
+		reads()
+		boundary()
 	}
 }
 

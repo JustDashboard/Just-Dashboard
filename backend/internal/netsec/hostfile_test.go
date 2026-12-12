@@ -131,7 +131,7 @@ func TestEngineReadsRefuseKernelFilesAndNeverReopenByName(t *testing.T) {
 		f.Close()
 	}
 	prevMagic := engineStatfsMagic
-	engineStatfsMagic = func(int) (int64, error) { return engineFUSEMagic, nil }
+	engineStatfsMagic = func(int) (int64, error) { return fuseSuperMagic, nil }
 	_, _, err := openRegularNoWait(plain, false)
 	engineStatfsMagic = prevMagic
 	if err == nil {
