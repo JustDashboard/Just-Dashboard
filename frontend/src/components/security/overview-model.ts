@@ -99,12 +99,17 @@ const ORDER: Record<FindingLevel, number> = { critical: 0, warning: 1, notice: 2
 
 /**
  * A poll's answer as the overview holds it. An answer that outlived a failure
- * is the last reading (`stale`). A refusal (403) is the server saying this
- * account may not see it, which is the reader's limit and not a layer that
- * could not be read: it is closed, as a read the page never asks for is.
+ * is the last reading (`stale`). A refusal for the reader's role (403
+ * `forbidden`) is the server saying this account may not see it, which is the
+ * reader's limit and not a layer that could not be read: it is closed, as a
+ * read the page never asks for is. Any other 403 is a failure like a 503: an
+ * address the allowlist stopped admitting (`network_denied`), a session that
+ * must change its password, a disabled account. Said "administrators only",
+ * it would tell an administrator a thing that is not so.
  */
 export function held<T>(data: T | undefined, error: Error | undefined, closed = false): Read<T> {
-  const refused = data === undefined && (error as { status?: unknown } | undefined)?.status === 403
+  const refusal = error as { status?: unknown; code?: unknown } | undefined
+  const refused = data === undefined && refusal?.status === 403 && refusal.code === "forbidden"
   const shut = closed || refused
   return {
     data: shut ? undefined : data,

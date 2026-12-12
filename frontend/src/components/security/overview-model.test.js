@@ -328,7 +328,7 @@ describe("findings", () => {
   })
 
   test("a refused read is the reader's limit, not a layer that could not be read", () => {
-    const refused = Object.assign(new Error("forbidden"), { status: 403 })
+    const refused = Object.assign(new Error("forbidden"), { status: 403, code: "forbidden" })
     expect(held(undefined, refused)).toEqual({
       data: undefined,
       failed: false,
@@ -339,6 +339,20 @@ describe("findings", () => {
     expect(layerOf(healthy({ connections: held(undefined, refused) }), "connections").kind).toBe(
       "closed",
     )
+    // A 403 that is not about the role is a failure: an administrator whose
+    // address the allowlist stopped admitting is not told "administrators only".
+    for (const code of [
+      "network_denied",
+      "password_change_required",
+      "account_disabled",
+      undefined,
+    ]) {
+      const denied = Object.assign(new Error("denied"), { status: 403, code })
+      expect(held(undefined, denied)).toMatchObject({ failed: true, closed: false })
+      expect(layerOf(healthy({ connections: held(undefined, denied) }), "connections").kind).toBe(
+        "failed",
+      )
+    }
     // Any other failure is one; an answer held through it is the last reading.
     const down = Object.assign(new Error("unavailable"), { status: 503 })
     expect(held(undefined, down)).toMatchObject({ failed: true, closed: false })
