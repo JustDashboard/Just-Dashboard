@@ -24,6 +24,7 @@ import {
   withPicks,
 } from "./job-draft"
 import { backupInputs, pickedInputs, toggleResourcePick } from "./resource-picks"
+import { scheduleFields } from "@/components/schedule-builder"
 
 const NIGHTLY = { preset: "daily", minute: "0", hour: "3", weekday: "1", custom: "" }
 const volume = {
@@ -269,6 +270,55 @@ describe("a new backup's draft", () => {
       /^The expected output is not kept/,
     )
     expect(lostKeys({ ...base, recoveryEnabled: false }, ["expectedOutput"]).when).toBe(null)
+  })
+
+  test("every draft this page writes, on any step, kind or schedule, reads back as written", () => {
+    // As the page makes it: the builder's own fields, and a pick from the report.
+    const resources = [
+      {
+        kind: "volume",
+        id: "data",
+        name: "data",
+        suggest: { sources: ["/srv/data"], sqlitePaths: ["/srv/data/app.db"] },
+      },
+    ]
+    const blank = splitDraft(
+      startDraft({ resources: [], schedule: scheduleFields("0 3 * * *") }),
+    ).kept
+    const start = startDraft({
+      prefill: { resourceKey: "volume:data" },
+      resources,
+      schedule: scheduleFields("0 3 * * *"),
+    })
+    const kinds = ["local", "s3", "b2", "sftp", "rclone"]
+    const schedules = ["", "15 * * * *", "0 3 * * *", "0 3 * * 1", "0 3 1 * *", "*/5 1 * * *"]
+    for (const targetKind of kinds)
+      for (const expression of schedules)
+        for (const copied of [{}, { destinationFrom: 7 }])
+          for (const encrypt of [null, true, false]) {
+            const draft = {
+              ...start,
+              ...copied,
+              targetKind,
+              encrypt,
+              schedule: scheduleFields(expression),
+              sftpPort: "2222",
+              accessKey: "AK",
+              sftpKey: "KEY",
+            }
+            const { kept, secrets } = splitDraft(draft)
+            // What the tab holds is what JSON gives back.
+            const stored = JSON.parse(
+              JSON.stringify({ from: "", draft: kept, typed: typedAfter([], secrets) }),
+            )
+            const held = readHeldDraft(stored, blank)
+            expect(held?.draft).toEqual(kept)
+            expect(lostKeys(joinDraft(held.draft, NO_SECRETS), held.typed).where).toEqual(
+              copied.destinationFrom || targetKind === "local" || targetKind === "rclone"
+                ? null
+                : expect.stringMatching(/^Keys are not kept through a reload/),
+            )
+          }
   })
 
   test("a held draft of another shape starts again rather than reach the page", () => {
