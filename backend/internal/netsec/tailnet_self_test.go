@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/selfcfg"
 )
 
 // No test of this package asks the test machine's own Tailscale: every one
@@ -73,6 +75,22 @@ func TestTheTailnetDeviceIsTheOneCarryingTailscalesAddresses(t *testing.T) {
 	tailnetSelfAnswering(t, func(context.Context) []netip.Addr { return own })
 	if got := tailnetSelfAddrs(); len(got) != 2 || got[0] != own[0] {
 		t.Fatalf("addresses %v", got)
+	}
+}
+
+// Only a running node's addresses count: logged out or stopped, the device
+// they were on is down, and nothing was answered at all when Tailscale is
+// absent or did not answer.
+func TestOnlyARunningTailnetNodeNamesItsDevice(t *testing.T) {
+	addrs := []string{"100.101.102.104", "fd7a:115c:a1e0::77", "not an address"}
+	for _, state := range []string{"NeedsLogin", "Stopped", "Starting", ""} {
+		if got := tailnetSelfFrom(selfcfg.Identity{Available: true, State: state, Addresses: addrs}); got != nil {
+			t.Fatalf("%q: %v, want none", state, got)
+		}
+	}
+	got := tailnetSelfFrom(selfcfg.Identity{Available: true, State: "Running", Running: true, Addresses: addrs})
+	if len(got) != 2 || got[0] != netip.MustParseAddr("100.101.102.104") {
+		t.Fatalf("running: %v", got)
 	}
 }
 

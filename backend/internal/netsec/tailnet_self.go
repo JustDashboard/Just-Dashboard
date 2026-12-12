@@ -25,7 +25,13 @@ const tailnetSelfTTL = 30 * time.Second
 // not answer: the device is then found by name and prefix alone. A variable
 // so tests hand in an answer instead of asking this machine's Tailscale.
 var askTailscaleSelf = func(ctx context.Context) []netip.Addr {
-	id := selfcfg.DetectTailscale(ctx)
+	return tailnetSelfFrom(selfcfg.DetectTailscale(ctx))
+}
+
+// tailnetSelfFrom is the addresses of a node that is on its tailnet. A node
+// logged out (NeedsLogin) or stopped still lists the addresses it last held,
+// on a device that is down or gone: they name no device until it is running.
+func tailnetSelfFrom(id selfcfg.Identity) []netip.Addr {
 	if !id.Running {
 		return nil
 	}
