@@ -223,12 +223,17 @@ function FindingRow({
       {evidence && (
         <PopoverContent
           align="start"
+          // On a phone the popover is the screen's width: without a gutter it
+          // stood flush against both edges with its border and corners cut
+          // off, and nothing held a tall one to the screen's height. Where it
+          // has room (a desk) neither changes where it stands.
+          collisionPadding={8}
           aria-label={finding.title}
-          className="w-md space-y-2 text-body leading-relaxed text-muted-foreground"
+          className="max-h-(--radix-popover-content-available-height) w-md space-y-2 text-body leading-relaxed text-muted-foreground"
         >
           <p className="font-medium wrap-anywhere text-foreground">{finding.title}</p>
           {showDetail && <p className="wrap-anywhere">{finding.detail}</p>}
-          {finding.advice && <p className="text-foreground">{finding.advice}</p>}
+          {finding.advice && <p className="wrap-anywhere text-foreground">{finding.advice}</p>}
           {finding.extra}
         </PopoverContent>
       )}

@@ -481,6 +481,48 @@ for (const available of [false, true]) {
   })
 }
 
+test("a finding's sentence opens whole inside the screen, on a phone and at a desk", async ({
+  page,
+}) => {
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/security")
+    await settledPage(page)
+    const row = page.locator("[data-finding='exposure.open']")
+    const trigger = row.getByRole("button", { name: "The dashboard is open to the internet" })
+    await trigger.click()
+    const pop = page.getByRole("dialog", { name: "The dashboard is open to the internet" })
+    await expect(pop).toContainText("admits every address on the internet before sign-in")
+    await page.evaluate(() => document.fonts.ready)
+    const box = await pop.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const cut = [...el.querySelectorAll("p")].some((p) => p.scrollWidth > p.clientWidth + 1)
+      return {
+        left: r.left,
+        right: r.right,
+        bottom: r.bottom,
+        cut,
+        tall: el.scrollHeight > el.clientHeight + 1,
+      }
+    })
+    // Its border stands inside the screen with a gutter, every word of it is
+    // drawn, and it is never taller than the room it has.
+    expect(box.left).toBeGreaterThanOrEqual(8)
+    expect(box.right).toBeLessThanOrEqual(width - 8)
+    expect(box.bottom).toBeLessThanOrEqual(844)
+    expect(box.cut).toBe(false)
+    expect(box.tall).toBe(false)
+    if (width > 390) {
+      // At a desk it stands where it always did: under the title, at its start.
+      const start = (await trigger.boundingBox())!.x
+      expect(Math.abs(box.left - start)).toBeLessThan(1)
+    }
+    await page.keyboard.press("Escape")
+    await expect(pop).toHaveCount(0)
+  }
+})
+
 test("on a phone each layer is a card, nothing is cut and nothing scrolls sideways", async ({
   page,
 }) => {
