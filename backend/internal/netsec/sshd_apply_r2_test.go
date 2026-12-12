@@ -232,6 +232,52 @@ func TestASocketDropInThatCannotBeReadRefusesThePlan(t *testing.T) {
 	}
 }
 
+// A pending apply holds its journal for the write: the hold runs after the
+// plan is found current and before the first byte, a hold that refuses
+// leaves the files as they were and reports nothing written, and an accepted
+// hold is released once the files are written, before sshd is tested.
+func TestAHeldWriteRunsJustBeforeTheWrite(t *testing.T) {
+	root := writeHost(t, map[string]string{"/etc/ssh/sshd_config": ubuntuMain})
+	stubSSHD(t, root, "")
+	dropIn := filepath.Join(root, "/etc/ssh/sshd_config.d/00-just-dashboard.conf")
+	svc := New()
+	plan, err := svc.PlanSSHSettings(t.Context(), map[string]string{"x11forwarding": "no"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("settled")
+	plan.HoldWrite(func() (func(), error) { return nil, refused })
+	res, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{})
+	if !errors.Is(err, refused) || res.Written {
+		t.Fatalf("refused hold: written=%v err=%v", res.Written, err)
+	}
+	if _, err := os.Stat(dropIn); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a refused hold wrote: %v", err)
+	}
+
+	var steps []string
+	plan.HoldWrite(func() (func(), error) {
+		_, err := os.Stat(dropIn)
+		steps = append(steps, "hold, file there: "+strconv.FormatBool(err == nil))
+		return func() {
+			_, err := os.Stat(dropIn)
+			steps = append(steps, "release, file there: "+strconv.FormatBool(err == nil))
+		}, nil
+	})
+	prevTest := sshdTest
+	t.Cleanup(func() { sshdTest = prevTest })
+	sshdTest = func(ctx context.Context) (bool, string) {
+		steps = append(steps, "sshd -t")
+		return prevTest(ctx)
+	}
+	if res, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{}); err != nil || !res.Written {
+		t.Fatalf("held apply: %+v %v", res, err)
+	}
+	if got := strings.Join(steps, "; "); got != "hold, file there: false; release, file there: true; sshd -t" {
+		t.Fatalf("steps = %s", got)
+	}
+}
+
 // sshd keeps only the first SetEnv line, and the first Subsystem line for
 // each name: a losing one of either in the old drop-in moves as a comment, a
 // Subsystem with a name of its own moves as it is, and the net reads them the
