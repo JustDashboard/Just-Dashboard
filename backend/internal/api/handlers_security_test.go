@@ -104,6 +104,7 @@ func newClient(t *testing.T) (*client, *Server) {
 // nginx. A module that is simply absent must produce information, not a 500.
 func TestSecurityReadRoutesSurviveABareHost(t *testing.T) {
 	c, _ := newClient(t)
+	loginsBareHost(t)
 	for _, path := range []string{
 		"/api/v1/security/services",
 		"/api/v1/firewall/",
@@ -244,6 +245,9 @@ func TestSecurityDestructiveRoutesDoNotRequirePhrases(t *testing.T) {
 		// worth papering over with a bigger budget.
 		t.Run(tc.path, func(t *testing.T) {
 			c, _ := newClient(t)
+			// The session list is a stand-in: on this machine's own, a login
+			// whose leader happened to be 4242 would have been ended.
+			loginsBareHost(t)
 			w := c.do(tc.method, tc.path, tc.body, nil)
 			if w.Code == http.StatusPreconditionRequired || w.Code == http.StatusPreconditionFailed {
 				t.Fatalf("route asked for a phrase: %d %s", w.Code, w.Body.String())
@@ -558,6 +562,7 @@ func TestFirewallRuleEditIsMountedAndNeedsNoPhrase(t *testing.T) {
 // the list was simply always empty.
 func TestSessionListAndDisconnectCoexist(t *testing.T) {
 	c, _ := newClient(t)
+	loginsBareHost(t)
 	// Both spellings, because the page asks without the trailing slash and chi
 	// routes a mounted subrouter's "/" for either.
 	for _, path := range []string{"/api/v1/ssh-sessions", "/api/v1/ssh-sessions/"} {
@@ -586,6 +591,7 @@ func TestSessionListAndDisconnectCoexist(t *testing.T) {
 // admin gets either the summary or the honest "no record on this host".
 func TestFailedLoginSummaryIsAdminOnly(t *testing.T) {
 	s := testServer(t)
+	loginsBareHost(t)
 	viewer := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "viewer", auth.RoleReadOnly)}
 	if w := viewer.do(http.MethodGet, "/api/v1/logins/attackers", "", nil); w.Code != http.StatusForbidden {
 		t.Fatalf("readonly read the attackers summary: %d %s", w.Code, w.Body.String())

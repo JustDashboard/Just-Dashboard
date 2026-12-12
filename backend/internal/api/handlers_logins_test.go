@@ -67,6 +67,16 @@ func TestLoginsDisconnectRefusal(t *testing.T) {
 
 // loginsLogind stands in for logind with one session whose leader has gone
 // (Leader=0, so it lists with no process), and records what was run.
+// loginsBareHost answers every login and session read from an empty host
+// for the rest of the test: no last, who, loginctl or journalctl of this
+// machine's, and no file of its /var/log.
+func loginsBareHost(t *testing.T) {
+	t.Helper()
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), func(string, []string) ([]byte, error) {
+		return nil, errors.New("no host tool in this test")
+	}))
+}
+
 type loginsLogind struct {
 	mu    sync.Mutex
 	ended bool
