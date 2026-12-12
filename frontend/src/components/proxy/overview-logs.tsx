@@ -3,7 +3,7 @@
 import { useBelow } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import { REQUEST_RANGES } from "@/lib/requests"
-import type { RequestEntry, SiteTrafficReading } from "@/lib/types"
+import type { SiteTrafficReading } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { useViewTab } from "@/hooks/use-view-tab"
@@ -167,7 +167,7 @@ export function OverviewLogs({
                 <RequestsWorkspace
                   base="/proxy"
                   merged
-                  originOf={(entry: RequestEntry) => (entry.site ? labelOf(entry.site) : undefined)}
+                  siteLabel={labelOf}
                   subject="every site"
                   emptyTitle="No request record yet"
                   view="requests"

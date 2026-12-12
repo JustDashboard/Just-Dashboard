@@ -71,6 +71,7 @@ import {
 import { ROWS_HELD, useOlderRequests } from "@/components/deploy/use-older-requests"
 import { Address, LiveDot, socketReading } from "@/components/deploy/request-marks"
 import { TrafficFacets } from "@/components/deploy/traffic-facets"
+import { unreadSites } from "@/components/deploy/request-record-model"
 import {
   isNarrowed,
   requestNarrowing,
@@ -131,7 +132,7 @@ export function RequestsWorkspace({
   inspect,
   headlineAside,
   merged,
-  originOf,
+  siteLabel,
 }: {
   /**
    * Where this record lives on the API — `/deploy/12` or `/proxy/sites/shop` —
@@ -147,11 +148,11 @@ export function RequestsWorkspace({
    */
   merged?: boolean
   /**
-   * Which of the merged record's sites answered a request, as its row says
-   * it. Absent, the rows have no such column: one route's requests are all
-   * its own.
+   * A merged record's site as the page names it, for the row's Site column
+   * and the sites the window's foot says are not in it. Absent, the rows have
+   * no such column: one route's requests are all its own.
    */
-  originOf?: (entry: RequestEntry) => string | undefined
+  siteLabel?: (site: string) => string
   /**
    * Parameters every read of the record carries — a deployment's
    * `{ environment }` while its staging environment is the one shown.
@@ -444,7 +445,11 @@ export function RequestsWorkspace({
             blockUnavailable={blocks.unavailable}
             dockerIngress={data.driver === "docker-caddy"}
           />
-          <WindowNotes data={data} className="border-t border-hairline px-3 py-2" />
+          <WindowNotes
+            data={data}
+            labelOf={siteLabel}
+            className="border-t border-hairline px-3 py-2"
+          />
         </div>
       </>
     )
@@ -511,7 +516,10 @@ export function RequestsWorkspace({
             outputFor={outputFor}
             traceLink={traceLink}
             renderInline={inline}
-            originOf={originOf}
+            originOf={
+              siteLabel &&
+              ((entry: RequestEntry) => (entry.site ? siteLabel(entry.site) : undefined))
+            }
             selected={inspect ? shown : undefined}
             onSelect={
               inspect
@@ -540,7 +548,7 @@ export function RequestsWorkspace({
                 </span>
               ) : undefined
             }
-            footer={<WindowNotes data={data} percentiles />}
+            footer={<WindowNotes data={data} labelOf={siteLabel} percentiles />}
             paging={
               inspect
                 ? {
@@ -1237,10 +1245,13 @@ function WindowEnd({ data, since }: { data: DeploymentRequests; since?: number }
  */
 function WindowNotes({
   data,
+  labelOf,
   percentiles,
   className,
 }: {
   data: DeploymentRequests
+  /** A merged record's site as the page names it. */
+  labelOf?: (site: string) => string
   percentiles?: boolean
   className?: string
 }) {
@@ -1256,14 +1267,11 @@ function WindowNotes({
   // A record merged across sites vouches only for the sites it read: the
   // ones that keep none are said, each with its reason on a pointer, so a
   // quiet window is not read as a quiet site that was never recorded.
-  const unread = (data.sites ?? []).filter((site) => site.status !== "available")
-  if (data.sites && unread.length > 0) {
+  const unread = unreadSites(data.sites, labelOf)
+  if (unread) {
     notes.push(
-      <span
-        key="unread"
-        title={unread.map((site) => `${site.site}: ${site.reason ?? "no record"}`).join("\n")}
-      >
-        {unread.length} of {plural(data.sites.length, "site")} not in this record
+      <span key="unread" title={unread.title}>
+        {unread.text}
       </span>,
     )
   }
