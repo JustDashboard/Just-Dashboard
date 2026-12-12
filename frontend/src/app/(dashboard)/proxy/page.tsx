@@ -483,9 +483,20 @@ export default function ProxyOverviewPage() {
             upstreams={upstreamReport}
             traffic={trafficBySite}
             actions={
+              // Drawn from the first frame, held until the check's first
+              // answer, so the head's count does not step aside when it lands
+              // (disabled rather than pending: a spinner would widen it); gone
+              // only where the host cannot be checked.
               admin &&
-              upstreamReport && (
-                <Button size="xs" variant="outline" onClick={checkUpstreams} pending={checking}>
+              status?.nginx &&
+              !upstreams.error && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={checkUpstreams}
+                  pending={checking}
+                  disabled={!upstreamReport}
+                >
                   Check upstreams
                 </Button>
               )

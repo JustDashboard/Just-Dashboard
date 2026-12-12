@@ -175,6 +175,12 @@ test("the sites wait for the upstream check, land in their order, and hold still
   )
   expect(ghostRows).toHaveLength(8)
   const certificatesBefore = (await section(page, "Certificates").boundingBox())!
+  // The head holds its verb, held until the check answers, so its count does
+  // not step aside when it lands.
+  const head = section(page, "Sites").locator("[data-slot=panel-count]")
+  const verb = page.getByRole("button", { name: "Check upstreams" })
+  await expect(verb).toBeDisabled()
+  const headBefore = (await head.boundingBox())!
 
   releaseCheck()
   const cards = sites(page)
@@ -191,6 +197,8 @@ test("the sites wait for the upstream check, land in their order, and hold still
     )
   const landed = await boxes()
   expect(landed).toEqual(ghostRows)
+  await expect(verb).toBeEnabled()
+  expect((await head.boundingBox())!.x).toBe(headBefore.x)
   expect((await section(page, "Certificates").boundingBox())!.y).toBe(certificatesBefore.y)
 
   releaseHour()
