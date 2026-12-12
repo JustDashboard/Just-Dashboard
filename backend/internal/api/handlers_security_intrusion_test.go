@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
@@ -83,6 +84,69 @@ func TestEveLogPathHandsBackThePathItJudged(t *testing.T) {
 	missing := filepath.Join(logs, "suricata", "later", "eve.json")
 	if got, err := s.eveLogPath(missing); err != nil || got != missing {
 		t.Fatalf("not written yet: %q, %v", got, err)
+	}
+}
+
+// The path handed back is the one judged even while the account that owns
+// /var/log/suricata swaps it between a folder inside the roots and one
+// outside: judged and then resolved again, a swap in between handed back a
+// path outside them. The swap is a rename, as an attacker's would be, so
+// every resolution sees one link or the other.
+func TestEveLogPathNeverHandsBackAPathOutsideTheRootsWhileALinkIsSwapped(t *testing.T) {
+	s := &Server{}
+	logs, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.modules.logs = logsx.New([]string{logs})
+	for _, dir := range []string{filepath.Join(logs, "real"), elsewhere} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "eve.json"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(logs, "suricata")
+	if err := os.Symlink(filepath.Join(logs, "real"), link); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		targets := []string{elsewhere, filepath.Join(logs, "real")}
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			next := filepath.Join(logs, "next")
+			_ = os.Remove(next)
+			if os.Symlink(targets[i%2], next) == nil {
+				_ = os.Rename(next, link)
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	allowed := 0
+	for deadline := time.Now().Add(400 * time.Millisecond); time.Now().Before(deadline); {
+		got, err := s.eveLogPath(filepath.Join(link, "eve.json"))
+		if err != nil {
+			continue
+		}
+		allowed++
+		if !strings.HasPrefix(got, logs+string(os.PathSeparator)) {
+			t.Fatalf("handed back %q, outside the roots %q", got, logs)
+		}
+	}
+	if allowed == 0 {
+		t.Fatal("no call was allowed while the link pointed inside the roots")
 	}
 }
 
