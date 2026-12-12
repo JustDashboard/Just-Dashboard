@@ -39,7 +39,7 @@ const sshBegun = "begun"
 
 // ErrSSHChangeSettled refuses the write of a change the watchdog or a
 // recovery settled before the apply reached it. Nothing was written.
-var ErrSSHChangeSettled = errors.New("the recovery watchdog settled this SSH change before it could be written (another save held the files past its window), so nothing was written. Review it again")
+var ErrSSHChangeSettled = errors.New("the recovery watchdog settled this SSH change before its write, while another save held the files past its window. Review it again")
 
 const (
 	sshManagedDropIn = "00-just-dashboard.conf"
