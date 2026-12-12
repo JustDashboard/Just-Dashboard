@@ -574,6 +574,10 @@ test("removing a computer asks first and leaves the computer itself alone", asyn
   await expect(page.getByRole("dialog", { name: "Remove studio-mac" })).toContainText(
     "Nothing changes on the computer itself",
   )
+  // The files a session put in the computer's drive folder here go with it.
+  await expect(page.getByRole("dialog", { name: "Remove studio-mac" })).toContainText(
+    "the files its sessions left here",
+  )
   await page
     .getByRole("dialog", { name: "Remove studio-mac" })
     .getByRole("button", { name: "Remove" })

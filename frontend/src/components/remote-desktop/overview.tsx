@@ -185,7 +185,7 @@ export function RemoteDesktopOverview() {
     confirm({
       title: `Remove ${computer.name}`,
       description:
-        "The dashboard forgets this computer, the sign-in it saved for it and its Stream pairing. Nothing changes on the computer itself.",
+        "The dashboard forgets this computer, its saved sign-in, its Stream pairing and the files its sessions left here. Nothing changes on the computer itself.",
       subject: {
         mark: <ComputerMark os={computer.os} size="sm" />,
         name: computer.name,
