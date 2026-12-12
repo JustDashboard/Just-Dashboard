@@ -582,7 +582,8 @@ host). What the page says now, in order:
   what went wrong, worst first, each group naming its site and opening it, with the window as
   `Segments` (24 hours by default) and the count of failures on the tab; a 503 `busy` (another
   request's read under way) is asked again a moment later with the last report still drawn
-  (`askWhileBusy`), never shown as a failure of the logs. *Log files* is the old
+  (`askWhileBusy`), for 45 seconds after the first ask at most (each busy answer comes after the
+  server's own 30-second wait), and only then shown, as the busy answer it is. *Log files* is the old
   engine log (`ServiceLogs` over `useEngineLogSources`), for the raw lines. A host with only the
   Docker Caddy ingress has Requests alone. On a phone the pane is not drawn (D12): the section is
   three kinds of card, Requests and Errors leading to the Traffic page with the hour and the count

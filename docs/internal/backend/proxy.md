@@ -2554,7 +2554,7 @@
   and window, whatever their sizes, since a written log has grown by the time a waiter is let in; at
   most one read's length older than the waiter's own would be), and
   one whose time runs out while it waits is a 503 `busy`, which the page waits out with the last
-  report still drawn (`useErrorReport`). A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
+  report still drawn for 45 seconds at most (`useErrorReport`, `askWhileBusy`). A log is opened with `O_NOFOLLOW` and `O_NONBLOCK` and read only as
   a regular file (`tailRead`), so a link put where a confined path was is refused and a FIFO under
   the log root cannot hold the read open; a line's head alone is matched for its time and level, and
   its pattern is made from its message's first 2 KB and clipped to 600 bytes, so a megabyte-long line

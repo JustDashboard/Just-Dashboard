@@ -132,6 +132,22 @@ test("a busy answer past the last try, and any other failure, is thrown at once"
   expect(asked).toBe(1)
 })
 
+test("a busy answer that came after the server's own long wait is not asked again past the budget", async () => {
+  // Each busy answer arrives after the server waited 30 seconds for the read
+  // under way: the first is asked again, the second is past the budget.
+  let clock = 0
+  let asked = 0
+  const slow = async () => {
+    asked++
+    clock += 30_000
+    throw busy()
+  }
+  await expect(
+    askWhileBusy(slow, undefined, { waitMs: 1, budgetMs: 45_000, now: () => clock }),
+  ).rejects.toMatchObject({ code: "busy" })
+  expect(asked).toBe(2)
+})
+
 test("a wait for a busy server ends when the page stops asking", async () => {
   const controller = new AbortController()
   const waiting = askWhileBusy(
