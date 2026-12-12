@@ -118,12 +118,16 @@ all) and Signed in now as a table (account, from, terminal, how, since, idle, ru
 each login signed in (key and fingerprint, or password) when sshd's line could be joined; **Failed
 attempts** (administrators only, not offered otherwise) folds the window by address, with who already
 refuses it (firewall, fail2ban, CrowdSec from `/security/blocks`) and Block, and by account tried,
-marking a real account. History and Failed attempts are long searched tables that each want the
+marking a real account ("cannot log in" for one whose shell refuses a login: a right guess opens
+nothing). It opens on 7 days: a day hides a slow scanner, a month is a long read on a busy host. History and Failed attempts are long searched tables that each want the
 window's height, so they are views rather than sections, and every table holds its heading to the top
 of its view (D7). The line, the strip and every view stand on one `max-w-[1440px]` column, so the page
 has one left edge at every width. Each table keeps its rows' height while its read is out, and says
 nothing, unread and no record in that place; End's confirmation names the account and address, and
-says so when the session is the reader's own or one of the dashboard's terminals.
+says so when the session comes from the reader's address or is one of the dashboard's terminals. The
+mark is "your address", not "you": the server knows only the address, which two people behind one NAT
+share. A login after failures is a finding only when a password could have been guessed, never after
+a key.
 
 **Since 0.9.3 the overview is findings and a table, with no picture.** The operator asked for no
 illustrations anywhere, and the picture was the overview's whole reading: a layer's state was a

@@ -186,7 +186,7 @@ Sessions (`?tab=` absent: the findings, then Signed in now with End behind `syst
 `destructive`), History (`?tab=history`: the login record by day, searched as `?q=`, filtered by
 `?account=` and `?internet=1`, Older for a longer page) and Failed attempts (`?tab=failed`,
 administrators only, the old `?failed=1` lands here: by address with who already blocks it and Block,
-by account tried, a 24 hours / 7 days / 30 days window). Checked by `security-logins.spec.ts` and
+by account tried, a 24 hours / 7 days / 30 days window that opens on 7 days). Checked by `security-logins.spec.ts` and
 `security-ui.spec.ts`; captures of every state with `JD_SECURITY_SHOTS=<folder>` and
 `security-logins-shots.spec.ts`
 
