@@ -91,8 +91,10 @@ export function useJailRelease(onChanged: () => void) {
               ? `Released 1 ban in ${jail}`
               : `Released ${released.toLocaleString()} bans in ${jail}`,
           )
-          onChanged()
         } finally {
+          // Released in batches: one that failed after others went through
+          // still released those, so the list is read again either way.
+          onChanged()
           setBusy(false)
         }
       },

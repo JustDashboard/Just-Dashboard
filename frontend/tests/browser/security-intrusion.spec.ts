@@ -849,6 +849,42 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
   await expect(page).toHaveURL(/\/security\/intrusion\?tab=fail2ban$/)
 })
 
+test("a Release all that fails part way reads the jail again", async ({ page }) => {
+  // Released in batches: one that failed after others went through still
+  // released those, so the list is read again rather than left as it was.
+  await mockIntrusion(page, [], {
+    refuse: {
+      "POST /fail2ban/sshd/unban-all": {
+        status: 502,
+        code: "refused",
+        message: "fail2ban-client: the second batch failed",
+      },
+    },
+  })
+  let reads = 0
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === "/api/v1/fail2ban/sshd/bans"
+    )
+      reads++
+  })
+  await page.goto("/security/intrusion/jails/sshd")
+  const banned = page
+    .getByRole("table", { name: "Banned addresses" })
+    .locator("[data-slot=ban-row]")
+  await expect(banned).toHaveCount(2)
+  const before = reads
+  await page.getByRole("button", { name: "More actions for sshd" }).click()
+  await page.getByRole("menuitem", { name: "Release all" }).click()
+  await page
+    .getByRole("dialog", { name: "Release all in sshd" })
+    .getByRole("button", { name: "Release all" })
+    .click()
+  // Well inside the page's 20-second poll, so only the refresh can pass it.
+  await expect.poll(() => reads, { timeout: 2_000 }).toBeGreaterThan(before)
+})
+
 test("a jail that reads nothing says so first, and a name fail2ban lacks is said", async ({
   page,
 }) => {
