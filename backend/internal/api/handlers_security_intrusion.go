@@ -316,6 +316,9 @@ func (s *Server) handleCrowdSecHubUpgrade(w http.ResponseWriter, r *http.Request
 		})
 }
 
+// handleCrowdSecReadLog's job outlasts its steps (a collection install of up
+// to five minutes, crowdsec -t and the reload two each), so a slow hub ends
+// as the step's own failure rather than as the job cut off halfway.
 func (s *Server) handleCrowdSecReadLog(w http.ResponseWriter, r *http.Request) error {
 	service := chi.URLParam(r, "service")
 	if !netsec.CrowdSecLogService(service) {
@@ -323,7 +326,7 @@ func (s *Server) handleCrowdSecReadLog(w http.ResponseWriter, r *http.Request) e
 	}
 	httpx.SetAudit(r, "crowdsec.log.read", service, nil)
 	return s.startEngineJob(w, r, "crowdsec.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.log", Title: "Having CrowdSec read the " + service + " log",
-		Target: service, Timeout: 8 * time.Minute},
+		Target: service, Timeout: 10 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.ReadCrowdSecLog(ctx, service, out)
 		})
