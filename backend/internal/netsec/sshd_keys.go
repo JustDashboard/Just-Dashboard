@@ -192,11 +192,14 @@ func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
 
 // readKeyFile reads a file an account controls the way sshd's auth_openfile
 // does: without blocking, and only if it is a regular file. Any account can
-// make ~/.ssh/authorized_keys a FIFO, or a link to /proc/kmsg, which calls
-// itself regular and blocks on read; read plainly, either hangs every read of
-// this page and every SSH apply's plan. sshd refuses a FIFO, so it holds no
-// key here either; a read that would wait is a file that cannot be read
-// (`readRegularWithoutWaiting`). Links are followed, as sshd follows them.
+// make ~/.ssh/authorized_keys a FIFO, a link to /proc/kmsg, which calls itself
+// regular and blocks on read, or a link to a device such as /dev/watchdog,
+// which the dashboard as root could open where sshd, opening it as the
+// account, cannot. Read plainly, the first two hang every read of this page
+// and every SSH apply's plan, and the last arms the watchdog. Such a file
+// holds no key and is never opened; a read that would wait is a file that
+// cannot be read (`readRegularWithoutWaiting`). Links are followed, as sshd
+// follows them.
 func readKeyFile(p string, limit int64) ([]byte, error) {
 	return readRegularWithoutWaiting(p, 0, limit)
 }

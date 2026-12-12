@@ -2,11 +2,15 @@ package netsec
 
 import (
 	"errors"
+	"strconv"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
-// errNotRegular is a file that is a pipe, a device or a directory, or one the
-// kernel makes up as it is read (`kernelMadeFS`).
+// errNotRegular is a file that is a pipe, a device, a directory or a link
+// not to be followed, or one that lives where reading it would take something
+// or wait on someone (`refusedFS`).
 var errNotRegular = errors.New("not a regular file")
 
 // kernelMadeFS are the filesystems whose files the kernel writes as they are
@@ -15,7 +19,8 @@ var errNotRegular = errors.New("not a regular file")
 // kernel message to one reader only (syslog(2)'s destructive read), so a key
 // file linked to it would take the host's kernel log from rsyslog every time
 // the SSH page was drawn, and tracefs's trace_pipe does the same to a trace.
-// /proc/kcore would be kernel memory. By the statfs magic numbers of
+// /proc/kcore would be kernel memory. nsfs is what /proc/<pid>/ns/* lead to,
+// which statfs names nsfs rather than proc. By the statfs magic numbers of
 // linux/magic.h.
 var kernelMadeFS = map[uint32]bool{
 	0x9fa0:     true, // proc
@@ -29,43 +34,95 @@ var kernelMadeFS = map[uint32]bool{
 	0xcafe4a11: true, // bpf
 	0xde5e81e4: true, // efivarfs
 	0x6165676c: true, // pstore
+	0x6e736673: true, // nsfs
+	0x65735543: true, // fusectl
+	0x42494e4d: true, // binfmt_misc
+	0x67596969: true, // rpc_pipefs
+	0x19800202: true, // mqueue
+	0xf97cff8c: true, // selinuxfs
+	0x43415d53: true, // smackfs
+}
+
+// fuseSuperMagic is FUSE's, fuseblk's included. A FUSE file's open and every
+// read wait on its daemon, and O_NONBLOCK does not change that for a regular
+// file, so a key file linked into one would hold the request for as long as
+// the daemon pleases. The check runs before the file is opened, so neither its
+// open nor a read reaches the daemon.
+const fuseSuperMagic = 0x65735546
+
+// refusedFS says whether a file on the filesystem of this statfs magic is
+// never opened for reading (`kernelMadeFS`, `fuseSuperMagic`).
+func refusedFS(magic int64) bool {
+	return kernelMadeFS[uint32(magic)] || uint32(magic) == fuseSuperMagic
+}
+
+// statfsMagic is fstatfs's type of fd; a test swaps it to stand in for a
+// filesystem this machine cannot mount, such as FUSE.
+var statfsMagic = func(fd int) (int64, error) {
+	var fs unix.Statfs_t
+	err := retryingEINTR(func() error { return unix.Fstatfs(fd, &fs) })
+	return int64(fs.Type), err
 }
 
 // readRegularWithoutWaiting reads at most limit bytes of a regular file, for a
 // file somebody other than the dashboard controls: os-release under the
-// host's root, and the key files an account keeps. It never waits on what is
-// there. It opens O_NONBLOCK, so a FIFO cannot hold the open, and checks the
-// opened descriptor, not the name before it, so one swapped in between is
-// refused too. It then reads the bare descriptor rather than an *os.File:
-// a file in /proc can call itself regular and block on read (kmsg, until the
-// kernel logs something), and opened O_NONBLOCK it answers EAGAIN, which an
-// *os.File does not return but waits out on Go's poller, for ever on a quiet
-// kernel. Here EAGAIN is an error like any other. Nor is a file of /proc or
-// another filesystem the kernel makes up read at all (`kernelMadeFS`): with
-// messages waiting, kmsg answers at once, and the read takes them. flags adds
-// to the open's (O_NOFOLLOW where the name was resolved already).
+// host's root, and the key files an account keeps. It never opens what it
+// should not and never waits on what is there.
+//
+//   - The name is resolved with O_PATH, which follows links (as sshd follows a
+//     key file's) but opens nothing: the dashboard reads as root where sshd
+//     opens a key file as the account, and opening /dev/watchdog, which a key
+//     file can link to, arms the hardware watchdog, which reboots the machine
+//     when it is closed unwritten.
+//   - That descriptor is judged before anything is opened: fstat refuses all
+//     but a regular file (a FIFO, a device, a directory, and the link itself
+//     where flags has O_NOFOLLOW because the name was resolved already), and
+//     fstatfs refuses a file of /proc or another filesystem the kernel makes
+//     up (`kernelMadeFS`: with messages waiting kmsg calls itself regular and
+//     answers at once, and the read takes them) or of FUSE (`fuseSuperMagic`).
+//   - Only then is the file opened, through /proc/self/fd, O_NONBLOCK, and
+//     checked to be the one judged: same device and inode, still regular.
+//   - It is read from the bare descriptor rather than an *os.File: a read
+//     that would wait answers EAGAIN, which an *os.File does not return but
+//     waits out on Go's poller. Here EAGAIN is an error like any other.
 func readRegularWithoutWaiting(name string, flags int, limit int64) ([]byte, error) {
-	var fd int
+	var path int
 	err := retryingEINTR(func() (err error) {
-		fd, err = syscall.Open(name, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC|syscall.O_NOCTTY|flags, 0)
+		path, err = unix.Open(name, unix.O_PATH|unix.O_CLOEXEC|flags, 0)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	defer syscall.Close(fd)
-	var st syscall.Stat_t
-	if err := retryingEINTR(func() error { return syscall.Fstat(fd, &st) }); err != nil {
+	defer unix.Close(path)
+	var judged unix.Stat_t
+	if err := retryingEINTR(func() error { return unix.Fstat(path, &judged) }); err != nil {
 		return nil, err
 	}
-	if st.Mode&syscall.S_IFMT != syscall.S_IFREG {
+	if judged.Mode&unix.S_IFMT != unix.S_IFREG {
 		return nil, errNotRegular
 	}
-	var fs syscall.Statfs_t
-	if err := retryingEINTR(func() error { return syscall.Fstatfs(fd, &fs) }); err != nil {
+	magic, err := statfsMagic(path)
+	if err != nil {
 		return nil, err
 	}
-	if kernelMadeFS[uint32(fs.Type)] {
+	if refusedFS(magic) {
+		return nil, errNotRegular
+	}
+	var fd int
+	err = retryingEINTR(func() (err error) {
+		fd, err = unix.Open("/proc/self/fd/"+strconv.Itoa(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOCTTY, 0)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(fd)
+	var opened unix.Stat_t
+	if err := retryingEINTR(func() error { return unix.Fstat(fd, &opened) }); err != nil {
+		return nil, err
+	}
+	if opened.Mode&unix.S_IFMT != unix.S_IFREG || opened.Dev != judged.Dev || opened.Ino != judged.Ino {
 		return nil, errNotRegular
 	}
 	return readWithoutWaiting(fd, limit)

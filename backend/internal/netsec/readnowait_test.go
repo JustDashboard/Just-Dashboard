@@ -7,6 +7,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // A file that would make the read wait gives up at once. /proc/kmsg calls
@@ -87,5 +89,124 @@ func TestAKernelMadeFileIsNeverRead(t *testing.T) {
 	}
 	if got, err := readAuthorizedKeys(filepath.Join(home, "kmsg-like"), "kmsg-like"); err != nil || len(got) != 0 {
 		t.Fatalf("a key file linked into /proc: %d keys, %v; want none and no error", len(got), err)
+	}
+}
+
+// readerOpenWatch reports whether the file at p has been opened since the
+// last call, by inotify, which sees every real open and none by O_PATH. It
+// skips the test where inotify is missing or reports no open at all.
+func readerOpenWatch(t *testing.T, p string) func() bool {
+	t.Helper()
+	in, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Skipf("no inotify here: %v", err)
+	}
+	t.Cleanup(func() { unix.Close(in) })
+	if _, err := unix.InotifyAddWatch(in, p, unix.IN_OPEN); err != nil {
+		t.Fatal(err)
+	}
+	opened := func() bool {
+		buf := make([]byte, 4096)
+		n, _ := unix.Read(in, buf)
+		return n > 0
+	}
+	// The watch does see a real open, so its silence later means something.
+	if fd, err := unix.Open(p, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0); err == nil {
+		unix.Close(fd)
+	}
+	if !opened() {
+		t.Skip("inotify reports no open here")
+	}
+	return opened
+}
+
+// The dashboard reads key files as root, where sshd reads them as the
+// account. A key file linked to a device must never be opened: opening
+// /dev/watchdog arms the hardware watchdog, which reboots the machine when it
+// is closed unwritten. A FIFO stands in for the device, watched with inotify;
+// a link to a regular file is still followed and read, as sshd follows it.
+func TestAKeyFileLinkedToADeviceIsNeverOpened(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "device")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	opened := readerOpenWatch(t, fifo)
+	link := filepath.Join(dir, "authorized_keys")
+	if err := os.Symlink(fifo, link); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := readAuthorizedKeys(link, "/home/mallory/.ssh/authorized_keys")
+	if err != nil || len(keys) != 0 {
+		t.Fatalf("keys=%v err=%v", keys, err)
+	}
+	if opened() {
+		t.Fatal("the device behind the link was opened")
+	}
+	// os-release's reader, which follows no link, refuses the FIFO unopened too.
+	if _, err := readRegularWithoutWaiting(fifo, syscall.O_NOFOLLOW, osReleaseCap); err != errNotRegular {
+		t.Fatalf("os-release's read of a FIFO: %v, want errNotRegular", err)
+	}
+	if opened() {
+		t.Fatal("os-release's reader opened the FIFO")
+	}
+
+	line, _ := edKey(t, "deploy")
+	real := filepath.Join(dir, "real_keys")
+	if err := os.WriteFile(real, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(dir, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := readAuthorizedKeys(filepath.Join(dir, "linked"), "/x"); err != nil || len(keys) != 1 {
+		t.Fatalf("a link to a regular key file: keys=%v err=%v", keys, err)
+	}
+	if keys, err := readAuthorizedKeys(filepath.Join(dir, "missing"), "/x"); err != nil || keys != nil {
+		t.Fatalf("a missing key file: keys=%v err=%v", keys, err)
+	}
+	// With O_NOFOLLOW, a link is judged as the link, which is not regular.
+	if _, err := readRegularWithoutWaiting(filepath.Join(dir, "linked"), syscall.O_NOFOLLOW, osReleaseCap); err != errNotRegular {
+		t.Fatalf("a link read with O_NOFOLLOW: %v, want errNotRegular", err)
+	}
+}
+
+// A file on FUSE is refused before it is opened: its open and every read
+// wait on the FUSE daemon, and O_NONBLOCK does not change that for a regular
+// file. This machine cannot mount FUSE in a test, so the filesystem's type is
+// swapped for FUSE's on an ordinary file, which inotify then shows unopened.
+func TestAFileOnFUSEIsRefusedBeforeItIsOpened(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "authorized_keys")
+	line, _ := edKey(t, "deploy")
+	if err := os.WriteFile(file, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opened := readerOpenWatch(t, file)
+	old := statfsMagic
+	t.Cleanup(func() { statfsMagic = old })
+	statfsMagic = func(int) (int64, error) { return fuseSuperMagic, nil }
+	if keys, err := readAuthorizedKeys(file, "/x"); err != nil || len(keys) != 0 {
+		t.Fatalf("a key file on FUSE: keys=%v err=%v; want none and no error", keys, err)
+	}
+	if opened() {
+		t.Fatal("the file on FUSE was opened")
+	}
+	statfsMagic = old
+	if keys, err := readAuthorizedKeys(file, "/x"); err != nil || len(keys) != 1 {
+		t.Fatalf("the same file on an ordinary filesystem: keys=%v err=%v", keys, err)
+	}
+	if !opened() {
+		t.Fatal("an ordinary key file was read without an open the watch saw")
+	}
+	for _, magic := range []int64{0x9fa0, 0x6e736673, 0x67596969, fuseSuperMagic} {
+		if !refusedFS(magic) {
+			t.Fatalf("filesystem %#x is read", magic)
+		}
+	}
+	for _, magic := range []int64{0xef53, 0x01021994, 0x9123683e, 0x58465342, 0x794c7630} {
+		if refusedFS(magic) {
+			t.Fatalf("ordinary filesystem %#x is refused", magic)
+		}
 	}
 }

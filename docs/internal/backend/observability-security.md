@@ -661,11 +661,18 @@ configuration (`Invalid`). With no sshd it sends the package and command that in
 `/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
 are offered: offering one it does not know writes a line that stops it starting. Every account in
 `/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
-relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file opened as
-sshd's `auth_openfile` does — non-blocking, regular files only, so a FIFO an account leaves as its
-`authorized_keys` holds no key instead of hanging every read, and nor does a link into /proc, /sys or
-another filesystem the kernel makes up as it is read (`kernelMadeFS`): /proc/kmsg calls itself regular,
-and a read of it takes the host's kernel messages from rsyslog (`readRegularWithoutWaiting`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
+relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file read
+through `readRegularWithoutWaiting`, which never opens what sshd would refuse. Links are followed, as
+sshd follows them, but the name is resolved with `O_PATH`, which opens nothing: the dashboard reads as
+root where sshd opens a key file as the account, and opening `/dev/watchdog`, which a key file can link
+to, would arm the hardware watchdog. That descriptor is judged first: `fstat` refuses anything but a
+regular file (a FIFO, a device, a directory), and `fstatfs` refuses a file on /proc, /sys or another
+filesystem the kernel makes up as it is read (`kernelMadeFS`: /proc/kmsg calls itself regular, and a
+read of it takes the host's kernel messages from rsyslog) or on FUSE, whose open and reads wait on its
+daemon whatever `O_NONBLOCK` says. Only then is the file opened, through `/proc/self/fd`, non-blocking,
+and checked to be the one judged (device, inode, still regular). Such a file holds no key instead of
+hanging every read or touching a device (`TestAKeyFileLinkedToADeviceIsNeverOpened`,
+`TestAFileOnFUSEIsRefusedBeforeItIsOpened`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
 fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
 `NoShell`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
@@ -1062,11 +1069,13 @@ distributions `/etc/os-release` is a relative link into `/usr/lib`, so read at i
 link lands on the image's file and names the wrong distribution. The reader follows each link itself
 (`resolveUnderRoot`), one name at a time with the host's root as `/`: the kernel resolves an absolute
 link met under `/proc/1/root` against the dashboard's own root, and `..` stops at the host's root, so
-no link reaches a file outside it. It opens and reads without waiting (`readRegularWithoutWaiting`,
-shared with the key-file reader): `O_NONBLOCK`, so a FIFO cannot hold the open; the opened descriptor
-must be a regular file on a filesystem that keeps what is written (not /proc, /sys or the other
-filesystems the kernel makes up, whose kmsg would block, or hand over the host's kernel messages, while
-calling itself regular); and the bare descriptor is read, so whatever else would wait fails with
+no link reaches a file outside it. It reads through `readRegularWithoutWaiting`, shared with the
+key-file reader: the resolved name is taken with `O_PATH|O_NOFOLLOW`, which opens nothing, so a link
+there now is a link descriptor and not regular; `fstat` on it refuses all but a regular file and
+`fstatfs` a file on /proc, /sys, the other filesystems the kernel makes up (whose kmsg would block, or
+hand over the host's kernel messages, while calling itself regular) or FUSE, all before anything is
+opened; only then is it opened through `/proc/self/fd`, `O_NONBLOCK`, and checked to be the file judged
+(device, inode, still regular); and the bare descriptor is read, so whatever else would wait fails with
 `EAGAIN` rather than waiting on Go's poller, as an `*os.File` would. It reads at most 64 KiB and
 unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in
 double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
