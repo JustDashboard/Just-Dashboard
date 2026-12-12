@@ -7,6 +7,7 @@ import {
   fail2banOnRocky,
   jails,
   mockIntrusion,
+  sshdBans,
   sshdPolicy,
   suricata,
   suricataEngine,
@@ -376,10 +377,67 @@ test("your own address blocked is the first finding, marked in the list and neve
   await expect(view(page)).toContainText("Your address is blocked")
   await expect(view(page)).toContainText("100.110.34.9 is held by CrowdSec.")
   const mine = view(page).locator("[data-slot=blocked-row]").filter({ hasText: "100.110.34.0/24" })
-  await expect(mine.getByText("you", { exact: true })).toBeVisible()
+  await expect(mine.getByText("your address", { exact: true })).toBeVisible()
   await mine.getByRole("button", { name: "Actions for 100.110.34.0/24" }).click()
   await expect(page.getByRole("menuitem", { name: "Release from CrowdSec" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Block for good" })).toHaveCount(0)
+
+  // On a phone the mark leads the second line, and the range above it is whole.
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(mine.locator("[data-slot=tag]")).toBeHidden()
+  await expect(mine.getByText("your address ·", { exact: false })).toBeVisible()
+  const fits = await mine
+    .locator("td")
+    .first()
+    .evaluate((cell) => {
+      const line = cell.firstElementChild as HTMLElement
+      const edge = line.getBoundingClientRect().right
+      return [...line.querySelectorAll("*")].every(
+        (child) => child.getBoundingClientRect().right <= edge + 0.5,
+      )
+    })
+  expect(fits).toBe(true)
+})
+
+test("a jail holding your own address marks it, whole on a phone, every row one height", async ({
+  page,
+}) => {
+  await mockIntrusion(page, [], {
+    overrides: {
+      "/fail2ban/sshd/bans": {
+        ...sshdBans,
+        bans: [...sshdBans.bans, { ...sshdBans.bans[0], ip: "100.110.34.9" }],
+      },
+    },
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/security/intrusion/jails/sshd")
+  const rows = page.getByRole("table", { name: "Banned addresses" }).locator("[data-slot=ban-row]")
+  const mine = rows.filter({ hasText: "100.110.34.9" })
+  await expect(rows).toHaveCount(3)
+  // At a desk the mark stands beside the address.
+  await expect(mine.locator("[data-slot=tag]", { hasText: "your address" })).toBeVisible()
+
+  // On a phone it leads the row's second line, where it is never cut.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(mine.locator("[data-slot=tag]")).toBeHidden()
+  await expect(mine.getByText("your address ·", { exact: false })).toBeVisible()
+  // The address is whole, and so is the mark: only the line's tail may be cut.
+  const whole = await mine
+    .locator("td")
+    .first()
+    .evaluate((cell) => {
+      const [line, second] = [...cell.children] as HTMLElement[]
+      const mark = second.querySelector<HTMLElement>(".text-destructive")!
+      return (
+        line.scrollWidth <= line.clientWidth + 1 &&
+        mark.getBoundingClientRect().right <= second.getBoundingClientRect().right + 0.5
+      )
+    })
+  expect(whole).toBe(true)
+  expect(new Set(await rowHeights(rows)).size).toBe(1)
 })
 
 test("passwords on SSH with no jail watching it is a finding that goes to the setting", async ({

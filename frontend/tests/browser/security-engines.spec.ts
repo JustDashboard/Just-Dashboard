@@ -18,6 +18,7 @@ import {
 } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 
 /**
  * The CrowdSec and Suricata views of Intrusion against a mocked API: each is
@@ -275,7 +276,7 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   )
   await expect(finding(page, "yours")).toContainText("A decision bans the address you are using")
   await expect(
-    view(page).locator("[data-decision='11']").getByText("you", { exact: true }),
+    view(page).locator("[data-decision='11']").getByText("your address", { exact: true }),
   ).toBeVisible()
   await expect(finding(page, "lapi")).toContainText("CrowdSec's local API does not answer")
   await expect(finding(page, "enforcement")).toContainText("No bouncer is pulling decisions")
@@ -313,6 +314,27 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   // Releasing one's own address asks first, as every release does.
   await finding(page, "yours").getByRole("button", { name: "Release", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Release 203.0.113.9" })).toBeVisible()
+})
+
+test("on a phone a decision about your address says so whole, on every row's second line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mock(page, { "/security/crowdsec/": crowdsecTrouble })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  const yours = view(page).locator("[data-decision='11']")
+  // The value's third of the row holds the value; the mark is not a tag cut off after it.
+  await expect(yours.locator("[data-slot=tag]")).toBeHidden()
+  const mark = yours.locator(".text-destructive:not([data-slot=tag])", { hasText: "your address" })
+  await expect(mark).toBeVisible()
+  const whole = await mark.evaluate((el) => {
+    const line = el.parentElement!.getBoundingClientRect()
+    return el.getBoundingClientRect().right <= line.right + 0.5
+  })
+  expect(whole).toBe(true)
+  const rows = view(page).locator("[data-decision]")
+  expect(new Set(await rowHeights(rows)).size).toBe(1)
 })
 
 test("a stopped CrowdSec is a state with Start", async ({ page }) => {

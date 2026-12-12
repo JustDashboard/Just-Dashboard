@@ -36,6 +36,7 @@ import {
   type OriginFilter,
 } from "@/components/security/crowdsec-model"
 import { pullAge } from "@/components/security/enforcement"
+import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 
 /** Past this many rows a table is a wall; the rest is one press away. */
 export const ROWS_SHOWN = 50
@@ -200,18 +201,26 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
               const yours = view.yours?.includes(d.id)
               return (
                 <TableRow key={d.id} data-decision={d.id}>
+                  {/* A phone's third of the row holds the value and no more:
+                      there its marks lead a second line with where the
+                      decision came from (that column is a desk's), the
+                      reader's own address first, so neither is cut off. */}
                   <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/3")}>
                     {d.value}
                     {scope && (
-                      <Tag className="ml-2 align-middle font-sans" tone="default">
+                      <Tag className="ml-2 align-middle font-sans max-md:hidden" tone="default">
                         {scope}
                       </Tag>
                     )}
                     {yours && (
-                      <Tag className="ml-2 align-middle font-sans" tone="danger">
-                        you
+                      <Tag className="ml-2 align-middle font-sans max-md:hidden" tone="danger">
+                        {YOUR_ADDRESS}
                       </Tag>
                     )}
+                    <span className="block truncate font-sans text-hint text-muted-foreground md:hidden">
+                      {yours && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
+                      {[scope, originWords(d.origin)].filter(Boolean).join(" · ")}
+                    </span>
                   </TableCell>
                   <TableCell className="py-2.5 whitespace-nowrap">
                     {d.type}

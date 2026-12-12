@@ -54,6 +54,7 @@ import {
   useJailRelease,
 } from "@/components/security/jail-panel"
 import { AddressLine } from "@/components/security/line-list"
+import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
 
@@ -509,16 +510,29 @@ function BanRow({
   verbs: Verb[]
 }) {
   const until = ban.permanent ? "for good" : ban.until ? relativeTime(ban.until) : "—"
+  const since = ban.since ? relativeTime(ban.since) : undefined
   return (
     <TableRow data-slot="ban-row">
+      {/* A phone's column holds the address and no more: there the mark for
+          the reader's own address leads a second line, which says when it was
+          banned (that column is a desk's), and every row has it, so every row
+          is one height. */}
       <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[36%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={ban.ip} />
-          {mine && <Tag tone="danger">you</Tag>}
+          {mine && (
+            <Tag tone="danger" className="hidden shrink-0 @2xl/banned:inline-flex">
+              {YOUR_ADDRESS}
+            </Tag>
+          )}
+        </span>
+        <span className="block truncate text-hint text-muted-foreground @2xl/banned:hidden">
+          {mine && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
+          {since ? `banned ${since}` : "\u00a0"}
         </span>
       </TableCell>
       <TableCell className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:table-cell">
-        {ban.since ? relativeTime(ban.since) : "—"}
+        {since ?? "—"}
       </TableCell>
       <TableCell className="numeric w-full py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:w-auto">
         {until}
