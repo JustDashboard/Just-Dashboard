@@ -519,15 +519,21 @@ func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcq
 // into it goes: listed through this process's links, an acquis.d that is a
 // link to /opt/... listed nothing, and the file the page had just written
 // there read as never written.
+//
+// The listing is bounded, as every read of the engines' poll is: at most
+// crowdsecAcquisitionMaxEntries entries are taken from the directory, and the
+// first crowdsecAcquisitionMaxFiles files by name are read, each up to 1 MiB.
 func crowdsecAcquisitionFiles(dir string) []string {
 	_, open, err := resolveHostOpen(dir)
 	if err != nil {
 		return nil
 	}
-	entries, err := os.ReadDir(open)
+	d, err := os.Open(open)
 	if err != nil {
 		return nil
 	}
+	entries, _ := d.ReadDir(crowdsecAcquisitionMaxEntries)
+	d.Close()
 	var out []string
 	for _, e := range entries {
 		name := e.Name()
@@ -536,8 +542,18 @@ func crowdsecAcquisitionFiles(dir string) []string {
 		}
 	}
 	sort.Strings(out)
+	if len(out) > crowdsecAcquisitionMaxFiles {
+		out = out[:crowdsecAcquisitionMaxFiles]
+	}
 	return out
 }
+
+// crowdsecAcquisitionMaxEntries and crowdsecAcquisitionMaxFiles bound the
+// acquisition directory's listing: CrowdSec's own installs hold a handful.
+var (
+	crowdsecAcquisitionMaxEntries = 4096
+	crowdsecAcquisitionMaxFiles   = 256
+)
 
 func acquisitionOf(doc acquisitionDoc, file string) CrowdSecAcquisition {
 	a := CrowdSecAcquisition{Source: doc.Source, Type: doc.Labels.Type, File: file}

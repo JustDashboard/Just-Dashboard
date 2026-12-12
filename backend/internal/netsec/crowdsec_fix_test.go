@@ -3,8 +3,10 @@ package netsec
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -405,6 +407,31 @@ func TestCrowdSecDirectoryThatIsALinkOnTheHost(t *testing.T) {
 	}
 	if got := crowdsecAcquisitionFiles("/etc/crowdsec/elsewhere"); strings.Join(got, ",") != "/etc/crowdsec/elsewhere/nginx.yml" {
 		t.Fatalf("listed %v", got)
+	}
+}
+
+// The acquisition directory's listing is bounded: a directory with more
+// entries than the bound is listed only that far, and only so many files are
+// read, the first by name.
+func TestCrowdSecAcquisitionListingIsBounded(t *testing.T) {
+	host := t.TempDir()
+	prevRoots, prevEntries, prevFiles := hostRoots, crowdsecAcquisitionMaxEntries, crowdsecAcquisitionMaxFiles
+	hostRoots, crowdsecAcquisitionMaxEntries, crowdsecAcquisitionMaxFiles = []string{host}, 40, 5
+	t.Cleanup(func() {
+		hostRoots, crowdsecAcquisitionMaxEntries, crowdsecAcquisitionMaxFiles = prevRoots, prevEntries, prevFiles
+	})
+	dir := filepath.Join(host, "etc/crowdsec/acquis.d")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 100 {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("f%03d.yaml", i)), []byte("source: file\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := crowdsecAcquisitionFiles("/etc/crowdsec/acquis.d")
+	if len(got) != 5 || !slices.IsSorted(got) {
+		t.Fatalf("listed %d: %v", len(got), got)
 	}
 }
 
