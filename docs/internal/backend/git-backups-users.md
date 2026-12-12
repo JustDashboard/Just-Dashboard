@@ -388,7 +388,7 @@ configuration and recovery controls retain their owner and capability boundaries
 `GET /backups/resources` (`backup_resources.go`) is the coverage report, with `timeZone`, the zone a job's
 schedule fires in (`backups.ScheduleTimeZone`: the backend's own clock, `time.Local`, named by `TZ`, the
 zone file `/etc/localtime` links to or `/etc/timezone`, a name taken only if its clock agrees with
-`time.Local` on every day of the coming year, else its present offset as an `Etc/` zone, which the form
+`time.Local` at every moment of the coming year (from one change of the clocks to the next), else its present offset as an `Etc/` zone, which the form
 says as "UTC+2" rather than POSIX's flipped `Etc/GMT-2` (`zoneName` in `lib/cron.ts`); empty when none
 can be named; worked out once per process), for the form's preview of the next runs. It lists what the other owners hold that
 a job could protect — the dashboard's data directory (with its SQLite files, `vpsd.db` and the request

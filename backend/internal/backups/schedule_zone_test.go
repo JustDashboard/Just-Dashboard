@@ -72,6 +72,18 @@ func TestScheduleTimeZoneTellsZonesApartByTheirChangesOfTheClocks(t *testing.T) 
 	if sameClock(london, time.UTC, now) {
 		t.Fatal("London's summer time was read as UTC")
 	}
+	// Beirut and Athens keep the same offsets but change their clocks hours
+	// apart (22:00 and 01:00 UTC, either side of midnight): a look once a day
+	// at one time read them as one clock.
+	beirut, _ := time.LoadLocation("Asia/Beirut")
+	athens, _ := time.LoadLocation("Europe/Athens")
+	if sameClock(beirut, athens, now) {
+		t.Fatal("Beirut's changes of the clocks were read as Athens's")
+	}
+	tokyo, _ := time.LoadLocation("Asia/Tokyo")
+	if !sameClock(tokyo, time.FixedZone("JST", 9*3600), now) {
+		t.Fatal("a zone without changes of the clocks is not its own offset")
+	}
 	if !sameClock(time.UTC, time.UTC, now) {
 		t.Fatal("UTC is not its own clock")
 	}

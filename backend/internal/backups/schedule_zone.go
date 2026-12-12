@@ -77,16 +77,28 @@ func scheduleTimeZone(
 	return ""
 }
 
-// sameClock says whether two zones read the same wall time on each day of the
-// coming year.
+// sameClock says whether two zones read the same wall time at every moment
+// of the coming year. It walks from one change of the clocks to the next in
+// either zone (ZoneBounds), so two zones that change hours apart, on the same
+// day or either side of midnight, are told apart.
 func sameClock(a, b *time.Location, now time.Time) bool {
-	for day := 0; day <= 366; day++ {
-		at := now.Add(time.Duration(day) * 24 * time.Hour)
+	until := now.AddDate(1, 0, 1)
+	for at := now; at.Before(until); {
 		_, x := at.In(a).Zone()
 		_, y := at.In(b).Zone()
 		if x != y {
 			return false
 		}
+		_, endA := at.In(a).ZoneBounds()
+		_, endB := at.In(b).ZoneBounds()
+		next := endA
+		if next.IsZero() || (!endB.IsZero() && endB.Before(next)) {
+			next = endB
+		}
+		if next.IsZero() || !next.After(at) {
+			return true
+		}
+		at = next
 	}
 	return true
 }
