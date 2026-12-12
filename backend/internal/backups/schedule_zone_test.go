@@ -58,9 +58,27 @@ func TestScheduleTimeZoneNamesTheClockRunsFireOn(t *testing.T) {
 		{"nothing named, half an hour", nil, noLink, noFile, time.FixedZone("IST", 5*3600+1800), ""},
 	}
 	for _, c := range cases {
-		if got := scheduleTimeZone(env(c.env), c.readlink, c.readFile, c.local, now); got != c.want {
+		if got, _ := scheduleTimeZone(env(c.env), c.readlink, c.readFile, c.local, now); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+
+	// A name is kept for the year its clock was compared over. An offset is
+	// kept only until the clock changes: Berlin's +1 in December is +2 from
+	// the last Sunday of March, and the answer must not outlive that.
+	if _, until := scheduleTimeZone(env(nil), link("/usr/share/zoneinfo/Europe/Paris"), noFile, paris, now); !until.Equal(now.AddDate(1, 0, 0)) {
+		t.Errorf("a name is kept until %v, want a year", until)
+	}
+	name, until := scheduleTimeZone(env(nil), noLink, file("America/New_York\n"), berlin, now)
+	if change := time.Date(2027, 3, 28, 1, 0, 0, 0, time.UTC); name != "Etc/GMT-1" || !until.Equal(change) {
+		t.Errorf("Berlin's winter offset is %q until %v, want Etc/GMT-1 until %v", name, until, change)
+	}
+	summer, _ := scheduleTimeZone(env(nil), noLink, noFile, berlin, until)
+	if summer != "Etc/GMT-2" {
+		t.Errorf("Berlin's offset after the change is %q, want Etc/GMT-2", summer)
+	}
+	if _, until := scheduleTimeZone(env(nil), noLink, noFile, time.FixedZone("EET", 2*3600), now); !until.Equal(now.AddDate(1, 0, 0)) {
+		t.Errorf("a fixed offset is kept until %v, want a year", until)
 	}
 }
 

@@ -390,7 +390,7 @@ schedule fires in (`backups.ScheduleTimeZone`: the backend's own clock, `time.Lo
 zone file `/etc/localtime` links to or `/etc/timezone`, a name taken only if its clock agrees with
 `time.Local` at every moment of the coming year (from one change of the clocks to the next), else its present offset as an `Etc/` zone, which the form
 says as "UTC+2" rather than POSIX's flipped `Etc/GMT-2` (`zoneName` in `lib/cron.ts`); empty when none
-can be named; worked out once per process), for the form's preview of the next runs. It lists what the other owners hold that
+can be named; kept a year for a name and only until `time.Local`'s next change of the clocks for an offset), for the form's preview of the next runs. It lists what the other owners hold that
 a job could protect — the dashboard's data directory (with its SQLite files, `vpsd.db` and the request
 history's `requests.db`, as snapshot suggestions),
 the nginx directory and the Caddyfile's directory when they exist, Docker volumes with the
