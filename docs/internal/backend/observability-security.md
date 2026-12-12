@@ -536,8 +536,9 @@ failures made inside them) and tested table-driven over every capture. Every too
   two people behind one NAT both match; the page says "your address", never "you".
 
 `POST /ssh-sessions/{pid}/disconnect` (`system.admin`, inside `s.destructive`, ordinary confirmation,
-audited as `ssh.session.disconnect`) acts only on a PID on the list just built (never 1 or the
-backend's own) and never on the session the dashboard runs inside (its leader is one of the
+audited as `ssh.session.disconnect` with `pid`, `tty` and `from`) acts only on a PID on the list just
+built (never 1 or the backend's own; a PID that is not a 32-bit number is `400 invalid process id`,
+never narrowed onto another process) and never on the session the dashboard runs inside (its leader is one of the
 backend's ancestors, or logind put the backend in its scope: a development run or an install without
 the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-session` where logind
 knows it, `kill -HUP` otherwise — for a session only utmp lists, only once `/proc` shows its process
@@ -546,7 +547,8 @@ may belong to something else by now, which is `404 session_not_found` — then r
 for up to three seconds. A session still
 open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
 ended; an unknown PID is `404 session_not_found`. A session whose leader has gone lists with no PID;
-`POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`)
+`POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`,
+`tty` and `from`)
 ends it by logind's id (letters and digits, at most 64) with the same guard, the same answers and
 the same three-second check, by `loginctl terminate-session` alone. An account's page ends one sign-in
 (`DELETE` on the account's `/sessions`, `handleSysUserSessionsEnd`, with `pid`, or `session` with

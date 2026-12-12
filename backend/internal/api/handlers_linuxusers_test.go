@@ -827,6 +827,36 @@ func TestEndingALeaderlessSessionFromItsAccount(t *testing.T) {
 	}
 }
 
+// An account's page ends one sign-in, by its process or by logind's id, once,
+// and audits it once with the terminal and address the Logins page records.
+func TestEndingASessionFromItsAccountIsAuditedOnceAsOnLogins(t *testing.T) {
+	h := newUsersHost(t)
+	host := &loginsLeader{user: "ion"}
+	host.install(t)
+
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=4200", "", nil); w.Code != http.StatusNoContent {
+		t.Fatalf("by process: %d %s", w.Code, w.Body.String())
+	}
+	host.mu.Lock()
+	host.ended = false
+	host.mu.Unlock()
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c8", "", nil); w.Code != http.StatusNoContent {
+		t.Fatalf("by id: %d %s", w.Code, w.Body.String())
+	}
+	if n := host.count("loginctl terminate-session c8"); n != 2 {
+		t.Fatalf("ended %d times for two asks: %q", n, host.ran)
+	}
+	details := auditDetails(t, h.s, "system.user.session.end")
+	if len(details) != 2 || !strings.Contains(details[0], `"pid":4200`) || !strings.Contains(details[1], `"session":"c8"`) {
+		t.Fatalf("audit %q", details)
+	}
+	for _, d := range details {
+		if !strings.Contains(d, `"tty":"pts/4"`) || !strings.Contains(d, `"from":"203.0.113.9"`) || strings.Contains(d, "still_open") {
+			t.Fatalf("audit %q", details)
+		}
+	}
+}
+
 func TestDefaultsRouteReadsAndWritesTheHostsFiles(t *testing.T) {
 	h := newUsersHost(t)
 	if err := os.WriteFile(filepath.Join(h.etc, "login.defs"), []byte("# comment\nPASS_MAX_DAYS\t99999\n"), 0o644); err != nil {

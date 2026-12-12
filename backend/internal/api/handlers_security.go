@@ -367,11 +367,14 @@ func (s *Server) pendingSSHJob(change *netx.SSHChange, plan *netsec.SSHApplyPlan
 // here, because that check is what stops this being a "kill any process"
 // route wearing a sensible name.
 func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request) error {
-	pid, err := strconv.Atoi(chi.URLParam(r, "pid"))
+	// 32 bits, as the account page reads it: a larger number read as an int
+	// and narrowed to a PID later wrapped round onto another process, which
+	// was ended while the audit named the number asked for.
+	pid, err := strconv.ParseInt(chi.URLParam(r, "pid"), 10, 32)
 	if err != nil {
 		return httpx.BadRequest("invalid process id")
 	}
-	session, err := s.endLoginSession(r, pid, "ssh.session.disconnect", "")
+	session, err := s.endLoginSession(r, int(pid), "ssh.session.disconnect", "")
 	if err != nil {
 		return err
 	}
