@@ -105,6 +105,7 @@ func newClient(t *testing.T) (*client, *Server) {
 // nginx. A module that is simply absent must produce information, not a 500.
 func TestSecurityReadRoutesSurviveABareHost(t *testing.T) {
 	c, _ := newClient(t)
+	bareHostForTest(t)
 	for _, path := range []string{
 		"/api/v1/security/services",
 		"/api/v1/firewall/",
@@ -245,6 +246,10 @@ func TestSecurityDestructiveRoutesDoNotRequirePhrases(t *testing.T) {
 		// worth papering over with a bigger budget.
 		t.Run(tc.path, func(t *testing.T) {
 			c, _ := newClient(t)
+			// A bare host: on this machine these reset its firewall, denied
+			// its inbound traffic, changed its sshd and revoked a
+			// certificate, as far as the test's privileges reached.
+			bareHostForTest(t)
 			w := c.do(tc.method, tc.path, tc.body, nil)
 			if w.Code == http.StatusPreconditionRequired || w.Code == http.StatusPreconditionFailed {
 				t.Fatalf("route asked for a phrase: %d %s", w.Code, w.Body.String())
@@ -268,6 +273,9 @@ func TestRecoverableSecurityRoutesDoNotDemandAPhrase(t *testing.T) {
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			c, _ := newClient(t)
+			// The session list is a stand-in: on this machine's own, a login
+			// whose leader happened to be 4242 would have been ended.
+			bareHostForTest(t)
 			w := c.do(tc.method, tc.path, tc.body, nil)
 			if w.Code == http.StatusPreconditionRequired || w.Code == http.StatusPreconditionFailed {
 				t.Fatalf("route asked for a typed phrase: %d %s", w.Code, strings.TrimSpace(w.Body.String()))
@@ -281,6 +289,8 @@ func TestRecoverableSecurityRoutesDoNotDemandAPhrase(t *testing.T) {
 // notice. Discovered by a test that ran a table of them against one session.
 func TestDestructiveRoutesShareATighterBudget(t *testing.T) {
 	c, _ := newClient(t)
+	// Sixty deletes of rule 1: never against this machine's firewall.
+	bareHostForTest(t)
 	limited := false
 	for i := 0; i < 60; i++ {
 		w := c.do(http.MethodDelete, "/api/v1/firewall/rules/1", "", nil)
@@ -484,6 +494,7 @@ func TestSiteSpecRoundTripsThroughTheAPI(t *testing.T) {
 // failing in a way the UI renders as broken.
 func TestCertbotReportsItselfUnavailable(t *testing.T) {
 	c, _ := newClient(t)
+	bareHostForTest(t)
 	w := c.do(http.MethodGet, "/api/v1/certificates/certbot", "", nil)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Skipf("certbot appears to be installed here (%d)", w.Code)
@@ -604,6 +615,7 @@ func TestFirewallRuleEditIsMountedAndNeedsNoPhrase(t *testing.T) {
 // the list was simply always empty.
 func TestSessionListAndDisconnectCoexist(t *testing.T) {
 	c, _ := newClient(t)
+	loginsBareHost(t)
 	// Both spellings, because the page asks without the trailing slash and chi
 	// routes a mounted subrouter's "/" for either.
 	for _, path := range []string{"/api/v1/ssh-sessions", "/api/v1/ssh-sessions/"} {
@@ -632,6 +644,7 @@ func TestSessionListAndDisconnectCoexist(t *testing.T) {
 // admin gets either the summary or the honest "no record on this host".
 func TestFailedLoginSummaryIsAdminOnly(t *testing.T) {
 	s := testServer(t)
+	loginsBareHost(t)
 	viewer := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "viewer", auth.RoleReadOnly)}
 	if w := viewer.do(http.MethodGet, "/api/v1/logins/attackers", "", nil); w.Code != http.StatusForbidden {
 		t.Fatalf("readonly read the attackers summary: %d %s", w.Code, w.Body.String())

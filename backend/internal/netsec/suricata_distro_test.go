@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // The suricata-<distro>-* fixtures were captured from each distribution's own
@@ -169,6 +171,189 @@ func TestPlanSuricataInterfaceRewritesTheEnvironmentFile(t *testing.T) {
 	}
 }
 
+// The environment file the unit names behind an absolute link is changed
+// where the link leads on the host, as the page read it: before, the plan
+// read the path in the dashboard's own filesystem, where the link led
+// nowhere, and the rename that writes the file would have put a file in the
+// link's place. The link stays a link.
+func TestSuricataInterfaceChangeWritesWhereTheHostsLinkLeads(t *testing.T) {
+	d := suricataDistros[4]
+	h := newSuricataHost(t)
+	h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+	root := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{"", root}
+	t.Cleanup(func() { hostRoots = prev })
+	const named, target = "/etc/jd-r5b-sysconfig/suricata", "/usr/share/jd-r5b-suricata/sysconfig"
+	for _, d := range []string{filepath.Dir(named), filepath.Dir(target)} {
+		if err := os.MkdirAll(root+d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-envfile.txt"), "/etc/suricata/suricata.yaml", suricataYAML)
+	if err := os.WriteFile(root+target, []byte(env), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, root+named); err != nil {
+		t.Fatal(err)
+	}
+	h.execs = strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-show.txt"), d.envFile, named)
+	plan, err := New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.File != named || plan.Previous != "eth0" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	longHost(t, h, nil, nil)
+	out := &recordingLines{}
+	if err := New().ApplySuricataInterface(t.Context(), plan, out); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(root + named); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", st, err)
+	}
+	got, _ := os.ReadFile(root + target)
+	if !strings.Contains(string(got), "-i ens4") {
+		t.Fatalf("where the link leads = %q", got)
+	}
+	if st, _ := os.Stat(root + target); st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode = %v", st.Mode())
+	}
+	if said := strings.Join(out.status, "\n"); !strings.Contains(said, "Writing "+target+", where "+named+" leads") {
+		t.Fatalf("said %q", said)
+	}
+}
+
+// The interface change writes over the file only while it holds what the
+// plan read, and puts it back only while it holds what the job wrote: an
+// edit made between the request and the job, or during the minutes of the
+// test and the restart, is kept rather than written over. The file keeps its
+// group as it keeps its mode.
+func TestSuricataInterfaceChangeKeepsAnEditMadeMeanwhile(t *testing.T) {
+	d := suricataDistros[4]
+	h := newSuricataHost(t)
+	h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+	env := strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-envfile.txt"), "/etc/suricata/suricata.yaml", suricataYAML)
+	h.file("sysconfig-suricata", env)
+	envPath := filepath.Join(h.dir, "sysconfig-suricata")
+	h.execs = strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-show.txt"), d.envFile, envPath)
+	// Edited between the plan and the job: nothing is written or run.
+	plan, err := New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := env + "# an operator's line\n"
+	if err := os.WriteFile(envPath, []byte(edited), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	calls := longHost(t, h, nil, nil)
+	err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "changed since the page read it") || len(*calls) != 0 {
+		t.Fatalf("err %v, calls %q", err, *calls)
+	}
+	if got, _ := os.ReadFile(envPath); string(got) != edited {
+		t.Fatalf("the edit was written over: %q", got)
+	}
+	// Edited while suricata -T runs, which then refuses: the put-back
+	// leaves the edit.
+	plan, err = New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	during := edited + "# and another, made during the test\n"
+	longHost(t, h, map[string]error{"suricata -T": errors.New("exit status 1")}, func(call string) {
+		if strings.HasPrefix(call, "suricata -T") {
+			if err := os.WriteFile(envPath, []byte(during), 0o640); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "changed by something else meanwhile") {
+		t.Fatalf("err %v", err)
+	}
+	if got, _ := os.ReadFile(envPath); string(got) != during {
+		t.Fatalf("the put-back wrote over the edit: %q", got)
+	}
+	// Its group is kept: one of this account's other groups stands for
+	// RHEL's suricata group.
+	groups, _ := os.Getgroups()
+	other := -1
+	for _, g := range groups {
+		if g != os.Getgid() {
+			other = g
+			break
+		}
+	}
+	if other < 0 {
+		t.Skip("this account has no second group to keep")
+	}
+	if err := os.Chown(envPath, -1, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(envPath, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = New().PlanSuricataInterface(t.Context(), "ens4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	longHost(t, h, nil, nil)
+	if err := New().ApplySuricataInterface(t.Context(), plan, &recordingLines{}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gid := int(st.Sys().(*syscall.Stat_t).Gid); gid != other || st.Mode().Perm() != 0o640 {
+		t.Fatalf("group %d mode %v, want %d and 0640", gid, st.Mode().Perm(), other)
+	}
+}
+
+// The owner and mode are set on the written file itself, never by its name:
+// on the RHEL family /etc/suricata is the suricata account's, which can put a
+// link where the temporary file was, and a chmod by name followed it to
+// whatever it named.
+func TestSuricataInterfaceWriteNeverChangesWhatALinkNames(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "suricata.yaml")
+	if err := os.WriteFile(path, []byte("before\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(t.TempDir(), "shadow")
+	if err := os.WriteFile(victim, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev := suricataTempWritten
+	suricataTempWritten = func(tmp string) {
+		if err := os.Remove(tmp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, tmp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { suricataTempWritten = prev })
+	_ = writeFileKeepingOwner(path, []byte("after\n"), 0o644, -1, -1)
+	st, err := os.Stat(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("the file a link named became %v", st.Mode().Perm())
+	}
+	// Without a link swapped in, the file is written with its mode.
+	suricataTempWritten = prev
+	if err := writeFileKeepingOwner(path, []byte("after\n"), 0o640, -1, -1); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o640 {
+		t.Fatalf("written as %v, %v", st.Mode(), err)
+	}
+}
+
 // Each distribution's eve.json, as its own Suricata wrote it, reads.
 func TestSuricataReadsEveryDistributionsEve(t *testing.T) {
 	for _, d := range suricataDistros {
@@ -267,6 +452,251 @@ func TestParseSuricataServiceExpandsAsSystemdDoes(t *testing.T) {
 				t.Fatalf("service = %+v", s)
 			}
 		})
+	}
+}
+
+// An environment file is read as systemd reads it: a line ending in a
+// backslash goes on to the next, an escaped backslash does not, and the read
+// is linear and bounded however the file is made.
+func TestSuricataEnvFileContinuesAndIsBounded(t *testing.T) {
+	got := parseEnvFile("# a comment \\\n  that goes on\nOPTIONS=\"-i eth1 \\\n  --user suricata\"\nPATHS=C:\\\\\nLAST=1\n")
+	if got["OPTIONS"] != "-i eth1   --user suricata" || got["PATHS"] != "C:\\" || got["LAST"] != "1" || len(got) != 3 {
+		t.Fatalf("got %q", got)
+	}
+	// systemd's env-file.c, case by case.
+	for _, tc := range []struct{ body, name, want string }{
+		// Since systemd 254 a comment ending in a backslash ends at its
+		// newline; the line after it is read.
+		{"# one \\\nA=1\n", "A", "1"},
+		// A quoted value spans lines; inside '…' a backslash is itself.
+		{"B='x\\\ny'\n", "B", "x\\\ny"},
+		{"C=\"p\nq\"\n", "C", "p\nq"},
+		// Inside "…" a backslash keeps \" \\ ` $ and stays before anything else.
+		{`D="a\"b\$c\qd"`, "D", `a"b$c\qd`},
+		// An unterminated quote runs to the end of the file.
+		{`E="abc`, "E", "abc"},
+		// Unquoted, a backslash keeps the next character, an escaped
+		// space too, and trailing whitespace is dropped.
+		{"F=a\\ b  \n", "F", "a b"},
+		{"G=v\\ \n", "G", "v "},
+		// \r ends a line.
+		{"H=1\r\nI=2", "I", "2"},
+		{"H=1\r\nI=2", "H", "1"},
+		// A backslash at the end of the file is dropped.
+		{"J=end\\", "J", "end"},
+		// The forms follow one another.
+		{`K="a"'b'c`, "K", "abc"},
+		// Spaces around the name and after = go.
+		{"  L  =  1\n", "L", "1"},
+	} {
+		if got := parseEnvFile(tc.body); got[tc.name] != tc.want {
+			t.Errorf("%q: %s = %q, want %q (all %q)", tc.body, tc.name, got[tc.name], tc.want, got)
+		}
+	}
+	if got := parseEnvFile("no equals here\n=x\nexport M=1\n1BAD=x\nA-B=x\nR S=x\n"); len(got) != 0 {
+		t.Errorf("lines without a name and = read as %q", got)
+	}
+	big := strings.Repeat("A=\\\n", 200000) + strings.Repeat("\\", 300000) + "\n" + strings.Repeat(`B="\"'`, 200000)
+	began := time.Now()
+	parseEnvFile(big)
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("a %d-byte file took %v", len(big), took)
+	}
+	dir := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{dir}
+	t.Cleanup(func() { hostRoots = prev })
+	if err := os.MkdirAll(filepath.Join(dir, "etc/default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "etc/default/suricata"), make([]byte, envFileMax+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readEnvFile("/etc/default/suricata"); err == nil {
+		t.Fatal("a file past the bound was read")
+	}
+}
+
+// One file through systemd 259 (Ubuntu 26.04) and 252 (Debian 12), each
+// running a unit with EnvironmentFile= and ExecStart=/usr/bin/env in a
+// throwaway machine; want is what env printed. 252 differs only in H: before
+// 254 a comment ending in a backslash ran on to the next line.
+func TestSuricataEnvFileAsSystemdReadsIt(t *testing.T) {
+	body := strings.Join([]string{
+		`A=plain`,
+		`B = spaced   `,
+		`C="dq \" \\ \` + "`" + ` \$ \x end"`,
+		`D='sq \ " $x'`,
+		`E=un\x\\y`,
+		`F=cont\`,
+		`inued`,
+		`G="multi`,
+		`line"`,
+		`# comment \`,
+		`H=after_comment_escape`,
+		`export I=exported`,
+		`J="a"b'c'd`,
+		`K=`,
+		`L`,
+		`M=trail   # not comment`,
+		` N=leadspace`,
+		`1BAD=x`,
+		`A-B=x`,
+		`R S=x`,
+		`T="a" "b"`,
+		`U=a "b"`,
+		`V=x\ `,
+		`W=\`,
+		`X=last`,
+		"P=cr\rQ=x",
+		`Y="unterminated`,
+	}, "\n")
+	want := map[string]string{
+		"A": "plain", "B": "spaced", "C": "dq \" \\ ` $ \\x end", "D": `sq \ " $x`,
+		"E": `unx\y`, "F": "continued", "G": "multi\nline", "H": "after_comment_escape",
+		"J": "ab'c'd", "K": "", "M": "trail   # not comment", "N": "leadspace",
+		"T": "ab", "U": `a "b"`, "V": "x ", "W": "X=last", "P": "cr", "Q": "x", "Y": "unterminated",
+	}
+	got := parseEnvFile(body)
+	for name, v := range want {
+		if got[name] != v {
+			t.Errorf("%s = %q, systemd gives %q", name, got[name], v)
+		}
+	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			t.Errorf("%s = %q, which systemd does not set", name, got[name])
+		}
+	}
+}
+
+// A name or a value that is not valid UTF-8 makes systemd refuse the whole
+// file, its valid lines too: what systemd 252 (Debian 12) and 259 (Ubuntu
+// 26.04) did with each body in a throwaway machine, a unit with
+// EnvironmentFile= and ExecStart=/usr/bin/env. Without "-" the unit failed
+// to start ("Failed to load environment files: Invalid argument"); with "-"
+// it started with nothing from the file. A comment or a line without = is
+// never checked.
+func TestSuricataEnvFileNotUTF8IsRefusedAsSystemdRefusesIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		refused    bool
+	}{
+		{"value", "A=1\nB=x\xff\xfey\nC=3\n", true},
+		{"key", "\xffK=1\nA=1\n", true},
+		{"quoted", "A='x\xff'\nC=3\n", true},
+		{"continued", "A=1\nB=x\\\n\xff\nC=3\n", true},
+		{"export", "export B=\xff\nA=1\n", true},
+		{"badname", "1X=\xff\nA=1\n", true},
+		{"hash", "A=ok # \xff\nC=3\n", true},
+		{"comment", "# c\xffmment\nA=1\n", false},
+		{"noeq", "\xff no equals\nA=1\n", false},
+	} {
+		vars, ok := parseEnvFileChecked(tc.body)
+		if ok == tc.refused {
+			t.Errorf("%s: taken %v, systemd refuses it: %v", tc.name, ok, tc.refused)
+		}
+		if !tc.refused && (len(vars) != 1 || vars["A"] != "1") {
+			t.Errorf("%s: %q, systemd sets A=1 alone", tc.name, vars)
+		}
+	}
+	// The unit's own words say which: "(ignore_errors=yes)" is "-".
+	show := testdata(t, "suricata-rocky9-show.txt")
+	bad := func(string) (string, error) { return "OPTIONS=\"-i eth1\xff\"\n", nil }
+	svc := parseSuricataService(show, bad)
+	if svc.Refused != "/etc/sysconfig/suricata" || svc.RefusedStops || svc.Iface != "" || svc.IfaceFile != "" {
+		t.Fatalf("with -: %+v, want the file refused and nothing read from it", svc)
+	}
+	svc = parseSuricataService(strings.ReplaceAll(show, "ignore_errors=yes", "ignore_errors=no"), bad)
+	if svc.Refused != "/etc/sysconfig/suricata" || !svc.RefusedStops {
+		t.Fatalf("without -: %+v, want the file refused and the unit stopped by it", svc)
+	}
+	if svc := distroService(t, suricataDistros[4]); svc.Refused != "" {
+		t.Fatalf("a valid file was refused: %+v", svc)
+	}
+	// The page is told.
+	h := newSuricataHost(t)
+	envPath := filepath.Join(h.dir, "sysconfig-suricata")
+	h.file("sysconfig-suricata", "OPTIONS=\"-i eth0 \xff\"\n")
+	h.execs = strings.ReplaceAll(show, "/etc/sysconfig/suricata", envPath)
+	v, err := New().Suricata(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Refused == nil || v.Refused.Path != envPath || v.Refused.Stops {
+		t.Fatalf("view refused = %+v", v.Refused)
+	}
+}
+
+// While systemd refuses the settings file without "-", the capture is not
+// moved: a move restarts a running Suricata, systemd refuses that start, and
+// the put-back's restart too, so the engine was left stopped. Named with
+// "-", the file is left out of a start and the move goes on.
+func TestSuricataInterfaceHeldWhileTheSettingsFileStopsTheUnit(t *testing.T) {
+	show := testdata(t, "suricata-rocky9-show.txt")
+	for _, tc := range []struct {
+		name, show string
+		held       bool
+	}{
+		{"without -", strings.ReplaceAll(show, "ignore_errors=yes", "ignore_errors=no"), true},
+		{"with -", show, false},
+	} {
+		h := newSuricataHost(t)
+		h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+		envPath := filepath.Join(h.dir, "sysconfig-suricata")
+		h.file("sysconfig-suricata", "OPTIONS=\"-i eth0 \xff\"\n")
+		h.execs = strings.ReplaceAll(tc.show, "/etc/sysconfig/suricata", envPath)
+		v, err := New().Suricata(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Refused == nil || v.Refused.Stops != tc.held {
+			t.Fatalf("%s: refused %+v", tc.name, v.Refused)
+		}
+		if v.Interfaces.Editable == tc.held || tc.held != strings.Contains(v.Interfaces.Reason, "settings file") {
+			t.Fatalf("%s: editable %v, reason %q", tc.name, v.Interfaces.Editable, v.Interfaces.Reason)
+		}
+		_, err = New().PlanSuricataInterface(t.Context(), "ens4")
+		if tc.held != (err != nil && strings.Contains(err.Error(), "settings file")) {
+			t.Fatalf("%s: plan %v", tc.name, err)
+		}
+	}
+}
+
+// The environment file is read where the host's links lead: an absolute
+// link resolves under the host's root, never in the dashboard's own files,
+// and a pipe at the path is refused rather than waited on.
+func TestSuricataEnvFileThroughTheHostRoot(t *testing.T) {
+	dir := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{dir}
+	t.Cleanup(func() { hostRoots = prev })
+	for _, d := range []string{"etc/default", "usr/share/suricata"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "usr/share/suricata/defaults"), []byte("IFACE=eth1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/share/suricata/defaults", filepath.Join(dir, "etc/default/suricata")); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := readEnvFile("/etc/default/suricata"); err != nil || body != "IFACE=eth1\n" {
+		t.Fatalf("read %q, %v: want the host's file behind its absolute link", body, err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "etc/default/piped"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := readEnvFile("/etc/default/piped"); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a pipe was read as an environment file")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a pipe at the path held the read")
 	}
 }
 

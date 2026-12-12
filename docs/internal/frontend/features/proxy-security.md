@@ -372,7 +372,11 @@ that route returning (see the decisions page).
   /security/suricata/rules/{sid}`: text, sid, rev, references) (`suricata-tables.tsx`). **Set-up**
   (`suricata-setup.tsx`) is a table of what Suricata needs — the interface from the host's own (Move,
   confirmed, written where the service has it), whether it sees packets, the mode, the rules
-  (Update), the log, Start — first while Suricata is not running with rules and last after, with the
+  (Update), the log, Start, and a **Settings file** row only when systemd refuses the service's
+  environment file (a line that is not valid UTF-8; it says whether Suricata does not start, will not
+  start again while it runs now, or starts without any of that file; Needs attention raises it too,
+  and neither offers a Start or a Move that systemd would refuse: the Service row says it can start
+  once the file is fixed, and the interface row says the change is held) — first while Suricata is not running with rules and last after, with the
   read-only **Queue rules** saying whether each queue rule drops when Suricata stops. Both ban forms
   say which engine already holds the typed address (`blocks.ts`) and what the ban does to the access
   boundary, and send the acknowledgement only after showing it. Checked by
@@ -391,6 +395,7 @@ that route returning (see the decisions page).
   Sessions (`logins-sessions.tsx`: findings, then Signed in now as a table), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
   share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
-  every state, a two-line list below `lg`); End and Block are `logins-actions.tsx`; the words, the
+  every state, a two-line list below `lg`); End and Block are `logins-actions.tsx` (End by the
+  leader's process, or by logind's id for a session whose leader has gone: `sessionEndPath`); the words, the
   findings and the day groups are `logins-reading.ts`. Addresses use the inline `Address`; the address
   lookups remain in `address-verbs.tsx`.

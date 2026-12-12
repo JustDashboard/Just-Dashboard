@@ -46,6 +46,10 @@ func (s *Server) mountSecurityRoutes(r chi.Router) {
 			r.Use(httpx.RequireCapability(auth.CapSystemAdmin))
 			s.destructive(r, func(r chi.Router) {
 				r.Method(http.MethodPost, "/{pid}/disconnect", s.handle(s.handleDisconnectSession))
+				// A session whose leader has gone lists with no process, so
+				// it is named by logind's id instead; the static segment
+				// wins over {pid} in chi's routing.
+				r.Method(http.MethodPost, "/logind/{id}/disconnect", s.handle(s.handleDisconnectSessionID))
 			})
 		})
 	})
@@ -380,6 +384,29 @@ func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request)
 	return nil
 }
 
+// handleDisconnectSessionID ends one interactive login by logind's session
+// id: the way to end a session whose leader has gone and that lists with no
+// process. The id is checked against the live list inside netsec, as the PID
+// is, and the answers and the audit are the PID route's.
+func (s *Server) handleDisconnectSessionID(w http.ResponseWriter, r *http.Request) error {
+	id := chi.URLParam(r, "id")
+	session, err := s.modules.netsec.DisconnectSessionID(r.Context(), id)
+	if errors.Is(err, netsec.ErrInvalidSessionID) {
+		return httpx.BadRequest("invalid session id")
+	}
+	detail := map[string]any{"session": id, "tty": session.TTY, "from": session.From}
+	if errors.Is(err, netsec.ErrSessionStillOpen) {
+		detail["result"] = "still_open"
+		httpx.SetAudit(r, "ssh.session.disconnect", session.User, detail)
+	}
+	if err != nil {
+		return disconnectRefusal(err)
+	}
+	httpx.SetAudit(r, "ssh.session.disconnect", session.User, detail)
+	httpx.NoContent(w)
+	return nil
+}
+
 // disconnectRefusal is the answer for a session that was not ended, the same
 // from the Logins page and from an account's page: gone already (404), the
 // dashboard's own (409), or asked and still open (409).
@@ -387,7 +414,7 @@ func disconnectRefusal(err error) error {
 	switch {
 	case errors.Is(err, netsec.ErrSessionNotFound):
 		return httpx.Err(http.StatusNotFound, "session_not_found",
-			"No interactive login is running as that process; it may have ended already.")
+			"That login is no longer running; it may have ended already.")
 	case errors.Is(err, netsec.ErrSessionHoldsDashboard):
 		return httpx.Err(http.StatusConflict, "session_holds_dashboard",
 			"The dashboard itself runs inside this session; ending it would stop the dashboard.")

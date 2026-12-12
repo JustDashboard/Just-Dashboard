@@ -74,11 +74,11 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		open, ok := ruleFileWithin(path, within)
+		file, ok := ruleFileWithin(path, within)
 		if !ok {
 			continue
 		}
-		rule, err := findRule(open, sid, needle)
+		rule, err := findRule(file, sid, needle)
 		if rule != nil {
 			rule.File = path
 		}
@@ -93,14 +93,15 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 // ruleRoots are the directories a rule file is read from: the rule path
 // Suricata reports and the directory of its configuration (where an
 // absolute rule-files entry such as /etc/suricata/rules/local.rules lives),
-// with their links resolved.
+// with their links resolved as on the host (`hostResolved`). A directory that
+// resolves to the host's root is none: everything is inside it.
 func ruleRoots(ruleDir, config string) []string {
 	var roots []string
 	for _, dir := range []string{ruleDir, filepath.Dir(config)} {
 		if dir == "" || dir == "." || dir == "/" {
 			continue
 		}
-		if real, err := filepath.EvalSymlinks(hostPath(dir)); err == nil {
+		if real, _, ok := hostResolved(dir); ok && real != "/" {
 			roots = append(roots, real)
 		}
 	}
@@ -108,27 +109,36 @@ func ruleRoots(ruleDir, config string) []string {
 }
 
 // ruleFileWithin is the file to open for a rule-files entry, its links
-// resolved, where it is a regular file inside one of roots. The route hands
-// back a line of whatever it opens, so an entry, or a link in the rule
-// directory, that points elsewhere on the host is not opened.
-func ruleFileWithin(path string, roots []string) (string, bool) {
-	real, err := filepath.EvalSymlinks(hostPath(path))
-	if err != nil {
-		return "", false
+// resolved as on the host, where it is a regular file inside one of roots.
+// The route hands back a line of whatever it opens, so an entry, or a link in
+// the rule directory, that points elsewhere on the host is not opened.
+func ruleFileWithin(path string, roots []string) (resolvedFile, bool) {
+	real, open, ok := hostResolved(path)
+	if !ok {
+		return resolvedFile{}, false
 	}
-	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
-		return "", false
+	if st, err := os.Stat(open); err != nil || !st.Mode().IsRegular() {
+		return resolvedFile{}, false
 	}
 	for _, root := range roots {
 		if strings.HasPrefix(real, strings.TrimSuffix(root, "/")+"/") {
-			return real, true
+			return resolvedFile{onHost: real, open: open}, true
 		}
 	}
-	return "", false
+	return resolvedFile{}, false
 }
 
-func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
-	f, err := os.Open(path)
+// resolvedFile is a host file with its links resolved: where it is on the
+// host, and the path this process reaches it at.
+type resolvedFile struct{ onHost, open string }
+
+func findRule(file resolvedFile, sid int, needle []byte) (*SuricataRule, error) {
+	// The path is resolved already (ruleFileWithin): no level of it is a
+	// link, and one swapped in since is not followed (openHostResolved), so
+	// the line handed back is from the file that was judged inside the
+	// roots. Only a regular file is opened, so a pipe or a device swapped in
+	// is neither waited on nor opened.
+	f, _, err := openHostResolved(file.onHost, file.open)
 	if err != nil {
 		return nil, err
 	}

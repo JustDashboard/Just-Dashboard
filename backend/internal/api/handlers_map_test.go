@@ -344,6 +344,7 @@ func TestMergeMapPatchFollowsTheRFC(t *testing.T) {
 // so rather than drawing nothing.
 func TestServerMapAnswersWhereNothingIsRunning(t *testing.T) {
 	_, h := mapTestRouter(t)
+	bareHostForTest(t)
 	rec := mapCall(t, h, http.MethodGet, "/map/", "", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("map = %d %s", rec.Code, rec.Body.String())

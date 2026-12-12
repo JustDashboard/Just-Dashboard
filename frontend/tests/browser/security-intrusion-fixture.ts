@@ -436,6 +436,25 @@ function hit(
 
 const HOST = "198.51.100.10"
 
+/**
+ * One signature as the backend counts it: how often, from how many sources,
+ * first and last seen. The backend always sends sources, and lastSeen whenever
+ * an alert carried a time, which eve.json always gives.
+ */
+const topOf = (key: keyof typeof SIGNATURES, count: number, sources: number, minutes: number) => {
+  const [signature, signatureId, category, severity] = SIGNATURES[key]
+  return {
+    signature,
+    signatureId,
+    category,
+    severity,
+    count,
+    sources,
+    firstSeen: iso(60 * 20),
+    lastSeen: iso(minutes),
+  }
+}
+
 /** Twenty alerts, newest first, across all three severities. */
 export const suricata = {
   installed: true,
@@ -471,49 +490,15 @@ export const suricata = {
     { severity: 2, label: "Medium", count: 58 },
     { severity: 3, label: "Low", count: 150 },
   ],
+  // Counted from the alerts above: sources are the distinct addresses, last
+  // seen the newest hit of each.
   topSignatures: [
-    {
-      signature: SIGNATURES.mssql[0],
-      signatureId: SIGNATURES.mssql[1],
-      category: SIGNATURES.mssql[2],
-      severity: 2,
-      count: 61,
-    },
-    {
-      signature: SIGNATURES.nmap[0],
-      signatureId: SIGNATURES.nmap[1],
-      category: SIGNATURES.nmap[2],
-      severity: 3,
-      count: 47,
-    },
-    {
-      signature: SIGNATURES.telnet[0],
-      signatureId: SIGNATURES.telnet[1],
-      category: SIGNATURES.telnet[2],
-      severity: 3,
-      count: 39,
-    },
-    {
-      signature: SIGNATURES.ssh[0],
-      signatureId: SIGNATURES.ssh[1],
-      category: SIGNATURES.ssh[2],
-      severity: 2,
-      count: 33,
-    },
-    {
-      signature: SIGNATURES.ua[0],
-      signatureId: SIGNATURES.ua[1],
-      category: SIGNATURES.ua[2],
-      severity: 3,
-      count: 24,
-    },
-    {
-      signature: SIGNATURES.log4j[0],
-      signatureId: SIGNATURES.log4j[1],
-      category: SIGNATURES.log4j[2],
-      severity: 1,
-      count: 6,
-    },
+    topOf("mssql", 61, 2, 5),
+    topOf("nmap", 47, 1, 14),
+    topOf("telnet", 39, 1, 33),
+    topOf("ssh", 33, 2, 9),
+    topOf("ua", 24, 1, 47),
+    topOf("log4j", 6, 1, 2),
   ],
   rulesLoaded: 47213,
   logPath: "/var/log/suricata/eve.json",
@@ -1080,20 +1065,6 @@ export const crowdsecMissing = {
     words: "neither the base repositories nor EPEL carry CrowdSec; its own repository does.",
     commands: ["curl -s https://install.crowdsec.net | sudo sh", "sudo dnf install crowdsec"],
   },
-}
-
-const topOf = (key: keyof typeof SIGNATURES, count: number, sources: number, minutes: number) => {
-  const [signature, signatureId, category, severity] = SIGNATURES[key]
-  return {
-    signature,
-    signatureId,
-    category,
-    severity,
-    count,
-    sources,
-    firstSeen: iso(60 * 20),
-    lastSeen: iso(minutes),
-  }
 }
 
 /** A Suricata on a recent rule set, its log rotated, every signature in the part read. */

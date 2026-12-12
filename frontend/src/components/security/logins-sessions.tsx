@@ -18,6 +18,7 @@ import {
   isAddress,
   loginFindings,
   refusedBy,
+  sessionEndPath,
   sessionFrom,
   YOUR_ADDRESS,
   type LoginFinding,
@@ -113,7 +114,7 @@ function findingRow(
   },
 ): Finding {
   const { session, address } = finding
-  const endable = session?.pid && ending.may ? session : undefined
+  const endable = session && sessionEndPath(session) && ending.may ? session : undefined
   const blockable =
     address && blocking.may && !refusedBy(address, denied) && !blocking.blocked.includes(address)
       ? address
@@ -245,8 +246,9 @@ function EndButton({
   session: LoginSession
   end: ReturnType<typeof useEndSession>
 }) {
-  // A session the host gave no process for cannot be ended; the cell stays.
-  if (!end.may || !session.pid) return null
+  // A session with neither a process nor logind's id cannot be ended; the
+  // cell stays. One whose leader has gone is ended by its id.
+  if (!end.may || !sessionEndPath(session)) return null
   return (
     <Button
       size="xs"

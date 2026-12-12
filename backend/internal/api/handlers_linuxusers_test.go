@@ -12,14 +12,17 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/term"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/ssh"
@@ -768,6 +771,62 @@ func TestGroupRoutes(t *testing.T) {
 	}
 }
 
+// One sign-in whose leader has gone, by logind's id: it lists with no
+// process, so the account's page names its session. The session has to be
+// the account's; one that stays is 409 and audited as such.
+func TestEndingALeaderlessSessionFromItsAccount(t *testing.T) {
+	h := newUsersHost(t)
+	host := &loginsLogind{user: "ion"}
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), host.tools))
+
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/mira/sessions?session=c7", "", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("another account's session: %d %s", w.Code, w.Body.String())
+	}
+	// One no longer on the list has ended already: the same 404 the Logins
+	// page's End gets, not a refusal.
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c9", "", nil); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "session_not_found") {
+		t.Fatalf("a session not listed: %d %s", w.Code, w.Body.String())
+	}
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=4242", "", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("a process not listed: %d %s", w.Code, w.Body.String())
+	}
+	// PID 0 is how a leaderless sign-in lists, and is no process.
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=0", "", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid process id") {
+		t.Fatalf("pid 0: %d %s", w.Code, w.Body.String())
+	}
+	if slices.ContainsFunc(host.ran, func(c string) bool { return strings.HasPrefix(c, "loginctl terminate") }) {
+		t.Fatalf("a refused end ran %q", host.ran)
+	}
+	host.stay = true
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c7", "", nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "session_still_open") {
+		t.Fatalf("still open: %d %s", w.Code, w.Body.String())
+	}
+	host.stay = false
+	w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?session=c7", "", nil)
+	if w.Code != http.StatusNoContent || !slices.Contains(host.ran, "loginctl terminate-session c7") {
+		t.Fatalf("end: %d %s, ran %q", w.Code, w.Body.String(), host.ran)
+	}
+	if slices.ContainsFunc(host.ran, func(c string) bool { return strings.HasPrefix(c, "pkill") }) {
+		t.Fatalf("one session's end ended them all: %q", host.ran)
+	}
+	rows, err := h.s.Store.DB.Query(`SELECT detail FROM audit_log WHERE action='system.user.session.end' AND target='ion' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var details []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, d)
+	}
+	if len(details) != 2 || !strings.Contains(details[0], "still_open") || !strings.Contains(details[1], `"session":"c7"`) || strings.Contains(details[1], "still_open") {
+		t.Fatalf("audit %q", details)
+	}
+}
+
 func TestDefaultsRouteReadsAndWritesTheHostsFiles(t *testing.T) {
 	h := newUsersHost(t)
 	if err := os.WriteFile(filepath.Join(h.etc, "login.defs"), []byte("# comment\nPASS_MAX_DAYS\t99999\n"), 0o644); err != nil {
@@ -788,11 +847,33 @@ func TestDefaultsRouteReadsAndWritesTheHostsFiles(t *testing.T) {
 
 // One sign-in by its process: the account in the URL and the process in the query
 // have to agree, so this cannot be aimed at somebody else's login.
+// One that is somebody else's is refused; one no longer listed has ended
+// already. The host's sessions are a stand-in, never the machine's own.
 func TestEndingASessionHasToBeThatAccountsSession(t *testing.T) {
 	h := newUsersHost(t)
-	w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=1", "", nil)
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("got %d %s", w.Code, w.Body.String())
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), func(name string, args []string) ([]byte, error) {
+		switch {
+		case name == "loginctl" && len(args) > 0 && args[0] == "list-sessions":
+			return []byte("c8 1001 mira - pts/4\n"), nil
+		case name == "loginctl" && len(args) > 0 && args[0] == "show-session":
+			return []byte("Id=c8\nName=mira\nTTY=pts/4\nRemote=yes\nRemoteHost=203.0.113.9\nService=sshd\nClass=user\nType=tty\nLeader=4200\nState=active\nScope=session-c8.scope\n"), nil
+		}
+		return nil, errors.New("no host tool in this test")
+	}))
+	for _, query := range []string{"pid=4200", "session=c8"} {
+		if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?"+query, "", nil); w.Code != http.StatusBadRequest {
+			t.Fatalf("mira's sign-in by %s from ion's page: %d %s", query, w.Code, w.Body.String())
+		}
+	}
+	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=9999", "", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("a process on no list: %d %s", w.Code, w.Body.String())
+	}
+	// No sign-in leads from PID 1 or 0: refused as the Logins page's route
+	// refuses it, not said to have ended.
+	for _, pid := range []string{"1", "0"} {
+		if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid="+pid, "", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid process id") {
+			t.Fatalf("pid %s: %d %s", pid, w.Code, w.Body.String())
+		}
 	}
 	if w := h.admin.do(http.MethodDelete, "/api/v1/system-users/ion/sessions?pid=abc", "", nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("not a number: %d", w.Code)
@@ -803,7 +884,7 @@ func TestEndingASessionHasToBeThatAccountsSession(t *testing.T) {
 	if !h.ran("pkill --signal KILL --uid " + strconv.Itoa(fixtureUID())) {
 		t.Fatalf("calls = %v", h.calls)
 	}
-	w = h.admin.do(http.MethodDelete, "/api/v1/system-users/root/sessions", "", nil)
+	w := h.admin.do(http.MethodDelete, "/api/v1/system-users/root/sessions", "", nil)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("root: %d %s", w.Code, w.Body.String())
 	}
@@ -811,6 +892,27 @@ func TestEndingASessionHasToBeThatAccountsSession(t *testing.T) {
 
 func TestAccountReadsAnswerOnABareHost(t *testing.T) {
 	h := newUsersHost(t)
+	// Nothing found by name either: the account's crontab was this
+	// machine's own `crontab -u ion -l`.
+	t.Setenv("PATH", t.TempDir())
+	// The sign-ins and the record come from netsec's reads; they answer from
+	// an empty host here, never from this machine's own last, who, loginctl
+	// or journalctl.
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), func(name string, _ []string) ([]byte, error) {
+		mu.Lock()
+		asked[name] = true
+		mu.Unlock()
+		return nil, errors.New("no host tool in this test")
+	}))
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !asked["last"] && !asked["journalctl"] {
+			t.Errorf("the record was never asked through the stand-in (asked %v): the test would reach the host", asked)
+		}
+	}()
 	for _, path := range []string{"", "/activity", "/history", "/removal", "/limits", "/sudo", "/keys", "/disk"} {
 		w := h.admin.do(http.MethodGet, "/api/v1/system-users/ion"+path, "", nil)
 		// du on a made-up tool prints nothing, which is its one honest failure.

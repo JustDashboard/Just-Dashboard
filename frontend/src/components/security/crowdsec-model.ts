@@ -90,6 +90,31 @@ export function decisionGone(err: unknown): boolean {
   )
 }
 
+/**
+ * Releases each decision in turn and counts what came of it: released, gone
+ * already, or the first refusal. It goes on past a refusal, so one decision
+ * the server would not release does not leave the rest in force, and the
+ * reader is told what was released as well as what was not.
+ */
+export async function releaseEach(
+  ids: readonly (number | string)[],
+  release: (id: number | string) => Promise<unknown>,
+): Promise<{ released: number; gone: number; error?: unknown }> {
+  let released = 0
+  let gone = 0
+  let error: unknown
+  for (const id of ids) {
+    try {
+      await release(id)
+      released++
+    } catch (err) {
+      if (decisionGone(err)) gone++
+      else if (error === undefined) error = err
+    }
+  }
+  return { released, gone, error }
+}
+
 /** What a release of an address's decisions says once each has answered. */
 export function releaseWords(value: string, released: number, gone: number): string {
   if (released === 0) return `${value} was no longer banned`

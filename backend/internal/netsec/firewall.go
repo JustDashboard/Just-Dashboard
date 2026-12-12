@@ -749,11 +749,8 @@ func (s *Service) SetEnabled(ctx context.Context, enabled bool) (string, error) 
 // connection, SSH or Caddy's public ingress where they are admitted now; the
 // no-allow-rule guard below remains for callers without that context.
 func (s *Service) SetDefaultPolicy(ctx context.Context, direction, policy string) (string, error) {
-	defer s.firewallChanged()
-	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.DefaultPolicy })
-	if err != nil {
-		return "", err
-	}
+	// What was asked is checked before the host is: a request no firewall
+	// could take never runs a firewall tool.
 	direction = strings.ToLower(strings.TrimSpace(direction))
 	policy = strings.ToLower(strings.TrimSpace(policy))
 	switch direction {
@@ -765,6 +762,11 @@ func (s *Service) SetDefaultPolicy(ctx context.Context, direction, policy string
 	case "allow", "deny", "reject":
 	default:
 		return "", fmt.Errorf("policy must be allow, deny or reject")
+	}
+	defer s.firewallChanged()
+	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.DefaultPolicy })
+	if err != nil {
+		return "", err
 	}
 	if direction == "incoming" && policy != "allow" {
 		st, err := s.statusOf(ctx, b)
@@ -802,16 +804,16 @@ func admitsAnything(rules []Rule) bool {
 // what was refused, and "off" is a choice somebody should have made on purpose
 // rather than inherited.
 func (s *Service) SetLogging(ctx context.Context, level string) (string, error) {
-	defer s.firewallChanged()
-	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Logging })
-	if err != nil {
-		return "", err
-	}
 	level = strings.ToLower(strings.TrimSpace(level))
 	switch level {
 	case "off", "on", "low", "medium", "high", "full":
 	default:
 		return "", fmt.Errorf("logging level must be off, on, low, medium, high or full")
+	}
+	defer s.firewallChanged()
+	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Logging })
+	if err != nil {
+		return "", err
 	}
 	if checking(ctx) {
 		return "", ErrChecked

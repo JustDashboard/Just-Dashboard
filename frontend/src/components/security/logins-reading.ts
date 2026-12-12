@@ -93,6 +93,17 @@ export function isAddress(from: string) {
   return /^[0-9a-f.:]+$/i.test(from) && /[.:]/.test(from)
 }
 
+/**
+ * The request that ends a session: by its leader's process, or by logind's id
+ * for a session whose leader has gone (it lists with no process, and its scope
+ * still holds what it started). Nothing for a session with neither.
+ */
+export function sessionEndPath(session: Pick<LoginSession, "pid" | "id">): string | undefined {
+  if (session.pid) return `/ssh-sessions/${session.pid}/disconnect`
+  if (session.id) return `/ssh-sessions/logind/${encodeURIComponent(session.id)}/disconnect`
+  return undefined
+}
+
 /** Where a session is held from, in words when it is not an address. */
 export function sessionFrom(session: Pick<LoginSession, "from" | "how" | "isSsh">) {
   const from = session.from.trim()
@@ -156,12 +167,14 @@ export const YOUR_ADDRESS = "your address"
 
 /**
  * What a name tried is on this server: an account a right guess opens, an
- * account whose shell refuses a login, or nothing by that name.
+ * account whose shell refuses a login, or nothing by that name. The second is
+ * "no shell", not "cannot log in": sshd still takes its password, and a right
+ * guess still opens a tunnel (`ssh -N`) where forwarding is allowed.
  */
 export function triedAccountWords(
   account: Pick<TriedAccount, "exists" | "noLogin" | "invalid">,
 ): { label: string; tone: "warning" | "faint" } | undefined {
-  if (account.exists && account.noLogin) return { label: "cannot log in", tone: "faint" }
+  if (account.exists && account.noLogin) return { label: "no shell", tone: "faint" }
   if (account.exists) return { label: "real account", tone: "warning" }
   if (account.invalid) return { label: "no such account", tone: "faint" }
   return undefined

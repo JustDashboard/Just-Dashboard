@@ -484,7 +484,33 @@ failures made inside them) and tested table-driven over every capture. Every too
   file's mtime in the host's zone and never in the future, Feb 29 in the last leap year) with `begins`
   set where the source starts inside the window. The auth log is bounded at 256 MiB, spent from the
   newest file back (a compressed rotation is charged ten times its size), so a cut drops the oldest
-  part and `begins` is the oldest line read. Every reader passes over a line longer than 64 KiB
+  part and `begins` is the first line read, from any program. The file read partway starts at the line after the
+  byte the budget reaches (passing over that line without holding it) and stops at the size it was
+  measured at. Each file is opened when the budget is counted, so a rotation between counting and
+  reading reads the files counted; it is opened as a regular file without waiting (`O_PATH`, `fstat`,
+  then that descriptor reopened, so a FIFO or a device in a log's place is passed over, never opened),
+  and its first stamp is read from the descriptor held, not the name again. The names are listed
+  and then opened one by one, so each name and the file it leads to are taken again once every file
+  is open, and a rotation in between counts the files again (at most three times): one file opened
+  under two names (auth.log, then auth.log.1) read its lines twice, and the auth.log.2 the list did
+  not hold was missed while `begins` said the record reached past it. A file met under two names in
+  one count is read once. btmp is opened the same way, as a regular file only and each file once. A file that is shorter
+  when read than when counted (logrotate's `copytruncate`) is read again as a read stopped by the
+  time bound is, from the files listed again, with a budget of half what the first read managed in
+  the time it took over the time left (at least 1 MiB, at most the bound). The files are read oldest first, so a read stopped by the time bound,
+  which would have kept the oldest lines and lost the newest, is thrown away and the log read again from
+  the newest back, an eighth of what it reached (at least 1 MiB), and cut like a byte-bound read. The
+  whole read, the read again included, takes at most 20 s: the first gets 15 s and the read again the
+  rest, and a read again stopped too keeps nothing and `begins` now. A read is also stopped when its
+  request goes, and is not cached. After a journal that fails only at its own 25 s timeout the auth log
+  gets what is left of 30 s (at least 5 s). One sshd read is shared by the requests that ask while it
+  runs and need no further back than it reaches; it runs on no request's deadline, each request
+  waits for it only as long as that request lasts (the handler's own timeout included), and it is
+  stopped when the last one waiting goes, so a poll answers in about 30 s and never waits behind
+  another request's read for longer than its own. A cut read that kept no
+  whole line `begins` now. A compressed rotation holding
+  more than its allowance is read short of its end; what came before it is let go and `begins` is the
+  next file's first line, so no window has a hole in it. Every reader passes over a line longer than 64 KiB
   rather than stopping at it: sshd logs what a client sends as the account name. The sources are never summed. Each "Failed …" line is one attempt; a connection
   that named an account and left without one is one more; PAM's lines are never counted (they repeat
   sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
@@ -513,8 +539,14 @@ backend's ancestors, or logind put the backend in its scope: a development run o
 the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-session` where logind
 knows it, `kill -HUP` otherwise, then reads the list again for up to three seconds. A session still
 open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
-ended; an unknown PID is `404 session_not_found`. An account's page ends one sign-in
-(`handleSysUserSessionsEnd`, by the session's PID) through the same check and gets the same answers. A host with no source for a read answers `503 login_history_unavailable` with
+ended; an unknown PID is `404 session_not_found`. A session whose leader has gone lists with no PID;
+`POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`)
+ends it by logind's id (letters and digits, at most 64) with the same guard, the same answers and
+the same three-second check, by `loginctl terminate-session` alone. An account's page ends one sign-in
+(`DELETE /system-users/{name}/sessions?pid=`, or `?session=` with logind's id for one whose leader
+has gone) through the same check, the session the account's own (another account's is `400`, one no
+longer listed `404 session_not_found`, a PID of 0 or 1 `400 invalid process id` as on the Logins
+route), and gets the same answers; the page reads the account's sign-ins again whatever the answer. A host with no source for a read answers `503 login_history_unavailable` with
 the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
 13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 
@@ -974,6 +1006,8 @@ Cross-cutting:
   commented `just-dashboard database <port>`, as firewall plans inside `protectFirewall` and filed in the
   history — are for this page's own listing and the traffic the firewall does see: docker-proxy's, and a
   native listener's ([databases](databases.md)).
+- `SetDefaultPolicy` and `SetLogging` check the direction, policy or level before asking which
+  firewall the host runs, so bad input is refused without running a firewall tool.
 - `SetDefaultPolicy` refuses an inbound deny on a host admitting nobody. With the request's access
   context (below) it also refuses a default that would refuse a required way in.
 - `ServiceCatalogue` (`GET /security/services`) is the rule form's teaching layer, served from the server
@@ -1130,7 +1164,8 @@ earlier versions print only the sharing options, and any version without Central
 is offline), `metrics -o json` (1.4's nine concatenated objects or one keyed object) for what each
 acquisition read and parsed and for the decisions in force by origin, and `hub list -o json` (kept
 five minutes) for items out of date or edited by hand. The acquisition file and directory
-`/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`)
+`/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`, the
+directory listed to at most 4,096 entries and its first 256 files by name, each up to 1 MiB)
 are read with yaml.v3; a known service log on the host that no acquisition names, or that is read without its
 collection, is a `logGaps` entry (sshd, nginx, apache, caddy, traefik; the journal counts for sshd).
 Bouncers carry `revoked`, not `valid`, from cscli 1.5 on, and 1.4/1.5 write a never-pulled
@@ -1164,10 +1199,23 @@ joined with `+`), and on any other file in the package that uses the file list o
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
 the service's collection if it is missing, writes `just-dashboard-<service>.yaml` into the
-`acquisition_dir` that file names (made under the host's root where Debian's 1.4.6 names one
+`acquisition_dir` that file names (CrowdSec's directory found where it resolves on the host, so
+`/etc/crowdsec` as an absolute link to `/opt/...` is followed there, and the directory listed there
+for the view; made under the host's root where Debian's 1.4.6 names one
 and ships none; refused where it names none or cannot be read, because `crowdsec -t`
-passes on a file the engine never opens, and where that file exists), tests it with `crowdsec -t`,
-removes it on failure and reloads. An engine's jobs run one at a time (`StartExclusive` on
+passes on a file the engine never opens, where it is not inside `/etc/crowdsec` by name or by its
+links resolved as the host resolves them (an absolute link from the host's root, so one to
+`/etc/crowdsec/sources` is followed there and one to `/etc/sudoers.d` refused with where it leads),
+since the dashboard writes as root and `/etc/sudoers.d` would be read by sudo, where a link cannot be
+followed, and where that file exists), all settled before the collection is installed and found again
+just before the write. Each missing level of the directory is made one at a time (`mkdirat` through
+an `os.Root` on CrowdSec's directory, which follows no link out of it, so a level swapped for a link
+after the check is refused; a level that is there has to be a directory, not a link), and the job
+holds each level it made open. The file is created (`O_EXCL`) through the same root. It tests the
+file with `crowdsec -t` and, on failure, removes the file and only the levels it made, deepest
+first, each while it is still the directory it made and empty: a level something else made in the
+meantime, or put back in one's place, is left. Then it reloads. A write refused after the job
+installed the collection says the collection stays installed. An engine's jobs run one at a time (`StartExclusive` on
 `crowdsec.` and `suricata.`): a second one answers 409 `engine_busy` naming what holds it. A
 release (`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value,
 scope, origin and scenario whatever came of it, and answers 409 `decision_gone` where the decision
@@ -1179,7 +1227,22 @@ is gone: every cscli from 1.4.6 to 1.8.3 refuses such an id with "doesn't exist"
 Where things are is read from Suricata itself, not assumed to be Debian's: `suricata --dump-config`
 for the rule directory, the rule files and the eve-log, and `systemctl show -p ExecStart -p
 EnvironmentFiles -p Environment` for the command line with its environment files expanded as
-systemd does, a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
+systemd does (a regular file opened without waiting, so a FIFO or device is never opened, nor a file
+of `/proc`, `/sys` or another filesystem the kernel makes up as it is read, nor one on FUSE (`fstatfs`;
+the host's root is mounted with its `/proc` under it, and `/proc/kmsg` calls itself regular while a
+read takes the kernel's messages), never opened again by name where `/proc/self/fd` cannot be, its links
+resolved only as the host resolves them and never through this process's own, under the host's root
+(`/host`), and under the dashboard's own only where `/host` is not there, then opened one level at a
+time without following a link (`openHostResolved`: on a stock install accounts other than root can put
+a link in a level's place, Ubuntu's `/var/log` being the syslog group's and Rocky 9's `/etc/suricata`
+and `/var/lib/suricata` the suricata account's), read up to 1 MiB and parsed by
+env-file.c's rules: quotes that span lines, escapes, a backslash joining lines, a comment ending at its
+newline as since systemd 254, and a name that is not one, `export NAME` included, passed over; checked
+against systemd 252 and 259 running a unit; a file with an assignment, a line holding `=`, whose name or
+value is not valid UTF-8 is refused whole as systemd refuses it, comments and lines without `=` not
+checked: without `-` the unit does not start, with `-` (`ignore_errors=yes`) it starts with nothing
+from that file, so none of its variables is read and the view's `refused` names the file and which
+of the two), a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
 `SURICATA_OPTIONS` on openSUSE). Debian's paths are the fallback where Suricata cannot answer.
 `testdata/suricata-<distro>-*` holds each distribution's own output.
 
@@ -1192,11 +1255,14 @@ loaded file and is not one of them, and every NFQUEUE rule (`iptables-save`, `ip
 `nft -j list ruleset`) with whether it bypasses when nothing reads the queue. The mode is read from
 the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a unit that runs
 `--af-packet` and never reads that file, so the defaults file decides only where the command line
-does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation;
+does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation (it, the defaults
+file, the configuration where Suricata cannot answer, logrotate's entries and CrowdSec's yaml are each
+opened as a regular file without waiting and read up to a bound);
 up to 200 alerts are listed and every distinct signature in the part read is counted.
 `GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
-followed, to a regular file inside the rule directory or the configuration's directory (it returns
-a line of what it opens), one pass over each file with the `sid:` checked before any parse, and
+followed as the host would (an absolute link from the host's root, `..` never above it:
+`hostresolve.go`), to a regular file inside the rule directory or the configuration's directory (it returns
+a line of what it opens, opened without following a link put in its place since), one pass over each file with the `sid:` checked before any parse, and
 returns its text,
 message, rev, classtype and references (https links for url, cve and bugtraq), 404
 `rule_not_found` where no loaded file holds it. A missing Suricata gets an `install` hint for the
@@ -1205,11 +1271,18 @@ distribution.
 Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the interface
 where the service has it — the first non-default af-packet `interface:` line in suricata.yaml
 (every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
-file's variable — tests suricata.yaml with `suricata -T`, reads back where Suricata will capture
+file's variable, written where the host's links lead (read and written at the same resolved path, so a
+link stays a link and the file it leads to is the one changed, said in the job's log, with its mode,
+owner and group kept, set on the open temporary file and never by its name, which on Rocky 9 sits in
+the suricata account's `/etc/suricata`; written only while it holds what the request read, else nothing is written and
+the job says it changed, and put back only while it holds what the job wrote, so an edit made during
+the test or the restart is left) — tests suricata.yaml with `suricata -T`, reads back where Suricata will capture
 (the command line with its environment, else `--dump-config`) and puts the file back where that is
-not the new interface, restores the file on failure, and restarts a running Suricata, believed
+not the new interface, still names the old one beside it, or reads back nothing, restores the file on failure, and restarts a running Suricata, believed
 after a settle, restoring the previous interface and restarting again if it does not come back
-(for an environment file the restart is the test). It is refused in inline mode, where
+(for an environment file the restart is the test). It is refused while systemd refuses the unit's
+environment file without `-` (the restart, and the put-back's, would be refused, leaving Suricata
+stopped), in inline mode, where
 the unit's own command line names the interface, for a capture other than af-packet, for an
 interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
 directory suricata.yaml loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not

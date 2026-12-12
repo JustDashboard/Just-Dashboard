@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   decisionGone,
+  releaseEach,
   releaseWords,
   blocklistLine,
   crowdsecFacts,
@@ -205,4 +206,23 @@ test("a release that found the decision gone is said, not failed", () => {
   expect(releaseWords("198.51.100.4", 1, 2)).toBe(
     "198.51.100.4 released; 2 decisions were already gone",
   )
+})
+
+test("a release goes on past a refusal and counts what was released and gone", async () => {
+  const answers = {
+    1: null,
+    2: { code: "decision_gone", status: 409 },
+    3: { code: "forbidden", status: 403 },
+    4: null,
+  }
+  const asked = []
+  const got = await releaseEach([1, 2, 3, 4], async (id) => {
+    asked.push(id)
+    if (answers[id]) throw answers[id]
+  })
+  expect(asked).toEqual([1, 2, 3, 4])
+  expect(got.released).toBe(2)
+  expect(got.gone).toBe(1)
+  expect(got.error).toEqual({ code: "forbidden", status: 403 })
+  expect(await releaseEach([7], async () => {})).toEqual({ released: 1, gone: 0, error: undefined })
 })

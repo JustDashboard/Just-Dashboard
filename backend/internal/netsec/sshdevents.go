@@ -293,9 +293,18 @@ func (c syslogClock) date(month, day, clock string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// readSyslogSSHD folds an auth log in either of rsyslog's forms.
+// readSyslogSSHD folds an auth log in either of rsyslog's forms. first is the
+// time on the first line read, from any program, since that is where the read
+// begins; last is sshd's last line.
 func readSyslogSSHD(r io.Reader, clock syslogClock, f *sshdFolder) (lines int, first, last time.Time) {
 	eachLogLine(r, func(text string) {
+		// Every identifier sshd writes under names it: the other programs'
+		// lines, which are most of an auth log, skip both expressions once
+		// the first line has said when the read begins.
+		sshd := strings.Contains(text, "sshd")
+		if !sshd && !first.IsZero() {
+			return
+		}
 		var at time.Time
 		var ident, pidText, msg string
 		if m := syslogRFC3339Re.FindStringSubmatch(text); m != nil {
@@ -313,14 +322,14 @@ func readSyslogSSHD(r io.Reader, clock syslogClock, f *sshdFolder) (lines int, f
 		} else {
 			return
 		}
-		if !sshdIdentifiers[ident] {
+		if first.IsZero() {
+			first = at
+		}
+		if !sshd || !sshdIdentifiers[ident] {
 			return
 		}
 		pid, _ := strconv.Atoi(pidText)
 		lines++
-		if first.IsZero() {
-			first = at
-		}
 		last = at
 		f.line(at, pid, msg)
 	})

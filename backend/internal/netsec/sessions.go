@@ -649,23 +649,76 @@ func (s *Service) Disconnect(ctx context.Context, pid int32) (LoginSession, erro
 			return target, fmt.Errorf("could not end the session: %w", err)
 		}
 	}
-	// A shell that traps HUP, or a scope logind is still stopping, can take a
-	// moment; past that it is still open, and saying "ended" would be a lie.
+	return target, waitSessionGone(ctx, func(after []LoginSession) bool {
+		_, still := findSession(after, pid)
+		return still
+	})
+}
+
+// waitSessionGone reads the list again until still says the session has left
+// it. A shell that traps HUP, or a scope logind is still stopping, can take a
+// moment; past that it is still open, and saying "ended" would be a lie.
+func waitSessionGone(ctx context.Context, still func([]LoginSession) bool) error {
 	for wait := 0; wait < 6; wait++ {
 		select {
 		case <-ctx.Done():
-			return target, ctx.Err()
+			return ctx.Err()
 		case <-time.After(endWait):
 		}
 		after, err := listSessions(ctx)
 		if err != nil {
-			return target, nil
+			return nil
 		}
-		if _, still := findSession(after, pid); !still {
-			return target, nil
+		if !still(after) {
+			return nil
 		}
 	}
-	return target, ErrSessionStillOpen
+	return ErrSessionStillOpen
+}
+
+// ErrInvalidSessionID is a logind session id that is not one: logind names
+// sessions with letters and digits.
+var ErrInvalidSessionID = errors.New("not a logind session id")
+
+// DisconnectSessionID ends one interactive login by logind's id, for a
+// session whose leader has gone (it lists with no process, so the PID route
+// cannot name it) and whose scope still holds what it started. It takes the
+// same guard as Disconnect: the id must be on the list this package builds,
+// the dashboard's own session is refused, and the list is read again after.
+// There is no signal to fall back on, since there is no leader to send it to.
+func (s *Service) DisconnectSessionID(ctx context.Context, id string) (LoginSession, error) {
+	if len(id) > 64 || !logindIDRe.MatchString(id) {
+		return LoginSession{}, ErrInvalidSessionID
+	}
+	sessions, err := listSessions(ctx)
+	if err != nil {
+		return LoginSession{}, err
+	}
+	target, ok := findSessionID(sessions, id)
+	if !ok {
+		return LoginSession{}, fmt.Errorf("%w (session %s)", ErrSessionNotFound, id)
+	}
+	if holdsDashboard(target) {
+		return target, ErrSessionHoldsDashboard
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := hostCommand(runCtx, "loginctl", "terminate-session", id); err != nil {
+		return target, fmt.Errorf("could not end the session: %w", err)
+	}
+	return target, waitSessionGone(ctx, func(after []LoginSession) bool {
+		_, still := findSessionID(after, id)
+		return still
+	})
+}
+
+func findSessionID(sessions []LoginSession, id string) (LoginSession, bool) {
+	for _, sess := range sessions {
+		if sess.ID == id {
+			return sess, true
+		}
+	}
+	return LoginSession{}, false
 }
 
 func findSession(sessions []LoginSession, pid int32) (LoginSession, bool) {

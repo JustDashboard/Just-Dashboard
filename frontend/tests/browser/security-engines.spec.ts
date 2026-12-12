@@ -7,6 +7,7 @@ import {
   crowdsecTrouble,
   iso,
   mockIntrusion,
+  suricata,
   suricataEngine,
   suricataIps,
   suricataMissing,
@@ -620,6 +621,35 @@ test("Suricata opens on its line, its signatures and their events", async ({ pag
   await expect(reference).not.toHaveAttribute("target", /.+/)
 })
 
+test("each signature says its sources and when it was last seen; a time the log lacked is a dash", async ({
+  page,
+}) => {
+  // The backend always counts sources and dates the newest alert: the plain
+  // fixture shows figures in both columns, never the dash.
+  await mock(page, { "/security/suricata/": suricata })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(SURICATA)
+  await loaded(page)
+  const signatures = view(page).getByRole("table", { name: "Signatures that fired" })
+  const mssql = signatures.locator("tbody tr").filter({ hasText: "MSSQL" })
+  await expect(mssql.locator("td").nth(3)).toHaveText("2")
+  await expect(mssql.locator("td").nth(4)).toHaveText(/\bago$/)
+  await expect(signatures.locator("tbody td", { hasText: /^—$/ })).toHaveCount(0)
+
+  // An alert without a time is the one real gap: its Last is a dash.
+  const undated = {
+    ...suricata,
+    topSignatures: suricata.topSignatures.map((s, i) =>
+      i === 0 ? { ...s, lastSeen: undefined } : s,
+    ),
+  }
+  await mock(page, { "/security/suricata/": undated })
+  await page.reload()
+  await loaded(page)
+  await expect(mssql.locator("td").nth(4)).toHaveText("—")
+  await expect(mssql.locator("td").nth(3)).toHaveText("2")
+})
+
 test("a rule no loaded file holds says why", async ({ page }) => {
   await mock(page, { "/security/suricata/": suricataEngine })
   await page.route("**/api/v1/security/suricata/rules/2010935", (route) =>
@@ -752,6 +782,55 @@ test("a Suricata log it may not read is a finding, with no empty tables", async 
     "/var/log/suricata/eve.json is outside the logs this dashboard may read",
   )
   await expect(view(page).locator("[data-slot=suricata-alerts]")).toHaveCount(0)
+})
+
+test("an environment file systemd refuses is a row of the set-up, and only then", async ({
+  page,
+}) => {
+  // The backend holds the interface change while the file stops the unit.
+  const held = {
+    ...suricataEngine.interfaces,
+    editable: false,
+    reason: "Held until the settings file systemd refuses is fixed.",
+  }
+  await mock(page, {
+    "/security/suricata/": {
+      ...suricataEngine,
+      interfaces: held,
+      refused: { path: "/etc/sysconfig/suricata", stops: true },
+    },
+  })
+  await page.goto(SURICATA)
+  const setup = view(page).getByRole("table", { name: "Suricata's set-up" })
+  // By its name: the Service row's words name the settings file too.
+  const named = (name: string) =>
+    setup.getByRole("row").filter({ has: page.getByText(name, { exact: true }) })
+  const row = named("Settings file")
+  await expect(row).toContainText("/etc/sysconfig/suricata")
+  // Running, it started before the file changed: it will not start again.
+  await expect(row).toContainText("not valid UTF-8, so Suricata will not start again")
+  // No move, whose restart systemd would refuse: the row says why.
+  await expect(named("Captures on")).toContainText("Held until the settings file")
+  await expect(view(page).getByRole("combobox", { name: "Interface to capture on" })).toHaveCount(0)
+  await mock(page, {
+    "/security/suricata/": {
+      ...suricataEngine,
+      active: false,
+      activeSince: undefined,
+      interfaces: held,
+      refused: { path: "/etc/sysconfig/suricata", stops: true },
+    },
+  })
+  await page.reload()
+  await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
+  // No Start that systemd would refuse, in the set-up or Needs attention.
+  const service = named("Service")
+  await expect(service).toContainText("can start once the settings file is fixed")
+  await expect(view(page).getByRole("button", { name: "Start" })).toHaveCount(0)
+  await mock(page, { "/security/suricata/": suricataEngine })
+  await page.reload()
+  await expect(setup.getByRole("row").filter({ hasText: "Captures on" })).toHaveCount(1)
+  await expect(named("Settings file")).toHaveCount(0)
 })
 
 test("Suricata not installed says the distribution's step", async ({ page }) => {

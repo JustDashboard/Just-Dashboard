@@ -581,8 +581,8 @@ func stubHost(t *testing.T, journal func(args []string) ([]byte, error), tools f
 	summaryCache.summary = nil
 	summaryCache.mu.Unlock()
 	t.Cleanup(func() {
-		runJournal, hostCommand, hostPathOf = oldJournal, oldHost, oldPath
 		resetLoginCaches()
+		runJournal, hostCommand, hostPathOf = oldJournal, oldHost, oldPath
 	})
 }
 

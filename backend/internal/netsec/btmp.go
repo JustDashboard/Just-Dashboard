@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
+	"syscall"
 	"time"
 )
 
@@ -102,10 +102,14 @@ func readBtmpWindow(f io.ReaderAt, size int64, cutoff time.Time, visit func(utmp
 			start = 0
 		}
 		chunk := buf[:(end-start)*utmpRecordSize]
-		if _, err := f.ReadAt(chunk, start*utmpRecordSize); err != nil && !errors.Is(err, io.EOF) {
+		n, err := f.ReadAt(chunk, start*utmpRecordSize)
+		if err != nil && !errors.Is(err, io.EOF) {
 			return reached, oldest, err
 		}
-		for i := end - start - 1; i >= 0; i-- {
+		// A file truncated since it was measured (logrotate's copytruncate)
+		// reads short: only the records read are decoded, never what the
+		// buffer held from the chunk before.
+		for i := int64(n)/utmpRecordSize - 1; i >= 0; i-- {
 			rec, ok := decodeUtmp(chunk[i*utmpRecordSize : (i+1)*utmpRecordSize])
 			if !ok {
 				continue
@@ -134,15 +138,25 @@ func btmpFiles() []string {
 // there is no btmp at all, or it is not the shape this reader knows — the
 // caller then has other sources to try.
 func readBtmp(cutoff time.Time, visit func(utmpRecord)) (covered bool, oldest time.Time, ok bool) {
+	// Each file once, though a rotation as they are listed gives it two
+	// names.
+	seen := map[[2]uint64]bool{}
 	for _, path := range btmpFiles() {
-		f, err := os.Open(path)
+		// Only a regular file is opened, as the auth log is: /var/log is
+		// writable by the syslog daemon's group, and a pipe left at btmp
+		// held every read of the Logins page, a link to a device was opened
+		// by root (/dev/watchdog arms the machine's watchdog when opened).
+		f, st, err := openRegularNoWait(path, false)
 		if err != nil {
 			continue
 		}
-		st, err := f.Stat()
-		if err != nil || !st.Mode().IsRegular() {
-			f.Close()
-			continue
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			id := [2]uint64{uint64(sys.Dev), sys.Ino}
+			if seen[id] {
+				f.Close()
+				continue
+			}
+			seen[id] = true
 		}
 		reached, first, err := readBtmpWindow(f, st.Size(), cutoff, visit)
 		f.Close()
