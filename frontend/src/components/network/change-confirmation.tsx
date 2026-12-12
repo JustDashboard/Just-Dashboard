@@ -159,11 +159,12 @@ export function NetworkChangeConfirmation() {
 
   const recover = () => {
     if (!change) return
+    const again = change.phase === "degraded"
     void confirm({
       title: `Restore previous ${settings}`,
       description: ssh
-        ? "Undo this pending change now. The host will restore sshd's files captured before the apply and reload it."
-        : "Undo this pending change now. The host will restore the network and boot files captured before the apply.",
+        ? `${again ? "Try the restore again" : "Undo this pending change now"}. The host will restore sshd's files captured before the apply and reload it.`
+        : `${again ? "Try the restore again" : "Undo this pending change now"}. The host will restore the network and boot files captured before the apply.`,
       confirmLabel: "Restore settings",
       action: async () => {
         await post(`/network/changes/${change.id}/recover`)
@@ -281,6 +282,27 @@ export function NetworkChangeConfirmation() {
               journaled changes are blocked until the owned checkpoint and recovery stages are
               cleaned.
             </p>
+          )}
+          {change.phase === "degraded" && (
+            <p className="mt-1">
+              {owned
+                ? "The host tries again at every boot, or restore again now."
+                : "The host tries again at every boot. The administrator who applied it can restore again now."}
+            </p>
+          )}
+          {/* A degraded change holds every later change until a restore
+              succeeds (netx keeps it unsettled, and boot recovery runs it
+              again), so its owner is offered the restore here too. */}
+          {change.phase === "degraded" && owned && can("destructive") && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              disabled={busy || Boolean(state.error)}
+              onClick={recover}
+            >
+              Restore again
+            </Button>
           )}
           {cleanupPending && owned && can("destructive") && (
             <Button

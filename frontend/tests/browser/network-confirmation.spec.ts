@@ -146,6 +146,42 @@ test("an unavailable dashboard response retains pending status and cannot enable
   await expect(banner(page)).toContainText("Could not restore the captured queue")
 })
 
+test("a change put back only in part offers its owner the restore again", async ({ page }) => {
+  // A degraded change holds every later change (an SSH save answers
+  // ssh_change_pending) until a restore succeeds: the banner is the way out.
+  const { state } = await setup(page, true)
+  state.change = {
+    ...pendingChange(),
+    subsystem: "sshd",
+    phase: "degraded",
+    watchdog: "recovered",
+    recoveryErrors: ["systemctl restart ssh.socket: failed"],
+  } as typeof state.change
+  let recovered = ""
+  await page.route("**/api/v1/network/changes/*/recover", (route) => {
+    recovered = new URL(route.request().url()).pathname
+    state.change = { ...state.change!, phase: "recovered" } as typeof state.change
+    return json(route, state.change)
+  })
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText("SSH recovery incomplete")
+  await expect(banner(page)).toContainText("The host tries again at every boot")
+  await banner(page).getByRole("button", { name: "Restore again" }).click()
+  await page
+    .getByRole("dialog", { name: "Restore previous SSH configuration" })
+    .getByRole("button", { name: "Restore settings" })
+    .click()
+  await expect.poll(() => recovered).toBe("/api/v1/network/changes/pending-browser-one/recover")
+  await expect(banner(page)).toContainText("Previous SSH configuration restored")
+
+  // Another administrator is told who can, and offered nothing to press.
+  state.owned = false
+  state.change = { ...state.change!, phase: "degraded" } as typeof state.change
+  await page.reload()
+  await expect(banner(page)).toContainText("The administrator who applied it can restore again")
+  await expect(banner(page).getByRole("button", { name: "Restore again" })).toHaveCount(0)
+})
+
 test("another administrator sees pending recovery evidence without owner actions", async ({
   page,
 }) => {
