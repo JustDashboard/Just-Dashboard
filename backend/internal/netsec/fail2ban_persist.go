@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Tuning a jail through fail2ban-client changes the running server and nothing
@@ -46,8 +47,8 @@ type JailParamResult struct {
 
 // SetJailParams changes one or more of a jail's parameters, now and for good.
 func (s *Service) SetJailParams(ctx context.Context, jail string, params map[string]int) (*JailParamResult, error) {
-	if !jailNameRe.MatchString(jail) {
-		return nil, fmt.Errorf("invalid jail name %q", jail)
+	if err := writableJail(jail); err != nil {
+		return nil, err
 	}
 	if len(params) == 0 {
 		return nil, fmt.Errorf("no parameters given")
@@ -70,6 +71,12 @@ func (s *Service) SetJailParams(ctx context.Context, jail string, params map[str
 	for _, param := range sortedParams(clean) {
 		out, err := run(ctx, "fail2ban-client", "set", jail, param, strconv.Itoa(clean[param]))
 		if err != nil {
+			// A running server that has no such jail is not a jail to write
+			// a section for: the section would sit in the drop-in for a jail
+			// nobody has.
+			if strings.Contains(out, "does not exist") {
+				return nil, fmt.Errorf("fail2ban has no jail named %s", jail)
+			}
 			// A stopped fail2ban refuses the runtime call, which is not a
 			// reason to skip the persistent half — the value is exactly what
 			// it should start with next time.
@@ -87,10 +94,13 @@ func (s *Service) SetJailParams(ctx context.Context, jail string, params map[str
 		return res, nil
 	}
 	defer s.forgetFail2ban(jail)
-	existing, _ := os.ReadFile(path)
-	merged := mergeJailOverrides(string(existing), jail, numeric(clean))
-	warn, err := s.writeTestedOverride(ctx, path, string(existing), merged)
+	warn, err := s.updateOverride(ctx, path, func(previous string) string {
+		return mergeJailOverrides(previous, jail, numeric(clean))
+	})
 	if err != nil {
+		if !res.Applied {
+			return nil, fmt.Errorf("neither the running server nor the file took it: %w", err)
+		}
 		res.Warning = "Applied to the running server, but not written to disk: " + err.Error()
 		return res, nil
 	}
@@ -119,63 +129,194 @@ func numeric(params map[string]int) map[string]string {
 // nothing else, so the allowlist an operator adds after banning themselves is
 // gone at the next restart — silently, with the page still showing it.
 func (s *Service) PersistJailValue(ctx context.Context, jail, param, value string) (string, error) {
+	if err := writableJail(jail); err != nil {
+		return "", err
+	}
 	path := jailOverridePath()
 	if path == "" {
 		return "", fmt.Errorf("no /etc/fail2ban directory")
 	}
-	existing, _ := os.ReadFile(path)
-	merged := mergeJailOverrides(string(existing), jail, map[string]string{param: value})
-	if _, err := s.writeTestedOverride(ctx, path, string(existing), merged); err != nil {
+	if _, err := s.updateOverride(ctx, path, func(previous string) string {
+		return mergeJailOverrides(previous, jail, map[string]string{param: value})
+	}); err != nil {
 		return "", err
 	}
 	return path, nil
 }
 
-// writeTestedOverride writes the drop-in and has fail2ban read its whole
-// configuration back (`fail2ban-client -t`, every supported release has it)
-// before the write is kept: a file the next start refuses is a server that
-// does not come back after a reboot, which is worse than a setting that did
-// not stick. A refused write is put back as it was.
+// reservedSections are the configuration's own sections, which a jail's
+// name in the address must never become: `[DEFAULT]` in the drop-in sets the
+// value for every jail on the host, and fail2ban's test passes it.
+var reservedSections = map[string]bool{"default": true, "includes": true, "definition": true, "init": true}
+
+// writableJail says a name may be written into the drop-in as a jail's
+// section. It is the read pattern without the configuration's own sections
+// and without a leading dash or dot, which no packaged jail has.
+func writableJail(jail string) error {
+	if !jailNameRe.MatchString(jail) || strings.HasPrefix(jail, "-") || strings.HasPrefix(jail, ".") ||
+		reservedSections[strings.ToLower(jail)] {
+		return fmt.Errorf("invalid jail name %q", jail)
+	}
+	return nil
+}
+
+// updateOverride changes the drop-in through change and keeps the result
+// only once fail2ban has read its whole configuration with it
+// (`fail2ban-client -t`, every supported release has it): a file the next
+// start refuses is a server that does not come back after a reboot, which is
+// worse than a setting that did not stick.
 //
-// A configuration that already failed before this write is not this write's
-// fault — the Debian 12 host whose sshd jail names an auth.log it does not
-// keep fails the test whatever the drop-in says — so the old file is tested
-// too, and where it fails the same way the new one is kept with a warning.
-func (s *Service) writeTestedOverride(ctx context.Context, path, previous, next string) (warning string, err error) {
-	if err := writeJailOverride(path, next); err != nil {
+// The candidate is tested in a copy of the configuration directory
+// (`fail2ban-client -c <copy> -t`) and only then renamed over the live file,
+// so the live file is never one fail2ban has not accepted: not while the test
+// runs, not when the request that asked goes away part way, and not when this
+// process dies between the write and the test. It used to be written first
+// and put back after a refusal, and a request cancelled during the test
+// failed the second test too, which read as "it was broken before" and kept
+// the refused file. Writes are taken one at a time, so two changes at once
+// cannot each merge into the file the other is replacing.
+//
+// A configuration that already failed before this change is not this
+// change's fault — the Debian 12 host whose sshd jail names an auth.log it
+// does not keep fails the test whatever the drop-in says — so where the live
+// configuration fails on the same line the candidate does, the change is
+// kept with a warning. A candidate that fails on another line is refused.
+func (s *Service) updateOverride(ctx context.Context, path string, change func(previous string) string) (warning string, err error) {
+	s.f2b.write.Lock()
+	defer s.f2b.write.Unlock()
+	raw, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
+	next := change(string(raw))
 	if !s.Fail2banAvailable() {
-		return "", nil
+		return "", writeJailOverride(path, next)
 	}
-	out, terr := run(ctx, fail2banClient, "-t")
+	// Past this point the change is kept whole or not at all, whatever the
+	// request does: the test runs on its own clock.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	dir := filepath.Dir(filepath.Dir(path))
+	scratch, err := stageFail2banConfig(dir, path, next)
+	if err != nil {
+		return "", fmt.Errorf("the change could not be tested, so nothing was written: %w", err)
+	}
+	defer os.RemoveAll(scratch)
+	out, terr := run(ctx, fail2banClient, "-c", hostConfigPath(scratch), "-t")
 	if terr == nil {
-		return "", nil
+		return "", writeJailOverride(path, next)
 	}
 	said := testFailure(out, terr)
-	if err := restoreOverride(path, previous); err != nil {
-		return "", fmt.Errorf("fail2ban refused the new file (%s), and the old one could not be put back: %w", said, err)
-	}
-	if out, perr := run(ctx, fail2banClient, "-t"); perr != nil {
-		// It failed before this change as well: keep the change.
+	if bout, berr := run(ctx, fail2banClient, "-t"); berr != nil && testFailure(bout, berr) == said {
 		if err := writeJailOverride(path, next); err != nil {
 			return "", err
 		}
-		return "Written, though fail2ban's configuration does not load as it stands: " + testFailure(out, perr), nil
+		return "Written, though fail2ban's configuration does not load as it stands: " + said, nil
 	}
-	return "", fmt.Errorf("fail2ban refused it, so the file was put back as it was: %s", said)
+	return "", fmt.Errorf("fail2ban refused it, so nothing was written: %s", said)
 }
 
-// restoreOverride puts the drop-in back as it was, or removes it where there
-// was none.
-func restoreOverride(path, previous string) error {
-	if previous == "" {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+// scratchPrefix names the copies a test reads. fail2ban reads only the files
+// it is pointed at (jail.d/*.conf, filter.d/<name>.conf …), never a
+// dot-directory beside them.
+const scratchPrefix = ".jd-test-"
+
+// A configuration directory is a few hundred small files; one that is not
+// is not copied.
+const (
+	scratchMaxFiles = 5000
+	scratchMaxBytes = 32 << 20
+)
+
+// stageFail2banConfig copies the configuration directory into a scratch
+// directory inside it, with the drop-in at path replaced by next, and returns
+// the copy. Copies a dead process left behind go first. A copy that is not
+// whole is an error, never a test: fail2ban run on an empty directory says
+// "OK: configuration test is successful".
+func stageFail2banConfig(dir, path, next string) (string, error) {
+	old, _ := filepath.Glob(filepath.Join(dir, scratchPrefix+"*"))
+	for _, o := range old {
+		os.RemoveAll(o)
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return "", fmt.Errorf("%s is not inside %s", path, dir)
+	}
+	scratch, err := os.MkdirTemp(dir, scratchPrefix)
+	if err != nil {
+		return "", err
+	}
+	err = copyFail2banTree(dir, scratch, rel)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(filepath.Join(scratch, rel)), 0o755)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(scratch, rel), []byte(next), 0o644)
+	}
+	if err == nil {
+		if _, serr := os.Stat(filepath.Join(scratch, "jail.conf")); serr != nil {
+			err = fmt.Errorf("%s has no jail.conf", dir)
+		}
+	}
+	if err != nil {
+		os.RemoveAll(scratch)
+		return "", err
+	}
+	return scratch, nil
+}
+
+// copyFail2banTree copies dir into scratch, leaving out skip (the drop-in,
+// which is written as the candidate) and every scratch copy.
+func copyFail2banTree(dir, scratch, skip string) error {
+	files, size := 0, 0
+	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
 			return err
 		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || rel == "." {
+			return err
+		}
+		if strings.HasPrefix(d.Name(), scratchPrefix) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if files++; files > scratchMaxFiles {
+			return fmt.Errorf("more than %d files under %s", scratchMaxFiles, dir)
+		}
+		target := filepath.Join(scratch, rel)
+		switch {
+		case d.IsDir():
+			return os.Mkdir(target, 0o755)
+		case d.Type()&os.ModeSymlink != 0:
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		case d.Type().IsRegular() && rel != skip:
+			body, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			if size += len(body); size > scratchMaxBytes {
+				return fmt.Errorf("more than %d MiB under %s", scratchMaxBytes>>20, dir)
+			}
+			return os.WriteFile(target, body, 0o644)
+		}
 		return nil
+	})
+}
+
+// hostConfigPath is where the host sees a path this process reaches through
+// /host: the client runs on the host.
+func hostConfigPath(p string) string {
+	if rest, ok := strings.CutPrefix(p, "/host/"); ok {
+		return "/" + rest
 	}
-	return writeJailOverride(path, previous)
+	return p
 }
 
 // testFailure is the line `fail2ban-client -t` failed on, without the logger
@@ -202,40 +343,146 @@ type JournalResult struct {
 }
 
 // ReadJournal points a jail at the journal (`backend = systemd`), for a
-// jail whose log file this host does not keep. It is written to the drop-in,
-// tested, and then the running server reloads that jail alone; a fail2ban
-// that could not start because of it is started.
+// jail whose log file this host does not keep. It is written to the drop-in
+// once fail2ban has tested it, then the running server reloads that jail
+// alone (or its whole configuration, where the jail is not running), and a
+// fail2ban that could not start because of it is started. It is done only
+// when the jail answers afterwards.
+//
+// fail2ban reads the journal through the python3-systemd module, which the
+// configuration test does not load: Debian 12's fail2ban installed without
+// its recommended packages passed the test, then started with no jails at
+// all ("Failed to initialize any backend for Jail 'sshd'") and the switch
+// read as done. A host without systemd has no journal to read. Both are
+// refused before anything is written.
 func (s *Service) ReadJournal(ctx context.Context, jail string) (*JournalResult, error) {
-	if !jailNameRe.MatchString(jail) {
-		return nil, fmt.Errorf("invalid jail name %q", jail)
+	if err := writableJail(jail); err != nil {
+		return nil, err
 	}
 	if !filterReadsJournal(jail) {
 		return nil, fmt.Errorf("%s's filter names no journal match, so it cannot read the journal", jail)
+	}
+	if _, err := statOnHost("/run/systemd/system"); err != nil {
+		return nil, fmt.Errorf("this host does not run systemd, so there is no journal for %s to read", jail)
+	}
+	python := fail2banPython()
+	if out, err := run(ctx, python, "-c", "import systemd.journal"); err != nil {
+		pkg := "python3-systemd"
+		if readOSRelease().is("arch") {
+			pkg = "python-systemd"
+		}
+		return nil, fmt.Errorf("fail2ban reads the journal through %s, which this host does not have (%s). Install %s, then try again",
+			pkg, headLine(clientError(out, err)), pkg)
 	}
 	path := jailOverridePath()
 	if path == "" {
 		return nil, fmt.Errorf("no /etc/fail2ban directory")
 	}
 	defer s.forgetFail2ban(jail)
-	existing, _ := os.ReadFile(path)
-	merged := mergeJailOverrides(string(existing), jail, map[string]string{"backend": "systemd"})
-	warn, err := s.writeTestedOverride(ctx, path, string(existing), merged)
+	warn, err := s.updateOverride(ctx, path, func(previous string) string {
+		return mergeJailOverrides(previous, jail, map[string]string{"backend": "systemd"})
+	})
 	if err != nil {
 		return nil, err
 	}
 	res := &JournalResult{File: path, Warning: warn}
-	if _, err := run(ctx, fail2banClient, "status", jail); err == nil {
+	switch {
+	case runOK(ctx, fail2banClient, "status", jail):
 		if out, err := run(ctx, fail2banClient, "reload", jail); err != nil {
 			return res, fmt.Errorf("written to %s, but %s did not reload: %s", path, jail, clientError(out, err))
 		}
 		res.Reloaded = true
-		return res, nil
+	case runOK(ctx, fail2banClient, "status"):
+		// Running without this jail: a reload of the configuration starts the
+		// jails it now has and keeps every other jail's bans, as a restart
+		// would not.
+		if out, err := run(ctx, fail2banClient, "reload"); err != nil {
+			return res, fmt.Errorf("written to %s, but fail2ban did not reload: %s", path, clientError(out, err))
+		}
+		res.Reloaded = true
+	default:
+		if out, err := run(ctx, "systemctl", "restart", "fail2ban.service"); err != nil {
+			return res, fmt.Errorf("written to %s, but fail2ban did not start: %s", path, headLine(clientError(out, err)))
+		}
+		res.Restarted = true
 	}
-	if out, err := run(ctx, "systemctl", "restart", "fail2ban.service"); err != nil {
-		return res, fmt.Errorf("written to %s, but fail2ban did not start: %s", path, headLine(clientError(out, err)))
+	if said := s.awaitJail(ctx, jail); said != "" {
+		return res, fmt.Errorf("written to %s, but %s is not running: %s", path, jail, said)
 	}
-	res.Restarted = true
 	return res, nil
+}
+
+// journalSettle is how long a jail is waited for after a start: systemd
+// answers a restart before fail2ban has opened its socket.
+var journalSettle = 15 * time.Second
+
+// awaitJail waits for a jail to answer its status, and says what the client
+// last said where it never did.
+func (s *Service) awaitJail(ctx context.Context, jail string) string {
+	deadline := time.Now().Add(journalSettle)
+	for {
+		out, err := run(ctx, fail2banClient, "status", jail)
+		if err == nil {
+			return ""
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return headLine(clientError(out, err))
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func runOK(ctx context.Context, name string, args ...string) bool {
+	_, err := run(ctx, name, args...)
+	return err == nil
+}
+
+// fail2banServers are where the server's script is installed.
+var fail2banServers = []string{"/usr/bin/fail2ban-server", "/usr/local/bin/fail2ban-server", "/usr/sbin/fail2ban-server"}
+
+// fail2banPython is the interpreter the host's fail2ban runs under, from its
+// server script's first line, or python3 where that cannot be read.
+func fail2banPython() string {
+	for _, p := range fail2banServers {
+		f, err := os.Open(hostPathOf(p))
+		if err != nil {
+			continue
+		}
+		head := make([]byte, 256)
+		n, _ := f.Read(head)
+		f.Close()
+		if py := shebangInterpreter(string(head[:n])); py != "" {
+			return py
+		}
+	}
+	return "python3"
+}
+
+// shebangInterpreter reads "#!/usr/bin/python3 -s" as /usr/bin/python3 and
+// "#!/usr/bin/env python3" as python3. Its flags are not kept: only the
+// interpreter is asked to import a module.
+func shebangInterpreter(head string) string {
+	line, _, _ := strings.Cut(head, "\n")
+	rest, ok := strings.CutPrefix(line, "#!")
+	if !ok {
+		return ""
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return ""
+	}
+	if filepath.Base(fields[0]) == "env" {
+		for _, f := range fields[1:] {
+			if !strings.HasPrefix(f, "-") {
+				return f
+			}
+		}
+		return ""
+	}
+	return fields[0]
 }
 
 func sortedParams(params map[string]int) []string {
