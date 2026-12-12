@@ -667,6 +667,35 @@ test("an account without the capability is told so before anything is asked", as
   expect(asked).toBe(0)
 })
 
+test("beside the sidebar on a tablet, a card keeps what is not saved and cuts the address instead", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await expect(page.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute(
+    "data-state",
+    "expanded",
+  )
+  const mac = computerRows(page).filter({ hasText: "studio-mac" })
+  const line = mac.locator("[data-slot=computer-ways]")
+  await expect(line).toBeVisible()
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const gap = line.locator("[data-slot=computer-gap]")
+  await expect(gap).toHaveText(" · no account saved")
+  const [lineBox, gapBox] = await Promise.all([line.boundingBox(), gap.boundingBox()])
+  // The warning is whole and inside the line; the ways in are what give way.
+  expect(gapBox!.x + gapBox!.width).toBeLessThanOrEqual(lineBox!.x + lineBox!.width + 0.5)
+  expect(await gap.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(
+    await line
+      .locator("span.truncate")
+      .first()
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true)
+})
+
 test("a server off the tailnet says so in the line and beside the computers", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockRemoteDesktop(page, {

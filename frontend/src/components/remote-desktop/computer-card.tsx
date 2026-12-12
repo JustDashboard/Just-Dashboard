@@ -98,9 +98,20 @@ export function ComputerRow({
       }
       description={
         <>
-          <span data-slot="computer-ways" className="block truncate max-sm:hidden">
-            {waysIn(computer)} · <span className="font-mono">{signInAddress(computer)}</span>
-            {gap && <span className="text-warning"> · {gap}</span>}
+          {/* What is not saved keeps its place at the line's end, and the
+              ways in and the address give way: beside the sidebar on a
+              tablet the line has half a screen, and the warning was the
+              part cut off. */}
+          <span data-slot="computer-ways" className="flex min-w-0 max-sm:hidden">
+            <span className="min-w-0 truncate">
+              {waysIn(computer)} · <span className="font-mono">{signInAddress(computer)}</span>
+            </span>
+            {gap && (
+              <span data-slot="computer-gap" className="shrink-0 whitespace-pre text-warning">
+                {" · "}
+                {gap}
+              </span>
+            )}
           </span>
           <span
             data-slot="computer-line"

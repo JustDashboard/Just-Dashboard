@@ -5,7 +5,7 @@ import { useMemo, useState } from "react"
 import { Modal } from "@/components/modal"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton } from "@/components/choice-row"
-import { ArrowRight, Plus, RefreshClockwise, TerminalWindow } from "@/components/icons"
+import { Plus, RefreshClockwise, TerminalWindow } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact, facts } from "@/components/fact-line"
 import { Bone } from "@/components/bone"
@@ -383,16 +383,13 @@ function OnTheTailnet({
           title={off ? "This server is off the tailnet" : "This server is not on Tailscale"}
           step={
             <Button size="sm" asChild>
-              <Link href="/network/vpn">
-                {off ? "Open Tailscale" : "Set up Tailscale"}
-                <ArrowRight />
-              </Link>
+              <Link href="/network/vpn">{off ? "Open Tailscale" : "Set up Tailscale"}</Link>
             </Button>
           }
         >
           {off
-            ? "Tailscale is installed and not connected, so no computer on the tailnet can be reached from here. Bring it up, or add a computer this server can already reach."
-            : "Remote Desktop reaches your computers over Tailscale, so neither Remote Desktop nor Screen Sharing is ever opened to the internet. Set it up here and on each computer, or add a computer this server can already reach."}
+            ? "Tailscale is installed and not connected, so no computer on the tailnet can be reached from here."
+            : "Remote Desktop reaches your computers over Tailscale, so no screen is ever opened to the internet."}
         </MissingThing>
       </Panel>
     )
