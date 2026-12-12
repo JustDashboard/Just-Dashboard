@@ -97,9 +97,10 @@ const KEYS = `${DRAFT}.keys`
  * held in the page's memory only, never written to Web Storage. The tab keeps
  * only which of them were typed, so a reload asks for those again on their
  * step (`lostKeys`) rather than letting Create save without them, and a draft
- * an older page wrote starts again (`readHeldDraft`). A link that names a thing (`?resource=`, `?database=`,
- * `?source=`) starts from that thing rather than from what was left, and a
- * folder that is exactly one thing's arrives as that thing picked.
+ * an older page wrote starts again (`readHeldDraft`). A link that names a
+ * thing (`?resource=`, `?database=`, `?source=`) starts from that thing rather
+ * than from what was left, and a folder that is exactly one thing's arrives
+ * as that thing picked.
  */
 export function NewBackup() {
   const { can } = useAuth()

@@ -175,12 +175,42 @@ const isInputs = (value: unknown) =>
     },
   )
 
-/** Whether each field of `value` that `blank` has is of the same kind. */
+const DESTINATION_KEYS: Record<JobDraft["targetKind"], { fields: SecretField[]; ask: string }> = {
+  local: { fields: [], ask: "" },
+  s3: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
+  b2: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
+  sftp: {
+    fields: ["sftpPassword", "sftpKey", "sftpPassphrase"],
+    ask: "Type the password or private key again.",
+  },
+  rclone: { fields: ["rcloneConfig"], ask: "Paste the remote's configuration again." },
+}
+
+/** The fields that may be null, and what they are when they are not. */
+const NULLABLE: Partial<Record<string, string>> = { destinationFrom: "number", encrypt: "boolean" }
+
+/**
+ * Whether each field of `value` that `blank` has is of the same kind. Only a
+ * field that may be null may be: a stored `name: null` would stop the page at
+ * its first `.trim()`.
+ */
 const sameKinds = (value: Record<string, unknown>, blank: object) =>
-  Object.entries(blank).every(
-    ([field, fallback]) =>
-      fallback === null || value[field] === null || typeof value[field] === typeof fallback,
-  )
+  Object.entries(blank).every(([field, fallback]) => {
+    const kind = NULLABLE[field]
+    return kind
+      ? value[field] === null || typeof value[field] === kind
+      : value[field] !== null && typeof value[field] === typeof fallback
+  })
+
+/** Every preset a schedule may name, so a stored one from another page is caught. */
+const PRESETS: Record<ScheduleFields["preset"], true> = {
+  manual: true,
+  hourly: true,
+  daily: true,
+  weekly: true,
+  monthly: true,
+  custom: true,
+}
 
 /**
  * A held draft read back from the tab's storage, or null when it is not one
@@ -198,6 +228,10 @@ export function readHeldDraft(value: unknown, blank: StoredDraft): HeldDraft | n
   const draft = { ...blank, ...stored, schedule } as Record<string, unknown>
   for (const field of SECRET_FIELDS) delete draft[field]
   if (!sameKinds(draft, blank) || !sameKinds(schedule, blank.schedule)) return null
+  // A kind or preset this page does not offer (a later page's, say) would
+  // read as nothing on every step, or stop `lostKeys` at its lookup.
+  if (!Object.hasOwn(DESTINATION_KEYS, draft.targetKind as string)) return null
+  if (!Object.hasOwn(PRESETS, schedule.preset)) return null
   const picks = draft.picks as ResourcePicks
   if (
     typeof picks.picks !== "object" ||
@@ -222,17 +256,6 @@ export function typedAfter(
   )
 }
 
-const DESTINATION_KEYS: Record<JobDraft["targetKind"], { fields: SecretField[]; ask: string }> = {
-  local: { fields: [], ask: "" },
-  s3: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
-  b2: { fields: ["accessKey", "secretKey"], ask: "Type the access key and its secret again." },
-  sftp: {
-    fields: ["sftpPassword", "sftpKey", "sftpPassphrase"],
-    ask: "Type the password or private key again.",
-  },
-  rclone: { fields: ["rcloneConfig"], ask: "Paste the remote's configuration again." },
-}
-
 /**
  * What a reload took that the draft still needs, said on the step it is
  * typed on. Keys live in the page's memory only, so a reload empties them;
@@ -245,10 +268,16 @@ export function lostKeys(
 ): { where: string | null; when: string | null } {
   const lost = (field: SecretField) => (typed ?? []).includes(field) && !draft[field]
   const destination = DESTINATION_KEYS[draft.targetKind]
+  const missing = destination.fields.filter(lost)
+  // A key typed again whose passphrase was not is asked for that alone.
+  const ask =
+    missing.length === 1 && missing[0] === "sftpPassphrase"
+      ? "Type the key passphrase again."
+      : destination.ask
   return {
     where:
-      !draft.destinationFrom && destination.fields.some(lost)
-        ? `Keys are not kept through a reload. ${destination.ask}`
+      !draft.destinationFrom && missing.length > 0
+        ? `Keys are not kept through a reload. ${ask}`
         : null,
     when:
       draft.recoveryEnabled && lost("expectedOutput")

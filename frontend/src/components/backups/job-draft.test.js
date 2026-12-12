@@ -228,6 +228,10 @@ describe("a new backup's draft", () => {
     expect(lostKeys({ ...reloaded, targetKind: "sftp" }, ["sftpKey"]).where).toMatch(
       /password or private key again/,
     )
+    expect(
+      lostKeys({ ...reloaded, targetKind: "sftp", sftpKey: "KEY" }, ["sftpKey", "sftpPassphrase"])
+        .where,
+    ).toBe("Keys are not kept through a reload. Type the key passphrase again.")
     expect(lostKeys({ ...base, recoveryEnabled: true }, ["expectedOutput"]).when).toMatch(
       /^The expected output is not kept/,
     )
@@ -252,8 +256,26 @@ describe("a new backup's draft", () => {
       { from: "", draft: { ...blank, picks: { manual: blank.picks.manual, picks: { x: 1 } } } },
       { from: "", draft: { ...blank, bucket: 7 } },
       { from: "", draft: { ...blank, schedule: { ...blank.schedule, preset: 2 } } },
+      // Null only where a field may be null, and a kind or preset this page offers.
+      { from: "", draft: { ...blank, name: null } },
+      { from: "", draft: { ...blank, picks: null } },
+      { from: "", draft: { ...blank, destinationFrom: "3" } },
+      { from: "", draft: { ...blank, encrypt: "yes" } },
+      { from: "", draft: { ...blank, targetKind: "smb" } },
+      { from: "", draft: { ...blank, targetKind: "toString" } },
+      { from: "", draft: { ...blank, schedule: { ...blank.schedule, preset: "yearly" } } },
+      { from: "", draft: { ...blank, schedule: { ...blank.schedule, custom: null } } },
     ])
       expect(readHeldDraft(broken, blank)).toBe(null)
+    // The fields that may be null keep their null, or their value.
+    for (const kept of [
+      { destinationFrom: null, encrypt: null },
+      { destinationFrom: 3, encrypt: false },
+    ])
+      expect(readHeldDraft({ from: "", draft: { ...blank, ...kept } }, blank)?.draft).toEqual({
+        ...blank,
+        ...kept,
+      })
     // A key written down by an older page is dropped, not handed on.
     expect(readHeldDraft({ from: "", draft: { ...blank, secretKey: "SK" } }, blank)?.draft).toEqual(
       blank,
