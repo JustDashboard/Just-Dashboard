@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // suricataHost lays a Suricata out in a temporary directory and stands a
@@ -21,28 +22,57 @@ type suricataHost struct {
 	version  string
 	iptables string
 	nft      string
+	// dump is `suricata --dump-config`; empty answers with an error, as a
+	// Suricata too old or broken to load its configuration does.
+	dump string
+	// interfaces is the host the interface choice sees.
+	interfaces []HostInterface
+	journal    string
 }
 
 func newSuricataHost(t *testing.T) *suricataHost {
 	t.Helper()
 	h := &suricataHost{t: t, dir: t.TempDir(), active: "active\n", version: "This is Suricata version 7.0.8 RELEASE\n", nft: `{"nftables": []}`}
 	h.execs = testdata(t, "suricata-execstart-ids.txt")
-	prevRun, prevHas := run, hasTool
+	h.interfaces = []HostInterface{
+		{Name: "eth0", Up: true, Addresses: []string{"192.0.2.10"}, DefaultRoute: true, Kind: "physical"},
+		{Name: "ens4", Up: true, Addresses: []string{"198.51.100.7"}, Kind: "physical"},
+		{Name: "tailscale0", Up: true, Addresses: []string{"100.64.0.3"}, Kind: "tunnel"},
+		{Name: "docker0", Up: true, Addresses: []string{"172.17.0.1"}, Kind: "bridge"},
+		{Name: "veth1a2b3c", Up: true, Addresses: []string{}, Kind: "virtual"},
+		{Name: "eth9", Up: false, Addresses: []string{}, Kind: "physical"},
+	}
+	prevRun, prevHas, prevIfaces, prevSettle := run, hasTool, hostInterfaces, suricataSettle
 	prevEve, prevDefault, prevRules := suricataEvePath, suricataDefaultFile, suricataRulesFile
-	prevYAML, prevSources := suricataYAML, suricataSources
+	prevYAML, prevSources, prevOutput, prevRotate := suricataYAML, suricataSources, suricataUpdateOutput, logrotateDir
 	suricataEvePath = filepath.Join(h.dir, "eve.json")
 	suricataDefaultFile = filepath.Join(h.dir, "default-suricata")
 	suricataRulesFile = filepath.Join(h.dir, "suricata.rules")
 	suricataYAML = filepath.Join(h.dir, "suricata.yaml")
 	suricataSources = filepath.Join(h.dir, "sources")
+	suricataUpdateOutput = filepath.Join(h.dir, "suricata.rules")
+	logrotateDir = filepath.Join(h.dir, "logrotate.d")
+	suricataSettle = 0
+	hostInterfaces = func() []HostInterface { return h.interfaces }
+	forgetSuricataLayout()
 	run = func(_ context.Context, name string, args ...string) (string, error) {
 		switch call := name + " " + strings.Join(args, " "); call {
 		case "systemctl is-active suricata":
 			return h.active, nil
+		case "systemctl show -p ActiveState -p ActiveEnterTimestamp suricata":
+			return "ActiveState=" + strings.TrimSpace(h.active) + "\nActiveEnterTimestamp=Thu 2026-12-10 08:14:31 UTC\n", nil
 		case "suricata -V":
 			return h.version, nil
-		case "systemctl show -p ExecStart suricata":
-			return h.execs, nil
+		case "systemctl show -p ExecStart -p EnvironmentFiles -p Environment suricata":
+			// The unit's -c names the test's own suricata.yaml, never the host's.
+			return strings.ReplaceAll(h.execs, "/etc/suricata/suricata.yaml", suricataYAML), nil
+		case "suricata --dump-config -c " + suricataYAML:
+			if h.dump == "" {
+				return "", errors.New("exit status 1")
+			}
+			return h.dump, nil
+		case "journalctl -u suricata -n 12 --no-pager -o cat":
+			return h.journal, nil
 		case "iptables-save ":
 			return h.iptables, nil
 		case "ip6tables-save ":
@@ -56,9 +86,10 @@ func newSuricataHost(t *testing.T) *suricataHost {
 	}
 	hasTool = func(string) bool { return true }
 	t.Cleanup(func() {
-		run, hasTool = prevRun, prevHas
+		run, hasTool, hostInterfaces, suricataSettle = prevRun, prevHas, prevIfaces, prevSettle
 		suricataEvePath, suricataDefaultFile, suricataRulesFile = prevEve, prevDefault, prevRules
-		suricataYAML, suricataSources = prevYAML, prevSources
+		suricataYAML, suricataSources, suricataUpdateOutput, logrotateDir = prevYAML, prevSources, prevOutput, prevRotate
+		forgetSuricataLayout()
 	})
 	return h
 }
@@ -142,7 +173,7 @@ func TestSuricataAlertsCarryNoPayload(t *testing.T) {
 	}
 }
 
-func TestSuricataStopsAtTheNewestHundred(t *testing.T) {
+func TestSuricataStopsAtTheNewestTwoHundred(t *testing.T) {
 	h := newSuricataHost(t)
 	var b strings.Builder
 	for i := 1; i <= 250; i++ {
@@ -150,11 +181,11 @@ func TestSuricataStopsAtTheNewestHundred(t *testing.T) {
 	}
 	h.file("eve.json", b.String())
 	v, _ := New().Suricata(t.Context(), allowAll)
-	if v.Scanned != 250 || len(v.Alerts) != 100 || v.Alerts[0].SignatureID != 250 || v.Alerts[99].SignatureID != 151 {
+	if v.Scanned != 250 || len(v.Alerts) != 200 || v.Alerts[0].SignatureID != 250 || v.Alerts[199].SignatureID != 51 {
 		t.Fatalf("scanned %d, listed %d, first %d", v.Scanned, len(v.Alerts), v.Alerts[0].SignatureID)
 	}
-	if len(v.TopSignatures) != 10 {
-		t.Fatalf("top signatures = %d", len(v.TopSignatures))
+	if len(v.TopSignatures) != 10 || len(v.Signatures) != 200 {
+		t.Fatalf("top signatures = %d, signatures = %d", len(v.TopSignatures), len(v.Signatures))
 	}
 }
 
@@ -177,11 +208,14 @@ func TestSuricataReadsOnlyTheTailOfAHugeLog(t *testing.T) {
 	h.file("eve.json", b.String())
 
 	v, _ := New().Suricata(t.Context(), allowAll)
-	if v.LogError != "" || len(v.Alerts) != 100 || v.Alerts[0].SignatureID != 900003 || v.Alerts[2].SignatureID != 900001 {
+	if v.LogError != "" || len(v.Alerts) != 200 || v.Alerts[0].SignatureID != 900003 || v.Alerts[2].SignatureID != 900001 {
 		t.Fatalf("view = %+v", v)
 	}
 	if v.Scanned >= total || v.Scanned < 1000 {
 		t.Fatalf("scanned %d of %d: the tail is not the whole file", v.Scanned, total+3)
+	}
+	if v.Log == nil || !v.Log.Partial || v.Log.Size <= eveTail || v.Log.To != v.Alerts[0].Time {
+		t.Fatalf("log = %+v", v.Log)
 	}
 }
 
@@ -230,6 +264,8 @@ func TestSuricataMode(t *testing.T) {
 		// Debian's own files: LISTENMODE=nfqueue beside a unit that runs
 		// --af-packet and never reads it. What runs is IDS.
 		{"debian's defaults beside its af-packet unit", "suricata-default-debian.txt", "suricata-execstart-ids.txt", "ids", "command line"},
+		// A unit whose variables come from a file not named or not read says
+		// nothing certain, and the defaults file answers.
 		{"a queue on the command line beats the defaults", "suricata-default-afpacket.txt", "suricata-execstart-ips.txt", "ips", "command line"},
 		{"no command line, defaults say nfqueue", "suricata-default-nfqueue.txt", "", "ips", "LISTENMODE"},
 		{"a unit expanding the defaults", "suricata-default-nfqueue.txt", "suricata-execstart-variables.txt", "ips", "LISTENMODE"},
@@ -247,7 +283,7 @@ func TestSuricataMode(t *testing.T) {
 			if tc.execStart != "" {
 				h.execs = testdata(t, tc.execStart)
 			}
-			mode, source := suricataMode(t.Context())
+			mode, source, _ := suricataModeOf(readSuricataService(t.Context()), suricataDefaultLayout())
 			if mode != tc.wantMode || !strings.Contains(source, tc.wantContains) {
 				t.Fatalf("mode %q from %q", mode, source)
 			}
@@ -256,8 +292,15 @@ func TestSuricataMode(t *testing.T) {
 	// A pidfile is not a queue.
 	h := newSuricataHost(t)
 	h.execs = "ExecStart={ argv[]=/usr/bin/suricata -c /etc/suricata/suricata.yaml --pidfile /run/q.pid ; }"
-	if mode, _ := suricataMode(t.Context()); mode != "ids" {
+	if mode, _, _ := suricataModeOf(readSuricataService(t.Context()), suricataDefaultLayout()); mode != "ids" {
 		t.Fatalf("mode = %q", mode)
+	}
+	// af-packet in copy-mode ips drops without a queue.
+	layout := suricataDefaultLayout()
+	layout.AfPacketIPS = true
+	h.execs = testdata(t, "suricata-execstart-ids.txt")
+	if mode, source, via := suricataModeOf(readSuricataService(t.Context()), layout); mode != "ips" || via != "af-packet" || !strings.Contains(source, "copy-mode") {
+		t.Fatalf("mode %q via %q from %q", mode, via, source)
 	}
 }
 
@@ -292,5 +335,149 @@ func TestEveTime(t *testing.T) {
 func TestTailFileOnAMissingFile(t *testing.T) {
 	if _, err := tailFile(filepath.Join(t.TempDir(), "nope"), 10); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSuricataActiveSinceAndSignatures(t *testing.T) {
+	h := newSuricataHost(t)
+	h.file("eve.json", testdata(t, "suricata-eve.json"))
+	v, _ := New().Suricata(t.Context(), allowAll)
+	if v.ActiveSince.Format("2006-01-02T15:04:05Z07:00") != "2026-12-10T08:14:31Z" {
+		t.Fatalf("since = %v", v.ActiveSince)
+	}
+	ssh := v.Signatures[0]
+	if ssh.SignatureID != 2001219 || ssh.Count != 3 || ssh.Sources < 1 || ssh.FirstSeen == "" || ssh.LastSeen != "2026-10-07T08:06:00Z" || ssh.FirstSeen > ssh.LastSeen {
+		t.Fatalf("signature = %+v", ssh)
+	}
+	var blocked int
+	for _, s := range v.Signatures {
+		blocked += s.Blocked
+	}
+	if blocked != 1 {
+		t.Fatalf("blocked = %d", blocked)
+	}
+	if v.Log == nil || v.Log.Partial || v.Log.From == "" || v.Log.From > v.Log.To || v.Log.Logrotate {
+		t.Fatalf("log = %+v", v.Log)
+	}
+	h.active = "inactive\n"
+	if v, _ := New().Suricata(t.Context(), allowAll); !v.ActiveSince.IsZero() {
+		t.Fatalf("a stopped Suricata has a start time: %v", v.ActiveSince)
+	}
+}
+
+// A file rotated a moment ago leaves the current one short: the end of the
+// copy before it is read too, so the page does not empty at every rotation.
+func TestSuricataReadsAcrossARotation(t *testing.T) {
+	h := newSuricataHost(t)
+	alert := func(id int, at string) string {
+		return fmt.Sprintf(`{"timestamp":"%s","event_type":"alert","src_ip":"203.0.113.9","dest_ip":"198.51.100.4","proto":"TCP","alert":{"signature_id":%d,"signature":"rule %d","severity":2,"action":"allowed"}}`+"\n", at, id, id)
+	}
+	h.file("eve.json.1", alert(1, "2026-12-10T07:00:00.000000+0000")+alert(2, "2026-12-10T07:30:00.000000+0000"))
+	h.file("eve.json", alert(3, "2026-12-10T08:00:00.000000+0000"))
+	if err := os.MkdirAll(filepath.Join(h.dir, "logrotate.d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.file("logrotate.d/suricata", "/var/log/suricata/*.json {\n  daily\n}\n")
+	v, _ := New().Suricata(t.Context(), allowAll)
+	if v.Scanned != 3 || v.Alerts[0].SignatureID != 3 || v.Alerts[2].SignatureID != 1 {
+		t.Fatalf("scanned %d, alerts %+v", v.Scanned, v.Alerts)
+	}
+	if !v.Log.Rotated || !v.Log.Logrotate || v.Log.From != "2026-12-10T07:00:00Z" {
+		t.Fatalf("log = %+v", v.Log)
+	}
+}
+
+func TestSuricataRulesFilesAndUnloadedOutput(t *testing.T) {
+	h := newSuricataHost(t)
+	if err := os.MkdirAll(filepath.Join(h.dir, "etc-rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.dump = "default-log-dir = " + h.dir + "/\ndefault-rule-path = " + h.dir + "/etc-rules\nrule-files.0 = suricata.rules\nrule-files.1 = local.rules\n"
+	h.file("etc-rules/suricata.rules", testdata(t, "suricata-rules.txt"))
+	h.file("suricata.rules", "alert tcp any any -> any any (sid:9;)\n")
+	// suricata-update's output written after the loaded file: fetched, unread.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(h.dir, "suricata.rules"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := New().Suricata(t.Context(), allowAll)
+	if v.Layout != "suricata --dump-config" && !strings.Contains(v.Layout, "dump-config") {
+		t.Fatalf("layout = %q", v.Layout)
+	}
+	if len(v.Rules.Files) != 2 || !v.Rules.Files[0].Exists || v.Rules.Files[1].Exists || v.RulesLoaded == nil || *v.RulesLoaded != 3 {
+		t.Fatalf("rules = %+v", v.Rules)
+	}
+	if v.Rules.Unloaded != filepath.Join(h.dir, "suricata.rules") {
+		t.Fatalf("unloaded = %q", v.Rules.Unloaded)
+	}
+
+	// An update writes where suricata.yaml loads.
+	calls := longHost(t, h, nil, func(call string) {
+		if strings.HasPrefix(call, "suricata-update") {
+			h.file("etc-rules/suricata.rules", testdata(t, "suricata-rules.txt")+"alert tcp any any -> any any (sid:10;)\n")
+		}
+	})
+	if err := New().UpdateSuricataRules(t.Context(), &recordingLines{}); err != nil {
+		t.Fatal(err)
+	}
+	if (*calls)[0] != "suricata-update -o "+filepath.Join(h.dir, "etc-rules") {
+		t.Fatalf("calls = %q", *calls)
+	}
+	// Once the loaded file is the newer, the old output is not reported.
+	if err := os.Chtimes(filepath.Join(h.dir, "suricata.rules"), time.Unix(0, 0), time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := New().Suricata(t.Context(), allowAll); v.Rules.Unloaded != "" {
+		t.Fatalf("unloaded = %q", v.Rules.Unloaded)
+	}
+}
+
+func TestSuricataRuleLookup(t *testing.T) {
+	h := newSuricataHost(t)
+	h.file("suricata.rules", "# rules\n"+
+		`alert ssh any any -> $HOME_NET 22 (msg:"ET SCAN Potential SSH Scan \"slow\""; flow:to_server; flags:S,12; threshold: type both, track by_src, count 5, seconds 120; reference:url,doc.emergingthreats.net/2001219; reference:cve,2021-44228; classtype:attempted-recon; sid:2001219; rev:20; metadata:created_at 2010_07_30;)`+"\n"+
+		`# drop tcp any any -> any any (msg:"disabled one"; sid:2001220; rev:2;)`+"\n")
+	r, err := New().SuricataRule(t.Context(), 2001219)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Rev != 20 || r.Classtype != "attempted-recon" || r.Action != "alert" || !r.Enabled || r.Message != `ET SCAN Potential SSH Scan "slow"` || r.File != suricataRulesFile || r.Line == 0 {
+		t.Fatalf("rule = %+v", r)
+	}
+	if len(r.References) != 2 || r.References[0].URL != "https://doc.emergingthreats.net/2001219" || r.References[1].URL != "https://nvd.nist.gov/vuln/detail/CVE-2021-44228" {
+		t.Fatalf("references = %+v", r.References)
+	}
+	if r, err := New().SuricataRule(t.Context(), 2001220); err != nil || r.Enabled || r.Action != "drop" {
+		t.Fatalf("disabled rule = %+v, %v", r, err)
+	}
+	// 200121 is inside 2001219 and 2001220, but no rule has it as its sid.
+	if _, err := New().SuricataRule(t.Context(), 200121); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := New().SuricataRule(t.Context(), 0); err == nil {
+		t.Fatal("sid 0 was looked up")
+	}
+}
+
+func TestStartSuricataShowsWhyItStopped(t *testing.T) {
+	h := newSuricataHost(t)
+	h.active = "failed\n"
+	var asked []string
+	prev := runLong
+	runLong = func(_ context.Context, _ time.Duration, name string, args ...string) (string, error) {
+		call := name + " " + strings.Join(args, " ")
+		asked = append(asked, call)
+		if name == "journalctl" {
+			return "E: af-packet: eth0: failed to find interface", nil
+		}
+		return "", nil
+	}
+	t.Cleanup(func() { runLong = prev })
+	out := &recordingLines{}
+	if err := New().StartSuricata(t.Context(), out); err == nil || !strings.Contains(err.Error(), "journal") {
+		t.Fatalf("err = %v", err)
+	}
+	if fmt.Sprint(out.lines) != "[E: af-packet: eth0: failed to find interface]" || len(asked) != 2 {
+		t.Fatalf("lines = %q asked = %q", out.lines, asked)
 	}
 }

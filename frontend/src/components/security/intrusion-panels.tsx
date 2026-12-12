@@ -1,69 +1,107 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
 import { Fact } from "@/components/fact-line"
 import { Play, RefreshClockwise, ShieldOff, Slash } from "@/components/icons"
-import { get, post } from "@/lib/api"
+import { del, get, post } from "@/lib/api"
+import type { LensReading } from "@/lib/log/lenses"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { BlocksView, CrowdSecView, SuricataView } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { useViewState } from "@/lib/view-state"
+import type { BlockedEntry, BlocksView, CrowdSecView, SSHDConfig, SuricataView } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { IdentityHeader } from "@/components/identity-header"
+import { useConfirm } from "@/components/confirm-dialog"
+import type { FindingAction } from "@/components/finding-list"
+import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
+import { LoadingRows } from "@/components/loading"
+import type { ServiceLogsProps } from "@/components/logs/service-logs"
 import { PageContext } from "@/components/page"
+import { Status } from "@/components/status-dot"
+import { ViewTabList } from "@/components/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import type { Verb } from "@/components/verbs"
 import { BanDialog, banKey, type BanTarget } from "@/components/security/ban-dialog"
-import { BlocksPanel } from "@/components/security/blocks-panel"
 import { CrowdSecPanel } from "@/components/security/crowdsec-panel"
-import { Fail2banPanel } from "@/components/security/fail2ban-panel"
+import { Fail2banPanel, useFail2banFixes } from "@/components/security/fail2ban-panel"
+import { FAIL2BAN_LOG } from "@/components/security/host-logs"
+import { IntrusionLog } from "@/components/security/intrusion-log"
 import {
   ENGINE_NAME,
+  intrusionFindings,
   posture,
-  shownTab,
+  presentEngines,
   standings,
+  tabFor,
+  visibleTabs,
+  type EngineId,
   type Fail2banStatus,
+  type IntrusionFinding,
   type IntrusionTab,
 } from "@/components/security/intrusion-model"
-import { IntrusionPicture } from "@/components/security/intrusion-picture"
+import { IntrusionOverview } from "@/components/security/intrusion-overview"
+import { useHostLog } from "@/components/security/log-section"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { SuricataPanel } from "@/components/security/suricata-panel"
-import { LoadingRows } from "@/components/loading"
-import { Status } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
-import { ChipCount } from "@/components/chips"
-import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { VerbMenu, type Verb } from "@/components/verbs"
+
+/** The page's gutter, said once for the head, the strip and the reading views. */
+const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
 
 /**
- * Intrusion prevention: three tools that read different things, one at a
- * time under one picture of all three.
+ * The line and the strip stand on the reading views' own column, so the page
+ * has one left edge at every width rather than a head at the sheet's edge
+ * over a column centred under it. A workbench view still takes the sheet.
+ */
+const HEAD = "mx-auto w-full max-w-[1440px]"
+
+/** A reading view's column: every block on one left edge and one width. */
+const READING = cn(
+  "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
+  GUTTER,
+)
+
+/** A workbench view: the window's height, the sheet's edges, no frame of its own. */
+const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
+
+const LABELS: Record<IntrusionTab, string> = {
+  overview: "Overview",
+  fail2ban: ENGINE_NAME.fail2ban,
+  crowdsec: ENGINE_NAME.crowdsec,
+  suricata: ENGINE_NAME.suricata,
+  log: "Log",
+}
+
+/**
+ * Intrusion prevention: three tools that read different things, on one page
+ * of the container page's family (`docker/container-detail.tsx`): the
+ * identity line, a strip of views kept in the address (`?tab=`), then the
+ * open view.
  *
  * fail2ban reads this host's logs and bans what it saw misbehave; CrowdSec
  * reads them too and adds what other servers saw, enforced by bouncers;
- * Suricata reads the packets. They are not alternatives (a server can run
- * all three), so the page opens on what is true of them together: its own
- * line with the worst thing true of any engine as its state and the one
- * command that bans by hand, then the picture (`intrusion-picture.tsx`) of
- * the internet, this server and each engine with what it holds.
+ * Suricata reads the packets. They are not alternatives (a server can run all
+ * three), so the page opens on what is true of them together: its line with
+ * the worst thing true of any engine as its state and Ban as its command,
+ * then the Overview, which is the findings, the engines table and every
+ * address anything refuses. Each engine that is installed is a view of its
+ * own; one that is not is a row of the engines table with its way to
+ * install it. The engines' logs are the Log view, a workbench.
  *
- * Under the picture one engine is on screen at a time, as a view in the
- * address (`?tab=`), with the addresses every engine and the firewall refuse
- * folded into one list as the fourth view. They used to be stacked: a merged
- * table, then each engine's identity line, tiles, tables and log, nearly six
- * thousand pixels on a laptop, each section waiting on the one above it. An
- * address without a view opens on the first engine that is installed, and one
- * that names an engine that is not shows that engine's way to install it.
- *
- * The page reads all three engines itself, because the line and the picture
- * need every one of them, and hands each view its own read.
+ * Until 0.9.3 a picture stood under the line (the internet, this server and
+ * a tile per engine, two of them "not installed" placeholders) and the
+ * merged list was a fourth view behind a tab. `?tab=blocked` lands on the
+ * Overview, where that list is now the main table, and `?tab=jails` on
+ * fail2ban.
  */
 export function IntrusionPanels() {
   const { can } = useAuth()
   const admin = can("system.admin")
   const { exposure } = useSecurity()
+  const client = exposure?.client
+  const { confirm, dialog } = useConfirm()
 
   // One read of every engine's refused addresses, shared by the merged list
   // and by the ban form, which says what already holds an address.
@@ -79,6 +117,14 @@ export function IntrusionPanels() {
     [],
     { enabled: admin },
   )
+  // sshd's password setting, for the one finding about a door no jail
+  // watches. Its configuration names who holds keys, so it is an
+  // administrator's read, and a reader is not told.
+  const sshd = usePoll<SSHDConfig>((signal) => get("/ssh/config", undefined, signal), 0, [], {
+    enabled: admin,
+  })
+  // fail2ban's log, read by its view's counts and by the Log view.
+  const fail2banLog = useHostLog(FAIL2BAN_LOG, Boolean(fail2ban.data?.available))
 
   // An engine whose read failed has answered: the page stops waiting on it,
   // and its own view says what went wrong.
@@ -95,23 +141,53 @@ export function IntrusionPanels() {
   })
   const state = posture(engines)
 
-  // The view is in the address, replaced rather than pushed: an engine is not
-  // a place Back should step through. A link that names a view while the page
-  // is open (the picture's own nodes do not navigate) is followed.
+  // The view is in the address, replaced rather than pushed: a view is not a
+  // place Back should step through. A link that names a view while the page
+  // is open is followed.
   const requested = useSearchParams().get("tab")
-  const [chosen, setChosen] = useState(requested)
+  const [chosen, setChosen] = useState(() => tabFor(requested))
   const [seen, setSeen] = useState(requested)
   if (requested !== seen) {
     setSeen(requested)
-    if (requested) setChosen(requested)
+    setChosen(tabFor(requested))
   }
-  const tab = shownTab(chosen, engines)
-  const setTab = (next: string) => {
-    setChosen(next)
+  const tab = chosen
+  const setTab = useCallback((next: string) => {
+    const view = tabFor(next)
+    setChosen(view)
     const url = new URL(window.location.href)
-    url.searchParams.set("tab", next)
+    if (view === "overview") url.searchParams.delete("tab")
+    else url.searchParams.set("tab", view)
     window.history.replaceState(null, "", `${url.pathname}${url.search}`)
-  }
+  }, [])
+
+  // The engines this host had the last time the page knew, so the strip
+  // holds its shape while the reads are out (D11) and moves only when an
+  // engine has been installed or taken away since.
+  const [remembered, remember] = useViewState<EngineId[]>("security.intrusion.engines", [])
+  const present = presentEngines(engines)
+  const presentKey = present?.join(",")
+  useEffect(() => {
+    if (presentKey !== undefined) remember(presentKey ? (presentKey.split(",") as EngineId[]) : [])
+  }, [presentKey, remember])
+  const tabs = visibleTabs(engines, tab, remembered)
+
+  // A count on the fail2ban view opens the Log view narrowed to its lines.
+  const [ask, setAsk] = useState<ServiceLogsProps["ask"]>()
+  const [logSource, setLogSource] = useState<string>()
+  const pressLog = useCallback(
+    (reading?: LensReading) => {
+      setLogSource(fail2banLog.data?.id)
+      if (reading)
+        setAsk((prev) => ({
+          key: String(Number(prev?.key ?? 0) + 1),
+          fields: reading.fields ?? {},
+          levels: reading.levels ?? [],
+        }))
+      setTab("log")
+    },
+    [fail2banLog.data?.id, setTab],
+  )
 
   const refreshAll = () => {
     blocks.refresh()
@@ -126,34 +202,116 @@ export function IntrusionPanels() {
     fail2ban.refresh()
     crowdsec.refresh()
   }
+  const fixes = useFail2banFixes(changed)
 
   // Who can take a ban by hand right now: CrowdSec while it runs, and each
-  // jail of a running fail2ban.
+  // jail of a running fail2ban. A stopped engine is never offered: a ban
+  // handed to it would be refused, or held by nothing.
   const targets: BanTarget[] = [
     ...(crowdsec.data?.installed && crowdsec.data.active ? [{ engine: "crowdsec" as const }] : []),
     ...(fail2ban.data?.running
-      ? fail2ban.data.jails.map((jail) => ({ engine: "fail2ban" as const, jail: jail.name }))
+      ? fail2ban.data.jails
+          .filter((jail) => !jail.error)
+          .map((jail) => ({
+            engine: "fail2ban" as const,
+            jail: jail.name,
+            banTime: jail.banTime,
+          }))
       : []),
   ]
   const [banning, setBanning] = useState(false)
   const firstJail = targets.find((target) => target.engine === "fail2ban")
   const banFrom =
-    tab === "fail2ban" && firstJail ? banKey(firstJail) : banKey({ engine: "crowdsec" })
+    tab === "fail2ban" && firstJail ? banKey(firstJail) : targets[0] && banKey(targets[0])
 
-  const [starting, setStarting] = useState(false)
-  const startFail2ban = async () => {
-    setStarting(true)
-    try {
-      await post("/systemd/fail2ban.service/start")
-      notify.success("fail2ban started")
-      changed()
-    } catch (err) {
-      notify.error("Could not start fail2ban", err)
-    } finally {
-      setStarting(false)
+  const release = async (entry: BlockedEntry) => {
+    for (const source of entry.sources) {
+      if (source.engine === "fail2ban") {
+        try {
+          await post(`/fail2ban/${encodeURIComponent(source.ref)}/unban`, { ip: entry.value })
+          notify.success(`${entry.value} released from ${source.ref}`)
+        } catch (err) {
+          notify.error("Could not release", err)
+        }
+      } else if (source.engine === "crowdsec" && can("destructive")) {
+        confirm({
+          title: `Release ${entry.value}`,
+          confirmLabel: "Release",
+          description: <p>The decision is deleted and the address may connect again.</p>,
+          action: async (c) => {
+            await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
+              confirm: c,
+            })
+            notify.success(`${entry.value} released`)
+            changed()
+          },
+        })
+      }
+    }
+    changed()
+  }
+
+  const remedy = (finding: IntrusionFinding): FindingAction | undefined => {
+    const r = finding.remedy
+    switch (r.kind) {
+      case "start":
+        return can("service.control")
+          ? {
+              label: finding.label,
+              pending: fixes.busy === "start",
+              onClick: () => fixes.start(),
+            }
+          : { label: "Open", onClick: () => setTab("fail2ban") }
+      case "journal":
+        return admin
+          ? {
+              label: finding.label,
+              pending: fixes.busy === r.jail,
+              onClick: () => fixes.journal(r.jail),
+            }
+          : undefined
+      case "tab":
+        return { label: finding.label, onClick: () => setTab(r.tab) }
+      case "href":
+        return { label: finding.label, href: r.href }
+      case "release":
+        return r.entry.engines.includes("firewall")
+          ? { label: "Open the firewall", href: "/network/firewall" }
+          : admin
+            ? { label: finding.label, onClick: () => release(r.entry) }
+            : undefined
+      case "none":
+        return undefined
     }
   }
+
+  const findings = intrusionFindings({
+    engines,
+    fail2ban: fail2ban.data,
+    blocks: blocks.data,
+    client,
+    sshPasswords: sshd.data?.settings.some(
+      (setting) => setting.key === "passwordauthentication" && setting.value === "yes",
+    ),
+  })
+
   const verbs: Verb[] = [
+    // Ban is the line's command while the engines are read and whenever one
+    // can take a ban; it goes once every engine has answered and none can.
+    ...(admin && (targets.length > 0 || state === undefined)
+      ? [
+          {
+            key: "ban",
+            label: "Ban an address",
+            short: "Ban",
+            icon: Slash,
+            inline: true,
+            disabled: targets.length === 0,
+            reason: targets.length === 0 ? "No engine is running to take a ban" : undefined,
+            run: () => setBanning(true),
+          },
+        ]
+      : []),
     { key: "refresh", label: "Read again", icon: RefreshClockwise, run: refreshAll },
     ...(fail2ban.data?.available && !fail2ban.data.running && can("service.control")
       ? [
@@ -161,126 +319,123 @@ export function IntrusionPanels() {
             key: "start-fail2ban",
             label: "Start fail2ban",
             icon: Play,
-            disabled: starting,
-            run: () => void startFail2ban(),
+            disabled: Boolean(fixes.busy),
+            run: () => void fixes.start(),
           },
         ]
       : []),
   ]
+  const line = IdentityVerbs({ verbs, name: "intrusion prevention" })
 
-  const waiting = state === undefined
-  const failing = fail2ban.data?.running
-    ? fail2ban.data.jails.reduce((n, jail) => n + jail.currentlyFailed, 0)
-    : undefined
-  const views: { key: IntrusionTab; label: string; count?: number }[] = [
-    { key: "fail2ban", label: ENGINE_NAME.fail2ban },
-    { key: "crowdsec", label: ENGINE_NAME.crowdsec },
-    { key: "suricata", label: ENGINE_NAME.suricata },
-    { key: "blocked", label: "Blocked", count: blocks.data?.distinct },
-  ]
+  const views = tabs.map((key) => ({
+    key,
+    label: LABELS[key],
+    count: key === "overview" && findings.length > 0 ? findings.length : undefined,
+  }))
+  const reading = (view: IntrusionTab) =>
+    cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
 
   return (
     <>
-      <PageContext eyebrow="Security" title="Intrusion prevention" />
-
-      <IdentityHeader
-        label="About intrusion prevention"
-        slot="intrusion-identity"
-        fallback={ShieldOff}
-        title="Intrusion prevention"
-        state={
-          state ? (
-            <Status tone={state.tone} label={state.label} />
-          ) : (
-            <Status tone="unknown" label="reading" />
-          )
-        }
-        facts={
-          <>
-            <Fact className="numeric">
-              {blocks.data
-                ? `${plural(blocks.data.distinct, "address", "addresses")} refused`
-                : blocks.error
-                  ? "refused addresses not read"
-                  : "reading the engines"}
-            </Fact>
-            {blocks.data && blocks.data.duplicated > 0 && (
-              <Fact className="numeric max-sm:hidden">
-                {blocks.data.duplicated} held more than once
+      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+        <PageContext eyebrow="Security" title="Intrusion prevention" />
+        <IdentityHeader
+          label="About intrusion prevention"
+          slot="intrusion-identity"
+          className="border-b-0 pb-0"
+          fallback={ShieldOff}
+          title="Intrusion prevention"
+          state={
+            state ? (
+              <Status tone={state.tone} label={state.label} />
+            ) : (
+              <Status tone="unknown" label="reading" />
+            )
+          }
+          facts={
+            <>
+              <Fact className="numeric">
+                {blocks.data
+                  ? `${plural(blocks.data.distinct, "address", "addresses")} refused`
+                  : blocks.error
+                    ? "refused addresses not read"
+                    : "reading the engines"}
               </Fact>
-            )}
-            {exposure?.client && (
-              <Fact>
-                <span className="inline-flex items-center gap-1 align-top">
-                  <span>you</span>
-                  <Address ip={exposure.client} className="text-foreground" />
-                </span>
-              </Fact>
-            )}
-          </>
-        }
-        command={
-          admin && targets.length > 0 ? (
-            <Button size="sm" onClick={() => setBanning(true)}>
-              <Slash aria-hidden />
-              Ban an address
-            </Button>
-          ) : undefined
-        }
-        menu={<VerbMenu verbs={verbs} label="Intrusion actions" />}
-      />
+              {client && (
+                <Fact className="max-sm:hidden">
+                  <span className="inline-flex items-center gap-1 align-top">
+                    <span>you</span>
+                    <Address ip={client} className="text-foreground" />
+                  </span>
+                </Fact>
+              )}
+            </>
+          }
+          command={line.command}
+          menu={line.menu}
+        />
+      </div>
 
-      <IntrusionPicture
-        engines={engines}
-        blocks={blocks.data}
-        failing={failing}
-        loading={waiting}
-        onOpen={setTab}
-      />
+      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
+        <ViewTabList
+          label="Views of intrusion prevention"
+          views={views}
+          value={tab}
+          className={cn(HEAD, "mt-3", GUTTER)}
+        />
 
-      <Tabs value={tab ?? ""} onValueChange={setTab} className="min-w-0 gap-0">
-        <TabsPrimitive.List
-          aria-label="Engines"
-          className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline [&::-webkit-scrollbar]:hidden"
-        >
-          {views.map((view) => (
-            <TabsPrimitive.Trigger
-              key={view.key}
-              value={view.key}
-              className={tabClasses(tab === view.key, "h-10")}
-            >
-              {view.label}
-              {view.count !== undefined && view.count > 0 && <ChipCount>{view.count}</ChipCount>}
-            </TabsPrimitive.Trigger>
-          ))}
-        </TabsPrimitive.List>
-
-        {/* Before the engines have answered there is no view to pick, unless
-            the address names one: grey rows hold the place of whichever it
-            turns out to be. */}
-        {tab === undefined && (
-          <div className="pt-6">
-            <LoadingRows rows={6} hold />
-          </div>
-        )}
-        <TabsContent value="fail2ban" className={VIEW}>
-          {tab === "fail2ban" && <Fail2banPanel view={fail2ban} onChanged={changed} />}
-        </TabsContent>
-        <TabsContent value="crowdsec" className={VIEW}>
-          {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
-        </TabsContent>
-        <TabsContent value="suricata" className={VIEW}>
-          {tab === "suricata" && <SuricataPanel view={suricata} />}
-        </TabsContent>
-        <TabsContent value="blocked" className={VIEW}>
-          {tab === "blocked" && (
-            <BlocksPanel
-              data={blocks.data}
-              error={blocks.error}
-              loading={blocks.loading}
-              onRetry={blocks.refresh}
+        <TabsContent value="overview" className={reading("overview")}>
+          <div className={READING}>
+            <IntrusionOverview
+              findings={findings}
+              remedy={remedy}
+              engines={engines}
+              onOpen={setTab}
+              blocks={blocks}
+              client={client}
+              admin={admin}
+              destroy={can("destructive")}
+              confirm={confirm}
+              onChanged={changed}
             />
-          )}
+          </div>
+        </TabsContent>
+        <TabsContent value="fail2ban" className={reading("fail2ban")}>
+          <div className={READING}>
+            {tab === "fail2ban" && (
+              <Fail2banPanel
+                view={fail2ban}
+                log={fail2banLog}
+                onChanged={changed}
+                onPress={pressLog}
+              />
+            )}
+          </div>
+        </TabsContent>
+        <TabsContent value="crowdsec" className={reading("crowdsec")}>
+          <div className={READING}>
+            {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
+          </div>
+        </TabsContent>
+        <TabsContent value="suricata" className={reading("suricata")}>
+          <div className={READING}>{tab === "suricata" && <SuricataPanel view={suricata} />}</div>
+        </TabsContent>
+        <TabsContent value="log" className={WORKBENCH_PANE}>
+          {tab === "log" &&
+            (state === undefined && !fail2ban.data ? (
+              <div className={cn(HEAD, "py-6", GUTTER)}>
+                <LoadingRows rows={8} hold />
+              </div>
+            ) : (
+              <IntrusionLog
+                fail2ban={fail2ban.data?.available ? fail2banLog : undefined}
+                crowdsec={Boolean(crowdsec.data?.installed)}
+                suricata={Boolean(admin && suricata.data?.installed)}
+                source={logSource}
+                ask={ask}
+                onChanged={changed}
+              />
+            ))}
         </TabsContent>
       </Tabs>
 
@@ -292,9 +447,7 @@ export function IntrusionPanels() {
         blocks={blocks.data}
         onBanned={changed}
       />
+      {dialog}
     </>
   )
 }
-
-/** A view's own sections, spaced as the page spaces its blocks. */
-const VIEW = "min-w-0 flex-col gap-6 pt-6 data-[state=active]:flex md:gap-8"

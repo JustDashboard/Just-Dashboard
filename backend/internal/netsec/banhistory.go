@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -48,10 +49,21 @@ var banLine = regexp.MustCompile(
 
 // BanHistory returns recent ban activity, newest first.
 func (s *Service) BanHistory(ctx context.Context, limit int) ([]BanEvent, error) {
+	events, _ := s.banHistory(ctx, limit)
+	return events, nil
+}
+
+// banHistory is BanHistory with where it read: the log file's path, or
+// "journal" where fail2ban writes only to the journal — its logtarget is
+// SYSTEMD-JOURNAL, or the host keeps no /var/log at all — and the file
+// reading found nothing to open. A host that logged to the journal read as
+// an empty history, and the page said nobody had ever been banned.
+func (s *Service) banHistory(ctx context.Context, limit int) ([]BanEvent, string) {
 	if limit <= 0 {
 		limit = 100
 	}
 	events := []BanEvent{}
+	source := ""
 	// Oldest rotation first, so that if a log is mid-rotation the ordering
 	// still comes out right after the sort below.
 	for i := len(fail2banLogs) - 1; i >= 0; i-- {
@@ -62,13 +74,52 @@ func (s *Service) BanHistory(ctx context.Context, limit int) ([]BanEvent, error)
 		if err != nil {
 			continue
 		}
+		source = fail2banLogs[0]
 		events = append(events, found...)
+	}
+	if source == "" && s.Fail2banAvailable() {
+		if out, err := run(ctx, "journalctl", "-u", "fail2ban.service", "-o", "short-unix", "--no-pager",
+			"-n", strconv.Itoa(journalBanLines)); err == nil {
+			events, source = parseJournalBans(out), "journal"
+		}
 	}
 	sort.Slice(events, func(i, j int) bool { return events[i].At.After(events[j].At) })
 	if len(events) > limit {
 		events = events[:limit]
 	}
-	return events, nil
+	return events, source
+}
+
+// journalBanLines bounds the journal read: every failed attempt is a line
+// there too, so the actions are the last few hundred of many thousands.
+const journalBanLines = 20000
+
+// journalBanRe finds an action in a journal message, whose prefix differs by
+// logtarget and release ("fail2ban.actions [812]: NOTICE  [sshd] Ban …" or
+// the bare "NOTICE [sshd] Ban …").
+var journalBanRe = regexp.MustCompile(`\b(?:NOTICE|WARNING|INFO)\s+\[([^\]]+)\]\s+(Ban|Unban)\s+(\S+)\s*$`)
+
+// parseJournalBans reads `journalctl -o short-unix`: the epoch seconds, the
+// host, the identifier and the message, one line each. Linear in the input.
+func parseJournalBans(out string) []BanEvent {
+	events := []BanEvent{}
+	for line := range strings.Lines(out) {
+		stamp, rest, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		m := journalBanRe.FindStringSubmatch(rest)
+		if m == nil {
+			continue
+		}
+		secs, err := strconv.ParseFloat(stamp, 64)
+		if err != nil {
+			continue
+		}
+		at := time.Unix(0, int64(secs*float64(time.Second))).Truncate(time.Second)
+		events = append(events, BanEvent{Action: strings.ToLower(m[2]), Jail: m[1], IP: m[3], At: at})
+	}
+	return events
 }
 
 // banLogTailBytes bounds how much of one log file is read. fail2ban writes a
@@ -112,6 +163,8 @@ func parseBanLine(line string) (BanEvent, bool) {
 	if m == nil {
 		return BanEvent{}, false
 	}
+	// fail2ban writes its own local time with no zone. The shipped stack
+	// mounts the host's /etc, so this process's local zone is the host's.
 	at, err := time.ParseInLocation("2006-01-02 15:04:05", m[1], time.Local)
 	if err != nil {
 		return BanEvent{}, false
@@ -153,6 +206,17 @@ type BanSummary struct {
 	// cannot.
 	PerDay []DayCount `json:"perDay"`
 	Since  *time.Time `json:"since,omitempty"`
+	// Source is where the record was read: the log file's path, "journal",
+	// or empty where fail2ban left no record this host keeps.
+	Source string `json:"source,omitempty"`
+}
+
+// BanOffenders folds the ban record and says where it was read.
+func (s *Service) BanOffenders(ctx context.Context, events, top int) BanSummary {
+	list, source := s.banHistory(ctx, events)
+	sum := SummariseBans(list, top)
+	sum.Source = source
+	return sum
 }
 
 type DayCount struct {

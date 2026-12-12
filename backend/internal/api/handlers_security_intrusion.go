@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +37,12 @@ func (s *Server) mountSecurityIntrusionRoutes(r chi.Router) {
 			s.destructive(r, func(r chi.Router) {
 				r.Method(http.MethodDelete, "/decisions/{id}", s.handle(s.handleCrowdSecDelete))
 			})
+			// The fixes the view offers for what it finds, each a job: hub
+			// items brought up to date, and a service's log read (its
+			// collection installed, an acquisition file written, the
+			// configuration tested before the reload).
+			r.Method(http.MethodPost, "/hub/upgrade", s.handle(s.handleCrowdSecHubUpgrade))
+			r.Method(http.MethodPost, "/logs/{service}", s.handle(s.handleCrowdSecReadLog))
 		})
 	})
 	// Every engine's refused addresses folded by address. Each list is
@@ -54,6 +61,8 @@ func (s *Server) mountSecurityIntrusionRoutes(r chi.Router) {
 		r.Method(http.MethodPost, "/rules/update", s.handle(s.handleSuricataRulesUpdate))
 		r.Method(http.MethodPost, "/interface", s.handle(s.handleSuricataInterface))
 		r.Method(http.MethodPost, "/start", s.handle(s.handleSuricataStart))
+		// A signature's rule, looked up in the loaded rule files.
+		r.Method(http.MethodGet, "/rules/{sid}", s.handle(s.handleSuricataRule))
 	})
 }
 
@@ -88,7 +97,17 @@ func (s *Server) handleSecurityBlocks(w http.ResponseWriter, r *http.Request) er
 		decisions, csRead = list, installed && err == nil
 	}()
 	wg.Wait()
-	httpx.JSON(w, http.StatusOK, netsec.MergeBlocks(f2b, decisions, csRead, fw))
+	view := netsec.MergeBlocks(f2b, decisions, csRead, fw)
+	if f2b != nil && f2b.Running && len(f2b.Jails) > 0 {
+		names := make([]string, 0, len(f2b.Jails))
+		for _, j := range f2b.Jails {
+			if j.CurrentlyBan > 0 {
+				names = append(names, j.Name)
+			}
+		}
+		view.AddBanTimes(s.modules.netsec.Fail2banBanTimes(ctx, names))
+	}
+	httpx.JSON(w, http.StatusOK, view)
 	return nil
 }
 
@@ -98,6 +117,19 @@ func (s *Server) handleCrowdSec(w http.ResponseWriter, r *http.Request) error {
 	view, err := s.modules.netsec.CrowdSec(ctx)
 	if err != nil {
 		return httpx.Internal(err)
+	}
+	// A decision covering the reader's own address is worth saying first:
+	// where a bouncer enforces it, the next request from there is dropped.
+	view.Yours = netsec.DecisionsCovering(view.Decisions, s.networkClient(r))
+	if !view.Installed && s.modules.docker != nil {
+		if list, err := s.modules.docker.ListContainers(ctx, false); err == nil {
+			for _, c := range list {
+				if strings.Contains(c.Image, "crowdsecurity/crowdsec") {
+					view.Container = c.Name
+					break
+				}
+			}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, view)
 	return nil
@@ -151,14 +183,32 @@ func (s *Server) handleCrowdSecDelete(w http.ResponseWriter, r *http.Request) er
 	}
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
+	// The audit names what was released, not only its number: the decision
+	// is read before it is gone.
+	detail := map[string]any{"id": id}
+	if installed, list, err := s.modules.netsec.CrowdSecBans(ctx, 10000); installed && err == nil {
+		for _, d := range list {
+			if d.ID == int64(id) {
+				detail["value"], detail["scope"], detail["origin"], detail["scenario"] = d.Value, d.Scope, d.Origin, d.Scenario
+				break
+			}
+		}
+	}
 	out, err := s.modules.netsec.DeleteDecision(ctx, id)
 	if err != nil {
-		if errors.Is(err, netsec.ErrCrowdSecMissing) {
+		switch {
+		case errors.Is(err, netsec.ErrCrowdSecMissing):
 			return httpx.Err(http.StatusServiceUnavailable, "crowdsec_unavailable", err.Error())
+		case errors.Is(err, netsec.ErrDecisionGone):
+			return httpx.Err(http.StatusConflict, "decision_gone", err.Error())
 		}
 		return httpx.Refused(err)
 	}
-	httpx.SetAudit(r, "crowdsec.decision.delete", strconv.Itoa(id), nil)
+	target := strconv.Itoa(id)
+	if v, ok := detail["value"].(string); ok {
+		target = v
+	}
+	httpx.SetAudit(r, "crowdsec.decision.delete", target, detail)
 	httpx.JSON(w, http.StatusOK, map[string]string{"output": out})
 	return nil
 }
@@ -225,5 +275,46 @@ func (s *Server) handleSuricataStart(w http.ResponseWriter, r *http.Request) err
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.StartSuricata(ctx, out)
 		})
+	return nil
+}
+
+func (s *Server) handleCrowdSecHubUpgrade(w http.ResponseWriter, r *http.Request) error {
+	httpx.SetAudit(r, "crowdsec.hub.upgrade", "", nil)
+	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.hub", Title: "Upgrading CrowdSec's hub items", Timeout: 10 * time.Minute},
+		func(ctx context.Context, out jobs.Emitter) error {
+			return s.modules.netsec.UpgradeCrowdSecHub(ctx, out)
+		})
+	return nil
+}
+
+func (s *Server) handleCrowdSecReadLog(w http.ResponseWriter, r *http.Request) error {
+	service := chi.URLParam(r, "service")
+	if !netsec.CrowdSecLogService(service) {
+		return httpx.BadRequest("no log of that service is known to the page")
+	}
+	httpx.SetAudit(r, "crowdsec.log.read", service, nil)
+	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.log", Title: "Having CrowdSec read the " + service + " log",
+		Target: service, Timeout: 8 * time.Minute},
+		func(ctx context.Context, out jobs.Emitter) error {
+			return s.modules.netsec.ReadCrowdSecLog(ctx, service, out)
+		})
+	return nil
+}
+
+func (s *Server) handleSuricataRule(w http.ResponseWriter, r *http.Request) error {
+	sid, err := strconv.Atoi(chi.URLParam(r, "sid"))
+	if err != nil || sid < 1 {
+		return httpx.BadRequest("invalid signature id")
+	}
+	ctx, cancel := timeoutCtx(r, 30*time.Second)
+	defer cancel()
+	rule, err := s.modules.netsec.SuricataRule(ctx, sid)
+	if err != nil {
+		if errors.Is(err, netsec.ErrRuleNotFound) {
+			return httpx.Err(http.StatusNotFound, "rule_not_found", err.Error())
+		}
+		return httpx.Refused(err)
+	}
+	httpx.JSON(w, http.StatusOK, rule)
 	return nil
 }

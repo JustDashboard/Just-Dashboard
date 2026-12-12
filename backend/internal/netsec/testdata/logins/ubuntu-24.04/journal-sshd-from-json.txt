@@ -1,0 +1,43 @@
+1796992432.832543 web-1 sshd[212]: Server listening on 0.0.0.0 port 22.
+1796992432.833908 web-1 sshd[212]: Server listening on :: port 22.
+1796992435.328730 web-1 sshd[219]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796992436.986419 web-1 sshd[219]: Failed password for root from 203.0.113.9 port 57259 ssh2
+1796992437.339118 web-1 sshd[219]: Connection closed by authenticating user root 203.0.113.9 port 57259 [preauth]
+1796992437.705012 web-1 sshd[223]: Invalid user admin from 203.0.113.9 port 46263
+1796992437.712597 web-1 sshd[223]: pam_unix(sshd:auth): check pass; user unknown
+1796992437.712785 web-1 sshd[223]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796992439.357008 web-1 sshd[223]: Failed password for invalid user admin from 203.0.113.9 port 46263 ssh2
+1796992439.425165 web-1 sshd[223]: Connection closed by invalid user admin 203.0.113.9 port 46263 [preauth]
+1796992439.617717 web-1 sshd[227]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=ubuntu
+1796992441.733426 web-1 sshd[227]: Failed password for ubuntu from 203.0.113.9 port 38903 ssh2
+1796992441.828022 web-1 sshd[227]: Connection closed by authenticating user ubuntu 203.0.113.9 port 38903 [preauth]
+1796992442.365485 web-1 sshd[231]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796992444.692539 web-1 sshd[231]: Failed password for root from 203.0.113.9 port 36149 ssh2
+1796992446.478043 web-1 sshd[231]: Connection closed by authenticating user root 203.0.113.9 port 36149 [preauth]
+1796992446.711004 web-1 sshd[235]: Invalid user oracle from 203.0.113.9 port 55075
+1796992446.717129 web-1 sshd[235]: pam_unix(sshd:auth): check pass; user unknown
+1796992446.717372 web-1 sshd[235]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796992448.592617 web-1 sshd[235]: Failed password for invalid user oracle from 203.0.113.9 port 55075 ssh2
+1796992448.681554 web-1 sshd[235]: Connection closed by invalid user oracle 203.0.113.9 port 55075 [preauth]
+1796992449.001004 web-1 sshd[239]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796992451.151176 web-1 sshd[239]: Failed password for deploy from 198.51.100.4 port 59357 ssh2
+1796992451.838007 web-1 sshd[239]: Connection closed by authenticating user deploy 198.51.100.4 port 59357 [preauth]
+1796992452.046852 web-1 sshd[243]: Invalid user test from 2001:db8::9 port 47551
+1796992452.057724 web-1 sshd[243]: pam_unix(sshd:auth): check pass; user unknown
+1796992452.057894 web-1 sshd[243]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9
+1796992454.424432 web-1 sshd[243]: Failed password for invalid user test from 2001:db8::9 port 47551 ssh2
+1796992454.743044 web-1 sshd[243]: Connection closed by invalid user test 2001:db8::9 port 47551 [preauth]
+1796992455.077143 web-1 sshd[247]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796992457.185458 web-1 sshd[247]: Failed password for deploy from 198.51.100.4 port 34163 ssh2
+1796992457.912026 web-1 sshd[247]: Connection closed by authenticating user deploy 198.51.100.4 port 34163 [preauth]
+1796992458.245517 web-1 sshd[251]: Accepted password for deploy from 198.51.100.4 port 49445 ssh2
+1796992458.251050 web-1 sshd[251]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by deploy(uid=0)
+1796992458.552611 web-1 sshd[251]: pam_unix(sshd:session): session closed for user deploy
+1796992458.872753 web-1 sshd[278]: Accepted publickey for deploy from 203.0.113.9 port 34775 ssh2: ED25519 SHA256:MaXUiQGowOjSlBYRc+K6MmkAEFiuuXeXZ3mAVEAVQIM
+1796992458.882376 web-1 sshd[278]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by deploy(uid=0)
+1796992458.951537 web-1 sshd[276]: Accepted publickey for deploy from 203.0.113.9 port 59617 ssh2: ED25519 SHA256:MaXUiQGowOjSlBYRc+K6MmkAEFiuuXeXZ3mAVEAVQIM
+1796992458.962009 web-1 sshd[276]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by deploy(uid=0)
+1796992459.075409 web-1 sshd[277]: Accepted password for root from 2001:db8::9 port 32859 ssh2
+1796992459.080981 web-1 sshd[277]: pam_unix(sshd:session): session opened for user root(uid=0) by root(uid=0)
+1796992459.127209 web-1 sshd[276]: pam_unix(sshd:session): session closed for user deploy
+1796992460.179033 web-1 sshd[309]: Connection reset by 127.0.0.1 port 39788 [preauth]

@@ -571,9 +571,13 @@ func TestSessionListAndDisconnectCoexist(t *testing.T) {
 		}
 	}
 	// And the sibling still answers rather than having been displaced in turn.
-	w := c.do(http.MethodPost, "/api/v1/ssh-sessions/4242/disconnect", "{}", nil)
-	if w.Code == http.StatusNotFound {
-		t.Fatal("the disconnect route is not mounted")
+	// Process 1 is refused before anything on the host is read or signalled,
+	// so the route's own 400 proves it is mounted without ending a real login
+	// (an unknown pid now answers 404 session_not_found, which would read the
+	// same as an unmounted route).
+	w := c.do(http.MethodPost, "/api/v1/ssh-sessions/1/disconnect", "{}", nil)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("the disconnect route did not answer for itself: %d %s", w.Code, strings.TrimSpace(w.Body.String()))
 	}
 }
 
@@ -639,6 +643,11 @@ func TestABanInsideTheAllowlistNeedsAcknowledgement(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") ||
 		!strings.Contains(w.Body.String(), "10.20.0.0/16") {
 		t.Fatalf("unacknowledged ban=%d %s", w.Code, w.Body.String())
+	}
+	// A network is a jail's to ban too, and is judged the same way.
+	w = c.do(http.MethodPost, "/api/v1/fail2ban/sshd/ban", `{"ip":"10.20.0.0/24"}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") {
+		t.Fatalf("unacknowledged network ban=%d %s", w.Code, w.Body.String())
 	}
 	w = c.do(http.MethodPost, "/api/v1/security/crowdsec/decisions", `{"value":"10.20.0.0/24","duration":"4h"}`, nil)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") {

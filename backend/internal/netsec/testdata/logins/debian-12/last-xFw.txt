@@ -1,0 +1,5 @@
+deploy   pts/0        203.0.113.9      Fri Dec 11 12:46:47 2026   still logged in
+runlevel (to lvl 5)   6.8.0-139-generic Fri Dec 11 12:46:08 2026   still running
+reboot   system boot  6.8.0-139-generic Fri Dec 11 12:46:06 2026   still running
+
+wtmp begins Fri Dec 11 12:46:06 2026

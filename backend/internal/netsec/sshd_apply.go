@@ -3,13 +3,13 @@ package netsec
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -23,8 +23,18 @@ import (
 // daemon's own parser, restore on failure, and only then reload. sshd's `-t`
 // is the equivalent of `nginx -t` and it is the difference between a typo
 // costing a reload and a typo costing the machine.
+//
+// And one step the proxy editor does not need: after the write, sshd is asked
+// what it would now use, and a value some other file still decides is put back
+// and said, not reported as applied. A setting that "took" while cloud-init's
+// drop-in went on deciding it was the failure this whole page exists to
+// prevent.
 
 var ErrSSHInvalid = fmt.Errorf("sshd rejected the configuration")
+
+// ErrSSHNotInForce is a written, valid change that sshd would not use, because
+// another file decides the same directive first.
+var ErrSSHNotInForce = errors.New("the change would not take effect")
 
 // SSHApplyPlan is a validated change, ready to write.
 //
@@ -40,30 +50,46 @@ type SSHApplyPlan struct {
 	Content string
 	// Applied lists the directives being set, for the audit entry.
 	Applied []string
+	// Remove is a file the change takes away: the drop-in 0.9.2 and earlier
+	// wrote, whose lines move into File.
+	Remove string
 	// Socket is the systemd socket unit that owns SSH's listener, where one
-	// does. SocketPort is the port it has to be moved onto — writing the
+	// does. SocketPorts are the ports it has to be moved onto — writing the
 	// directive alone on such a host changes a value sshd never consults.
-	Socket     SSHSocket
-	SocketPort string
+	Socket      SSHSocket
+	SocketPorts []string
+	// SELinuxPorts are ports SELinux has to label ssh_port_t before sshd may
+	// bind them.
+	SELinuxPorts []string
+	// Expect is what `sshd -T` has to report afterwards, per directive.
+	Expect map[string]string
 
-	original string
-	existed  bool
+	host            sshHost
+	original        string
+	existed         bool
+	removedOriginal string
+	removedExisted  bool
 }
 
-// PlannedFile is one file an apply writes, with its whole new content.
+// PlannedFile is one file an apply writes, with its whole new content. An
+// empty Content with Remove set is a file the apply deletes.
 type PlannedFile struct {
 	Path    string
 	Content string
+	Remove  bool
 }
 
 // Files names every file ApplySSHPlan will write, so a caller enrolling the
 // apply in a recovery journal can snapshot each one before the first write.
 func (p *SSHApplyPlan) Files() []PlannedFile {
 	files := []PlannedFile{{Path: p.File, Content: p.Content}}
-	if p.SocketPort != "" && p.Socket.DropIn != "" {
+	if p.Remove != "" {
+		files = append(files, PlannedFile{Path: p.Remove, Remove: true})
+	}
+	if len(p.SocketPorts) > 0 && p.Socket.DropIn != "" && !p.Socket.Generated {
 		files = append(files, PlannedFile{
 			Path:    p.Socket.DropIn,
-			Content: socketDropIn(p.Socket.Unit, p.SocketPort, p.Socket.Listen),
+			Content: socketDropIn(p.Socket.Unit, p.SocketPorts, p.Socket.Listen),
 		})
 	}
 	return files
@@ -71,7 +97,7 @@ func (p *SSHApplyPlan) Files() []PlannedFile {
 
 // SocketUnit is the socket unit the apply restarts, or empty.
 func (p *SSHApplyPlan) SocketUnit() string {
-	if p.SocketPort == "" {
+	if len(p.SocketPorts) == 0 {
 		return ""
 	}
 	return p.Socket.Unit
@@ -101,6 +127,10 @@ type SSHApplyResult struct {
 	Valid    bool   `json:"valid"`
 	Output   string `json:"output,omitempty"`
 	Reloaded bool   `json:"reloaded"`
+	// NotRunning says sshd was not running, so nothing was reloaded: the
+	// settings apply when it starts. Starting it is a decision for the
+	// operator, not a side effect of saving.
+	NotRunning bool `json:"notRunning,omitempty"`
 	// ReloadError is set when the file is good but the daemon would not pick
 	// it up. That is a real state and pretending otherwise would leave the
 	// operator believing a setting is in force when it is not.
@@ -112,22 +142,31 @@ type SSHApplyResult struct {
 	SocketMoved bool   `json:"socketMoved,omitempty"`
 	SocketUnit  string `json:"socketUnit,omitempty"`
 	SocketError string `json:"socketError,omitempty"`
+	// Labelled are the ports SELinux was told sshd may bind.
+	Labelled []string `json:"labelled,omitempty"`
 }
-
-var (
-	sshValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/@,\-]{1,64}$`)
-	// A list of accounts needs spaces, which the scalar pattern refuses on
-	// purpose. Usernames are checked individually rather than the whole line
-	// being loosened.
-	sshUserRe = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,32}$`)
-)
 
 // PlanSSHSettings validates a change and works out the file it produces.
 //
 // Nothing is written here. Every refusal this function can make — an unknown
-// directive, a value out of range, any of the lockouts — is one the caller
-// should hear about in the response to its own request.
+// directive, a value out of range, any of the lockouts, a value another file
+// would go on deciding — is one the caller should hear about in the response
+// to its own request.
 func (s *Service) PlanSSHSettings(ctx context.Context, changes map[string]string) (*SSHApplyPlan, error) {
+	clean, err := cleanSSHChanges(changes)
+	if err != nil {
+		return nil, err
+	}
+	current := readSSHD(ctx, sshdHost, false)
+	if !current.Available {
+		return nil, fmt.Errorf("no SSH server configuration found on this host")
+	}
+	return s.planAgainst(ctx, sshdHost, current, clean)
+}
+
+// cleanSSHChanges validates each directive and puts its value in the one form
+// that is written.
+func cleanSSHChanges(changes map[string]string) (map[string]string, error) {
 	if len(changes) == 0 {
 		return nil, fmt.Errorf("no settings given")
 	}
@@ -137,8 +176,19 @@ func (s *Service) PlanSSHSettings(ctx context.Context, changes map[string]string
 		if !ok {
 			return nil, fmt.Errorf("%q is not a setting this dashboard manages", key)
 		}
+		if strings.ContainsAny(value, "\n\r") {
+			return nil, fmt.Errorf("%s must be a single line", def.Label)
+		}
 		value = strings.TrimSpace(value)
-		if def.Kind != "list" {
+		switch def.Kind {
+		case "list", "ports", "methods":
+			// Collapsed to single spaces so the line written is exactly the
+			// tokens that were validated, and nothing between them.
+			value = strings.Join(strings.Fields(value), " ")
+			if def.Kind == "methods" {
+				value = strings.ToLower(value)
+			}
+		default:
 			value = strings.ToLower(value)
 			if !sshValueRe.MatchString(value) {
 				return nil, fmt.Errorf("invalid value for %s", def.Label)
@@ -147,73 +197,204 @@ func (s *Service) PlanSSHSettings(ctx context.Context, changes map[string]string
 		if err := validateSSHValue(def, value); err != nil {
 			return nil, err
 		}
-		if def.Kind == "list" {
-			// Collapsed to single spaces so the line written is exactly the
-			// tokens that were validated, and nothing between them.
-			value = strings.Join(strings.Fields(value), " ")
-		}
 		clean[def.Key] = value
 	}
+	return clean, nil
+}
 
-	current := s.SSHDStatus(ctx)
-	if !current.Available {
-		return nil, fmt.Errorf("no SSH server configuration found on this host")
-	}
+// planAgainst is the plan for a configuration already read, so it can be
+// tested against a host built in a directory.
+func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfig, clean map[string]string) (*SSHApplyPlan, error) {
 	if err := guardSSHLockout(current, clean); err != nil {
 		return nil, err
 	}
-	socketPort := ""
-	if port, ok := clean["port"]; ok && port != first(current.Ports, "22") {
+	plan := &SSHApplyPlan{host: h, Applied: sortedKeys(clean), Socket: current.Socket}
+
+	if ports, ok := clean["port"]; ok && !sameFields(ports, strings.Join(current.Ports, " ")) {
+		added := newFields(ports, current.Ports)
 		// Moving the port with no firewall rule for the new one is the same
 		// class of mistake as turning off passwords with no key: the change
 		// applies, the daemon reloads, and the next connection has nowhere to
 		// land. The firewall is the only place that can answer, so it is asked.
-		if fw, err := s.Status(ctx); err == nil {
-			if err := guardSSHPort(port, fw); err != nil {
-				return nil, err
+		if fw, err := sshFirewallStatus(ctx, s); err == nil {
+			for _, port := range added {
+				if err := guardSSHPort(port, fw); err != nil {
+					return nil, err
+				}
 			}
 		}
+		labels, err := planSELinuxPorts(ctx, added)
+		if err != nil {
+			return nil, err
+		}
+		plan.SELinuxPorts = labels
 		// On a socket-activated host the directive is not what decides where
 		// SSH answers, so the socket unit is moved too. Refusing instead would
 		// leave the control broken on Ubuntu 24.04, which is the commonest
 		// server this runs on; writing only the directive is worse still,
 		// because it reports success and moves nothing.
 		if current.Socket.Active() {
-			socketPort = port
+			plan.SocketPorts = strings.Fields(ports)
 		}
 	}
 
-	target := current.ManagedFile
-	original, existed := readFileOrEmpty(target)
-	return &SSHApplyPlan{
-		File:       target,
-		Content:    applyDirectives(original, clean, filepath.Base(target) == managedDropIn),
-		Applied:    sortedKeys(clean),
-		Socket:     current.Socket,
-		SocketPort: socketPort,
-		original:   original,
-		existed:    existed,
-	}, nil
+	plan.File = current.ManagedFile
+	plan.original, plan.existed = h.readFile(plan.File)
+	base := plan.original
+	if filepath.Base(plan.File) == managedDropIn {
+		legacy := filepath.Join(filepath.Dir(plan.File), legacyDropIn)
+		if content, ok := h.readFile(legacy); ok {
+			// 0.9.2 wrote here, where a cloud-init drop-in beat it. Its lines
+			// move into the file that sorts first, after whatever that file
+			// already holds, so the earlier of two values still wins.
+			plan.Remove, plan.removedOriginal, plan.removedExisted = legacy, content, true
+			base = joinConfig(base, content)
+		}
+	}
+	plan.Content = applyDirectives(base, writeKeys(current, clean), filepath.Base(plan.File) == managedDropIn)
+	plan.Expect = clean
+
+	// Read the files as sshd will once this is written, and refuse a value
+	// some other line goes on deciding: an earlier drop-in, a line above the
+	// Include, a Port or AllowUsers line elsewhere that adds to the new one.
+	overrides := map[string]*string{plan.File: &plan.Content}
+	if plan.Remove != "" {
+		overrides[plan.Remove] = nil
+	}
+	tree, err := h.readTree(current.ConfigFile, overrides)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", current.ConfigFile, err)
+	}
+	if err := notInForce(tree, plan.File, clean); err != nil {
+		return nil, err
+	}
+	return plan, nil
 }
 
-// ApplySSHPlan writes, validates and reloads, narrating as it goes.
-//
-// The order is the proxy editor's and for the same reason: write, test with
-// the daemon's own parser, put the file back on failure, reload only then.
-// `sshd -t` is the difference between a typo costing a reload and a typo
-// costing the machine.
+// sshFirewallStatus is the firewall a port move is checked against.
+var sshFirewallStatus = func(ctx context.Context, s *Service) (*FirewallStatus, error) {
+	return s.Status(ctx)
+}
+
+// writeKeys maps each change onto the keyword the installed sshd reads it
+// under: ChallengeResponseAuthentication on an sshd that knows no other.
+func writeKeys(current *SSHDConfig, clean map[string]string) map[string]string {
+	out := map[string]string{}
+	for key, value := range clean {
+		write := key
+		for _, s := range current.Settings {
+			if s.Key == key && s.keyword != "" {
+				write = s.keyword
+			}
+		}
+		out[write] = value
+	}
+	return out
+}
+
+// notInForce compares what the files say once written with what was asked.
+func notInForce(tree *sshTree, file string, clean map[string]string) error {
+	var problems []string
+	for _, key := range sortedKeys(clean) {
+		def, _ := sshDirectiveFor(key)
+		want := clean[key]
+		values := tree.Values[key]
+		switch def.Kind {
+		case "list", "ports":
+			// Every line counts: sshd adds them up.
+			got := []string{}
+			var others []sshValue
+			for _, v := range values {
+				got = append(got, strings.Fields(v.Value)...)
+				if v.File != file {
+					others = append(others, v)
+				}
+			}
+			if !sameFields(strings.Join(got, " "), want) && len(others) > 0 {
+				problems = append(problems, fmt.Sprintf("%s adds %s %s", place(others[0]), canonicalDirective(key), others[0].Value))
+			}
+		default:
+			if len(values) == 0 {
+				continue
+			}
+			if v := values[0]; v.File != file && !strings.EqualFold(def.canonical(v.Value), want) {
+				problems = append(problems, fmt.Sprintf("%s sets %s %s first", place(v), canonicalDirective(key), v.Value))
+			}
+		}
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: sshd uses the first value it reads, and %s. Remove that line, then apply again",
+		ErrSSHNotInForce, strings.Join(problems, "; "))
+}
+
+func place(v sshValue) string {
+	return fmt.Sprintf("%s line %d", v.File, v.Line)
+}
+
+func joinConfig(a, b string) string {
+	if a == "" {
+		return b
+	}
+	if !strings.HasSuffix(a, "\n") {
+		a += "\n"
+	}
+	return a + b
+}
+
+func sameFields(a, b string) bool {
+	x, y := strings.Fields(a), strings.Fields(b)
+	sort.Strings(x)
+	sort.Strings(y)
+	return strings.Join(x, " ") == strings.Join(y, " ")
+}
+
+func newFields(list string, had []string) []string {
+	old := map[string]bool{}
+	for _, h := range had {
+		old[h] = true
+	}
+	out := []string{}
+	for _, f := range strings.Fields(list) {
+		if !old[f] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// ApplySSHPlan writes, validates, checks the values took, and reloads,
+// narrating as it goes.
 func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out LineWriter) (*SSHApplyResult, error) {
 	res := &SSHApplyResult{File: plan.File, Applied: plan.Applied}
 	sshdWriteMu.Lock()
 	defer sshdWriteMu.Unlock()
+	h := plan.host
 	out.Status("Writing %s", plan.File)
-	if err := writeSSHFile(plan.File, plan.Content); err != nil {
-		return res, err
+	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {
+		return res, explainWriteError(plan.File, err)
 	}
 	res.Written = true
+	restore := func() {
+		restoreSSHFile(h.path(plan.File), plan.original, plan.existed)
+		if plan.Remove != "" {
+			restoreSSHFile(h.path(plan.Remove), plan.removedOriginal, plan.removedExisted)
+		}
+	}
+	if plan.Remove != "" {
+		out.Status("Removing %s, whose lines moved into %s", plan.Remove, filepath.Base(plan.File))
+		if err := os.Remove(h.path(plan.Remove)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			restore()
+			return res, explainWriteError(plan.Remove, err)
+		}
+	}
 
 	out.Status("Testing the configuration with sshd -t")
 	valid, output := sshdTest(ctx)
+	if !valid && ensurePrivsep(ctx, output) {
+		valid, output = sshdTest(ctx)
+	}
 	res.Valid, res.Output = valid, output
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		if line != "" {
@@ -222,17 +403,40 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	}
 	if !valid {
 		out.Status("Rejected — putting the previous file back")
-		restoreSSHFile(plan.File, plan.original, plan.existed)
+		restore()
 		return res, ErrSSHInvalid
+	}
+
+	// What sshd would now use. The plan read the files the same way, but
+	// sshd's own answer is the one that counts.
+	if bin, ok := sshdBinary(); ok {
+		if dump, _, ran := sshdDump(ctx, bin); ran {
+			if err := verifyDump(parseSSHDDump(dump), plan.Expect); err != nil {
+				out.Line("stderr", err.Error())
+				out.Status("Not in force — putting the previous file back")
+				restore()
+				return res, err
+			}
+		}
+	}
+
+	if len(plan.SELinuxPorts) > 0 {
+		out.Status("Labelling port %s for sshd in SELinux", strings.Join(plan.SELinuxPorts, ", "))
+		if err := labelSELinuxPorts(ctx, plan.SELinuxPorts); err != nil {
+			out.Line("stderr", err.Error())
+			restore()
+			return res, fmt.Errorf("SELinux would refuse sshd the new port, and labelling it failed: %w", err)
+		}
+		res.Labelled = plan.SELinuxPorts
 	}
 
 	// The socket first, because it is the half that decides where connections
 	// land. Failing here leaves sshd_config saying one thing and the machine
 	// doing another, which is a state the operator has to be told about rather
 	// than one to report as a clean apply.
-	if plan.SocketPort != "" {
+	if len(plan.SocketPorts) > 0 {
 		res.SocketUnit = plan.Socket.Unit
-		if err := applySocketPort(ctx, plan.Socket, plan.SocketPort, out); err != nil {
+		if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out); err != nil {
 			res.SocketError = err.Error()
 			out.Line("stderr", err.Error())
 		} else {
@@ -241,7 +445,8 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	}
 
 	out.Status("Reloading sshd")
-	if err := reloadSSH(ctx); err != nil {
+	reloaded, err := reloadSSHD(ctx)
+	if err != nil {
 		// The file is good; the daemon would not pick it up. That is a real
 		// state, and pretending otherwise would leave the operator believing
 		// a setting is in force when it is not.
@@ -249,9 +454,74 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 		out.Line("stderr", err.Error())
 		return res, nil
 	}
+	if !reloaded {
+		res.NotRunning = true
+		if readSSHSocket(ctx).Active() {
+			// Socket activation: sshd is started by the next connection and
+			// reads the new file then, so "not running" would mislead.
+			out.Status("sshd starts on the next connection and reads these settings then.")
+		} else {
+			out.Status("sshd is not running, so nothing was reloaded: the settings apply when it starts.")
+		}
+		return res, nil
+	}
 	res.Reloaded = true
 	out.Status("Done. Existing sessions are untouched by a reload — check a second terminal before closing this one.")
 	return res, nil
+}
+
+// verifyDump compares `sshd -T` with what was asked. Only the kinds sshd prints
+// in the form they were written are compared: MaxStartups is printed expanded.
+func verifyDump(values map[string][]string, expect map[string]string) error {
+	var wrong []string
+	for _, key := range sortedKeys(expect) {
+		def, _ := sshDirectiveFor(key)
+		want := expect[key]
+		read, present := def.readKey(values)
+		got := values[read]
+		switch def.Kind {
+		case "startups":
+			continue
+		case "list":
+			if !present && want == "" {
+				continue
+			}
+			joined := []string{}
+			for _, line := range got {
+				joined = append(joined, strings.Fields(line)...)
+			}
+			if !sameFields(strings.Join(joined, " "), want) {
+				wrong = append(wrong, fmt.Sprintf("%s is %q", canonicalDirective(key), strings.Join(joined, " ")))
+			}
+		case "ports":
+			if !sameFields(strings.Join(got, " "), want) {
+				wrong = append(wrong, fmt.Sprintf("Port is %s", strings.Join(got, " ")))
+			}
+		default:
+			if !present {
+				continue
+			}
+			if v := def.canonical(first(got, "")); !strings.EqualFold(v, want) {
+				wrong = append(wrong, fmt.Sprintf("%s is %s", canonicalDirective(key), v))
+			}
+		}
+	}
+	if len(wrong) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: after the write sshd reports %s. Another file or a Match block still decides it", ErrSSHNotInForce, strings.Join(wrong, ", "))
+}
+
+// explainWriteError says why a write to /etc failed in words: a read-only /etc
+// and an immutable file are the two an operator can do something about.
+func explainWriteError(path string, err error) error {
+	switch {
+	case errors.Is(err, syscall.EROFS):
+		return fmt.Errorf("%s is on a read-only filesystem, so it cannot be changed from here", path)
+	case errors.Is(err, syscall.EPERM) || errors.Is(err, os.ErrPermission):
+		return fmt.Errorf("%s cannot be changed: it is immutable (chattr +i) or the dashboard lacks permission. %w", path, err)
+	}
+	return err
 }
 
 // LineWriter is the narrow slice of a job's emitter this package needs. Taking
@@ -277,103 +547,174 @@ type discardLines struct{}
 func (discardLines) Status(string, ...any) {}
 func (discardLines) Line(string, string)   {}
 
-func sshDirectiveFor(key string) (sshDirective, bool) {
-	key = strings.ToLower(strings.TrimSpace(key))
-	for _, d := range sshDirectives {
-		if d.Key == key {
-			return d, true
-		}
-	}
-	return sshDirective{}, false
-}
-
-// validateSSHValue keeps a directive to the values its own control offers. A
-// number is bounded generously — the recommendation is stricter than what is
-// allowed, because refusing a legal setting because we would not have chosen
-// it is not this endpoint's job.
-func validateSSHValue(def sshDirective, value string) error {
-	if def.Kind == "list" {
-		// An empty list means "no restriction", which is expressed by removing
-		// the directive rather than by writing an empty one — sshd refuses a
-		// keyword with no argument.
-		if value == "" {
-			return nil
-		}
-		// A newline inside the value would put a directive of the caller's
-		// choosing into sshd_config on the line after this one. Fields would
-		// happily split on it, so it is refused explicitly rather than
-		// normalised away and forgotten.
-		if strings.ContainsAny(value, "\n\r") {
-			return fmt.Errorf("%s must be a single line", def.Label)
-		}
-		fields := strings.Fields(value)
-		if len(fields) > 64 {
-			return fmt.Errorf("%s: too many accounts", def.Label)
-		}
-		for _, name := range fields {
-			if !sshUserRe.MatchString(name) {
-				return fmt.Errorf("%q is not a valid account name", name)
-			}
-		}
-		return nil
-	}
-	if def.Kind == "number" {
-		n, err := strconv.Atoi(value)
-		if err != nil {
-			return fmt.Errorf("%s must be a number", def.Label)
-		}
-		lo, hi := 0, 86400
-		if def.LegalMin > 0 || def.LegalMax > 0 {
-			lo, hi = def.LegalMin, def.LegalMax
-		}
-		if n < lo || n > hi {
-			return fmt.Errorf("%s must be between %d and %d", def.Label, lo, hi)
-		}
-		return nil
-	}
-	for _, opt := range def.Options {
-		if value == opt {
-			return nil
-		}
-	}
-	return fmt.Errorf("%s must be one of %s", def.Label, strings.Join(def.Options, ", "))
-}
-
 // guardSSHLockout refuses the changes that leave nobody a way in.
 //
 // The same reasoning as the firewall's guard, and the same narrowness: only
 // the certain cases are refused. Disabling passwords on a host where somebody
-// has an authorized key is the correct thing to do and must not be blocked;
-// doing it on a host where nobody has one is the single commonest way people
-// lose a server they were in the middle of securing.
+// can still log in with a key is the correct thing to do and must not be
+// blocked; doing it on a host where nobody can is the single commonest way
+// people lose a server they were in the middle of securing.
+//
+// "Somebody can log in with a key" is more than "a key file exists": the
+// account needs a shell, root needs PermitRootLogin to let it, and the allow
+// and deny lists have to let it through. And a password is more than
+// PasswordAuthentication: keyboard-interactive with UsePAM asks for the same
+// password, so turning the one off with the other on leaves passwords working.
 func guardSSHLockout(current *SSHDConfig, changes map[string]string) error {
-	effective := func(key string) string {
+	eff := func(key string) string {
 		if v, ok := changes[key]; ok {
-			return v
+			return strings.ToLower(v)
 		}
 		for _, s := range current.Settings {
 			if s.Key == key {
 				return strings.ToLower(s.Value)
 			}
 		}
+		if def, ok := sshDirectiveFor(key); ok {
+			return def.Default
+		}
 		return ""
 	}
-	password := effective("passwordauthentication")
-	pubkey := effective("pubkeyauthentication")
+	password := eff("passwordauthentication") != "no"
+	kbd := eff("kbdinteractiveauthentication") != "no"
+	pam := strings.EqualFold(current.Facts.UsePAM, "yes")
+	passwordsWork := password || (kbd && pam)
+	pubkey := eff("pubkeyauthentication") != "no"
 
-	if password == "no" && pubkey == "no" {
+	if !passwordsWork && !pubkey {
 		return fmt.Errorf("%w: with both passwords and keys refused, nothing could authenticate", ErrLockout)
 	}
-	if password == "no" && len(current.KeyedAccounts) == 0 {
+	enabled := map[string]bool{"publickey": pubkey, "password": password, "keyboard-interactive": kbd}
+	lists := methodLists(eff("authenticationmethods"))
+	needKey := !passwordsWork
+	if lists != nil {
+		usable := 0
+		needKey = true
+		for _, list := range lists {
+			if !listSatisfiable(list, enabled) {
+				continue
+			}
+			usable++
+			if !contains(list, "publickey") {
+				needKey = false
+			}
+		}
+		if usable == 0 {
+			return fmt.Errorf("%w: every list of required methods names a method that is off, so no login could pass", ErrLockout)
+		}
+	}
+	if !needKey {
+		return nil
+	}
+	if current.KeySources.Partial {
+		// Keys come from AuthorizedKeysCommand too, which no file here can
+		// answer for. Refusing on "nobody holds a key" would be refusing on
+		// a guess; the review says so instead.
+		return nil
+	}
+	if len(current.KeyedAccounts) == 0 {
 		return fmt.Errorf("%w: no account on this host has an authorized SSH key, so turning off password authentication would leave no way to log in", ErrLockout)
 	}
-	if effective("permitrootlogin") == "no" && onlyRootIsKeyed(current.KeyedAccounts) && password == "no" {
-		return fmt.Errorf("%w: root is the only account with an authorized key, and passwords are off", ErrLockout)
-	}
-	if err := guardAllowUsers(current, effective("allowusers"), password == "no"); err != nil {
-		return err
+	if reason := keyedLoginBlocked(current.KeyedAccounts, eff); reason != "" {
+		return fmt.Errorf("%w: %s, and passwords are off", ErrLockout, reason)
 	}
 	return nil
+}
+
+// keyedLoginBlocked says why no account holding a key could log in, or "" when
+// one could.
+func keyedLoginBlocked(accounts []KeyedAccount, eff func(string) string) string {
+	root := eff("permitrootlogin")
+	allowUsers, denyUsers := strings.Fields(eff("allowusers")), strings.Fields(eff("denyusers"))
+	allowGroups, denyGroups := strings.Fields(eff("allowgroups")), strings.Fields(eff("denygroups"))
+	reasons := map[string]bool{}
+	for _, a := range accounts {
+		switch {
+		case a.NoShell:
+			reasons["the accounts holding a key have no login shell"] = true
+		case a.User == "root" && root != "yes" && root != "prohibit-password" && root != "without-password":
+			if len(accounts) == 1 {
+				reasons["root is the only account with an authorized key, and root may not log in"] = true
+			} else {
+				reasons["root may not log in"] = true
+			}
+		case matchesAny(a.User, denyUsers):
+			reasons["DenyUsers names every account holding a key"] = true
+		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
+			reasons["none of the accounts holding an SSH key are on that list"] = true
+		case anyGroupMatches(a.Groups, denyGroups):
+			reasons["DenyGroups covers every account holding a key"] = true
+		case len(allowGroups) > 0 && !anyGroupMatches(a.Groups, allowGroups):
+			reasons["none of the accounts holding an SSH key are in AllowGroups"] = true
+		default:
+			return ""
+		}
+	}
+	out := []string{}
+	for r := range reasons {
+		out = append(out, r)
+	}
+	sort.Strings(out)
+	return strings.Join(out, "; ")
+}
+
+// matchesAny applies sshd's patterns to an account name: * and ? wildcards, and
+// user@host, whose host part is the connection's business, not the name's.
+func matchesAny(user string, patterns []string) bool {
+	for _, p := range patterns {
+		name, _, _ := strings.Cut(p, "@")
+		if ok, _ := filepath.Match(name, user); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func anyGroupMatches(groups, patterns []string) bool {
+	for _, g := range groups {
+		if matchesAny(g, patterns) {
+			return true
+		}
+	}
+	return false
+}
+
+// methodLists reads AuthenticationMethods; nil means "any".
+func methodLists(value string) [][]string {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "any" {
+		return nil
+	}
+	out := [][]string{}
+	for _, list := range strings.Fields(value) {
+		methods := []string{}
+		for _, m := range strings.Split(list, ",") {
+			base, _, _ := strings.Cut(m, ":")
+			methods = append(methods, base)
+		}
+		out = append(out, methods)
+	}
+	return out
+}
+
+// listSatisfiable: every method in the list has to be on. A method this page
+// does not read (hostbased, gssapi-with-mic) is given the benefit of the doubt.
+func listSatisfiable(list []string, enabled map[string]bool) bool {
+	for _, m := range list {
+		if on, known := enabled[m]; known && !on {
+			return false
+		}
+	}
+	return true
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 // guardSSHPort refuses a port move the firewall would not admit.
@@ -407,33 +748,6 @@ func guardSSHPort(port string, fw *FirewallStatus) error {
 		ErrLockout, port)
 }
 
-// guardAllowUsers refuses an allow list that would exclude everybody who could
-// actually get in.
-func guardAllowUsers(current *SSHDConfig, allow string, passwordsOff bool) error {
-	allow = strings.TrimSpace(allow)
-	if allow == "" || !passwordsOff {
-		return nil
-	}
-	permitted := map[string]bool{}
-	for _, name := range strings.Fields(allow) {
-		permitted[name] = true
-	}
-	for _, account := range current.KeyedAccounts {
-		if permitted[account.User] {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: none of the accounts holding an SSH key are on that list, and passwords are off",
-		ErrLockout)
-}
-
-func onlyRootIsKeyed(accounts []KeyedAccount) bool {
-	if len(accounts) != 1 {
-		return false
-	}
-	return accounts[0].User == "root"
-}
-
 // applyDirectives rewrites configuration text so each directive is set once.
 //
 // The first value wins in sshd, so a directive already present is replaced
@@ -441,6 +755,7 @@ func onlyRootIsKeyed(accounts []KeyedAccount) bool {
 // daemon reads and discards, which looks identical to a setting that took
 // effect. Later duplicates are commented out with a marker rather than
 // deleted, so an operator reading the file afterwards can see what was there.
+// Port is the one directive written as several lines, one per port.
 func applyDirectives(content string, changes map[string]string, header bool) string {
 	seen := map[string]bool{}
 	var out []string
@@ -448,30 +763,30 @@ func applyDirectives(content string, changes map[string]string, header bool) str
 	// a line there is never the global value, and a directive added at the
 	// end would land inside the last block: global lines go before it.
 	var conditional []string
+	lines := func(key, value string) []string {
+		if key == "port" {
+			ls := []string{}
+			for _, p := range strings.Fields(value) {
+				ls = append(ls, "Port "+p)
+			}
+			return ls
+		}
+		return []string{canonicalDirective(key) + " " + value}
+	}
 	if content != "" {
 		sc := bufio.NewScanner(strings.NewReader(content))
 		sc.Buffer(make([]byte, 0, 8192), 1<<20)
 		for sc.Scan() {
 			line := sc.Text()
-			trimmed := strings.TrimSpace(line)
 			if conditional != nil {
 				conditional = append(conditional, line)
 				continue
 			}
-			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			key, _, ok := splitDirective(line)
+			if !ok {
 				out = append(out, line)
 				continue
 			}
-			// sshd separates a keyword from its value with spaces, a tab
-			// or an equals sign.
-			fields := strings.FieldsFunc(trimmed, func(r rune) bool {
-				return r == ' ' || r == '\t' || r == '='
-			})
-			if len(fields) == 0 {
-				out = append(out, line)
-				continue
-			}
-			key := strings.ToLower(fields[0])
 			if key == "match" {
 				conditional = []string{line}
 				continue
@@ -482,15 +797,15 @@ func applyDirectives(content string, changes map[string]string, header bool) str
 				continue
 			}
 			if seen[key] {
-				out = append(out, "# "+line+"  # superseded, set above by Just Dashboard")
+				out = append(out, "# "+strings.TrimSpace(line)+"  # superseded, set above by Just Dashboard")
 				continue
 			}
 			seen[key] = true
 			if value == "" {
-				out = append(out, "# "+line+"  # removed by Just Dashboard")
+				out = append(out, "# "+strings.TrimSpace(line)+"  # removed by Just Dashboard")
 				continue
 			}
-			out = append(out, canonicalDirective(key)+" "+value)
+			out = append(out, lines(key, value)...)
 		}
 	}
 	missing := []string{}
@@ -509,14 +824,14 @@ func applyDirectives(content string, changes map[string]string, header bool) str
 		}
 		if header && content == "" {
 			out = append(out,
-				"# Written by Just Dashboard. Included from sshd_config, which reads the",
-				"# first value it finds for a keyword — so these override the settings",
-				"# further down in sshd_config rather than being overridden by them.")
+				"# Written by Just Dashboard. Named to sort before the other drop-ins,",
+				"# because sshd keeps the first value it reads for a keyword: these",
+				"# override cloud-init's and the distribution's files and sshd_config.")
 		} else {
 			out = append(out, "# Set by Just Dashboard")
 		}
 		for _, key := range missing {
-			out = append(out, canonicalDirective(key)+" "+changes[key])
+			out = append(out, lines(key, changes[key])...)
 		}
 	}
 	if conditional != nil {
@@ -528,23 +843,6 @@ func applyDirectives(content string, changes map[string]string, header bool) str
 	return strings.Join(out, "\n") + "\n"
 }
 
-// canonicalDirective restores sshd's own capitalisation. sshd does not care,
-// and a file where half the lines are lowercase reads as damaged.
-func canonicalDirective(key string) string {
-	for _, name := range []string{
-		"PermitRootLogin", "PasswordAuthentication", "PubkeyAuthentication",
-		"PermitEmptyPasswords", "X11Forwarding", "MaxAuthTries", "LoginGraceTime",
-		"ClientAliveInterval", "ClientAliveCountMax", "Port", "AllowUsers", "DenyUsers",
-		"AllowGroups", "DenyGroups", "AllowTcpForwarding", "GatewayPorts",
-		"AllowAgentForwarding", "PermitTunnel", "MaxSessions",
-	} {
-		if strings.EqualFold(name, key) {
-			return name
-		}
-	}
-	return key
-}
-
 func sortedKeys(m map[string]string) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -554,8 +852,13 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
+// readFileOrEmpty reads a host file this process can open as is.
 func readFileOrEmpty(path string) (string, bool) {
-	b, err := os.ReadFile(path)
+	return sshHost{}.readFile(path)
+}
+
+func (h sshHost) readFile(path string) (string, bool) {
+	b, err := os.ReadFile(h.path(path))
 	if err != nil {
 		return "", false
 	}
@@ -568,7 +871,8 @@ func readFileOrEmpty(path string) (string, bool) {
 // An existing file keeps the mode it had: sshd_config is 0644 on most
 // distributions and quietly tightening a system file to 0600 is a change
 // nobody asked for. A file being created is 0600, which is the safe default
-// for something sshd refuses to start behind if it is group-writable.
+// for something sshd refuses to start behind if it is group-writable. The
+// .bak does not end in .conf, so the drop-in directory's glob never reads it.
 func writeSSHFile(path, content string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -587,6 +891,10 @@ func writeSSHFile(path, content string) error {
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.WriteString(content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -611,7 +919,8 @@ func restoreSSHFile(path, original string, existed bool) {
 	os.Remove(path)
 }
 
-func sshdTest(ctx context.Context) (bool, string) {
+// sshdTest runs `sshd -t`.
+var sshdTest = func(ctx context.Context) (bool, string) {
 	bin, ok := sshdBinary()
 	if !ok {
 		return false, "sshd binary not found, so the configuration could not be tested"
@@ -622,46 +931,55 @@ func sshdTest(ctx context.Context) (bool, string) {
 	return err == nil, strings.TrimSpace(string(out))
 }
 
-// reloadSSH asks the daemon to re-read its configuration. The unit is called
-// ssh on Debian-family systems and sshd on the others, and there is no way to
-// know which without trying — so both are tried, and the socket-activated
-// arrangement on recent Ubuntu is why ssh.socket is in the list too.
+// reloadSSH is reloadSSHD for a caller that only needs to know it failed.
 func reloadSSH(ctx context.Context) error {
+	_, err := reloadSSHD(ctx)
+	return err
+}
+
+// reloadSSHD asks a running sshd to re-read its configuration, and reports
+// whether one was running. `try-reload-or-restart` is the verb because it
+// leaves a stopped unit stopped: saving a setting used to start an sshd the
+// operator had stopped, as a side effect nobody asked for. The unit systemd
+// says runs sshd is tried first, then both names: ssh on the Debian family,
+// sshd elsewhere. Behind Ubuntu's ssh.socket an inactive ssh.service is the
+// normal state, and the next connection starts sshd with the new files.
+var reloadSSHD = func(ctx context.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	var last string
-	try := func(name string, args ...string) bool {
-		if !hostexec.AvailableOnHost(name) {
-			return false
+	if !hostexec.AvailableOnHost("systemctl") {
+		// Not a host this installs on; the SysV and OpenRC verbs are kept so
+		// a hand-installed dashboard is not told nothing could be reloaded.
+		for _, unit := range []string{"sshd", "ssh"} {
+			for _, argv := range [][]string{{"rc-service", unit, "reload"}, {"service", unit, "reload"}} {
+				if hostexec.AvailableOnHost(argv[0]) && hostexec.CommandOnHost(ctx, argv[0], argv[1:]...).Run() == nil {
+					return true, nil
+				}
+			}
 		}
-		out, err := hostexec.CommandOnHost(ctx, name, args...).CombinedOutput()
+		return false, fmt.Errorf("no ssh service responded to a reload")
+	}
+	svc := readSSHService(ctx)
+	if svc != nil && svc.Active != "active" && svc.Active != "reloading" {
+		return false, nil
+	}
+	units := []string{}
+	if svc != nil && svc.Unit != "" {
+		units = append(units, svc.Unit)
+	}
+	units = append(units, sshServiceUnits...)
+	var last string
+	for _, unit := range units {
+		out, err := hostexec.CommandOnHost(ctx, "systemctl", "try-reload-or-restart", unit).CombinedOutput()
 		if err == nil {
-			return true
+			return true, nil
 		}
 		if text := strings.TrimSpace(string(out)); text != "" {
 			last = text
-		}
-		return false
-	}
-	for _, unit := range []string{"ssh", "sshd", "ssh.socket"} {
-		if try("systemctl", "reload-or-restart", unit) {
-			return nil
-		}
-	}
-	// Not every server runs systemd. Alpine and Devuan are the ones this
-	// dashboard is most likely to meet — an OpenRC or SysV host would
-	// otherwise be told its configuration was written and could not be picked
-	// up, which is true only because nothing looked for the right command.
-	for _, unit := range []string{"sshd", "ssh"} {
-		if try("rc-service", unit, "reload") {
-			return nil
-		}
-		if try("service", unit, "reload") {
-			return nil
 		}
 	}
 	if last == "" {
 		last = "no ssh service responded to a reload"
 	}
-	return fmt.Errorf("%s", last)
+	return false, fmt.Errorf("%s", last)
 }

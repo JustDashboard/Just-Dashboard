@@ -1,0 +1,163 @@
+package netsec
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// A signature's detail is its rule: the text Suricata matched, where it is
+// written, whether it is still enabled, and what it cites. An alert carries
+// only the message and the id; the rule is in the files suricata.yaml loads,
+// which the page's read does not open (they are tens of megabytes), so the
+// rule is looked up on demand, one id at a time.
+
+// ErrRuleNotFound is a signature id no loaded rule file holds: a rule since
+// removed by an update, or one an alert carried from a file no longer loaded.
+var ErrRuleNotFound = errors.New("no loaded rule file holds this signature")
+
+// SuricataRule is one rule as its file has it.
+type SuricataRule struct {
+	SignatureID int    `json:"signatureId"`
+	Rev         int    `json:"rev,omitempty"`
+	Message     string `json:"message,omitempty"`
+	Classtype   string `json:"classtype,omitempty"`
+	// Action is the rule's first word: alert, drop, reject, pass.
+	Action string `json:"action"`
+	// Enabled is false for a rule that is in the file commented out.
+	Enabled    bool                `json:"enabled"`
+	Text       string              `json:"text"`
+	File       string              `json:"file"`
+	Line       int                 `json:"line"`
+	References []SuricataReference `json:"references"`
+}
+
+// SuricataReference is one reference: option of a rule, with a link where the
+// kind names a place to read it.
+type SuricataReference struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+	URL   string `json:"url,omitempty"`
+}
+
+// maxRuleLine bounds one rule's line; the longest in the ET set is a few
+// kilobytes.
+const maxRuleLine = 64 << 10
+
+var (
+	ruleOptionRe = regexp.MustCompile(`(?:^|;)\s*([a-z_.]+)\s*(?::\s*((?:\\.|[^;\\])*))?`)
+	ruleSidRe    = regexp.MustCompile(`(?:^|[;(\s])sid\s*:\s*(\d+)\s*;`)
+)
+
+// SuricataRule finds the rule with this signature id in the files
+// suricata.yaml loads. Each file is read once, line by line, and a line is
+// parsed only when it names the id, so the scan is linear in the files' size.
+func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, error) {
+	if sid < 1 {
+		return nil, errors.New("a signature id is a positive number")
+	}
+	if !hasTool("suricata") {
+		return nil, errors.New("suricata is not installed on this host")
+	}
+	svc := readSuricataService(ctx)
+	layout := readSuricataLayout(ctx, svc.Config)
+	needle := []byte(strconv.Itoa(sid))
+	for _, path := range layout.RuleFiles {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		rule, err := findRule(path, sid, needle)
+		if err != nil || rule == nil {
+			continue
+		}
+		return rule, nil
+	}
+	return nil, ErrRuleNotFound
+}
+
+func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
+	f, err := os.Open(hostPath(path))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(io.LimitReader(f, maxRuleFileBytes))
+	sc.Buffer(make([]byte, 0, 64<<10), maxRuleLine)
+	n := 0
+	for sc.Scan() {
+		n++
+		line := sc.Bytes()
+		if !bytes.Contains(line, needle) {
+			continue
+		}
+		if rule := parseRuleLine(string(line), sid); rule != nil {
+			rule.File, rule.Line = path, n
+			return rule, nil
+		}
+	}
+	return nil, sc.Err()
+}
+
+// parseRuleLine reads one line as a rule with this id, or nil where it is not.
+func parseRuleLine(line string, sid int) *SuricataRule {
+	text := strings.TrimSpace(line)
+	enabled := true
+	if strings.HasPrefix(text, "#") {
+		enabled = false
+		text = strings.TrimSpace(strings.TrimLeft(text, "#"))
+	}
+	open := strings.IndexByte(text, '(')
+	if open < 0 || !strings.HasSuffix(text, ")") {
+		return nil
+	}
+	options := text[open+1 : len(text)-1]
+	m := ruleSidRe.FindStringSubmatch(options)
+	if m == nil || m[1] != strconv.Itoa(sid) {
+		return nil
+	}
+	action, _, _ := strings.Cut(text, " ")
+	rule := &SuricataRule{SignatureID: sid, Action: action, Enabled: enabled, Text: text, References: []SuricataReference{}}
+	for _, opt := range ruleOptionRe.FindAllStringSubmatch(options, -1) {
+		value := strings.TrimSpace(opt[2])
+		switch opt[1] {
+		case "msg":
+			value = strings.TrimSuffix(strings.TrimPrefix(value, `"`), `"`)
+			rule.Message = strings.NewReplacer(`\"`, `"`, `\;`, `;`, `\\`, `\`).Replace(value)
+		case "rev":
+			rule.Rev, _ = strconv.Atoi(value)
+		case "classtype":
+			rule.Classtype = value
+		case "reference":
+			kind, ref, ok := strings.Cut(value, ",")
+			if !ok {
+				continue
+			}
+			kind, ref = strings.TrimSpace(kind), strings.TrimSpace(ref)
+			rule.References = append(rule.References, SuricataReference{Kind: kind, Value: ref, URL: referenceURL(kind, ref)})
+		}
+	}
+	return rule
+}
+
+// referenceURL is where a reference of a known kind is read, as Suricata's
+// own reference.config names them. Only https links are made.
+func referenceURL(kind, value string) string {
+	switch strings.ToLower(kind) {
+	case "url":
+		v := strings.TrimPrefix(strings.TrimPrefix(value, "http://"), "https://")
+		return "https://" + v
+	case "cve":
+		return "https://nvd.nist.gov/vuln/detail/CVE-" + strings.TrimPrefix(strings.ToUpper(value), "CVE-")
+	case "bugtraq":
+		return "https://www.securityfocus.com/bid/" + value
+	case "md5", "et_id":
+		return ""
+	}
+	return ""
+}

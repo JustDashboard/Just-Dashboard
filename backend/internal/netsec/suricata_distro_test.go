@@ -1,0 +1,299 @@
+package netsec
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The suricata-<distro>-* fixtures were captured from each distribution's own
+// Suricata package installed in a throwaway container: `suricata -V`,
+// `suricata --dump-config`, `systemctl show -p ExecStart -p EnvironmentFiles
+// -p Environment suricata` (the unit file read back as systemd prints it),
+// the environment file that unit reads, and a minute of eve.json from
+// Suricata capturing on the container's interface with the package's own
+// rules or none. Container addresses were replaced with documentation ones.
+
+type suricataDistro struct {
+	name       string
+	version    string
+	envFile    string // the environment file the unit reads, "" where none
+	ruleDir    string
+	mode       string
+	modeSource string
+	iface      string // the interface the unit itself names, "" for suricata.yaml's
+	ifaceFrom  string
+}
+
+var suricataDistros = []suricataDistro{
+	// Ubuntu 22.04 loads its rules from /etc/suricata/rules while
+	// suricata-update writes /var/lib/suricata/rules.
+	{"ubuntu2204", "6.0.4", "", "/etc/suricata/rules", "ids", "the service's command line", "", ""},
+	{"ubuntu2404", "7.0.3", "", "/var/lib/suricata/rules", "ids", "the service's command line", "", ""},
+	{"ubuntu2604", "8.0.3", "", "/var/lib/suricata/rules", "ids", "the service's command line", "", ""},
+	{"debian13", "7.0.10", "", "/var/lib/suricata/rules", "ids", "the service's command line", "", ""},
+	// The RHEL family names the interface in OPTIONS of /etc/sysconfig/suricata.
+	{"rocky9", "7.0.17", "/etc/sysconfig/suricata", "/var/lib/suricata/rules", "ids", "OPTIONS in /etc/sysconfig/suricata", "eth0", "OPTIONS"},
+	{"fedora", "8.0.8", "/etc/sysconfig/suricata", "/var/lib/suricata/rules", "ids", "OPTIONS in /etc/sysconfig/suricata", "eth0", "OPTIONS"},
+	// openSUSE puts even -c in SURICATA_OPTIONS.
+	{"tumbleweed", "8.0.8", "/etc/sysconfig/suricata", "/var/lib/suricata/rules", "ids", "SURICATA_OPTIONS in /etc/sysconfig/suricata", "eth0", "SURICATA_OPTIONS"},
+}
+
+func distroService(t *testing.T, d suricataDistro) suricataService {
+	t.Helper()
+	env, _ := os.ReadFile(filepath.Join("testdata", "suricata-"+d.name+"-envfile.txt"))
+	return parseSuricataService(testdata(t, "suricata-"+d.name+"-show.txt"), func(path string) (string, error) {
+		if path == d.envFile && env != nil {
+			return string(env), nil
+		}
+		return "", os.ErrNotExist
+	})
+}
+
+func TestSuricataReadsEveryDistributionsLayout(t *testing.T) {
+	for _, d := range suricataDistros {
+		t.Run(d.name, func(t *testing.T) {
+			if m := versionRe.FindStringSubmatch(testdata(t, "suricata-"+d.name+"-version.txt")); m == nil || m[1] != d.version {
+				t.Fatalf("version = %v", m)
+			}
+			layout := parseDumpConfig(testdata(t, "suricata-"+d.name+"-dump-config.txt"))
+			if layout.Eve != "/var/log/suricata/eve.json" || layout.EveNote != "" {
+				t.Fatalf("eve = %q (%s)", layout.Eve, layout.EveNote)
+			}
+			if layout.RuleDir != d.ruleDir || fmt.Sprint(layout.RuleFiles) != "["+d.ruleDir+"/suricata.rules]" {
+				t.Fatalf("rules = %q %v", layout.RuleDir, layout.RuleFiles)
+			}
+			if fmt.Sprint(layout.AfPacket) != "[eth0]" || layout.AfPacketIPS {
+				t.Fatalf("af-packet = %v ips=%v", layout.AfPacket, layout.AfPacketIPS)
+			}
+
+			svc := distroService(t, d)
+			if !svc.Read || svc.Config != "/etc/suricata/suricata.yaml" || svc.Capture != "af-packet" || svc.Queue {
+				t.Fatalf("service = %+v", svc)
+			}
+			if svc.Iface != d.iface || svc.IfaceVar != d.ifaceFrom || (d.iface != "" && svc.IfaceFile != d.envFile) {
+				t.Fatalf("interface %q from %q in %q", svc.Iface, svc.IfaceVar, svc.IfaceFile)
+			}
+			mode, source, via := suricataModeOf(svc, layout)
+			if mode != d.mode || source != d.modeSource || via != "" {
+				t.Fatalf("mode %q from %q via %q", mode, source, via)
+			}
+		})
+	}
+}
+
+// What the page offers each distribution: where the choice of interface is
+// written, and that it is offered at all.
+func TestSuricataInterfaceChoiceOnEveryDistribution(t *testing.T) {
+	for _, d := range suricataDistros {
+		t.Run(d.name, func(t *testing.T) {
+			h := newSuricataHost(t)
+			h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+			svc := distroService(t, d)
+			svc.Config = suricataYAML
+			layout := parseDumpConfig(testdata(t, "suricata-"+d.name+"-dump-config.txt"))
+			in := suricataInterfaces(svc, layout, "ids")
+			if !in.Editable || fmt.Sprint(in.Configured) != "[eth0]" || len(in.Missing) != 0 || len(in.Down) != 0 {
+				t.Fatalf("interfaces = %+v", in)
+			}
+			want := "suricata.yaml"
+			if d.envFile != "" {
+				want = d.ifaceFrom + " in " + d.envFile
+			}
+			if in.Source != want {
+				t.Fatalf("source = %q, want %q", in.Source, want)
+			}
+			// The containers' ends of veth pairs are not offered.
+			for _, hi := range in.Host {
+				if hi.Kind == "virtual" {
+					t.Fatalf("offered %s", hi.Name)
+				}
+			}
+		})
+	}
+}
+
+// The RHEL family's interface is moved in the environment file, word for
+// word, and suricata.yaml is left alone.
+func TestPlanSuricataInterfaceRewritesTheEnvironmentFile(t *testing.T) {
+	for _, d := range suricataDistros {
+		if d.envFile == "" {
+			continue
+		}
+		t.Run(d.name, func(t *testing.T) {
+			h := newSuricataHost(t)
+			h.file("suricata.yaml", testdata(t, "suricata-yaml-afpacket.txt"))
+			env := strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-envfile.txt"), "/etc/suricata/suricata.yaml", suricataYAML)
+			h.file("sysconfig-suricata", env)
+			envPath := filepath.Join(h.dir, "sysconfig-suricata")
+			h.execs = strings.ReplaceAll(testdata(t, "suricata-"+d.name+"-show.txt"), d.envFile, envPath)
+			plan, err := New().PlanSuricataInterface(t.Context(), "ens4")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan.File != envPath || plan.Previous != "eth0" {
+				t.Fatalf("plan = %+v", plan)
+			}
+			before, after := strings.Split(env, "\n"), strings.Split(plan.content, "\n")
+			changed := 0
+			for i := range before {
+				if before[i] != after[i] {
+					changed++
+					if !strings.Contains(after[i], "-i ens4") || strings.Contains(after[i], "eth0") {
+						t.Fatalf("line = %q", after[i])
+					}
+				}
+			}
+			if len(before) != len(after) || changed != 1 {
+				t.Fatalf("%d lines changed", changed)
+			}
+			// Applied, it is the environment file that changes.
+			calls := longHost(t, h, nil, nil)
+			if err := New().ApplySuricataInterface(t.Context(), plan, &recordingLines{}); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := os.ReadFile(envPath)
+			if !strings.Contains(string(got), "-i ens4") {
+				t.Fatalf("file = %q", got)
+			}
+			if yaml, _ := os.ReadFile(suricataYAML); string(yaml) != testdata(t, "suricata-yaml-afpacket.txt") {
+				t.Fatal("suricata.yaml changed")
+			}
+			if strings.Join(*calls, "\n") != "suricata -T -c "+suricataYAML+"\nsystemctl restart suricata" {
+				t.Fatalf("calls = %q", *calls)
+			}
+		})
+	}
+}
+
+// Each distribution's eve.json, as its own Suricata wrote it, reads.
+func TestSuricataReadsEveryDistributionsEve(t *testing.T) {
+	for _, d := range suricataDistros {
+		path := filepath.Join("testdata", "suricata-"+d.name+"-eve.json")
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		t.Run(d.name, func(t *testing.T) {
+			eve := []byte(testdata(t, "suricata-"+d.name+"-eve.json"))
+			c := latestCapture(eve)
+			if c == nil || c.At == "" {
+				t.Fatalf("capture = %+v", c)
+			}
+			for _, a := range parseEveAlerts(eve) {
+				if a.SignatureID == 0 || a.Signature == "" || a.Time == "" || a.SrcIP == "" || a.Severity == 0 {
+					t.Fatalf("alert = %+v", a)
+				}
+				if a.Action != "allowed" && a.Action != "blocked" {
+					t.Fatalf("action = %q", a.Action)
+				}
+			}
+		})
+	}
+}
+
+func TestParseDumpConfigFindsTheEveOutput(t *testing.T) {
+	tests := []struct {
+		name, dump, eve, note string
+	}{
+		{"absolute filename", "default-log-dir = /var/log/suricata/\noutputs.0.eve-log.enabled = yes\noutputs.0.eve-log.filetype = regular\noutputs.0.eve-log.filename = /srv/ids/eve.json\n", "/srv/ids/eve.json", ""},
+		{"no filetype is a regular file", "default-log-dir = /var/log/suricata\noutputs.0.eve-log.enabled = yes\noutputs.0.eve-log.filename = alerts.json\n", "/var/log/suricata/alerts.json", ""},
+		{"first enabled wins", "default-log-dir = /l\noutputs.0.eve-log.enabled = no\noutputs.0.eve-log.filename = a.json\noutputs.1.eve-log.enabled = yes\noutputs.1.eve-log.filename = b.json\n", "/l/b.json", ""},
+		{"sent to syslog", "default-log-dir = /l\noutputs.0.eve-log.enabled = yes\noutputs.0.eve-log.filetype = syslog\n", "", "syslog"},
+		{"named per hour", "default-log-dir = /l\noutputs.0.eve-log.enabled = yes\noutputs.0.eve-log.filename = eve-%Y%m%d%H.json\n", "", "%"},
+		{"disabled", "default-log-dir = /l\noutputs.0.eve-log.enabled = no\n", "", "enables no eve-log"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			l := parseDumpConfig(tc.dump)
+			if l.Eve != tc.eve || (tc.note != "" && !strings.Contains(l.EveNote, tc.note)) {
+				t.Fatalf("eve %q note %q", l.Eve, l.EveNote)
+			}
+		})
+	}
+	l := parseDumpConfig("default-rule-path = /r\nrule-files.0 = a.rules\nrule-files.1 = /abs/b.rules\naf-packet.0.interface = ens4\naf-packet.0.copy-mode = ips\naf-packet.1.interface = default\n")
+	if fmt.Sprint(l.RuleFiles) != "[/r/a.rules /abs/b.rules]" || fmt.Sprint(l.AfPacket) != "[ens4]" || !l.AfPacketIPS {
+		t.Fatalf("layout = %+v", l)
+	}
+}
+
+func TestParseSuricataServiceExpandsAsSystemdDoes(t *testing.T) {
+	read := func(files map[string]string) func(string) (string, error) {
+		return func(p string) (string, error) {
+			if b, ok := files[p]; ok {
+				return b, nil
+			}
+			return "", errors.New("no such file")
+		}
+	}
+	tests := []struct {
+		name, show string
+		files      map[string]string
+		check      func(suricataService) bool
+	}{
+		{"queue in the environment file", "ExecStart={ argv[]=/sbin/suricata -c /etc/suricata/suricata.yaml $OPTIONS ; }\nEnvironmentFiles=/etc/sysconfig/suricata (ignore_errors=yes)\n",
+			map[string]string{"/etc/sysconfig/suricata": `OPTIONS="-q 0 --user suricata"`},
+			func(s suricataService) bool {
+				return s.Read && s.Queue && s.QueueFrom == "OPTIONS in /etc/sysconfig/suricata"
+			}},
+		{"-q1 glued", "ExecStart={ argv[]=/usr/bin/suricata -q1 -c /e.yaml ; }\n", nil,
+			func(s suricataService) bool { return s.Queue && s.Config == "/e.yaml" }},
+		{"--af-packet=ens4 on the unit", "ExecStart={ argv[]=/usr/bin/suricata --af-packet=ens4 ; }\n", nil,
+			func(s suricataService) bool {
+				return s.Iface == "ens4" && s.IfaceFile == "" && s.Capture == "af-packet"
+			}},
+		{"${VAR} stays one word", "ExecStart={ argv[]=/usr/bin/suricata -c ${CONF} -i eth0 ; }\nEnvironment=CONF=/etc/s/suricata.yaml\n", nil,
+			func(s suricataService) bool { return s.Config == "/etc/s/suricata.yaml" && s.Iface == "eth0" }},
+		{"unread environment file is not known", "ExecStart={ argv[]=/sbin/suricata -c /etc/suricata/suricata.yaml $OPTIONS ; }\nEnvironmentFiles=/etc/sysconfig/suricata (ignore_errors=yes)\n", nil,
+			func(s suricataService) bool { return !s.Read && s.Config == "/etc/suricata/suricata.yaml" }},
+		{"-c whose value did not expand", "ExecStart={ argv[]=/usr/bin/suricata -c $SURCONF --pidfile /run/s.pid ; }\n", nil,
+			func(s suricataService) bool { return !s.Read && s.Config == "" }},
+		{"pcap is not af-packet", "ExecStart={ argv[]=/usr/bin/suricata --pcap=eth0 ; }\n", nil,
+			func(s suricataService) bool { return s.Capture == "pcap" && s.Iface == "eth0" }},
+		{"no unit", "", nil, func(s suricataService) bool { return !s.Read && s.Capture == "" }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if s := parseSuricataService(tc.show, read(tc.files)); !tc.check(s) {
+				t.Fatalf("service = %+v", s)
+			}
+		})
+	}
+}
+
+func TestSetEnvInterface(t *testing.T) {
+	tests := []struct{ body, name, old, want string }{
+		{`OPTIONS="-i eth0 --user suricata "`, "OPTIONS", "eth0", `OPTIONS="-i ens4 --user suricata "`},
+		{`SURICATA_OPTIONS="-c /etc/suricata/suricata.yaml -i eth0"`, "SURICATA_OPTIONS", "eth0", `SURICATA_OPTIONS="-c /etc/suricata/suricata.yaml -i ens4"`},
+		{"# OPTIONS=\"-i eth0\"\nOPTIONS=\"--af-packet=eth0\"", "OPTIONS", "eth0", "# OPTIONS=\"-i eth0\"\nOPTIONS=\"--af-packet=ens4\""},
+		// eth0 inside eth01 is not eth0.
+		{`OPTIONS="-i eth01"`, "OPTIONS", "eth0", ""},
+	}
+	for _, tc := range tests {
+		got, err := setEnvInterface(tc.body, tc.name, tc.old, "ens4")
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("%q: rewrote to %q", tc.body, got)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Errorf("%q: got %q, %v", tc.body, got, err)
+		}
+	}
+}
+
+func TestSystemdTime(t *testing.T) {
+	for in, want := range map[string]string{
+		"Thu 2026-12-10 08:14:31 UTC":   "2026-12-10T08:14:31Z",
+		"Thu 2026-12-10 10:14:31 +0200": "2026-12-10T08:14:31Z",
+		"n/a":                           "0001-01-01T00:00:00Z",
+		"":                              "0001-01-01T00:00:00Z",
+	} {
+		if got := systemdTime(in).Format("2006-01-02T15:04:05Z07:00"); got != want {
+			t.Errorf("systemdTime(%q) = %s, want %s", in, got, want)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import {
   Cross,
   LockOpen,
@@ -14,9 +15,24 @@ import { get, post } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { Fail2banJail, JailConfig, JailParamResult, JailPolicy } from "@/lib/types"
 import { usePoll, type PollState } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { EmptyNote, EmptyState, Notice } from "@/components/state"
+import { Detail, DetailList } from "@/components/detail-list"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
+import { EmptyNote, Notice } from "@/components/state"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  policyWords,
+  readsNothing,
+  spanWords,
+  watchWords,
+} from "@/components/security/intrusion-model"
 import { LoadingRows } from "@/components/loading"
 import { ProductLogo } from "@/components/product-logo"
 import { jailProduct } from "@/components/security/marks"
@@ -63,18 +79,22 @@ export function useJailRelease(onChanged: () => void) {
   return { busy, releaseAll }
 }
 
+/** Watches, Failing and Total as columns of their own only where the table has the width. */
+const OWN_COLUMN = "hidden @4xl/jails:table-cell"
+const SECOND_LINE = "@4xl/jails:hidden"
+
 /**
- * Every jail as a card you open, one line each.
+ * The jails, as a table read down its columns (D7): the jail, what it reads
+ * (its files, or the journal and the match), who is failing inside its
+ * window now, who it holds now, its bans since fail2ban started, and its
+ * policy in words. The name opens the jail's page; `⋯` holds Tune and Release
+ * all.
  *
- * A jail is a destination: its page holds the addresses it has banned, the
- * policy it runs and the way to ban by hand, so its row takes the lit edge
- * §16 gives to things you take. The row is one height whatever the jail
- * holds. Its counts stand in columns at the row's end so a run of jails is
- * scanned down them, and its state is one word. It used to carry a band of
- * four readings and a meter under its line, which made a jail a row and a
- * half and said again what the tiles over it had said.
+ * It was a card per jail with an arrow at its end and its counts as figures
+ * in fixed boxes; a table lines the counts up without the boxes, and a file
+ * the host does not keep is said in the column that names it.
  */
-export function JailsPanel({
+export function JailsTable({
   jails,
   canManage,
   clientIp,
@@ -90,80 +110,59 @@ export function JailsPanel({
   const { busy, releaseAll } = useJailRelease(onChanged)
 
   return (
-    <>
-      <Panel plain>
-        <PanelHeader
-          title="Jails"
-          actions={
-            jails.length > 0 ? (
-              <span className="numeric text-hint text-muted-foreground">{jails.length}</span>
-            ) : undefined
-          }
-        />
-        <PanelBody flush className="pt-3">
-          {jails.length === 0 ? (
-            <EmptyState
-              icon={Slash}
-              title="No jails configured"
-              description="A running fail2ban with no jails bans nobody. Enable at least the sshd jail."
-            />
-          ) : (
-            <ChoiceList className="animate-rise">
-              {jails.map((jail) => {
-                const verbs: Verb[] = [
-                  {
-                    key: "tune",
-                    label: "Tune",
-                    icon: SettingsSliders,
-                    run: () => setTuning(jail.name),
-                  },
-                  {
-                    key: "release",
-                    label: "Release every ban",
-                    icon: LockOpen,
-                    disabled: busy || jail.bannedIps.length === 0,
-                    run: () => void releaseAll(jail.name),
-                  },
-                ]
-                return (
-                  <ChoiceRow
+    <Section title="Jails" count={jails.length}>
+      {jails.length === 0 ? (
+        <EmptyNote>No jail is enabled, so fail2ban bans nobody. Enable the sshd jail.</EmptyNote>
+      ) : (
+        <div className="@container/jails min-w-0">
+          <Panel framed>
+            <Table aria-label="Jails">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">Jail</TableHead>
+                  <TableHead className={OWN_COLUMN}>Watches</TableHead>
+                  <TableHead className={cn("text-right", OWN_COLUMN)}>Failing</TableHead>
+                  <TableHead className="text-right">Banned</TableHead>
+                  <TableHead className={cn("text-right", OWN_COLUMN)}>Total</TableHead>
+                  <TableHead className={cn(!canManage && "pr-5")}>Policy</TableHead>
+                  {canManage && (
+                    <TableHead className="pr-5">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {jails.map((jail) => (
+                  <JailRow
                     key={jail.name}
-                    verb={jail.name}
-                    href={jailHref(jail.name)}
-                    leading={<JailMark name={jail.name} />}
-                    title={jail.name}
-                    description={
-                      <span className="font-mono">
-                        {jail.fileList.join(", ") || "no log named"}
-                      </span>
-                    }
-                    trailing={
-                      <>
-                        <JailFigure value={jail.currentlyFailed} label="failing now" />
-                        <JailFigure value={jail.totalBanned} label="bans in total" />
-                        <Status
-                          className="w-28 max-sm:w-auto"
-                          tone={jail.currentlyBanned > 0 ? "warning" : "running"}
-                          label={
-                            jail.currentlyBanned > 0
-                              ? `${jail.currentlyBanned} banned now`
-                              : "Watching"
-                          }
-                        />
-                      </>
-                    }
-                    actions={
-                      canManage ? (
-                        <VerbMenu verbs={verbs} label={`Actions for ${jail.name}`} />
-                      ) : undefined
+                    jail={jail}
+                    verbs={
+                      canManage
+                        ? [
+                            {
+                              key: "tune",
+                              label: "Tune",
+                              icon: SettingsSliders,
+                              run: () => setTuning(jail.name),
+                            },
+                            {
+                              key: "release",
+                              label: "Release all",
+                              icon: LockOpen,
+                              disabled: busy || jail.currentlyBanned === 0,
+                              run: () => void releaseAll(jail.name),
+                            },
+                          ]
+                        : undefined
                     }
                   />
-                )
-              })}
-            </ChoiceList>
-          )}
-        </PanelBody>
-      </Panel>
+                ))}
+              </TableBody>
+            </Table>
+          </Panel>
+        </div>
+      )}
 
       {tuning && (
         <JailTuning
@@ -174,137 +173,193 @@ export function JailsPanel({
           onSaved={onChanged}
         />
       )}
-    </>
+    </Section>
   )
 }
 
-/**
- * One of a jail's counts, in a fixed measure so a column of cards lines up
- * the way a table's columns do. It goes quiet at zero: a column of grey
- * noughts is not a signal.
- */
-function JailFigure({ value, label }: { value: number; label: string }) {
-  return (
-    <span className="flex w-24 shrink-0 flex-col items-end pr-3 max-md:hidden">
-      <span
-        className={cn(
-          "numeric text-body leading-5 font-medium",
-          value === 0 && "text-muted-foreground",
-        )}
-      >
-        {value.toLocaleString()}
-      </span>
-      <span className="text-hint leading-4 text-muted-foreground">{label}</span>
+function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
+  const watch = watchWords(jail)
+  const blind = readsNothing(jail)
+  const policy = policyWords(jail)
+  const watches = (
+    <span
+      className={cn(
+        "block truncate font-mono text-hint",
+        blind || jail.error ? "text-warning" : "text-muted-foreground",
+      )}
+      title={watch.text}
+    >
+      {jail.error
+        ? "not answering"
+        : blind
+          ? `${jail.missing!.join(", ")} missing`
+          : watch.journal
+            ? `journal ${watch.text}`
+            : watch.text}
     </span>
   )
+  return (
+    <TableRow data-slot="jail-row" data-jail={jail.name}>
+      <TableCell className="w-[40%] max-w-0 py-2.5 pl-5 @4xl/jails:w-[22%]">
+        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
+          <JailMark
+            name={jail.name}
+            className="size-5 rounded-sm [&_img]:size-3.5 [&>svg]:size-3"
+          />
+          <Link
+            href={jailHref(jail.name)}
+            className="truncate rounded-sm font-mono font-medium focus-ring hover:underline"
+          >
+            {jail.name}
+          </Link>
+        </span>
+        <span className={SECOND_LINE}>{watches}</span>
+      </TableCell>
+      <TableCell className={cn("max-w-0 py-2.5 @4xl/jails:w-[30%]", OWN_COLUMN)}>
+        {watches}
+      </TableCell>
+      <TableCell
+        className={cn("numeric py-2.5 text-right", OWN_COLUMN, figureInk(jail.currentlyFailed))}
+      >
+        {jail.currentlyFailed.toLocaleString()}
+      </TableCell>
+      <TableCell
+        className={cn(
+          "numeric py-2.5 text-right",
+          jail.currentlyBanned > 0 ? "text-warning" : "text-muted-foreground",
+        )}
+      >
+        {jail.currentlyBanned.toLocaleString()}
+      </TableCell>
+      <TableCell
+        className={cn("numeric py-2.5 text-right", OWN_COLUMN, figureInk(jail.totalBanned))}
+      >
+        {jail.totalBanned.toLocaleString()}
+      </TableCell>
+      <TableCell className={cn("w-full max-w-0 py-2.5 text-muted-foreground", !verbs && "pr-5")}>
+        <span className="block truncate" title={policy}>
+          {policy ?? "—"}
+        </span>
+      </TableCell>
+      {verbs && (
+        <TableCell className="py-2 pr-5 text-right">
+          <VerbMenu verbs={verbs} label={`Actions for ${jail.name}`} />
+        </TableCell>
+      )}
+    </TableRow>
+  )
+}
+
+/** A count goes quiet at zero: a column of grey noughts is not a signal. */
+const figureInk = (value: number) => (value === 0 ? "text-muted-foreground" : undefined)
+
+/** A policy value's key as the reader knows it. */
+const VALUE_NAMES: Record<string, string> = {
+  maxretry: "Failures",
+  findtime: "Window",
+  bantime: "Ban",
+}
+
+/** A policy value in words: seconds as a span, a count as itself. */
+function valueWords(key: string, raw: string): string {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return raw
+  if (key === "maxretry") return n.toLocaleString()
+  return spanWords(n) ?? raw
 }
 
 /**
- * What the jail's numbers and actions mean together: the rule as a sentence,
- * what it reads, what each action does with a ban, and — for sshd — whether
- * the ban lands on the port sshd actually listens on. Values the running
- * server holds that the dashboard's drop-in would change at the next start
- * are marked, since a restart is when that difference stops being invisible.
+ * A jail's policy as definitions: the rule in a sentence, then each number
+ * in words with what a restart would change beside it (a value the running
+ * server holds that the dashboard's drop-in does not is the one a restart
+ * puts back), and the addresses it never bans.
  */
-export function JailPolicySection({ policy }: { policy: PollState<JailPolicy> }) {
+export function JailPolicyList({ policy }: { policy: PollState<JailPolicy> }) {
   const { data, error, loading } = policy
+  if (loading && !data) return <LoadingRows rows={4} hold />
+  if ((error && !data) || data?.error || (data && !Array.isArray(data.values)))
+    return <EmptyNote>{data?.error ?? "The policy could not be read."}</EmptyNote>
+  if (!data) return null
   return (
-    <Panel plain aria-label="Policy">
-      <PanelHeader title="Policy" />
-      <PanelBody flush className="space-y-3 pt-3">
-        {loading && !data ? (
-          <LoadingRows rows={4} hold />
-        ) : error && !data ? (
-          <EmptyNote>The policy could not be read.</EmptyNote>
-        ) : data?.error ? (
-          <EmptyNote>{data.error}</EmptyNote>
-        ) : data && !Array.isArray(data.findings) ? (
-          // An answer that is not a policy is not one to draw half of.
-          <EmptyNote>The policy could not be read.</EmptyNote>
-        ) : data ? (
-          <>
-            {data.findings.map((finding) => (
-              <Notice
-                key={finding.text}
-                tone={finding.level === "critical" ? "danger" : "warning"}
-                title={finding.level === "critical" ? "Bans here do not stop the traffic" : "Check"}
+    <DetailList ruled labelWidth="fixed" size="body">
+      <Detail label="Rule">{data.rule}</Detail>
+      {data.values.map((value) => (
+        <Detail
+          key={value.key}
+          label={VALUE_NAMES[value.key] ?? value.key}
+          after={
+            value.dropIn ? (
+              <span
+                className={cn("text-hint", value.drift ? "text-warning" : "text-muted-foreground")}
               >
-                {finding.text}
-              </Notice>
+                {value.drift
+                  ? `a restart loads ${valueWords(value.key, value.dropIn)}`
+                  : "kept in the drop-in"}
+              </span>
+            ) : undefined
+          }
+        >
+          <span className="numeric">{valueWords(value.key, value.running)}</span>
+        </Detail>
+      ))}
+      <Detail label="Never banned" mono>
+        {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
+        {data.ignoreSelf && <span className="font-sans text-muted-foreground"> and this host</span>}
+      </Detail>
+    </DetailList>
+  )
+}
+
+/**
+ * What the jail does with what it reads: the log or journal match it reads,
+ * each action with whether it blocks anything, and for sshd whether the ban
+ * lands on every port sshd listens on.
+ */
+export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
+  const { data, loading } = policy
+  if (loading && !data) return <LoadingRows rows={3} hold />
+  if (!data || !Array.isArray(data.actions)) return null
+  return (
+    <DetailList ruled labelWidth="fixed" size="body">
+      <Detail label="Reads" mono>
+        {data.watches.kind === "files"
+          ? (data.watches.files ?? []).join(", ")
+          : data.watches.kind === "journal"
+            ? `journal ${data.watches.match ?? ""}`
+            : "nothing"}
+      </Detail>
+      {data.actions.map((action) => (
+        <Detail
+          key={action.name}
+          label={
+            <span className="block truncate font-mono" title={action.name}>
+              {action.name}
+            </span>
+          }
+          after={<span className="text-hint text-muted-foreground">{action.words}</span>}
+        >
+          <Status
+            verdict={action.enforces ? "ok" : "warning"}
+            label={action.enforces ? action.kind : "blocks nothing"}
+          />
+        </Detail>
+      ))}
+      {data.coverage && (
+        <Detail label="sshd ports">
+          <span className="flex flex-wrap gap-2">
+            {data.coverage.listening.map((port) => (
+              <Tag
+                key={port}
+                mono
+                tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
+              >
+                {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
+              </Tag>
             ))}
-            {/* One label track (DetailList's fixed 8rem), so the policy's
-                values start on one edge whatever its longest label is. */}
-            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-body [&>dt]:wrap-anywhere">
-              <dt className="text-muted-foreground">Rule</dt>
-              <dd className="min-w-0 font-medium">{data.rule}.</dd>
-              <dt className="text-muted-foreground">Reads</dt>
-              <dd className="min-w-0 font-mono text-hint break-words">
-                {data.watches.kind === "files"
-                  ? data.watches.files?.join(", ")
-                  : data.watches.kind === "journal"
-                    ? `journal: ${data.watches.match}`
-                    : "nothing"}
-              </dd>
-              {data.actions.map((action) => (
-                <ActionLine key={action.name} action={action} />
-              ))}
-              {data.coverage && (
-                <>
-                  <dt className="text-muted-foreground">sshd ports</dt>
-                  <dd className="flex flex-wrap gap-2">
-                    {data.coverage.listening.map((port) => (
-                      <Tag
-                        key={port}
-                        mono
-                        tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
-                      >
-                        {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
-                      </Tag>
-                    ))}
-                  </dd>
-                </>
-              )}
-              {data.values.map((value) => (
-                <PolicyValueLine key={value.key} value={value} />
-              ))}
-            </dl>
-          </>
-        ) : null}
-      </PanelBody>
-    </Panel>
-  )
-}
-
-function ActionLine({ action }: { action: JailPolicy["actions"][number] }) {
-  return (
-    <>
-      <dt className="font-mono text-hint text-muted-foreground">{action.name}</dt>
-      <dd className="min-w-0">
-        <Status
-          verdict={action.enforces ? "ok" : "warning"}
-          label={action.enforces ? action.kind : "blocks nothing"}
-        />{" "}
-        <span className="text-hint text-muted-foreground">{action.words}</span>
-      </dd>
-    </>
-  )
-}
-
-function PolicyValueLine({ value }: { value: JailPolicy["values"][number] }) {
-  return (
-    <>
-      <dt className="font-mono text-hint text-muted-foreground">{value.key}</dt>
-      <dd className="numeric">
-        {value.running}
-        {value.dropIn && (
-          <span
-            className={cn("ml-2 text-hint", value.drift ? "text-warning" : "text-muted-foreground")}
-          >
-            {value.drift ? `restart loads ${value.dropIn}` : "kept in the drop-in"}
           </span>
-        )}
-      </dd>
-    </>
+        </Detail>
+      )}
+    </DetailList>
   )
 }
 

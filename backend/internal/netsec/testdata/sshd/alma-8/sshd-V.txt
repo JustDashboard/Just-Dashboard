@@ -1,0 +1,10 @@
+unknown option -- V
+OpenSSH_8.0p1, OpenSSL 1.1.1k  FIPS 25 Mar 2021
+usage: sshd [-46DdeiqTt] [-C connection_spec] [-c host_cert_file]
+            [-E log_file] [-f config_file] [-g login_grace_time]
+            [-h host_key_file] [-o option] [-p port] [-u len]
+unknown option -- V
+OpenSSH_8.0p1, OpenSSL 1.1.1k  FIPS 25 Mar 2021
+usage: sshd [-46DdeiqTt] [-C connection_spec] [-c host_cert_file]
+            [-E log_file] [-f config_file] [-g login_grace_time]
+            [-h host_key_file] [-o option] [-p port] [-u len]

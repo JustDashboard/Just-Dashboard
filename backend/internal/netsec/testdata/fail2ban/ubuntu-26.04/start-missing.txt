@@ -1,0 +1,1 @@
+2026-12-11 12:32:21,514 fail2ban                [3663]: ERROR   Failed during configuration: Have not found any log file for sshd jail

@@ -60,7 +60,7 @@ func TestBoundaryNamesEachWayItBreaks(t *testing.T) {
 		"nothing on the dashboard's port": {func(in *BoundaryInput) { in.Listeners = in.Listeners[2:] }, "ingress", BoundaryBroken, "Nothing that is Caddy"},
 		"sockets unreadable":              {func(in *BoundaryInput) { in.ListenersRead = false }, "ingress", BoundaryUnknown, "could not be read"},
 		"tailscale down":                  {func(in *BoundaryInput) { in.TailnetUp, in.TailnetIP = false, "" }, "tailnet", BoundaryBroken, "no tailscale interface"},
-		"sshd moved off its socket":       {func(in *BoundaryInput) { in.SSHPorts = []string{"2222"} }, "ssh", BoundaryBroken, "No socket listens"},
+		"sshd moved off its socket":       {func(in *BoundaryInput) { in.SSHPorts, in.Listeners = []string{"2222"}, in.Listeners[:3] }, "ssh", BoundaryBroken, "No socket listens"},
 		"preview funnelled":               {func(in *BoundaryInput) { in.Previews = []PreviewServe{{Port: 21001}} }, "previews", BoundaryBroken, "21001 is funnelled"},
 		"shared port funnelled":           {func(in *BoundaryInput) { in.Previews = []PreviewServe{{Port: 22004}} }, "previews", BoundaryBroken, "22004 is funnelled"},
 		"shared port counted":             {func(in *BoundaryInput) { in.Previews = append(in.Previews, PreviewServe{Port: 22000, Upstream: 22000}) }, "previews", BoundaryHeld, "1 preview port and 1 shared container port"},
@@ -176,5 +176,62 @@ func TestBoundaryComparisonNamesWhatWasLost(t *testing.T) {
 func TestARuleOverTheSharedRangeCoversTheTailnetPorts(t *testing.T) {
 	if !ruleCoversPreviews("22000:22010") || !ruleCoversPreviews("22999") || ruleCoversPreviews("23000") || ruleCoversPreviews("20999") {
 		t.Fatal("ruleCoversPreviews reads the ranges wrong")
+	}
+}
+
+// The tailnet matters to the allowlist only through an entry inside it: a
+// range wider than the tailnet admits it among everything else, and a host
+// without Tailscale is not broken for it.
+func TestOnlyAnEntryInsideTheTailnetMakesItNeeded(t *testing.T) {
+	for _, tc := range []struct {
+		allow []string
+		want  string
+	}{
+		{[]string{"0.0.0.0/0", "::/0"}, BoundaryHeld},
+		{[]string{"100.0.0.0/8"}, BoundaryHeld},
+		{[]string{"192.0.2.0/24"}, BoundaryHeld},
+		{[]string{"100.64.0.0/10"}, BoundaryBroken},
+		{[]string{"100.101.102.103/32"}, BoundaryBroken},
+		{[]string{"fd7a:115c:a1e0::/48"}, BoundaryBroken},
+		{[]string{"::ffff:100.101.102.103/128"}, BoundaryBroken},
+	} {
+		in := tailnetHost(t)
+		in.Allowlist = cidrs(t, tc.allow...)
+		in.TailnetIP, in.TailnetUp = "", false
+		if got := checkState(DescribeBoundary(in), "tailnet"); got.State != tc.want {
+			t.Errorf("%v: %s (%s), want %s", tc.allow, got.State, got.Detail, tc.want)
+		}
+	}
+}
+
+func TestTheTailnetCheckNamesItsInterface(t *testing.T) {
+	in := tailnetHost(t)
+	in.TailnetInterface = "tailscale1"
+	if got := checkState(DescribeBoundary(in), "tailnet"); !strings.HasPrefix(got.Detail, "tailscale1 is up") {
+		t.Fatalf("detail=%q", got.Detail)
+	}
+	in.TailnetInterface = ""
+	if got := checkState(DescribeBoundary(in), "tailnet"); !strings.HasPrefix(got.Detail, "tailscale0 is up") {
+		t.Fatalf("fallback detail=%q", got.Detail)
+	}
+}
+
+// A host with no SSH server has nothing unread about its ports; and sshd set
+// to listen through a ListenAddress with its own port still answers there.
+func TestTheSSHCheckKnowsAnAbsentServerAndAListenAddressPort(t *testing.T) {
+	absent := tailnetHost(t)
+	absent.SSHAbsent, absent.SSHPorts, absent.Listeners = true, nil, absent.Listeners[:3]
+	if got := checkState(DescribeBoundary(absent), "ssh"); got.State != BoundaryUnknown || !strings.Contains(got.Detail, "No SSH server is installed") {
+		t.Fatalf("absent=%+v", got)
+	}
+
+	moved := tailnetHost(t)
+	moved.Listeners = append(moved.Listeners[:3],
+		BoundaryListener{Protocol: "tcp", Address: "192.0.2.10", Port: 2222, Process: "sshd"},
+		BoundaryListener{Protocol: "tcp", Address: "198.51.100.10", Port: 2222, Process: "sshd"},
+	)
+	got := checkState(DescribeBoundary(moved), "ssh")
+	if got.State != BoundaryHeld || !strings.Contains(got.Detail, "sshd listens on 2222,") {
+		t.Fatalf("listen address=%+v", got)
 	}
 }

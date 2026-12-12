@@ -1,0 +1,12 @@
+version: v1.6.4-523164f6
+Codename: alphaga
+BuildDate: 2024-11-26_13:16:01
+GoVersion: 1.23.3
+Platform: docker
+libre2: C++
+User-Agent: crowdsec/v1.6.4-523164f6-docker
+Constraint_parser: >= 1.0, <= 3.0
+Constraint_scenario: >= 1.0, <= 3.0
+Constraint_api: v1
+Constraint_acquis: >= 1.0, < 2.0
+Built-in optional components: cscli_setup, datasource_appsec, datasource_cloudwatch, datasource_docker, datasource_file, datasource_http, datasource_journalctl, datasource_k8s-audit, datasource_kafka, datasource_kinesis, datasource_loki, datasource_s3, datasource_syslog, datasource_wineventlog

@@ -28,7 +28,10 @@ import (
 const sshSubsystem = "sshd"
 
 const (
-	sshManagedDropIn    = "99-just-dashboard.conf"
+	sshManagedDropIn = "00-just-dashboard.conf"
+	// sshLegacyDropIn is where 0.9.2 and earlier wrote; an apply moves its
+	// lines into sshManagedDropIn and removes it, so the journal keeps it too.
+	sshLegacyDropIn     = "99-just-dashboard.conf"
 	sshSocketDropIn     = "10-just-dashboard.conf"
 	sshRecoveryReload   = "reload"
 	sshRecoverySocket   = "socket"
@@ -64,6 +67,7 @@ func sshJournalPaths(p Paths) map[string]bool {
 	}
 	allowed[filepath.Join(p.SSH, "sshd_config")] = true
 	allowed[filepath.Join(p.SSH, "sshd_config.d", sshManagedDropIn)] = true
+	allowed[filepath.Join(p.SSH, "sshd_config.d", sshLegacyDropIn)] = true
 	if p.Unit != "" {
 		for _, unit := range sshSocketUnits {
 			allowed[filepath.Join(filepath.Dir(p.Unit), unit+".d", sshSocketDropIn)] = true

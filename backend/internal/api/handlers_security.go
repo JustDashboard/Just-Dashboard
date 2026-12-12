@@ -95,7 +95,7 @@ func (s *Server) handleFirewallApps(w http.ResponseWriter, r *http.Request) erro
 }
 
 func (s *Server) handleSSHConfig(w http.ResponseWriter, r *http.Request) error {
-	httpx.JSON(w, http.StatusOK, s.modules.netsec.SSHDStatus(r.Context()))
+	httpx.JSON(w, http.StatusOK, s.modules.netsec.SSHDView(r.Context()))
 	return nil
 }
 
@@ -140,9 +140,18 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	}
 	plan, err := s.modules.netsec.PlanSSHSettings(r.Context(), req.Settings)
 	if err != nil {
-		if errors.Is(err, netsec.ErrLockout) {
+		switch {
+		case errors.Is(err, netsec.ErrLockout):
 			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_lockout"})
 			return httpx.Err(http.StatusConflict, "would_lock_you_out", err.Error())
+		case errors.Is(err, netsec.ErrSSHNotInForce):
+			// Another file decides the directive: the change would report
+			// applied and change nothing, so it is refused with the line.
+			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_not_in_force"})
+			return httpx.Err(http.StatusConflict, "not_in_force", err.Error())
+		case errors.Is(err, netsec.ErrSELinuxPort):
+			httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_selinux"})
+			return httpx.Err(http.StatusConflict, "selinux_port", err.Error())
 		}
 		return httpx.Refused(err)
 	}
@@ -162,6 +171,9 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			if errors.Is(err, netsec.ErrSSHInvalid) {
 				return fmt.Errorf("sshd rejected the configuration and the previous file was restored")
+			}
+			if errors.Is(err, netsec.ErrSSHNotInForce) {
+				return fmt.Errorf("%w; the previous file was restored", err)
 			}
 			return err
 		}
@@ -255,7 +267,18 @@ func (s *Server) handleDisconnectSession(w http.ResponseWriter, r *http.Request)
 		return httpx.BadRequest("invalid process id")
 	}
 	session, err := s.modules.netsec.Disconnect(r.Context(), int32(pid))
-	if err != nil {
+	switch {
+	case errors.Is(err, netsec.ErrSessionNotFound):
+		return httpx.Err(http.StatusNotFound, "session_not_found",
+			"No interactive login is running as that process; it may have ended already.")
+	case errors.Is(err, netsec.ErrSessionStillOpen):
+		// Asked, and it did not go: the audit says so, and the page does not
+		// say it ended.
+		httpx.SetAudit(r, "ssh.session.disconnect", session.User,
+			map[string]any{"pid": pid, "tty": session.TTY, "from": session.From, "result": "still_open"})
+		return httpx.Err(http.StatusConflict, "session_still_open",
+			"The session was asked to end and is still open.")
+	case err != nil:
 		return httpx.Refused(err)
 	}
 	httpx.SetAudit(r, "ssh.session.disconnect", session.User,
@@ -399,6 +422,17 @@ func (s *Server) handleJailConfig(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+func (s *Server) handleJailBans(w http.ResponseWriter, r *http.Request) error {
+	ctx, cancel := timeoutCtx(r, 30*time.Second)
+	defer cancel()
+	bans, err := s.modules.netsec.JailBans(ctx, chi.URLParam(r, "jail"))
+	if err != nil {
+		return httpx.Refused(err)
+	}
+	httpx.JSON(w, http.StatusOK, bans)
+	return nil
+}
+
 func (s *Server) handleJailPolicy(w http.ResponseWriter, r *http.Request) error {
 	jail := chi.URLParam(r, "jail")
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
@@ -485,18 +519,15 @@ func (s *Server) handleJailUnbanAll(w http.ResponseWriter, r *http.Request) erro
 // list cannot: a ban expires, so the address banned eleven times this week is
 // invisible the moment its eleventh ban lapses.
 func (s *Server) handleBanOffenders(w http.ResponseWriter, r *http.Request) error {
-	events, err := s.modules.netsec.BanHistory(r.Context(), 2000)
-	if err != nil {
-		return httpx.Internal(err)
-	}
-	if len(events) == 0 && !s.modules.netsec.Fail2banAvailable() {
-		return httpx.Err(http.StatusServiceUnavailable, "fail2ban_unavailable",
-			"fail2ban is not installed on this host")
-	}
 	top := atoiDefault(r.URL.Query().Get("top"), 10)
 	if top < 1 || top > 100 {
 		top = 10
 	}
-	httpx.JSON(w, http.StatusOK, netsec.SummariseBans(events, top))
+	sum := s.modules.netsec.BanOffenders(r.Context(), 2000, top)
+	if sum.Total == 0 && !s.modules.netsec.Fail2banAvailable() {
+		return httpx.Err(http.StatusServiceUnavailable, "fail2ban_unavailable",
+			"fail2ban is not installed on this host")
+	}
+	httpx.JSON(w, http.StatusOK, sum)
 	return nil
 }

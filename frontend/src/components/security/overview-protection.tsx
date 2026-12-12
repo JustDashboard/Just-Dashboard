@@ -1,0 +1,251 @@
+"use client"
+
+import Link from "next/link"
+import { Bone } from "@/components/bone"
+import { Panel, PanelHeader } from "@/components/panel"
+import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
+import { Status } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { cn } from "@/lib/utils"
+import type { Layer, LayerFact, LayerId, LayerState } from "@/components/security/overview-model"
+
+/**
+ * The layers between the internet and a shell, and the way to the dashboard,
+ * as one table read across: the layer's name (the way to its page), its state
+ * as a dot and a word in its tone, and its facts in three aligned columns —
+ * what does the work, what it holds now, and whom it lets in.
+ *
+ * It is what the perimeter picture drew, said as something to scan and press:
+ * every figure the picture's nodes carried is in a cell here. A layer whose
+ * read is out holds its row with bones at the height its words will have; one
+ * that failed says so in amber with Retry; one this reader may not read says
+ * who may.
+ *
+ * Framed: a table, whose frame is the edge of its rows (§2). On a phone each
+ * layer is a card of its own, its facts down it and nothing cut.
+ */
+export function OverviewProtection({
+  layers,
+  onRetry,
+}: {
+  layers: Layer[]
+  /** Asks a layer's read again, after it failed. */
+  onRetry: (id: LayerId) => void
+}) {
+  return (
+    <Panel framed data-section="overview-protection">
+      <PanelHeader title="Protection" />
+      <div className="hidden md:block">
+        <Table aria-label="Protection">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Layer</TableHead>
+              <TableHead>State</TableHead>
+              <TableHead>Through</TableHead>
+              <TableHead>Now</TableHead>
+              <TableHead className="pr-5">Open to</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {layers.map((layer) => (
+              <TableRow key={layer.id} data-layer={layer.id} data-state={layer.state.kind}>
+                <TableCell className="py-2.5 pl-5 whitespace-nowrap">
+                  <LayerName layer={layer} />
+                </TableCell>
+                <TableCell className="py-2.5 whitespace-nowrap">
+                  <LayerStatus layer={layer} onRetry={onRetry} />
+                </TableCell>
+                <FactCells state={layer.state} />
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <ul aria-label="Protection" className="flex flex-col md:hidden">
+        {layers.map((layer) => (
+          <li
+            key={layer.id}
+            data-layer={layer.id}
+            data-state={layer.state.kind}
+            className="flex min-w-0 flex-col gap-1.5 border-b border-hairline px-5 py-3 last:border-b-0"
+          >
+            <span className="flex min-w-0 items-center justify-between gap-3">
+              <LayerName layer={layer} />
+              <LayerStatus layer={layer} onRetry={onRetry} />
+            </span>
+            <CardFacts state={layer.state} />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+function LayerName({ layer }: { layer: Layer }) {
+  return (
+    <Link
+      href={layer.href}
+      className="rounded-sm text-body font-medium text-foreground focus-ring hover:underline"
+    >
+      {layer.name}
+    </Link>
+  )
+}
+
+const STATE_WORDS: Record<Exclude<LayerState["kind"], "read">, string> = {
+  reading: "reading",
+  failed: "unreadable",
+  closed: "administrators only",
+}
+
+function LayerStatus({ layer, onRetry }: { layer: Layer; onRetry: (id: LayerId) => void }) {
+  const { state } = layer
+  if (state.kind === "reading") return <Bone className="w-24 text-xs" />
+  if (state.kind === "failed")
+    return (
+      <span className="inline-flex items-center gap-2">
+        <Status tone="warning" label={STATE_WORDS.failed} />
+        {/* Held to the line's height, so the row is the height of every other. */}
+        <Button
+          size="xs"
+          variant="outline"
+          className="-my-1"
+          aria-label={`Retry ${layer.name}`}
+          onClick={() => onRetry(layer.id)}
+        >
+          Retry
+        </Button>
+      </span>
+    )
+  if (state.kind === "closed") return <Status tone="unknown" label={STATE_WORDS.closed} />
+  return <Status tone={state.tone} label={state.word} />
+}
+
+/** The three fact columns of a row, or bones while the layer is read. */
+function FactCells({ state }: { state: LayerState }) {
+  if (state.kind === "reading")
+    return (
+      <>
+        <TableCell className="py-2.5">
+          <Bone className="w-20" />
+        </TableCell>
+        <TableCell className="py-2.5">
+          <Bone className="w-28" />
+        </TableCell>
+        <TableCell className="py-2.5 pr-5">
+          <Bone className="w-24" />
+        </TableCell>
+      </>
+    )
+  const read = state.kind === "read" ? state : undefined
+  return (
+    <>
+      <TableCell className="w-1/4 max-w-0 py-2.5">
+        <Facts facts={read?.through} />
+      </TableCell>
+      {/* What it holds now is a few short words and is never cut. */}
+      <TableCell className="py-2.5 whitespace-nowrap">
+        <Facts facts={read?.now} />
+      </TableCell>
+      <TableCell className="w-1/4 max-w-0 py-2.5 pr-5">
+        <Facts facts={read?.open} />
+      </TableCell>
+    </>
+  )
+}
+
+/** A card's facts on a phone: each column a line, labelled, wrapping rather than cut. */
+function CardFacts({ state }: { state: LayerState }) {
+  if (state.kind === "reading")
+    return (
+      <span className="flex flex-col gap-1">
+        <Bone className="w-40" />
+      </span>
+    )
+  if (state.kind !== "read") return null
+  const lines = (
+    [
+      ["Through", state.through],
+      ["Now", state.now],
+      ["Open to", state.open],
+    ] as const
+  ).filter(([, facts]) => facts.length > 0)
+  if (lines.length === 0) return null
+  return (
+    <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-hint">
+      {lines.map(([label, facts]) => (
+        <div key={label} className="contents">
+          <dt className="text-faint">{label}</dt>
+          <dd className="min-w-0">
+            <Facts facts={facts} wrap />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/**
+ * A run of facts in one cell: names, ports and addresses in mono, a port in
+ * the port hue, a fact that asks for something in its tone, a product's mark
+ * before its name. In a table cell it is one line cut at the cell's end, the
+ * whole of it in the title; on a card it wraps.
+ */
+function Facts({ facts, wrap }: { facts: LayerFact[] | undefined; wrap?: boolean }) {
+  if (!facts || facts.length === 0) return null
+  const words = facts.map((fact) => (fact.port ? `:${fact.text}` : fact.text)).join(", ")
+  return (
+    <span
+      title={wrap ? undefined : words}
+      className={cn(
+        "flex min-w-0 items-center gap-x-2 gap-y-0.5 text-muted-foreground",
+        wrap ? "flex-wrap" : "overflow-hidden whitespace-nowrap",
+      )}
+    >
+      {facts.map((fact, index) => (
+        <span key={`${fact.text}-${index}`} className="contents">
+          {/* Words are told apart by a dot, as on a line of facts; ports and
+              addresses by their own space. */}
+          {index > 0 && !fact.mono && !facts[index - 1].mono && (
+            <span aria-hidden className="-mx-1 text-faint">
+              ·
+            </span>
+          )}
+          <FactWords fact={fact} />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function FactWords({ fact }: { fact: LayerFact }) {
+  const product = fact.product ?? (fact.process ? processProduct(fact.text) : undefined)
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-0 shrink-0 items-center gap-1",
+        fact.mono && "numeric font-mono",
+        fact.tone === "danger" && "text-destructive",
+        fact.tone === "warning" && "text-warning",
+      )}
+    >
+      {product && hasProductLogo(product) && <ProductGlyph id={product} />}
+      {fact.port ? (
+        <span>
+          <span className="text-muted-foreground">:</span>
+          <span className="text-tag-pink">{fact.text}</span>
+        </span>
+      ) : (
+        <span className={cn(fact.mono && !fact.tone && "text-foreground")}>{fact.text}</span>
+      )}
+    </span>
+  )
+}

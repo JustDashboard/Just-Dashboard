@@ -2,23 +2,25 @@
 
 A verdict on how exposed the host is, and a map of everything that is not backed up yet.
 
-<a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview drawing the ways in, from the internet through the firewall to the shell"></a>
+<a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview: what needs attention with the button that fixes it, each layer of protection as a table row, and the access boundary"></a>
 
 <p align="center"><sub><b>Security</b> — exposure, SSH, logins and who is attacking</sub></p>
 
 ## Security
 
 - A verdict on the host: exposure, SSH, logins and who is attacking
-- fail2ban, CrowdSec and Suricata where they run
+- fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
+- CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
+- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="../readme/security-intrusion.png"><img src="../readme/security-intrusion.png" alt="Intrusion prevention drawn as the internet, this server and its three engines, with fail2ban's readings and jails"></a>
+<a href="../readme/security-intrusion.png"><img src="../readme/security-intrusion.png" alt="Intrusion prevention: the three engines as a table and every blocked address with who holds it, why and until when"></a>
 <p align="center"><b>Intrusion</b><br><sub>What is blocked, by which engine, and why</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH daemon drawn with its ways in and its login readings"></a>
+<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH page: what is wrong, how a login gets in as a table, and the last day's logins"></a>
 <p align="center"><b>SSH</b><br><sub>Who knocks, how they get in, and what is allowed</sub></p>
 </td>
 </tr>

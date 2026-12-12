@@ -1,0 +1,2 @@
+8982 1000 deploy   pts/0
+8984    0 root     

@@ -8,30 +8,32 @@ disagree, the standard wins.
 ## Security draws what it watches (from §14)
 
 **The Security section draws what it watches.** All eight pages use the reading register, and
-since 0.7.1 the overview, Firewall and SSH each draw a wiring picture on the page's own ground,
+from 0.7.1 the overview, Firewall and SSH each drew a wiring picture on the page's own ground
+(only Firewall's still stands: 0.9.3 took the others out, below),
 in the `WireNode`/`AnimatedBeam` vocabulary the deployment and Configuration pictures
 speak, with the line as the state (dashed where a layer is missing, red where one is off, amber
 where it works but should not be relied on, moving where it carries). The overview's
-(`perimeter.tsx`) is the two ways onto the machine — the internet's through the firewall, fail2ban
-and sshd, and this browser's through the allowlist to the dashboard — and it describes the layers
+(`perimeter.tsx`, removed in 0.9.3) was the two ways onto the machine — the internet's through the firewall, fail2ban
+and sshd, and this browser's through the allowlist to the dashboard — and it described the layers
 and their states, not the reach of every port. The strip of seven posture checks above it
 (`posture-strip.tsx`) and the findings it narrowed went with the automatic posture findings in
 0.7.5. Firewall's (`network/firewall-picture.tsx`) folds the rules by where they lead — in from the
 internet, through the firewall, out to each admitted port drawn as the product that answers there,
 or into the default (`firewall-reading.ts`, unit-tested) — and its rule table names each action in
 a `--tag-*` hue (drawn down the row's edge as well until 0.9.1), ending on the default as its last
-row. SSH's
-(`ssh-picture.tsx`) draws the port, password authentication, root login and the keyed accounts as
-the doors a login can take, following the draft as it is edited; it replaced four tiles that said
-the same facts one at a time. Firewall's defaults are a settings section under its rule table,
+row. SSH's doors (`ssh-picture.tsx`) were removed in 0.9.3 at the operator's request: the same
+facts are its Overview's findings and the table of how a login gets in, which say what is wrong and
+open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
-sets its directives in one centred column of `SettingSection`s behind the product's save bar, and
+sets its directives in one centred column of `SettingSection`s behind the product's save bar (its
+Settings view since 0.9.3), and
 Intrusion's jail choices carry their watched service's mark, state and comparable readings (both
-are described in the next paragraph). SSH, Firewall and
-Intrusion each end on their own log — the auth log, the firewall's log, fail2ban's Activity — read
+are described in the next paragraph). Firewall and
+Intrusion each end on their own log (SSH did until 0.9.3, when its auth log became the Log view, a
+workbench to the sheet's edges, and its day's counts moved to its Overview as presses into it) — the auth log, the firewall's log, fail2ban's Activity — read
 through its lens in one `Pane` under a title across the page, since a log needs the width a rail or a
-half row does not have; the last day's counts are on Firewall's picture's nodes and are `ReadingLine`s
-on SSH and Intrusion (0.8.7), and an attacker's address is blocked from the line it is on. Repeat offenders
+half row does not have; the last day's counts are on Firewall's picture's nodes and were `ReadingLine`s
+on SSH and Intrusion (0.8.7) until 0.9.3 made them a table (`DayCounts`, below), and an attacker's address is blocked from the line it is on. Repeat offenders
 therefore take Intrusion's row alone. Logins and Network combine related facts into fewer,
 richer columns: an account and its terminal, an
 interface and its kind. Their action columns are always drawn. Connections lists each address as a
@@ -42,30 +44,42 @@ with a searchable choice rail and one visible form/result, retaining every other
 engines, fifteen tiles and four framed tables, into one column nearly six thousand pixels long. It
 opens on an identity line (`HostIdentity` laid out as a project's header) whose state is the worst
 thing true of any engine (`posture` in `security/intrusion-model.ts`, unit-tested) and whose one
-command bans by hand through either engine (`ban-dialog.tsx`), then on a `WireFlow` picture
-(`intrusion-picture.tsx`): who knocks, this server with how many addresses it refuses, and each
-engine on the line it reads along with what it holds. The picture has one hub and the hub is the
-machine, since no engine is in the packet's path; an engine that is not installed keeps its place
-as a dashed ring, so the picture is one height in every state. Under it one engine is on screen at
-a time as a view in the address (`?tab=fail2ban|crowdsec|suricata`, the first installed engine
-without one), and the addresses every engine and the firewall refuse are the fourth view,
-`?tab=blocked`. Each engine's view opens on its own line (`engine-head.tsx`), one step down from the
+command bans by hand through either engine (`ban-dialog.tsx`). It had a `WireFlow` picture under
+that line (`intrusion-picture.tsx`, the internet, this server and each engine on a wire); 0.9.3 took
+it out with every picture (*No illustrations* in `standard.md`), and the page is the container page's family
+now: the line, then a view strip. **Overview** (`intrusion-overview.tsx`, the default) is findings
+(`intrusionFindings`, unit-tested: nothing installed, fail2ban stopped, a jail on a missing log,
+your own address banned, CrowdSec with no bouncer, sshd taking passwords with no sshd jail), the
+three engines as one framed table a row each, and every address anything refuses (`blocks-panel.tsx`).
+An engine that is not installed is a row of that table with Install, not a tab; the strip remembers
+the engines it last showed (`security.intrusion.engines`) so it holds still while they are asked.
+`?tab=fail2ban|crowdsec|suricata` opens an engine, `?tab=log` the engines' logs as one workbench
+(`intrusion-log.tsx`; the fail2ban view's last-day readings each open it narrowed), and the old
+`?tab=blocked` and `?tab=jails` land on the Overview and on fail2ban. Each engine`?tab=blocked`. Each engine's view opens on its own line (`engine-head.tsx`), one step down from the
 page's: the section head's anatomy with the engine's 32px mark, its state and facts on one line
 over a hairline (0.9.0; a full identity line there read as a second page header). The certificate,
-port and jail pages use `DetailPage`, `IdentityVerbs` and the shared `Rail`. A jail's banned
-addresses each end on one ⋯ (Unban, Never ban again). Ports is a `ChoiceList` at every width with
+port pages use `DetailPage`, `IdentityVerbs` and the shared `Rail`. Ports is a `ChoiceList` at every width with
 sort in its `ListToolbar`, grouping by application heads a section with `GroupRule`, and the
 Firewall and Clients columns are drawn only when a socket fills them. Its tiles are
 `ReadingLine`s, a log lens's reading among them through `lens-reading-line.tsx`, which keeps the
 press that narrows the log (`ReadingLine`'s own `onPress`: a button laid over the line, named by
-`label`; `BarReading`'s line under a band has its own slot, `bar-reading-line`); Suricata's severities are one `BarReading`; repeat offenders are a
-`RankList`. A blocked address, a decision and an alert are one line a row at one height
+`label`; `BarReading`'s line under a band has its own slot, `bar-reading-line`); repeat offenders are a
+`RankList`. A blocked address is one line a row at one height
 (`line-list.tsx`: a grid every row shares where the list has 42rem of its own width, two fixed
-lines where it has not, measured on the list and not the window). A jail's detail is a page of its
-own, `/security/intrusion/jails/[jail]`, with the other jails as a rail from `xl` and Alt+↑ and
-Alt+↓ to walk them; tuning a jail stays a dialog, because it is a form. A fail2ban that is installed
-and silent is a state with **Start** (its unit is asked after first, as Docker's is), its client's
-error under a fold, and an absent one hands off to its package as CrowdSec and Suricata do.
+lines where it has not, measured on the list and not the window). CrowdSec and Suricata (0.9.3) are reading views on one
+column — their line, what needs attention with one verb each, then tables whose cells cut their words to one
+line — with no reading tiles, kernel-set list or severity band: CrowdSec's decisions, alerts,
+bouncers and reads, and Suricata's signatures with the events under them, since a log where one
+signature fires hundreds of times is read by signature first. A jail's detail is a page of its
+own, `/security/intrusion/jails/[jail]`, without a rail or Alt-walk since 0.9.3 (a host has one to
+three jails, and the jails table is one press back): its line (state, what it watches, banned now;
+Ban as its command, Release all and Tune behind `⋯`), its findings, who it holds as a table with
+when each ban began and ends (`GET /fail2ban/{jail}/bans`, `banip --with-time`) and how often the
+record saw the address, its policy, what it does with a ban, and its log as `?tab=log`; tuning a
+jail stays a dialog, because it is a form. A fail2ban that is installed and silent is a state that
+says why (`fault` on `GET /fail2ban/`: stopped, failed on a jail's missing log, running and not
+answering) with the fix that answers it — **Start**, or point the jail at the journal — and its
+client's words under a fold; an absent one hands off to its package, EPEL first on the RHEL family.
 SSH's four readings are lines on a hue each (`--tag-green` for a login, amber for a failure, red
 for an unknown account, violet for the addresses behind them), and its directives are one centred
 column of `SettingSection`s: a switch for a yes or no, `Segments` for three short words, a list
@@ -83,29 +97,69 @@ for ufw, sshd or an unknown interface. Source choices in the firewall dialog use
 
 **Since 0.8.7 the overview and Logins open on a line and a picture, with no tile row.** The
 overview's five linked tiles stood between its identity line and the picture, and four of them said
-what a node already said. The picture (`perimeter.tsx`) stands directly under the line now and
-carries each reading on its node: the peers and sockets on the internet's, the policy, the rule
+what a node already said. The picture (`perimeter.tsx`) stood directly under the line from then until 0.9.3 and
+carried each reading on its node: the peers and sockets on the internet's, the policy, the rule
 count and the open ports on the firewall's, the jails and bans on fail2ban's, how a login gets in
 (`ssh-reading.ts`) on sshd's, and a fifth node for who is signed in. A node's mark is the way to its
 page (Connections, Firewall, Intrusion, SSH, Logins), so the row of links is the picture. A layer
-whose read is in flight or failed is said to be unread, never drawn as a missing layer. Logins
-(`logins-panels.tsx`) opens on `HostIdentity` in the project's layout — this server, how many are
-signed in and how many addresses are trying as its state, the last login and the failed attempts as
-its facts, the page's keys and Refresh at the far end — then a `WireFlow` picture
-(`logins-picture.tsx`): where sessions are held from and who is attacking on the left, sshd in the
-middle, the accounts on the right. A session's line moves; an attacker is in the danger colour and
-moves while an attempt is under a quarter of an hour old; one the firewall already turns away
-(`refusedBy`, read from the rules the layout polls) is grey and dashed. A side holds four nodes at
-most (`drawnFirst` shares them between who is in and who is trying, the last counting the rest). As
-a column a side the picture is four rows tall in every state and while it waits; as rows on a wide
-page it is one or two rows, and waits as what it last drew (`security.logins.picture.rows`), so
-the lists under it do not move. Under it a session is a
-`ChoiceRow` with End session in its `⋯`, offered only with `system.admin` and `destructive` as the
-route requires; attackers are a `RankList` (attempts and their share in columns, no bar per row)
-with Block and the lookups in each row's `⋯` and "blocked" where the firewall already refuses the
-address; the login record is the page's one framed table, a line to a row, and a two-line list
-below `sm`. Empty, each list says so on one line at a row's height; a host without `last` or
-`lastb` says which package is missing and links Packages.
+whose read is in flight or failed is said to be unread, never drawn as a missing layer. Logins had
+the same kind of picture until 0.9.3 (next paragraph).
+
+**Since 0.9.3 Logins is three views with no picture.** The reader came to answer who is on now, who
+got in (and was it me), and who is trying, and the picture answered none of them better than a
+table. The identity line says this server and how many are signed in, with an amber second state
+only when somebody is in that nobody expects (root from the internet, an address the record has never
+seen); its facts are the last login and the failed attempts in the window. Then a view strip in the
+address: **Sessions** (default) holds the findings (`FindingList`, each one sentence and one button:
+a login after failures from the same address, root in with a password, a session from the internet
+while the panel is tailnet-only, an account's first login, the record read from a fallback or not at
+all) and Signed in now as a table (account, from, terminal, how, since, idle, running, End);
+**History** is the record by day, restarts as quiet rows between the logins they explain, with how
+each login signed in (key and fingerprint, or password) when sshd's line could be joined; **Failed
+attempts** (administrators only, not offered otherwise) folds the window by address, with who already
+refuses it (firewall, fail2ban, CrowdSec from `/security/blocks`) and Block, and by account tried,
+marking a real account. History and Failed attempts are long searched tables that each want the
+window's height, so they are views rather than sections, and every table holds its heading to the top
+of its view (D7). The line, the strip and every view stand on one `max-w-[1440px]` column, so the page
+has one left edge at every width. Each table keeps its rows' height while its read is out, and says
+nothing, unread and no record in that place; End's confirmation names the account and address, and
+says so when the session is the reader's own or one of the dashboard's terminals.
+
+**Since 0.9.3 the overview is findings and a table, with no picture.** The operator asked for no
+illustrations anywhere, and the picture was the overview's whole reading: a layer's state was a
+line's colour and its facts were small words on a node, which a reader had to trace rather than
+read. The page is now the identity line, *Needs attention*, the **Protection** table and the access
+boundary. The findings come back in a narrower form than the posture strip 0.7.5 removed: no score,
+no count of passed checks and nothing about what the reader cannot change. A finding is shown only
+when the page's own reads prove it, names one control that fixes it, and the list waits until every
+read has landed, so a slow read never shows a partial verdict. They are computed in the browser from
+reads the page makes anyway rather than by a revived `/security/posture`, which keeps that route
+retired. The grade is said twice on purpose — as the line's title and as the Dashboard access row's
+state — because the line answers "how is this reached" and the row sits among the other layers to
+compare. A "Recent" list of the last bans and sign-ins was considered and left out: Logins and
+Intrusion each open on it, and on the overview it was a second record of the same events.
+
+**One findings block and one counts table across the section (0.9.3).** The five pages were rebuilt
+side by side and came back saying what is wrong three ways: the overview drew its own rows, sshd
+used `FindingList` under a head called Findings, and Intrusion, a jail and Logins used it with no
+head. Each is `NeedsAttention` now (`components/security/attention.tsx`): the product's
+`FindingList` under one *Needs attention* head with its count, the first remedy in the command face,
+and nothing drawn when the list is empty (the overview alone keeps a quiet "Nothing needs
+attention" line, because its whole purpose is that verdict). The day's counts on sshd and fail2ban
+were reading lines two across, whose words sat at one end of a line and whose trend at the other:
+on a 2000px window the shape stood half a sheet from the figure it drew, the stretched layout the
+operator sent a picture of. They are `DayCounts` (`day-counts.tsx`), a framed table the width of the
+tables around it with the figure and its trend in neighbouring cells at every width, and the name
+of a count is the press that opens the log narrowed to it. The overview's SSH row and sshd's own
+page also decide "passwords get in" by one rule (`sshReading` and `passwordsWork`:
+keyboard-interactive counts when the server's own `facts.usePam` is yes), so the two never say
+different words about one server.
+
+**One left edge down each page (0.9.3).** The identity line and the view strip of sshd, Intrusion
+and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell), as the
+overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' do, and on a 2000px
+window that put the head 150px to the left of everything under it. A workbench view (a Log) still
+takes the sheet to its edges under the head, and the Settings view keeps D8's centred column.
 
 ## The proxy draws routes, engines and authorities (from §14)
 
@@ -541,7 +595,7 @@ still. The overview's figures count up as they land (`NumberTicker`) and Intrusi
 bans per day as its `TileTrend`; over them, the posture is its seven checks as a coloured strip;
 under them, the ways onto the machine are a wiring picture. SSH took the exit for four of its
 eight tiles — the port, passwords, root login and the keyed accounts went into the picture of
-sshd's doors, which reads them as one answer — and kept the auth log's four (lines since 0.8.7). Firewall kept its
+sshd's doors, which reads them as one answer — and kept the auth log's four (lines since 0.8.7; the doors went in 0.9.3). Firewall kept its
 tiles and gained the picture of its inbound path over them. The three pictures are described
 under *The Security section draws what it watches*.
 

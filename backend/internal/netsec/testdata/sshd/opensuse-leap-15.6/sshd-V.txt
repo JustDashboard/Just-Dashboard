@@ -1,0 +1,1 @@
+OpenSSH_9.6p1, OpenSSL 3.1.4 24 Oct 2023

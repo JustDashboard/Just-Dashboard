@@ -1,0 +1,69 @@
+Dec 11 12:46:08 web-1 sshd[56]: Server listening on 0.0.0.0 port 22.
+Dec 11 12:46:08 web-1 sshd[56]: Server listening on :: port 22.
+Dec 11 12:46:09 web-1 systemd-logind[50]: New seat seat0.
+Dec 11 12:46:13 web-1 useradd[102]: new group: name=deploy, GID=1000
+Dec 11 12:46:13 web-1 useradd[102]: new user: name=deploy, UID=1000, GID=1000, home=/home/deploy, shell=/bin/bash, from=none
+Dec 11 12:46:13 web-1 chpasswd[111]: pam_unix(chpasswd:chauthtok): password changed for deploy
+Dec 11 12:46:13 web-1 chpasswd[115]: pam_unix(chpasswd:chauthtok): password changed for root
+Dec 11 12:46:15 web-1 sshd[56]: Received signal 15; terminating.
+Dec 11 12:46:18 web-1 sshd[137]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+Dec 11 12:46:19 web-1 sshd[137]: Failed password for root from 203.0.113.9 port 49507 ssh2
+Dec 11 12:46:20 web-1 sshd[137]: Connection closed by authenticating user root 203.0.113.9 port 49507 [preauth]
+Dec 11 12:46:20 web-1 sshd[143]: Invalid user admin from 203.0.113.9 port 41491
+Dec 11 12:46:20 web-1 sshd[143]: pam_unix(sshd:auth): check pass; user unknown
+Dec 11 12:46:20 web-1 sshd[143]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9 
+Dec 11 12:46:23 web-1 sshd[143]: Failed password for invalid user admin from 203.0.113.9 port 41491 ssh2
+Dec 11 12:46:24 web-1 sshd[143]: Connection closed by invalid user admin 203.0.113.9 port 41491 [preauth]
+Dec 11 12:46:24 web-1 sshd[149]: Invalid user ubuntu from 203.0.113.9 port 55125
+Dec 11 12:46:24 web-1 sshd[149]: pam_unix(sshd:auth): check pass; user unknown
+Dec 11 12:46:24 web-1 sshd[149]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9 
+Dec 11 12:46:26 web-1 sshd[149]: Failed password for invalid user ubuntu from 203.0.113.9 port 55125 ssh2
+Dec 11 12:46:27 web-1 sshd[149]: Connection closed by invalid user ubuntu 203.0.113.9 port 55125 [preauth]
+Dec 11 12:46:27 web-1 sshd[155]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+Dec 11 12:46:29 web-1 sshd[155]: Failed password for root from 203.0.113.9 port 45637 ssh2
+Dec 11 12:46:29 web-1 sshd[155]: Connection closed by authenticating user root 203.0.113.9 port 45637 [preauth]
+Dec 11 12:46:29 web-1 sshd[161]: Invalid user oracle from 203.0.113.9 port 38089
+Dec 11 12:46:29 web-1 sshd[161]: pam_unix(sshd:auth): check pass; user unknown
+Dec 11 12:46:29 web-1 sshd[161]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9 
+Dec 11 12:46:31 web-1 sshd[161]: Failed password for invalid user oracle from 203.0.113.9 port 38089 ssh2
+Dec 11 12:46:32 web-1 sshd[161]: Connection closed by invalid user oracle 203.0.113.9 port 38089 [preauth]
+Dec 11 12:46:32 web-1 sshd[167]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+Dec 11 12:46:34 web-1 sshd[167]: Failed password for deploy from 198.51.100.4 port 47175 ssh2
+Dec 11 12:46:36 web-1 sshd[167]: Connection closed by authenticating user deploy 198.51.100.4 port 47175 [preauth]
+Dec 11 12:46:36 web-1 sshd[173]: Invalid user test from 2001:db8::9 port 56813
+Dec 11 12:46:36 web-1 sshd[173]: pam_unix(sshd:auth): check pass; user unknown
+Dec 11 12:46:36 web-1 sshd[173]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9 
+Dec 11 12:46:38 web-1 sshd[173]: Failed password for invalid user test from 2001:db8::9 port 56813 ssh2
+Dec 11 12:46:38 web-1 sshd[173]: Connection closed by invalid user test 2001:db8::9 port 56813 [preauth]
+Dec 11 12:46:38 web-1 sshd[179]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+Dec 11 12:46:40 web-1 sshd[179]: Failed password for deploy from 198.51.100.4 port 40703 ssh2
+Dec 11 12:46:42 web-1 sshd[179]: Connection closed by authenticating user deploy 198.51.100.4 port 40703 [preauth]
+Dec 11 12:46:42 web-1 sshd[185]: Accepted password for deploy from 198.51.100.4 port 58659 ssh2
+Dec 11 12:46:42 web-1 sshd[185]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+Dec 11 12:46:42 web-1 systemd-logind[50]: New session 8980 of user deploy.
+Dec 11 12:46:42 web-1 systemd: pam_unix(systemd-user:session): session opened for user deploy(uid=1000) by (uid=0)
+Dec 11 12:46:43 web-1 sshd[185]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+Dec 11 12:46:43 web-1 sshd[204]: Received disconnect from 198.51.100.4 port 58659:11: disconnected by user
+Dec 11 12:46:43 web-1 sshd[204]: Disconnected from user deploy 198.51.100.4 port 58659
+Dec 11 12:46:43 web-1 sshd[185]: pam_unix(sshd:session): session closed for user deploy
+Dec 11 12:46:43 web-1 systemd-logind[50]: Session 8980 logged out. Waiting for processes to exit.
+Dec 11 12:46:43 web-1 systemd-logind[50]: Removed session 8980.
+Dec 11 12:46:43 web-1 sshd[213]: Accepted publickey for deploy from 203.0.113.9 port 58445 ssh2: ED25519 SHA256:sDJtEWtUHhnxn0hDFQQpcc/v3ieXTuO0pA2HNGi8c6M
+Dec 11 12:46:43 web-1 sshd[213]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+Dec 11 12:46:43 web-1 systemd-logind[50]: New session 8982 of user deploy.
+Dec 11 12:46:43 web-1 sshd[215]: Accepted publickey for deploy from 203.0.113.9 port 55865 ssh2: ED25519 SHA256:sDJtEWtUHhnxn0hDFQQpcc/v3ieXTuO0pA2HNGi8c6M
+Dec 11 12:46:43 web-1 sshd[215]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+Dec 11 12:46:43 web-1 systemd-logind[50]: New session 8983 of user deploy.
+Dec 11 12:46:43 web-1 sshd[213]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+Dec 11 12:46:43 web-1 sshd[215]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+Dec 11 12:46:43 web-1 sshd[214]: Accepted password for root from 2001:db8::9 port 34059 ssh2
+Dec 11 12:46:43 web-1 sshd[214]: pam_unix(sshd:session): session opened for user root(uid=0) by (uid=0)
+Dec 11 12:46:43 web-1 systemd-logind[50]: New session 8984 of user root.
+Dec 11 12:46:43 web-1 sshd[239]: Received disconnect from 203.0.113.9 port 55865:11: disconnected by user
+Dec 11 12:46:43 web-1 sshd[239]: Disconnected from user deploy 203.0.113.9 port 55865
+Dec 11 12:46:43 web-1 sshd[215]: pam_unix(sshd:session): session closed for user deploy
+Dec 11 12:46:43 web-1 systemd-logind[50]: Session 8983 logged out. Waiting for processes to exit.
+Dec 11 12:46:43 web-1 systemd-logind[50]: Removed session 8983.
+Dec 11 12:46:43 web-1 systemd: pam_unix(systemd-user:session): session opened for user root(uid=0) by (uid=0)
+Dec 11 12:46:43 web-1 sshd[214]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+Dec 11 12:46:44 web-1 sshd[248]: Connection reset by 127.0.0.1 port 40892 [preauth]
