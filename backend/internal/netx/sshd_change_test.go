@@ -443,6 +443,66 @@ func TestSSHChangeStepsDoNotWaitOnTheServiceLock(t *testing.T) {
 	}
 }
 
+// A network change, or a second SSH save's begin, holds s.mu while it waits
+// for the journal lock behind a guarded socket move or a failed apply's
+// put-back (systemctl, up to a minute). The drift read, which the Drift page
+// polls, takes s.mu too: it must answer within its bound, saying the network
+// changed during inspection, rather than hang for that minute.
+func TestTheDriftReadDoesNotWaitOutAnSSHSocketMove(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, true)
+	h.write(t, true)
+	old := driftServiceWait
+	driftServiceWait = 200 * time.Millisecond
+	t.Cleanup(func() { driftServiceWait = old })
+
+	moving, finish := make(chan struct{}), make(chan struct{})
+	guarded := make(chan error, 1)
+	go func() {
+		guarded <- h.GuardSSHChange(change, func() error { close(moving); <-finish; return nil })
+	}()
+	<-moving
+	begun := make(chan error, 1)
+	go func() {
+		_, err := h.BeginSSHChange(WithPendingConfirmation(context.Background(), 8),
+			[]SSHFile{{Path: h.dropIn, Candidate: []byte("Port 2200\n")}}, "")
+		begun <- err
+	}()
+	// The second begin now holds s.mu and waits on the journal.
+	for deadline := time.Now().Add(5 * time.Second); h.mu.TryLock(); {
+		h.mu.Unlock()
+		if time.Now().After(deadline) {
+			close(finish)
+			t.Fatal("the second begin never took s.mu")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	start := time.Now()
+	report := h.Drift(context.Background())
+	took := time.Since(start)
+	close(finish)
+	if took > 3*time.Second {
+		t.Fatalf("the drift read waited %v behind the socket move", took)
+	}
+	if report.Consistent || report.Status != "unknown" || report.RepairPlan.Status != "blocked" {
+		t.Fatalf("a read taken while a change held the network = consistent %v, status %s, plan %s",
+			report.Consistent, report.Status, report.RepairPlan.Status)
+	}
+	if err := <-guarded; err != nil {
+		t.Fatal(err)
+	}
+	var readOnly *ReadOnlyError
+	if err := <-begun; !errors.As(err, &readOnly) {
+		t.Fatalf("the second begin = %v, want the earlier change's refusal", err)
+	}
+	// With nothing holding s.mu, the read takes it as before.
+	if !h.lockWithin(context.Background(), 0) {
+		t.Fatal("s.mu is still held")
+	}
+	h.mu.Unlock()
+}
+
 func TestSSHChangeAcceptsOnlyAPendingOwnerAndAnArmedWatchdog(t *testing.T) {
 	files := func(h *sshHost) []SSHFile { return []SSHFile{{Path: h.dropIn, Candidate: []byte("x")}} }
 	t.Run("immediate", func(t *testing.T) {
