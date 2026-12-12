@@ -899,6 +899,16 @@ test("a jail that reads nothing says so first, and a name fail2ban lacks is said
   await expect(page.getByRole("link", { name: "Intrusion" }).last()).toBeVisible()
 })
 
+test("a jail's page says nothing about its bans until fail2ban has answered", async ({ page }) => {
+  await mockIntrusion(page)
+  // fail2ban's status never lands: the bans are not asked for, and nobody is said to be free.
+  await page.route("**/api/v1/fail2ban/", () => new Promise(() => {}))
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  await page.waitForTimeout(800)
+  await expect(page.getByText("Nobody is banned right now.")).toHaveCount(0)
+})
+
 test("a ban across the access boundary is shown first and sent acknowledged", async ({ page }) => {
   const mutations: Mutation[] = []
   const impacts = [
@@ -1023,6 +1033,9 @@ test("a fail2ban that runs and does not answer is not offered Start", async ({ p
   await page.goto("/security/intrusion?tab=fail2ban")
   const state = view(page).locator("[data-slot=missing-thing]")
   await expect(state).toContainText("fail2ban is running and not answering")
+  await expect(page.locator("[data-slot=intrusion-identity]")).toContainText(
+    "fail2ban not answering",
+  )
   // Its unit is up: the engine is not answering, which is not "not running".
   await expect(view(page).locator("[data-slot=engine-head]")).toContainText("not answering")
   await expect(view(page).locator("[data-slot=engine-head]")).not.toContainText("not running")

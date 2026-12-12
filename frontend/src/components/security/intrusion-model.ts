@@ -272,7 +272,9 @@ export function posture(all: EngineStanding[]): { tone: DotTone; label: string }
           : `${unreadable.length} engines not read`,
     }
   const stopped = all.filter((engine) => engine.kind === "stopped")
-  if (stopped.length === 1) return { tone: "warning", label: `${stopped[0].name} not running` }
+  // One engine says its own word: a fail2ban whose unit is up is "not answering".
+  if (stopped.length === 1)
+    return { tone: "warning", label: `${stopped[0].name} ${stopped[0].word}` }
   if (stopped.length > 1) return { tone: "warning", label: `${stopped.length} engines not running` }
   const watching = all.filter((engine) => engine.kind === "watching")
   if (watching.length === 0) return { tone: "stopped", label: "No engine installed" }

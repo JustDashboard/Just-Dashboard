@@ -233,6 +233,12 @@ test("the page's state is the worst thing true of its engines", () => {
     tone: "warning",
     label: "fail2ban not running",
   })
+  // Its unit is up and its socket silent: said as such on the page's line.
+  const silent = { ...stopped, fault: { unit: "active" } }
+  expect(state({ fail2ban: silent, crowdsec: crowdsec(), suricata: suricata() })).toEqual({
+    tone: "warning",
+    label: "fail2ban not answering",
+  })
   expect(
     state({ fail2ban: stopped, crowdsec: crowdsec(), suricata: suricata({ active: false }) }),
   ).toEqual({ tone: "warning", label: "2 engines not running" })

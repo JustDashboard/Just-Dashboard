@@ -246,6 +246,7 @@ function JailBody() {
               <BannedNow
                 name={name}
                 bans={bans}
+                waiting={!status.data}
                 total={jail?.currentlyBanned}
                 offenders={offenders.data}
                 client={client}
@@ -388,6 +389,7 @@ function JailFindings({
 function BannedNow({
   name,
   bans,
+  waiting,
   total,
   offenders,
   client,
@@ -396,6 +398,8 @@ function BannedNow({
 }: {
   name: string
   bans: { data?: JailBans; error?: Error; loading: boolean; refresh: () => void }
+  /** fail2ban's status is still out, so the bans have not been asked for yet. */
+  waiting: boolean
   total?: number
   offenders?: BanSummary
   client?: string
@@ -424,7 +428,7 @@ function BannedNow({
     <Section title="Banned now" count={total}>
       {bans.error && !bans.data ? (
         <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
-      ) : bans.loading && !bans.data ? (
+      ) : waiting || (bans.loading && !bans.data) ? (
         <LoadingRows rows={3} hold />
       ) : list.length === 0 ? (
         <EmptyNote>Nobody is banned right now.</EmptyNote>
