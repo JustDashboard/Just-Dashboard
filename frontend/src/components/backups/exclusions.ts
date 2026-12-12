@@ -227,16 +227,42 @@ function parent(path: string): string {
  * (`normaliseExcludes`). Empty lines are dropped.
  */
 export function normalisePattern(line: string): string {
-  const pattern = line.replace(GO_SPACE, "")
-  return pattern === "/" ? pattern : pattern.replace(/\/+$/, "")
+  const pattern = goTrimSpace(line)
+  if (pattern === "/") return pattern
+  let end = pattern.length
+  while (end > 0 && pattern[end - 1] === "/") end--
+  return pattern.slice(0, end)
 }
 
 /**
- * What Go's `strings.TrimSpace` takes off either end (`unicode.IsSpace`). It
- * is not JavaScript's `trim()`: Go takes U+0085 and keeps U+FEFF.
+ * Go's `strings.TrimSpace`, which takes off either end what `unicode.IsSpace`
+ * calls space. It is not JavaScript's `trim()`: Go takes U+0085 and keeps
+ * U+FEFF. Walked by index rather than by an anchored regex, whose `[…]+$`
+ * goes back over a long run of spaces inside the line at every start in it.
  */
-const GO_SPACE =
-  /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g
+function goTrimSpace(line: string): string {
+  let start = 0
+  let end = line.length
+  while (start < end && isGoSpace(line.charCodeAt(start))) start++
+  while (end > start && isGoSpace(line.charCodeAt(end - 1))) end--
+  return line.slice(start, end)
+}
+
+function isGoSpace(code: number): boolean {
+  return (
+    (code >= 0x09 && code <= 0x0d) ||
+    code === 0x20 ||
+    code === 0x85 ||
+    code === 0xa0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000
+  )
+}
 
 /**
  * `backups.Excluded`: the base name, then the whole path, then a folder an

@@ -49,6 +49,16 @@ describe("match", () => {
     expect(excluded(`/srv/${"日本".repeat(2048)}`, [`${"*?".repeat(40)}*b`])).toBe(false)
     expect(performance.now() - started).toBeLessThan(500)
   })
+
+  test("trims a line in time linear in it, whatever runs of spaces or slashes it holds", () => {
+    const started = performance.now()
+    expect(normalisePattern(`a${" ".repeat(100_000)}b`)).toBe(`a${" ".repeat(100_000)}b`)
+    expect(normalisePattern(`a${"/".repeat(100_000)}b/`)).toBe(`a${"/".repeat(100_000)}b`)
+    expect(normalisePattern(`\u0085\u3000${"/".repeat(100_000)}\ufeff`)).toBe(
+      `${"/".repeat(100_000)}\ufeff`,
+    )
+    expect(performance.now() - started).toBeLessThan(500)
+  })
 })
 
 describe("excluded", () => {

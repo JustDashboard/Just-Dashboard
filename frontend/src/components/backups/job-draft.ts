@@ -421,7 +421,11 @@ export function startDraft({
 
 /** The last part of a path, as a folder is called. */
 function folderName(path: string) {
-  return path.replace(/\/+$/, "").split("/").pop() || path
+  // By index: an anchored `\/+$` goes back over a long run of slashes
+  // inside the path at every start in it.
+  let end = path.length
+  while (end > 0 && path[end - 1] === "/") end--
+  return path.slice(0, end).split("/").pop() || path
 }
 
 /**
