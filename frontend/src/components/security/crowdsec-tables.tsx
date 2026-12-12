@@ -223,10 +223,15 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                         {YOUR_ADDRESS}
                       </Tag>
                     )}
-                    <span className="block truncate font-sans text-hint text-muted-foreground lg:hidden">
-                      {yours && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
-                      {[scope, originWords(d.origin)].filter(Boolean).join(" · ") || "\u00a0"}
-                    </span>
+                    <DecisionMarks
+                      words={[
+                        ...(yours ? [YOUR_ADDRESS] : []),
+                        ...[scope, originWords(d.origin)].filter((word): word is string =>
+                          Boolean(word),
+                        ),
+                      ]}
+                      yours={!!yours}
+                    />
                   </TableCell>
                   <TableCell className="py-2.5 whitespace-nowrap">
                     {d.type}
@@ -298,6 +303,38 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
         </div>
       )}
     </Panel>
+  )
+}
+
+/**
+ * A phone's second line under a decision's value: the reader's own address
+ * first, then the scope and where it came from. Every word is read whole:
+ * each mark moves to a line of its own rather than being cut, which only a
+ * narrow column with a long list's name needs, so a row is one height unless
+ * one of its marks wraps. A bare decision keeps the line, blank.
+ */
+function DecisionMarks({ words, yours }: { words: string[]; yours: boolean }) {
+  return (
+    <span
+      data-slot="decision-marks"
+      className="block font-sans text-hint break-words text-muted-foreground lg:hidden"
+    >
+      {words.length === 0
+        ? "\u00a0"
+        : words.map((word, index) => (
+            <Fragment key={index}>
+              {index > 0 && " · "}
+              <span
+                className={cn(
+                  "inline-block max-w-full",
+                  yours && index === 0 && "text-destructive",
+                )}
+              >
+                {word}
+              </span>
+            </Fragment>
+          ))}
+    </span>
   )
 }
 

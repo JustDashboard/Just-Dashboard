@@ -333,8 +333,56 @@ test("on a phone a decision about your address says so whole, on every row's sec
     return el.getBoundingClientRect().right <= line.right + 0.5
   })
   expect(whole).toBe(true)
+  // "your address · this server" is wider than a 390px phone's column: the
+  // origin goes whole to a line of its own, so that row alone is taller, and
+  // every row whose marks fit one line is one height.
   const rows = view(page).locator("[data-decision]")
-  expect(new Set(await rowHeights(rows)).size).toBe(1)
+  const oneLine = view(page).locator("[data-decision]:not([data-decision='11'])")
+  expect(new Set(await rowHeights(oneLine)).size).toBe(1)
+  const lines = await yours
+    .locator("[data-slot=decision-marks]")
+    .evaluate(
+      (line) => line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight),
+    )
+  expect(Math.round(lines)).toBe(2)
+  // Every mark on every row's second line is whole, the words after "your
+  // address" included: none runs past its line or under an ellipsis.
+  const cutMarks = () =>
+    view(page)
+      .locator("[data-slot=decision-marks]")
+      .evaluateAll((lines) =>
+        lines.flatMap((line) => {
+          const box = line.getBoundingClientRect()
+          return [...line.querySelectorAll("span")]
+            .filter((mark) => {
+              const own = mark.getBoundingClientRect()
+              return own.right > box.right + 0.5 || mark.scrollWidth > mark.clientWidth + 0.5
+            })
+            .map((mark) => mark.textContent)
+        }),
+      )
+  expect(await cutMarks()).toEqual([])
+
+  // A list's name too long for the line beside "your address" goes to a line
+  // of its own, whole; only that row is taller.
+  const list = "lists:firehol_webclient_abuse_tracker"
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecTrouble,
+      decisions: crowdsecTrouble.decisions.map((d) =>
+        d.id === 11 ? { ...d, origin: list, scope: "Range" } : d,
+      ),
+    },
+  })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  await expect(yours).toContainText("list firehol_webclient_abuse_tracker")
+  expect(await cutMarks()).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  expect(new Set(await rowHeights(oneLine)).size).toBe(1)
+  expect(await rows.count()).toBeGreaterThan(await oneLine.count())
 })
 
 test("on a phone the decisions' count shares the search's line, and a bare row keeps its height", async ({
