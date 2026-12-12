@@ -2,8 +2,10 @@ package netsec
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // UseHostReadsForTest answers every host command the login and session reads
@@ -33,6 +35,40 @@ func UseHostReadsForTest(root string, tools func(name string, args []string) ([]
 		// for before the seams it reads go back.
 		forgetLoginReads()
 		hostCommand, runJournal, hostPathOf, procRoot = prevHost, prevJournal, prevPath, prevProc
+	}
+}
+
+// UseBareHostForTest makes the package see a host with nothing on it until
+// restore is called: every login read answers from an empty root (as
+// UseHostReadsForTest with no tools), no firewall, engine or other tool is
+// found, and no sshd. A handler test that posts a destructive route reaches
+// the host's firewall, sshd and sessions through this package; with it, the
+// route answers as on a bare host and the machine running the test is never
+// read or changed. Tools found by name are found on PATH (hostexec), so a
+// caller also empties PATH for the commands this package runs directly.
+// Outside a test binary it panics.
+func UseBareHostForTest(root string) (restore func()) {
+	if !testing.Testing() {
+		panic("netsec.UseBareHostForTest called outside a test")
+	}
+	reads := UseHostReadsForTest(root, func(string, []string) ([]byte, error) {
+		return nil, errors.New("no host tool in this test")
+	})
+	prevSSHD, prevHas, prevAvailable := sshdBinary, hasTool, availableOnHost
+	prevRun, prevLong := run, runLong
+	sshdBinary = func() (string, bool) { return "", false }
+	hasTool = func(string) bool { return false }
+	availableOnHost = func(string) bool { return false }
+	run = func(context.Context, string, ...string) (string, error) {
+		return "", errors.New("no host tool in this test")
+	}
+	runLong = func(context.Context, time.Duration, string, ...string) (string, error) {
+		return "", errors.New("no host tool in this test")
+	}
+	return func() {
+		reads()
+		sshdBinary, hasTool, availableOnHost = prevSSHD, prevHas, prevAvailable
+		run, runLong = prevRun, prevLong
 	}
 }
 

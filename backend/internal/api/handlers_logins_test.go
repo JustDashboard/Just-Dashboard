@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -73,6 +75,26 @@ func loginsBareHost(t *testing.T) {
 	t.Cleanup(netsec.UseHostReadsForTest(t.TempDir(), func(string, []string) ([]byte, error) {
 		return nil, errors.New("no host tool in this test")
 	}))
+}
+
+// bareHostForTest makes this machine's tools unreachable for the rest of the
+// test: PATH is a folder of its own, so no tool is found by name here or
+// through nsenter, and netsec sees a bare host (no sshd, firewall, engine,
+// sessions or record). fakes are tools that are there and do nothing, for a
+// route that only needs one to be found. A test that posts a destructive
+// route, or reads one that runs a host tool, takes it: without it, a firewall
+// reset, a certificate revoke or an apt-get upgrade ran on whatever machine
+// ran the tests, as far as its privileges reached.
+func bareHostForTest(t *testing.T, fakes ...string) {
+	t.Helper()
+	bin := t.TempDir()
+	for _, name := range fakes {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	t.Cleanup(netsec.UseBareHostForTest(t.TempDir()))
 }
 
 // loginsLogind stands in for logind with one session whose leader has gone

@@ -398,6 +398,7 @@ func TestDockerLineReadsStructuredOutput(t *testing.T) {
 // source, and they are not offered to anyone who could not open them.
 func TestAuthLogsNeedAnAdministrator(t *testing.T) {
 	s := testServer(t)
+	bareHostForTest(t)
 	root := s.Cfg.LogRoots[0]
 	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
 	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "reader", auth.RoleReadOnly)}

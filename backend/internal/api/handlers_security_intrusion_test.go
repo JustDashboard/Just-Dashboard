@@ -15,6 +15,7 @@ import (
 // information: both readings answer 200 and say so.
 func TestIntrusionReadsSurviveABareHost(t *testing.T) {
 	c, _ := newClient(t)
+	bareHostForTest(t)
 	w := c.do(http.MethodGet, "/api/v1/security/crowdsec/", "", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("crowdsec = %d: %s", w.Code, w.Body.String())
@@ -38,6 +39,7 @@ func TestIntrusionReadsSurviveABareHost(t *testing.T) {
 
 func TestIntrusionCapabilities(t *testing.T) {
 	s := testServer(t)
+	bareHostForTest(t)
 	h := s.Routes()
 	viewer := &client{t: t, h: h, cookie: signInAs(t, s, "viewer", auth.RoleReadOnly)}
 	if w := viewer.do(http.MethodGet, "/api/v1/security/crowdsec/", "", nil); w.Code != http.StatusOK {
