@@ -26,17 +26,27 @@ import (
 // environment files expanded, and the old constants are only the fallback
 // for a Suricata that cannot answer.
 
-// hostRoots are where a host path is looked for, in order. The dashboard's
-// container mounts /etc and /var/log at their own paths and the host's root
-// at /host, so /var/lib/suricata is only reachable under /host.
+// hostRoots are where a host path is looked for. The dashboard's container
+// mounts /etc and /var/log at their own paths and the host's root at /host,
+// so /var/lib/suricata is only reachable under /host. Which of them is
+// looked in is hostRootsHostFirst's: /host where it is mounted, this
+// process's own root only where it is not.
 var hostRoots = []string{"", "/host"}
 
-// hostPath is the first place a host path exists, or the path itself.
+// hostPath is where this process reaches a host path: under the host's root
+// where it is there (hostRootsHostFirst), never the container's file of the
+// same name, which is not the host's wherever the container has its own (its
+// /usr, its /var/lib). A path that is nowhere is given under the first root,
+// so what is then made or reported there is still the host's.
 func hostPath(path string) string {
-	for _, root := range hostRoots {
+	roots := hostRootsHostFirst()
+	for _, root := range roots {
 		if _, err := os.Stat(root + path); err == nil {
 			return root + path
 		}
+	}
+	if len(roots) > 0 {
+		return roots[0] + path
 	}
 	return path
 }

@@ -381,13 +381,17 @@ var ruleCounts = struct {
 
 // tailFile reads the last n bytes of a regular file, from the start of a
 // whole line. Nothing else at the path is opened: a pipe left where eve.json
-// was would have held the engines page's poll. A link is not followed: the
-// route hands eve.json's path with its links resolved inside the log roots,
-// and the copy beside it (eve.json.1) is never checked against them, so a
-// link left there by the account that owns the log directory (suricata's, on
-// the RHEL family) would have been read wherever it led.
+// was would have held the engines page's poll. No level of the path is
+// followed if it is a link (openHostResolved from /): the route hands
+// eve.json's path with its links resolved and that resolved path checked
+// against the log roots, so a link found there now was put there since, and
+// the copy beside it (eve.json.1) is never checked against them, so a link
+// left there by the account that owns the log directory (suricata's, on the
+// RHEL family) would have been read wherever it led. On Ubuntu the syslog
+// account's group can swap /var/log/suricata itself.
 func tailFile(path string, n int64) ([]byte, error) {
-	f, st, err := openRegularNoWait(path, false)
+	path = filepath.Clean(path)
+	f, st, err := openHostResolved(path, path)
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +466,9 @@ func logrotateNamesSuricata() bool {
 		if e.IsDir() {
 			continue
 		}
-		b, err := readRegular(filepath.Join(hostPath(logrotateDir), e.Name()), true, 64<<10)
+		// An entry that is a link is followed as on the host, inside the
+		// host's root: followed from here it would lead into the container.
+		b, err := readHostFile(filepath.Join(logrotateDir, e.Name()), 64<<10)
 		if err == nil && bytes.Contains(b, []byte("suricata")) {
 			return true
 		}

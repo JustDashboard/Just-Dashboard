@@ -405,6 +405,87 @@ func TestSuricataReadsAcrossARotation(t *testing.T) {
 	}
 }
 
+// eve.json's path comes from the log roots' check with its links resolved, so
+// a level of it that is a link now was put there since: on the RHEL family
+// the suricata account owns /var/log/suricata, and on Ubuntu the syslog
+// account's group can swap /var/log/suricata itself. No level is followed.
+func TestEveIsNeverReadThroughALevelSwappedForALink(t *testing.T) {
+	h := newSuricataHost(t)
+	if err := os.MkdirAll(filepath.Join(h.dir, "elsewhere"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.file("elsewhere/eve.json", `{"timestamp":"2026-12-10T08:00:00.000000+0000","event_type":"alert","src_ip":"203.0.113.9","dest_ip":"198.51.100.4","proto":"TCP","alert":{"signature_id":5,"signature":"rule 5","severity":2,"action":"allowed"}}`+"\n")
+	if err := os.Symlink(filepath.Join(h.dir, "elsewhere"), filepath.Join(h.dir, "swapped")); err != nil {
+		t.Fatal(err)
+	}
+	// allowAll hands the path back as asked, as the check would have handed
+	// back a path whose directory was swapped after it resolved it.
+	suricataEvePath = filepath.Join(h.dir, "swapped", "eve.json")
+	forgetSuricataLayout()
+	if v, _ := New().Suricata(t.Context(), allowAll); v.Scanned != 0 || len(v.Alerts) != 0 {
+		t.Fatalf("read through a level that is a link: scanned %d, alerts %+v", v.Scanned, v.Alerts)
+	}
+	suricataEvePath = filepath.Join(h.dir, "elsewhere", "eve.json")
+	forgetSuricataLayout()
+	if v, _ := New().Suricata(t.Context(), allowAll); v.Scanned != 1 {
+		t.Fatalf("the same file at its own path: scanned %d (%s)", v.Scanned, v.LogError)
+	}
+}
+
+// A host path is the host's while the host's root is mounted: the
+// container's file of the same name is not, wherever the container has its
+// own (its /usr, its /var/lib).
+func TestHostPathNeverTakesTheContainersFileWhileTheHostIsMounted(t *testing.T) {
+	host := t.TempDir()
+	if err := os.MkdirAll(host+"/etc", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{"", host}
+	t.Cleanup(func() { hostRoots = prev })
+	if got := hostPath("/etc"); got != host+"/etc" {
+		t.Fatalf("/etc = %q, want the host's", got)
+	}
+	if got := hostPath("/usr"); got != host+"/usr" {
+		t.Fatalf("a path the host does not have = %q, want it under the host's root", got)
+	}
+	hostRoots = []string{"", filepath.Join(host, "absent")}
+	if got := hostPath("/etc"); got != "/etc" {
+		t.Fatalf("without a host root = %q, want the own root's", got)
+	}
+}
+
+// A logrotate entry that is a link is followed as on the host, inside the
+// host's root: followed from this process it led into the container's files.
+func TestLogrotateEntriesAreFollowedOnTheHost(t *testing.T) {
+	host := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "ids")
+	if err := os.WriteFile(outside, []byte("/var/log/suricata/*.json {\n  daily\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(host+"/etc/logrotate.d", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, host+"/etc/logrotate.d/ids"); err != nil {
+		t.Fatal(err)
+	}
+	prevRoots, prevDir := hostRoots, logrotateDir
+	hostRoots, logrotateDir = []string{"", host}, "/etc/logrotate.d"
+	t.Cleanup(func() { hostRoots, logrotateDir = prevRoots, prevDir })
+	if logrotateNamesSuricata() {
+		t.Fatal("a link was followed into this process's own files")
+	}
+	if err := os.Remove(host + "/etc/logrotate.d/ids"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host+"/etc/logrotate.d/ids", []byte("/var/log/suricata/*.json {\n  daily\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !logrotateNamesSuricata() {
+		t.Fatal("the host's own entry was not read")
+	}
+}
+
 // suricata-update's sources live under /var/lib/suricata, which is the
 // suricata account's on the RHEL family: it can fill the directory, or put a
 // pipe, or a link to one, where it was. The listing is bounded, as every read
