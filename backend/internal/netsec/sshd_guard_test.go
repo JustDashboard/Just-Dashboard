@@ -255,6 +255,49 @@ func TestApplyRefusesAFileChangedSinceReview(t *testing.T) {
 	}
 }
 
+// The socket drop-in a port move writes is checked against review as the
+// sshd files are: an edit made since is neither written over by the move nor
+// undone by a failed move's put-back.
+func TestApplyRefusesASocketDropInChangedSinceReview(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		"/etc/systemd/system/ssh.socket.d/10-just-dashboard.conf": "old\n",
+	})
+	stubSSHD(t, root, "")
+	dropIn := filepath.Join(root, "/etc/systemd/system/ssh.socket.d/10-just-dashboard.conf")
+	readSSHSocket = func(context.Context) SSHSocket {
+		return SSHSocket{Unit: "ssh.socket", Ports: []string{"22"}, Listen: []string{"0.0.0.0:22"}, DropIn: dropIn}
+	}
+	calls := 0
+	stubSSHSocketSystemctl(t, func([]string) bool { calls++; return false })
+	svc := New()
+	plan, err := svc.PlanSSHSettings(t.Context(), map[string]string{"port": "2222"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.SocketPorts) == 0 {
+		t.Fatal("the plan does not move the socket")
+	}
+	const edited = "edited since\n"
+	if err := os.WriteFile(dropIn, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{})
+	if !errors.Is(err, ErrSSHChanged) || res.Written || !strings.Contains(err.Error(), dropIn) || calls != 0 {
+		t.Fatalf("res=%+v err=%v systemctl=%d", res, err, calls)
+	}
+	if b, _ := os.ReadFile(dropIn); string(b) != edited {
+		t.Fatalf("socket drop-in = %q", b)
+	}
+	// Removed since is a change too.
+	if err := os.Remove(dropIn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{}); !errors.Is(err, ErrSSHChanged) {
+		t.Fatalf("removed since: %v", err)
+	}
+}
+
 // A socket that will not restart on the new port listens nowhere: the files
 // go back and the socket is restarted on its old port, and the apply fails.
 func TestApplyPutsTheSocketBackWhenItWillNotMove(t *testing.T) {

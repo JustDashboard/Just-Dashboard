@@ -779,7 +779,7 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). Every captured
   distribution saves its ordinary changes past it, with and without the old drop-in
   (`TestEveryDistributionSavesItsOrdinaryChanges`). A plan is checked under
-  `sshdWriteMu` against the files it was made from, so two saves reviewed together cannot write over
+  `sshdWriteMu` against the files it was made from (the socket drop-in too, where it moves the socket), so two saves reviewed together cannot write over
   each other: the later one fails with *review it again* (`ErrSSHChanged`). A pending apply refused
   that way wrote nothing, so its change is settled without restoring its snapshot
   (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.

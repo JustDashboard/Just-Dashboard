@@ -896,6 +896,15 @@ func (p *SSHApplyPlan) stale() error {
 			return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.Remove)
 		}
 	}
+	// The socket drop-in too, where the plan moves the socket: the move
+	// writes it whole and a failed move puts back what was read at review,
+	// either of which would undo an edit made since.
+	if len(p.SocketPorts) > 0 && !p.Socket.Generated && p.Socket.DropIn != "" {
+		b, err := os.ReadFile(p.Socket.DropIn)
+		if (err != nil && !errors.Is(err, os.ErrNotExist)) || (err == nil) != p.socketExisted || string(b) != p.socketOriginal {
+			return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.Socket.DropIn)
+		}
+	}
 	return nil
 }
 
