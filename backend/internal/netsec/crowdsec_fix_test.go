@@ -459,6 +459,37 @@ func TestCrowdSecAcquisitionListingNeverOpensAPipe(t *testing.T) {
 	}
 }
 
+// A file of the name the job writes that is there already, naming some other
+// log, is somebody's: the job is refused before the collection is installed,
+// so the refusal's "left as it is" is true of the whole host, and the file is
+// not touched.
+func TestReadCrowdSecLogRefusesATakenNameBeforeInstalling(t *testing.T) {
+	h := newCscliHost(t, true)
+	h.replies["systemctl is-active crowdsec"] = "active\n"
+	// No hub answer: the collection would be installed first.
+	acq := filepath.Join(crowdsecConfigDir, "acquis.d")
+	crowdsecFixConfig(t, acq)
+	if err := os.MkdirAll(acq, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	theirs := "filenames:\n  - /var/log/nginx/access.log\nlabels:\n  type: nginx\n"
+	taken := filepath.Join(acq, "just-dashboard-sshd.yaml")
+	if err := os.WriteFile(taken, []byte(theirs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := cscliJobs(t, nil, nil)
+	err := New().ReadCrowdSecLog(t.Context(), "sshd", &recordingLines{})
+	if err == nil || !strings.Contains(err.Error(), "already exists") || strings.Contains(err.Error(), "stays installed") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("the host was changed before the refusal: %q", *calls)
+	}
+	if got, _ := os.ReadFile(taken); string(got) != theirs {
+		t.Fatalf("their file = %q", got)
+	}
+}
+
 // A refused configuration takes away the directory the job made for its file,
 // every level of it, and leaves one that was already there.
 func TestReadCrowdSecLogPutsBackTheDirectoryItMade(t *testing.T) {

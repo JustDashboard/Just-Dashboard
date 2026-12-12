@@ -903,6 +903,54 @@ func TestAnEmptyJournalInsideTheWindowIsNotExact(t *testing.T) {
 	})
 }
 
+// The "begins now" net in readSSHDEvents, for a source that does not reach
+// back and gives nothing to say where it does begin. The journal dates its
+// own empty read from its first boot, so the test above never reaches the
+// net: an auth log that holds no line (rotated this morning, nothing logged
+// since) does. Without the net its empty week read as covered and exact.
+func TestAnEmptyAuthLogInsideTheWindowIsNotExact(t *testing.T) {
+	noJournal := func(args []string) ([]byte, error) { return nil, errors.New("no journal on this host") }
+	stubHost(t, noJournal, nil)
+	writeHostFile(t, "/var/log/auth.log", nil)
+	began := time.Now()
+	r, err := failedAttempts(context.Background(), 7*24*time.Hour)
+	if err != nil || r.source != SourceAuthLog || len(r.attempts) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r.begins.Before(began) {
+		t.Errorf("an empty auth log began at %v, want the read", r.begins)
+	}
+}
+
+// A read the bound stopped holds every line from its oldest to now, so a
+// shorter window starting after that line is whole: its count is exact, not
+// a floor. The overview's day, narrowed from the week's cached read, said
+// "+" whenever the week's read had been cut, however recent the cut.
+func TestANarrowerWindowInsideACappedReadIsExact(t *testing.T) {
+	now := time.Now()
+	week := &sshdScan{
+		Source: SourceJournal, Since: now.Add(-7 * 24 * time.Hour), Oldest: now.Add(-3 * 24 * time.Hour), Capped: true,
+		Events: []AuthEvent{{At: now.Add(-48 * time.Hour), Kind: "failed"}, {At: now.Add(-time.Hour), Kind: "failed"}},
+	}
+	day := week.narrowed(now.Add(-24 * time.Hour))
+	if !day.Covered || day.Capped || len(day.Events) != 1 {
+		t.Fatalf("day: covered %v capped %v events %d", day.Covered, day.Capped, len(day.Events))
+	}
+	// A window reaching past where the read began is still cut there.
+	five := week.narrowed(now.Add(-5 * 24 * time.Hour))
+	if five.Covered || !five.Capped {
+		t.Fatalf("five days: covered %v capped %v", five.Covered, five.Capped)
+	}
+	// One starting at the oldest line itself may share its moment with
+	// lines the bound left out.
+	if edge := week.narrowed(week.Oldest); !edge.Capped {
+		t.Fatal("a window starting at the cut was called whole")
+	}
+	if !week.Capped || week.Covered {
+		t.Fatal("narrowing changed the cached read")
+	}
+}
+
 // btmp is read up to a bound like the journal is, and a read the bound stopped
 // is a floor with where it begins; a compressed rotation is not read as
 // records, and a rotation that is not records ends the read without losing

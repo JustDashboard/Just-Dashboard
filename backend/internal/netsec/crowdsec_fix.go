@@ -83,6 +83,9 @@ func (s *Service) ReadCrowdSecLog(ctx context.Context, service string, out LineW
 		if err != nil {
 			return err
 		}
+		if err := crowdsecAcquisitionFree(dir, service); err != nil {
+			return err
+		}
 		acqDir = dir
 	}
 	installed := false
@@ -133,6 +136,34 @@ func crowdsecAcquisitionTarget() (string, error) {
 			config, dir, err)
 	}
 	return clean, nil
+}
+
+// crowdsecAcquisitionFree refuses, before anything changes, a file of the
+// name the job writes that is there already: it does not name the log (there
+// would be no gap if it did), so it is somebody else's and stays as it is.
+// Found only at the write, it was refused after the collection install had
+// changed the host. The write still creates the file exclusively, so one
+// made between the two is refused there.
+func crowdsecAcquisitionFree(acqDir, service string) error {
+	path := filepath.Join(acqDir, "just-dashboard-"+service+".yaml")
+	root, cfg, rel, err := crowdsecAcquisitionPlace(acqDir)
+	if err != nil {
+		return fmt.Errorf("%s, the acquisition_dir, %v; nothing was changed", acqDir, err)
+	}
+	dir, err := os.OpenRoot(root + cfg)
+	if err != nil {
+		return fmt.Errorf("%s could not be opened; nothing was changed", crowdsecConfigDir)
+	}
+	defer dir.Close()
+	_, err = dir.Lstat(filepath.Join(rel, filepath.Base(path)))
+	switch {
+	case err == nil:
+		return fmt.Errorf("%s already exists and does not name this log; it was left as it is, and nothing was changed", path)
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	default:
+		return fmt.Errorf("%s could not be checked (%v); nothing was changed", path, err)
+	}
 }
 
 // crowdsecAcquisitionPlace is where an acquisition directory inside

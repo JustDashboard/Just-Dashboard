@@ -219,6 +219,21 @@ func TestCrowdSecReleaseAuditNamesTheDecision(t *testing.T) {
 	}
 }
 
+// A release that is refused is audited under the same action and name as one
+// that works: the entry is set before cscli is asked. Set only after a
+// release that worked, a refused one left no entry naming what was tried.
+func TestCrowdSecReleaseRefusedIsAuditedByItsNumber(t *testing.T) {
+	bareHostForTest(t)
+	c, s := newClient(t)
+	if w := c.do(http.MethodDelete, "/api/v1/security/crowdsec/decisions/7", "", nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("got %d: %s", w.Code, w.Body.String())
+	}
+	entry := lastAudit(t, s, "crowdsec.decision.delete")
+	if entry.Success || entry.Target != "7" || !strings.Contains(entry.Detail, `"id":7`) {
+		t.Fatalf("audit = %+v", entry)
+	}
+}
+
 // An engine's jobs run one at a time: each ends in a reload or a restart of
 // that engine, and a second one started meanwhile is refused with what holds
 // it, while the other engine's jobs are not held by it.

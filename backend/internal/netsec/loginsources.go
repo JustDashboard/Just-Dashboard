@@ -838,6 +838,12 @@ func (s *sshdScan) narrowed(since time.Time) *sshdScan {
 		}
 	}
 	out.Covered = s.Covered || (!s.Oldest.IsZero() && !s.Oldest.After(since))
+	// A bound cuts the oldest end of a read: every line from Oldest to now
+	// is held, so a window starting after Oldest is whole. One starting at
+	// Oldest itself may share that moment with lines the bound left out.
+	if s.Capped && !s.Oldest.IsZero() && s.Oldest.Before(since) {
+		out.Capped = false
+	}
 	return &out
 }
 

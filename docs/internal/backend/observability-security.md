@@ -479,8 +479,9 @@ failures made inside them) and tested table-driven over every capture. Every too
   Otherwise btmp read directly (384-byte records, backwards from the end to the window's start, never
   the whole file, at most 200,000 records and then `capped`; a torn last record is left out, an IPv6
   peer is read from `ut_host` where the address bytes cannot tell it from IPv4, `.gz` rotations are
-  skipped and an unreadable rotation ends the read as not covered), when it reaches further and holds
-  a record (logrotate leaves an empty btmp where sshd no longer writes one). Any source that does not
+  skipped and an unreadable rotation ends the read as not covered), when it reaches further, was
+  written inside the window and holds a record (logrotate leaves an empty btmp where sshd no longer
+  writes one). Any source that does not
   reach back and gives nothing to say where it begins counts as beginning at the read, never as exact;
   otherwise the journal or `/var/log/auth.log` /
   `/var/log/secure` with rotations (`.1`, `.2.gz`, `-YYYYMMDD`, yearless stamps dated against the
@@ -518,7 +519,8 @@ failures made inside them) and tested table-driven over every capture. Every too
   that named an account and left without one is one more; PAM's lines are never counted (they repeat
   sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
   page says when it is the source. A bound that stopped the read sets `capped`, and every figure is a
-  floor. The summary folds by address (with `accounts`, how many names) and by account tried
+  floor; a bound cuts the oldest end, so a shorter window answered from that read (the overview's day
+  from the week's) that starts after its oldest line is whole and not `capped`. The summary folds by address (with `accounts`, how many names) and by account tried
   (`invalid` from sshd, `exists` from the host's accounts, and `noLogin` for one whose shell is
   `nologin` or `false`) and lists the `breaches`: an accept by password, keyboard-interactive or an
   unnamed method after failures from the same address (a key cannot be guessed, and failures before
@@ -1264,7 +1266,8 @@ meantime, or put back in one's place, is left. Then it reloads. A write refused 
 installed the collection says the collection stays installed. An engine's jobs run one at a time (`StartExclusive` on
 `crowdsec.` and `suricata.`): a second one answers 409 `engine_busy` naming what holds it. A
 release (`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value,
-scope, origin and scenario whatever came of it, and answers 409 `decision_gone` where the decision
+scope, origin and scenario whatever came of it (read from the list first, on a 10-second deadline of
+its own so a slow list leaves the release its time; one not found there is audited by its number), and answers 409 `decision_gone` where the decision
 is gone: every cscli from 1.4.6 to 1.8.3 refuses such an id with "doesn't exist" and exit 1
 (captured in `testdata/crowdsec-v*-delete-gone.txt`).
 
@@ -1321,7 +1324,8 @@ up to 200 alerts are listed and every distinct signature in the part read is cou
 `GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
 followed as the host would (an absolute link from the host's root, `..` never above it:
 `hostresolve.go`), to a regular file inside the rule directory or the configuration's directory (it returns
-a line of what it opens, opened without following a link put in its place since), one pass over each file with the `sid:` checked before any parse, and
+a line of what it opens, opened without following a link put in its place since), one pass over each file with the `sid:` checked before any parse (a line over 64 KiB is
+passed over, not the end of the file, and what is held of it stops growing at that bound), and
 returns its text,
 message, rev, classtype and references (https links for url, cve and bugtraq), 404
 `rule_not_found` where no loaded file holds it. A missing Suricata gets an `install` hint for the
