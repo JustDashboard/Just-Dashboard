@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { del } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -187,7 +187,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
             <TableRow>
               <TableHead className="pl-5">Decided about</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead className="hidden md:table-cell">From</TableHead>
+              <TableHead className="hidden lg:table-cell">From</TableHead>
               <TableHead className="hidden lg:table-cell">Scenario</TableHead>
               <TableHead className={cn(!allowed && "pr-5")}>Until</TableHead>
               {allowed && (
@@ -203,23 +203,27 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
               const yours = view.yours?.includes(d.id)
               return (
                 <TableRow key={d.id} data-decision={d.id}>
-                  {/* A phone's third of the row holds the value and no more:
-                      there its marks lead a second line with where the
-                      decision came from (that column is a desk's), the
-                      reader's own address first, so neither is cut off. */}
-                  <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/3")}>
-                    {d.value}
+                  {/* Until the scenario has a column the value takes what
+                      Type, Until and Release leave, so an IPv4 address is
+                      whole on one line: a third of the table, beside a
+                      tablet's open sidebar, cut one. There the marks lead a
+                      second line with where the decision came from (that
+                      column is a desk's), the reader's own address first;
+                      at a desk they stand beside the value, and one with no
+                      room there goes under it rather than being cut. */}
+                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-mono text-ellipsis whitespace-normal lg:w-1/3">
+                    <DecisionValue value={d.value} />
                     {scope && (
-                      <Tag className="ml-2 align-middle font-sans max-md:hidden" tone="default">
+                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="default">
                         {scope}
                       </Tag>
                     )}
                     {yours && (
-                      <Tag className="ml-2 align-middle font-sans max-md:hidden" tone="danger">
+                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="danger">
                         {YOUR_ADDRESS}
                       </Tag>
                     )}
-                    <span className="block truncate font-sans text-hint text-muted-foreground md:hidden">
+                    <span className="block truncate font-sans text-hint text-muted-foreground lg:hidden">
                       {yours && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
                       {[scope, originWords(d.origin)].filter(Boolean).join(" · ") || "\u00a0"}
                     </span>
@@ -236,7 +240,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground md:table-cell">
+                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground lg:table-cell">
                     {originWords(d.origin)}
                   </TableCell>
                   <TableCell
@@ -294,6 +298,28 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
         </div>
       )}
     </Panel>
+  )
+}
+
+/**
+ * A decision's value, read whole: an address is never cut to an ellipsis. An
+ * IPv4 address never breaks. A range may break before its prefix length, and
+ * an IPv6 address, too long for a phone's column or a third of a tablet's,
+ * after its colons, onto lines of their own. The text is the value as it is,
+ * so a copy or a search reads it so.
+ */
+function DecisionValue({ value }: { value: string }) {
+  if (!/[:/]/.test(value)) return <span className="whitespace-nowrap">{value}</span>
+  const parts = value.split(/(?<=:)|(?=\/)/)
+  return (
+    <span data-slot="decision-value" className="whitespace-normal">
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </span>
   )
 }
 

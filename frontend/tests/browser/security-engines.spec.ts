@@ -366,6 +366,64 @@ test("on a phone the decisions' count shares the search's line, and a bare row k
   expect(new Set(await rowHeights(rows)).size).toBe(1)
 })
 
+test("a decision's address is read whole: IPv4 on one line at a phone's width, IPv6 broken at its colons", async ({
+  page,
+}) => {
+  // The longest IPv4 address and range there are, and an IPv6 address far
+  // wider than a phone's column.
+  const [first, second, third, ...rest] = crowdsecEngine.decisions
+  const wide = "2001:db8:ffff:ffff:ffff:ffff:ffff:fff1"
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecEngine,
+      decisions: [
+        { ...first, value: "255.255.255.255" },
+        { ...second, value: "198.51.100.255/32", scope: "Range" },
+        { ...third, value: wide },
+        ...rest,
+      ],
+    },
+  })
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(CROWDSEC)
+    await loaded(page)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
+    const cells = decisions.locator("[data-decision] td:first-child")
+    // Nothing cut: no cell holds more than it shows.
+    const cut = await cells.evaluateAll((tds) =>
+      tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent),
+    )
+    expect(cut, `cut at ${width}`).toEqual([])
+    const ipv6 = decisions.locator(`[data-decision] td:first-child`, { hasText: wide })
+    await expect(ipv6).toContainText(wide)
+    if (width === 390) {
+      // An IPv4 address is one line, and its rows are one height; the IPv6
+      // address takes lines of its own.
+      // (The value's own span: the hidden scenario column holds slashes.)
+      const v4 = decisions.locator("[data-decision]").filter({
+        has: page.locator("td:first-child > span:first-child", { hasNotText: /[:/]/ }),
+      })
+      expect(await v4.count()).toBeGreaterThan(8)
+      expect(new Set(await rowHeights(v4)).size).toBe(1)
+      const lines = await decisions
+        .locator("[data-decision] td:first-child > span:first-child")
+        .evaluateAll((spans) =>
+          spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
+        )
+      expect(lines.filter(([text]) => !/[:/]/.test(text)).every(([, n]) => n === 1)).toBe(true)
+      expect(lines.find(([text]) => text === wide)![1]).toBeGreaterThan(1)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  }
+})
+
 test("a stopped CrowdSec is a state with Start", async ({ page }) => {
   const mutations: Mutation[] = []
   await mock(page, { "/security/crowdsec/": { ...crowdsecEngine, active: false } }, mutations)

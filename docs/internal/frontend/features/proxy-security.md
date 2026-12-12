@@ -346,7 +346,10 @@ that route returning (see the decisions page).
   /security/crowdsec/logs/{service}`) and hub items out of date (Upgrade). Its tables
   (`crowdsec-tables.tsx`) are Decisions (search past eight rows, who decided as filters, origin in
   words, fifty rows until Show all, the read's cap said as a cap, the community blocklist and
-  subscribed lists as one line above it, Release as `system.admin` and `destructive`), Alerts (this
+  subscribed lists as one line above it, Release as `system.admin` and `destructive`; an address is
+  never cut: until `lg` the value takes what Type, Until and Release leave and where the decision came
+  from is its second line, an IPv4 address never breaks, a range may break before its prefix and an
+  IPv6 address after its colons, `DecisionValue`), Alerts (this
   server's detections, not bans by hand), Bouncers and Reads side by side from `2xl`, and Hub items
   only when one needs attention. Suricata's view is an administrator's (`NeedsAdmin` otherwise): its
   line says version, IDS or IPS, the interface, the rules and their age (amber past seven days); its
