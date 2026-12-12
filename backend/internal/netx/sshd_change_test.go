@@ -352,6 +352,97 @@ func TestATimerBeforeTheWriteLeavesAnotherSaveInPlace(t *testing.T) {
 	}
 }
 
+// The socket moves after the write, behind sshd -t and any label. A watchdog
+// that fires in between puts the files and the socket back; a move after
+// that would leave the socket on the new port with nothing to undo it. So
+// the move runs under the journal lock while the change is still prepared:
+// the timer waits for it, and a move after the timer is refused unrun.
+func TestTheSocketMoveRunsOnlyBeforeTheWatchdogRestores(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, true)
+	if err := h.GuardSSHChange(change, func() error { t.Fatal("a begun change moved its socket"); return nil }); !errors.Is(err, ErrSSHChangeRestored) {
+		t.Fatalf("guard before the write = %v", err)
+	}
+	h.write(t, true)
+
+	// Mid-move, the timer waits for the move to finish.
+	moving, finish := make(chan struct{}), make(chan struct{})
+	guarded := make(chan error, 1)
+	go func() {
+		guarded <- h.GuardSSHChange(change, func() error { close(moving); <-finish; return nil })
+	}()
+	<-moving
+	timer := make(chan error, 1)
+	go func() { timer <- RecoverNetwork(context.Background(), h.paths.Dir, change.ID) }()
+	select {
+	case err := <-timer:
+		t.Fatalf("the timer restored during the socket move: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(finish)
+	if err := <-guarded; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-timer; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h.socketFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the timer did not put the socket drop-in back: %v", err)
+	}
+	// After the timer, a move is refused and never runs.
+	ran := false
+	if err := h.GuardSSHChange(change, func() error { ran = true; return nil }); !errors.Is(err, ErrSSHChangeRestored) || ran {
+		t.Fatalf("guard after the timer = %v, ran=%v", err, ran)
+	}
+}
+
+// The SSH steps take the journal lock alone: an unrelated network change
+// holding s.mu across its host commands must not hold an SSH write past its
+// watchdog's window, and a failed apply's put-back (systemctl, up to a
+// minute) must not hold s.mu against other changes and the drift read.
+func TestSSHChangeStepsDoNotWaitOnTheServiceLock(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, false)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		release, err := h.HoldSSHChange(change)
+		if err == nil {
+			release()
+			err = h.GuardSSHChange(change, func() error { return nil })
+		}
+		if err == nil {
+			_, err = h.FinishSSHChange(context.Background(), change, errors.New("sshd -t refused it"))
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "sshd -t refused it") {
+			t.Fatalf("finish = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("an SSH step waited on the service lock")
+	}
+	h2 := pendingSSHHost(t)
+	c2 := h2.begin(t, false)
+	h2.mu.Lock()
+	defer h2.mu.Unlock()
+	go func() {
+		_, err := h2.AbandonSSHChange(context.Background(), c2)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("abandoning waited on the service lock")
+	}
+}
+
 func TestSSHChangeAcceptsOnlyAPendingOwnerAndAnArmedWatchdog(t *testing.T) {
 	files := func(h *sshHost) []SSHFile { return []SSHFile{{Path: h.dropIn, Candidate: []byte("x")}} }
 	t.Run("immediate", func(t *testing.T) {

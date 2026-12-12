@@ -278,6 +278,95 @@ func TestAHeldWriteRunsJustBeforeTheWrite(t *testing.T) {
 	}
 }
 
+// A panic between the hold and the write's end (the job runner recovers it)
+// must not leave the journal locked: the watchdog would wait on it forever.
+type panicOnWrite struct{ discardLines }
+
+func (panicOnWrite) Status(format string, args ...any) {
+	if strings.HasPrefix(format, "Writing") {
+		panic("the disk went away")
+	}
+}
+
+func TestAHeldWriteLetsGoOnAPanic(t *testing.T) {
+	root := writeHost(t, map[string]string{"/etc/ssh/sshd_config": ubuntuMain})
+	stubSSHD(t, root, "")
+	svc := New()
+	plan, err := svc.PlanSSHSettings(t.Context(), map[string]string{"x11forwarding": "no"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := 0
+	plan.HoldWrite(func() (func(), error) { return func() { released++ }, nil })
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = svc.ApplySSHPlan(t.Context(), plan, panicOnWrite{})
+	}()
+	if released != 1 {
+		t.Fatalf("released %d times after a panic in the write", released)
+	}
+	// And once, not twice, on the ordinary path.
+	released = 0
+	if _, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{}); err != nil || released != 1 {
+		t.Fatalf("released %d times, err %v", released, err)
+	}
+}
+
+// The socket moves through the guard, and a guard that refuses (the
+// watchdog put everything back first) leaves the socket and the files alone:
+// no systemctl, no second put-back of files that are already the old ones.
+func TestTheSocketMovesOnlyThroughItsGuard(t *testing.T) {
+	deploy, _ := edKey(t, "deploy")
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":              ubuntuMain,
+		"/etc/passwd":                       "deploy:x:1000:1000::/home/deploy:/bin/bash\n",
+		"/home/deploy/.ssh/authorized_keys": deploy + "\n",
+	})
+	stubSSHD(t, root, "")
+	socketDropIn := filepath.Join(root, "/etc/systemd/system/ssh.socket.d/10-just-dashboard.conf")
+	readSSHSocket = func(context.Context) SSHSocket {
+		return SSHSocket{Unit: "ssh.socket", Ports: []string{"22"}, Listen: []string{"0.0.0.0:22"}, DropIn: socketDropIn}
+	}
+	old := socketSystemctl
+	t.Cleanup(func() { socketSystemctl = old })
+	var calls []string
+	socketSystemctl = func(ctx context.Context, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return nil, nil
+	}
+	svc := New()
+	plan, err := svc.PlanSSHSettings(t.Context(), map[string]string{"port": "2222"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := errors.New("the watchdog put it back first")
+	plan.GuardSocketMove(func(step func() error) error { return restored })
+	res, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{})
+	if !errors.Is(err, restored) || !res.Written || res.SocketMoved {
+		t.Fatalf("refused guard: %+v %v", res, err)
+	}
+	if len(calls) > 0 {
+		t.Fatalf("a refused guard still ran systemctl: %v", calls)
+	}
+	if _, err := os.Stat(socketDropIn); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a refused guard wrote the socket drop-in: %v", err)
+	}
+
+	guarded := 0
+	plan, err = svc.PlanSSHSettings(t.Context(), map[string]string{"port": "2222"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.GuardSocketMove(func(step func() error) error { guarded++; return step() })
+	res, err = svc.ApplySSHPlan(t.Context(), plan, discardLines{})
+	if err != nil || !res.SocketMoved || guarded != 1 {
+		t.Fatalf("guarded move: %+v %v guarded=%d", res, err, guarded)
+	}
+	if got := strings.Join(calls, "; "); got != "daemon-reload; restart ssh.socket" {
+		t.Fatalf("systemctl calls = %s", got)
+	}
+}
+
 // sshd keeps only the first SetEnv line, and the first Subsystem line for
 // each name: a losing one of either in the old drop-in moves as a comment, a
 // Subsystem with a name of its own moves as it is, and the net reads them the

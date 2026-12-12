@@ -195,8 +195,10 @@ func (s *Service) FinishSSHChange(ctx context.Context, change *SSHChange, applyE
 	if change == nil {
 		return nil, errors.New("no SSH change was begun")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// The journal lock alone, not s.mu: a failed apply is put back here,
+	// systemctl and all (up to a minute), and s.mu would stall every other
+	// network change and the drift read meanwhile. The journal lock is what
+	// every reader and writer of the journal takes.
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
 		return nil, err
@@ -243,19 +245,22 @@ func (s *Service) FinishSSHChange(ctx context.Context, change *SSHChange, applyE
 // ErrSSHChangeSettled) or runs after the write and puts it back whole; it
 // never restores the snapshot while the apply waits to write, over a save
 // that another apply made meanwhile.
+//
+// It takes the journal lock alone, not s.mu. The journal lock is what the
+// watchdog, boot recovery and every other reader or writer of the journal
+// take, so it is all this needs; s.mu would make an SSH write wait behind an
+// unrelated slow network change (a DNS or WireGuard edit holds it across its
+// host commands) while the watchdog's 90 seconds run, and hold that change
+// and the drift read up meanwhile. The release is safe to call more than
+// once, and the apply defers it, so a panic in the write cannot keep the
+// journal locked against the watchdog.
 func (s *Service) HoldSSHChange(change *SSHChange) (func(), error) {
 	if change == nil {
 		return nil, errors.New("no SSH change was begun")
 	}
-	s.mu.Lock()
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
-		s.mu.Unlock()
 		return nil, err
-	}
-	unlock := func() {
-		unlockChange(lock)
-		s.mu.Unlock()
 	}
 	j, err := readChange(s.paths.Dir)
 	switch {
@@ -269,11 +274,46 @@ func (s *Service) HoldSSHChange(change *SSHChange) (func(), error) {
 		err = j.save()
 	}
 	if err != nil {
-		unlock()
+		unlockChange(lock)
 		return nil, err
 	}
 	var once sync.Once
-	return func() { once.Do(unlock) }, nil
+	return func() { once.Do(func() { unlockChange(lock) }) }, nil
+}
+
+// ErrSSHChangeRestored refuses a step of an apply after its write when the
+// watchdog or a recovery already put the change's files back: moving
+// ssh.socket then would leave it listening where the restored files do not
+// say, with no watchdog left to put it back.
+var ErrSSHChangeRestored = errors.New("the recovery watchdog put the previous configuration back first, so the SSH socket was not moved")
+
+// GuardSSHChange runs step under the journal lock while the change is still
+// the written, unsettled one (prepared), and refuses it with
+// ErrSSHChangeRestored once the watchdog or a recovery has decided the
+// change. The apply moves ssh.socket this way: the move is the one step
+// after the write that a restore does not undo when it runs before it, and
+// the watchdog waits for the lock rather than restoring halfway through.
+// Like HoldSSHChange it takes the journal lock alone.
+func (s *Service) GuardSSHChange(change *SSHChange, step func() error) error {
+	if change == nil {
+		return errors.New("no SSH change was begun")
+	}
+	lock, err := lockChange(s.paths.Dir)
+	if err != nil {
+		return err
+	}
+	defer unlockChange(lock)
+	j, err := readChange(s.paths.Dir)
+	if err != nil {
+		return err
+	}
+	if j.ID != change.ID || j.Subsystem != sshSubsystem {
+		return errors.New("the SSH change journal was replaced before the apply finished")
+	}
+	if j.Phase != "prepared" {
+		return ErrSSHChangeRestored
+	}
+	return step()
 }
 
 // AbandonSSHChange settles a begun change whose apply wrote nothing (another
@@ -285,8 +325,6 @@ func (s *Service) AbandonSSHChange(ctx context.Context, change *SSHChange) (*Cha
 	if change == nil {
 		return nil, errors.New("no SSH change was begun")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
 		return nil, err

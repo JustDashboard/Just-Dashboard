@@ -284,6 +284,9 @@ func (s *Server) startPendingSSHApply(w http.ResponseWriter, r *http.Request, pl
 		// this waits for another apply settles it rather than putting the
 		// snapshot back over that apply's save.
 		plan.HoldWrite(func() (func(), error) { return s.modules.network.HoldSSHChange(change) })
+		// The socket moves only while the change is still the written one: a
+		// watchdog that put everything back first leaves the socket alone.
+		plan.GuardSocketMove(func(step func() error) error { return s.modules.network.GuardSSHChange(change, step) })
 		res, err := s.modules.netsec.ApplySSHPlan(ctx, plan, out)
 		if err != nil && res != nil && !res.Written {
 			// Refused before its write: another save changed the files since

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -92,6 +93,8 @@ type SSHApplyPlan struct {
 	// hold, when set, runs under the write lock once the plan is found
 	// current and before the first write (HoldWrite).
 	hold func() (release func(), err error)
+	// guard, when set, runs the socket move (GuardSocketMove).
+	guard func(step func() error) error
 }
 
 // HoldWrite makes the apply take hold just before its first write, after
@@ -102,6 +105,16 @@ type SSHApplyPlan struct {
 // for another to finish.
 func (p *SSHApplyPlan) HoldWrite(hold func() (release func(), err error)) {
 	p.hold = hold
+}
+
+// GuardSocketMove makes the apply move ssh.socket through guard, which runs
+// the move only while nothing has put the change back yet. A pending apply's
+// watchdog can fire after the write, while sshd -t, an SELinux label or a
+// wait ran; it puts the files and the socket back, and a move made after
+// that would leave the socket on the new port with the files on the old one
+// and nothing left to undo it. A guard that refuses stops the apply there.
+func (p *SSHApplyPlan) GuardSocketMove(guard func(step func() error) error) {
+	p.guard = guard
 }
 
 // PlannedFile is one file an apply writes, with its whole new content. An
@@ -809,7 +822,12 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 		if err != nil {
 			return res, err
 		}
-		release = r
+		// Released once the files are written, below; deferred as well, so a
+		// panic in the write cannot leave the journal locked against the
+		// watchdog. Wrapped once here, whatever the hold's own release does.
+		var once sync.Once
+		release = func() { once.Do(r) }
+		defer release()
 	}
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {
@@ -879,20 +897,40 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	// than one to report as a clean apply.
 	if len(plan.SocketPorts) > 0 {
 		res.SocketUnit = plan.Socket.Unit
-		if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out); err != nil {
-			// A socket that would not rebind may be listening nowhere now,
-			// which on a socket-activated host is every way in. So the files
-			// go back and the socket is restarted on them, rather than
-			// sshd_config naming one port while nothing answers on any.
-			res.SocketError = err.Error()
-			out.Line("stderr", err.Error())
-			out.Status("The socket did not move — putting the previous files back")
-			restore()
-			if rerr := plan.restoreSocket(ctx); rerr != nil {
-				out.Line("stderr", rerr.Error())
-				return res, fmt.Errorf("%w: %s; putting it back failed too: %s", ErrSSHSocket, err, rerr)
+		var moveErr error
+		move := func() error {
+			if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out); err != nil {
+				// A socket that would not rebind may be listening nowhere now,
+				// which on a socket-activated host is every way in. So the files
+				// go back and the socket is restarted on them, rather than
+				// sshd_config naming one port while nothing answers on any.
+				res.SocketError = err.Error()
+				out.Line("stderr", err.Error())
+				out.Status("The socket did not move — putting the previous files back")
+				restore()
+				if rerr := plan.restoreSocket(ctx); rerr != nil {
+					out.Line("stderr", rerr.Error())
+					moveErr = fmt.Errorf("%w: %s; putting it back failed too: %s", ErrSSHSocket, err, rerr)
+				} else {
+					moveErr = fmt.Errorf("%w: %s; the previous files were put back", ErrSSHSocket, err)
+				}
 			}
-			return res, fmt.Errorf("%w: %s; the previous files were put back", ErrSSHSocket, err)
+			return nil
+		}
+		var err error
+		if plan.guard != nil {
+			err = plan.guard(move)
+		} else {
+			err = move()
+		}
+		if err != nil {
+			// The watchdog put the files and the socket back first: the
+			// socket stays where that left it.
+			out.Line("stderr", err.Error())
+			return res, err
+		}
+		if moveErr != nil {
+			return res, moveErr
 		}
 		res.SocketMoved = true
 	}
