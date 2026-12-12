@@ -426,11 +426,7 @@ func sshInstallHint(h sshHost) *SSHInstall {
 	if h.root == "" {
 		return sshInstallFor(readOSRelease())
 	}
-	b, err := os.ReadFile(h.path("/etc/os-release"))
-	if err != nil {
-		return nil
-	}
-	return sshInstallFor(parseOSRelease(string(b)))
+	return sshInstallFor(readOSReleaseUnder(h.root))
 }
 
 func sshInstallFor(r osRelease) *SSHInstall {
