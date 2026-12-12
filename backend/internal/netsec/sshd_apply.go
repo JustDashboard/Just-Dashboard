@@ -260,8 +260,14 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 
 	if len(plan.SocketPorts) > 0 && !plan.Socket.Generated && plan.Socket.DropIn != "" {
 		// Kept so a socket that will not move can be put back as it was.
-		if b, err := os.ReadFile(plan.Socket.DropIn); err == nil {
+		// A drop-in that is there and cannot be read refuses the plan: read
+		// as absent, the put-back would delete it.
+		b, err := os.ReadFile(plan.Socket.DropIn)
+		switch {
+		case err == nil:
 			plan.socketOriginal, plan.socketExisted = string(b), true
+		case !errors.Is(err, os.ErrNotExist):
+			return nil, fmt.Errorf("reading %s: %w", plan.Socket.DropIn, err)
 		}
 	}
 
@@ -317,10 +323,28 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 
 // accumulating are the keywords sshd adds up across every line rather than
 // taking the first: where such a line sits does not change what it does.
+// SetEnv is not one of them (sshd keeps only the first SetEnv line), and
+// Subsystem adds up by name, the first line for a name deciding it: both go
+// by their first line, Subsystem through firstFor.
 var accumulating = map[string]bool{
 	"port": true, "listenaddress": true, "hostkey": true, "hostcertificate": true,
 	"allowusers": true, "denyusers": true, "allowgroups": true, "denygroups": true,
-	"acceptenv": true, "setenv": true, "subsystem": true,
+	"acceptenv": true,
+}
+
+// firstFor is the line that decides key for a line whose value is value: the
+// first line of the keyword, or for Subsystem the first line with its name.
+func firstFor(t *sshTree, key, value string) (sshValue, bool) {
+	if key != "subsystem" {
+		return t.first(key)
+	}
+	name := first(strings.Fields(value), "")
+	for _, v := range t.Values[key] {
+		if first(strings.Fields(v.Value), "") == name {
+			return v, true
+		}
+	}
+	return sshValue{}, false
 }
 
 // foldLegacy is the old drop-in's text as it moves to the front: a line whose
@@ -332,7 +356,7 @@ func foldLegacy(content, legacy string, before *sshTree) string {
 	n := 0
 	for _, line := range strings.Split(strings.TrimRight(content, "\n"), "\n") {
 		n++
-		key, _, ok := splitDirective(line)
+		key, value, ok := splitDirective(line)
 		if !ok || conditional {
 			out = append(out, line)
 			continue
@@ -347,7 +371,7 @@ func foldLegacy(content, legacy string, before *sshTree) string {
 			out = append(out, line)
 			continue
 		}
-		if v, ok := before.first(key); ok && (v.File != legacy || v.Line != n) {
+		if v, ok := firstFor(before, key, value); ok && (v.File != legacy || v.Line != n) {
 			out = append(out, "# "+strings.TrimSpace(line)+"  # not in force in "+legacyDropIn+": "+place(v)+" decides it")
 			continue
 		}
@@ -357,13 +381,16 @@ func foldLegacy(content, legacy string, before *sshTree) string {
 }
 
 // sideEffects compares every unconditional value before and after the write,
-// apart from the directives being changed.
+// apart from the directives being changed, and the order of the Match blocks:
+// of two blocks that match one connection the earlier decides, so a block the
+// fold moved ahead of another changes what that connection gets.
 func sideEffects(before, after *sshTree, clean map[string]string) error {
+	was, now := decidedValues(before), decidedValues(after)
 	keys := map[string]bool{}
-	for k := range before.Values {
+	for k := range was {
 		keys[k] = true
 	}
-	for k := range after.Values {
+	for k := range now {
 		keys[k] = true
 	}
 	var moved []string
@@ -371,29 +398,63 @@ func sideEffects(before, after *sshTree, clean map[string]string) error {
 		if _, asked := clean[key]; asked {
 			continue
 		}
-		a, b := before.Values[key], after.Values[key]
-		if accumulating[key] {
-			if !sameFields(joinValues(a), joinValues(b)) {
-				moved = append(moved, canonicalDirective(key))
-			}
-			continue
-		}
-		va, vb := "", ""
-		if len(a) > 0 {
-			va = strings.ToLower(a[0].Value)
-		}
-		if len(b) > 0 {
-			vb = strings.ToLower(b[0].Value)
-		}
-		if va != vb {
+		if was[key] != now[key] {
 			moved = append(moved, canonicalDirective(key))
 		}
+	}
+	if !slices.Equal(matchOrder(before), matchOrder(after)) {
+		moved = append(moved, "the order of the Match blocks")
 	}
 	if len(moved) == 0 {
 		return nil
 	}
 	return fmt.Errorf("%w: writing this would also change %s, which nobody staged. Check the dashboard's drop-in by hand, then apply again",
 		ErrSSHSideEffect, strings.Join(moved, ", "))
+}
+
+// decidedValues is what sshd makes of each keyword: every value of one that
+// adds up, as a set; each name's first command for Subsystem; the first line
+// of any other.
+func decidedValues(t *sshTree) map[string]string {
+	out := map[string]string{}
+	for key, vs := range t.Values {
+		switch {
+		case accumulating[key]:
+			fields := strings.Fields(joinValues(vs))
+			sort.Strings(fields)
+			out[key] = strings.Join(fields, " ")
+		case key == "subsystem":
+			byName := map[string]string{}
+			for _, v := range vs {
+				f := strings.Fields(v.Value)
+				if name := first(f, ""); name != "" {
+					if _, ok := byName[name]; !ok {
+						byName[name] = strings.Join(f[1:], " ")
+					}
+				}
+			}
+			names := sortedKeys(byName)
+			for i, name := range names {
+				names[i] = name + "=" + byName[name]
+			}
+			out[key] = strings.Join(names, "; ")
+		case len(vs) > 0:
+			out[key] = strings.ToLower(vs[0].Value)
+		}
+	}
+	return out
+}
+
+// matchOrder is the Match blocks in the order sshd tries them, each by its
+// criteria and the keywords it sets.
+func matchOrder(t *sshTree) []string {
+	out := make([]string, 0, len(t.Matches))
+	for _, m := range t.Matches {
+		keys := slices.Clone(m.Keys)
+		sort.Strings(keys)
+		out = append(out, strings.ToLower(strings.Join(strings.Fields(m.Criteria), " "))+" | "+strings.Join(keys, " "))
+	}
+	return out
 }
 
 func boolKeys(m map[string]bool) map[string]string {
@@ -702,15 +763,27 @@ func (p *SSHApplyPlan) restoreSocket(ctx context.Context) error {
 			return err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	// Its own clock, not the job's: a job cancelled or timed out mid-move is
+	// the likeliest reason to be here, and a put-back that ran on that
+	// context would never start, leaving the socket on no port at all.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	if b, err := socketSystemctl(ctx, "daemon-reload"); err != nil {
-		return fmt.Errorf("systemctl daemon-reload: %s", strings.TrimSpace(string(b)))
+		return fmt.Errorf("systemctl daemon-reload: %s", commandSaid(b, err))
 	}
 	if b, err := socketSystemctl(ctx, "restart", p.Socket.Unit); err != nil {
-		return fmt.Errorf("systemctl restart %s: %s", p.Socket.Unit, strings.TrimSpace(string(b)))
+		return fmt.Errorf("systemctl restart %s: %s", p.Socket.Unit, commandSaid(b, err))
 	}
 	return nil
+}
+
+// commandSaid is what a failed command printed, or its error when it printed
+// nothing (it never started: a context already done says so only there).
+func commandSaid(out []byte, err error) string {
+	if said := strings.TrimSpace(string(out)); said != "" {
+		return said
+	}
+	return err.Error()
 }
 
 // verifyDump compares `sshd -T` with what was asked. Only the kinds sshd prints

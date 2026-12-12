@@ -1,0 +1,363 @@
+package netsec
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"golang.org/x/sys/unix"
+)
+
+// r2SSHFixtureHost copies a distribution's captured configuration tree to a
+// directory a test may write, with one keyed account so passwords may go off.
+func r2SSHFixtureHost(t *testing.T, distro string, extra map[string]string) string {
+	t.Helper()
+	deploy, _ := edKey(t, "deploy")
+	files := map[string]string{
+		"/etc/passwd":                       "root:x:0:0:root:/root:/bin/bash\ndeploy:x:1000:1000::/home/deploy:/bin/bash\n",
+		"/etc/group":                        "deploy:x:1000:\n",
+		"/home/deploy/.ssh/authorized_keys": deploy + "\n",
+	}
+	src := filepath.Join("testdata", "sshd", distro, "root")
+	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		files["/"+rel] = string(b)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range extra {
+		files[k] = v
+	}
+	return writeHost(t, files)
+}
+
+// The side-effect net must never refuse an ordinary save. Every captured
+// distribution takes each of the page's common changes, on a fresh install
+// and with 0.9.2's old drop-in still there, and the write lands.
+func TestEveryDistributionSavesItsOrdinaryChanges(t *testing.T) {
+	saves := []map[string]string{
+		{"x11forwarding": "no"},
+		{"permitrootlogin": "no"},
+		{"passwordauthentication": "no"},
+		{"kbdinteractiveauthentication": "no"},
+		{"maxauthtries": "3"},
+		{"allowtcpforwarding": "local"},
+		{"allowusers": "deploy root"},
+		{"port": "2222"},
+		{"passwordauthentication": "no", "permitrootlogin": "prohibit-password", "x11forwarding": "no"},
+	}
+	legacy := map[string]string{
+		"/etc/ssh/sshd_config.d/99-just-dashboard.conf": "PermitRootLogin prohibit-password\nX11Forwarding no\nAllowUsers deploy root\nChallengeResponseAuthentication no\n",
+	}
+	for _, distro := range sshDistros {
+		for _, withLegacy := range []bool{false, true} {
+			name := distro
+			if withLegacy {
+				name += "/old-drop-in"
+			}
+			t.Run(name, func(t *testing.T) {
+				for _, change := range saves {
+					extra := map[string]string{}
+					if withLegacy && distro != "alma-8" {
+						extra = legacy
+					}
+					root := r2SSHFixtureHost(t, distro, extra)
+					stubSSHD(t, root, "")
+					svc := New()
+					plan, err := svc.PlanSSHSettings(t.Context(), change)
+					if errors.Is(err, ErrSSHNotInForce) && r2SSHDecidedElsewhere(t, root, distro, change) {
+						continue
+					}
+					if err != nil {
+						t.Fatalf("%v: %v", change, err)
+					}
+					if _, err := svc.ApplySSHPlan(t.Context(), plan, discardLines{}); err != nil {
+						t.Fatalf("%v: apply: %v", change, err)
+					}
+					b, err := os.ReadFile(filepath.Join(root, plan.File))
+					if err != nil {
+						t.Fatal(err)
+					}
+					for key := range change {
+						if !strings.Contains(strings.ToLower(string(b)), key+" ") {
+							t.Errorf("%v: %s not written:\n%s", change, key, b)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+// r2SSHDecidedElsewhere says a refused change really is decided by a line
+// outside the dashboard's file in the captured tree, so the refusal is the
+// right answer and not the net misfiring.
+func r2SSHDecidedElsewhere(t *testing.T, root, distro string, change map[string]string) bool {
+	t.Helper()
+	main := "/etc/ssh/sshd_config"
+	if distro == "opensuse-tumbleweed" {
+		main = "/usr/etc/ssh/sshd_config"
+	}
+	tree, err := sshHost{root: root}.readTree(main, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range change {
+		if v, ok := tree.first(key); ok && !strings.Contains(v.File, "just-dashboard") {
+			t.Logf("%s: %s decided by %s", distro, key, place(v))
+			return true
+		}
+	}
+	return false
+}
+
+// A job cancelled or timed out while the socket moves is the likeliest way
+// to reach the put-back. Run on that context, the put-back never started and
+// the socket was left on no port; it runs on its own clock.
+func TestTheSocketPutBackRunsAfterTheJobIsCancelled(t *testing.T) {
+	deploy, _ := edKey(t, "deploy")
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":              ubuntuMain,
+		"/etc/passwd":                       "deploy:x:1000:1000::/home/deploy:/bin/bash\n",
+		"/home/deploy/.ssh/authorized_keys": deploy + "\n",
+	})
+	stubSSHD(t, root, "")
+	dropIn := filepath.Join(root, "/etc/systemd/system/ssh.socket.d/10-just-dashboard.conf")
+	readSSHSocket = func(context.Context) SSHSocket {
+		return SSHSocket{Unit: "ssh.socket", Ports: []string{"22"}, Listen: []string{"0.0.0.0:22"}, DropIn: dropIn}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	old := socketSystemctl
+	t.Cleanup(func() { socketSystemctl = old })
+	calls := []string{}
+	restarts := 0
+	socketSystemctl = func(ctx context.Context, args ...string) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
+			calls = append(calls, "(not run) "+strings.Join(args, " "))
+			return nil, err
+		}
+		calls = append(calls, strings.Join(args, " "))
+		if args[0] == "restart" {
+			restarts++
+			if restarts == 1 {
+				cancel() // the operator pressed Cancel while the socket restarted
+				return nil, context.Canceled
+			}
+		}
+		return nil, nil
+	}
+	svc := New()
+	plan, err := svc.PlanSSHSettings(ctx, map[string]string{"port": "2222"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.ApplySSHPlan(ctx, plan, discardLines{})
+	if !errors.Is(err, ErrSSHSocket) || strings.Contains(err.Error(), "failed too") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := strings.Join(calls, "; "); got != "daemon-reload; restart ssh.socket; daemon-reload; restart ssh.socket" {
+		t.Fatalf("systemctl calls = %s", got)
+	}
+	if _, err := os.Stat(dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a socket drop-in that was not there before is still there: %v", err)
+	}
+}
+
+// A socket drop-in that is there and cannot be read is not "absent": read as
+// absent, a failed move's put-back would delete it.
+func TestASocketDropInThatCannotBeReadRefusesThePlan(t *testing.T) {
+	deploy, _ := edKey(t, "deploy")
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":              ubuntuMain,
+		"/etc/passwd":                       "deploy:x:1000:1000::/home/deploy:/bin/bash\n",
+		"/home/deploy/.ssh/authorized_keys": deploy + "\n",
+	})
+	stubSSHD(t, root, "")
+	dropIn := filepath.Join(root, "/etc/systemd/system/ssh.socket.d/10-just-dashboard.conf")
+	if err := os.MkdirAll(dropIn, 0o755); err != nil { // a directory: there, and unreadable as a file
+		t.Fatal(err)
+	}
+	readSSHSocket = func(context.Context) SSHSocket {
+		return SSHSocket{Unit: "ssh.socket", Ports: []string{"22"}, Listen: []string{"0.0.0.0:22"}, DropIn: dropIn}
+	}
+	if _, err := New().PlanSSHSettings(t.Context(), map[string]string{"port": "2222"}); err == nil || !strings.Contains(err.Error(), dropIn) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// sshd keeps only the first SetEnv line, and the first Subsystem line for
+// each name: a losing one of either in the old drop-in moves as a comment, a
+// Subsystem with a name of its own moves as it is, and the net reads them the
+// way sshd does.
+func TestTheFoldReadsSetEnvAndSubsystemAsSSHDDoes(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":                          ubuntuMain,
+		"/etc/ssh/sshd_config.d/50-site.conf":           "SetEnv SITE=a\nSubsystem sftp /usr/lib/openssh/sftp-server\n",
+		"/etc/ssh/sshd_config.d/99-just-dashboard.conf": "SetEnv OLD=b\nSubsystem sftp internal-sftp\nSubsystem backup /usr/local/bin/backup-shell\n",
+	})
+	stubSSHD(t, root, "")
+	plan, err := New().PlanSSHSettings(t.Context(), map[string]string{"x11forwarding": "no"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"# SetEnv OLD=b  # not in force",
+		"# Subsystem sftp internal-sftp  # not in force",
+		"\nSubsystem backup /usr/local/bin/backup-shell\n",
+	} {
+		if !strings.Contains("\n"+plan.Content, want) {
+			t.Errorf("content lacks %q:\n%s", want, plan.Content)
+		}
+	}
+
+	tree := func(values map[string][]string) *sshTree {
+		t := &sshTree{Values: map[string][]sshValue{}}
+		for k, vs := range values {
+			for _, v := range vs {
+				t.Values[k] = append(t.Values[k], sshValue{Value: v})
+			}
+		}
+		return t
+	}
+	clean := map[string]string{"x11forwarding": "no"}
+	for name, c := range map[string]struct {
+		before, after map[string][]string
+		moved         bool
+	}{
+		"a later SetEnv moved first": {map[string][]string{"setenv": {"A=1", "B=2"}}, map[string][]string{"setenv": {"B=2", "A=1"}}, true},
+		"one sftp moved ahead of another": {
+			map[string][]string{"subsystem": {"sftp /usr/lib/openssh/sftp-server", "sftp internal-sftp"}},
+			map[string][]string{"subsystem": {"sftp internal-sftp", "sftp /usr/lib/openssh/sftp-server"}}, true},
+		"two names in another order": {
+			map[string][]string{"subsystem": {"sftp internal-sftp", "backup /bin/b"}},
+			map[string][]string{"subsystem": {"backup /bin/b", "sftp internal-sftp"}}, false},
+		"AcceptEnv in another order": {map[string][]string{"acceptenv": {"LANG", "LC_*"}}, map[string][]string{"acceptenv": {"LC_*", "LANG"}}, false},
+	} {
+		err := sideEffects(tree(c.before), tree(c.after), clean)
+		if moved := errors.Is(err, ErrSSHSideEffect); moved != c.moved {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+// Of two Match blocks that both match a connection the earlier decides. The
+// fold moves an old drop-in's Match block to the front; ahead of another
+// block, that changes what a connection gets, and the save is refused. With
+// no block between, the move changes nothing and goes ahead.
+func TestAFoldThatReordersMatchBlocksIsRefused(t *testing.T) {
+	legacy := "PermitRootLogin no\nMatch Address 198.51.100.0/24\n  PasswordAuthentication yes\n"
+	for name, c := range map[string]struct {
+		site    string
+		refused bool
+	}{
+		"a block between":  {"Match User backup\n  PasswordAuthentication no\n", true},
+		"no block between": {"X11Forwarding yes\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stubSSHD(t, writeHost(t, map[string]string{
+				"/etc/ssh/sshd_config":                          ubuntuMain,
+				"/etc/ssh/sshd_config.d/50-site.conf":           c.site,
+				"/etc/ssh/sshd_config.d/99-just-dashboard.conf": legacy,
+			}), "")
+			_, err := New().PlanSSHSettings(t.Context(), map[string]string{"maxauthtries": "3"})
+			if refused := errors.Is(err, ErrSSHSideEffect); refused != c.refused || (refused && !strings.Contains(err.Error(), "order of the Match blocks")) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+// An Include inside a Match block is read under it: the keywords its files
+// set are the block's, so the review can name the block.
+func TestAMatchBlockCountsTheKeywordsOfWhatItIncludes(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":           ubuntuMain + "Match Address 198.51.100.0/24\n  Include /etc/ssh/lan.conf\n  X11Forwarding yes\n",
+		"/etc/ssh/lan.conf":              "PasswordAuthentication yes\nInclude /etc/ssh/deeper.conf\n",
+		"/etc/ssh/deeper.conf":           "MaxSessions 2\n",
+		"/etc/ssh/sshd_config.d/x.other": "",
+	})
+	tree, err := sshHost{root: root}.readTree("/etc/ssh/sshd_config", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Matches) != 1 || strings.Join(tree.Matches[0].Keys, ",") != "passwordauthentication,x11forwarding" {
+		t.Fatalf("matches = %+v", tree.Matches)
+	}
+	if _, ok := tree.first("passwordauthentication"); ok {
+		t.Fatal("a line under a Match was read as the global value")
+	}
+}
+
+// The dashboard reads key files as root, where sshd reads them as the
+// account. A key file linked to a device must never be opened: opening
+// /dev/watchdog arms the hardware watchdog. A FIFO stands in for the device
+// here, watched with inotify, which reports every real open of it; a link to
+// a regular file is still followed and read, as sshd follows it.
+func TestAKeyFileLinkedToADeviceIsNeverOpened(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "device")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	in, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Skipf("no inotify here: %v", err)
+	}
+	defer unix.Close(in)
+	if _, err := unix.InotifyAddWatch(in, fifo, unix.IN_OPEN); err != nil {
+		t.Fatal(err)
+	}
+	opened := func() bool {
+		buf := make([]byte, 4096)
+		n, _ := unix.Read(in, buf)
+		return n > 0
+	}
+	link := filepath.Join(dir, "authorized_keys")
+	if err := os.Symlink(fifo, link); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := readAuthorizedKeys(link, "/home/mallory/.ssh/authorized_keys")
+	if err != nil || len(keys) != 0 {
+		t.Fatalf("keys=%v err=%v", keys, err)
+	}
+	if opened() {
+		t.Fatal("the device behind the link was opened")
+	}
+	// The watch does see a real open, so its silence above means something.
+	if f, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+		f.Close()
+	}
+	if !opened() {
+		t.Skip("inotify reports no open of a FIFO here")
+	}
+
+	line, _ := edKey(t, "deploy")
+	real := filepath.Join(dir, "real_keys")
+	if err := os.WriteFile(real, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(dir, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := readAuthorizedKeys(filepath.Join(dir, "linked"), "/x"); err != nil || len(keys) != 1 {
+		t.Fatalf("a link to a regular key file: keys=%v err=%v", keys, err)
+	}
+	if keys, err := readAuthorizedKeys(filepath.Join(dir, "missing"), "/x"); err != nil || keys != nil {
+		t.Fatalf("a missing key file: keys=%v err=%v", keys, err)
+	}
+}

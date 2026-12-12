@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -14,6 +15,7 @@ import (
 	"syscall"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/unix"
 )
 
 // Who holds a key is the question every lockout guard on this page turns on,
@@ -194,24 +196,33 @@ func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
 // errNotRegular is a key file that is a pipe, a device or a directory.
 var errNotRegular = errors.New("not a regular file")
 
-// openRegular opens a file an account controls the way sshd's auth_openfile
-// does: without blocking, and only if it is a regular file. Any account can
-// make ~/.ssh/authorized_keys a FIFO; opened plainly, that hangs every read of
-// this page and every SSH apply's plan until somebody writes to it. sshd
-// refuses such a file, so it holds no key here either.
+// openRegular opens a file an account controls only if it is a regular file,
+// and without blocking. Any account can make ~/.ssh/authorized_keys a FIFO,
+// which opened plainly hangs every read of this page and every SSH apply's
+// plan; or a link to a device, which this process opens as root where sshd
+// would open it as the account: opening /dev/watchdog arms the hardware
+// watchdog, and closing it unwritten reboots the machine. So the name is
+// resolved with O_PATH, which follows the link but opens nothing, the kind
+// is judged on that descriptor, and only a regular file is opened for
+// reading, through the descriptor so the name cannot be swapped in between.
+// sshd refuses a key file that is not a regular file, so it holds no key here
+// either.
 func openRegular(p string) (*os.File, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	fd, err := unix.Open(p, unix.O_PATH|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, err
+		return nil, &os.PathError{Op: "open", Path: p, Err: err}
 	}
-	st, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
+	defer unix.Close(fd)
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return nil, &os.PathError{Op: "stat", Path: p, Err: err}
 	}
-	if !st.Mode().IsRegular() {
-		f.Close()
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return nil, errNotRegular
+	}
+	f, err := os.OpenFile(fmt.Sprintf("/proc/self/fd/%d", fd), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: p, Err: errors.Unwrap(err)}
 	}
 	return f, nil
 }

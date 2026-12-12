@@ -194,27 +194,28 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 					continue
 				}
 				last := &t.Matches[len(t.Matches)-1]
-				if k = sshKeyword(k); !slices.Contains(last.Keys, k) && len(last.Keys) < 64 {
-					last.Keys = append(last.Keys, k)
+				if k == "include" {
+					// An Include inside a Match is read under it: the
+					// keywords its files set are the block's too.
+					for _, inc := range h.includedFiles(v, overrides) {
+						h.addMatchKeys(last, inc, overrides)
+					}
+					continue
 				}
+				addMatchKey(last, k)
 			}
 			break
 		}
 		if key == "include" {
 			for _, pattern := range strings.Fields(value) {
-				if !filepath.IsAbs(pattern) {
-					// sshd resolves a relative Include against /etc/ssh, not
-					// against the file it is written in.
-					pattern = filepath.Join(sshConfigDir, pattern)
-				}
-				if dropInPattern(pattern) {
+				if dropInPattern(includePattern(pattern)) {
 					t.IncludesDropIns = true
 				}
-				for _, inc := range h.glob(pattern, overrides) {
-					// A file that cannot be read is skipped as sshd would
-					// fail on it: `sshd -t` is what reports that, not this.
-					_ = h.readConfig(t, inc, overrides, depth+1)
-				}
+			}
+			for _, inc := range h.includedFiles(value, overrides) {
+				// A file that cannot be read is skipped as sshd would
+				// fail on it: `sshd -t` is what reports that, not this.
+				_ = h.readConfig(t, inc, overrides, depth+1)
 			}
 			continue
 		}
@@ -222,6 +223,45 @@ func (h sshHost) readConfig(t *sshTree, p string, overrides map[string]*string, 
 		t.Values[key] = append(t.Values[key], sshValue{Value: value, File: p, Line: n})
 	}
 	return sc.Err()
+}
+
+// includePattern is an Include pattern as sshd opens it: a relative one is
+// resolved against /etc/ssh, not against the file it is written in.
+func includePattern(pattern string) string {
+	if !filepath.IsAbs(pattern) {
+		return filepath.Join(sshConfigDir, pattern)
+	}
+	return pattern
+}
+
+// includedFiles are the files an Include line names, in sshd's order.
+func (h sshHost) includedFiles(value string, overrides map[string]*string) []string {
+	var out []string
+	for _, pattern := range strings.Fields(value) {
+		out = append(out, h.glob(includePattern(pattern), overrides)...)
+	}
+	return out
+}
+
+// addMatchKeys adds the keywords a file included under a Match sets. One
+// level is read; an Include inside that file is not followed.
+func (h sshHost) addMatchKeys(m *SSHMatch, p string, overrides map[string]*string) {
+	sc, done, err := h.open(p, overrides)
+	if err != nil {
+		return
+	}
+	defer done()
+	for sc.Scan() {
+		if k, _, ok := splitDirective(sc.Text()); ok && k != "match" && k != "include" {
+			addMatchKey(m, k)
+		}
+	}
+}
+
+func addMatchKey(m *SSHMatch, k string) {
+	if k = sshKeyword(k); !slices.Contains(m.Keys, k) && len(m.Keys) < 64 {
+		m.Keys = append(m.Keys, k)
+	}
 }
 
 // sshKeyword folds a keyword onto the one name sshd keeps its value under.
