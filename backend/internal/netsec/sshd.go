@@ -60,8 +60,14 @@ type SSHDConfig struct {
 	// KeySources says where those keys were looked for.
 	KeySources SSHKeySources `json:"keySources"`
 	// loginAccounts are the accounts with a login shell, nil when the
-	// account files could not be read. Only the lockout guard reads them.
+	// account files could not be read or are not all there is. Only the
+	// lockout guard reads them.
 	loginAccounts []loginAccount
+	// accountsElsewhere is a source of accounts or groups besides the local
+	// files (accountsElsewhere): the allow and deny lists are not judged
+	// there, and the apply says so. Keys still are, by the local files, which
+	// errs toward refusing and is what the page says.
+	accountsElsewhere string
 	// HasMatchBlocks warns that some of these values are overridden for some
 	// users; MatchBlocks says which and where.
 	HasMatchBlocks bool       `json:"hasMatchBlocks"`
@@ -327,6 +333,7 @@ func readSSHD(ctx context.Context, h sshHost, view bool) *SSHDConfig {
 		cfg.KeySources.Command = clipText(cmd, 200)
 		cfg.KeySources.Partial = commandIsPartial(cmd)
 	}
+	cfg.accountsElsewhere = accountsElsewhere(h)
 	if f, err := os.Open(h.path("/etc/passwd")); err == nil {
 		cfg.KeyedAccounts, cfg.KeySources.Unreadable = keyedAccountsFrom(f, cfg.KeySources.Files, h.path)
 		f.Close()
@@ -398,7 +405,7 @@ func addGroups(h sshHost, accounts []KeyedAccount) []loginAccount {
 	for i := range accounts {
 		accounts[i].Groups = groupsOf(accounts[i].User)
 	}
-	if !localAccountsOnly(h) {
+	if accountsElsewhere(h) != "" {
 		return nil
 	}
 	logins := []loginAccount{}
@@ -410,20 +417,25 @@ func addGroups(h sshHost, accounts []KeyedAccount) []loginAccount {
 	return logins
 }
 
-// localAccountsOnly reports whether /etc/passwd holds every account the host
-// knows, by nsswitch.conf's passwd line. A host that also takes accounts from
-// sssd, LDAP, winbind or NIS logs people in as accounts no local file lists,
-// so a list naming only them is not one that admits nobody. No
-// nsswitch.conf is glibc's own default, the local files.
-func localAccountsOnly(h sshHost) bool {
+// accountsElsewhere names a source of accounts or groups other than the
+// local files, by nsswitch.conf's passwd and group lines, or "" where those
+// files are all there is. A host that also takes them from sssd, LDAP,
+// winbind or NIS logs people in as accounts, and puts accounts in groups,
+// that no local file lists: a list judged by the local files alone is a
+// guess there. No nsswitch.conf is glibc's own default, the local
+// files.
+func accountsElsewhere(h sshHost) string {
 	data, err := os.ReadFile(h.path("/etc/nsswitch.conf"))
 	if err != nil {
-		return os.IsNotExist(err)
+		if os.IsNotExist(err) {
+			return ""
+		}
+		return "the sources nsswitch.conf names (it could not be read)"
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		line, _, _ = strings.Cut(line, "#")
 		key, sources, ok := strings.Cut(line, ":")
-		if !ok || strings.TrimSpace(key) != "passwd" {
+		if key = strings.TrimSpace(key); !ok || (key != "passwd" && key != "group") {
 			continue
 		}
 		inAction := false
@@ -439,11 +451,11 @@ func localAccountsOnly(h sshHost) bool {
 			switch src {
 			case "files", "compat", "systemd", "altfiles", "usrfiles":
 			default:
-				return false
+				return src
 			}
 		}
 	}
-	return true
+	return ""
 }
 
 // loginAccount is an account whose shell lets it log in, with its groups.

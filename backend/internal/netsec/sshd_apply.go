@@ -99,6 +99,9 @@ type SSHApplyPlan struct {
 	hold func() (release func(), err error)
 	// guard, when set, runs the socket move (GuardSocketMove).
 	guard func(step func() error) error
+	// unjudged says the lockout guard could not judge who logs in after
+	// the change, and why; the apply says it before it writes.
+	unjudged string
 }
 
 // HoldWrite makes the apply take hold just before its first write, after
@@ -348,6 +351,10 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 		return nil, err
 	}
 	plan.Conditional = conditionalOn(tree.Matches, clean)
+	if current.accountsElsewhere != "" && touches(clean, "allowusers", "allowgroups", "denyusers", "denygroups", "permitrootlogin") {
+		plan.unjudged = "This host takes accounts or groups from " + current.accountsElsewhere +
+			" as well as its own files, so whether these lists still let anyone in was not checked. Keep this session open and try a new one"
+	}
 	return plan, nil
 }
 
@@ -737,6 +744,9 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 		var once sync.Once
 		release = func() { once.Do(r) }
 		defer release()
+	}
+	if plan.unjudged != "" {
+		out.Status("%s", plan.unjudged)
 	}
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {

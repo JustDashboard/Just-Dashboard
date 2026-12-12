@@ -818,8 +818,11 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   some `AuthenticationMethods` list can be satisfied, and not when its every key is `confined`. Whatever
   passwords do, a change to the allow and deny lists or root login that admits no account with a login
   shell is refused (only when the account files could be read, and only where `nsswitch.conf`'s
-`passwd` line names local sources alone: a host that also takes accounts from sssd, LDAP, winbind or
-NIS logs people in as accounts no local file lists). A `DenyUsers` pattern with a host part
+`passwd` and `group` lines name local sources alone: a host that also takes accounts or groups from
+sssd, LDAP, winbind or NIS logs people in as accounts, and in groups, no local file lists; there the
+apply job says before it writes that the lists were not checked). Keys are still judged by the local
+files on such a host, which errs toward refusing and is what the page says ("No account holds a
+key"); an `AuthorizedKeysCommand` marks them partial instead. A `DenyUsers` pattern with a host part
 (`alice@203.0.113.5`) shuts the account out from that host only, so neither guard counts it as
 denying the account; a host part of wildcards alone (`alice@*`, `*@*`) is every host, as sshd reads
 it, and counts. A `Match` block that sets its own
