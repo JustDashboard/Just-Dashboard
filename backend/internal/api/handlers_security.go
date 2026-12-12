@@ -135,6 +135,11 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if !pending {
+		if err := s.sshChangeAwaitingConfirmation(r); err != nil {
+			return err
+		}
+	}
 	if err := s.boundaryGate(r, "ssh.config", netsec.BoundaryProposal{Kind: "ssh", Settings: req.Settings}, req.AcknowledgeBoundary); err != nil {
 		return err
 	}
@@ -187,6 +192,24 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	})
 	return nil
+}
+
+// sshChangeAwaitingConfirmation refuses an immediate save while a pending SSH
+// change waits for its confirmation. That change's watchdog restores the
+// files it snapshotted unless confirmed, so a save written on top of it would
+// be undone with it after its own job said done. (A pending save is refused
+// by the journal itself.)
+func (s *Server) sshChangeAwaitingConfirmation(r *http.Request) error {
+	if s.modules.network == nil {
+		return nil
+	}
+	view, err := s.modules.network.ConfirmationStatus(r.Context(), 0)
+	if err != nil || view.Change == nil || view.Change.Subsystem != "sshd" || view.Change.Settled() {
+		return nil
+	}
+	httpx.SetAudit(r, "ssh.config", "", map[string]any{"result": "refused_pending_change"})
+	return httpx.Err(http.StatusConflict, "ssh_change_pending",
+		"An SSH change is waiting for confirmation. Confirm it, or let it be put back, then apply again.")
 }
 
 // pendingSSHApply reads the opt-in a network mutation uses. It is refused

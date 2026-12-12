@@ -15,6 +15,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
 	"github.com/pquerna/otp/totp"
@@ -344,6 +345,45 @@ func TestPendingSSHApplyNeedsAnAdministratorSession(t *testing.T) {
 	})
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "session_required") {
 		t.Fatalf("token pending apply=%d %s", w.Code, w.Body.String())
+	}
+}
+
+// A pending SSH change's watchdog restores its snapshot unless confirmed, so
+// an immediate save written on top of it would be undone with it after its
+// job said done: it is refused while that change waits. The body is one the
+// lockout guard refuses too, so nothing here can reach a real sshd.
+func TestImmediateSSHApplyWaitsForAPendingSSHChange(t *testing.T) {
+	c, s := newClient(t)
+	original := s.modules.network
+	t.Cleanup(func() { s.modules.network = original })
+	dir := t.TempDir()
+	paths := netx.Paths{Dir: filepath.Join(dir, "network"), Sysctl: filepath.Join(dir, "sysctl"), Unit: filepath.Join(dir, "unit")}
+	if err := os.MkdirAll(paths.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.modules.network = netx.New(netx.Options{Paths: paths})
+	body := `{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`
+	for _, tc := range []struct {
+		phase, subsystem string
+		refused          bool
+	}{
+		{"awaiting_confirmation", "sshd", true},
+		{"degraded", "sshd", true},
+		{"confirmed", "sshd", false},
+		{"recovered", "sshd", false},
+		{"awaiting_confirmation", "", false},
+	} {
+		j := map[string]any{"id": "ssh-one", "phase": tc.phase, "subsystem": tc.subsystem, "generation": strings.Repeat("a", 64),
+			"updatedAt": time.Now(), "watchdog": "armed", "ownerUserId": int64(7), "expiresAt": time.Now().Add(time.Minute),
+			"paths": paths, "files": []any{}, "commands": []any{}}
+		b, _ := json.Marshal(j)
+		if err := os.WriteFile(filepath.Join(paths.Dir, "change.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w := c.do(http.MethodPost, "/api/v1/ssh/config", body, map[string]string{"X-Confirm": "change ssh"})
+		if refused := strings.Contains(w.Body.String(), "ssh_change_pending"); refused != tc.refused || (refused && w.Code != http.StatusConflict) {
+			t.Fatalf("%s/%q: %d %s", tc.phase, tc.subsystem, w.Code, w.Body.String())
+		}
 	}
 }
 
