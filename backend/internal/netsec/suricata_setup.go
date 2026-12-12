@@ -541,7 +541,7 @@ type SuricataInterfacePlan struct {
 	original     []byte
 	mode         os.FileMode
 	// uid and gid are the file's owner, kept by the write as its mode is:
-	// RHEL's /etc/sysconfig/suricata is root:suricata 0640.
+	// Rocky 9's /etc/sysconfig/suricata is suricata:root 0600.
 	uid, gid int
 	config   string
 }
@@ -859,28 +859,41 @@ func suricataFileNow(plan *SuricataInterfacePlan, path string) ([]byte, error) {
 
 // writeFileKeepingOwner replaces a file through a temporary file beside it,
 // with the mode, owner and group it had (-1 leaves an id as the new file has
-// it): a file made new is root's, and RHEL's /etc/sysconfig/suricata is
-// root:suricata 0640.
+// it): a file made new is root's, and Rocky 9's /etc/sysconfig/suricata is
+// suricata:root 0600.
+//
+// The owner and mode are set on the open temporary file, never by its name:
+// on the RHEL family /etc/suricata, where suricata.yaml is written, is the
+// suricata account's, which can put a link in the temporary file's place
+// once it is closed, and a chmod by name follows it (to /etc/shadow, say).
 func writeFileKeepingOwner(path string, data []byte, mode os.FileMode, uid, gid int) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".jd-suricata-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if uid >= 0 || gid >= 0 {
-		if err := os.Lchown(tmp.Name(), uid, gid); err != nil {
+	err = func() error {
+		if _, err := tmp.Write(data); err != nil {
 			return err
 		}
+		if uid >= 0 || gid >= 0 {
+			if err := tmp.Chown(uid, gid); err != nil {
+				return err
+			}
+		}
+		// After the chown, which clears set-id bits.
+		return tmp.Chmod(mode)
+	}()
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
 	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
+	if err != nil {
 		return err
 	}
+	suricataTempWritten(tmp.Name())
 	return os.Rename(tmp.Name(), path)
 }
+
+// suricataTempWritten runs once the temporary file is written and closed,
+// before it is renamed over the file, for a test to swap a link in.
+var suricataTempWritten = func(string) {}

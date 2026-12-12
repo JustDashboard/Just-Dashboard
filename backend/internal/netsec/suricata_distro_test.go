@@ -312,6 +312,48 @@ func TestSuricataInterfaceChangeKeepsAnEditMadeMeanwhile(t *testing.T) {
 	}
 }
 
+// The owner and mode are set on the written file itself, never by its name:
+// on the RHEL family /etc/suricata is the suricata account's, which can put a
+// link where the temporary file was, and a chmod by name followed it to
+// whatever it named.
+func TestSuricataInterfaceWriteNeverChangesWhatALinkNames(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "suricata.yaml")
+	if err := os.WriteFile(path, []byte("before\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(t.TempDir(), "shadow")
+	if err := os.WriteFile(victim, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev := suricataTempWritten
+	suricataTempWritten = func(tmp string) {
+		if err := os.Remove(tmp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, tmp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { suricataTempWritten = prev })
+	_ = writeFileKeepingOwner(path, []byte("after\n"), 0o644, -1, -1)
+	st, err := os.Stat(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("the file a link named became %v", st.Mode().Perm())
+	}
+	// Without a link swapped in, the file is written with its mode.
+	suricataTempWritten = prev
+	if err := writeFileKeepingOwner(path, []byte("after\n"), 0o640, -1, -1); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o640 {
+		t.Fatalf("written as %v, %v", st.Mode(), err)
+	}
+}
+
 // Each distribution's eve.json, as its own Suricata wrote it, reads.
 func TestSuricataReadsEveryDistributionsEve(t *testing.T) {
 	for _, d := range suricataDistros {
