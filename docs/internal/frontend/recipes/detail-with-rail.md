@@ -80,7 +80,9 @@ Workspace too: it returns true when the page used the key itself (letting go of 
 - The first view is the bare address.
 - A view is written to the history at once with `replaceState`. It is never pushed, because Back
   does not step through views. It is never debounced either: a debounced write cancels a
-  navigation the router has pending, which shows up as CI-only "URL did not change" failures.
+  navigation the router has pending, which shows up as CI-only "URL did not change" failures. For
+  the same reason a view the address already says is not written again: a page that keeps its view
+  in step from an effect calls `setTab` just after a link has landed.
 - An address that changes under the page is followed, by the rules it opens on: one that names a
   view opens it, and one with no `?tab=` (a link to the bare page, Back past a view) opens the
   remembered view or the first, never the view that was on screen.

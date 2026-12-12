@@ -96,7 +96,7 @@
       "ImageEditor": 736
     },
     "src/components/git/branches-panel.tsx": {
-      "BranchesPanel": 625
+      "BranchesPanel": 550
     },
     "src/components/git/github-panel.tsx": {
       "GitHubPanel": 638

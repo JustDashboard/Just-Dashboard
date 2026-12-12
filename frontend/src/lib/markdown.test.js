@@ -146,6 +146,123 @@ describe("the HTML a description is written in", () => {
     ])
   })
 
+  test("an attribute is read where it starts, quoted or not", () => {
+    const images = (source) =>
+      (parseMarkdown(source)[0]?.c ?? []).filter((run) => run.t === "image").map((run) => run.src)
+    // `data-src` is not `src`, and an alt holding the words ` src=` is the alt's.
+    expect(images('<img data-src="https://x.test/a.png">')).toEqual([])
+    expect(images(`<img alt="see src='https://x.test/b.png'" src="https://x.test/c.png">`)).toEqual(
+      ["https://x.test/c.png"],
+    )
+    expect(images("<img src=https://x.test/d.png width=10>")).toEqual(["https://x.test/d.png"])
+    expect(images('<img/src="https://x.test/e.png"/>')).toEqual(["https://x.test/e.png"])
+    // An unquoted value runs to a space, `=` and all; a quoted one needs no space after it.
+    expect(images("<img src=https://x.test/g.png?w=1&h=2>")).toEqual([
+      "https://x.test/g.png?w=1&h=2",
+    ])
+    expect(parseMarkdown('<img alt="x"src="https://x.test/h.png">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/h.png", alt: "x" },
+    ])
+    expect(parseMarkdown('<img src="https://x.test/i.png"alt="Logo">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/i.png", alt: "Logo" },
+    ])
+    expect(parseMarkdown("<a href=https://x.test/a?b=c>x</a>")[0].c).toEqual([
+      { t: "link", href: "https://x.test/a?b=c", c: [{ t: "text", v: "x" }] },
+    ])
+    // A quote after `=` opens a quoted value, held whole, `>` and all; a tag whose quote is
+    // left open never closes, and stays its words.
+    expect(images('<img src="https://x.test/j.png>')).toEqual([])
+    expect(parseMarkdown('<img src="https://x.test/k.png" alt="a>')[0].c).toEqual([
+      { t: "text", v: '<img src="https://x.test/k.png" alt="a>' },
+    ])
+    expect(parseMarkdown('<img alt="a > b" src="https://x.test/n.png">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/n.png", alt: "a > b" },
+    ])
+    expect(parseMarkdown('<code title="a>b">x</code>')[0].c).toEqual([{ t: "code", v: "x" }])
+    // A tag never crosses a blank line, so words that only look like one keep what follows.
+    expect(parseMarkdown("use <br or two spaces.\n\n## Install\n\nthen >").map((b) => b.t)).toEqual(
+      ["paragraph", "heading", "paragraph"],
+    )
+    expect(images('<img\n  src="https://x.test/o.png"\n  width="200">')).toEqual([
+      "https://x.test/o.png",
+    ])
+    // A long alt or address wraps inside its quotes, never across a blank line, and a
+    // browser drops the line end from an address; a break is never written across a line.
+    expect(
+      parseMarkdown('<img src="https://x.test/p.png" alt="A long\ndescription">')[0].c,
+    ).toEqual([{ t: "image", src: "https://x.test/p.png", alt: "A long description" }])
+    expect(images('<img src="https://x.test/q.png" alt="a\n\nb">')).toEqual([])
+    // A value may start on the line after `=`; a quote's marks and a list's indent on a
+    // wrapped line are the block's, not the value's.
+    expect(parseMarkdown('<img src="https://x.test/r.png" alt=\n  "one \t\n  two">')[0].c).toEqual([
+      { t: "image", src: "https://x.test/r.png", alt: "one two" },
+    ])
+    expect(parseMarkdown('> <img src="https://x.test/s.png" alt="one\n> two">')[0].c[0].c).toEqual([
+      { t: "image", src: "https://x.test/s.png", alt: "one two" },
+    ])
+    expect(
+      parseMarkdown('- <a href="https://x.test/long\n  /path">l</a>')[0].items[0].c[0].c,
+    ).toEqual([{ t: "link", href: "https://x.test/long/path", c: [{ t: "text", v: "l" }] }])
+    expect(images('<img src="https://x.test/badge/a-b-\ngreen" alt="x">')).toEqual([
+      "https://x.test/badge/a-b-green",
+    ])
+    expect(parseMarkdown('<a href="https://x.test/very/long\n/url">label</a>')[0].c).toEqual([
+      { t: "link", href: "https://x.test/very/long/url", c: [{ t: "text", v: "label" }] },
+    ])
+    // An apostrophe in words never pairs with one lines below to make a tag.
+    expect(
+      parseMarkdown("Use the <details element if it's long.\nHere's the thing\n> Note").map(
+        (b) => b.t,
+      ),
+    ).toEqual(["paragraph", "quote"])
+    expect(
+      JSON.stringify(parseMarkdown("The <p in the docs isn't right.\nIt's -> here.")),
+    ).toContain("It's -")
+    expect(parseMarkdown("use <br or two spaces.\n## Install\n> quote").map((b) => b.t)).toEqual([
+      "paragraph",
+      "heading",
+      "quote",
+    ])
+    // A name runs to a space, `/` or `>`: these are other elements, left as their words.
+    expect(images('<img-card src="https://x.test/l.png">')).toEqual([])
+    expect(JSON.stringify(parseMarkdown('<a-b href="https://x.test/m">y</a>'))).not.toContain(
+      '"t":"link"',
+    )
+    expect(parseMarkdown("<details-x>\nin\n</details>")[0].t).toBe("paragraph")
+    // A fold opens on its own `open`, bare or with a value, not on the word in another one.
+    expect(parseMarkdown('<details open="">\nx\n</details>')[0].open).toBe(true)
+    expect(parseMarkdown('<details data-open title="open">\nx\n</details>')[0].open).toBe(false)
+    // A break and a code span with attributes are what they mean; `<p-x>` goes, as on GitHub.
+    expect(parseMarkdown('a<br clear="all">b <code class="x">c</code><p-x>')[0].c).toEqual([
+      { t: "text", v: "a" },
+      { t: "br" },
+      { t: "text", v: "b " },
+      { t: "code", v: "c" },
+    ])
+    expect(parseMarkdown('<a aria-href="https://x.test/no" HREF="https://x.test/f">f</a>')).toEqual(
+      [
+        {
+          t: "paragraph",
+          c: [{ t: "link", href: "https://x.test/f", c: [{ t: "text", v: "f" }] }],
+        },
+      ],
+    )
+  })
+
+  test("a comment goes, one never closed stays, and runs of tags or spaces are read once", () => {
+    const words = (source) => JSON.stringify(parseMarkdown(source))
+    expect(parseMarkdown("a<!-- b -->c<!--\nd\n-->e")[0].c).toEqual([{ t: "text", v: "ace" }])
+    expect(words("a <!-- b")).toContain("a <!-- b")
+    expect(words("<!---->x<!-- -- -->y")).toContain('"xy"')
+    const started = performance.now()
+    parseMarkdown("<!--".repeat(50_000))
+    parseMarkdown("<details x <br <img <a ".repeat(10_000))
+    parseMarkdown("a" + " ".repeat(200_000) + "x")
+    // `=` at a line's end then a quoted value is read one way only.
+    parseMarkdown("<img " + '=\n"x"\n'.repeat(10_000))
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
   test("what is inside code stays the words the author typed", () => {
     expect(parseMarkdown('```html\n<img src="https://x.test/a.png">\n```')).toEqual([
       { t: "code", lang: "html", v: '<img src="https://x.test/a.png">' },
@@ -180,6 +297,60 @@ describe("media", () => {
       true,
     )
     expect(onlyMedia(parseInline("see ![a](https://x.test/a.png)"))).toBe(false)
+  })
+})
+
+describe("a reference made whole as it is read", () => {
+  const resolve = (ref, kind) =>
+    ref === "skip.md" ? undefined : ref === "bad" ? "javascript:x" : `https://x.test/${kind}/${ref}`
+  test("only what is drawn as a link or a picture is asked about, by what it is", () => {
+    const [paragraph] = parseMarkdown(
+      "[a](a.md) ![b](b.png) [![c](c.svg)](c.md) `[d](d.md)` [e](skip.md) [f](bad) [g](#top)",
+      { resolve },
+    )
+    expect(paragraph.c.filter((run) => run.t !== "text")).toEqual([
+      { t: "link", href: "https://x.test/link/a.md", c: [{ t: "text", v: "a" }] },
+      { t: "image", src: "https://x.test/image/b.png", alt: "b" },
+      { t: "image", src: "https://x.test/image/c.svg", alt: "c" },
+      { t: "code", v: "[d](d.md)" },
+    ])
+  })
+  test("the HTML's pictures and links too, and the next parse without it is a description again", () => {
+    const [paragraph] = parseMarkdown('<img src="logo.png"> <a href="docs/a.md">docs</a>', {
+      resolve,
+    })
+    expect(paragraph.c.filter((run) => run.t !== "text")).toEqual([
+      { t: "image", src: "https://x.test/image/logo.png", alt: "" },
+      { t: "link", href: "https://x.test/link/docs/a.md", c: [{ t: "text", v: "docs" }] },
+    ])
+    expect(parseMarkdown("[a](a.md)")[0].c).toEqual([{ t: "text", v: "a" }])
+  })
+  test("an unquoted picture too, Windows line ends, and over Files' own keeping", () => {
+    const [paragraph] = parseMarkdown("<img src=logo.png?v=2>\r\n[a](a.md)", {
+      resolve,
+      relative: true,
+    })
+    expect(paragraph.c.filter((run) => run.t !== "text" && run.t !== "br")).toEqual([
+      { t: "image", src: "https://x.test/image/logo.png?v=2", alt: "" },
+      { t: "link", href: "https://x.test/link/a.md", c: [{ t: "text", v: "a" }] },
+    ])
+  })
+  test("a quote left open is no address, whatever the resolver would make of it", () => {
+    for (const source of ['<img src="logo.png>', '<a href="docs/a.md>x</a>']) {
+      const runs = parseMarkdown(source, { resolve })[0]?.c ?? []
+      expect(runs.filter((run) => run.t === "image" || run.t === "link")).toEqual([])
+    }
+  })
+  test("a resolver that reads Markdown itself leaves the parse it runs in as it was", () => {
+    const reading = (ref, kind) => {
+      parseMarkdown(`[inner](${ref})`)
+      return resolve(ref, kind)
+    }
+    const [paragraph] = parseMarkdown("[a](a.md) [b](b.md)", { resolve: reading })
+    expect(paragraph.c.filter((run) => run.t === "link").map((run) => run.href)).toEqual([
+      "https://x.test/link/a.md",
+      "https://x.test/link/b.md",
+    ])
   })
 })
 
