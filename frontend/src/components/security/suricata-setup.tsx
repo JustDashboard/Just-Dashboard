@@ -25,7 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useEngineJob } from "@/components/security/engine-parts"
-import { dropShare } from "@/components/security/suricata-model"
+import { dropShare, refusedOutcome } from "@/components/security/suricata-model"
 
 /** What an interface carries, in the words the choice shows beside its name. */
 export function interfaceWords(i: SuricataHostInterface): string {
@@ -110,7 +110,7 @@ export function SuricataSetup({
     verb?: React.ReactNode
   }[] = []
   // systemd refuses an environment file with a line that is not UTF-8 whole:
-  // the engine runs without it, or, named without "-", does not start.
+  // the engine starts without it, or, named without "-", does not start.
   if (data.refused) {
     rows.push({
       key: "refused",
@@ -121,8 +121,7 @@ export function SuricataSetup({
           <span className="font-mono"> {data.refused.path}</span>
           <span className="text-muted-foreground">
             {" "}
-            · a line is not valid UTF-8, so{" "}
-            {data.refused.stops ? "Suricata does not start" : "Suricata runs without any of it"}
+            · a line is not valid UTF-8, so {refusedOutcome(data)}
           </span>
         </span>
       ),

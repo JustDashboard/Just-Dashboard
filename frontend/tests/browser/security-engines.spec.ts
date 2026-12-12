@@ -638,6 +638,17 @@ test("an environment file systemd refuses is a row of the set-up, and only then"
   const setup = view(page).getByRole("table", { name: "Suricata's set-up" })
   const row = setup.getByRole("row").filter({ hasText: "Settings file" })
   await expect(row).toContainText("/etc/sysconfig/suricata")
+  // Running, it started before the file changed: it will not start again.
+  await expect(row).toContainText("not valid UTF-8, so Suricata will not start again")
+  await mock(page, {
+    "/security/suricata/": {
+      ...suricataEngine,
+      active: false,
+      activeSince: undefined,
+      refused: { path: "/etc/sysconfig/suricata", stops: true },
+    },
+  })
+  await page.reload()
   await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
   await mock(page, { "/security/suricata/": suricataEngine })
   await page.reload()

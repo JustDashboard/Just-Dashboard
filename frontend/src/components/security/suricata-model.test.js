@@ -4,6 +4,7 @@ import {
   endpoint,
   filterEvents,
   filterSignatures,
+  refusedOutcome,
   ruleAgeDays,
   severityWord,
   signaturesOf,
@@ -89,6 +90,35 @@ test("a missing or down interface, a queue nobody fills, a stopped engine", () =
   expect(f[1].fix).toEqual({ kind: "capture" })
   // af-packet inline needs no queue.
   expect(suricataFindings(view({ mode: "ips", inlineVia: "af-packet" }), NOW)).toEqual([])
+})
+
+test("an environment file systemd refuses says what it means, running or not", () => {
+  expect(refusedOutcome(view())).toBeUndefined()
+  const stops = { path: "/etc/sysconfig/suricata", stops: true }
+  expect(refusedOutcome(view({ refused: stops }))).toBe("Suricata will not start again")
+  expect(refusedOutcome(view({ refused: stops, active: false }))).toBe("Suricata does not start")
+  const skipped = { path: "/etc/default/suricata", stops: false }
+  expect(refusedOutcome(view({ refused: skipped }))).toBe("Suricata starts without any of it")
+  expect(refusedOutcome(view({ refused: skipped, active: false }))).toBe(
+    "Suricata starts without any of it",
+  )
+  // Stopped by it: the finding says so and no Start is offered, which
+  // systemd would refuse.
+  const f = suricataFindings(view({ refused: stops, active: false }), NOW)
+  expect(f.map((x) => [x.id, x.level])).toEqual([
+    ["settings-refused", "critical"],
+    ["stopped", "warning"],
+  ])
+  expect(f[0].title).toBe("systemd refuses /etc/sysconfig/suricata")
+  expect(f[0].detail).toContain("so Suricata does not start")
+  expect(f[1].fix).toBeUndefined()
+  // Left out of the next start: a warning, and a stopped engine can start.
+  const g = suricataFindings(view({ refused: skipped, active: false }), NOW)
+  expect(g.map((x) => [x.id, x.level])).toEqual([
+    ["settings-refused", "warning"],
+    ["stopped", "warning"],
+  ])
+  expect(g[1].fix).toEqual({ kind: "start" })
 })
 
 test("eve.json refused, unreadable, huge and unrotated, and a dropping capture", () => {
