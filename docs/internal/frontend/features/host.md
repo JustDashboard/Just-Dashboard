@@ -109,7 +109,9 @@ backed up, with paused ones after), the jobs, what they hold, the next backup an
 true, that no copy leaves this server as its facts (`components/backups/readings.ts`, unit-tested),
 New backup as its command for an administrator (a link to `/backups/new`) and a `⋯` menu holding
 Import from a destination… and Refresh. Under it, in this order: the jobs, the coverage (what on
-this server no job covers), the Backup key and the servers this one keeps copies for. No picture
+this server no job covers; its head's count reads "N of M protected", with "· N paused" in the
+warning ink when a paused job is all that covers some, in words and not as a bar that grows, and
+holds its line while the report is read), the Backup key and the servers this one keeps copies for. No picture
 stands on the page (the wiring picture that opened it was removed on 11 Dec 2026 at the operator's
 request) and no card on it ends in an arrow: a job's card is its own link, a covered thing's card
 names the job it opens, and a thing nothing covers carries the face of a button, Back up, and opens
@@ -181,7 +183,7 @@ the folder it binds, and its Back up opens New backup with that folder as the so
 a tmpfs's, another mount's or another driver's volume (the report's `elsewhere`) is listed, so
 the reader sees the server has it, but is never counted: its card has no action, says "not backed
 up here" (a tmpfs's "nothing to back up") in the notice ink with the reason on hover
-(`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the meter, the "N of M
+(`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the Coverage head's "N of M
 protected" count, the Not backed up filter and the New backup picker
 (`tests/browser/backups-ui.spec.ts`). A job that takes only a volume's mountpoint (the report's
 `emptyBy`, what Back up… made of a bind volume before it read the folder) is named on the hover of

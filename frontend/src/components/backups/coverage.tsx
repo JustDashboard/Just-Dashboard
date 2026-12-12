@@ -81,13 +81,21 @@ export function CoveragePanel({
     <Panel plain id="coverage" className="scroll-mt-6">
       <PanelHeader
         title="Coverage"
-        actions={
-          coverable.length > 0 && (
-            <CoverageMeter
+        count={
+          coverable.length > 0 ? (
+            <CoverageCount
               total={coverable.length}
               protectedCount={coverable.length - unprotected.length}
               paused={paused}
             />
+          ) : (
+            loading &&
+            !report && (
+              // The line the reading will take, held while the report is read.
+              <span aria-hidden className="invisible">
+                0 of 0 protected
+              </span>
+            )
           )
         }
       />
@@ -258,11 +266,12 @@ function CoverageCard({
 }
 
 /**
- * How much of the server is covered, as a bar split the way the list is: what
- * an enabled job protects in green, what only a paused job covers in amber,
- * and the rest the empty track — the list below exists to fill that track.
+ * How much of the server is covered, as the head's count: a reading in words,
+ * not a bar that grows (BarReading is retiring, and a reading goes in a
+ * section head's count, standard.md). What only a paused job covers is said
+ * after it in the warning ink, and only when there is any.
  */
-function CoverageMeter({
+function CoverageCount({
   total,
   protectedCount,
   paused,
@@ -272,23 +281,11 @@ function CoverageMeter({
   paused: number
 }) {
   return (
-    <span className="flex items-center gap-3">
-      <span
-        aria-hidden
-        className="flex h-1.5 w-32 overflow-hidden rounded-full bg-meter-track sm:w-48"
-      >
-        <span
-          className="bg-success transition-[width] duration-500"
-          style={{ width: `${(protectedCount / total) * 100}%` }}
-        />
-        <span
-          className="bg-warning transition-[width] duration-500"
-          style={{ width: `${(paused / total) * 100}%` }}
-        />
-      </span>
-      <span className="numeric text-hint text-muted-foreground">
+    <>
+      <span>
         <span className="font-medium text-foreground">{protectedCount}</span> of {total} protected
       </span>
-    </span>
+      {paused > 0 && <span className="text-warning"> · {paused} paused</span>}
+    </>
   )
 }

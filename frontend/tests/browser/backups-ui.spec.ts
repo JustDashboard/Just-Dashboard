@@ -222,7 +222,39 @@ test("a job taking a backup is lit on its card and said on the identity line", a
   await expect(nginx.getByRole("button", { name: "Run now" })).toBeDisabled()
 })
 
-test("what the server has is drawn as its products, under a meter of the cover", async ({
+test("the cover is read in words in the Coverage head, which holds still while it is read", async ({
+  page,
+}) => {
+  let gate: Promise<void> = Promise.resolve()
+  await page.route("**/api/v1/backups/resources", async (route) => {
+    await gate
+    return route.fallback()
+  })
+  for (const width of [1440, 390]) {
+    let release!: () => void
+    gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/backups")
+    const head = page.locator("#coverage [data-slot=panel-header]")
+    await expect(head).toBeVisible()
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const before = await head.boundingBox()
+    release()
+    const count = head.locator("[data-slot=panel-count]")
+    // No bar that grows (BarReading is retiring): the reading is the head's
+    // count, with what only a paused job covers in the warning ink.
+    await expect(count).toHaveText("3 of 13 protected · 1 paused")
+    await expect(count.locator(".text-warning")).toHaveText("· 1 paused")
+    await expect(page.locator("#coverage [class*=meter-track]")).toHaveCount(0)
+    await risen(page)
+    expect(await head.boundingBox(), `the head at ${width}`).toEqual(before)
+  }
+})
+
+test("what the server has is drawn as its products, under a count of the cover", async ({
   page,
 }) => {
   await page.goto("/backups")
