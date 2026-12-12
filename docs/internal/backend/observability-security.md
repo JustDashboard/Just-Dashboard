@@ -1066,7 +1066,8 @@ earlier versions print only the sharing options, and any version without Central
 is offline), `metrics -o json` (1.4's nine concatenated objects or one keyed object) for what each
 acquisition read and parsed and for the decisions in force by origin, and `hub list -o json` (kept
 five minutes) for items out of date or edited by hand. The acquisition file and directory
-`/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`)
+`/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`, the
+directory listed to at most 4,096 entries and its first 256 files by name, each up to 1 MiB)
 are read with yaml.v3; a known service log on the host that no acquisition names, or that is read without its
 collection, is a `logGaps` entry (sshd, nginx, apache, caddy, traefik; the journal counts for sshd).
 Bouncers carry `revoked`, not `valid`, from cscli 1.5 on, and 1.4/1.5 write a never-pulled
