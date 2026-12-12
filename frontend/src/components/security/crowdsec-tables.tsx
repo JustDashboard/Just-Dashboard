@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/table"
 import {
   blocklistLine,
-  decisionGone,
   detections,
   filterDecisions,
   originGroup,
