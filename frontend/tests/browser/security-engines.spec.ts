@@ -276,7 +276,9 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   )
   await expect(finding(page, "yours")).toContainText("A decision bans the address you are using")
   await expect(
-    view(page).locator("[data-decision='11']").getByText("your address", { exact: true }),
+    view(page)
+      .locator("[data-decision='11'] [data-slot=tag]")
+      .getByText("your address", { exact: true }),
   ).toBeVisible()
   await expect(finding(page, "lapi")).toContainText("CrowdSec's local API does not answer")
   await expect(finding(page, "enforcement")).toContainText("No bouncer is pulling decisions")
