@@ -362,7 +362,7 @@ func suricataRules(layout suricataLayout) SuricataRules {
 			r.Unloaded = suricataUpdateOutput
 		}
 	}
-	entries, err := os.ReadDir(hostPath(suricataSources))
+	entries, err := listDirNoWait(hostPath(suricataSources), suricataSourcesMax)
 	if err != nil {
 		return r
 	}
@@ -374,6 +374,11 @@ func suricataRules(layout suricataLayout) SuricataRules {
 	sort.Strings(r.Sources)
 	return r
 }
+
+// suricataSourcesMax bounds the listing of suricata-update's sources, as
+// every read of the page's poll is: a host enables a handful, and on the RHEL
+// family /var/lib/suricata is the suricata account's to fill.
+var suricataSourcesMax = 4096
 
 // latestCapture reads the newest stats event in the tail.
 func latestCapture(eve []byte) *SuricataCapture {

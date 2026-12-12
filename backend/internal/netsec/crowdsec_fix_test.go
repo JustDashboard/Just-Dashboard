@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -432,6 +433,29 @@ func TestCrowdSecAcquisitionListingIsBounded(t *testing.T) {
 	got := crowdsecAcquisitionFiles("/etc/crowdsec/acquis.d")
 	if len(got) != 5 || !slices.IsSorted(got) {
 		t.Fatalf("listed %d: %v", len(got), got)
+	}
+}
+
+// The acquisition directory is opened only when it is a directory: a pipe at
+// its name, or a link to one, is refused before it is opened, rather than
+// holding the engines page's poll.
+func TestCrowdSecAcquisitionListingNeverOpensAPipe(t *testing.T) {
+	host := t.TempDir()
+	prevRoots := hostRoots
+	hostRoots = []string{host}
+	t.Cleanup(func() { hostRoots = prevRoots })
+	dir := filepath.Join(host, "etc/crowdsec")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(dir, "acquis.d")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	var got []string
+	openerFinishesInTestTime(t, fifo, func() { got = crowdsecAcquisitionFiles("/etc/crowdsec/acquis.d") })
+	if len(got) != 0 {
+		t.Fatalf("listed %v", got)
 	}
 }
 

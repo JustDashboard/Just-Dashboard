@@ -528,12 +528,7 @@ func crowdsecAcquisitionFiles(dir string) []string {
 	if err != nil {
 		return nil
 	}
-	d, err := os.Open(open)
-	if err != nil {
-		return nil
-	}
-	entries, _ := d.ReadDir(crowdsecAcquisitionMaxEntries)
-	d.Close()
+	entries, _ := listDirNoWait(open, crowdsecAcquisitionMaxEntries)
 	var out []string
 	for _, e := range entries {
 		name := e.Name()

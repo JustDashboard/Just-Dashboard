@@ -2,6 +2,8 @@ package netsec
 
 import (
 	"errors"
+	"io"
+	"os"
 	"strconv"
 	"syscall"
 
@@ -151,6 +153,29 @@ func openJudged(path int) (int, unix.Stat_t, error) {
 // selfFDDir is where this process's descriptors are opened again by number;
 // a test points it where nothing is, as on a host without /proc.
 var selfFDDir = "/proc/self/fd/"
+
+// listDirNoWait is at most max entries of a directory, opened with
+// O_DIRECTORY: the kernel refuses anything else before it is opened, so a
+// pipe put where the directory was does not hold the read, and a device's
+// driver is not asked to open (os.ReadDir does the same, but os.Open does
+// not, and neither bounds the listing).
+func listDirNoWait(path string, max int) ([]os.DirEntry, error) {
+	var fd int
+	err := retryingEINTR(func() (err error) {
+		fd, err = unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOCTTY, 0)
+		return err
+	})
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	d := os.NewFile(uintptr(fd), path)
+	defer d.Close()
+	entries, err := d.ReadDir(max)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return entries, err
+}
 
 // readWithoutWaiting reads at most limit bytes from fd, and gives up with
 // EAGAIN on one that would make it wait (`readRegularWithoutWaiting`).

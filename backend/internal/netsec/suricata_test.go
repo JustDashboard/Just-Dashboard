@@ -386,6 +386,51 @@ func TestSuricataReadsAcrossARotation(t *testing.T) {
 	if !v.Log.Rotated || !v.Log.Logrotate || v.Log.From != "2026-12-10T07:00:00Z" {
 		t.Fatalf("log = %+v", v.Log)
 	}
+
+}
+
+// suricata-update's sources live under /var/lib/suricata, which is the
+// suricata account's on the RHEL family: it can fill the directory, or put a
+// pipe, or a link to one, where it was. The listing is bounded, as every read
+// of the page's poll is, and only a directory is opened.
+func TestSuricataSourcesAreListedOnlyFromADirectory(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	link := filepath.Join(dir, "sources")
+	if err := os.Symlink(fifo, link); err != nil {
+		t.Fatal(err)
+	}
+	prevSources, prevMax, prevHas := suricataSources, suricataSourcesMax, hasTool
+	t.Cleanup(func() { suricataSources, suricataSourcesMax, hasTool = prevSources, prevMax, prevHas })
+	hasTool = func(string) bool { return false }
+	for _, p := range []string{fifo, link} {
+		suricataSources = p
+		var r SuricataRules
+		openerFinishesInTestTime(t, fifo, func() { r = suricataRules(suricataLayout{}) })
+		if len(r.Sources) != 0 {
+			t.Fatalf("sources read from %s: %v", p, r.Sources)
+		}
+	}
+	real := filepath.Join(dir, "real")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 10 {
+		if err := os.WriteFile(filepath.Join(real, fmt.Sprintf("et-open-%d.yaml", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suricataSources, suricataSourcesMax = real, 3
+	if r := suricataRules(suricataLayout{}); len(r.Sources) != 3 {
+		t.Fatalf("a bound of 3 listed %d: %v", len(r.Sources), r.Sources)
+	}
+	suricataSourcesMax = 4096
+	if r := suricataRules(suricataLayout{}); len(r.Sources) != 10 || r.Sources[0] != "et/open/0" {
+		t.Fatalf("sources = %v", r.Sources)
+	}
 }
 
 func TestSuricataRulesFilesAndUnloadedOutput(t *testing.T) {
