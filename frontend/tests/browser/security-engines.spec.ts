@@ -636,7 +636,10 @@ test("an environment file systemd refuses is a row of the set-up, and only then"
   })
   await page.goto(SURICATA)
   const setup = view(page).getByRole("table", { name: "Suricata's set-up" })
-  const row = setup.getByRole("row").filter({ hasText: "Settings file" })
+  // By its name: the Service row's words name the settings file too.
+  const named = (name: string) =>
+    setup.getByRole("row").filter({ has: page.getByText(name, { exact: true }) })
+  const row = named("Settings file")
   await expect(row).toContainText("/etc/sysconfig/suricata")
   // Running, it started before the file changed: it will not start again.
   await expect(row).toContainText("not valid UTF-8, so Suricata will not start again")
@@ -651,13 +654,13 @@ test("an environment file systemd refuses is a row of the set-up, and only then"
   await page.reload()
   await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
   // No Start that systemd would refuse, in the set-up or Needs attention.
-  const service = setup.getByRole("row").filter({ hasText: "Service" })
+  const service = named("Service")
   await expect(service).toContainText("starts once the settings file is fixed")
   await expect(view(page).getByRole("button", { name: "Start" })).toHaveCount(0)
   await mock(page, { "/security/suricata/": suricataEngine })
   await page.reload()
   await expect(setup.getByRole("row").filter({ hasText: "Captures on" })).toHaveCount(1)
-  await expect(setup.getByRole("row").filter({ hasText: "Settings file" })).toHaveCount(0)
+  await expect(named("Settings file")).toHaveCount(0)
 })
 
 test("Suricata not installed says the distribution's step", async ({ page }) => {
