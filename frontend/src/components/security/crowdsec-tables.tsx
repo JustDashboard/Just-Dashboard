@@ -25,10 +25,12 @@ import {
 } from "@/components/ui/table"
 import {
   blocklistLine,
+  decisionGone,
   detections,
   filterDecisions,
   originGroup,
   originWords,
+  releaseWords,
   scopeWord,
   type Decision,
   type OriginFilter,
@@ -55,6 +57,33 @@ function untilWords(until?: string) {
   return words.endsWith(" from now") ? `in ${words.slice(0, -" from now".length)}` : words
 }
 
+/**
+ * Deletes an address's decisions, one request each, and says what came of
+ * them in one toast: a decision already gone is not a failure. Resolves to
+ * "reported" so the confirm dialog adds no "completed" of its own.
+ */
+export async function releaseDecisions(
+  ids: readonly (number | string)[],
+  value: string,
+  confirm: string | undefined,
+): Promise<"reported"> {
+  let released = 0
+  let gone = 0
+  for (const id of ids) {
+    try {
+      await del(`/security/crowdsec/decisions/${encodeURIComponent(String(id))}`, { confirm })
+      released++
+    } catch (err) {
+      if (!decisionGone(err)) throw err
+      gone++
+    }
+  }
+  const words = releaseWords(value, released, gone)
+  if (released === 0) notify.info(words)
+  else notify.success(words)
+  return "reported"
+}
+
 /** Releasing a decision re-admits the address: an administrator's, and marked destructive. */
 export function useRelease(onChanged: () => void) {
   const { can } = useAuth()
@@ -72,8 +101,7 @@ export function useRelease(onChanged: () => void) {
       ),
       action: async (c) => {
         try {
-          await del(`/security/crowdsec/decisions/${decision.id}`, { confirm: c })
-          notify.success(`${decision.value} released`)
+          return await releaseDecisions([decision.id], decision.value, c)
         } finally {
           onChanged()
         }
