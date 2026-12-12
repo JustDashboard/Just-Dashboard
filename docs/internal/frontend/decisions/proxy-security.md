@@ -188,8 +188,8 @@ the Live tile was at its end and New stream beside it), then a wiring picture �
 the left drawn as their products, nginx in the middle, the addresses they are handed to on the
 right, a forward open to anyone in the warning colour and a database port open to anyone in the
 danger one, a line moving only while nginx holds the port and bytes crossed it in the hour (a
-`WireFlow` since 0.9.1, as the overview's route picture is: rows on level lines across the page,
-five forwards 226px tall where the two columns stood 404, one forward on its own page a single
+`WireFlow` since 0.9.1, as the overview's route picture was until 0.9.3: rows on level lines
+across the page, five forwards 226px tall where the two columns stood 404, one forward on its own page a single
 line; a port says its number, its name and who may connect, its protocol and hour a hover away)
 — and then the forwards as one-line `ChoiceRow`s, one height in every state: the name over where it
 listens and where that goes, the protocol, who may connect and the hour's sessions in aligned
@@ -385,7 +385,7 @@ source fails; the sites are also the picture's Domains lane and the Routes head'
 The line's right end carries a verdict beside the service commands: how many routes are down,
 or partly down, or that all of them answer, from the upstream check (`routeVerdict`), and nothing
 until that check has answered. Under it the proxy is drawn as what it does
-(`components/proxy/route-picture.tsx`, over the pure, unit-tested `route-map.ts`): the domains
+(`components/proxy/route-picture.tsx` (removed in 0.9.3), over the pure, unit-tested `route-map.ts` (removed: `site-backend.ts`)): the domains
 on the left, each a lock in green for TLS or amber for plain HTTP with its hour and 5xx share,
 wired through the engine in the middle — its front door under it — to the applications on the
 right, each the product that answers on its address (`backendOf`: a loopback port read against
@@ -393,7 +393,7 @@ the sockets this host holds, a container as its image, a program as itself, a na
 network as its container, a socket as its program, and a glyph where nothing names it), with
 the upstream check's state in the tile's corner. Down routes lead, then the busiest, up to
 eight. A wire is the route's last hour from its access log: it pulses while the route served
-more than a request a minute, quicker the busier (`requestPulse`, the Network section's curve
+more than a request a minute, quicker the busier (`requestPulse` (removed with the picture), the Network section's curve
 over requests), red where it fails or the upstream refuses (dashed then), amber in plain HTTP
 or where the upstream times out; pointing at a domain lights the application it reaches and the
 other way round. Since 0.9.1 the picture is a `WireFlow` (`components/wire/wire-flow.tsx`): it was
@@ -405,7 +405,7 @@ way to its page. Under a mark a domain says its name and one line: its hour and 
 HTTP where it is served so, and "TLS" with its issuer only where there is no hour to read (the lock
 says it, and the rest is the line's tooltip). While the sites are read the picture waits as itself,
 the engine named and grey nodes a side; a grey block 288px tall stood in for it, and the band under
-it moved 12px when the sites landed. The band under it (`overview-band.tsx`) is three bar readings
+it moved 12px when the sites landed. The band under it (`overview-band.tsx` (removed in 0.9.3)) is three bar readings
 (§10): Traffic, the
 hour's requests shared out over the busiest five, each rank a `LANES` hue, its 5xx share and its
 trail on the line; Certificates, the five that run out first as ticks in the colour of their state
@@ -422,7 +422,7 @@ route cards lead with the application's own mark and the engine in the tile's co
 (`RouteMark`), and are one line: what serves the route and the way a request goes (its names,
 only where they differ from the route's own, then the upstream or folder) under the name, and
 the hour's traffic, the ports said once each (`listenPorts`: `80` and `[::]:80` are one), TLS
-and the serving state at the far end. nginx's `_` reads "any host" (`routeNames`). They were
+and the serving state at the far end. nginx's `_` reads "any host" (`routeNames` (removed in 0.9.3)). They were
 two lines with the listen addresses spelled out at the far edge, twice the height of what they
 said.
 
@@ -555,8 +555,10 @@ host). What the page says now, in order:
   (`siteHour`), a dash where the site keeps no record, never a zero. The cards are worst first
   (`worstFirst`: what fails, what wants a look, what serves, what is off; the Sites page's order
   within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
-  as the section's verb for an administrator. A card is one height in every state and while the
-  upstream check and the hour land; the columns leave from the right as the section narrows (a
+  as the section's verb for an administrator. The cards wait as their ghosts, as many as they will
+  be, for the upstream check's first answer (5 s at the most, what a cold check of a slow upstream
+  takes), so they land in their order rather than change places under the pointer when it comes. A
+  card is one height in every state and while the hour lands; the columns leave from the right as the section narrows (a
   container query), and on a phone the state is a toned word on the line under the name. The card
   is the thing a thumb presses: `touch-targets-pages.spec.ts` measures it (44px at the least) and
   hands off the 20px name inside it, which is the link a keyboard and a reader land on.
@@ -568,8 +570,9 @@ host). What the page says now, in order:
   them, where it read "1 not valid" for a certificate that was only running out. Recent changes is an administrator's
   (the audit read), so a reader's Certificates take the row's width.
 - **Logs** (`overview-logs.tsx`, views from `overview-logs-model.ts`). One pane as tall as the
-  window less the header (40rem at the least), with three views in a `ViewTabs` strip, remembered
-  for the session. *Requests* is `RequestsWorkspace` over `GET /proxy/requests`, the request record
+  window less the header (40rem at the least), with three views in a `ViewTabs` strip, in the
+  address (`?tab=errors`, `?tab=files`, `useViewTab`), a bare address opening on the view last
+  chosen. *Requests* is `RequestsWorkspace` over `GET /proxy/requests`, the request record
   of every site read as one window with a Site column (`originOf`), the same console a site's own
   page and a project's Logs draw; it has no live tail and no export, which are a single record's,
   and says which sites are not in it and why. *Errors* is `ErrorLog` over
@@ -581,10 +584,11 @@ host). What the page says now, in order:
   three kinds of card, Requests and Errors leading to the Traffic page with the hour and the count
   as their line, and each log file opening as a page.
 
-What left: `route-picture.tsx` (no illustrations, at the operator's word), `overview-band.tsx`
-(`BarReading` is retired), the Live traffic chart and `live-metrics.tsx` (the nginx counters are
-`nginx-counters.tsx` at the foot of the Traffic page), `front-door.ts` and `overview-routes.ts`.
-`route-map.ts` kept only what names a site's far end and is `site-backend.ts`. The Traffic page's
+What left: `route-picture.tsx` (removed: no illustrations, at the operator's word),
+`overview-band.tsx` (removed: `BarReading` is retired), the Live traffic chart and
+`live-metrics.tsx` (removed: the nginx counters are `nginx-counters.tsx` at the foot of the Traffic
+page), `front-door.ts` (removed) and `overview-routes.ts` (removed).
+`route-map.ts` (removed) kept only what names a site's far end and is `site-backend.ts`. The Traffic page's
 *Every site* errors read the same `scope=all`, where they read nginx's main log alone and so
 showed nothing on a host whose sites each write their own.
 

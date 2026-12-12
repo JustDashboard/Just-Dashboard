@@ -142,20 +142,45 @@ test("a site's card draws no arrow, and its readings stand in columns down the l
   ).toContainText("static files")
 })
 
-test("the sites hold still while the upstream check and the hour are read", async ({ page }) => {
+test("the sites wait for the upstream check, land in their order, and hold still while the hour is read", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockOverview(page)
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  for (const path of ["proxy/upstreams", "proxy/traffic"]) {
-    await page.route(`**/api/v1/${path}`, async (route) => {
-      await held
-      return route.fallback()
-    })
-  }
+  let releaseCheck = () => {}
+  let releaseHour = () => {}
+  const check = new Promise<void>((resolve) => (releaseCheck = resolve))
+  const hour = new Promise<void>((resolve) => (releaseHour = resolve))
+  await page.route("**/api/v1/proxy/upstreams", async (route) => {
+    await check
+    return route.fallback()
+  })
+  await page.route("**/api/v1/proxy/traffic", async (route) => {
+    await hour
+    return route.fallback()
+  })
   await page.goto("/proxy")
+  // The sites have landed, and the cards wait as their ghosts, as many as
+  // they will be, rather than land in one order and change places when the
+  // check says which fail.
+  const list = page.locator("[data-slot=choice-list-skeleton]").first()
+  await expect(list).toBeVisible()
+  await expect(sites(page)).toHaveCount(0)
+  await risen(page)
+  const ghostRows = await list.evaluate((el) =>
+    Array.from(el.children).map((row) => {
+      const box = row.getBoundingClientRect()
+      return [Math.round(box.y), Math.round(box.height)]
+    }),
+  )
+  expect(ghostRows).toHaveLength(8)
+  const certificatesBefore = (await section(page, "Certificates").boundingBox())!
+
+  releaseCheck()
   const cards = sites(page)
   await expect(cards).toHaveCount(8)
+  // The first card drawn is the one that fails: no card moved to get there.
+  await expect(cards.nth(0).locator("[data-site-reading=state]")).toContainText("Not answering")
   await risen(page)
   const boxes = () =>
     cards.evaluateAll((all) =>
@@ -164,17 +189,26 @@ test("the sites hold still while the upstream check and the hour are read", asyn
         return [Math.round(box.y), Math.round(box.height)]
       }),
     )
-  const before = await boxes()
-  const certificatesBefore = (await section(page, "Certificates").boundingBox())!
+  const landed = await boxes()
+  expect(landed).toEqual(ghostRows)
+  expect((await section(page, "Certificates").boundingBox())!.y).toBe(certificatesBefore.y)
 
-  release()
-  await expect(cards.nth(0).locator("[data-site-reading=state]")).toContainText("Not answering")
+  releaseHour()
   await expect(page.locator("[data-site-reading=hour]").first()).toContainText("req/h")
   await risen(page)
-  // The order changes, in place: no card grew and nothing under the list moved.
-  expect(await boxes()).toEqual(before)
-  const certificatesAfter = (await section(page, "Certificates").boundingBox())!
-  expect(certificatesAfter.y).toBe(certificatesBefore.y)
+  expect(await boxes()).toEqual(landed)
+  expect((await section(page, "Certificates").boundingBox())!.y).toBe(certificatesBefore.y)
+})
+
+test("a check that does not answer in time does not keep the sites from the page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  await page.route("**/api/v1/proxy/upstreams", () => new Promise<void>(() => {}))
+  await page.goto("/proxy")
+  // Drawn in the Sites page's order once the wait is over, the check unread.
+  await expect(sites(page)).toHaveCount(8, { timeout: 15_000 })
 })
 
 test("on a phone a card says its state under its name, and nothing runs off the page", async ({
@@ -372,11 +406,43 @@ test("Log files is the engine's own logs, read as every service's log is", async
     "aria-selected",
     "true",
   )
-  // The view is where the reader left it when they come back.
+  // The view is in the address, and where the reader left it when they come back.
+  await expect(page).toHaveURL(/\/proxy\?tab=files$/)
   await page.reload()
   await expect(
     logs(page).locator("[data-slot=pane]").getByRole("combobox", { name: "Engine log" }),
   ).toBeVisible()
+})
+
+test("the Logs pane's view is in the address, and the bare address opens on the last one chosen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockOverview(page)
+  await page.goto("/proxy?tab=errors")
+  const pane = logs(page).locator("[data-slot=pane]")
+  const tab = (name: RegExp) => pane.getByRole("tab", { name })
+  await expect(tab(/^Errors/)).toHaveAttribute("aria-selected", "true")
+  await expect(pane.locator("[data-slot=finding-list] > li").first()).toBeVisible()
+
+  // Requests is the first view, so choosing it takes the parameter out, and
+  // a view is replaced in the address rather than pushed for Back to walk.
+  await tab(/^Requests/).click()
+  await expect(page).toHaveURL(/\/proxy$/)
+  await tab(/^Log files/).click()
+  await expect(page).toHaveURL(/\/proxy\?tab=files$/)
+  await page.goto("/proxy/sites")
+  await page.goBack()
+  await expect(page).toHaveURL(/\/proxy\?tab=files$/)
+  await expect(tab(/^Log files/)).toHaveAttribute("aria-selected", "true")
+
+  // A view the address names that the pane does not have opens where the
+  // reader last was, as the bare address does (`pickView`).
+  await page.goto("/proxy?tab=nothing")
+  await expect(tab(/^Log files/)).toHaveAttribute("aria-selected", "true")
+  await tab(/^Errors/).click()
+  await page.goto("/proxy")
+  await expect(tab(/^Errors/)).toHaveAttribute("aria-selected", "true")
 })
 
 test("a host whose sites keep no record says so in the pane, with the way to turn one on", async ({

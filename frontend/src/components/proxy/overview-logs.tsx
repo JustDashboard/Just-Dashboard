@@ -6,6 +6,7 @@ import { REQUEST_RANGES } from "@/lib/requests"
 import type { RequestEntry, SiteTrafficReading } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
+import { useViewTab } from "@/hooks/use-view-tab"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   EMPTY_REQUEST_QUERY,
@@ -87,8 +88,10 @@ export function OverviewLogs({
   const phone = useBelow("md")
   const sources = useEngineLogSources(status)
   const views = edgeLogViews(status, sources)
-  const [stored, setView] = useSessionState<EdgeLogView>("proxy.overview.logs.view", "requests")
-  const view = views.includes(stored) ? stored : views[0]
+  // The view is in the address (`?tab=errors`, `?tab=files`), so a link to
+  // the overview's error log opens on it and a reload keeps it; a bare
+  // address opens on the view last chosen.
+  const [view, setView] = useViewTab<EdgeLogView>(views, { remember: "proxy.overview.logs" })
   const [query, setQuery] = useSessionState<RequestQuery>(
     "proxy.overview.requests",
     EMPTY_REQUEST_QUERY,
@@ -174,10 +177,7 @@ export function OverviewLogs({
                 />
               </TabsContent>
               <TabsContent value="errors" className={VIEW_BOX}>
-                <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-1.5">
-                  <p className="min-w-0 truncate text-hint text-muted-foreground">
-                    Every error log nginx writes, grouped by what went wrong
-                  </p>
+                <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-end gap-2 border-b border-hairline px-3 py-1.5">
                   <Segments
                     label="Error log window"
                     value={range}

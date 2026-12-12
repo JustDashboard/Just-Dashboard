@@ -1,7 +1,7 @@
 "use client"
 
 import { INLINE_LINK } from "@/components/inline-link"
-import { useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Bell } from "@/components/icons"
@@ -52,6 +52,13 @@ import { certificateDigest } from "@/components/proxy/certificate-digest"
 import { OverviewCertificates } from "@/components/proxy/overview-certificates"
 import { OverviewLogs } from "@/components/proxy/overview-logs"
 import { OverviewSites } from "@/components/proxy/overview-sites"
+
+/**
+ * How long the sites wait for the upstream check's first answer: a cold
+ * check connects for at most 1.5 s and waits 3 s for an answer
+ * (`upstreamConnectTimeout`, `upstreamAnswerTimeout` in upstreams.go).
+ */
+const UPSTREAM_WAIT_MS = 5_000
 
 /**
  * What a poll last answered, or nothing when its last read failed. A source
@@ -140,6 +147,18 @@ export default function ProxyOverviewPage() {
     [],
     { enabled: traffics },
   )
+  // The cards are ordered by what the upstream check says (`worstFirst`), so
+  // they wait for its first answer rather than land in one order and change
+  // places under the pointer when it comes. Not for longer than a check of an
+  // upstream that answers slowly takes: past that they are drawn, and move
+  // once, when it lands.
+  const [checkAwaited, setCheckAwaited] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setCheckAwaited(false), UPSTREAM_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  const upstreamsPending =
+    checkAwaited && Boolean(status?.nginx) && !upstreams.data && !upstreams.error
   const [checking, setChecking] = useState(false)
   const checkUpstreams = async () => {
     setChecking(true)
@@ -453,7 +472,8 @@ export default function ProxyOverviewPage() {
             admin={admin}
             stopped={stopped}
             sites={sites}
-            loading={vhosts.loading}
+            // One site has no order to change.
+            loading={vhosts.loading || (upstreamsPending && (sites?.length ?? 0) > 1)}
             error={vhosts.error}
             onRetry={vhosts.refresh}
             certificates={certificates}
@@ -484,7 +504,11 @@ export default function ProxyOverviewPage() {
             {admin && <RecentChanges />}
           </div>
 
-          <OverviewLogs status={status} labelOf={labelOf} traffic={siteTraffic} />
+          {/* The pane's view is in the address (`useViewTab`), which a page
+              prerendered without one reads under a boundary of its own. */}
+          <Suspense>
+            <OverviewLogs status={status} labelOf={labelOf} traffic={siteTraffic} />
+          </Suspense>
         </>
       )}
       {control.dialog}

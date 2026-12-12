@@ -122,7 +122,14 @@ export function OverviewSites({
       />
       <PanelBody flush>
         {loading ? (
-          <ChoiceListSkeleton rows={waiting} mark="md" lines={2} className="pt-3" />
+          <ChoiceListSkeleton
+            // Once the sites have landed and only the upstream check is
+            // awaited, the ghosts are as many as the cards will be.
+            rows={sites ? Math.max(1, Math.min(sites.length, SITES_SHOWN)) : waiting}
+            mark="md"
+            lines={2}
+            className="pt-3"
+          />
         ) : error ? (
           <ErrorState error={error} onRetry={onRetry} className="mt-3" />
         ) : total === 0 ? (

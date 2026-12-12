@@ -2213,6 +2213,17 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockProject(page, { showcase: true }),
     (page) => page.locator("[data-slot=request-list-end]"),
   ],
+  // The proxy overview's Logs pane, as tall as the window at the page's foot (0.9.3).
+  [
+    "/proxy",
+    (page) => mockProxyOverview(page),
+    (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=request-origin]"),
+  ],
+  [
+    "/proxy?tab=errors",
+    (page) => mockProxyOverview(page),
+    (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=finding-list] > li"),
+  ],
   // A container's workbench views run to the sheet's edges under its views.
   [
     `/docker/containers/${N8N}?tab=logs`,
