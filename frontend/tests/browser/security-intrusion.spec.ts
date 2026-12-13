@@ -192,16 +192,21 @@ test("the page opens on its line, its strip and the Overview, with no picture", 
   ])
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
 
-  // The engines table: three rows, each with what it reads and holds.
-  const engines = view(page).getByRole("table", { name: "Engines" })
+  // The engines: three cards, each with what it reads and what it holds as a figure.
+  const engines = view(page).getByRole("list", { name: "Engines" })
   const rows = engines.locator("[data-slot=engine-row]")
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(0)).toContainText("the logs")
   await expect(rows.nth(0)).toContainText("2 banned now · 1 jail")
+  // What an engine holds is the card's largest words, larger than its name.
+  const figure = rows.nth(0).locator("[data-slot=engine-figure]")
+  await expect(figure).toHaveText("2")
+  const size = (node: Locator) => node.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(await size(figure)).toBeGreaterThan(await size(rows.nth(0).getByText("fail2ban").first()))
   await expect(rows.nth(1)).toContainText("logs and peers")
   await expect(rows.nth(1)).toContainText("8 decisions · 2 bouncers")
   await expect(rows.nth(2)).toContainText("only reads")
-  // A row opens its engine's view.
+  // A card opens its engine's view.
   await rows.nth(1).click()
   await expect(page).toHaveURL(/\/security\/intrusion\?tab=crowdsec$/)
   await expect(view(page).locator("[data-slot=engine-head]")).toContainText("CrowdSec")
@@ -223,9 +228,7 @@ test("old addresses land where their view now lives", async ({ page }) => {
   await expect(view(page).getByRole("table", { name: "Jails" })).toBeVisible()
 })
 
-test("an engine that is not installed is a row of the engines table, not a tab", async ({
-  page,
-}) => {
+test("an engine that is not installed is a card among the engines, not a tab", async ({ page }) => {
   await mockIntrusion(page, [], { overrides: BARE })
   await page.goto("/security/intrusion")
   await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("1 engine watching")
@@ -261,7 +264,7 @@ for (const width of [1280, 390]) {
     await expect(strip.getByRole("tab")).toHaveCount(5)
     await risen(page)
     const before = await Promise.all([line, strip].map((part) => part.boundingBox()))
-    const engines = view(page).getByRole("table", { name: "Engines" })
+    const engines = view(page).getByRole("list", { name: "Engines" })
     const tableBefore = await engines.boundingBox()
 
     release()
@@ -272,10 +275,10 @@ for (const width of [1280, 390]) {
     expect(after.map((box) => [box!.y, box!.height])).toEqual(
       before.map((box) => [box!.y, box!.height]),
     )
-    // The engines table is three rows of one height before and after.
+    // The engines are three cards of one height before and after.
     const tableAfter = await engines.boundingBox()
     expect([tableAfter!.y, tableAfter!.height]).toEqual([tableBefore!.y, tableBefore!.height])
-    expect((await tableHeights(engines.locator("[data-slot=engine-row]"))).size).toBe(1)
+    expect((await heights(engines.locator("[data-slot=engine-row]"))).size).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -312,6 +315,15 @@ for (const width of [1280, 1720, 2000]) {
     // The same column whichever view is open, never wider than the page's measure.
     expect([...fail2ban][0]).toBe(overview)
     expect(Number(overview.split(":")[1])).toBeLessThanOrEqual(1440)
+    // The log too: a pane on that column, not the sheet's edges (13 Dec 2026).
+    const strip = page.getByRole("tablist", { name: "Views of intrusion prevention" })
+    const stripBox = (await strip.boundingBox())!
+    await page.getByRole("tab", { name: "Log" }).click()
+    await expect(view(page).getByLabel("Log lines")).toBeVisible()
+    await risen(page)
+    const pane = (await view(page).locator("[data-slot=pane]").first().boundingBox())!
+    expect(`${Math.round(pane.x)}:${Math.round(pane.width)}`).toBe(overview)
+    expect(await strip.boundingBox()).toEqual(stripBox)
   })
 }
 

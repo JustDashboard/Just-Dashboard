@@ -178,7 +178,11 @@ test("the page opens on sshd's line and its Overview, with no picture", async ({
 
   await expect(page.locator("[data-slot=setting-picture]")).toHaveCount(0)
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+  // The day's counts are the Overview's one run of figures, and they stand
+  // ahead of the tables: the important things larger and higher (13 Dec 2026).
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  const counts = (await page.getByRole("group", { name: "Last 24 hours" }).boundingBox())!
+  expect(counts.y).toBeLessThan((await ways(page).boundingBox())!.y)
 
   await expect(line(page)).toContainText("sshd")
   await expect(line(page)).toContainText("port 22")
@@ -338,19 +342,32 @@ test("a day's count is a press into the Log view, narrowed to what it counts", a
   const logs = await mock(page)
   await page.goto("/security/ssh")
   await loaded(page)
-  const counts = page.getByRole("table", { name: "Last 24 hours" })
+  const counts = page.getByRole("group", { name: "Last 24 hours" })
   await expect(counts.locator("[data-slot=day-count]")).toHaveCount(4)
   await reading(page, "Accepted logins").scrollIntoViewIfNeeded()
-  await expect(reading(page, "Accepted logins").getByRole("cell").nth(1)).toHaveText("2")
-  // A row per count, the figure beside its trend: as lines two across, the
-  // trend stood half a sheet from its figure on a wide window.
-  for (const row of await counts.locator("[data-slot=day-count]").all()) {
-    const [, figure, trend] = await boxes(row.getByRole("cell"))
-    expect(trend.x - (figure.x + figure.width)).toBeLessThan(1)
-    expect(trend.width).toBeLessThanOrEqual(224)
+  await expect(reading(page, "Accepted logins").locator("[data-slot=day-count-figure]")).toHaveText(
+    "2",
+  )
+  // A tile per count, the figure large over its trend in the same tile: as
+  // lines two across the trend stood half a sheet from its figure, and as a
+  // table the figure was body text.
+  for (const tile of await counts.locator("[data-slot=day-count]").all()) {
+    const box = (await tile.boundingBox())!
+    const figure = tile.locator("[data-slot=day-count-figure]")
+    const at = (await figure.boundingBox())!
+    expect(at.x).toBeGreaterThanOrEqual(box.x)
+    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width)
+    expect(
+      await figure.evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeGreaterThanOrEqual(20)
+    for (const trend of await tile.locator("svg").all()) {
+      const line = (await trend.boundingBox())!
+      expect(line.x).toBeGreaterThanOrEqual(box.x)
+      expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+    }
   }
 
-  await page.getByRole("button", { name: "Show the lines behind failed attempts" }).click()
+  await reading(page, "Failed attempts").getByRole("button").click()
   await expect(page).toHaveURL(/tab=log/)
   await expect
     .poll(() => logs.sockets.at(-1)?.getAll("f"))
@@ -408,39 +425,57 @@ for (const width of [1280, 1720, 2000]) {
     // Overview: every block on one column of at most 1440px.
     await expect(page.getByRole("table", { name: "Host keys" })).toBeVisible()
     const overview = await boxes(page.locator("[data-slot=ssh-overview] > *"))
-    expect(overview.length).toBeGreaterThanOrEqual(5)
+    expect(overview.length).toBeGreaterThanOrEqual(4)
     expect(new Set(overview.map((box) => Math.round(box.x))).size).toBe(1)
     expect(new Set(overview.map((box) => Math.round(box.width))).size).toBe(1)
     expect(overview[0].width).toBeLessThanOrEqual(1440)
+    const [{ x: left, width: measure }] = overview
     // The line and the strip stand on that column: one left edge down the page.
     const head = (await line(page).boundingBox())!
-    expect(Math.abs(head.x - overview[0].x)).toBeLessThanOrEqual(1)
-    const strip = (await views(page).getByRole("tab", { name: "Overview" }).boundingBox())!
-    expect(strip.x).toBeGreaterThanOrEqual(overview[0].x - 1)
+    expect(Math.abs(head.x - left)).toBeLessThanOrEqual(1)
+    const strip = (await views(page).boundingBox())!
+    expect(Math.abs(strip.x - left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(strip.width - measure)).toBeLessThanOrEqual(1)
+    const first = (await views(page).getByRole("tab", { name: "Overview" }).boundingBox())!
+    expect(first.x).toBeGreaterThanOrEqual(left - 1)
+    const top = (await page.locator("[data-slot=ssh-overview]").boundingBox())!
 
-    // Settings: one centred column, every section on it.
+    // Settings: the same column, its index at the left edge and the form
+    // beside it at D8's measure, every section on the form's one edge.
     await views(page).getByRole("tab", { name: "Settings" }).click()
     const column = page.locator("[data-slot=settings-column]")
     await expect(column).toBeVisible()
     await risen(page)
+    const index = (await page.locator("[data-slot=settings-index]").boundingBox())!
+    expect(Math.abs(index.x - left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(index.y - top.y)).toBeLessThanOrEqual(1)
     const box = (await column.boundingBox())!
     expect(box.width).toBeLessThanOrEqual(770)
-    const panel = (await page.getByRole("tabpanel").boundingBox())!
-    expect(Math.abs(box.x + box.width / 2 - (panel.x + panel.width / 2))).toBeLessThanOrEqual(2)
+    expect(box.x).toBeGreaterThan(index.x + index.width)
+    expect(box.x + box.width).toBeLessThanOrEqual(left + measure + 1)
     const sections = await boxes(column.locator("[data-slot=setting]"))
     expect(sections.length).toBeGreaterThanOrEqual(4)
     expect(new Set(sections.map((s) => Math.round(s.x))).size).toBe(1)
     expect(new Set(sections.map((s) => Math.round(s.width))).size).toBe(1)
 
-    // Log: the sheet's edges and the window's height.
+    // Log: a pane on the same column, from the same top, to the window's foot.
     await views(page).getByRole("tab", { name: "Log" }).click()
     await expect(page.getByLabel("Log lines")).toBeVisible()
+    await risen(page)
     const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-    const log = (await page.getByRole("tabpanel").boundingBox())!
-    expect(Math.round(log.x)).toBe(Math.round(sheet.x))
-    expect(Math.round(log.width)).toBe(Math.round(sheet.width))
-    expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
+    const log = (await page
+      .getByRole("tabpanel")
+      .locator("[data-slot=pane]")
+      .first()
+      .boundingBox())!
+    expect(Math.abs(log.x - left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(log.width - measure)).toBeLessThanOrEqual(1)
+    expect(Math.abs(log.y - top.y)).toBeLessThanOrEqual(1)
+    expect(log.y + log.height).toBeLessThanOrEqual(sheet.y + sheet.height)
     expect(log.height).toBeGreaterThan(500)
+    // The head never moved while the views changed under it.
+    expect((await line(page).boundingBox())!).toEqual(head)
+    expect((await views(page).boundingBox())!).toEqual(strip)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)

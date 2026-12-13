@@ -20,7 +20,8 @@ import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { DayCounts, DayCountsWaiting } from "@/components/security/day-counts"
-import { EngineHead, EngineWaiting } from "@/components/security/engine-head"
+import { EngineHead } from "@/components/security/engine-head"
+import { LoadingRows } from "@/components/loading"
 import { fail2banFault, type Fail2banStatus } from "@/components/security/intrusion-model"
 import { JailsTable } from "@/components/security/jail-panel"
 import { OffendersPanel } from "@/components/security/offenders-panel"
@@ -82,8 +83,8 @@ export function useFail2banFixes(onChanged: () => void) {
 
 /**
  * fail2ban, as the Intrusion page's view of it: its line (running, version,
- * jails, since), the jails as a table, the last day's counts, and who keeps
- * coming back. Its log is the page's Log view, which every count here opens
+ * jails, since), the last day's counts as the view's headline figures, the
+ * jails as a table, and who keeps coming back. Its log is the page's Log view, which every count here opens
  * narrowed to what it counts (`onPress`).
  *
  * It used to open on a second identity line over four stretched tiles, the
@@ -146,13 +147,6 @@ export function Fail2banPanel({
         }
       />
 
-      <JailsTable
-        jails={jails}
-        canManage={can("system.admin")}
-        clientIp={exposure?.client}
-        onChanged={onChanged}
-      />
-
       <DayCounts
         readings={readings}
         hues={HUES}
@@ -164,6 +158,13 @@ export function Fail2banPanel({
         }
       />
 
+      <JailsTable
+        jails={jails}
+        canManage={can("system.admin")}
+        clientIp={exposure?.client}
+        onChanged={onChanged}
+      />
+
       <OffendersPanel onBlocked={onChanged} />
     </>
   )
@@ -171,13 +172,19 @@ export function Fail2banPanel({
 
 /**
  * The view while its read is out, in the loaded view's order: the engine's
- * line, the jails, the day's four readings, so nothing moves as it lands.
+ * line, the day's four figures, the jails, so nothing moves as it lands.
  */
 function Fail2banWaiting() {
   return (
     <>
-      <EngineWaiting id="fail2ban" name="fail2ban" lines={0} />
+      <EngineHead
+        id="fail2ban"
+        name="fail2ban"
+        state={<Status tone="unknown" label="reading" />}
+        facts={<span>&nbsp;</span>}
+      />
       <DayCountsWaiting />
+      <LoadingRows rows={4} hold />
     </>
   )
 }

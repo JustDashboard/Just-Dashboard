@@ -8,7 +8,6 @@ import { del, get, post } from "@/lib/api"
 import type { LensReading } from "@/lib/log/lenses"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import type { BlockedEntry, BlocksView, CrowdSecView, SSHDConfig, SuricataView } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -20,8 +19,7 @@ import { LoadingRows } from "@/components/loading"
 import type { ServiceLogsProps } from "@/components/logs/service-logs"
 import { PageContext } from "@/components/page"
 import { Status } from "@/components/status-dot"
-import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import type { Verb } from "@/components/verbs"
 import { BanDialog, banKey, type BanTarget } from "@/components/security/ban-dialog"
 import { CrowdSecPanel } from "@/components/security/crowdsec-panel"
@@ -46,25 +44,13 @@ import { useHostLog } from "@/components/security/log-section"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { SuricataPanel } from "@/components/security/suricata-panel"
-
-/** The page's gutter, said once for the head, the strip and the reading views. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * The line and the strip stand on the reading views' own column, so the page
- * has one left edge at every width rather than a head at the sheet's edge
- * over a column centred under it. A workbench view still takes the sheet.
- */
-const HEAD = "mx-auto w-full max-w-[1440px]"
-
-/** A reading view's column: every block on one left edge and one width. */
-const READING = cn(
-  "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
-  GUTTER,
-)
-
-/** A workbench view: the window's height, the sheet's edges, no frame of its own. */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
+import {
+  HEAD_LINE,
+  ReadingView,
+  ViewHead,
+  ViewStrip,
+  WorkbenchView,
+} from "@/components/security/view-frame"
 
 const LABELS: Record<IntrusionTab, string> = {
   overview: "Overview",
@@ -337,17 +323,15 @@ export function IntrusionPanels() {
     label: LABELS[key],
     count: key === "overview" && findings.length > 0 ? findings.length : undefined,
   }))
-  const reading = (view: IntrusionTab) =>
-    cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
 
   return (
     <>
-      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <ViewHead>
         <PageContext eyebrow="Security" title="Intrusion prevention" />
         <IdentityHeader
           label="About intrusion prevention"
           slot="intrusion-identity"
-          className="border-b-0 pb-0"
+          className={HEAD_LINE}
           fallback={ShieldOff}
           title="Intrusion prevention"
           state={
@@ -379,56 +363,45 @@ export function IntrusionPanels() {
           command={line.command}
           menu={line.menu}
         />
-      </div>
+      </ViewHead>
 
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-        <ViewTabList
-          label="Views of intrusion prevention"
-          views={views}
-          value={tab}
-          className={cn(HEAD, "mt-3", GUTTER)}
-        />
+        <ViewStrip label="Views of intrusion prevention" views={views} value={tab} />
 
-        <TabsContent value="overview" className={reading("overview")}>
-          <div className={READING}>
-            <IntrusionOverview
-              findings={findings}
-              remedy={remedy}
-              engines={engines}
-              onOpen={setTab}
-              blocks={blocks}
-              client={client}
-              admin={admin}
-              destroy={can("destructive")}
-              confirm={confirm}
+        <ReadingView value="overview" open={tab === "overview"}>
+          <IntrusionOverview
+            findings={findings}
+            remedy={remedy}
+            engines={engines}
+            onOpen={setTab}
+            blocks={blocks}
+            client={client}
+            admin={admin}
+            destroy={can("destructive")}
+            confirm={confirm}
+            onChanged={changed}
+          />
+        </ReadingView>
+        <ReadingView value="fail2ban" open={tab === "fail2ban"}>
+          {tab === "fail2ban" && (
+            <Fail2banPanel
+              view={fail2ban}
+              log={fail2banLog}
               onChanged={changed}
+              onPress={pressLog}
             />
-          </div>
-        </TabsContent>
-        <TabsContent value="fail2ban" className={reading("fail2ban")}>
-          <div className={READING}>
-            {tab === "fail2ban" && (
-              <Fail2banPanel
-                view={fail2ban}
-                log={fail2banLog}
-                onChanged={changed}
-                onPress={pressLog}
-              />
-            )}
-          </div>
-        </TabsContent>
-        <TabsContent value="crowdsec" className={reading("crowdsec")}>
-          <div className={READING}>
-            {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
-          </div>
-        </TabsContent>
-        <TabsContent value="suricata" className={reading("suricata")}>
-          <div className={READING}>{tab === "suricata" && <SuricataPanel view={suricata} />}</div>
-        </TabsContent>
-        <TabsContent value="log" className={WORKBENCH_PANE}>
+          )}
+        </ReadingView>
+        <ReadingView value="crowdsec" open={tab === "crowdsec"}>
+          {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
+        </ReadingView>
+        <ReadingView value="suricata" open={tab === "suricata"}>
+          {tab === "suricata" && <SuricataPanel view={suricata} />}
+        </ReadingView>
+        <WorkbenchView value="log">
           {tab === "log" &&
             (state === undefined && !fail2ban.data ? (
-              <div className={cn(HEAD, "py-6", GUTTER)}>
+              <div className="max-sm:px-5">
                 <LoadingRows rows={8} hold />
               </div>
             ) : (
@@ -441,7 +414,7 @@ export function IntrusionPanels() {
                 onChanged={changed}
               />
             ))}
-        </TabsContent>
+        </WorkbenchView>
       </Tabs>
 
       <BanDialog

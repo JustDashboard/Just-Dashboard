@@ -86,7 +86,11 @@ load, network, disks), and each tile carries a sparkline or a meter and its tone
 overview held one too until its tiles became facts on its identity line (2026-10-08); since 0.9.2 it
 draws neither tiles nor a band, only lists. A container's Resources and a Docker network's Traffic
 (in and out on its bridge, `docker/network-overview.tsx`, 0.9.3) are the other two sets, the lint
-rule's homes beside Metrics and a log lens.
+rule's homes beside Metrics and a log lens. The Security day counts are the last
+(`security/day-counts.tsx`, 13 Dec 2026): sshd's and fail2ban's last 24 hours, four `StatButton`s in
+a framed `StatGrid`, each figure in its count's hue over the day's trend and each a press that opens
+the log narrowed to its lines. They were a table whose figures were body text, and the operator
+asked for the important things larger.
 
 A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
 audience). A log lens's counts are `LensReadingLine`s now, and Docker's Events draws a band

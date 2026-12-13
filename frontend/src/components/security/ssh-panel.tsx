@@ -26,26 +26,17 @@ import { SSHSettings } from "@/components/security/ssh-settings"
 import { SSHLog } from "@/components/security/ssh-log"
 import { ApplyReview } from "@/components/security/ssh-review"
 import { SSHAbsent, SSHInvalid } from "@/components/security/ssh-states"
+import {
+  COLUMN,
+  GUTTER,
+  ReadingView,
+  ViewHead,
+  ViewStrip,
+  WorkbenchView,
+} from "@/components/security/view-frame"
 import { EmptyState, ErrorState } from "@/components/state"
-import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import type { VerbSpec } from "@/components/verbs"
-
-/** The page's gutter, said once for the head, the strip and the reading views. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * The line and the strip stand on the reading views' own column, so the page
- * has one left edge at every width rather than a head at the sheet's edge
- * over a column centred under it. A workbench view still takes the sheet.
- */
-const HEAD = "mx-auto w-full max-w-[1440px]"
-
-/** A workbench view's box: the sheet's edges and the window's height, no frame of its own. */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
-
-/** A reading view's column: one left edge and one width for every block in it. */
-const READING = cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)
 
 const VIEWS = ["overview", "settings", "log"] as const
 
@@ -101,7 +92,7 @@ export function SSHPanel() {
   if (!admin) {
     return (
       <Frame header={header}>
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
           <EmptyState
             icon={TerminalWindow}
             title="SSH needs the admin capability"
@@ -116,11 +107,10 @@ export function SSHPanel() {
       <Frame header={header} line={<SSHIdentityWaiting />}>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="ssh-waiting">
           {/* The strip's own box, so nothing moves when the views land. */}
-          <div
-            aria-hidden
-            className={cn(HEAD, "mt-3 box-content h-10 shrink-0 border-b border-hairline")}
-          />
-          <div className={READING}>
+          <div aria-hidden className={cn(COLUMN, GUTTER, "mt-4 shrink-0")}>
+            <div className="box-content h-10 border-b border-hairline" />
+          </div>
+          <div className={cn(COLUMN, GUTTER, "pt-6 md:pt-8")}>
             <LoadingRows rows={8} hold />
           </div>
         </div>
@@ -130,7 +120,7 @@ export function SSHPanel() {
   if (error && !data) {
     return (
       <Frame header={header}>
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
           <ErrorState error={error} onRetry={refresh} retryable />
         </div>
       </Frame>
@@ -139,7 +129,7 @@ export function SSHPanel() {
   if (!data?.available) {
     return (
       <Frame header={header}>
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
           <SSHAbsent config={data} />
         </div>
       </Frame>
@@ -148,7 +138,7 @@ export function SSHPanel() {
   return <SSHBody config={data} header={header} refresh={refresh} />
 }
 
-/** The page's head over whatever stands under it, in the page's gutter. */
+/** The page's head over whatever stands under it, on the views' column (`view-frame.tsx`). */
 function Frame({
   header,
   line,
@@ -160,10 +150,10 @@ function Frame({
 }) {
   return (
     <>
-      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <ViewHead>
         {header}
         {line}
-      </div>
+      </ViewHead>
       {children}
     </>
   )
@@ -352,8 +342,6 @@ function SSHBody({
     },
     { key: "log" as const, label: "Log" },
   ]
-  const reading = (name: (typeof VIEWS)[number]) =>
-    cn("min-h-0 flex-1 overflow-y-auto", view === name && "animate-rise")
 
   return (
     <SaveBarProvider>
@@ -381,47 +369,38 @@ function SSHBody({
         }
       >
         <Tabs value={view} onValueChange={choose} className="flex min-h-0 flex-1 flex-col gap-0">
-          <ViewTabList
-            label="Views of sshd"
-            views={views}
-            value={view}
-            className={cn(HEAD, "mt-3", GUTTER)}
-          />
+          <ViewStrip label="Views of sshd" views={views} value={view} />
 
-          <TabsContent value="overview" className={reading("overview")}>
-            <div className={READING}>
-              <SSHOverview
-                config={config}
-                staged={staged}
-                readings={readings}
-                logUnread={logUnread}
-                pressed={pressed}
-                sessions={sessions.data}
-                onSetting={openSetting}
-                onPress={press}
-              />
-            </div>
-          </TabsContent>
+          <ReadingView value="overview" open={view === "overview"}>
+            <SSHOverview
+              config={config}
+              staged={staged}
+              readings={readings}
+              logUnread={logUnread}
+              pressed={pressed}
+              sessions={sessions.data}
+              onSetting={openSetting}
+              onPress={press}
+            />
+          </ReadingView>
 
-          <TabsContent value="settings" className={reading("settings")}>
-            <div className={READING}>
-              <SSHSettings
-                config={config}
-                pending={pending}
-                onStage={stage}
-                onDiscard={() => setPending({})}
-                saving={busy}
-                onSave={review}
-                focus={focus}
-              />
-            </div>
-          </TabsContent>
+          <ReadingView value="settings" open={view === "settings"}>
+            <SSHSettings
+              config={config}
+              pending={pending}
+              onStage={stage}
+              onDiscard={() => setPending({})}
+              saving={busy}
+              onSave={review}
+              focus={focus}
+            />
+          </ReadingView>
 
-          <TabsContent value="log" className={WORKBENCH_PANE}>
+          <WorkbenchView value="log">
             {view === "log" && (
               <SSHLog log={authLog} ask={ask} lineVerbs={lineVerbs} readings={readings} />
             )}
-          </TabsContent>
+          </WorkbenchView>
         </Tabs>
       </Frame>
 

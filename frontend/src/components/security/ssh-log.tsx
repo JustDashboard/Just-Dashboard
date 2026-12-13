@@ -14,8 +14,8 @@ import { ErrorState } from "@/components/state"
 import type { Verb } from "@/components/verbs"
 
 /**
- * The auth log as the SSH page's workbench: the sheet's edges and the
- * window's height, no tiles over it. The file is auth.log on Debian and
+ * The auth log as the SSH page's workbench: a framed pane on the page's
+ * column, the window's height, no tiles over it (`WorkbenchView`). The file is auth.log on Debian and
  * Ubuntu, secure on the RHEL family, else the journal of sshd and the
  * programs beside it (`host-logs.ts`), and the pane says which it read.
  *
@@ -36,7 +36,7 @@ export function SSHLog({
   const sources = useMemo(() => (log.data ? [log.data] : undefined), [log.data])
   if (!sources) {
     return (
-      <div className="px-5 py-6 md:px-8">
+      <div className="max-sm:px-5">
         {log.error ? (
           <ErrorState error={log.error} onRetry={log.refresh} retryable />
         ) : (
@@ -52,7 +52,7 @@ export function SSHLog({
       lineVerbs={lineVerbs}
       ask={ask}
       answeredBy={readings}
-      flush
+      size="fill"
       className="min-h-0 flex-1"
     />
   )

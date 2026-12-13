@@ -363,7 +363,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
   const until = untilWords(entry)
   return (
     <TableRow data-slot="blocked-row" data-value={entry.value}>
-      <TableCell className="w-[52%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[22%]">
+      <TableCell className="w-[52%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%] @5xl/blocks:w-[22%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={entry.value} />
           {mine && <Tag tone="danger">you</Tag>}
@@ -372,7 +372,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           {until.text === "—" ? why : `${until.text} · ${why}`}
         </span>
       </TableCell>
-      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[22%]">
+      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[20%] @5xl/blocks:w-[22%]">
         <span className="block truncate" title={holders}>
           {holders}
         </span>

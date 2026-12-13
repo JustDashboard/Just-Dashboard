@@ -48,8 +48,8 @@ export function WaysTable({
       <Table aria-label="How a login gets in">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-48 pl-5">Way</TableHead>
-            <TableHead className="w-56">State</TableHead>
+            <TableHead className="w-44 pl-5">Way</TableHead>
+            <TableHead className="w-44">State</TableHead>
             {/* On a phone the detail had room for a letter or two: it is left out. */}
             <TableHead className="hidden sm:table-cell">Detail</TableHead>
             <TableHead className="w-24 pr-5">
@@ -208,16 +208,25 @@ export function shortType(type: string) {
  * The server's own keys, as a client is asked to trust them on its first
  * connection: what to compare that prompt with.
  */
-export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
+export function HostKeysTable({
+  keys,
+  paired,
+}: {
+  keys: SSHHostKey[]
+  /** Half the column beside another table: the fingerprint keeps the room the file had. */
+  paired?: boolean
+}) {
   return (
     <Panel framed data-slot="ssh-host-keys">
       <PanelHeader title="Host keys" count={keys.length} />
       <Table aria-label="Host keys">
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-5">Type</TableHead>
+            <TableHead className="w-36 pl-5">Type</TableHead>
             <TableHead>Fingerprint</TableHead>
-            <TableHead className="hidden pr-5 lg:table-cell">File</TableHead>
+            <TableHead className={cn("hidden pr-5 lg:table-cell", paired && "xl:hidden")}>
+              File
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -231,8 +240,15 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
                   ) : null}
                 </span>
               </TableCell>
-              <TableCell className="max-w-0 truncate font-mono">{key.fingerprint}</TableCell>
-              <TableCell className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell">
+              <TableCell className={cn("max-w-0 truncate font-mono", paired && "xl:pr-5")}>
+                {key.fingerprint}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  "hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell",
+                  paired && "xl:hidden",
+                )}
+              >
                 {key.file}
               </TableCell>
             </TableRow>
@@ -243,8 +259,19 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   )
 }
 
-/** Who is signed in over SSH now, with the way to the Logins page that can end a session. */
-export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
+/**
+ * Who is signed in over SSH now, with the way to the Logins page that can end
+ * a session. `paired` is the table in the Overview's narrow column beside the
+ * ways in: from `xl` to `2xl` that column is under 400px, and the terminal is
+ * the column it does without so an address is never cut.
+ */
+export function SessionsTable({
+  sessions,
+  paired = false,
+}: {
+  sessions: LoginSession[]
+  paired?: boolean
+}) {
   return (
     <Panel framed data-slot="ssh-sessions">
       <PanelHeader
@@ -257,25 +284,32 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
           <TableRow>
             <TableHead className="pl-5">Account</TableHead>
             <TableHead>From</TableHead>
-            <TableHead>Since</TableHead>
-            <TableHead className="hidden pr-5 md:table-cell">Terminal</TableHead>
+            <TableHead className={cn(paired && "xl:pr-5 2xl:pr-4")}>Since</TableHead>
+            <TableHead
+              className={cn("hidden pr-5 md:table-cell", paired && "xl:hidden 2xl:table-cell")}
+            >
+              Terminal
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {sessions.map((session) => (
             <TableRow key={`${session.tty}-${session.pid ?? session.user}`}>
               <TableCell className="pl-5 font-mono">{session.user}</TableCell>
-              <TableCell className="max-w-0">
+              <TableCell>
                 <Address ip={session.from} />
               </TableCell>
               <TableCell
-                className="numeric whitespace-nowrap text-muted-foreground"
+                className={cn("text-muted-foreground", paired && "xl:pr-5 2xl:pr-4")}
                 title={session.loginTime ? timestamp(session.loginTime) : undefined}
               >
                 {session.loginTime ? relativeTime(session.loginTime) : null}
               </TableCell>
               <TableCell
-                className={cn("hidden pr-5 font-mono text-muted-foreground md:table-cell")}
+                className={cn(
+                  "hidden pr-5 font-mono text-muted-foreground md:table-cell",
+                  paired && "xl:hidden 2xl:table-cell",
+                )}
               >
                 {session.tty}
               </TableCell>

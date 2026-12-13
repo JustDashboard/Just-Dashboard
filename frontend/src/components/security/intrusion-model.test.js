@@ -52,6 +52,7 @@ test("fail2ban says what it holds, and a jail on a missing log is no protection"
     kind: "watching",
     tone: "running",
     count: "2 banned now · 1 jail",
+    figure: { value: 2, unit: "banned now", more: "1 jail" },
   })
   expect(fail2banStanding(stopped)).toMatchObject({ kind: "stopped", word: "not running" })
   expect(fail2banStanding(missing).kind).toBe("absent")
@@ -74,6 +75,7 @@ test("CrowdSec is watching only where its verdict says decisions are dropped", (
     tone: "running",
     word: "enforcing",
     count: "2 decisions · 1 bouncer",
+    figure: { value: 2, unit: "decisions", more: "1 bouncer" },
   })
   expect(crowdsecStanding(crowdsec({ enforcement: { state: "degraded" } }))).toMatchObject({
     kind: "failing",
@@ -96,6 +98,7 @@ test("Suricata says whether it can drop, and is closed to a reader", () => {
     kind: "watching",
     word: "only reads",
     count: "214 alerts scanned",
+    figure: { value: 214, unit: "alerts scanned" },
   })
   expect(suricataStanding(suricata({ mode: "ips" }), true).word).toBe("can drop")
   expect(suricataStanding(suricata({ active: false }), true).kind).toBe("stopped")

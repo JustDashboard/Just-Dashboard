@@ -203,8 +203,8 @@ by account tried, a 24 hours / 7 days / 30 days window). Checked by `security-lo
 `security-ui.spec.ts`; captures of every state with `JD_SECURITY_SHOTS=<folder>` and
 `security-logins-shots.spec.ts`
 
-Intrusion (0.9.3) is an identity line and a view strip: the Overview (findings, the engines as a
-table, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata` for each installed
+Intrusion (0.9.3) is an identity line and a view strip: the Overview (findings, the engines as
+cards, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata` for each installed
 engine and `?tab=log` for their logs; `?tab=blocked` lands on the Overview. A jail is a page,
 `/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
 Release and Never ban on each address, its policy, and Ban, Tune and Release all as its verbs. One
@@ -213,7 +213,10 @@ typed. A stopped fail2ban is started from the page (`POST /systemd/fail2ban.serv
 `service.control`), one that failed on a jail's missing log is pointed at the journal
 (`POST /fail2ban/{jail}/journal`), and an absent one is
 installed from it. SSH (0.8.7) stages its directives in one column and applies them through the
-shared save bar and a review dialog; `?setting=<key>` still lands on a directive.
+shared save bar and a review dialog; `?setting=<key>` still lands on a directive. Every view of
+SSH, Intrusion, a jail and Logins stands on one frame (`view-frame.tsx`, 13 Dec 2026): the identity
+line, the view strip, a reading view and a log share one 1440px column, gutter and top margin, so
+switching a tab never moves where the page stands.
 
 **Implementation:** `app/(dashboard)/security/`, `components/security/`; backend in
 [`../backend/observability-security.md`](../../backend/observability-security.md)
@@ -265,20 +268,23 @@ that route returning (see the decisions page).
   because sshd would not print them, a service not started at boot). Its command is Add a key, or
   Start when sshd is stopped and the reader holds `service.control`; Use it as a jump host and
   Service details are behind `⋯`. sshd's own refusal of its configuration is a `Notice` under the line
-  with a way to Settings. Then three views (`?tab=`): **Overview**, one `max-w-[1440px]` column
-  (`ssh-overview.tsx`): **Needs attention** (`NeedsAttention`; Change opens the directive in
-  Settings, Add a key goes to the Users page; not drawn when nothing is wrong), **How a login gets
-  in** as a framed table (public keys, passwords, root, keyboard-interactive when on, forwarding,
-  who may sign in when a list narrows it — the state a word in its tone, the detail muted and left
-  out on a phone, Change on each row, *staged* beside a row the draft changes), the auth log's
-  **Last 24 hours** as a framed table of four counts (`day-counts.tsx`: what is counted, the figure
-  in its hue, the day's shape beside the figure, and what it counts; as lines two across, a trend
-  stood half a sheet from its figure on a wide window), each name a press that opens Log narrowed
-  to its lines (or one line saying why the log cannot be read), **Authorized keys** (a row per key: type and bits,
-  SHA256 fingerprint, comment, file; twenty then Show all; adding and removing keys stays on
-  `/system-users`), **Signed in over SSH** only when somebody is, and **Host keys**
-  (`ssh-tables.tsx`). The rules behind the words are `ssh-model.ts`, unit-tested. **Settings**
-  (`ssh-settings.tsx`) is the D8 column: Authentication, Access, Sessions and Forwarding, only the
+  with a way to Settings. Then three views (`?tab=`), each on the shared frame: **Overview**
+  (`ssh-overview.tsx`), most important first: **Needs attention** (`NeedsAttention`; Change opens
+  the directive in Settings, Add a key goes to the Users page; not drawn when nothing is wrong), the
+  auth log's **Last 24 hours** as four figure tiles (`day-counts.tsx`: a framed `StatGrid` of
+  `StatButton`s, the figure large in its hue over the day's shape and what it counts under it; it
+  was a table of counts, and before that lines two across whose trend stood half a sheet from its
+  figure), each tile a press that opens Log narrowed to its lines (or one line saying why the log
+  cannot be read), then **How a login gets in** as a framed table (public keys, passwords, root,
+  keyboard-interactive when on, forwarding, who may sign in when a list narrows it — the state a
+  word in its tone, the detail muted and left out on a phone, Change on each row, *staged* beside a
+  row the draft changes) with **Signed in over SSH** (only when somebody is) and **Host keys**
+  (without the file column there) beside it from `xl`, and last **Authorized keys** (a row per key:
+  type and bits, SHA256 fingerprint, comment, file; twenty then Show all; adding and removing keys
+  stays on `/system-users`) (`ssh-tables.tsx`). The rules behind the words are `ssh-model.ts`, unit-tested. **Settings**
+  (`ssh-settings.tsx`) is the D8 measure (48rem) at the column's left edge, with an index of its
+  sections beside it from `lg` (`settings-index.tsx`: each section's directive count, *edited* while
+  the draft changes one, the section in view marked, a press scrolling to it): Authentication, Access, Sessions and Forwarding, only the
   directives the installed sshd understands; a row is the directive's name, a risk word where the
   value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
   axis, and under them its key in mono beside *sshd runs …* while a change is staged. The draft is
@@ -288,7 +294,8 @@ that route returning (see the decisions page).
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
   port 22; the backend's refusals (`would_lock_you_out`, `not_in_force`, `selinux_port`) are shown
   in its own words. `?setting=<key>` opens Settings on a directive. **Log** (`ssh-log.tsx`) is the
-  auth log as a workbench: `ServiceLogs … flush` to the sheet's edges, `auth.log` or `secure`, else
+  auth log as a framed pane in the views' column, held to the window (`ServiceLogs size="fill"`
+  in a `WorkbenchView`; edge to edge on a phone), `auth.log` or `secure`, else
   the journal's sshd, sudo, su and logind lines, with an attacker's address blocked from its line.
   Anyone without `system.admin` is told the page needs an administrator and nothing is asked for; a
   host with no sshd is told the package and command for its distribution. The **Forwarding**
@@ -304,22 +311,24 @@ that route returning (see the decisions page).
 - **Intrusion** (0.9.3) opens on an identity line whose state is the worst thing true of any engine
   and whose command bans an address through either engine (`ban-dialog.tsx`), then a view strip
   (`intrusion-panels.tsx`). The picture that stood under the line (`intrusion-picture.tsx`) is gone.
-  The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix, the engines as a
-  framed table (what each reads, its state, what it holds; an absent one is a row with Install, never
-  a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
+  The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix, the engines as
+  three cards (its mark, what it reads, its state, and what it holds as a large figure: banned now,
+  decisions, alerts scanned, from `EngineStanding.figure`; an absent one is a card with Install,
+  never a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
   until when, with Release, Look up and Block for good in each row's menu, a search and a holder
   filter past eight rows, your own address marked "you" and never offered a block, and the 500-entry
   cap said. An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are one
-  workbench (`?tab=log`, `intrusion-log.tsx`, a source picker per engine). fail2ban's view
-  (`fail2ban-panel.tsx`) is its engine line (version, jails, since, where it logs), the jails as a
-  table (watches, failing, banned, total, the policy in words; `⋯` holds Tune and Release all), the
-  last 24 hours as four readings that each open the log narrowed, and repeat offenders as a
+  framed pane held to the window (`?tab=log`, `intrusion-log.tsx`, a source picker per engine). fail2ban's view
+  (`fail2ban-panel.tsx`) is its engine line (version, jails, since, where it logs), the last 24
+  hours as four figure tiles that each open the log narrowed (`DayCounts`), the jails as a table
+  (watches, failing, banned, total, the policy in words; `⋯` holds Tune and Release all), and
+  repeat offenders as a
   `RankList` with its verbs as words. Not installed is the install with the command to type (EPEL
   first on the RHEL family); stopped, failed or silent says why from the backend's `fault` with Start
   or the journal fix, and the daemon's words under a fold. A jail is a page
-  (`/security/intrusion/jails/[jail]`, `jail-page.tsx`, no rail): findings, **Banned now** as a table
-  (since, until, times banned; Release and Never ban in each row's menu), its **Policy** (the rule as
-  a sentence, each value and what a restart would load, the allowlist), **What it does** (what it
+  (`/security/intrusion/jails/[jail]`, `jail-page.tsx`, no rail): findings, then **Banned now** as a table
+  (since, until, times banned; Release and Never ban in each row's menu) with its **Policy** beside
+  it from `xl` (the rule as a sentence, each value and what a restart would load, the allowlist), **What it does** (what it
   reads, what each action does with a ban, whether the sshd ban covers sshd's actual port), and its
   log as `?tab=log`. The tuning form is a dialog: it shows the
   subject, groups the three policy numbers, and offers the browser's address for the allowlist; draft
@@ -358,7 +367,7 @@ that route returning (see the decisions page).
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the
   file is missing or outside `JD_LOG_ROOTS` (`host-logs.ts`, `log-section.tsx`). The day's counts
-  from the log are a table on SSH and on fail2ban's view (`DayCounts`) and stand on the nodes of
+  from the log are figure tiles on SSH and on fail2ban's view (`DayCounts`) and stand on the nodes of
   Firewall's picture, each a press that opens the log narrowed to it.
   The client of a line takes the same address verbs as a peer anywhere else in the section, but the
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a

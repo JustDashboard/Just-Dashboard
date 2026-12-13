@@ -759,9 +759,9 @@ test("a jail's page bans an address by hand and the tuning offers the caller's o
   await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // No row of figures: fail2ban as its own mark, and the jails a table
-  // whose names open their pages.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+  // One run of figures, the day's counts: fail2ban as its own mark, and the
+  // jails a table whose names open their pages.
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
   await expect(
     page.locator("[data-slot=engine-head]").locator('img[src="/logos/fail2ban.webp"]'),
   ).toHaveCount(1)
@@ -863,26 +863,27 @@ test("the logins page folds the failed record by address", async ({ page }) => {
     .toEqual({ action: "deny", direction: "in", from: "198.51.100.4", comment: "failed logins" })
 })
 
-/** A row of a log's day in counts, by its name: what a tile became on Intrusion and SSH. */
+/** A tile of a log's day in counts on Intrusion and SSH, by its name. */
 function reading(page: Page, label: string) {
   return page
     .locator("[data-slot=day-count]")
     .filter({ has: page.getByText(label, { exact: true }) })
 }
 
-/** The figure on that row. */
-const counted = (page: Page, label: string) => reading(page, label).getByRole("cell").nth(1)
+/** The figure on that tile. */
+const counted = (page: Page, label: string) =>
+  reading(page, label).locator("[data-slot=day-count-figure]")
 
-test("the ssh page reads its auth log through the lens, the day's counts as a table", async ({
+test("the ssh page reads its auth log through the lens, the day's counts as figures", async ({
   page,
 }) => {
   const logs = await mockSecurity(page)
   await page.goto("/security/ssh")
   await loaded(page)
 
-  // No grid of tiles: what the last day made of the ways in is a table of
-  // four rows on the Overview, under the table of those ways.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+  // What the last day made of the ways in is four figure tiles on the
+  // Overview, the page's one run of figures, above the table of those ways.
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
   await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
   await reading(page, "Attackers").scrollIntoViewIfNeeded()
   await expect(counted(page, "Accepted logins")).toHaveText("2")
@@ -924,13 +925,17 @@ test("the ssh page reads its auth log through the lens, the day's counts as a ta
   expect(logs.requests).not.toContain("/logs/sources")
   expect(logs.requests.filter((path) => path === "/logs/source")).toHaveLength(2)
 
-  // A count is a press away from the lines it counts, in the Log view: its
-  // name is the row's button, and a row is one height with its neighbours.
+  // A count is a press away from the lines it counts, in the Log view: the
+  // whole tile is the button, and a tile is one height with its neighbours.
   await views.getByRole("tab", { name: "Overview" }).click()
   const accepted = reading(page, "Accepted logins")
   await accepted.scrollIntoViewIfNeeded()
-  const press = accepted.getByRole("button", { name: "Show the lines behind accepted logins" })
-  await expect(press).toHaveText("Accepted logins")
+  const press = accepted.getByRole("button")
+  // Named by the words it shows, then what a press does (label in name).
+  await expect(press).toHaveAccessibleName(
+    "Accepted logins 2 SSH sessions signed in, show only its lines",
+  )
+  await expect(press.locator("[data-slot=day-count-figure]")).toHaveText("2")
   expect((await accepted.boundingBox())!.height).toBe(
     (await reading(page, "Failed attempts").boundingBox())!.height,
   )
@@ -1153,8 +1158,8 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // The log's last day as a table of four counts, no grid of tiles.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+  // The log's last day as four figure tiles, the view's one run of figures.
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
   await expect(page.getByRole("tabpanel").locator("[data-slot=day-count]")).toHaveCount(4)
   await expect(counted(page, "Strikes")).toHaveText("8")
   await expect(counted(page, "Bans")).toHaveText("3")

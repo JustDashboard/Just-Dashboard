@@ -24,7 +24,6 @@ import { Section } from "@/components/section"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -34,7 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { BanDialog } from "@/components/security/ban-dialog"
@@ -55,26 +54,20 @@ import {
 import { AddressLine } from "@/components/security/line-list"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
+import {
+  COLUMN,
+  GUTTER,
+  HEAD_LINE,
+  ReadingView,
+  ViewHead,
+  ViewStrip,
+  WorkbenchView,
+} from "@/components/security/view-frame"
 
 const BACK_HREF = "/security/intrusion?tab=fail2ban"
 const BACK = { href: BACK_HREF, label: "Intrusion" }
 
 const OFFENCES = ["found", "ban", "increase", "restore_ban", "already_banned", "unban"]
-
-/** The page's gutter, said once for the head, the strip and the reading view. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * The line and the strip stand on the reading views' own column, so the page
- * has one left edge at every width rather than a head at the sheet's edge
- * over a column centred under it. A workbench view still takes the sheet.
- */
-const HEAD = "mx-auto w-full max-w-[1440px]"
-const READING = cn(
-  "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
-  GUTTER,
-)
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 const VIEWS = ["overview", "log"] as const
 type View = (typeof VIEWS)[number]
@@ -85,7 +78,8 @@ type View = (typeof VIEWS)[number]
  * who it holds; Ban as its command, Tune and Release all behind `⋯`), then
  * two views in the address: the Overview, which is what is wrong, who it
  * holds now, its policy and what it does, and its slice of fail2ban's log as
- * a workbench.
+ * a framed pane held to the window, on the column every view shares
+ * (`view-frame.tsx`).
  *
  * It had the other jails in a rail beside it from `xl` and Alt+↑/↓ to walk
  * them, and two reading tiles over a list. A server has two to five jails and
@@ -170,13 +164,13 @@ function JailBody() {
 
   return (
     <>
-      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <ViewHead>
         <PageContext back={BACK} title={name} />
         {!(status.error && !status.data) && !gone && (
           <IdentityHeader
             label={`About ${name}`}
             slot="jail-identity"
-            className="border-b-0 pb-0"
+            className={HEAD_LINE}
             loading={!jail}
             logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
             title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
@@ -214,14 +208,14 @@ function JailBody() {
             menu={jail ? line.menu : admin ? false : undefined}
           />
         )}
-      </div>
+      </ViewHead>
 
       {status.error && !status.data ? (
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
           <ErrorState error={status.error} onRetry={status.refresh} retryable />
         </div>
       ) : gone ? (
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
           <EmptyState
             icon={Slash}
             title={
@@ -243,21 +237,20 @@ function JailBody() {
         </div>
       ) : (
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-          <ViewTabList
+          <ViewStrip
             label={`Views of ${name}`}
             views={[
               { key: "overview", label: "Overview" },
               { key: "log", label: "Log" },
             ]}
             value={tab}
-            className={cn(HEAD, "mt-3", GUTTER)}
           />
-          <TabsContent
-            value="overview"
-            className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
-          >
-            <div className={READING}>
-              <JailFindings jail={jail} policy={policy.data} client={client} />
+          <ReadingView value="overview" open={tab === "overview"}>
+            <JailFindings jail={jail} policy={policy.data} client={client} />
+            {/* Who it holds beside the rule that put them there from xl: the
+                policy is five short lines, and under the table it was a strip
+                of label and value across the whole sheet. */}
+            <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
               <BannedNow
                 name={name}
                 bans={bans}
@@ -271,7 +264,14 @@ function JailBody() {
                 title="Policy"
                 actions={
                   admin && jail ? (
-                    <Button size="xs" variant="outline" onClick={() => setTuning(true)}>
+                    // Held to the title's line, so this head's rule meets the
+                    // one beside it.
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="-my-1"
+                      onClick={() => setTuning(true)}
+                    >
                       Tune
                     </Button>
                   ) : undefined
@@ -279,14 +279,14 @@ function JailBody() {
               >
                 <JailPolicyList policy={policy} />
               </Section>
-              <Section title="What it does">
-                <JailActionsList policy={policy} />
-              </Section>
             </div>
-          </TabsContent>
-          <TabsContent value="log" className={WORKBENCH_PANE}>
+            <Section title="What it does">
+              <JailActionsList policy={policy} />
+            </Section>
+          </ReadingView>
+          <WorkbenchView value="log">
             {tab === "log" && <JailLog name={name} log={log} onChanged={changed} />}
-          </TabsContent>
+          </WorkbenchView>
         </Tabs>
       )}
 
@@ -544,7 +544,7 @@ function BanRow({
   )
 }
 
-/** fail2ban's log narrowed to this jail, as a workbench. */
+/** fail2ban's log narrowed to this jail, as a framed pane on the page's column. */
 function JailLog({
   name,
   log,
@@ -564,13 +564,13 @@ function JailLog({
   const ask = useMemo(() => ({ key: `jail-${name}`, fields: { jail: [name] } }), [name])
   if (log.error && !log.data)
     return (
-      <div className={cn(HEAD, "py-6", GUTTER)}>
+      <div className="max-sm:px-5">
         <ErrorState error={log.error} onRetry={log.refresh} retryable />
       </div>
     )
   if (sources.length === 0)
     return (
-      <div className={cn(HEAD, "py-6", GUTTER)}>
+      <div className="max-sm:px-5">
         <LoadingRows rows={8} hold />
       </div>
     )
@@ -580,7 +580,6 @@ function JailLog({
       storageKey={`security.jail.${name}.log`}
       lineVerbs={lineVerbs}
       ask={ask}
-      flush
       size="fill"
       className="min-h-0 flex-1"
     />

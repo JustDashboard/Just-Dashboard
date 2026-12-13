@@ -4,6 +4,7 @@ import type { LensReading } from "@/lib/log/lenses"
 import type { LoginSession, SSHDConfig } from "@/lib/types"
 import type { Finding } from "@/components/finding-list"
 import { InfoTip } from "@/components/form"
+import { cn } from "@/lib/utils"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
 import { Section } from "@/components/section"
 import { NeedsAttention } from "@/components/security/attention"
@@ -25,10 +26,18 @@ const HUES: Record<string, string> = {
 }
 
 /**
- * The SSH page's reading view, on one column: what is wrong first, then how
- * a login gets in, what the last day made of it, who holds a key, who is
- * signed in now and the server's own keys. Each block stands on the same
- * left edge at the same width; a block with nothing in it is not drawn.
+ * The SSH page's reading view, on the page's one column: what is wrong
+ * first, then what the last day made of the ways in, as the page's headline
+ * figures; then how a login gets in beside who is signed in now and the
+ * server's own keys, and who holds a key across the column under them. A
+ * block with nothing in it is not drawn.
+ *
+ * Until 13 Dec 2026 every block was a full-width table of the same 13px text
+ * in this order: ways, the day's counts, keys, sessions, host keys. The
+ * operator asked for "better hierarchy, more important stuff larger and more
+ * up top": the counts are the figures the page is opened for, and the short
+ * tables stand two across from `xl` rather than each stretching four columns
+ * over the whole sheet.
  */
 export function SSHOverview({
   config,
@@ -69,11 +78,28 @@ export function SSHOverview({
   const hostKeys = config.hostKeys ?? []
   const live = (sessions ?? []).filter((session) => session.isSsh)
 
-  return (
-    <div className="flex min-w-0 flex-col gap-10" data-slot="ssh-overview">
-      <NeedsAttention findings={findings} />
+  const keysBlock = (config.keyedAccounts.length > 0 || keys?.partial) && (
+    <div className="flex min-w-0 flex-col gap-2">
+      {config.keyedAccounts.length > 0 && <KeysTable config={config} />}
+      {keys?.partial ? (
+        <p className="text-hint text-muted-foreground" data-slot="ssh-keys-partial">
+          Keys also come from <span className="font-mono text-foreground">{keys.command}</span>,
+          which this list cannot see.
+        </p>
+      ) : (keys?.unreadable ?? 0) > 0 ? (
+        <p className="text-hint text-muted-foreground" data-slot="ssh-keys-unreadable">
+          {keys!.unreadable === 1
+            ? "One home directory could not be read."
+            : `${keys!.unreadable} home directories could not be read.`}
+        </p>
+      ) : null}
+    </div>
+  )
+  const beside = live.length > 0 || hostKeys.length > 0
 
-      <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />
+  return (
+    <div className="flex min-w-0 flex-col gap-8" data-slot="ssh-overview">
+      <NeedsAttention findings={findings} />
 
       {logUnread ? (
         <Section title="Last 24 hours">
@@ -96,27 +122,25 @@ export function SSHOverview({
         />
       )}
 
-      {(config.keyedAccounts.length > 0 || keys?.partial) && (
-        <div className="flex min-w-0 flex-col gap-2">
-          {config.keyedAccounts.length > 0 && <KeysTable config={config} />}
-          {keys?.partial ? (
-            <p className="text-hint text-muted-foreground" data-slot="ssh-keys-partial">
-              Keys also come from <span className="font-mono text-foreground">{keys.command}</span>,
-              which this list cannot see.
-            </p>
-          ) : (keys?.unreadable ?? 0) > 0 ? (
-            <p className="text-hint text-muted-foreground" data-slot="ssh-keys-unreadable">
-              {keys!.unreadable === 1
-                ? "One home directory could not be read."
-                : `${keys!.unreadable} home directories could not be read.`}
-            </p>
-          ) : null}
-        </div>
-      )}
+      {/* Two across from xl: the ways are five short rows, and who is in and
+          the host's keys are one or two each; a column apiece kept every one
+          of them a strip of four cells across the whole sheet. */}
+      <div
+        className={cn(
+          "grid min-w-0 items-start gap-8",
+          beside && "xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+        )}
+      >
+        <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />
+        {beside && (
+          <div className="flex min-w-0 flex-col gap-8">
+            {live.length > 0 && <SessionsTable sessions={live} paired />}
+            {hostKeys.length > 0 && <HostKeysTable keys={hostKeys} paired />}
+          </div>
+        )}
+      </div>
 
-      {live.length > 0 && <SessionsTable sessions={live} />}
-
-      {hostKeys.length > 0 && <HostKeysTable keys={hostKeys} />}
+      {keysBlock}
     </div>
   )
 }

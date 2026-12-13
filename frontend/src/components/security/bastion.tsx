@@ -84,12 +84,15 @@ export function jumpProfiled(value: (key: string) => string | undefined) {
  * What the head says about whether jumping works follows the draft.
  */
 export function JumpHostSection({
+  id,
   value,
   edited,
   profiled,
   rows,
   onPreset,
 }: {
+  /** The section's element id, a scroll target. */
+  id?: string
   /** A directive's value as the page holds it: the draft over the saved one. */
   value: (key: string) => string | undefined
   edited: boolean
@@ -101,6 +104,7 @@ export function JumpHostSection({
   const allowed = JUMPS.includes(forwarding)
   return (
     <SettingSection
+      id={id}
       title="Forwarding"
       state={
         <Status

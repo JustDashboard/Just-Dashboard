@@ -161,6 +161,25 @@ overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' 
 window that put the head 150px to the left of everything under it. A workbench view (a Log) still
 takes the sheet to its edges under the head, and the Settings view keeps D8's centred column.
 
+**One frame for every view, and the important things first (13 Dec 2026).** One left edge for the
+head was not enough. Opened tab after tab, sshd's Overview stood on the 1440px column, its Settings
+on a 768px column centred inside it, and its Log on the sheet's edges, with the identity line's
+rule and the strip's rule two different widths; Intrusion's head had no rule at all where sshd's
+had one. The operator: "the tabs its 3 totaly diff layouts sizes margins like whyyyyyyyy". Every
+view now stands on `view-frame.tsx`: `ViewHead` and `ViewStrip` for the head, `ReadingView` and
+`WorkbenchView` for what is under it, one column, one gutter, one top margin, and the strip's rule
+the only rule under the head. A log is a framed `Pane` in that column, held to the window, the
+screen edge to edge on a phone; it gave up the sheet's edges so a tab does not jump 32px sideways.
+sshd's Settings keep D8's measure for the form but stand at the column's left edge, with an index
+of their sections in the space the centring wasted (`settings-index.tsx`), which says which
+section holds a staged change. The same note said the pages read as "just text same sizing
+spanning on all the page": the day's counts were a table whose figures were body text, and the
+engines a table of three rows. The counts are `DayCounts` tiles now, the figure large in its hue
+over the day's shape and each tile still the press into the log, and they come straight after the
+findings, ahead of the tables; on sshd the table of how a login gets in stands beside who is
+signed in and the host keys from `xl`, on a jail Banned now beside its Policy, and the engines are
+three cards, each saying what it holds as one large figure (`EngineStanding.figure`).
+
 ## The proxy draws routes, engines and authorities (from §14)
 
 **The proxy section draws routes, engines and authorities.** All seven pages stay in the reading

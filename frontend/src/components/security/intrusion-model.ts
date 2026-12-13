@@ -82,6 +82,12 @@ export type EngineStanding = {
   word: string
   /** What it holds right now: "2 banned now", "8 decisions", "214 alerts". */
   count?: string
+  /**
+   * The count's headline, apart: its figure and what it counts ("2", "banned
+   * now"), and what else the count says ("1 jail"). An engine card draws the
+   * figure at the figure's size.
+   */
+  figure?: { value: number; unit: string; more?: string }
 }
 
 const VERDICT_TONE = {
@@ -113,6 +119,7 @@ export function fail2banStanding(status: Fail2banStatus | undefined): EngineStan
     tone: "running",
     word: "running",
     count: `${banned.toLocaleString()} banned now · ${jails}`,
+    figure: { value: banned, unit: "banned now", more: jails },
   }
 }
 
@@ -131,11 +138,23 @@ export function crowdsecStanding(view: CrowdSecView | undefined): EngineStanding
   const words = ENFORCEMENT[state]
   const bouncers = view.bouncers?.length ?? 0
   const count = `${plural(view.decisions.length, "decision")} · ${plural(bouncers, "bouncer")}`
+  const figure = {
+    value: view.decisions.length,
+    unit: view.decisions.length === 1 ? "decision" : "decisions",
+    more: plural(bouncers, "bouncer"),
+  }
   if (state === "stopped")
-    return { ...base, kind: "stopped", tone: "warning", word: words.label, count }
+    return { ...base, kind: "stopped", tone: "warning", word: words.label, count, figure }
   if (words.verdict === "critical")
-    return { ...base, kind: "failing", tone: "danger", word: words.label, count }
-  return { ...base, kind: "watching", tone: VERDICT_TONE[words.verdict], word: words.label, count }
+    return { ...base, kind: "failing", tone: "danger", word: words.label, count, figure }
+  return {
+    ...base,
+    kind: "watching",
+    tone: VERDICT_TONE[words.verdict],
+    word: words.label,
+    count,
+    figure,
+  }
 }
 
 export function suricataStanding(view: SuricataView | undefined, admin: boolean): EngineStanding {
@@ -144,13 +163,19 @@ export function suricataStanding(view: SuricataView | undefined, admin: boolean)
   if (!view) return { ...base, kind: "unknown", tone: "unknown", word: "reading" }
   if (!view.installed) return { ...base, kind: "absent", tone: "unknown", word: "not installed" }
   const count = `${plural(view.scanned, "alert")} scanned`
-  if (!view.active) return { ...base, kind: "stopped", tone: "warning", word: "not running", count }
+  const figure = {
+    value: view.scanned,
+    unit: view.scanned === 1 ? "alert scanned" : "alerts scanned",
+  }
+  if (!view.active)
+    return { ...base, kind: "stopped", tone: "warning", word: "not running", count, figure }
   return {
     ...base,
     kind: "watching",
     tone: "running",
     word: view.mode === "ips" ? "can drop" : "only reads",
     count,
+    figure,
   }
 }
 

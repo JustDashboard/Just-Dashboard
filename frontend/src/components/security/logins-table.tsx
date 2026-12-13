@@ -3,12 +3,10 @@
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { COLUMN, GUTTER } from "@/components/security/view-frame"
 
-/** The page's gutter, which the identity line, the strip and every view share. */
-export const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/** A reading view's column: one width, one left edge, under the strip. */
-export const READING = cn("mx-auto flex w-full max-w-[1440px] flex-col gap-8 py-6 md:py-8", GUTTER)
+/** A reading view's column: the column and gutter every Security view shares (`view-frame.tsx`). */
+export const READING = cn(COLUMN, GUTTER, "flex flex-col gap-8 pt-6 pb-10 md:pt-8")
 
 /** The record is there and nothing on the host reads it: said in words, not as a failure. */
 export const noRecord = (error: Error | undefined) =>
