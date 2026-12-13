@@ -1,6 +1,8 @@
 "use client"
 
 import { cn } from "@/lib/utils"
+import { LoadingRows } from "@/components/loading"
+import { Pane } from "@/components/panel"
 import { ViewTabList } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
 
@@ -115,5 +117,20 @@ export function WorkbenchView({ value, children }: { value: string; children: Re
         {children}
       </div>
     </TabsContent>
+  )
+}
+
+/**
+ * A log view while its source is still being found: the pane it will be,
+ * framed and as tall, with its head row empty, so when the log lands only the
+ * lines change and no frame appears around them (`ServiceLogs`' own waiting
+ * pane, before it has a source to name).
+ */
+export function LogPaneWaiting({ label }: { label: string }) {
+  return (
+    <Pane data-slot="pane" className="min-h-80 flex-1">
+      <div className="flex min-h-10 shrink-0 items-center border-b border-hairline px-2" />
+      <LoadingRows rows={6} className="p-3" label={label} />
+    </Pane>
   )
 }

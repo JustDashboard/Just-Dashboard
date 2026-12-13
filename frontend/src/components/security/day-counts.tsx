@@ -4,7 +4,7 @@ import { readingLook, readingShown } from "@/components/logs/logs-model"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
 import type { LensReading } from "@/lib/log/lenses"
 import { Bone } from "@/components/bone"
-import { Panel, PanelHeader } from "@/components/panel"
+import { PanelHeader } from "@/components/panel"
 import { TileTrend } from "@/components/sparkline"
 import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile"
 
@@ -23,6 +23,10 @@ import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile
  *
  * Every state is the tile's one height: a reading that has not landed is a
  * dash over an empty band, so a figure arriving moves nothing.
+ *
+ * A section, a title and a hairline over the tiles, with no box around them
+ * (D6): a frame is a table's, and `StatGrid`'s own rule is that a run of
+ * figures reads as readings on the page, not as a box of them.
  */
 export function DayCounts({
   title = "Last 24 hours",
@@ -46,8 +50,8 @@ export function DayCounts({
   slot?: string
 }) {
   return (
-    <Panel framed data-slot={slot}>
-      <PanelHeader title={title} actions={actions} />
+    <section data-slot={slot} className="flex min-w-0 flex-col gap-4">
+      <PanelHeader plain title={title} actions={actions} />
       <StatGrid columns={4} dense role="group" aria-label={title}>
         {readings.tiles.map(({ reading, figure }) => {
           const { value, text } = readingShown(reading, figure, readings.window)
@@ -92,7 +96,8 @@ export function DayCounts({
                   )}
                 </TileBand>
               }
-              hint={hint ?? " "}
+              // A lone space draws no line box: the hint's line would go.
+              hint={hint ?? "\u00a0"}
             />
           )
           return (
@@ -117,21 +122,28 @@ export function DayCounts({
           )
         })}
       </StatGrid>
-    </Panel>
+    </section>
   )
 }
 
-/** The figures while their log is still being found: the same tiles, held. */
+/**
+ * The figures while their log is still being found: the same tiles, held,
+ * under the same head. `actions` is the head's own command drawn as it will
+ * be (disabled), so a head that holds a button on a touch screen is as tall
+ * before the figures land as after.
+ */
 export function DayCountsWaiting({
   title = "Last 24 hours",
   rows = 4,
+  actions,
 }: {
   title?: string
   rows?: number
+  actions?: React.ReactNode
 }) {
   return (
-    <Panel framed aria-hidden data-slot="day-counts">
-      <PanelHeader title={title} />
+    <section aria-hidden data-slot="day-counts" className="flex min-w-0 flex-col gap-4">
+      <PanelHeader plain title={title} actions={actions} />
       <StatGrid columns={4} dense>
         {Array.from({ length: rows }, (_, index) => (
           <div key={index} className="h-full">
@@ -139,11 +151,11 @@ export function DayCountsWaiting({
               label={<Bone className="w-24" />}
               value={<span className="text-muted-foreground">—</span>}
               trend={<TileBand />}
-              hint=" "
+              hint={"\u00a0"}
             />
           </div>
         ))}
       </StatGrid>
-    </Panel>
+    </section>
   )
 }
