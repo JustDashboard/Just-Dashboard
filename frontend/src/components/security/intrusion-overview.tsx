@@ -12,11 +12,12 @@ import { OpenCard } from "@/components/open-card"
 import { ProductLogo } from "@/components/product-logo"
 import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
+import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
 import { BlocksPanel } from "@/components/security/blocks-panel"
 import {
   ENGINE_READS,
-  installed,
+  engineNote,
   type EngineId,
   type EngineStanding,
   type IntrusionFinding,
@@ -24,11 +25,11 @@ import {
 
 /**
  * The Intrusion page's first view: what is wrong and what fixes it, the three
- * engines in a table, and every address anything refuses.
+ * engines as three cards, and every address anything refuses.
  *
  * It stands where the picture stood (internet, this server, a tile per
  * engine, two of them "not installed" placeholders), which drew what the
- * table says and asked the reader to read it off a diagram. The findings come
+ * cards say and asked the reader to read it off a diagram. The findings come
  * first and are only ever things to do; the engines are three cards whatever
  * is installed, each opening its view or, for an engine that is not on this
  * host, its way to install it, with what each holds as its figure; and the
@@ -68,7 +69,7 @@ export function IntrusionOverview({
   return (
     <>
       <NeedsAttention findings={listed} />
-      <EnginesTable engines={engines} onOpen={onOpen} />
+      <EngineCards engines={engines} onOpen={onOpen} />
       <BlocksPanel
         data={blocks.data}
         error={blocks.error}
@@ -96,8 +97,15 @@ export function IntrusionOverview({
  * the whole sheet; the operator asked for "more important stuff larger": what
  * each engine holds is the figure the Overview is opened for, and each engine
  * is a thing you open, which is a card (D5), drawn without an arrow.
+ *
+ * The section has no count: the identity line says how many engines watch,
+ * and a count over three cards that are always three read as how many cards
+ * it holds, rising 1, 2, 3 as the reads landed. Three go across once the
+ * section holds every card's name beside its state word (`@4xl`, 56rem);
+ * narrower, a tablet beside the rail or a laptop's half, they stand one above
+ * the other, as a card grid answers to its container (`layout-phone.md`).
  */
-function EnginesTable({
+function EngineCards({
   engines,
   onOpen,
 }: {
@@ -105,11 +113,8 @@ function EnginesTable({
   onOpen: (engine: EngineId) => void
 }) {
   return (
-    <Section
-      title="Engines"
-      count={engines.filter((engine) => installed(engine)).length || undefined}
-    >
-      <ul aria-label="Engines" className="grid min-w-0 gap-3 md:grid-cols-3">
+    <Section title="Engines" className="@container/engines">
+      <ul aria-label="Engines" className="grid min-w-0 gap-3 @4xl/engines:grid-cols-3">
         {engines.map((engine, index) => (
           <li key={engine.id} data-slot="engine-row" data-engine={engine.id} className="min-w-0">
             <EngineCard engine={engine} index={index} onOpen={() => onOpen(engine.id)} />
@@ -129,7 +134,7 @@ function EngineCard({
   index: number
   onOpen: () => void
 }) {
-  const absent = installed(engine) === false && engine.kind === "absent"
+  const absent = engine.kind === "absent"
   const mark = (
     <ProductLogo
       id={engine.id === "suricata" ? undefined : engine.id}
@@ -149,6 +154,8 @@ function EngineCard({
         <Button
           size="xs"
           variant="outline"
+          // Three cards can each offer it: the name says which engine it installs.
+          aria-label={`Install ${engine.name}`}
           onClick={(event) => {
             event.stopPropagation()
             onOpen()
@@ -159,22 +166,26 @@ function EngineCard({
       )}
     </div>
   )
+  // A card this reader may not open: on its neighbours' ground and arriving
+  // with them, with no press, no name to press and no edge that lights, and
+  // no state beside the name, since its body already says whose it is.
   if (engine.kind === "closed")
     return (
-      <div className="flex h-full min-w-0 flex-col rounded-xl border">
-        <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5">
-          {mark}
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-title leading-5 font-semibold">{engine.name}</span>
-              <span className="flex-1" />
-              <Status tone={engine.tone} label={engine.word} className="shrink-0 text-xs" />
+      <BlurFade delay={Math.min(index, 11) * 0.03} className="h-full">
+        <div
+          data-slot="closed-card"
+          className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-choice-surface bg-clip-padding"
+        >
+          <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5">
+            {mark}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-title leading-5 font-semibold">{engine.name}</p>
+              {reads}
             </div>
-            {reads}
           </div>
+          {body}
         </div>
-        {body}
-      </div>
+      </BlurFade>
     )
   return (
     <OpenCard
@@ -183,7 +194,7 @@ function EngineCard({
       title={engine.name}
       arrow={false}
       mark={mark}
-      aside={<Status tone={engine.tone} label={engine.word} className="shrink-0 text-xs" />}
+      aside={<Status truncate tone={engine.tone} label={engine.word} className="text-xs" />}
       subtitle={reads}
     >
       {body}
@@ -192,9 +203,11 @@ function EngineCard({
 }
 
 /**
- * What an engine holds, its figure at the figure's size; a word where there is
- * none. Every form is one 32px line, so a card waiting on its read stands as
- * tall as it lands.
+ * What an engine holds, its figure at the figure's size; a short phrase where
+ * there is none (`engineNote`). Every form is one 32px line, so a card waiting
+ * on its read stands as tall as it lands. An engine that protects nothing,
+ * stopped or failing, keeps its figure muted: what it holds is not being
+ * enforced, and its state word carries the colour.
  */
 function EngineFigure({ engine }: { engine: EngineStanding }) {
   if (engine.kind === "unknown") return <Bone className="h-8 w-28" />
@@ -205,7 +218,7 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
           data-slot="engine-figure"
           className={cn(
             "numeric text-2xl leading-8 font-semibold tracking-tight",
-            engine.kind === "stopped" && "text-muted-foreground",
+            (engine.kind === "stopped" || engine.kind === "failing") && "text-muted-foreground",
           )}
         >
           {grouped(engine.figure.value)}
@@ -218,12 +231,8 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
       </p>
     )
   return (
-    <p className="truncate text-body leading-8 text-muted-foreground">
-      {engine.kind === "absent"
-        ? "not on this server"
-        : engine.kind === "closed"
-          ? "administrators only"
-          : (engine.count ?? "—")}
+    <p data-slot="engine-note" className="truncate text-body leading-8 text-muted-foreground">
+      {engineNote(engine)}
     </p>
   )
 }
