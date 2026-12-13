@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test"
+import { grouped } from "@/lib/format"
 import {
   crowdsecStanding,
+  engineNote,
   fail2banFault,
   fail2banSilentWord,
   fail2banStanding,
-  flagOf,
   intrusionFindings,
   jailState,
   policyWords,
@@ -54,6 +55,7 @@ test("fail2ban says what it holds, and a jail on a missing log is no protection"
     kind: "watching",
     tone: "running",
     count: "2 banned now · 1 jail",
+    figure: { value: 2, unit: "banned now", more: "1 jail" },
   })
   expect(fail2banStanding(stopped)).toMatchObject({ kind: "stopped", word: "not running" })
   expect(fail2banStanding(missing).kind).toBe("absent")
@@ -113,6 +115,7 @@ test("CrowdSec is watching only where its verdict says decisions are dropped", (
     tone: "running",
     word: "enforcing",
     count: "2 decisions · 1 bouncer",
+    figure: { value: 2, unit: "decisions", more: "1 bouncer" },
   })
   expect(crowdsecStanding(crowdsec({ enforcement: { state: "degraded" } }))).toMatchObject({
     kind: "failing",
@@ -139,11 +142,100 @@ test("CrowdSec's count holds the community and a cut list is said as one", () =>
   )
 })
 
+/** A card's figure as its words begin: "2 banned now", "500+ decisions". */
+const headline = ({ figure }) =>
+  `${grouped(figure.value)}${figure.atLeast ? "+" : ""} ${figure.unit}`
+/** The card's large figure and the words the rest of the page says agree. */
+const agrees = (standing) => expect(standing.count).toStartWith(headline(standing))
+
+test("an engine card's figure is what its words say, a cut list's with a +", () => {
+  const counts = { local: 2, manual: 1, community: 15002, lists: 900, other: 0, listNames: [] }
+  const cut = Array.from({ length: 500 }, () => ({}))
+
+  // The engine's own count holds the community and the lists, and is whole.
+  const counted = crowdsecStanding(crowdsec({ counts }))
+  expect(counted.figure).toEqual({
+    value: 15905,
+    atLeast: false,
+    unit: "decisions",
+    more: "1 bouncer",
+  })
+  agrees(counted)
+  // The count wins over a cut list: it is never only a floor.
+  const countedCut = crowdsecStanding(crowdsec({ counts, decisions: cut, decisionsCapped: true }))
+  expect(countedCut.figure).toEqual(counted.figure)
+  expect(countedCut.count).toBe("15,905 decisions · 1 bouncer")
+  // A count below what was listed is not believed over the list.
+  const behind = { ...counts, community: 0, lists: 0 }
+  expect(crowdsecStanding(crowdsec({ counts: behind, decisions: cut })).figure.value).toBe(500)
+
+  // Without a count, a cut list is its floor, drawn "500+".
+  const floor = crowdsecStanding(crowdsec({ decisions: cut, decisionsCapped: true }))
+  expect(floor.figure).toEqual({ value: 500, atLeast: true, unit: "decisions", more: "1 bouncer" })
+  expect(floor.count).toBe("500+ decisions · 1 bouncer")
+  agrees(floor)
+  // One is singular, unless it is the floor of a cut list.
+  const one = crowdsecStanding(crowdsec({ decisions: [{}], bouncers: [{}, {}] }))
+  expect(one.figure).toEqual({ value: 1, atLeast: false, unit: "decision", more: "2 bouncers" })
+  agrees(one)
+  const oneCut = crowdsecStanding(crowdsec({ decisions: [{}], decisionsCapped: true }))
+  expect(oneCut.figure).toMatchObject({ value: 1, atLeast: true, unit: "decisions" })
+  agrees(oneCut)
+  // A stopped or failing CrowdSec keeps what it holds as its figure.
+  const stoppedOne = crowdsecStanding(crowdsec({ active: false }))
+  expect(stoppedOne.kind).toBe("stopped")
+  expect(stoppedOne.figure).toMatchObject({ value: 2, unit: "decisions" })
+  agrees(stoppedOne)
+  const failing = crowdsecStanding(crowdsec({ enforcement: { state: "degraded" } }))
+  expect(failing.kind).toBe("failing")
+  agrees(failing)
+
+  // Suricata: one alert, and a stopped one keeps its figure.
+  const single = suricataStanding(suricata({ scanned: 1 }), true)
+  expect(single.figure).toEqual({ value: 1, unit: "alert scanned" })
+  expect(single.count).toBe("1 alert scanned")
+  agrees(single)
+  agrees(suricataStanding(suricata({ scanned: 12000 }), true))
+  const quiet = suricataStanding(suricata({ active: false }), true)
+  expect(quiet).toMatchObject({ kind: "stopped", figure: { value: 214, unit: "alerts scanned" } })
+  agrees(quiet)
+
+  // fail2ban: a figure only where it is watching; stopped or failing it has none.
+  agrees(fail2banStanding(running))
+  const many = { ...running, jails: [jail({ currentlyBanned: 1200 }), jail({ name: "nginx" })] }
+  expect(fail2banStanding(many).figure).toEqual({
+    value: 1200,
+    unit: "banned now",
+    more: "2 jails",
+  })
+  agrees(fail2banStanding(many))
+  expect(fail2banStanding(stopped).figure).toBeUndefined()
+  expect(fail2banStanding({ ...running, jails: [] }).figure).toBeUndefined()
+  const blind = { ...running, jails: [jail({ missing: ["/var/log/auth.log"] })] }
+  expect(fail2banStanding(blind).figure).toBeUndefined()
+})
+
+test("a card with no figure says why in a few words, never a bare dash", () => {
+  const note = (standing) => engineNote(standing)
+  expect(note(fail2banStanding(undefined))).toBeUndefined()
+  expect(note(fail2banStanding(missing))).toBe("not on this server")
+  expect(note(crowdsecStanding(absent))).toBe("not on this server")
+  expect(note(suricataStanding(undefined, false))).toBe("administrators only")
+  expect(note(standings({ admin: true, failed: { crowdsec: true } })[1])).toBe("open it to see why")
+  // Stopped, it bans nobody; up and silent, its view says why.
+  expect(note(fail2banStanding(stopped))).toBe("bans nobody while stopped")
+  const silent = { ...stopped, fault: { unit: "active" } }
+  expect(note(fail2banStanding(silent))).toBe("open it to see why")
+  // Running and protecting nothing, it says how many jails it has.
+  expect(note(fail2banStanding({ ...running, jails: [] }))).toBe("bans nobody without a jail")
+})
+
 test("Suricata says whether it can drop, and is closed to a reader", () => {
   expect(suricataStanding(suricata(), true)).toMatchObject({
     kind: "watching",
     word: "only reads",
     count: "214 alerts scanned",
+    figure: { value: 214, unit: "alerts scanned" },
   })
   expect(suricataStanding(suricata({ mode: "ips" }), true).word).toBe("can drop")
   expect(suricataStanding(suricata({ active: false }), true).kind).toBe("stopped")
@@ -182,7 +274,7 @@ test("an engine that is not installed is no tab, unless the address asks for it"
     "suricata",
     "log",
   ])
-  // None at all: the Overview alone, with its finding and the engines table.
+  // None at all: the Overview alone, with its finding and the three engine cards.
   const none = all({
     fail2ban: missing,
     crowdsec: absent,
@@ -397,14 +489,6 @@ test("passwords on SSH are a finding only where no jail watches it", () => {
     }),
   ).toEqual([])
   expect(intrusionFindings({ engines, fail2ban: nginxOnly, sshPasswords: false })).toEqual([])
-})
-
-test("a country code is its flag, and anything else is nothing", () => {
-  expect(flagOf("nl")).toBe("🇳🇱")
-  expect(flagOf("CN")).toBe("🇨🇳")
-  expect(flagOf("")).toBeUndefined()
-  expect(flagOf("NLD")).toBeUndefined()
-  expect(flagOf(undefined)).toBeUndefined()
 })
 
 test("an engine whose read failed is not read, and the page stops waiting on it", () => {

@@ -4,12 +4,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
-/** The page's gutter, which the identity line, the strip and every view share. */
-export const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/** A reading view's column: one width, one left edge, under the strip. */
-export const READING = cn("mx-auto flex w-full max-w-[1440px] flex-col gap-8 py-6 md:py-8", GUTTER)
-
 /** The record is there and nothing on the host reads it: said in words, not as a failure. */
 export const noRecord = (error: Error | undefined) =>
   error instanceof ApiError && error.code === "login_history_unavailable"

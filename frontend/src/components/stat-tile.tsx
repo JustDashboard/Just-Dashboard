@@ -29,7 +29,9 @@ import { Meter } from "@/components/meter"
  *   Docker overview held a band of them until 0.8.7, and none since);
  * - a network's page, the traffic on its bridge, drawn as the container's
  *   readings are (0.9.3);
- * - a log lens's counts, as `StatButton`s that narrow the log.
+ * - a log lens's counts, as `StatButton`s that narrow the log: a log's
+ *   Insights, a project's audience, and the last day of the auth log on the
+ *   SSH page and of fail2ban's on Intrusion (`security/day-counts.tsx`).
  *
  * Every other row of tiles is a page waiting for its pass, and a project's
  * Overview and the host's carry none. A tile that is a destination is a

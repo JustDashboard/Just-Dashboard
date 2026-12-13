@@ -9,9 +9,11 @@ import { cn } from "@/lib/utils"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { FormSections, InfoTip } from "@/components/form"
 import { Key } from "@/components/icons"
+import { SaveBarProvider } from "@/components/settings/save-bar"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsColumn } from "@/components/settings/settings-column"
 import { Segments } from "@/components/segments"
+import { SettingsIndex, type IndexedSection } from "@/components/security/settings-index"
 import {
   BASTION_PROFILE,
   JUMP_KEYS,
@@ -40,10 +42,14 @@ import { Switch } from "@/components/ui/switch"
 
 /**
  * The SSH page's Settings view: sshd's directives in four short groups
- * (Authentication, Access, Sessions, Forwarding) on one centred column, the
- * connect snippet under them, and the product's one save bar. Changes are
- * staged in a draft the page holds above its views, so switching to the
- * Overview and back keeps them; Save opens the review (`ssh-review.tsx`).
+ * (Authentication, Access, Sessions, Forwarding) at the fields' width from
+ * the page's left edge, the sections listed beside them from `lg`
+ * (`SettingsIndex`), the connect snippet under them, and the product's one
+ * save bar at the form's own foot. It stood centred in a 768px column under a
+ * 1440px head until 13 Dec 2026, so the view's left edge jumped as the strip
+ * was pressed. Changes are staged in a draft the page holds above its views,
+ * so switching to the Overview and back keeps them; Save opens the review
+ * (`ssh-review.tsx`).
  *
  * Only the directives the installed sshd understands are sent, so the form
  * never offers a line that would stop sshd from starting.
@@ -135,80 +141,128 @@ export function SSHSettings({
     />
   )
 
+  const indexed: IndexedSection[] = [
+    ...groups.flatMap((group) => {
+      const settings = config.settings.filter((s) => settingGroup(s) === group && visible(s))
+      return settings.length > 0
+        ? [
+            {
+              id: sectionId(group),
+              title: group,
+              count: settings.length,
+              edited: settings.some(changed),
+            },
+          ]
+        : []
+    }),
+    ...(jumpable && forwarding.some(visible)
+      ? [
+          {
+            id: sectionId("Forwarding"),
+            title: "Forwarding",
+            count: forwarding.filter(visible).length,
+            edited: forwarding.some(changed),
+          },
+        ]
+      : []),
+    ...(jumpable ? [{ id: sectionId("Connect through it"), title: "Connect through it" }] : []),
+  ]
+
   return (
-    <SettingsColumn sectioned={false}>
-      {count.known && count.accounts === 0 && (
-        <Notice tone="warning" icon={Key} title="No account holds an SSH key">
-          Passwords stay on until one does.{" "}
-          <Link href="/system-users" className="underline underline-offset-2">
-            Add a key
-          </Link>
-        </Notice>
-      )}
+    <div className="grid min-w-0 items-start gap-10 lg:grid-cols-[12rem_minmax(0,48rem)] xl:gap-16">
+      <SettingsIndex label="Sections of sshd's settings" sections={indexed} noun="directive" />
+      {/* In the second track whether or not the index is drawn: alone, the
+          column was placed in the index's 12rem. The save bar is the column's
+          own (`inline`), held at its foot under the fields it saves; centred
+          on the whole content area, it stood right of a form at the left edge. */}
+      <SettingsColumn sectioned={false} className="mx-0 lg:col-start-2">
+        <SaveBarProvider inline>
+          {count.known && count.accounts === 0 && (
+            <Notice tone="warning" icon={Key} title="No account holds an SSH key">
+              Passwords stay on until one does.{" "}
+              <Link href="/system-users" className="underline underline-offset-2">
+                Add a key
+              </Link>
+            </Notice>
+          )}
 
-      {!firstGroup && onlyEdited && <div className="flex justify-end">{onlyEdited}</div>}
+          {!firstGroup && onlyEdited && <div className="flex justify-end">{onlyEdited}</div>}
 
-      <SettingForm
-        name="sshd settings"
-        canEdit
-        dirty={edited > 0}
-        changes={edited}
-        saving={saving}
-        applies="immediately"
-        onSave={onSave}
-        onDiscard={onDiscard}
-      >
-        {groups.map((group) => {
-          const settings = config.settings.filter((s) => settingGroup(s) === group && visible(s))
-          if (settings.length === 0) return null
-          return (
-            <SettingSection
-              key={group}
-              title={group}
-              status={settingStatus({ dirty: settings.some(changed) })}
-              actions={
-                <>
-                  <SectionCount>{plural(settings.length, "directive")}</SectionCount>
-                  {group === firstGroup ? onlyEdited || undefined : undefined}
-                </>
-              }
-            >
-              <div className="divide-y divide-hairline">{settings.map(row)}</div>
-            </SettingSection>
-          )
-        })}
-        {jumpable && forwarding.some(visible) && (
-          <JumpHostSection
-            value={draft}
-            edited={forwarding.some(changed)}
-            profiled={profiled}
-            onPreset={() => onStage(BASTION_PROFILE)}
-            rows={[
-              // The jump host's own directives first, in the profile's order.
-              ...JUMP_KEYS.map(setting).filter((s) => s !== undefined),
-              ...forwarding.filter((s) => !JUMP_KEYS.includes(s.key)),
-            ]
-              .filter(visible)
-              .map(row)}
-          />
-        )}
-      </SettingForm>
+          <SettingForm
+            name="sshd settings"
+            canEdit
+            dirty={edited > 0}
+            changes={edited}
+            saving={saving}
+            applies="immediately"
+            onSave={onSave}
+            onDiscard={onDiscard}
+          >
+            {groups.map((group) => {
+              const settings = config.settings.filter(
+                (s) => settingGroup(s) === group && visible(s),
+              )
+              if (settings.length === 0) return null
+              return (
+                <SettingSection
+                  key={group}
+                  id={sectionId(group)}
+                  title={group}
+                  status={settingStatus({ dirty: settings.some(changed) })}
+                  actions={
+                    <>
+                      <SectionCount>{plural(settings.length, "directive")}</SectionCount>
+                      {group === firstGroup ? onlyEdited || undefined : undefined}
+                    </>
+                  }
+                >
+                  <div className="divide-y divide-hairline">{settings.map(row)}</div>
+                </SettingSection>
+              )
+            })}
+            {jumpable && forwarding.some(visible) && (
+              <JumpHostSection
+                id={sectionId("Forwarding")}
+                count={
+                  <SectionCount>
+                    {plural(forwarding.filter(visible).length, "directive")}
+                  </SectionCount>
+                }
+                value={draft}
+                edited={forwarding.some(changed)}
+                profiled={profiled}
+                onPreset={() => onStage(BASTION_PROFILE)}
+                rows={[
+                  // The jump host's own directives first, in the profile's order.
+                  ...JUMP_KEYS.map(setting).filter((s) => s !== undefined),
+                  ...forwarding.filter((s) => !JUMP_KEYS.includes(s.key)),
+                ]
+                  .filter(visible)
+                  .map(row)}
+              />
+            )}
+          </SettingForm>
 
-      {jumpable && (
-        <FormSections>
-          <SettingSection title="Connect through it">
-            <JumpGenerator
-              value={draft}
-              saved={setting("allowtcpforwarding")?.value}
-              port={config.ports[0] ?? "22"}
-              user={config.keyedAccounts[0]?.user ?? "user"}
-            />
-          </SettingSection>
-        </FormSections>
-      )}
-    </SettingsColumn>
+          {jumpable && (
+            <FormSections>
+              <SettingSection id={sectionId("Connect through it")} title="Connect through it">
+                <JumpGenerator
+                  value={draft}
+                  saved={setting("allowtcpforwarding")?.value}
+                  port={config.ports[0] ?? "22"}
+                  user={config.keyedAccounts[0]?.user ?? "user"}
+                />
+              </SettingSection>
+            </FormSections>
+          )}
+        </SaveBarProvider>
+      </SettingsColumn>
+    </div>
   )
 }
+
+/** A section's element id, which the index scrolls to. */
+const sectionId = (title: string) => `ssh-section-${title.toLowerCase().replace(/\W+/g, "-")}`
 
 /** The width a row's control and the line under it share. */
 const CONTROL = "w-44 sm:w-52"

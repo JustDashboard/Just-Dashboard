@@ -106,6 +106,10 @@ const RULES = {
       src("components[\\\\/]logs[\\\\/]insights\\.tsx$"),
       // A project's audience is a log lens on its requests, with StatButtons.
       src("components[\\\\/]deploy[\\\\/]audience\\.tsx$"),
+      // The auth log's and fail2ban's last day on the SSH page and Intrusion's
+      // fail2ban view: a log lens's counts, as StatButtons that narrow the Log
+      // view. The operator asked for them larger and higher (13 Dec 2026).
+      src("components[\\\\/]security[\\\\/]day-counts\\.tsx$"),
     ],
     message:
       "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a node of the picture. StatGrid stays on Metrics, a container's page and a log lens, as components/stat-tile.tsx lists (components/readings.md).",

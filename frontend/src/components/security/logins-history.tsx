@@ -32,7 +32,6 @@ import {
   LoginList,
   LoginTable,
   NothingRow,
-  READING,
   TABLE_ROW,
   noRecord,
 } from "@/components/security/logins-table"
@@ -100,26 +99,24 @@ export function HistoryView({
 
   if (noRecord(error) && !data) {
     return (
-      <div className={READING}>
-        <EmptyState
-          data-slot="no-record"
-          title="No login record can be read on this server"
-          description={error?.message}
-          action={
-            can("system.admin") ? (
-              <Button asChild size="xs" variant="outline">
-                <Link href="/packages">Packages</Link>
-              </Button>
-            ) : undefined
-          }
-        />
-      </div>
+      <EmptyState
+        data-slot="no-record"
+        title="No login record can be read on this server"
+        description={error?.message}
+        action={
+          can("system.admin") ? (
+            <Button asChild size="xs" variant="outline">
+              <Link href="/packages">Packages</Link>
+            </Button>
+          ) : undefined
+        }
+      />
     )
   }
 
   const source = data && historySourceWords(data)
   return (
-    <div className={READING}>
+    <>
       <Section
         title="History"
         count={
@@ -205,7 +202,7 @@ export function HistoryView({
           />
         )}
       </Section>
-    </div>
+    </>
   )
 }
 

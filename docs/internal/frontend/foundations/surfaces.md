@@ -12,6 +12,11 @@ window (a workbench: the maps, the terminal, Files, Git, a board, the network to
 Data, Query, Schema and Diagram, a Remote Desktop session) runs its working surface to the sheet's
 edges, `bg-card` with no border and no radius, and divides its panes with hairlines (`Pane flush`).
 A pane on a reading page stands on the page's gutter at its sides and its foot (32px from `md`).
+A Security page's Log is that pane on a page held to the window: `WorkbenchView`
+(`security/view-frame.tsx`) draws it as a framed `Pane` on the views' 1440px column, as tall as the
+window leaves it, with the gutter at its sides and foot, and edge to edge on a phone, so a tab does
+not move the page sideways (*A page's views share one frame* in [`../standard.md`](../standard.md)).
+`design-system.spec.ts` holds `/security/ssh?tab=log` to it.
 When the sheet arrived, each workbench still drew the rounded border it had drawn from `lg`, 12px in
 from the window, and that border became a second edge 12px inside the sheet's: a frame in a frame.
 So a workbench page is `Page fill="workspace"`, which has no inset at any width; its loading state
