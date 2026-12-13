@@ -732,6 +732,3 @@ function CommandBlock({ argv }: { argv: string[] }) {
 function quote(word: string) {
   return /[\s"'$`\\]/.test(word) ? `'${word.replaceAll("'", "'\\''")}'` : word
 }
-
-/** @deprecated import from `@/components/code` */
-export { CODE, ShellWords }

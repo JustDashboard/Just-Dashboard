@@ -192,6 +192,11 @@ const RETIRED = [
     jsx(`<p>{decodeURIComponent(params.name)}</p>`),
     jsx(`<p>{decodeSegment(params.name)}</p>`),
   ],
+  [
+    "retired-name",
+    `import { CopyButton } from "@/components/account-link/link-panel"`,
+    `import { CopyButton } from "@/components/copy"`,
+  ],
 ]
 
 describe("design-system tokens", () => {
@@ -252,6 +257,18 @@ describe("retired APIs", () => {
       "stat-grid",
     )
     expect(reported(grid, "src/components/docker/overview-containers.tsx")).toContain("stat-grid")
+  })
+
+  test("retired-name: a retired shim, re-export or label helper is refused", () => {
+    expect(reported(`import { Fact } from "@/components/deploy/fact-line"`)).toContain(
+      "retired-name",
+    )
+    expect(reported(`import { CODE } from "./x"\nexport { CODE }`)).toContain("retired-name")
+    expect(reported(`export const testedLabel = (at) => at`)).toContain("retired-name")
+    expect(reported(`export function updatedLabel(at) { return at }`)).toContain("retired-name")
+    expect(reported(`export { ShellWords }`, "src/components/code.tsx")).not.toContain(
+      "retired-name",
+    )
   })
 
   test("a model decodes what is not an address", () => {

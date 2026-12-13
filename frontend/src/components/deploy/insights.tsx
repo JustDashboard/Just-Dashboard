@@ -19,7 +19,7 @@ import { StatusDot } from "@/components/status-dot"
 import { formatDuration } from "@/components/deploy/vocabulary"
 import { causeTitle } from "@/components/deploy/failure-cause"
 import { deliveryFacts, deliveryLead } from "@/components/deploy/delivery-model"
-import { Fact, FactLine } from "@/components/deploy/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { WireMark, WireNode } from "@/components/wire/wire"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {

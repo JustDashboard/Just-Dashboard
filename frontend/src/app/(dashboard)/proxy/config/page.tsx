@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, FileText, ListOrdered, Play, RefreshClockwise } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
-import { plural } from "@/lib/format"
+import { ago, plural } from "@/lib/format"
 import type { ProxyConfigFiles, ProxyEffectiveConfig } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -34,7 +34,7 @@ import { ConfigLintView } from "@/components/proxy/lint-panel"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { MissingThing } from "@/components/missing-thing"
 import type { ConfigTest } from "@/components/proxy/test-result"
-import { testedLabel, warningCount } from "@/components/proxy/config-test"
+import { warningCount } from "@/components/proxy/config-test"
 import { folderOf, includeMap, readCount, unreadCount } from "@/components/proxy/config-tree"
 
 const VIEWS = [
@@ -492,7 +492,7 @@ function TestFact({ test, now }: { test: ConfigTest; now: number }) {
   const last = test.last
   if (!last) return <span>no test since the dashboard started</span>
   const at = Date.parse(last.checkedAt)
-  const when = testedLabel(at, Math.max(now, at))
+  const when = `tested ${ago(at, Math.max(now, at))}`
   const warnings = warningCount(last.validation)
   if (!last.validation.valid) return <Status tone="danger" label={`test fails · ${when}`} />
   if (warnings > 0) {

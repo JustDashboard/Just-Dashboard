@@ -30,6 +30,32 @@ const MORE_GLYPH =
 /** The local names a hand-drawn copy control goes by. */
 const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
 
+/**
+ * The names #727 retired once their callers had moved: a module that only
+ * re-exported another, a name re-exported beside its caller, and a label
+ * helper that was `ago` with a word in front. A name is refused when it is
+ * imported from anywhere but its home, re-exported, or declared again.
+ */
+const RETIRED_MODULES = {
+  "@/components/deploy/fact-line": "Import FactLine and Fact from components/fact-line.",
+  "@/components/network/install": "Import the install hand-off from components/install-handoff.",
+}
+const RETIRED_NAMES = {
+  CopyButton: { home: "@/components/copy", says: "Import CopyButton from components/copy." },
+  CODE: { home: "@/components/code", says: "Import CODE from components/code." },
+  ShellWords: { home: "@/components/code", says: "Import ShellWords from components/code." },
+  generatePassword: {
+    home: "@/lib/password",
+    says: "Import generatePassword from lib/password: a password is not a database rule.",
+  },
+  updatedLabel: {
+    says: 'Use `<Ago at verb="Updated" units={2} />` (components/ago), or `ago` from lib/format for the words.',
+  },
+  testedLabel: {
+    says: 'Use `<Ago at verb="tested" />` (components/ago), or `ago` from lib/format for the words.',
+  },
+}
+
 const RULES = {
   "fact-dot": {
     homes: [
@@ -124,6 +150,14 @@ const RULES = {
     message:
       "A back link built as a constant. Pass `back={{ href, label }}` to PageContext, IdentityHeader or DetailPage (components/page.tsx), which draw the one BackLink (components/page-header.md).",
   },
+  "retired-name": {
+    homes: [
+      src("components[\\\\/]copy\\.tsx$"),
+      src("components[\\\\/]code\\.tsx$"),
+      src("lib[\\\\/]password\\.ts$"),
+    ],
+    message: "A name retired once its callers moved (#727).",
+  },
   "route-params": {
     homes: [src("lib[\\\\/]route-params\\.ts$")],
     message:
@@ -166,8 +200,9 @@ const rule = {
     const filename = context.filename ?? ""
     const off = new Set(context.options[0]?.off ?? [])
     const on = (id) => !off.has(id) && !RULES[id].homes.some((home) => home.test(filename))
-    const report = (id, node) => {
-      if (on(id)) context.report({ node, message: `[${id}] ${RULES[id].message}` })
+    const report = (id, node, says) => {
+      if (on(id))
+        context.report({ node, message: `[${id}] ${RULES[id].message}${says ? ` ${says}` : ""}` })
     }
     const page = /\.tsx$/.test(filename) || src("app[\\\\/]").test(filename)
 
@@ -198,6 +233,14 @@ const rule = {
 
     return {
       ImportDeclaration(node) {
+        const from = node.source.value
+        if (RETIRED_MODULES[from]) report("retired-name", node.source, RETIRED_MODULES[from])
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportSpecifier") {
+            const retired = RETIRED_NAMES[specifier.imported.name ?? specifier.imported.value]
+            if (retired && retired.home !== from) report("retired-name", specifier, retired.says)
+          }
+        }
         for (const specifier of node.specifiers) {
           if (specifier.type !== "ImportSpecifier") continue
           const name = specifier.imported.name ?? specifier.imported.value
@@ -211,10 +254,17 @@ const rule = {
           if (name === "StatGrid") report("stat-grid", specifier)
         }
       },
+      // A retired name handed on from a file that is not its home.
+      ExportSpecifier(node) {
+        const name = node.local.name ?? node.local.value
+        if (RETIRED_NAMES[name]) report("retired-name", node, RETIRED_NAMES[name].says)
+      },
       // A retired name declared again is the copy coming back.
       "FunctionDeclaration, VariableDeclarator"(node) {
         const name = node.id?.type === "Identifier" ? node.id.name : undefined
         if (!name) return
+        if (name === "updatedLabel" || name === "testedLabel")
+          report("retired-name", node.id, RETIRED_NAMES[name].says)
         if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
           report("list-skeleton", node.id)
         if (COPY_CONTROL.test(name)) report("copy-control", node.id)

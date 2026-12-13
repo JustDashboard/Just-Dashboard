@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { engineRoots, testedLabel, testMeaning, testVerdict, warningCount } from "./config-test"
+import { engineRoots, testMeaning, testVerdict, warningCount } from "./config-test"
 
 const conflict = {
   level: "warn",
@@ -67,16 +67,6 @@ describe("the verdict", () => {
     expect(testMeaning("nginx", failed([unknown]), "reload")).toBe(
       "The reload was refused, so nginx goes on serving what it loaded last. Fix what the test found, then reload again.",
     )
-  })
-
-  test("says how long ago the test ran, the first seconds as now", () => {
-    const at = Date.parse("2026-09-28T02:00:00Z")
-    expect(testedLabel(at, at + 3_000)).toBe("tested just now")
-    expect(testedLabel(at, at + 14_000)).toBe("tested 14s ago")
-    expect(testedLabel(at, at + 3 * 3_600_000 + 7_000)).toBe("tested 3h ago")
-    expect(testedLabel(at, at + 150_000)).toBe("tested 2m ago")
-    // A clock a little behind the server's is not a test from the future.
-    expect(testedLabel(at, at - 2_000)).toBe("tested just now")
   })
 })
 

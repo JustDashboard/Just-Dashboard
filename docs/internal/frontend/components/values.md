@@ -219,9 +219,9 @@ rather than `grouped`.
 
 The deprecated names keep their callers working until those have moved, and each is deleted with
 its last caller: `compact` and `ago` (`database/home/readings`), `compact`
-(`network/gateway/reading`), `updatedLabel` and `testedLabel` (proxy), `shortIdentity` and
-`formatDuration` (`deploy/vocabulary`), `RatePair`, `RX`, `TX` (`network/rate-pair`) and
-`CopyButton` (`account-link/link-panel`).
+(`network/gateway/reading`), `shortIdentity` and `formatDuration` (`deploy/vocabulary`) and
+`RatePair`, `RX`, `TX` (`network/rate-pair`). `updatedLabel`, `testedLabel` and the `CopyButton`
+re-export from `account-link/link-panel` are gone, and lint's `retired-name` refuses them (#727).
 
 ## Related
 
