@@ -783,6 +783,10 @@ func startSSHDRead(ctx context.Context, since time.Time) *sshdRead {
 		})
 		stop()
 		sshdCache.mu.Lock()
+		// Deferred, so nothing below can leave the lock held or the waiters
+		// unanswered: the close runs first, then the unlock.
+		defer sshdCache.mu.Unlock()
+		defer close(rd.done)
 		// A read forgotten while it ran (resetLoginCaches) is not cached.
 		if err == nil && sshdCache.read == rd {
 			scan.at = time.Now()
@@ -792,8 +796,6 @@ func startSSHDRead(ctx context.Context, since time.Time) *sshdRead {
 		if sshdCache.read == rd {
 			sshdCache.read = nil
 		}
-		close(rd.done)
-		sshdCache.mu.Unlock()
 	})
 	return rd
 }
