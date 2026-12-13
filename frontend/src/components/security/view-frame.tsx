@@ -19,6 +19,32 @@ export const COLUMN = "mx-auto w-full max-w-[1440px]"
 export const HEAD_LINE = "border-b-0 pb-0"
 
 /**
+ * A view's box, which scrolls what is under the head and keeps the
+ * scrollbar's gutter whether or not it scrolls now. Every band of the frame
+ * keeps the same gutter (`BAND`), so where a desktop draws a scrollbar that
+ * takes room (Windows, or a Linux or macOS set to always show them) the views
+ * that scroll and the head and strip that do not still stand on one column:
+ * the column centres on what is left of the width, and with a gutter only
+ * where a view scrolled, its left edge moved half a scrollbar between views.
+ * A state that stands in for the views (no admin, no server, a failed read)
+ * scrolls in the same box, so a tall one on a short window is reached.
+ *
+ * From `md`: a phone's scrollbars take no room, and a gutter held there
+ * (Chromium holds one even for a scrollbar it hides) took a log's last
+ * pixels of the screen's width.
+ */
+export const VIEW_SCROLL = "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable]"
+
+/**
+ * A band of the frame that does not scroll (the head, the strip), its
+ * scrollbar's gutter held as `VIEW_SCROLL` holds it, from `md`. Holding it
+ * needs an overflow, which clips: the 4px a focus ring stands out from its
+ * control is kept inside it by the head's own room (`pb-1`), and the strip's
+ * tabs draw their rings inside themselves.
+ */
+const BAND = "w-full shrink-0 md:overflow-hidden md:[scrollbar-gutter:stable]"
+
+/**
  * The frame of a Security page with views (SSH, Intrusion, a jail, Logins):
  * the head, the strip of views, and the open view, all on one column with
  * one gutter, so a view changes what is in the column and never where its
@@ -29,9 +55,9 @@ export const HEAD_LINE = "border-b-0 pb-0"
  * one centred inside it, and the Log on the sheet's edges, with the head and
  * the strip each drawing its own hairline at its own width. The operator,
  * switching between them: "the tabs its 3 totaly diff layouts sizes margins
- * like whyyyyyyyy". A log is a framed pane in the column now, held to the window's
- * height; settings start at the column's left edge with their sections
- * indexed beside them (`ssh-settings.tsx`).
+ * like whyyyyyyyy". A log is a framed pane in the column now, held to the
+ * window's height; settings start at the column's left edge with their
+ * sections indexed beside them (`ssh-settings.tsx`).
  */
 export function ViewHead({
   className,
@@ -41,13 +67,16 @@ export function ViewHead({
   children: React.ReactNode
 }) {
   return (
-    <div
-      className={cn(COLUMN, GUTTER, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", className)}
-    >
-      {children}
+    <div className={cn(BAND, "pb-1")}>
+      <div className={cn(COLUMN, GUTTER, "flex min-w-0 flex-col gap-4 pt-5 md:pt-6", className)}>
+        {children}
+      </div>
     </div>
   )
 }
+
+/** The room between the head and the strip, less the head's own 4px for its rings. */
+const STRIP_TOP = "mt-3"
 
 /**
  * The strip of views, inside the gutter: its hairline ends where the column's
@@ -58,8 +87,24 @@ export function ViewStrip<T extends string>({
   ...props
 }: React.ComponentProps<typeof ViewTabList<T>>) {
   return (
-    <div className={cn(COLUMN, GUTTER, "mt-4 shrink-0", className)}>
-      <ViewTabList<T> {...props} />
+    <div className={cn(BAND, STRIP_TOP)}>
+      <div className={cn(COLUMN, GUTTER, className)}>
+        <ViewTabList<T> {...props} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The strip's place while the views are still being read: its box and its
+ * hairline, so the strip lands where it already stands.
+ */
+export function ViewStripWaiting() {
+  return (
+    <div aria-hidden className={cn(BAND, STRIP_TOP)}>
+      <div className={cn(COLUMN, GUTTER)}>
+        <div className="box-content h-10 border-b border-hairline" />
+      </div>
     </div>
   )
 }
@@ -84,10 +129,7 @@ export function ReadingView({
   children: React.ReactNode
 }) {
   return (
-    <TabsContent
-      value={value}
-      className={cn("min-h-0 flex-1 overflow-y-auto", open && "animate-rise")}
-    >
+    <TabsContent value={value} className={cn(VIEW_SCROLL, open && "animate-rise")}>
       <div className={cn(COLUMN, GUTTER, VIEW_TOP, "flex min-w-0 flex-col gap-8 pb-10", className)}>
         {children}
       </div>
@@ -97,21 +139,28 @@ export function ReadingView({
 
 /**
  * A view that is worked in, a log: one framed pane on the column, as tall as
- * the window leaves it, with the gutter's room under it. It does not scroll as
- * a page; the pane scrolls its own lines. On a phone the pane's sides go, as a
- * framed panel's do, so its lines have the screen's whole width.
+ * the window leaves it, with the gutter's room under it. The pane scrolls its
+ * own lines; the view scrolls as a page only when the window is too short for
+ * the pane's floor (`LOG_PANE_SIZE.fill`, 320px), so its foot is reached
+ * rather than cut off. The column's floor is that one and the room around
+ * it, written out, so above it the lines still scroll inside the pane.
+ *
+ * On a phone the pane's sides go, as a framed panel's do, so its lines have
+ * the screen's whole width, and so do its top and the room over it: the
+ * strip's hairline is the pane's top edge, where two rules 24px apart stood.
+ * A view with no pane yet (a read that failed) keeps the room.
  */
 export function WorkbenchView({ value, children }: { value: string; children: React.ReactNode }) {
   return (
-    <TabsContent value={value} className="flex min-h-0 flex-1 flex-col">
+    <TabsContent value={value} className={cn(VIEW_SCROLL, "flex flex-col")}>
       <div
         data-slot="workbench-view"
         className={cn(
           COLUMN,
           GUTTER,
           VIEW_TOP,
-          "flex min-h-0 flex-1 flex-col pb-5 md:pb-8",
-          "max-sm:px-0 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-x-0 max-sm:[&_[data-slot=pane]]:border-b-0",
+          "flex min-h-[calc(20rem+2.75rem)] flex-1 flex-col pb-5 md:min-h-[calc(20rem+4rem)] md:pb-8",
+          "max-sm:min-h-80 max-sm:px-0 max-sm:pb-0 max-sm:has-[[data-slot=pane]]:pt-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
         )}
       >
         {children}

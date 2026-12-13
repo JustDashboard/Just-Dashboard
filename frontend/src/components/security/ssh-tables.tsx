@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { networkOf } from "@/lib/clients"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { KeyedAccount, LoginSession, SSHDConfig, SSHHostKey } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { Panel, PanelHeader } from "@/components/panel"
 import { Address } from "@/components/security/marks"
 import { Button } from "@/components/ui/button"
@@ -209,16 +209,11 @@ export function shortType(type: string) {
 
 /**
  * The server's own keys, as a client is asked to trust them on its first
- * connection: what to compare that prompt with.
+ * connection: what to compare that prompt with. It runs the column's width,
+ * so the fingerprint is whole wherever the file beside it is drawn; where it
+ * is cut (a phone), its hover holds it whole.
  */
-export function HostKeysTable({
-  keys,
-  paired,
-}: {
-  keys: SSHHostKey[]
-  /** Half the column beside another table: the fingerprint keeps the room the file had. */
-  paired?: boolean
-}) {
+export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   return (
     <Panel framed data-slot="ssh-host-keys">
       <PanelHeader title="Host keys" count={keys.length} />
@@ -227,9 +222,7 @@ export function HostKeysTable({
           <TableRow>
             <TableHead className="w-36 pl-5">Type</TableHead>
             <TableHead>Fingerprint</TableHead>
-            <TableHead className={cn("hidden pr-5 lg:table-cell", paired && "xl:hidden")}>
-              File
-            </TableHead>
+            <TableHead className="hidden pr-5 lg:table-cell">File</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -243,15 +236,14 @@ export function HostKeysTable({
                   ) : null}
                 </span>
               </TableCell>
-              <TableCell className={cn("max-w-0 truncate font-mono", paired && "xl:pr-5")}>
+              <TableCell
+                data-slot="host-key-fingerprint"
+                className="max-w-0 truncate font-mono max-lg:pr-5"
+                title={key.fingerprint}
+              >
                 {key.fingerprint}
               </TableCell>
-              <TableCell
-                className={cn(
-                  "hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell",
-                  paired && "xl:hidden",
-                )}
-              >
+              <TableCell className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell">
                 {key.file}
               </TableCell>
             </TableRow>
@@ -262,19 +254,19 @@ export function HostKeysTable({
   )
 }
 
+/** An address whole and where it is, for the hover of a cell that may cut it. */
+function addressTitle(ip: string) {
+  return /^[0-9a-f.:]+$/i.test(ip) && /[.:]/.test(ip) ? `${ip}, ${networkOf(ip).label}` : ip
+}
+
 /**
  * Who is signed in over SSH now, with the way to the Logins page that can end
- * a session. `paired` is the table in the Overview's narrow column beside the
- * ways in: from `xl` to `2xl` that column is under 400px, and the terminal is
- * the column it does without so an address is never cut.
+ * a session. Beside the ways in from `2xl` it has under 500px, and an IPv6
+ * address is up to 39 characters: the address takes the room the other
+ * columns leave and is cut there, whole in its hover, so a row never grows
+ * a line and the table never scrolls sideways. An IPv4 address fits whole.
  */
-export function SessionsTable({
-  sessions,
-  paired = false,
-}: {
-  sessions: LoginSession[]
-  paired?: boolean
-}) {
+export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
   return (
     <Panel framed data-slot="ssh-sessions">
       <PanelHeader
@@ -286,34 +278,31 @@ export function SessionsTable({
         <TableHeader>
           <TableRow>
             <TableHead className="pl-5">Account</TableHead>
-            <TableHead>From</TableHead>
-            <TableHead className={cn(paired && "xl:pr-5 2xl:pr-4")}>Since</TableHead>
-            <TableHead
-              className={cn("hidden pr-5 md:table-cell", paired && "xl:hidden 2xl:table-cell")}
-            >
-              Terminal
-            </TableHead>
+            <TableHead className="w-full">From</TableHead>
+            <TableHead className="max-md:pr-5">Since</TableHead>
+            <TableHead className="hidden pr-5 md:table-cell">Terminal</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {sessions.map((session) => (
             <TableRow key={`${session.tty}-${session.pid ?? session.user}`}>
               <TableCell className="pl-5 font-mono">{session.user}</TableCell>
-              <TableCell>
-                <Address ip={session.from} />
+              {/* The cell's hover is the address's: the mark's own names only
+                  the place, and it would stand over the cell's. */}
+              <TableCell
+                data-slot="session-from"
+                className="max-w-0"
+                title={addressTitle(session.from)}
+              >
+                <Address ip={session.from} className="pointer-events-none flex" />
               </TableCell>
               <TableCell
-                className={cn("text-muted-foreground", paired && "xl:pr-5 2xl:pr-4")}
+                className="whitespace-nowrap text-muted-foreground max-md:pr-5"
                 title={session.loginTime ? timestamp(session.loginTime) : undefined}
               >
                 {session.loginTime ? relativeTime(session.loginTime) : null}
               </TableCell>
-              <TableCell
-                className={cn(
-                  "hidden pr-5 font-mono text-muted-foreground md:table-cell",
-                  paired && "xl:hidden 2xl:table-cell",
-                )}
-              >
+              <TableCell className="hidden pr-5 font-mono text-muted-foreground md:table-cell">
                 {session.tty}
               </TableCell>
             </TableRow>
