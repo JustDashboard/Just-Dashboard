@@ -155,12 +155,6 @@ async function gate(page: Page, paths: string[]) {
 const view = (page: Page) => page.getByRole("tabpanel")
 /** A table's rows by their cells, so the last row's half-pixel border does not count. */
 const tableHeights = async (rows: Locator) => new Set(await rowHeights(rows))
-const heights = async (rows: Locator) =>
-  new Set(
-    (await Promise.all((await rows.all()).map((row) => row.boundingBox()))).map((box) =>
-      Math.round(box!.height),
-    ),
-  )
 
 test("the page opens on its line, its strip and the Overview, with no picture", async ({
   page,
@@ -599,12 +593,15 @@ for (const width of [1280, 390]) {
     await mockIntrusion(page)
     await page.goto("/security/intrusion?tab=crowdsec")
     await loaded(page)
-    await risen(page)
     // 192.0.2.77 was added by hand and has no country or network owner.
     const decisions = view(page).getByRole("table", { name: "Decisions in force" })
     const rows = decisions.locator("tbody tr")
+    // The table replaces the engine's reading rows, which `loaded` does not
+    // wait out; and a mark under a value wraps or not by its face's widths.
     await expect(rows).toHaveCount(8)
-    expect((await heights(rows)).size).toBe(1)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    expect((await tableHeights(rows)).size).toBe(1)
     const tops = (await Promise.all((await rows.all()).map((row) => row.boundingBox()))).map(
       (box) => box!.y,
     )
@@ -612,14 +609,15 @@ for (const width of [1280, 390]) {
     expect(steps.size).toBe(1)
     expect(
       (
-        await heights(
+        await tableHeights(
           view(page).getByRole("table", { name: "Alerts this server raised" }).locator("tbody tr"),
         )
       ).size,
     ).toBe(1)
     // The bouncers: one with a unit beside its kind, one without.
     expect(
-      (await heights(view(page).getByRole("table", { name: "Bouncers" }).locator("tbody tr"))).size,
+      (await tableHeights(view(page).getByRole("table", { name: "Bouncers" }).locator("tbody tr")))
+        .size,
     ).toBe(1)
 
     // The merged list: an address held twice and inside a broader block, and one held once.
@@ -633,7 +631,7 @@ for (const width of [1280, 390]) {
     const alerts = view(page).getByRole("table", { name: "Alert events" })
     await expect(alerts.locator("tbody tr")).toHaveCount(20)
     await risen(page)
-    expect((await heights(alerts.locator("tbody tr"))).size).toBe(1)
+    expect((await tableHeights(alerts.locator("tbody tr"))).size).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -1342,7 +1340,7 @@ test("Suricata reads its mode, its severities, its signatures and its latest ale
   await expect(signatures).toHaveCount(6)
   await expect(signatures.first()).toContainText("ET SCAN Suspicious inbound to MSSQL port 1433")
   await risen(page)
-  expect((await heights(signatures)).size).toBe(1)
+  expect((await tableHeights(signatures)).size).toBe(1)
 
   const alerts = section.getByRole("table", { name: "Alert events" }).locator("tbody tr")
   await expect(alerts).toHaveCount(20)

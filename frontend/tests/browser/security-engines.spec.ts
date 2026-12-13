@@ -443,17 +443,19 @@ test("a decision's address is read whole: IPv4 on one line at a phone's width, I
     await page.setViewportSize({ width, height })
     await page.goto(CROWDSEC)
     await loaded(page)
-    await risen(page)
-    await page.evaluate(() => document.fonts.ready)
     const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
     const cells = decisions.locator("[data-decision] td:first-child")
+    // `loaded` does not wait out the engine's reading rows: the table first,
+    // or the check below passes over no cells at all.
+    const ipv6 = decisions.locator(`[data-decision] td:first-child`, { hasText: wide })
+    await expect(ipv6).toContainText(wide)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
     // Nothing cut: no cell holds more than it shows.
     const cut = await cells.evaluateAll((tds) =>
       tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent),
     )
     expect(cut, `cut at ${width}`).toEqual([])
-    const ipv6 = decisions.locator(`[data-decision] td:first-child`, { hasText: wide })
-    await expect(ipv6).toContainText(wide)
     if (width === 390) {
       // An IPv4 address is one line, and its rows are one height; the IPv6
       // address takes lines of its own.
