@@ -10,7 +10,7 @@ import {
 } from "@/components/logs/service-logs"
 import { useAddressLineVerbs } from "@/components/security/log-section"
 import { ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { LogPaneWaiting } from "@/components/security/view-frame"
 
 /**
  * The lines whose address a deny answers: every strike and ban, and the ones
@@ -86,12 +86,7 @@ export function IntrusionLog({
     )
   // fail2ban's files are still being asked after: the pane waits for them
   // rather than opening on another engine's unit and moving.
-  if (fail2ban && !own && !fail2ban.error)
-    return (
-      <div className="max-sm:px-5">
-        <LoadingRows rows={8} hold />
-      </div>
-    )
+  if (fail2ban && !own && !fail2ban.error) return <LogPaneWaiting label="Reading fail2ban's log" />
   if (sources.length === 0) return null
   return (
     <ServiceLogs

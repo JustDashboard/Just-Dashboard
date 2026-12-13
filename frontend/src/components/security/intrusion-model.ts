@@ -32,7 +32,7 @@ export const ENGINE_NAME: Record<EngineId, string> = {
   suricata: "Suricata",
 }
 
-/** What each engine reads, in the Overview's engines table. */
+/** What each engine reads, under its name on the Overview's engine cards. */
 export const ENGINE_READS: Record<EngineId, string> = {
   fail2ban: "the logs",
   crowdsec: "logs and peers",
@@ -236,6 +236,30 @@ export function suricataStanding(view: SuricataView | undefined, admin: boolean)
   }
 }
 
+/**
+ * What an engine's card says where it has no figure to draw, as one short
+ * phrase rather than a bare dash: that it is not on this host, that it is not
+ * this reader's, what a stopped fail2ban means, where to look for why a read
+ * failed or why a running fail2ban is silent, and how many jails a fail2ban
+ * that protects nothing has. Nothing while it is still being read.
+ */
+export function engineNote(engine: EngineStanding): string | undefined {
+  switch (engine.kind) {
+    case "unknown":
+      return undefined
+    case "absent":
+      return "not on this server"
+    case "closed":
+      return "administrators only"
+    case "unread":
+      return "open it to see why"
+    case "stopped":
+      if (engine.id === "fail2ban")
+        return engine.word === "not answering" ? "open it to see why" : "bans nobody while stopped"
+  }
+  return engine.count ?? "—"
+}
+
 /** An engine whose read failed: it is not known to be absent, stopped or working. */
 function unread(standing: EngineStanding): EngineStanding {
   return { id: standing.id, name: standing.name, kind: "unread", tone: "warning", word: "not read" }
@@ -277,8 +301,8 @@ export function tabFor(requested: string | null | undefined): IntrusionTab {
 
 /**
  * The views the strip carries. The Overview always; an engine's view when it
- * is installed (an engine that is not is one row of the Overview's engines
- * table, with its way to install it, not a tab with an empty page); the log
+ * is installed (an engine that is not is one of the Overview's engine cards,
+ * with its way to install it, not a tab with an empty page); the log
  * when any engine is; and whatever the address asks for, so a link to an
  * engine that is not installed opens its install step.
  *

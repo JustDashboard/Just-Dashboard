@@ -28,7 +28,6 @@ import {
   LoginList,
   LoginTable,
   NothingRow,
-  READING,
   TABLE_ROW,
   noRecord,
 } from "@/components/security/logins-table"
@@ -92,18 +91,16 @@ export function FailedView({
 
   if (noRecord(error) && !data) {
     return (
-      <div className={READING}>
-        <EmptyState
-          data-slot="no-record"
-          title="No failed-login record can be read on this server"
-          description={error?.message}
-          action={
-            <Button asChild size="xs" variant="outline">
-              <Link href="/packages">Packages</Link>
-            </Button>
-          }
-        />
-      </div>
+      <EmptyState
+        data-slot="no-record"
+        title="No failed-login record can be read on this server"
+        description={error?.message}
+        action={
+          <Button asChild size="xs" variant="outline">
+            <Link href="/packages">Packages</Link>
+          </Button>
+        }
+      />
     )
   }
 
@@ -111,7 +108,7 @@ export function FailedView({
     blocking.blocked.includes(address) ? ["firewall"] : blockedBy(address, blocks.data, denied)
   const none = data && data.attempts === 0
   return (
-    <div className={READING}>
+    <>
       <WindowLine summary={data} hours={hours} onHours={onHours} />
       {error && !data ? (
         <ErrorState error={error} onRetry={refresh} retryable what="failed attempts" />
@@ -137,7 +134,7 @@ export function FailedView({
           )}
         </>
       )}
-    </div>
+    </>
   )
 }
 

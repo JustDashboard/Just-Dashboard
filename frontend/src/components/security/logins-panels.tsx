@@ -32,11 +32,11 @@ import {
 } from "@/components/security/logins-reading"
 import { SessionsView } from "@/components/security/logins-sessions"
 import { HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
-import { HEAD_LINE, ViewHead, ViewStrip } from "@/components/security/view-frame"
+import { HEAD_LINE, ReadingView, ViewHead, ViewStrip } from "@/components/security/view-frame"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { Status } from "@/components/status-dot"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 
@@ -123,7 +123,9 @@ export function LoginsPanels() {
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
       <Page fill="workspace">
         {/* The line, the strip and every view stand on one column
-            (`view-frame.tsx`), as on the section's other pages. */}
+            (`view-frame.tsx`), as on the section's other pages: each view is
+            a `ReadingView`, which scrolls in its own box, so a table's
+            heading holds to the top of it. */}
         <ViewHead>
           <PageContext title="Logins" />
           <LoginsIdentity
@@ -159,7 +161,7 @@ export function LoginsPanels() {
             ]}
             value={tab}
           />
-          <TabsContent value="sessions" className={scroller(tab === "sessions")}>
+          <ReadingView value="sessions" open={tab === "sessions"}>
             <SessionsView
               sessions={sessions}
               history={history}
@@ -169,8 +171,8 @@ export function LoginsPanels() {
               admin={admin}
               onBlocked={refreshFirewall}
             />
-          </TabsContent>
-          <TabsContent value="history" className={scroller(tab === "history")}>
+          </ReadingView>
+          <ReadingView value="history" open={tab === "history"}>
             {visited.has("history") && (
               <HistoryView
                 history={history}
@@ -181,9 +183,9 @@ export function LoginsPanels() {
                 }}
               />
             )}
-          </TabsContent>
+          </ReadingView>
           {admin && (
-            <TabsContent value="failed" className={scroller(tab === "failed")}>
+            <ReadingView value="failed" open={tab === "failed"}>
               {visited.has("failed") && (
                 <FailedView
                   summary={summary}
@@ -197,16 +199,13 @@ export function LoginsPanels() {
                   }}
                 />
               )}
-            </TabsContent>
+            </ReadingView>
           )}
         </Tabs>
       </Page>
     </Workspace>
   )
 }
-
-/** A reading view scrolls in its own box, so a table's heading holds to the top of it. */
-const scroller = (open: boolean) => cn("min-h-0 flex-1 overflow-y-auto", open && "animate-rise")
 
 /**
  * The line the page opens on: this server, how many are signed in, and a
