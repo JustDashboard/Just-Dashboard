@@ -208,9 +208,10 @@ export function shortType(type: string) {
 
 /**
  * The server's own keys, as a client is asked to trust them on its first
- * connection: what to compare that prompt with. It runs the column's width,
- * so the fingerprint is whole wherever the file beside it is drawn; where it
- * is cut (a phone), its hover holds it whole.
+ * connection: what to compare that prompt with. Where the file is drawn
+ * beside it (from `lg`) the fingerprint keeps its whole width and the file's
+ * path gives way, whole in its hover; on a phone the fingerprint is cut, and
+ * its hover holds it whole.
  */
 export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   return (
@@ -221,7 +222,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
           <TableRow>
             <TableHead className="w-36 pl-5">Type</TableHead>
             <TableHead>Fingerprint</TableHead>
-            <TableHead className="hidden pr-5 lg:table-cell">File</TableHead>
+            <TableHead className="hidden w-full pr-5 lg:table-cell">File</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -237,12 +238,15 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
               </TableCell>
               <TableCell
                 data-slot="host-key-fingerprint"
-                className="max-w-0 truncate font-mono max-lg:pr-5"
+                className="max-w-0 truncate font-mono max-lg:pr-5 lg:max-w-none"
                 title={key.fingerprint}
               >
                 {key.fingerprint}
               </TableCell>
-              <TableCell className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell">
+              <TableCell
+                className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell"
+                title={key.file}
+              >
                 {key.file}
               </TableCell>
             </TableRow>

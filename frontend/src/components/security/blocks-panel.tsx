@@ -364,7 +364,8 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
     <TableRow data-slot="blocked-row" data-value={entry.value}>
       {/* A phone's column holds a range and no more: the mark for the
           reader's own address leads the second line there, and stands beside
-          the address once the column holds both. */}
+          the address from `@3xl`, where the address gives way before the
+          mark (`AddressLine`). */}
       <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%] @5xl/blocks:w-[22%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={entry.value} />

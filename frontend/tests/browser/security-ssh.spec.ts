@@ -137,9 +137,12 @@ const sessions = [
 
 /** A session from an IPv6 address, the longest an address is. */
 const V6 = "2001:db8:85a3:1f2e:8a2e:370:7334:1a2b"
+/** A name wtmp wrote where the resolver gave it one, for an address. */
+const HOST = "c-73-21-100-200.hsd1.ca.comcast.net"
 const withV6 = [
   ...sessions,
   { user: "ubuntu", tty: "pts/2", from: V6, loginTime: iso(90), pid: 4400, isSsh: true },
+  { user: "deploy", tty: "pts/3", from: HOST, loginTime: iso(120), pid: 4410, isSsh: true },
 ]
 
 const bar = (page: Page) => page.getByRole("region", { name: "Save changes" })
@@ -430,19 +433,43 @@ test("a pressed count pressed again lets its narrowing go, and so does a filter 
   await expect(failed()).toHaveAccessibleName(/, show only its lines$/)
 
   // Narrowed by the tile, then changed in the Log: the tile is not pressed
-  // any more, and the Log opened again is the reader's, not the tile's.
+  // any more, the tile whose lines the Log now shows is, and the Log opened
+  // again is the reader's, not the tile's.
   await failed().click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
   await page.getByRole("button", { name: /^Accepted\b/ }).click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
   await overview()
   await expect(failed()).toHaveAttribute("aria-pressed", "false")
-  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
+  const accepted = reading(page, "Accepted logins").getByRole("button")
+  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(1)
+  await expect(accepted).toHaveAttribute("aria-pressed", "true")
   const opened = logs.sockets.length
   await views(page).getByRole("tab", { name: "Log" }).click()
   await expect(page.getByLabel("Log lines")).toBeVisible()
   await expect.poll(() => logs.sockets.length).toBeGreaterThan(opened)
   expect(logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
+
+  // The narrowing is the Log's, kept for the tab: the page opened again
+  // draws the tile it matches as pressed.
+  await page.reload()
+  await loaded(page)
+  await overview()
+  await expect(accepted).toHaveAttribute("aria-pressed", "true")
+})
+
+test("a press left before the Log took it is not drawn as pressed", async ({ page }) => {
+  await mock(page)
+  // The auth log's source is held, so the pane never takes the ask.
+  const release = await gate(page, ["/logs/source"])
+  await page.goto("/security/ssh")
+  await expect(line(page)).toBeVisible()
+  const failed = reading(page, "Failed attempts").getByRole("button")
+  await failed.click()
+  await expect(page).toHaveURL(/tab=log/)
+  await views(page).getByRole("tab", { name: "Overview" }).click()
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+  release()
 })
 
 test("the keys table names every key, and the host's own keys are listed", async ({ page }) => {
@@ -483,14 +510,16 @@ test("who is signed in now is drawn only when somebody is", async ({ page }) => 
   ).toHaveAttribute("href", "/security/logins")
 })
 
-test("nothing on the Overview moves when who is signed in lands", async ({ page }) => {
+test("nothing on the Overview moves when who is signed in lands, and only its tables wait", async ({
+  page,
+}) => {
   // From 2xl the sessions stand beside the ways, which narrows them, and
   // Authorized keys stand under both: a session read that landed after the
-  // Overview was drawn moved both under the reader.
+  // tables were drawn moved both under the reader.
   await page.setViewportSize({ width: 1720, height: 1000 })
   await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
   const release = await gate(page, ["/ssh-sessions"])
-  // Every frame from the first one the blocks are drawn in: the ways'
+  // Every frame from the first one the tables are drawn in: the ways'
   // width, and how far under the Overview's top the keys stand.
   await page.addInitScript(() => {
     const seen: { ways: number; keys: number }[] = []
@@ -508,11 +537,22 @@ test("nothing on the Overview moves when who is signed in lands", async ({ page 
     }
     requestAnimationFrame(frame)
   })
+  const config = page.waitForResponse((response) => response.url().includes("/api/v1/ssh/config"))
   await page.goto("/security/ssh")
-  await expect(line(page)).toContainText("reading")
-  // The views wait for the first answer of who is in, under the head.
-  await page.waitForTimeout(400)
+  await config
+  // The configuration is in: the line, the strip and the day's counts stand,
+  // and the tables wait for who is in.
+  await expect(page.locator("[data-slot=ssh-overview]")).toBeVisible()
+  await expect(page.locator("[data-slot=day-counts]")).toBeVisible()
+  await expect(page.locator("[data-slot=ssh-overview] [data-slot=loading-label]")).toHaveText(
+    "Reading who is signed in",
+  )
   await expect(ways(page)).toHaveCount(0)
+  // Settings need no sessions, and do not wait for them.
+  await views(page).getByRole("tab", { name: "Settings" }).click()
+  await expect(page.locator("[data-slot=ssh-setting]").first()).toBeVisible()
+  await views(page).getByRole("tab", { name: "Overview" }).click()
+  await page.evaluate(() => document.fonts.ready)
   release()
   await expect(page.getByRole("table", { name: "Signed in over SSH" })).toBeVisible()
   await risen(page)
@@ -527,7 +567,7 @@ test("nothing on the Overview moves when who is signed in lands", async ({ page 
 
 /* Layout */
 
-for (const width of [1280, 1720, 2000]) {
+for (const width of [1100, 1280, 1720, 2000]) {
   test(`the ways keep their detail, a fingerprint and an address are whole, and no row grows, at ${width}`, async ({
     page,
   }) => {
@@ -590,6 +630,18 @@ for (const width of [1280, 1720, 2000]) {
     for (const cell of (await whole(from)).filter((c) => !c.text?.includes(":")))
       expect(cell.cut, cell.text!).toBe(false)
     await expect(from.filter({ hasText: "2001:db8" })).toHaveAttribute("title", `${V6}, internet`)
+    // A host name is cut inside its cell too, never drawn over Since.
+    await expect(from.filter({ hasText: "comcast" })).toHaveAttribute("title", HOST)
+    const inside = await from.evaluateAll((cells) =>
+      cells.map((cell) => {
+        const box = cell.getBoundingClientRect()
+        const right = box.right - parseFloat(getComputedStyle(cell).paddingRight)
+        return [...cell.querySelectorAll("*")].every(
+          (child) => child.getBoundingClientRect().right <= right + 0.5,
+        )
+      }),
+    )
+    expect(inside).not.toContain(false)
     expect(new Set(await rowHeights(table.locator("tbody tr"))).size).toBe(1)
     const container = table.locator("xpath=..")
     expect(
@@ -1411,6 +1463,25 @@ for (const width of [1280, 1720]) {
     expect(view.y + view.height - (floating.y + floating.height)).toBeLessThanOrEqual(24)
   })
 }
+
+test("a directive brought into view by focus stands clear of the save bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await risen(page)
+  // From the top, as Tab brings each field in: the scroller stops short of
+  // the bar at its foot, so the field is not left under it.
+  const target = page.locator("[data-slot=settings-column] [role=switch]").last()
+  await page.getByRole("tabpanel").evaluate((node) => (node.scrollTop = 0))
+  await target.focus()
+  await expect(target).toBeFocused()
+  const field = (await target.boundingBox())!
+  const floating = (await bar(page).boundingBox())!
+  expect(field.y + field.height).toBeLessThanOrEqual(floating.y)
+})
 
 test.describe("the save bar on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })

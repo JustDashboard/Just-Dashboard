@@ -93,15 +93,16 @@ export function SSHPanel() {
     [],
     { enabled: admin },
   )
-  // Who is signed in is asked beside the configuration, and the views wait
-  // for its first answer too: a session landing after the Overview was drawn
-  // put a table beside the ways in, which narrowed them, and pushed
-  // Authorized keys down under the reader.
+  // Who is signed in is asked once sshd is there to sign in through, and the
+  // Overview's tables wait for its first answer: a session landing after
+  // they were drawn put a table beside the ways in, which narrowed them, and
+  // pushed Authorized keys down under the reader. Settings and the Log need
+  // no sessions and do not wait for them.
   const sessions = usePoll<LoginSession[]>(
     (signal) => get("/ssh-sessions", undefined, signal),
     30_000,
     [],
-    { enabled: admin },
+    { enabled: admin && data?.available === true },
   )
   const [sessionsRead, setSessionsRead] = useState(false)
   if (!sessionsRead && (sessions.data !== undefined || sessions.error !== undefined))
@@ -153,8 +154,15 @@ export function SSHPanel() {
       </Frame>
     )
   }
-  if (!sessionsRead) return waiting
-  return <SSHBody config={data} header={header} refresh={refresh} sessions={sessions.data} />
+  return (
+    <SSHBody
+      config={data}
+      header={header}
+      refresh={refresh}
+      sessions={sessions.data}
+      sessionsRead={sessionsRead}
+    />
+  )
 }
 
 /**
@@ -162,6 +170,8 @@ export function SSHPanel() {
  * and levels the press sets (`useReadingPress`), whatever words are typed.
  */
 function asksFor(filter: LogFilterState, reading: LensReading) {
+  // A count that narrows nothing would match every unfiltered log.
+  if (Object.keys(reading.fields ?? {}).length === 0 && !reading.levels?.length) return false
   return filterEquals(
     filter,
     withAsk(filter, { fields: reading.fields ?? {}, levels: reading.levels ?? [] }),
@@ -194,12 +204,15 @@ function SSHBody({
   header,
   refresh,
   sessions,
+  sessionsRead,
 }: {
   config: SSHDConfig
   header: React.ReactNode
   refresh: () => void
   /** Who is signed in now, as its first read answered it and every poll since. */
   sessions?: LoginSession[]
+  /** The first read of who is signed in has answered, or failed. */
+  sessionsRead: boolean
 }) {
   const { can } = useAuth()
   const [tab, setTab] = useDetailTab(VIEWS)
@@ -269,25 +282,28 @@ function SSHBody({
   // they had since cleared.
   if (view !== "log" && ask) dropAsk()
 
-  // The count the log is narrowed to, drawn pressed on the Overview. It is
-  // held from when the log's filter is what it asked for, and let go when the
-  // filter is anything else: a narrowing cleared or changed in the Log is not
-  // that count any more. The filter is the pane's own, kept for the tab.
+  // The count the log is narrowed to, drawn pressed on the Overview: read
+  // from the Log's own filter, kept for the tab, so a narrowing cleared or
+  // changed in the Log, or one asked but left before the pane took it, is
+  // not drawn as pressed, and one kept from an earlier visit is. Two counts
+  // can ask the same lines (failed attempts, attackers): the one pressed on
+  // this visit is drawn, else the first.
   const [logFilter] = useSessionState<LogFilterState>(`${SSH_LOG_KEY}.filter`, EMPTY_FILTER)
-  const [pressed, setPressed] = useState<{ reading: LensReading; held: boolean }>()
-  const narrowed = pressed !== undefined && asksFor(logFilter, pressed.reading)
-  if (pressed && !pressed.held && narrowed) setPressed({ ...pressed, held: true })
-  else if (pressed?.held && !narrowed) setPressed(undefined)
+  const [chosen, setChosen] = useState<string>()
+  const narrowedTo = readings.tiles
+    .map((tile) => tile.reading)
+    .filter((reading) => asksFor(logFilter, reading))
+  const pressed = (narrowedTo.find((reading) => reading.id === chosen) ?? narrowedTo[0])?.id
 
   // A press opens the Log on the lines a count counts; the pressed count
   // pressed again opens it on every line.
   const press = (reading: LensReading) => {
-    if (pressed?.reading.id === reading.id) {
+    if (pressed === reading.id) {
       narrow()
-      setPressed(undefined)
+      setChosen(undefined)
     } else {
       narrow(reading)
-      setPressed({ reading, held: false })
+      setChosen(reading.id)
     }
     choose("log")
   }
@@ -439,14 +455,21 @@ function SSHBody({
               staged={staged}
               readings={readings}
               logUnread={logUnread}
-              pressed={pressed?.reading.id}
+              pressed={pressed}
               sessions={sessions}
+              sessionsRead={sessionsRead}
               onSetting={openSetting}
               onPress={press}
             />
           </ReadingView>
 
-          <ReadingView value="settings" open={view === "settings"}>
+          {/* The save bar stands at the form's foot in this scroller, about
+              88px with its room: a directive reached by Tab stops above it. */}
+          <ReadingView
+            value="settings"
+            open={view === "settings"}
+            scrollClassName="[scroll-padding-bottom:calc(var(--bottom-occupied,0px)+6rem)]"
+          >
             <SSHSettings
               config={config}
               pending={pending}

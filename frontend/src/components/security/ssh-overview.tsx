@@ -5,6 +5,7 @@ import type { LoginSession, SSHDConfig } from "@/lib/types"
 import type { Finding } from "@/components/finding-list"
 import { InfoTip } from "@/components/form"
 import { cn } from "@/lib/utils"
+import { LoadingRows } from "@/components/loading"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
 import { Section } from "@/components/section"
 import { NeedsAttention } from "@/components/security/attention"
@@ -46,6 +47,7 @@ export function SSHOverview({
   logUnread,
   pressed,
   sessions,
+  sessionsRead,
   onSetting,
   onPress,
 }: {
@@ -58,6 +60,8 @@ export function SSHOverview({
   /** The reading the Log view was last narrowed to. */
   pressed?: string
   sessions?: LoginSession[]
+  /** Who is signed in has answered once: until then the tables wait. */
+  sessionsRead: boolean
   onSetting: (key: string) => void
   onPress: (reading: LensReading) => void
 }) {
@@ -130,19 +134,27 @@ export function SSHOverview({
           reason in, from 1280 to about 1500px. The host's keys are not
           paired: a fingerprint is compared whole with a client's prompt, and
           in the 5fr column it was cut. */}
-      <div
-        className={cn(
-          "grid min-w-0 items-start gap-8",
-          beside && "2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
-        )}
-      >
-        <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />
-        {beside && <SessionsTable sessions={live} />}
-      </div>
+      {/* The tables wait for who is signed in, which decides whether the ways
+          stand alone or beside the sessions; what is above them does not. */}
+      {sessionsRead ? (
+        <>
+          <div
+            className={cn(
+              "grid min-w-0 items-start gap-8",
+              beside && "2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+            )}
+          >
+            <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />
+            {beside && <SessionsTable sessions={live} />}
+          </div>
 
-      {hostKeys.length > 0 && <HostKeysTable keys={hostKeys} />}
+          {hostKeys.length > 0 && <HostKeysTable keys={hostKeys} />}
 
-      {keysBlock}
+          {keysBlock}
+        </>
+      ) : (
+        <LoadingRows rows={6} label="Reading who is signed in" />
+      )}
     </div>
   )
 }

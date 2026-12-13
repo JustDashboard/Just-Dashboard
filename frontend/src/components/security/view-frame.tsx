@@ -31,9 +31,16 @@ export const HEAD_LINE = "border-b-0 pb-0"
  *
  * From `md`: a phone's scrollbars take no room, and a gutter held there
  * (Chromium holds one even for a scrollbar it hides) took a log's last
- * pixels of the screen's width.
+ * pixels of the screen's width. A desktop window narrower than `md` with
+ * scrollbars that take room keeps the half-scrollbar shift; a width is all
+ * there is to tell a phone from it by, and a phone losing 15px of its log
+ * costs more.
+ *
+ * A field reached by Tab stops short of the bars the bottom stack holds, as
+ * in the shell's own scroller (`--bottom-occupied`, globals.css).
  */
-export const VIEW_SCROLL = "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable]"
+export const VIEW_SCROLL =
+  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-occupied,0px)+0.5rem)]"
 
 /**
  * A band of the frame that does not scroll (the head, the strip), its
@@ -120,16 +127,19 @@ export function ReadingView({
   value,
   open,
   className,
+  scrollClassName,
   children,
 }: {
   value: string
   /** It is the view on screen: it rises once as it opens. */
   open: boolean
   className?: string
+  /** The scroller's own, where a view holds a bar of its own at its foot. */
+  scrollClassName?: string
   children: React.ReactNode
 }) {
   return (
-    <TabsContent value={value} className={cn(VIEW_SCROLL, open && "animate-rise")}>
+    <TabsContent value={value} className={cn(VIEW_SCROLL, open && "animate-rise", scrollClassName)}>
       <div className={cn(COLUMN, GUTTER, VIEW_TOP, "flex min-w-0 flex-col gap-8 pb-10", className)}>
         {children}
       </div>

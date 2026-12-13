@@ -88,8 +88,14 @@ export function Address({
    */
   title?: string
 }) {
+  // A name is cut as an address is, so a reverse-DNS host in a narrow cell
+  // ends in an ellipsis rather than over the cell beside it.
   if (!isAddress(ip)) {
-    return <span className={cn("font-mono", className)}>{ip}</span>
+    return (
+      <span className={cn("inline-flex min-w-0 items-center", className)} title={title}>
+        <span className="truncate font-mono">{ip}</span>
+      </span>
+    )
   }
   const network = networkOf(ip)
   const Glyph = NETWORK_GLYPH[network.kind]

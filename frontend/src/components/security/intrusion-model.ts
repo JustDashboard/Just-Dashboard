@@ -1,4 +1,4 @@
-import { plural } from "@/lib/format"
+import { grouped, plural } from "@/lib/format"
 import type {
   BlockedEntry,
   BlocksView,
@@ -120,7 +120,7 @@ export function fail2banStanding(status: Fail2banStatus | undefined): EngineStan
     kind: "watching",
     tone: "running",
     word: "running",
-    count: `${banned.toLocaleString()} banned now · ${jails}`,
+    count: `${grouped(banned)} banned now · ${jails}`,
     figure: { value: banned, unit: "banned now", more: jails },
   }
 }
@@ -149,7 +149,7 @@ export function jailState(jail: Fail2banJail): {
   if (jail.error) return { tone: "warning", word: "not answering" }
   if (readsNothing(jail)) return { tone: "danger", word: "reads nothing" }
   if (jail.currentlyBanned > 0)
-    return { tone: "warning", word: `${jail.currentlyBanned.toLocaleString()} banned now` }
+    return { tone: "warning", word: `${grouped(jail.currentlyBanned)} banned now` }
   return { tone: "running", word: "watching" }
 }
 
@@ -197,7 +197,7 @@ export function crowdsecStanding(view: CrowdSecView | undefined): EngineStanding
  */
 export function crowdsecDecisionCount(view: CrowdSecView): string {
   const total = crowdsecDecisionTotal(view)
-  if (total.atLeast) return `${total.value.toLocaleString("en")}+ decisions`
+  if (total.atLeast) return `${grouped(total.value)}+ decisions`
   return plural(total.value, "decision")
 }
 
@@ -256,6 +256,10 @@ export function engineNote(engine: EngineStanding): string | undefined {
     case "stopped":
       if (engine.id === "fail2ban")
         return engine.word === "not answering" ? "open it to see why" : "bans nobody while stopped"
+      break
+    case "failing":
+      // "no jail" beside the name and "0 jails" under it said one thing twice.
+      if (engine.id === "fail2ban" && engine.word === "no jail") return "bans nobody without a jail"
   }
   return engine.count ?? "—"
 }
@@ -605,10 +609,4 @@ export function holderWords(source: BlockedEntry["sources"][number]): string {
     case "firewall":
       return `firewall rule ${source.ref}`
   }
-}
-
-/** The flag a two-letter country code spells in regional indicators, where it is one. */
-export function flagOf(code?: string) {
-  if (!code || !/^[A-Za-z]{2}$/.test(code)) return undefined
-  return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
 }

@@ -5,12 +5,14 @@ import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
 import { get, post } from "@/lib/api"
-import { relativeTime } from "@/lib/format"
+import { grouped, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { BanSummary, BlocksView, JailBan, JailBans, JailPolicy } from "@/lib/types"
 import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { Bone } from "@/components/bone"
 import { Fact } from "@/components/fact-line"
 import type { Finding } from "@/components/finding-list"
 import { NeedsAttention } from "@/components/security/attention"
@@ -428,18 +430,23 @@ function BannedNow({
     }
   }
   const list = bans.data?.bans ?? []
+  const reading = waiting || (bans.loading && !bans.data)
+  // While the list is read, the table it will be: fail2ban's status has
+  // already said how many it holds, so the rows under it stand where they
+  // will (to a screenful; past that the blocks under it are out of sight).
+  const held = reading && total !== undefined ? Math.min(total, WAITING_BANS) : undefined
   return (
     <Section title="Banned now" count={total}>
       {bans.error && !bans.data ? (
         <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
-      ) : waiting || (bans.loading && !bans.data) ? (
+      ) : reading && held === undefined ? (
         <LoadingRows rows={3} hold />
-      ) : list.length === 0 ? (
+      ) : (reading ? held === 0 : list.length === 0) ? (
         <EmptyNote>Nobody is banned right now.</EmptyNote>
       ) : (
         <div className="@container/banned flex min-w-0 flex-col gap-3">
           <Panel framed>
-            <Table aria-label="Banned addresses">
+            <Table aria-label="Banned addresses" aria-busy={reading || undefined}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-5">Address</TableHead>
@@ -452,45 +459,50 @@ function BannedNow({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.map((ban) => (
-                  <BanRow
-                    key={ban.ip}
-                    ban={ban}
-                    times={times.get(ban.ip)}
-                    mine={Boolean(client && covers(ban.ip, client))}
-                    verbs={
-                      admin
-                        ? [
-                            {
-                              key: "unban",
-                              label: "Release",
-                              icon: LockOpen,
-                              disabled: busy === ban.ip,
-                              run: () =>
-                                void act(ban.ip, "unban", { ip: ban.ip }, `${ban.ip} released`),
-                            },
-                            {
-                              key: "ignore",
-                              label: "Never ban",
-                              icon: Shield,
-                              disabled: busy === ban.ip,
-                              run: () =>
-                                void act(
-                                  ban.ip,
-                                  "ignore",
-                                  { ip: ban.ip, add: true },
-                                  `${ban.ip} is never banned by ${name}`,
-                                ),
-                            },
-                          ]
-                        : []
-                    }
-                  />
-                ))}
+                {reading &&
+                  Array.from({ length: held ?? 0 }, (_, index) => (
+                    <BanRow key={index} mine={false} verbs={admin ? WAITING_VERBS : []} />
+                  ))}
+                {!reading &&
+                  list.map((ban) => (
+                    <BanRow
+                      key={ban.ip}
+                      ban={ban}
+                      times={times.get(ban.ip)}
+                      mine={Boolean(client && covers(ban.ip, client))}
+                      verbs={
+                        admin
+                          ? [
+                              {
+                                key: "unban",
+                                label: "Release",
+                                icon: LockOpen,
+                                disabled: busy === ban.ip,
+                                run: () =>
+                                  void act(ban.ip, "unban", { ip: ban.ip }, `${ban.ip} released`),
+                              },
+                              {
+                                key: "ignore",
+                                label: "Never ban",
+                                icon: Shield,
+                                disabled: busy === ban.ip,
+                                run: () =>
+                                  void act(
+                                    ban.ip,
+                                    "ignore",
+                                    { ip: ban.ip, add: true },
+                                    `${ban.ip} is never banned by ${name}`,
+                                  ),
+                              },
+                            ]
+                          : []
+                      }
+                    />
+                  ))}
               </TableBody>
             </Table>
           </Panel>
-          {bans.data?.capped && total !== undefined && (
+          {!reading && bans.data?.capped && total !== undefined && (
             <span className="numeric text-hint text-muted-foreground">
               {list.length.toLocaleString()} of {total.toLocaleString()} listed
             </span>
@@ -501,28 +513,47 @@ function BannedNow({
   )
 }
 
+/** The most rows a jail's bans wait on: a screenful. */
+const WAITING_BANS = 12
+
+/** The menu a waiting row holds, unseen, so it is as tall as the row that lands. */
+const WAITING_VERBS: Verb[] = [
+  { key: "unban", label: "Release", icon: LockOpen, disabled: true, run: () => {} },
+]
+
+/**
+ * A ban the jail holds, or without one the row a ban will be while the list
+ * is read: a bone for the address and every other cell its height and no
+ * more, the menu there but unseen.
+ */
 function BanRow({
   ban,
   times,
   mine,
   verbs,
 }: {
-  ban: JailBan
+  ban?: JailBan
   times?: number
   mine: boolean
   verbs: Verb[]
 }) {
-  const until = ban.permanent ? "for good" : ban.until ? relativeTime(ban.until) : "—"
-  const since = ban.since ? relativeTime(ban.since) : undefined
+  const until = !ban
+    ? "\u00a0"
+    : ban.permanent
+      ? "for good"
+      : ban.until
+        ? relativeTime(ban.until)
+        : "—"
+  const since = ban?.since ? relativeTime(ban.since) : undefined
   return (
-    <TableRow data-slot="ban-row">
+    <TableRow data-slot={ban ? "ban-row" : "ban-row-waiting"}>
       {/* A phone's column holds the address and no more: there the mark for
           the reader's own address leads a second line, which says when it was
           banned (that column is a desk's), and every row has it, so every row
           is one height. */}
-      <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[36%]">
+      <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[40%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
-          <AddressLine value={ban.ip} />
+          {ban ? <AddressLine value={ban.ip} /> : <Bone className="w-28" />}
           {mine && (
             <Tag tone="danger" className="hidden shrink-0 @2xl/banned:inline-flex">
               {YOUR_ADDRESS}
@@ -535,16 +566,18 @@ function BanRow({
         </span>
       </TableCell>
       <TableCell className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:table-cell">
-        {since ?? "—"}
+        {ban ? (since ?? "—") : "\u00a0"}
       </TableCell>
       <TableCell className="numeric w-full py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:w-auto">
         {until}
       </TableCell>
       <TableCell className="numeric hidden py-2.5 text-right text-muted-foreground @2xl/banned:table-cell">
-        {times ? `${times.toLocaleString()}×` : "—"}
+        {!ban ? "\u00a0" : times ? `${grouped(times)}×` : "—"}
       </TableCell>
-      <TableCell className="py-2 pr-5 text-right">
-        {verbs.length > 0 && <VerbMenu verbs={verbs} label={`Actions for ${ban.ip}`} />}
+      <TableCell className={cn("py-2 pr-5 text-right", !ban && "[&>*]:invisible")}>
+        {verbs.length > 0 && (
+          <VerbMenu verbs={verbs} label={ban ? `Actions for ${ban.ip}` : "Actions"} />
+        )}
       </TableCell>
     </TableRow>
   )
@@ -566,7 +599,8 @@ function JailLog({
     blockOn: OFFENCES,
   })
   const sources = useMemo(() => (log.data ? [log.data] : []), [log.data])
-  // Narrowed to the jail once, as the pane opens; the reader can widen it.
+  // Narrowed to the jail each time the Log view opens (the pane mounts with
+  // it): this page's log is the jail's. The reader can widen it while there.
   const ask = useMemo(() => ({ key: `jail-${name}`, fields: { jail: [name] } }), [name])
   if (log.error && !log.data)
     return (

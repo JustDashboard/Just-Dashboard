@@ -6,7 +6,6 @@ import {
   fail2banFault,
   fail2banSilentWord,
   fail2banStanding,
-  flagOf,
   intrusionFindings,
   jailState,
   policyWords,
@@ -228,7 +227,7 @@ test("a card with no figure says why in a few words, never a bare dash", () => {
   const silent = { ...stopped, fault: { unit: "active" } }
   expect(note(fail2banStanding(silent))).toBe("open it to see why")
   // Running and protecting nothing, it says how many jails it has.
-  expect(note(fail2banStanding({ ...running, jails: [] }))).toBe("0 jails")
+  expect(note(fail2banStanding({ ...running, jails: [] }))).toBe("bans nobody without a jail")
 })
 
 test("Suricata says whether it can drop, and is closed to a reader", () => {
@@ -490,14 +489,6 @@ test("passwords on SSH are a finding only where no jail watches it", () => {
     }),
   ).toEqual([])
   expect(intrusionFindings({ engines, fail2ban: nginxOnly, sshPasswords: false })).toEqual([])
-})
-
-test("a country code is its flag, and anything else is nothing", () => {
-  expect(flagOf("nl")).toBe("🇳🇱")
-  expect(flagOf("CN")).toBe("🇨🇳")
-  expect(flagOf("")).toBeUndefined()
-  expect(flagOf("NLD")).toBeUndefined()
-  expect(flagOf(undefined)).toBeUndefined()
 })
 
 test("an engine whose read failed is not read, and the page stops waiting on it", () => {

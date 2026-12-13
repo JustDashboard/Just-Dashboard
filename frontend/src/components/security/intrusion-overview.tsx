@@ -69,7 +69,7 @@ export function IntrusionOverview({
   return (
     <>
       <NeedsAttention findings={listed} />
-      <EngineCards engines={engines} onOpen={onOpen} />
+      <EngineCards engines={engines} onOpen={onOpen} admin={admin} />
       <BlocksPanel
         data={blocks.data}
         error={blocks.error}
@@ -108,16 +108,23 @@ export function IntrusionOverview({
 function EngineCards({
   engines,
   onOpen,
+  admin,
 }: {
   engines: EngineStanding[]
   onOpen: (engine: EngineId) => void
+  admin: boolean
 }) {
   return (
     <Section title="Engines" className="@container/engines">
       <ul aria-label="Engines" className="grid min-w-0 gap-3 @4xl/engines:grid-cols-3">
         {engines.map((engine, index) => (
           <li key={engine.id} data-slot="engine-row" data-engine={engine.id} className="min-w-0">
-            <EngineCard engine={engine} index={index} onOpen={() => onOpen(engine.id)} />
+            <EngineCard
+              engine={engine}
+              index={index}
+              admin={admin}
+              onOpen={() => onOpen(engine.id)}
+            />
           </li>
         ))}
       </ul>
@@ -128,10 +135,13 @@ function EngineCards({
 function EngineCard({
   engine,
   index,
+  admin,
   onOpen,
 }: {
   engine: EngineStanding
   index: number
+  /** Only an administrator can install: a reader's card still opens the view that names the package. */
+  admin: boolean
   onOpen: () => void
 }) {
   const absent = engine.kind === "absent"
@@ -150,7 +160,7 @@ function EngineCard({
   const body = (
     <div className="flex min-w-0 items-center justify-between gap-3 px-3.5 pt-3 pb-3.5">
       <EngineFigure engine={engine} />
-      {absent && (
+      {absent && admin && (
         <Button
           size="xs"
           variant="outline"

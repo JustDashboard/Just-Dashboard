@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { Play, RefreshClockwise, ShieldOff, Slash } from "@/components/icons"
@@ -162,19 +162,30 @@ export function IntrusionPanels() {
   // A count on the fail2ban view opens the Log view narrowed to its lines.
   const [ask, setAsk] = useState<ServiceLogsProps["ask"]>()
   const [logSource, setLogSource] = useState<string>()
+  // Counted apart from the ask, so one asked after the ask was let go is new.
+  const asked = useRef(0)
   const pressLog = useCallback(
     (reading?: LensReading) => {
       setLogSource(fail2banLog.data?.id)
-      if (reading)
-        setAsk((prev) => ({
-          key: String(Number(prev?.key ?? 0) + 1),
+      if (reading) {
+        asked.current += 1
+        setAsk({
+          key: String(asked.current),
           fields: reading.fields ?? {},
           levels: reading.levels ?? [],
-        }))
+        })
+      }
       setTab("log")
     },
     [fail2banLog.data?.id, setTab],
   )
+  // The pane takes the ask and the source as it mounts, and it mounts each
+  // time the Log view opens: held after it closed, they narrowed again a log
+  // the reader had since cleared, and put it back on fail2ban's lines.
+  if (tab !== "log" && (ask || logSource)) {
+    setAsk(undefined)
+    setLogSource(undefined)
+  }
 
   const refreshAll = () => {
     blocks.refresh()
@@ -270,7 +281,12 @@ export function IntrusionPanels() {
             }
           : undefined
       case "tab":
-        return { label: finding.label, onClick: () => setTab(r.tab) }
+        // Install is an administrator's; a reader is opened the view that
+        // names the package, as the Start remedy does.
+        return {
+          label: !admin && finding.label.startsWith("Install") ? "Open" : finding.label,
+          onClick: () => setTab(r.tab),
+        }
       case "href":
         return { label: finding.label, href: r.href }
       case "release":
@@ -410,7 +426,9 @@ export function IntrusionPanels() {
         </ReadingView>
         <WorkbenchView value="log">
           {tab === "log" &&
-            (state === undefined && !fail2ban.data ? (
+            // Until an engine gives the Log a source: fail2ban answering
+            // "not installed" before CrowdSec does left an empty view.
+            (state === undefined && !fail2ban.data?.available ? (
               <LogPaneWaiting label="Reading the engines' logs" />
             ) : (
               <IntrusionLog

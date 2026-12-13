@@ -11,9 +11,10 @@ import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile
 /**
  * A log's counts over its window, as the page's headline: each reading's
  * figure at the figure's size in its own hue, the window's shape under it,
- * and what it counts. A press opens the log on the lines the figure counts,
- * and pressed again lets the narrowing go (`StatButton`): a log lens's
- * counts, which is where a row of tiles stays (`stat-tile.tsx`).
+ * and what it counts. A press opens the log on the lines the figure counts;
+ * where the page passes `pressed` and toggles it (sshd), pressed again lets
+ * the narrowing go. A log lens's counts, which is where a row of tiles stays
+ * (`stat-tile.tsx`).
  *
  * They were a table of four rows of 13px text under the ways a login gets in
  * (0.9.3), and before that `ReadingLine`s two across. The operator, 13 Dec
@@ -42,7 +43,7 @@ export function DayCounts({
   readings: LensReadingsState
   /** A reading's own hue (§10), by id; without one it takes its tone's. */
   hues?: Record<string, string>
-  /** The reading the log is narrowed to now. */
+  /** The reading the log is narrowed to now, read from the log's own filter. */
   pressed?: string
   /** Opens the log on the lines a reading counts. */
   onPick?: (reading: LensReading) => void
