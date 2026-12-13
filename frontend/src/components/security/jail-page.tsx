@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import type { BanSummary, BlocksView, JailBan, JailBans, JailPolicy } from "@/lib/types"
 import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
+import { useRememberedBans } from "@/components/security/remembered-bans"
 import { usePoll } from "@/hooks/use-poll"
 import { Bone } from "@/components/bone"
 import { Fact } from "@/components/fact-line"
@@ -108,6 +109,7 @@ function JailBody() {
   const client = exposure?.client
 
   const status = usePoll<Fail2banStatus>((signal) => get("/fail2ban/", undefined, signal), 20_000)
+  const remembered = useRememberedBans(status.data)
   const blocks = usePoll<BlocksView>((signal) => get("/security/blocks", undefined, signal), 30_000)
   const jail = status.data?.jails.find((candidate) => candidate.name === name)
   const present = Boolean(jail)
@@ -130,6 +132,11 @@ function JailBody() {
     { enabled: present },
   )
   const log = useHostLog(FAIL2BAN_LOG, Boolean(status.data?.available))
+
+  // The policy is asked for once the status names the jail: until then its
+  // lists wait as they will while it is read, rather than stand as bare heads
+  // that grow as the status lands.
+  const asked = { ...policy, loading: true }
 
   const view = useView()
   const [tab, setTab] = view
@@ -246,6 +253,7 @@ function JailBody() {
                 bans={bans}
                 waiting={!status.data}
                 total={jail?.currentlyBanned}
+                expected={jail?.currentlyBanned ?? remembered[name]}
                 offenders={offenders.data}
                 client={client}
                 admin={admin}
@@ -269,11 +277,11 @@ function JailBody() {
                   ) : undefined
                 }
               >
-                <JailPolicyList policy={policy} />
+                <JailPolicyList policy={status.data ? policy : asked} />
               </Section>
             </div>
             <Section title="What it does">
-              <JailActionsList policy={policy} />
+              <JailActionsList policy={status.data ? policy : asked} />
             </Section>
           </ReadingView>
           <WorkbenchView value="log">
@@ -397,6 +405,7 @@ function BannedNow({
   bans,
   waiting,
   total,
+  expected,
   offenders,
   client,
   admin,
@@ -407,6 +416,11 @@ function BannedNow({
   /** fail2ban's status is still out, so the bans have not been asked for yet. */
   waiting: boolean
   total?: number
+  /**
+   * How many the list will hold: the status's count, or before it answers
+   * the count the last read left (`useRememberedBans`).
+   */
+  expected?: number
   offenders?: BanSummary
   client?: string
   admin: boolean
@@ -431,16 +445,22 @@ function BannedNow({
   }
   const list = bans.data?.bans ?? []
   const reading = waiting || (bans.loading && !bans.data)
-  // While the list is read, the table it will be: fail2ban's status has
-  // already said how many it holds, so the rows under it stand where they
-  // will (to a screenful; past that the blocks under it are out of sight).
-  const held = reading && total !== undefined ? Math.min(total, WAITING_BANS) : undefined
+  // While the list is read, the table it will be: as many rows as the status
+  // says it holds (or the last read did, before it answers), so the blocks
+  // under it stand where they will. To a window's height of rows: past that
+  // they are out of sight.
+  const held = reading && expected !== undefined ? Math.min(expected, waitingRows()) : undefined
   return (
     <Section title="Banned now" count={total}>
       {bans.error && !bans.data ? (
         <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
       ) : reading && held === undefined ? (
         <LoadingRows rows={3} hold />
+      ) : reading && held === 0 && waiting ? (
+        // The last read's none, not yet this one's: the line's place, unsaid.
+        <EmptyNote aria-busy>
+          <Bone className="w-48" />
+        </EmptyNote>
       ) : (reading ? held === 0 : list.length === 0) ? (
         <EmptyNote>Nobody is banned right now.</EmptyNote>
       ) : (
@@ -513,8 +533,13 @@ function BannedNow({
   )
 }
 
-/** The most rows a jail's bans wait on: a screenful. */
-const WAITING_BANS = 12
+/**
+ * The most rows a jail's bans wait on: a window's height of the desk form's
+ * 41px rows, which is more than enough of a phone's 61px ones.
+ */
+function waitingRows() {
+  return typeof window === "undefined" ? 12 : Math.max(12, Math.ceil(window.innerHeight / 40))
+}
 
 /** The menu a waiting row holds, unseen, so it is as tall as the row that lands. */
 const WAITING_VERBS: Verb[] = [

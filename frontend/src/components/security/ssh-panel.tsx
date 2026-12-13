@@ -167,11 +167,14 @@ export function SSHPanel() {
 
 /**
  * Whether the log's filter is the one a day's count asked for: the fields
- * and levels the press sets (`useReadingPress`), whatever words are typed.
+ * and levels the press sets (`useReadingPress`), and no words typed. A press
+ * on the drawn count lets its fields go and keeps typed words, so with words
+ * it would not show every line, as its name says it does.
  */
 function asksFor(filter: LogFilterState, reading: LensReading) {
   // A count that narrows nothing would match every unfiltered log.
   if (Object.keys(reading.fields ?? {}).length === 0 && !reading.levels?.length) return false
+  if (filter.q !== "" || filter.exclude !== "") return false
   return filterEquals(
     filter,
     withAsk(filter, { fields: reading.fields ?? {}, levels: reading.levels ?? [] }),
@@ -294,6 +297,11 @@ function SSHBody({
     .map((tile) => tile.reading)
     .filter((reading) => asksFor(logFilter, reading))
   const pressed = (narrowedTo.find((reading) => reading.id === chosen) ?? narrowedTo[0])?.id
+  // A press the Log no longer shows is let go, away from the Log only (there
+  // a press waits for the pane to take it): kept, it decided which of two
+  // counts was drawn for a narrowing the reader picked in the Log later.
+  if (view !== "log" && chosen && !narrowedTo.some((reading) => reading.id === chosen))
+    setChosen(undefined)
 
   // A press opens the Log on the lines a count counts; the pressed count
   // pressed again opens it on every line.
@@ -463,13 +471,7 @@ function SSHBody({
             />
           </ReadingView>
 
-          {/* The save bar stands at the form's foot in this scroller, about
-              88px with its room: a directive reached by Tab stops above it. */}
-          <ReadingView
-            value="settings"
-            open={view === "settings"}
-            scrollClassName="[scroll-padding-bottom:calc(var(--bottom-occupied,0px)+6rem)]"
-          >
+          <ReadingView value="settings" open={view === "settings"}>
             <SSHSettings
               config={config}
               pending={pending}

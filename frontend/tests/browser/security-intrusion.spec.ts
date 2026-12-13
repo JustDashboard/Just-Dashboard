@@ -630,48 +630,50 @@ test("a narrowing let go in the Log is not put back when the Log opens again", a
 // The jail's bans wait as the table they will be, as many rows as fail2ban's
 // status says it holds (or the line that says there are none), so Policy and
 // What it does stand where they will when the list lands.
-for (const width of [1280, 390]) {
-  for (const count of [0, 1, 4]) {
+/** The jail's status and bans, holding `count` addresses. */
+function heldBans(count: number) {
+  const bans = Array.from({ length: count }, (_, index) => ({
+    ...sshdBans.bans[index % 2],
+    ip: `203.0.113.${20 + index}`,
+  }))
+  return {
+    "/fail2ban/": {
+      ...jails,
+      jails: [{ ...jails.jails[0], currentlyBanned: count, bannedIps: bans.map((ban) => ban.ip) }],
+    },
+    "/fail2ban/sshd/bans": { ...sshdBans, bans },
+  }
+}
+
+/** Where the heads under the bans stand. */
+async function headsUnderBans(page: Page) {
+  const heads = view(page)
+    .locator("[data-slot=panel-header]")
+    .filter({ has: page.getByRole("heading", { name: /^(Policy|What it does)$/ }) })
+  await expect(heads).toHaveCount(2)
+  return (await heads.evaluateAll((all) => all.map((head) => head.getBoundingClientRect().y))).map(
+    Math.round,
+  )
+}
+
+for (const width of [1280, 2000, 390]) {
+  for (const count of [0, 1, 4, 20]) {
     test(`a jail's ${count} bans are read without moving what is under them, at ${width}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 1000 })
-      const bans = Array.from({ length: count }, (_, index) => ({
-        ...sshdBans.bans[index % 2],
-        ip: `203.0.113.${20 + index}`,
-      }))
-      await mockIntrusion(page, [], {
-        overrides: {
-          "/fail2ban/": {
-            ...jails,
-            jails: [
-              {
-                ...jails.jails[0],
-                currentlyBanned: count,
-                bannedIps: bans.map((ban) => ban.ip),
-              },
-            ],
-          },
-          "/fail2ban/sshd/bans": { ...sshdBans, bans },
-        },
-      })
+      await mockIntrusion(page, [], { overrides: heldBans(count) })
       const release = await gate(page, ["/fail2ban/sshd/bans"])
       await page.goto("/security/intrusion/jails/sshd")
       const banned = view(page)
       if (count > 0) await expect(banned.locator("[data-slot=ban-row-waiting]")).toHaveCount(count)
       else await expect(banned.getByText("Nobody is banned right now.")).toBeVisible()
       await expect(page.getByRole("button", { name: "Tune", exact: true })).toBeVisible()
+      // The policy, asked with the bans, has landed: only the bans are out.
+      await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
       await risen(page)
       await page.evaluate(() => document.fonts.ready)
-      const heads = view(page)
-        .locator("[data-slot=panel-header]")
-        .filter({ has: page.getByRole("heading", { name: /^(Policy|What it does)$/ }) })
-      await expect(heads).toHaveCount(2)
-      const where = async () =>
-        (await heads.evaluateAll((all) => all.map((head) => head.getBoundingClientRect().y))).map(
-          Math.round,
-        )
-      const before = await where()
+      const before = await headsUnderBans(page)
 
       const landed = page.waitForResponse((response) =>
         response.url().endsWith("/api/v1/fail2ban/sshd/bans"),
@@ -681,9 +683,39 @@ for (const width of [1280, 390]) {
       await expect(banned.locator("[data-slot=ban-row]")).toHaveCount(count)
       await expect(banned.locator("[data-slot=ban-row-waiting]")).toHaveCount(0)
       await risen(page)
-      expect(await where()).toEqual(before)
+      expect(await headsUnderBans(page)).toEqual(before)
     })
   }
+}
+
+// Before fail2ban's status answers, the bans have not been asked for: the
+// count the last read left decides the rows, and Policy and What it does
+// wait as they will while the policy is read.
+for (const width of [1280, 2000]) {
+  test(`a jail's page holds still from before its status answers, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await mockIntrusion(page, [], { overrides: heldBans(4) })
+    // A first visit, here from Intrusion, leaves each jail's count.
+    await page.goto("/security/intrusion")
+    await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("watching")
+
+    const release = await gate(page, ["/fail2ban/", "/fail2ban/sshd/bans", "/fail2ban/sshd/policy"])
+    await page.goto("/security/intrusion/jails/sshd")
+    await expect(view(page).locator("[data-slot=ban-row-waiting]")).toHaveCount(4)
+    await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(2)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const before = await headsUnderBans(page)
+
+    release()
+    await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(4)
+    await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Tune", exact: true })).toBeVisible()
+    await risen(page)
+    expect(await headsUnderBans(page)).toEqual(before)
+  })
 }
 
 // A reader cannot install a package: an absent engine's card opens the view

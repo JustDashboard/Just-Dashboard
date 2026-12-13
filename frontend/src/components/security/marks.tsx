@@ -89,10 +89,12 @@ export function Address({
   title?: string
 }) {
   // A name is cut as an address is, so a reverse-DNS host in a narrow cell
-  // ends in an ellipsis rather than over the cell beside it.
+  // ends in an ellipsis rather than over the cell beside it. Held to its
+  // parent's width either way: in a line that is cut itself, an inline box
+  // wider than the line was hidden whole behind the line's ellipsis.
   if (!isAddress(ip)) {
     return (
-      <span className={cn("inline-flex min-w-0 items-center", className)} title={title}>
+      <span className={cn("inline-flex max-w-full min-w-0 items-center", className)} title={title}>
         <span className="truncate font-mono">{ip}</span>
       </span>
     )
@@ -101,7 +103,7 @@ export function Address({
   const Glyph = NETWORK_GLYPH[network.kind]
   return (
     <span
-      className={cn("inline-flex min-w-0 items-center gap-1.5", className)}
+      className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", className)}
       title={title ?? network.label}
     >
       {network.product ? (

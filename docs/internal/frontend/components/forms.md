@@ -19,7 +19,7 @@ Fields, options, settings sections, the save bar, the pending strip and the dang
 ## Purpose
 
 A form is a label, a control and one line under it, as many times as the task needs; a page that
-*is* a form is one centred column of sections under one floating Save. These parts are the only way
+_is_ a form is one centred column of sections under one floating Save. These parts are the only way
 the product draws either, so a field reads the same in a dialog, a sheet, a flow and a settings page,
 and a screen reader hears its hint and its error wherever it is.
 
@@ -46,21 +46,21 @@ and a screen reader hears its hint and its error wherever it is.
 
 ## Use when, and when not
 
-| You need | Use | Not |
-| --- | --- | --- |
-| A labelled control | `Field` around the control | `Label` + `Input` in a `space-y-1.5` div |
-| Two or three short fields on one line | `FieldRow` | a hand grid |
-| A rule the value must meet, lit as it is met | `FieldChecks` of `FieldCheck`s, inside the `Field` | a hand `aria-live` paragraph |
-| A password the dashboard makes or the reader types | `SecretField` (show, generate, copy) | an `InputGroup` built again |
-| A password made in code | `generatePassword()` from `lib/password.ts` | a second generator |
-| Values added one at a time | `ListField`, with `parse` for a value that can be refused | a field and a tag list built again |
-| An authenticator's six digits | `OneTimeCodeInput`, `size="flow"` on a sign-in step, `"reading"` elsewhere | an `Input` with its own `inputMode` and tracking |
-| Recovery codes shown once | `RecoveryCodes` (`framed` in a settings column) | a `Well` and two buttons |
-| A page that is a form | `SettingsColumn` (a deployment's: `SettingsPage`) | the column's classes typed again |
-| A switch in a settings column | `SwitchRow` in `SwitchRows` | `OptionRow` |
-| A switch on a task surface (dialog, sheet, flow) | `OptionRow` in an `OptionList` | `SwitchRow` |
-| An act that cannot be undone | `DangerRow` in `DangerRows`, under a `SettingSection tone="danger"` | a red card per act |
-| A closed set of two to five words | `Segments` | a `Select` |
+| You need                                           | Use                                                                        | Not                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------ |
+| A labelled control                                 | `Field` around the control                                                 | `Label` + `Input` in a `space-y-1.5` div         |
+| Two or three short fields on one line              | `FieldRow`                                                                 | a hand grid                                      |
+| A rule the value must meet, lit as it is met       | `FieldChecks` of `FieldCheck`s, inside the `Field`                         | a hand `aria-live` paragraph                     |
+| A password the dashboard makes or the reader types | `SecretField` (show, generate, copy)                                       | an `InputGroup` built again                      |
+| A password made in code                            | `generatePassword()` from `lib/password.ts`                                | a second generator                               |
+| Values added one at a time                         | `ListField`, with `parse` for a value that can be refused                  | a field and a tag list built again               |
+| An authenticator's six digits                      | `OneTimeCodeInput`, `size="flow"` on a sign-in step, `"reading"` elsewhere | an `Input` with its own `inputMode` and tracking |
+| Recovery codes shown once                          | `RecoveryCodes` (`framed` in a settings column)                            | a `Well` and two buttons                         |
+| A page that is a form                              | `SettingsColumn` (a deployment's: `SettingsPage`)                          | the column's classes typed again                 |
+| A switch in a settings column                      | `SwitchRow` in `SwitchRows`                                                | `OptionRow`                                      |
+| A switch on a task surface (dialog, sheet, flow)   | `OptionRow` in an `OptionList`                                             | `SwitchRow`                                      |
+| An act that cannot be undone                       | `DangerRow` in `DangerRows`, under a `SettingSection tone="danger"`        | a red card per act                               |
+| A closed set of two to five words                  | `Segments`                                                                 | a `Select`                                       |
 
 **`SwitchRow` or `OptionRow`.** Both are a switch with its name, and they are kept apart on purpose.
 A settings column is read top to bottom on every visit, so a switch there is one line: a short
@@ -75,13 +75,13 @@ clause is the ⓘ's.
 ## Props
 
 - `SecretField({ id, label, hint?, value, onChange, error?, shown? = true, generate? = true,
-  copy? = true, length? })`. `shown` is how the value starts: a made password is shown, because the
+copy? = true, length? })`. `shown` is how the value starts: a made password is shown, because the
   reader has to read or copy it; a typed one passes `shown={false}`. `length` is how long Generate
   makes one (`generatePassword`'s 30 otherwise).
 - `generatePassword(length = 30)`: letters and digits from `PASSWORD_ALPHABET`, which every engine,
   shell and `htpasswd` line takes unquoted and which leaves out I, l, 1, O and 0.
 - `ListField({ id, label, placeholder, values, onChange, hint?, info?, error?, disabled?, parse?,
-  mono? = true })`. `parse(typed, values)` returns `{ entry }`, `{ error }` (shown as the field's
+mono? = true })`. `parse(typed, values)` returns `{ entry }`, `{ error }` (shown as the field's
   error until the reader types again) or null (nothing added); without it an entry is trimmed and
   one already listed is skipped. `disabled` draws the values without their controls.
 - `OneTimeCodeInput({ id?, value, onChange, size? = "reading", autoFocus?, required? })`: always
@@ -137,8 +137,17 @@ do not match yet." is announced.
       mark={<ProductLogo id="docker" size="sm" />}
       title="Remove its container"
       sentence="Removes the container that runs this server, with the volumes it wrote to."
-      facts={<>Container <span className="font-mono text-foreground">{name}</span></>}
-      action={<Button variant="destructive" size="sm" onClick={remove}><WarningFill />Remove…</Button>}
+      facts={
+        <>
+          Container <span className="font-mono text-foreground">{name}</span>
+        </>
+      }
+      action={
+        <Button variant="destructive" size="sm" onClick={remove}>
+          <WarningFill />
+          Remove…
+        </Button>
+      }
     />
   </DangerRows>
 </SettingSection>
@@ -247,7 +256,7 @@ Save waits on the confirmation, and a cancelled or refused change leaves the dra
 **The deployment settings are that shape, and they were the last pages in the product that were
 all containers.** Each of the nine was a stack of framed cards — a title strip, the form, a footer
 holding Save — on the argument that things filled in one at a time read best as bordered boxes,
-which is the wrong shape for a page that *is* a form. `components/settings/setting-card.tsx` and
+which is the wrong shape for a page that _is_ a form. `components/settings/setting-card.tsx` and
 `settings-page.tsx` draw them now. `SettingsPage` reads the configuration, then, in the same
 `SettingsColumn` the account and Configuration pages use, draws what is saved but not live yet (a strip with no
 button: the project context row already carries the one "Deploy changes", and a second brand face a
@@ -258,8 +267,8 @@ settings form can say what it holds that is not in force yet), the page's readin
 forms in one run of sections. `SettingForm` is one `<form>` and one write, and may span several
 sections, because what one PUT writes is one form — Runtime is five. `SettingSection`
 is a section's head carrying what the section currently is as data (the host and branch it builds
-from, the port it answers on) and, at its far end, at most one `settingStatus`: *Not saved*,
-*Unsaved changes* or *Saved · not live yet*. A form draws no Save of its own. Each one ended on
+from, the port it answers on) and, at its far end, at most one `settingStatus`: _Not saved_,
+_Unsaved changes_ or _Saved · not live yet_. A form draws no Save of its own. Each one ended on
 its own button at the fields' right edge, so a page of three forms carried three Saves in three
 places and none of them was where the eye was after an edit two screens up. The page has one Save
 instead (`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarProvider`, every `SettingForm`
@@ -273,7 +282,7 @@ because two forms on one page write the same configuration: `useConfiguration.sa
 revision the last write handed back and fills what a form does not own from that copy, and a form
 that owns only a field of a part (Build's release tasks are a field of `build`) passes a function
 of the latest copy. A refused form keeps its edits and says why under the field, and the bar stays
-with what is left; when everything went through it says *Saved* and when it applies, then leaves —
+with what is left; when everything went through it says _Saved_ and when it applies, then leaves —
 so the forms no longer toast their own success. What the bar says is one rule
 (`components/settings/save-bar-words.ts`): a form's `applies` is one of four kinds (at once, when nginx next
 reloads, when the server restarts, on the next deployment), a page holding several is told which is
@@ -300,7 +309,7 @@ family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts i
 before it turns one off, the bar waiting on the answer (`onSave` resolves when the confirmation
 closes). What was a footnote (how Docker was counted, the kernel's forwarded count, why a switch is
 locked) is behind the `ⓘ` beside the row's name, and an account that cannot change the setting
-reads *On* or *Off* in the switch's place.
+reads _On_ or _Off_ in the switch's place.
 
 **A switch says one clause; the reasoning is behind a mark on the section's facts line.** The
 switches on Runtime, Build and Domains each carried three or four lines under their name (what
@@ -316,15 +325,15 @@ made the foot of the page a stack of forms. Each is a `ChoiceRow` now (`settings
 `settings/release-tasks.tsx`): what it is drawn as, its name over what it does in mono, its
 readings in columns (how long a check keeps trying and whether it is required; how a task last
 went and its timeout), and the row opens a `SidePanel` holding the same labelled fields. The sheet
-edits the page's draft and has no Save of its own — its foot is Remove, *Saved with the page* and
+edits the page's draft and has no Save of its own — its foot is Remove, _Saved with the page_ and
 Done — so what is saved, and when, is still the page's one bar. A refusal that names the row takes
 the line its summary was on, so a refused row is the height of every other. **A game server's
 settings file is the same page** (`game/settings.tsx`): `SettingsPage` with its pending strip, the
 blueprint's declared keys under World, Players and Network (`game/settings-model.ts` sorts them and
 writes each head's facts; a key it does not know lands in a last section), `Segments` for a closed
 choice, the file's own key on the label's hover and in the folded file view, what a changed field
-was at the far end of its own label line so an edit moves nothing, and *Applies when the server
-restarts* on the save bar (`SettingApplies` `"restart"`).
+was at the far end of its own label line so an edit moves nothing, and _Applies when the server
+restarts_ on the save bar (`SettingApplies` `"restart"`).
 
 **A settings column beside a rail or an index keeps the bar at its own foot.** The bar is centred on
 the content area, which is the column's centre only while the column is alone in it. An account of a
@@ -332,30 +341,30 @@ database (`database/ops/access-account.tsx`, `access-redis-account.tsx`) has its
 view of a page that stands beside a rail of its siblings, so its `SaveBarProvider` is `inline`: the
 same bar, held to the foot of the column it saves rather than floated over the area. The grants
 staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
-*Review…* rather than *Save*, because what it sends is read as the server's statements first.
+_Review…_ rather than _Save_, because what it sends is read as the server's statements first.
 sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at
 the column's left edge with an index of its sections beside it (`SettingsIndex`), so the provider
 inside its `SettingsColumn` is `inline`; centred on the content area, the bar stood to the right of
-the fields it saves. The view's scroller keeps room at its foot for the bar
-(`scroll-padding-bottom`, `ReadingView`'s `scrollClassName`), so a directive the keyboard brings
-into view stands clear of it.
+the fields it saves. An inline bar still joins the bottom stack, so the view's scroller keeps room
+for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over
+`--bottom-occupied`), and a directive the keyboard brings into view stands clear of it.
 
 **A database's Settings are that shape too, as pages.** They were one page of six sections under a
 sticky strip of anchors, and the section a reader most often came for — the danger zone, one
 parameter — was the one at the foot of six screens. Since the 2026-10-16 pass each is a page of its
-own, listed under a *Settings* group in the database's rail the way a project's are
+own, listed under a _Settings_ group in the database's rail the way a project's are
 (`database/shell/settings-pages.ts` beside `PROJECT_SETTINGS_NAV`): General, Network, Resources,
-Parameters, Extensions (a key–value server's *Modules*), Version and Danger zone, each
+Parameters, Extensions (a key–value server's _Modules_), Version and Danger zone, each
 listed only where the engine has it, Version only for an administrator and the danger zone only for a
 role that may destroy. What else
-the server holds is not among them: it changes nothing about the connection, and Home's *Databases on
-this server* already lists it with Connect and New database, so the old `#databases` anchor opens Home. Every page
+the server holds is not among them: it changes nothing about the connection, and Home's _Databases on
+this server_ already lists it with Connect and New database, so the old `#databases` anchor opens Home. Every page
 is one centred column of `SettingSection`s under the page's one save bar, and the labels and the
 protection switch are one `SettingForm` over two sections, saved there rather than by a button of
 their own. Two of them open on a `SettingPicture` on the page's ground, as the section's other
 pictures stand: General draws the address as the way the dashboard reaches it
 (this server, the account it signs in as, the server as its product, the database it opens), Network
-who can reach the port (this machine's programs and *Anywhere*, through the container as Docker's
+who can reach the port (this machine's programs and _Anywhere_, through the container as Docker's
 whale, to the server; amber while it is published on every interface, dashed while nothing outside
 reaches it). Access opens on who signs in, each account
 wired to the server and pulsing while it holds sessions, and Backups on where the dumps go — the
@@ -383,22 +392,22 @@ which opens both on Automation and on Logs — hands it to the sheet's footer th
 `InputGroup`, re-sized onto this product's control ladder — holds an `InputGroupInput` with
 `InputGroupAddon`s at either end, separated from the field by a hairline rather than by a gap. It
 exists because of the shape the deployment forms had in four places: an `Input`, a 14px `Switch` and
-a 36px `Button` standing in one wrapping flex, so a single decision — *this host, over HTTPS, check
-it* — was three boxes at three heights, and the smallest of them was the one that decides whether
+a 36px `Button` standing in one wrapping flex, so a single decision — _this host, over HTTPS, check
+it_ — was three boxes at three heights, and the smallest of them was the one that decides whether
 the site answers on 443. Inside a group there is one border, one height and one focus ring: the
 group takes `focus-ring-within` and the field drops its own, because the border it would hang a ring
 on now belongs to the group. A binary inside a group is a `Toggle` the height of the field (pressed
 is `bg-accent` and a `text-brand` mark, which is §3's selection), never a `Switch` — a switch is the
 control for an option in a list of options, where a sentence names it and it answers. That toggle is
 `InputGroupToggle`, in the same file: it began as `/deploy/new`'s HTTPS segment, and the settings
-pages wanted the same control for two more fields — *Read only* on a container path, *Reference* on
-a variable's value — and the credential and channel sheets and first sign-in a third, *Show* on a
+pages wanted the same control for two more fields — _Read only_ on a container path, _Reference_ on
+a variable's value — and the credential and channel sheets and first sign-in a third, _Show_ on a
 secret. Its word goes on a phone, where 390px of
 field had become 140px of field and 250px of labels, and its `aria-label` says the whole of what it
 does ("Serve this hostname over HTTPS") at every width. The requests page's path filter is the
-reference for a field that holds its own binary: *Pages only* inside the path's group, and the
+reference for a field that holds its own binary: _Pages only_ inside the path's group, and the
 narrowings already applied beside it as chips that each clear themselves. A group sits
-*inside* a `Field` and takes its label, its hint and its error; it does not replace one.
+_inside_ a `Field` and takes its label, its hint and its error; it does not replace one.
 **Every rule inside a group is the addon's**, drawn for each child after the first — a call site
 adding its own `border-l` to the button it puts there gets two pixels where §2 asked for one, which
 is what the environment rows shipped with while the hostname field a section above them drew the
@@ -446,7 +455,7 @@ status families — may colour its count for the chosen state, so "5xx 13" says 
 
 **A confirmation names its subject.** `ConfirmRequest.subject` draws the thing an act touches above
 its sentence — its mark, its name and the facts that tell it from its neighbours — because "Remove
-credential" over GitHub's logo and *GitHub PAT · github.com* is recognised before it is read, which
+credential" over GitHub's logo and _GitHub PAT · github.com_ is recognised before it is read, which
 is the moment the wrong one gets caught. Where the act takes a typed phrase, the phrase is a
 `Field` like every other in the product rather than a bare label at a fourth size, an `InputGroup`
 whose mark at the end answers the typing: the phrase is right, and the button under it is live.
@@ -464,7 +473,7 @@ Unifying those three left the opposite defect: a left chevron in front of a 13px
 of sections that each began with a title and a rule, so the two largest parts of Configure — the
 build settings and Advanced — read as stray lines of text. Giving it a section's anatomy instead —
 the title at a section's rank, a chevron at the far end — fixed the rank and not the affordance, and
-made the affordance worse: the fold was then *indistinguishable* from the `FormSection` heads above
+made the affordance worse: the fold was then _indistinguishable_ from the `FormSection` heads above
 and below it, and the only thing saying otherwise was a 16px chevron a thousand pixels from the word
 it belonged to. Nothing on it said "press me" until the pointer was already on it, which is no use,
 because the reader has to decide to go there first.
@@ -475,7 +484,7 @@ button, the select, the field — with the chevron anchored to that edge and the
 no rule, because the head has its own. §2 allows a control a face; what it refuses is a block
 pretending to be one, and the framed strip this descends from was refused for its ground
 (`--surface-header`, a `Pane`'s chrome), a glyph §14 bans and the word "Show", never for having an
-edge. `quiet` is the other rank, for a fold *inside* a section — a pasted block, a clone option, an
+edge. `quiet` is the other rank, for a fold _inside_ a section — a pasted block, a clone option, an
 effective plan: no face, a hover wash, and its chevron **leading**, because at the far end of a line
 of body text a marker reads as unrelated punctuation.
 
@@ -509,9 +518,9 @@ has to open one from outside passes `open`/`onOpenChange`; the rest pass neither
 apart in `OptionRow`. Its switch was `size="sm"` — 14px, shorter than the 13px line of text naming
 it, and the only place in the product drawing that size while every other switch was the default 18.
 Its text ran the full measure of a 1200px panel, so the switch was not at the end of a sentence but
-across a void from one. And what the switch *revealed* was a sibling of it at the same rank: on
+across a void from one. And what the switch _revealed_ was a sibling of it at the same rank: on
 Configure, "Hostname" sat directly under "Publish on a public hostname" in the same 13px medium,
-with nothing saying the field existed *because* the switch was on. It is now the product's own
+with nothing saying the field existed _because_ the switch was on. It is now the product's own
 switch, a label row that washes under the pointer so both ends light as one target, a measure that
 stops where a line stops being readable, and children indented behind a rule — the containment §7
 gives a `Group`, drawn as one line rather than four sides because this fence already has a head.
@@ -524,7 +533,7 @@ flow screen of six options was six titles and six captions, and the caption is w
 lines tall in the first place. "Report each release on the commit" plus "Posts a pending, success or
 failure status to GitHub through the dashboard's own credential" is one fact written twice; "Report
 each release as a commit status" is the fact (Settings, which knows the host, names it: "…as a GitLab
-commit status"). Where the hint carried a *consequence* the title
+commit status"). Where the hint carried a _consequence_ the title
 has to carry it too — "Required — a failing readiness check blocks activation", not "Readiness check
 required" — and where it carried something that belongs to the whole section rather than to one
 switch (which branch is watched, that nothing fires before the first deployment) it moves to the
@@ -533,7 +542,7 @@ section's `FormNote`, where it is said once. Configure's container access is the
 it opens is open on the host", "Build without the cache — every layer from scratch". A risky
 option's title turns amber only while it is on — a reading of state, not a warning at rest — and a
 template's yes-or-no input is an `OptionRow` whose label is the title, never a switch under a
-label with an *On*/*Off* word beside it.
+label with an _On_/_Off_ word beside it.
 
 `hint` stays on the component, and §5's second exception is why: the ambiguous-candidate rows on
 Configure pass `high confidence · Next.js via recipe in apps/web`, which is **data** about the option

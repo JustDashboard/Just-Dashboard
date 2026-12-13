@@ -37,7 +37,9 @@ export const HEAD_LINE = "border-b-0 pb-0"
  * costs more.
  *
  * A field reached by Tab stops short of the bars the bottom stack holds, as
- * in the shell's own scroller (`--bottom-occupied`, globals.css).
+ * in the shell's own scroller (`--bottom-occupied`, globals.css). A form's
+ * inline save bar is one of them (`FloatingBar` joins the stack sticky or
+ * floating), so sshd's Settings need no room of their own for it.
  */
 export const VIEW_SCROLL =
   "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-occupied,0px)+0.5rem)]"
@@ -127,19 +129,16 @@ export function ReadingView({
   value,
   open,
   className,
-  scrollClassName,
   children,
 }: {
   value: string
   /** It is the view on screen: it rises once as it opens. */
   open: boolean
   className?: string
-  /** The scroller's own, where a view holds a bar of its own at its foot. */
-  scrollClassName?: string
   children: React.ReactNode
 }) {
   return (
-    <TabsContent value={value} className={cn(VIEW_SCROLL, open && "animate-rise", scrollClassName)}>
+    <TabsContent value={value} className={cn(VIEW_SCROLL, open && "animate-rise")}>
       <div className={cn(COLUMN, GUTTER, VIEW_TOP, "flex min-w-0 flex-col gap-8 pb-10", className)}>
         {children}
       </div>

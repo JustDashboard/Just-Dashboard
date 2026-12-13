@@ -137,8 +137,8 @@ const sessions = [
 
 /** A session from an IPv6 address, the longest an address is. */
 const V6 = "2001:db8:85a3:1f2e:8a2e:370:7334:1a2b"
-/** A name wtmp wrote where the resolver gave it one, for an address. */
-const HOST = "c-73-21-100-200.hsd1.ca.comcast.net"
+/** A name wtmp wrote where the resolver gave it one, for an address: too long for any From. */
+const HOST = "ec2-198-51-100-200.eu-central-1.compute.amazonaws.com"
 const withV6 = [
   ...sessions,
   { user: "ubuntu", tty: "pts/2", from: V6, loginTime: iso(90), pid: 4400, isSsh: true },
@@ -472,6 +472,43 @@ test("a press left before the Log took it is not drawn as pressed", async ({ pag
   release()
 })
 
+// The count drawn pressed is the one the Log shows: not a press let go in
+// the Log and then outmatched by a narrowing picked there, and not while
+// words typed in the Log narrow it further than the count says.
+test("the count drawn pressed is the narrowing the Log shows now", async ({ page }) => {
+  const logs = await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const overview = () => views(page).getByRole("tab", { name: "Overview" }).click()
+  const toLog = () => views(page).getByRole("tab", { name: "Log" }).click()
+  const failed = reading(page, "Failed attempts").getByRole("button")
+  const attackers = reading(page, "Attackers").getByRole("button")
+  const FAILED = ["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"]
+
+  // Attackers asks the failures' lines, as Failed attempts does.
+  await attackers.click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual([])
+  await overview()
+  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
+  // The same lines picked in the Log: the first count that asks them, not
+  // the press let go before.
+  await toLog()
+  await page.getByRole("button", { name: /^Failed\b/ }).click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
+  await overview()
+  await expect(failed).toHaveAttribute("aria-pressed", "true")
+  await expect(attackers).toHaveAttribute("aria-pressed", "false")
+
+  // Words typed over the narrowing: no count says those lines.
+  await toLog()
+  await page.getByLabel("Filter the stream").fill("deploy")
+  await expect.poll(() => logs.sockets.at(-1)?.get("q")).toBe("deploy")
+  await overview()
+  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
+})
+
 test("the keys table names every key, and the host's own keys are listed", async ({ page }) => {
   await mock(page)
   await page.goto("/security/ssh")
@@ -631,18 +668,38 @@ for (const width of [1100, 1280, 1720, 2000]) {
     expect(ipv4.length).toBeGreaterThan(0)
     for (const cell of ipv4) expect(cell.cut, cell.text!).toBe(false)
     await expect(from.filter({ hasText: "2001:db8" })).toHaveAttribute("title", `${V6}, internet`)
-    // A host name is cut inside its cell too, never drawn over Since.
-    await expect(from.filter({ hasText: "comcast" })).toHaveAttribute("title", HOST)
+    // A host name is cut inside its cell too, never drawn over Since: no box
+    // that lets its text run on holds more than it shows (the name's own
+    // `.truncate` clips, so it does not count), and nothing is drawn past the
+    // cell's padding.
+    const named = from.filter({ hasText: "amazonaws" })
+    await expect(named).toHaveAttribute("title", HOST)
     const inside = await from.evaluateAll((cells) =>
       cells.map((cell) => {
         const box = cell.getBoundingClientRect()
         const right = box.right - parseFloat(getComputedStyle(cell).paddingRight)
-        return [...cell.querySelectorAll("*")].every(
-          (child) => child.getBoundingClientRect().right <= right + 0.5,
+        const spills = [cell, ...cell.querySelectorAll<HTMLElement>("*")].some((node) => {
+          const style = getComputedStyle(node)
+          return (
+            style.display !== "inline" &&
+            style.overflowX === "visible" &&
+            node.scrollWidth > node.clientWidth + 1
+          )
+        })
+        return (
+          !spills &&
+          [...cell.querySelectorAll("*")].every(
+            (child) => child.getBoundingClientRect().right <= right + 0.5,
+          )
         )
       }),
     )
     expect(inside).not.toContain(false)
+    // Beside the ways the name is longer than its column, and cut there.
+    if (width >= 1536)
+      expect(
+        await named.locator(".truncate").evaluate((node) => node.scrollWidth > node.clientWidth),
+      ).toBe(true)
     expect(new Set(await rowHeights(table.locator("tbody tr"))).size).toBe(1)
     const container = table.locator("xpath=..")
     expect(
@@ -1473,15 +1530,27 @@ test("a directive brought into view by focus stands clear of the save bar", asyn
   await page.getByRole("switch", { name: "Password authentication" }).click()
   await expect(bar(page)).toContainText("1 unsaved change")
   await risen(page)
-  // From the top, as Tab brings each field in: the scroller stops short of
-  // the bar at its foot, so the field is not left under it.
-  const target = page.locator("[data-slot=settings-column] [role=switch]").last()
-  await page.getByRole("tabpanel").evaluate((node) => (node.scrollTop = 0))
+  // A field under the bar, though inside the scroller's box: focus scrolls
+  // only what it finds out of view, and only the room the scroller keeps
+  // for the bars at its foot makes this one so. Left as it was, Tab stops
+  // on a switch nobody can see.
+  const scroller = page.getByRole("tabpanel")
+  const target = page.locator("[data-slot=settings-column] [role=switch]").nth(3)
+  const floating = (await bar(page).boundingBox())!
+  const before = (await target.boundingBox())!
+  await scroller.evaluate(
+    (node, by) => node.scrollBy({ top: by, behavior: "instant" }),
+    before.y + before.height - (floating.y + floating.height / 2),
+  )
+  const under = (await target.boundingBox())!
+  const view = (await scroller.boundingBox())!
+  // Set up as claimed: its foot under the bar, inside the scroller.
+  expect(under.y + under.height).toBeGreaterThan(floating.y)
+  expect(under.y + under.height).toBeLessThanOrEqual(view.y + view.height)
   await target.focus()
   await expect(target).toBeFocused()
   const field = (await target.boundingBox())!
-  const floating = (await bar(page).boundingBox())!
-  expect(field.y + field.height).toBeLessThanOrEqual(floating.y)
+  expect(field.y + field.height).toBeLessThanOrEqual((await bar(page).boundingBox())!.y)
 })
 
 test.describe("the save bar on a phone", () => {
