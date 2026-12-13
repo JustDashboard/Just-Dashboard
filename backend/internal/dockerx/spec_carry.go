@@ -442,5 +442,6 @@ func configMAC(cfg *container.Config) string {
 	if cfg == nil {
 		return ""
 	}
-	return cfg.MacAddress //nolint:staticcheck // the only place 1.51 says it
+	//lint:ignore SA1019 the only place API 1.51 reports a container's MAC address
+	return cfg.MacAddress
 }

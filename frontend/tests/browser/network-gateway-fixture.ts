@@ -304,7 +304,6 @@ const setting = (
     available,
     setHere: fields.setHere ?? false,
     value: fields.setHere ? fields.current : "",
-    atRecommended: available && fields.current === fields.recommended,
   }
 }
 
