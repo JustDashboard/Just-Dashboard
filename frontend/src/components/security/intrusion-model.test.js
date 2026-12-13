@@ -222,9 +222,7 @@ test("a card with no figure says why in a few words, never a bare dash", () => {
   expect(note(fail2banStanding(missing))).toBe("not on this server")
   expect(note(crowdsecStanding(absent))).toBe("not on this server")
   expect(note(suricataStanding(undefined, false))).toBe("administrators only")
-  expect(note(standings({ admin: true, failed: { crowdsec: true } })[1])).toBe(
-    "open it to see why",
-  )
+  expect(note(standings({ admin: true, failed: { crowdsec: true } })[1])).toBe("open it to see why")
   // Stopped, it bans nobody; up and silent, its view says why.
   expect(note(fail2banStanding(stopped))).toBe("bans nobody while stopped")
   const silent = { ...stopped, fault: { unit: "active" } }
