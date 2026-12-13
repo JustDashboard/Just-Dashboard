@@ -140,14 +140,16 @@ function JailBody() {
   // fail2ban-client calls, and a slow one must not keep the bans behind it.
   const answered =
     Boolean(policy.data || policy.error) && (exposure !== undefined || exposureError !== undefined)
+  // Counted from the jail's arrival in the status, not the status's: behind
+  // "not running" or a jail not there yet, it ran out unseen, and the jail
+  // arriving drew the Overview before its policy.
   const [waited, setWaited] = useState(false)
-  const statusIn = Boolean(status.data)
   useEffect(() => {
-    if (!statusIn || answered) return
+    if (!present || answered) return
     const timer = setTimeout(() => setWaited(true), HOLD_AT_MOST_MS)
     return () => clearTimeout(timer)
-  }, [statusIn, answered])
-  const settled = statusIn && (answered || waited)
+  }, [present, answered])
+  const settled = Boolean(status.data) && (answered || waited)
   // What it does is the policy's: a policy that could not be read says so
   // under Policy, and a head with nothing under it is not drawn.
   const actions = !(policy.error && !policy.data) && !policy.data?.error

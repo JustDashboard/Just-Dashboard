@@ -309,8 +309,9 @@ that route returning (see the decisions page).
   the tile whose lines the Log now shows or none (of two counts that ask the same lines, the one
   pressed, until the Log stops asking its lines, else the first), none is drawn pressed while words
   typed in the Log narrow it further (cleared, the pressed one is drawn again), and a pressed tile
-  pressed again opens the Log on every line. The narrowing a press asks for is let go once the Log view closes, so a Log opened again
-  keeps the filter the reader left it on rather than being narrowed again. Then
+  pressed again opens the Log on every line. The narrowing a press asks for is let go once the Log
+  view closes, so a Log opened again keeps the filter the reader left it on rather than being
+  narrowed again. Then
   **How a login gets in** as a framed table (public keys, passwords, root, keyboard-interactive when
   on, forwarding, who may sign in when a list narrows it — the state a word in its tone, the detail
   muted and left out where the table is narrower than 42rem (`@2xl`: a phone, or a tablet beside
@@ -414,9 +415,9 @@ that route returning (see the decisions page).
   address stay at a laptop's width. Until fail2ban's status, the jail's policy and the reader's own
   address have answered the Overview is one waiting block ("Reading <jail>"): they decide the
   findings, which stand over every section, and drawn before them the findings landing moved the
-  page down. As any hold does, the block lets go four seconds after the status (`HOLD_AT_MOST_MS`),
-  the policy then waiting in its own place: it is ten `fail2ban-client` calls, and a slow one must
-  not keep the bans behind it. While the bans are then read, Banned now is drawn as the table it
+  page down. As any hold does, the block lets go four seconds after the jail arrives in the status
+  (`HOLD_AT_MOST_MS`), the policy then waiting in its own place: it is ten `fail2ban-client` calls,
+  and a slow one must not keep the bans behind it. While the bans are then read, Banned now is drawn as the table it
   will be, with as many waiting rows as the status says the jail holds (to a window's height of
   rows), or "Nobody is banned right now." when it holds none, so *Policy* and *What it does* do not
   move when the list lands. A policy that could not be read says so under Policy, and *What it

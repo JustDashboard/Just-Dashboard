@@ -729,16 +729,32 @@ for (const width of [1280, 2000]) {
   })
 }
 
+/**
+ * A clock the test moves: the page's timers fire only when it says so, so a
+ * state a hold lets go of after a while is one the test can stay in.
+ */
+async function holdClock(page: Page) {
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1_000))
+}
+
 // A policy that hangs does not keep the Overview behind it: as any hold, the
-// block lets go a while after the status (HOLD_AT_MOST_MS, 4s), the policy
-// waiting in its own place.
+// block lets go a while after the jail arrives (HOLD_AT_MOST_MS, 4s), the
+// policy waiting in its own place.
 test("a jail's Overview lets go of a policy that does not answer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await mockIntrusion(page)
   await page.route("**/api/v1/fail2ban/sshd/policy", () => new Promise(() => {}))
+  await holdClock(page)
+  const asked = page.waitForRequest((request) => request.url().endsWith("/fail2ban/sshd/policy"))
   await page.goto("/security/intrusion/jails/sshd")
+  await asked
+  await page.waitForTimeout(500)
   await expect(view(page).getByRole("status")).toContainText("Reading sshd")
-  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible({ timeout: 7000 })
+  await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
+  await page.clock.runFor(4_100)
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
   await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(2)
   const policy = view(page)
     .locator("section")
@@ -758,10 +774,31 @@ test("a jail's Overview opens on a policy that failed, without What it does", as
       body: JSON.stringify({ error: { code: "internal", message: "fail2ban did not answer." } }),
     }),
   )
+  // The clock held: the failure opens it, not the hold running out.
+  await holdClock(page)
   await page.goto("/security/intrusion/jails/sshd")
   await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
   await expect(view(page).getByText("The policy could not be read.")).toBeVisible()
   await expect(page.getByRole("heading", { name: "What it does" })).toHaveCount(0)
+})
+
+// The reader's own address decides a finding too ("Your address is banned
+// here"): the block waits for it with the status and the policy.
+test("a jail's Overview waits for the reader's own address", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await mockIntrusion(page)
+  const release = await gate(page, ["/exposure"])
+  await holdClock(page)
+  const policy = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/fail2ban/sshd/policy"),
+  )
+  await page.goto("/security/intrusion/jails/sshd")
+  await policy
+  await page.waitForTimeout(500)
+  await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
+  release()
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
 })
 
 // A jail holding more than a window of rows waits on a window of them: what
