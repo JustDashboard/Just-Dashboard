@@ -244,8 +244,9 @@ A change that weakens any of these has to say so explicitly.
    host. A few process starts outside it (in `selfupdate`, `dockerx`, `gitx` and others, counted as SEC-07
    in the 26 Nov 2026 audit) start their programs directly, each with an explicit argv too.
    Request-defined shell source is confined to two kinds, deliberately. The first is command text an
-   administrator stored for their own project: pipelines they wrote, read back from the store when the project deploys, never anything a request supplies to be run
-   then. These are all of them, each `/bin/sh -c` over the stored text:
+   administrator stored for their own project: pipelines they wrote, read back from the store when the
+   project deploys, never anything a request supplies to be run then. These are all of them, each
+   `/bin/sh -c` over the stored text:
 
    - **A legacy project's `preCommand` and `postCommand`** (`deploy.Deployer.shell`). Written by
      `POST /deploy` and `PUT /deploy/{id}` under `system.admin`, in a session or with an ordinary key; a
