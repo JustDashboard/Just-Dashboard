@@ -91,7 +91,9 @@ dashboard response rather than general service or tunnel health.
 applied. A later unit-enable failure is a `persistenceError`: runtime and spec have committed, so callers
 retain matching blocklist cache and WireGuard exit state and report the boot-restoration failure.
 Host-wrapper commands terminate as a process group before recovery, preventing forked children
-from continuing a mutation after cancellation. Every host command uses `hostexec` with explicit argv; batch files are parsed `ip`, `tc` and `nft` data.
+from continuing a mutation after cancellation. Every host command runs with an explicit argv, through
+`hostexec` except in the standalone recovery, which already runs in the host's own namespaces
+([network-recovery.md](network-recovery.md)); batch files are parsed `ip`, `tc` and `nft` data.
 
 IPv6 policy rules use a separate `rules6.batch`, since `ip -batch` cannot carry `-6` within a line.
 Rules accept optional `family` (`inet`/`inet6`, with IPv4/IPv6 aliases), inferred from address selectors;
