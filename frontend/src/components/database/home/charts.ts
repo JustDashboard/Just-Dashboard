@@ -1,6 +1,6 @@
-import { bytes, rate } from "@/lib/format"
+import { bytes, compactCount, rate } from "@/lib/format"
 import type { Series } from "@/components/metrics/metric-chart"
-import { compact, perSecond } from "@/components/database/home/readings"
+import { perSecond } from "@/components/database/home/readings"
 import { TRANSACTIONS, sourced, type Sample, type Source } from "@/components/database/home/samples"
 // The product's one pair of traffic colours: received in RX, sent in TX.
 import { RX, TX } from "@/components/in-out"
@@ -306,7 +306,7 @@ export const CHART_UNITS: Record<
     stepped?: "whole" | "round"
   }
 > = {
-  count: { format: (value) => compact(value), stepped: "whole" },
+  count: { format: (value) => compactCount(value, { exactBelow: 10_000 }), stepped: "whole" },
   rate: { format: (value) => `${perSecond(value)}/s`, axisFormat: rateTick, stepped: "round" },
   bytes: { format: (value) => bytes(value), axisFormat: (value) => bytes(value, 0) },
   bytesRate: { format: (value) => rate(value), axisFormat: (value) => `${bytes(value, 0)}/s` },

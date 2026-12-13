@@ -170,12 +170,6 @@ export function ownerOf(owner: string) {
   return { product, name, device }
 }
 
-/** A counter as a short figure: 1.2k, 4.8M. Under a thousand it is the number. */
-/** @deprecated use compactCount from lib/format */
-export function compact(n: number) {
-  return compactCount(n)
-}
-
 /**
  * The entries whose packet counter grew between two reads of the gateway,
  * keyed `forward:<id>` and `nat:<id>`. A counter that fell was reset by the
@@ -258,7 +252,7 @@ export function totalWord(total: CounterTotal | undefined, since: (iso: string) 
   if (!total) return undefined
   const reloads =
     total.resets > 0 ? `, across ${total.resets} reload${total.resets === 1 ? "" : "s"}` : ""
-  return `${compact(total.packets)} packets${total.since ? ` since ${since(total.since)}` : ""}${reloads}`
+  return `${compactCount(total.packets)} packets${total.since ? ` since ${since(total.since)}` : ""}${reloads}`
 }
 
 /** A target check's result as a sentence head. */

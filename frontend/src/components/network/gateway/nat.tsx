@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
-import { bytes } from "@/lib/format"
+import { bytes, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayNAT, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -34,7 +34,6 @@ import {
 import { STATE_COLUMN, arrivalDevices } from "@/components/network/gateway/forwards"
 import { ImpactList, useGatewayPreview } from "@/components/network/gateway/impacts"
 import {
-  compact,
   natMode,
   natRequest,
   natWord,
@@ -129,7 +128,7 @@ export function NATList({
               />
             )
           const carried = {
-            packets: compact(n.packets + (n.inPackets ?? 0)),
+            packets: compactCount(n.packets + (n.inPackets ?? 0)),
             bytes: bytes(n.bytes + (n.inBytes ?? 0)),
           }
           return (

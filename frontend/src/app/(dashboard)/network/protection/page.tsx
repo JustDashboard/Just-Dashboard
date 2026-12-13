@@ -15,7 +15,7 @@ import {
   Warning,
 } from "@/components/icons"
 import { get } from "@/lib/api"
-import { bytes, calendarDate, plural } from "@/lib/format"
+import { bytes, calendarDate, compactCount, plural } from "@/lib/format"
 import type {
   ProtectionBlocklist,
   ProtectionLimit,
@@ -50,7 +50,6 @@ import {
 import { LimitList, LimitModal } from "@/components/network/protection/limits"
 import { ProtectionPicture, pictureRows } from "@/components/network/protection/picture"
 import { ConnectionTable } from "@/components/network/protection/pressure"
-import { compact } from "@/components/network/gateway/reading"
 import {
   limitProduct,
   protectionTotals,
@@ -314,7 +313,7 @@ export default function NetworkProtectionPage() {
                         {plural(totals.listsOn, "list")} · {bytes(totals.droppedBytes)} dropped
                         since load
                         {totals.droppedSince &&
-                          ` · ${compact(totals.droppedEver)} packets since ${calendarDate(totals.droppedSince)}`}
+                          ` · ${compactCount(totals.droppedEver)} packets since ${calendarDate(totals.droppedSince)}`}
                       </>
                     )}
                   </SectionFact>
@@ -382,7 +381,7 @@ export default function NetworkProtectionPage() {
                       <>
                         {totals.limitsOn} in force · {bytes(totals.refusedBytes)} refused since load
                         {totals.refusedSince &&
-                          ` · ${compact(totals.refusedEver)} packets since ${calendarDate(totals.refusedSince)}`}
+                          ` · ${compactCount(totals.refusedEver)} packets since ${calendarDate(totals.refusedSince)}`}
                       </>
                     )}
                   </SectionFact>

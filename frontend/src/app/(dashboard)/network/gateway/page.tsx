@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useCallback, useEffect, useState } from "react"
 import { Plus, RefreshClockwise, Router, Wrench } from "@/components/icons"
 import { get } from "@/lib/api"
-import { bytes, calendarDate, plural, relativeTime } from "@/lib/format"
+import { bytes, calendarDate, compactCount, plural, relativeTime } from "@/lib/format"
 import type {
   CounterTotal,
   GatewayForward,
@@ -38,7 +38,6 @@ import {
   useAdmissionRepair,
 } from "@/components/network/gateway/notices"
 import { GatewayPicture, GatewayPictureLoading } from "@/components/network/gateway/picture"
-import { compact } from "@/components/network/gateway/reading"
 import { useGrowth } from "@/components/network/gateway/use-growth"
 import { ChoiceListSkeleton } from "@/components/choice-row"
 
@@ -387,8 +386,8 @@ function Carried({
       ) : (
         <>
           <span className="truncate">
-            {count} · {compact(packets ?? 0)} packets · {bytes(carried ?? 0)} since load
-            {since && ` · ${compact(all)} since ${calendarDate(since)}`}
+            {count} · {compactCount(packets ?? 0)} packets · {bytes(carried ?? 0)} since load
+            {since && ` · ${compactCount(all)} since ${calendarDate(since)}`}
           </span>
           {view?.counters && view.loaded && (
             <InfoTip label="About these counters">

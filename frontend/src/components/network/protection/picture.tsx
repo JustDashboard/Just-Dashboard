@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { flag } from "@/lib/countries"
-import { plural } from "@/lib/format"
+import { compactCount, plural } from "@/lib/format"
 import type { ProtectionBlocklist, ProtectionLimit, ProtectionView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Check, Globe, ListUnordered, LockOpen, Plus, ShieldCheck } from "@/components/icons"
@@ -10,7 +10,7 @@ import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { WireFlow, type WireFlowNode, type WireLine } from "@/components/wire/wire-flow"
 import { fitColumn } from "@/components/wire/wire-flow-model"
-import { compact, grown } from "@/components/network/gateway/reading"
+import { grown } from "@/components/network/gateway/reading"
 import {
   LIMITS_DRAWN,
   LISTS_DRAWN,
@@ -188,7 +188,7 @@ export function ProtectionPicture({
 
   const refused: WireFlowNode[] = view.blocklists.map((list) => {
     const held = `${list.count.toLocaleString()} networks`
-    const dropped = `${compact(list.packets)} dropped`
+    const dropped = `${compactCount(list.packets)} dropped`
     const counted = !list.error && list.enabled
     return {
       id: `list:${list.id}`,
@@ -245,7 +245,7 @@ export function ProtectionPicture({
   const { shown, hidden } = fitColumn(view.limits, LIMITS_DRAWN)
   const through: WireFlowNode[] = shown.map((limit) => {
     const rate = limitShort(limit)
-    const turned = `${compact(limit.packets)} refused`
+    const turned = `${compactCount(limit.packets)} refused`
     return {
       id: `limit:${limit.id}`,
       mark: (size) => <LimitWireMark limit={limit} size={size} />,
@@ -299,7 +299,7 @@ export function ProtectionPicture({
       name: plural(hidden, "more limit"),
       hint: (
         <span className="numeric block truncate">
-          {compact(rest.reduce((n, l) => n + l.packets, 0))} refused
+          {compactCount(rest.reduce((n, l) => n + l.packets, 0))} refused
         </span>
       ),
       href: "#limits",
@@ -345,7 +345,7 @@ export function ProtectionPicture({
         <span className="numeric block truncate">
           {totals.exceptions === 0
             ? "nothing let past the drops"
-            : `${compact(totals.letThrough)} let through`}
+            : `${compactCount(totals.letThrough)} let through`}
         </span>
       ),
       href: "#exceptions",

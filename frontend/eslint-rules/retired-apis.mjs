@@ -40,6 +40,16 @@ const RETIRED_MODULES = {
   "@/components/deploy/fact-line": "Import FactLine and Fact from components/fact-line.",
   "@/components/network/install": "Import the install hand-off from components/install-handoff.",
 }
+/** Names a module no longer gives, though the module stays for its other exports. */
+const RETIRED_FROM = {
+  "@/components/database/home/readings": {
+    compact: "Use `compactCount(value, { exactBelow: 10_000 })` from lib/format.",
+    ago: "Import `ago` from lib/format.",
+  },
+  "@/components/network/gateway/reading": {
+    compact: "Use `compactCount` from lib/format.",
+  },
+}
 const RETIRED_NAMES = {
   CopyButton: { home: "@/components/copy", says: "Import CopyButton from components/copy." },
   CODE: { home: "@/components/code", says: "Import CODE from components/code." },
@@ -237,8 +247,11 @@ const rule = {
         if (RETIRED_MODULES[from]) report("retired-name", node.source, RETIRED_MODULES[from])
         for (const specifier of node.specifiers) {
           if (specifier.type === "ImportSpecifier") {
-            const retired = RETIRED_NAMES[specifier.imported.name ?? specifier.imported.value]
+            const name = specifier.imported.name ?? specifier.imported.value
+            const retired = RETIRED_NAMES[name]
             if (retired && retired.home !== from) report("retired-name", specifier, retired.says)
+            const gone = RETIRED_FROM[from]?.[name]
+            if (gone) report("retired-name", specifier, gone)
           }
         }
         for (const specifier of node.specifiers) {

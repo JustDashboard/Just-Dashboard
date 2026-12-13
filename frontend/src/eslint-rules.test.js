@@ -265,6 +265,12 @@ describe("retired APIs", () => {
     )
     expect(reported(`import { CODE } from "./x"\nexport { CODE }`)).toContain("retired-name")
     expect(reported(`export const testedLabel = (at) => at`)).toContain("retired-name")
+    expect(reported(`import { compact } from "@/components/database/home/readings"`)).toContain(
+      "retired-name",
+    )
+    expect(
+      reported(`import { perSecond } from "@/components/database/home/readings"`),
+    ).not.toContain("retired-name")
     expect(reported(`export function updatedLabel(at) { return at }`)).toContain("retired-name")
     expect(reported(`export { ShellWords }`, "src/components/code.tsx")).not.toContain(
       "retired-name",
