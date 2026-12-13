@@ -554,8 +554,9 @@ func TestDNSDomainFilterVersionBoundsAndCancellationRefuseWithoutEffects(t *test
 }
 
 // readDomainFilters refuses a malformed row before selection sees it; this
-// holds selection to the same refusal on its own, so a row of the wrong shape
-// never reads as an empty domain or an unowned rule.
+// holds selection to the same refusal on its own for a field of the wrong
+// type, so it is never read as a zero value. (A null field does decode to its
+// zero value here; reading is what refuses it.)
 func TestDNSDomainFilterSelectionRefusesAnUndecodableRow(t *testing.T) {
 	f := DomainFilterChange{Domain: "reviewed.example", Disposition: "deny", Match: "exact"}
 	row := func(field, value string) map[string]json.RawMessage {
@@ -585,8 +586,8 @@ func TestDNSDomainFilterSelectionRefusesAnUndecodableRow(t *testing.T) {
 	if err != nil || !got.Present || got.Owners != 1 || got.Enabled == nil || !*got.Enabled || got.Groups == nil || len(*got.Groups) != 1 {
 		t.Fatalf("a well-formed rule was not selected: %+v %v", got, err)
 	}
-	// An absent field reads as its zero value, as the engines omit fields they
-	// have no value for.
+	// Selection reads an absent field as its zero value; whether a row may
+	// leave one out is reading's to say, and it refuses a row with no comment.
 	absent := row("comment", `null`)
 	delete(absent, "comment")
 	if got, err := (domainFilterInventory{Rows: []map[string]json.RawMessage{absent}, Groups: groups}).selection(PiHole, f); err != nil || got.Comment != nil {
