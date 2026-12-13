@@ -82,4 +82,4 @@ Ctrl/⌘K search with previews, keyboard shortcuts on every page, an assistant t
 </tr>
 </table>
 
-<p align="center"><sub>Screenshots show example data at 0.8.3. What changed in each release is in the <a href="CHANGELOG.md">changelog</a>.</sub></p>
+<p align="center"><sub>Screenshots show example data at 0.9.1. What changed in each release is in the <a href="CHANGELOG.md">changelog</a>.</sub></p>

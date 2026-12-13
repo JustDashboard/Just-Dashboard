@@ -69,8 +69,8 @@ Two things Backups does not show. A feature with logic worth sharing has a modul
 
 ### File groups inside `api`
 
-About 290 source files and their tests, in one package. The prefix says the area. The counts here
-and below were taken on 26 Nov 2026: they give a group's size, and a file or two more since is not
+About 314 source files and their tests, in one package. The prefix says the area. The total was
+retaken on 13 Dec 2026; the group counts below were taken on 26 Nov 2026: they give a group's size, and a file or two more since is not
 a mistake.
 
 | Files | Count | Area |

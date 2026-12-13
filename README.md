@@ -84,10 +84,10 @@ the run, and anyone can repeat it.
 | **Arch Linux** | Rolling |
 | **Manjaro** | Rolling |
 
-- **One list is missing on the newest releases.** Debian 13, Ubuntu 26.04, Kali, Parrot, deepin and
-  openSUSE no longer keep the server's record of failed sign-in attempts, so that list under Security →
-  Logins is unavailable there. Signing in to the dashboard, the login history and the rest of the run
-  worked.
+- **Failed sign-ins come from another record on the newest releases.** Debian 13, Ubuntu 26.04, Kali,
+  Parrot, deepin and openSUSE no longer keep the server's own file of failed sign-in attempts. The list
+  under Security → Logins reads them from the system journal or the auth log there instead. Signing in
+  to the dashboard, the login history and the rest of the run worked.
 - **What the run did not do:** deploy an app, create a database or change anything else on the server,
   or set up access through Tailscale.
 - **How the machines were made:** each was the release's official image booting its own systemd, with its
