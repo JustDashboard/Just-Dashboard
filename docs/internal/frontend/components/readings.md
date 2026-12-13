@@ -72,8 +72,11 @@ what protects the databases (`database/fleet/fleet-protection.tsx`).
 </ReadingLine>
 ```
 
-A log lens's readings are `LensReadingLine` (`components/logs/lens-reading-line.tsx`): a
-`ReadingLine` whose press narrows the log to the lines it counts.
+Inside a log's own pane, a log lens's readings are `LensReadingLine`s
+(`components/logs/lens-reading-line.tsx`, run by `LensReadings` above a `ServiceLogs` that asks
+for its readings): a `ReadingLine` whose press narrows the log to the lines it counts. A page that
+opens on a lens's counts as its headline draws them as tiles instead (the Security day counts,
+below).
 
 ## StatTile, StatGrid and StatButton
 
@@ -87,13 +90,20 @@ overview held one too until its tiles became facts on its identity line (2026-10
 draws neither tiles nor a band, only lists. A container's Resources and a Docker network's Traffic
 (in and out on its bridge, `docker/network-overview.tsx`, 0.9.3) are the other two sets, the lint
 rule's homes beside Metrics and a log lens. The Security day counts are the last
-(`security/day-counts.tsx`, 13 Dec 2026): sshd's and fail2ban's last 24 hours, four `StatButton`s in
-a framed `StatGrid`, each figure in its count's hue over the day's trend and each a press that opens
-the log narrowed to its lines. They were a table whose figures were body text, and the operator
-asked for the important things larger.
+(`security/day-counts.tsx`, `DayCounts`, 13 Dec 2026): sshd's and fail2ban's last 24 hours, a plain
+section, its title and hairline over four `StatButton`s in a `StatGrid` with no frame round them
+(D6), each figure in its count's hue over the day's trend and each a press that opens the log
+narrowed to its lines. A count of nothing is a plain 0 with no hue and no trend, and a quiet day
+keeps its four tiles at the height they have when they count something: they are the figures the
+page is opened for, and nothing happening is one of their answers. While the log is found they
+wait as the same tiles, a dash over an empty band (`DayCountsWaiting`). They were a table whose
+figures were body text, and the operator asked for the important things larger.
 
 A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
-audience). A log lens's counts are `LensReadingLine`s now, and Docker's Events draws a band
+audience, the Security day counts). Where the page draws the press's state, the pressed tile pressed
+again lets the narrowing go: sshd passes `DayCounts` the count its Log's own filter is narrowed to,
+so a tile is drawn pressed only where the Log took it, and fail2ban's tiles are plain presses. A log
+pane's own lens readings are `LensReadingLine`s (above), and Docker's Events draws a band
 (`EventBand`), not tiles.
 
 **Not** on a project's Overview or the host's (the operator's rule: a logo, a sentence, one

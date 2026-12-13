@@ -84,7 +84,8 @@ tab stop: the title is the keyboard's way in.
   one, still ends the line.
 
 `RepoCard` (Git), `DrawingCard` (Excalidraw), the Overview's workspace card and Intrusion's engine
-cards (`security/intrusion-overview.tsx`, no arrow) use it. The deploy
+cards (`security/intrusion-overview.tsx`, no arrow; a reader's Suricata card, which opens nothing,
+is a plain card on the same ground instead) use it. The deploy
 and database fleet cards still carry the shell by hand.
 
 ## States
