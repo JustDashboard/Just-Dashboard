@@ -473,40 +473,48 @@ test("a press left before the Log took it is not drawn as pressed", async ({ pag
 })
 
 // The count drawn pressed is the one the Log shows: not a press let go in
-// the Log and then outmatched by a narrowing picked there, and not while
-// words typed in the Log narrow it further than the count says.
+// the Log and then outmatched by a narrowing picked there, even in the same
+// visit to the Log, and not while words typed in the Log narrow it further,
+// though the count pressed is drawn again once they are cleared.
 test("the count drawn pressed is the narrowing the Log shows now", async ({ page }) => {
   const logs = await mock(page)
   await page.goto("/security/ssh")
   await loaded(page)
   const overview = () => views(page).getByRole("tab", { name: "Overview" }).click()
-  const toLog = () => views(page).getByRole("tab", { name: "Log" }).click()
   const failed = reading(page, "Failed attempts").getByRole("button")
   const attackers = reading(page, "Attackers").getByRole("button")
+  const words = () => page.getByLabel("Filter the stream")
   const FAILED = ["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"]
 
-  // Attackers asks the failures' lines, as Failed attempts does.
+  // Attackers asks the failures' lines, as Failed attempts does. Words typed
+  // over them: no count says those lines. Cleared: Attackers again.
+  await attackers.click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
+  await words().fill("root")
+  await expect.poll(() => logs.sockets.at(-1)?.get("q")).toBe("root")
+  await overview()
+  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
+  await views(page).getByRole("tab", { name: "Log" }).click()
+  await words().fill("")
+  await expect.poll(() => logs.sockets.at(-1)?.get("q") ?? "").toBe("")
+  await overview()
+  await expect(attackers).toHaveAttribute("aria-pressed", "true")
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+
+  // Attackers pressed, let go in the Log and the same lines picked there, in
+  // one visit: the first count that asks them is drawn, not the press.
+  await attackers.click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual([])
+  await overview()
   await attackers.click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
   await page.getByRole("button", { name: "Clear filters", exact: true }).click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual([])
-  await overview()
-  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
-  // The same lines picked in the Log: the first count that asks them, not
-  // the press let go before.
-  await toLog()
   await page.getByRole("button", { name: /^Failed\b/ }).click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
   await overview()
   await expect(failed).toHaveAttribute("aria-pressed", "true")
   await expect(attackers).toHaveAttribute("aria-pressed", "false")
-
-  // Words typed over the narrowing: no count says those lines.
-  await toLog()
-  await page.getByLabel("Filter the stream").fill("deploy")
-  await expect.poll(() => logs.sockets.at(-1)?.get("q")).toBe("deploy")
-  await overview()
-  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
 })
 
 test("the keys table names every key, and the host's own keys are listed", async ({ page }) => {

@@ -36,7 +36,7 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductGlyph, platformProduct } from "@/components/product-logo"
 import { ROW_BLEED, TABLE_BLEED } from "@/components/row-list"
-import { Address } from "@/components/security/marks"
+import { Address, addressTitle } from "@/components/security/marks"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { FaceRun } from "@/components/system-users/marks"
@@ -750,6 +750,9 @@ function Actor({ entry }: { entry: AuditEntry }) {
             ip={entry.ip}
             // The digits are `Address`'s second child, after the network's mark.
             className={cn("shrink-0", key && "max-2xl:[&>:nth-child(2)]:hidden")}
+            // Held to the column, a long name beside it cuts the digits: the
+            // hover says them whole.
+            title={addressTitle(entry.ip)}
           />
         )}
         {key && (

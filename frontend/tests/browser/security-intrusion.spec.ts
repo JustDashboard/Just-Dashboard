@@ -699,12 +699,21 @@ for (const width of [1280, 2000]) {
     await page.setViewportSize({ width, height: 1000 })
     await mockIntrusion(page, [], { overrides: heldBans(4) })
     const bansOut = await gate(page, ["/fail2ban/sshd/bans"])
-    const statusOut = await gate(page, ["/fail2ban/", "/fail2ban/sshd/policy"])
+    const policyOut = await gate(page, ["/fail2ban/sshd/policy"])
+    const statusOut = await gate(page, ["/fail2ban/"])
     await page.goto("/security/intrusion/jails/sshd")
     await expect(view(page).getByRole("status")).toContainText("Reading sshd")
     await expect(view(page).locator("[data-slot=panel-header]")).toHaveCount(0)
 
+    // The status alone: the policy decides findings too, so still one block.
+    const asked = page.waitForRequest((request) => request.url().endsWith("/fail2ban/sshd/policy"))
     statusOut()
+    await asked
+    await page.waitForTimeout(500)
+    await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+    await expect(view(page).locator("[data-slot=panel-header]")).toHaveCount(0)
+
+    policyOut()
     await expect(view(page).locator("[data-slot=ban-row-waiting]")).toHaveCount(4)
     await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
     // The policy's drift is a finding, over every section.
@@ -719,6 +728,57 @@ for (const width of [1280, 2000]) {
     expect(await headsUnderBans(page)).toEqual(before)
   })
 }
+
+// A policy that hangs does not keep the Overview behind it: as any hold, the
+// block lets go a while after the status (HOLD_AT_MOST_MS, 4s), the policy
+// waiting in its own place.
+test("a jail's Overview lets go of a policy that does not answer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await mockIntrusion(page)
+  await page.route("**/api/v1/fail2ban/sshd/policy", () => new Promise(() => {}))
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible({ timeout: 7000 })
+  await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(2)
+  const policy = view(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Policy", exact: true }) })
+  await expect(policy.locator("[data-slot=loading-rows]")).toBeVisible()
+})
+
+// A policy that could not be read opens the Overview too, and says so under
+// Policy; What it does is the policy's, so no head stands over nothing.
+test("a jail's Overview opens on a policy that failed, without What it does", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await mockIntrusion(page)
+  await page.route("**/api/v1/fail2ban/sshd/policy", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "internal", message: "fail2ban did not answer." } }),
+    }),
+  )
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  await expect(view(page).getByText("The policy could not be read.")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "What it does" })).toHaveCount(0)
+})
+
+// A jail holding more than a window of rows waits on a window of them: what
+// stands under the table is out of sight before and after the list lands.
+test("a jail's many bans wait on a window of rows", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockIntrusion(page, [], { overrides: heldBans(60) })
+  const release = await gate(page, ["/fail2ban/sshd/bans"])
+  await page.goto("/security/intrusion/jails/sshd")
+  const waiting = view(page).locator("[data-slot=ban-row-waiting]")
+  await expect(waiting).toHaveCount(Math.ceil(900 / 40))
+  const below = async () => (await headsUnderBans(page)).every((y) => y > 900)
+  expect(await below()).toBe(true)
+  release()
+  await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(60)
+  expect(await below()).toBe(true)
+})
 
 // A reader cannot install a package: an absent engine's card opens the view
 // that names it, and the finding's button says Open, not Install.

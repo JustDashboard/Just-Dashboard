@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useCallback, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
@@ -17,7 +17,7 @@ import { Fact } from "@/components/fact-line"
 import type { Finding } from "@/components/finding-list"
 import { NeedsAttention } from "@/components/security/attention"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { LoadingRows } from "@/components/loading"
+import { HOLD_AT_MOST_MS, LoadingRows } from "@/components/loading"
 import { ServiceLogs } from "@/components/logs/service-logs"
 import { Page, PageContext } from "@/components/page"
 import { Panel } from "@/components/panel"
@@ -104,7 +104,7 @@ function JailBody() {
   const name = decodeSegment(params.jail)
   const { can } = useAuth()
   const admin = can("system.admin")
-  const { exposure } = useSecurity()
+  const { exposure, exposureError } = useSecurity()
   const client = exposure?.client
 
   const status = usePoll<Fail2banStatus>((signal) => get("/fail2ban/", undefined, signal), 20_000)
@@ -131,12 +131,26 @@ function JailBody() {
   )
   const log = useHostLog(FAIL2BAN_LOG, Boolean(status.data?.available))
 
-  // The Overview waits as one block until the status and the policy have
-  // answered: they decide what needs attention, which stands over every
-  // section, and the sections themselves. Drawn before them, the findings
-  // landing moved the whole page down. After them only the bans are out,
-  // and they wait as the table they will be.
-  const settled = Boolean(status.data) && Boolean(policy.data || policy.error)
+  // The Overview waits as one block until what decides what needs attention
+  // has answered: the status, the policy and the reader's own address. The
+  // findings stand over every section, and drawn before them they moved the
+  // whole page down as they landed. After them only the bans are out, and
+  // they wait as the table they will be. As any hold does, it lets go a
+  // while after the status (HOLD_AT_MOST_MS): the policy is ten
+  // fail2ban-client calls, and a slow one must not keep the bans behind it.
+  const answered =
+    Boolean(policy.data || policy.error) && (exposure !== undefined || exposureError !== undefined)
+  const [waited, setWaited] = useState(false)
+  const statusIn = Boolean(status.data)
+  useEffect(() => {
+    if (!statusIn || answered) return
+    const timer = setTimeout(() => setWaited(true), HOLD_AT_MOST_MS)
+    return () => clearTimeout(timer)
+  }, [statusIn, answered])
+  const settled = statusIn && (answered || waited)
+  // What it does is the policy's: a policy that could not be read says so
+  // under Policy, and a head with nothing under it is not drawn.
+  const actions = !(policy.error && !policy.data) && !policy.data?.error
 
   const view = useView()
   const [tab, setTab] = view
@@ -253,7 +267,7 @@ function JailBody() {
                   <BannedNow
                     name={name}
                     bans={bans}
-                    total={jail?.currentlyBanned}
+                    total={jail!.currentlyBanned}
                     offenders={offenders.data}
                     client={client}
                     admin={admin}
@@ -280,9 +294,11 @@ function JailBody() {
                     <JailPolicyList policy={policy} />
                   </Section>
                 </div>
-                <Section title="What it does">
-                  <JailActionsList policy={policy} />
-                </Section>
+                {actions && (
+                  <Section title="What it does">
+                    <JailActionsList policy={policy} />
+                  </Section>
+                )}
               </>
             ) : (
               <LoadingRows rows={8} label={`Reading ${name}`} />
@@ -416,7 +432,7 @@ function BannedNow({
   name: string
   bans: { data?: JailBans; error?: Error; loading: boolean; refresh: () => void }
   /** How many the jail holds, as fail2ban's status says: the rows the list waits on. */
-  total?: number
+  total: number
   offenders?: BanSummary
   client?: string
   admin: boolean
@@ -444,13 +460,11 @@ function BannedNow({
   // While the list is read, the table it will be: as many rows as the status
   // says it holds, so the blocks under it stand where they will. To a
   // window's height of rows: past that they are out of sight.
-  const held = reading && total !== undefined ? Math.min(total, waitingRows()) : undefined
+  const held = reading ? Math.min(total, waitingRows()) : undefined
   return (
     <Section title="Banned now" count={total}>
       {bans.error && !bans.data ? (
         <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
-      ) : reading && held === undefined ? (
-        <LoadingRows rows={3} hold />
       ) : (reading ? held === 0 : list.length === 0) ? (
         <EmptyNote>Nobody is banned right now.</EmptyNote>
       ) : (
@@ -512,7 +526,7 @@ function BannedNow({
               </TableBody>
             </Table>
           </Panel>
-          {!reading && bans.data?.capped && total !== undefined && (
+          {!reading && bans.data?.capped && (
             <span className="numeric text-hint text-muted-foreground">
               {list.length.toLocaleString()} of {total.toLocaleString()} listed
             </span>

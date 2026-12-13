@@ -166,19 +166,26 @@ export function SSHPanel() {
 }
 
 /**
- * Whether the log's filter is the one a day's count asked for: the fields
- * and levels the press sets (`useReadingPress`), and no words typed. A press
- * on the drawn count lets its fields go and keeps typed words, so with words
- * it would not show every line, as its name says it does.
+ * Whether the log's filter holds what a day's count asked for: the fields
+ * and levels the press sets (`useReadingPress`), whatever words are typed
+ * over them.
  */
-function asksFor(filter: LogFilterState, reading: LensReading) {
+function holds(filter: LogFilterState, reading: LensReading) {
   // A count that narrows nothing would match every unfiltered log.
   if (Object.keys(reading.fields ?? {}).length === 0 && !reading.levels?.length) return false
-  if (filter.q !== "" || filter.exclude !== "") return false
   return filterEquals(
     filter,
     withAsk(filter, { fields: reading.fields ?? {}, levels: reading.levels ?? [] }),
   )
+}
+
+/**
+ * Whether the log shows what a day's count says: what it asked for and no
+ * words typed. A press on the drawn count lets its fields go and keeps typed
+ * words, so with words it would not show every line, as its name says.
+ */
+function asksFor(filter: LogFilterState, reading: LensReading) {
+  return filter.q === "" && filter.exclude === "" && holds(filter, reading)
 }
 
 /** The page's head over whatever stands under it, on the views' column (`view-frame.tsx`). */
@@ -292,16 +299,28 @@ function SSHBody({
   // can ask the same lines (failed attempts, attackers): the one pressed on
   // this visit is drawn, else the first.
   const [logFilter] = useSessionState<LogFilterState>(`${SSH_LOG_KEY}.filter`, EMPTY_FILTER)
-  const [chosen, setChosen] = useState<string>()
-  const narrowedTo = readings.tiles
-    .map((tile) => tile.reading)
-    .filter((reading) => asksFor(logFilter, reading))
-  const pressed = (narrowedTo.find((reading) => reading.id === chosen) ?? narrowedTo[0])?.id
-  // A press the Log no longer shows is let go, away from the Log only (there
-  // a press waits for the pane to take it): kept, it decided which of two
-  // counts was drawn for a narrowing the reader picked in the Log later.
-  if (view !== "log" && chosen && !narrowedTo.some((reading) => reading.id === chosen))
-    setChosen(undefined)
+  // `taken` once the Log's filter has held the press: from then it is let go
+  // the moment the filter stops holding it, on any view, so a narrowing the
+  // reader picks in the Log afterwards is drawn as theirs. Before that the
+  // pane may not have taken it yet, so it is let go only away from the Log.
+  // Words typed over it do not let it go: they narrow it, and cleared, the
+  // count pressed is drawn again.
+  const [chosen, setChosen] = useState<{ id: string; taken: boolean }>()
+  const tiles = readings.tiles.map((tile) => tile.reading)
+  if (chosen) {
+    const reading = tiles.find((candidate) => candidate.id === chosen.id)
+    const kept = Boolean(reading && holds(logFilter, reading))
+    const next = kept
+      ? chosen.taken
+        ? chosen
+        : { ...chosen, taken: true }
+      : chosen.taken || view !== "log"
+        ? undefined
+        : chosen
+    if (next !== chosen) setChosen(next)
+  }
+  const narrowedTo = tiles.filter((reading) => asksFor(logFilter, reading))
+  const pressed = (narrowedTo.find((reading) => reading.id === chosen?.id) ?? narrowedTo[0])?.id
 
   // A press opens the Log on the lines a count counts; the pressed count
   // pressed again opens it on every line.
@@ -311,7 +330,7 @@ function SSHBody({
       setChosen(undefined)
     } else {
       narrow(reading)
-      setChosen(reading.id)
+      setChosen({ id: reading.id, taken: false })
     }
     choose("log")
   }

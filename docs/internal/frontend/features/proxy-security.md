@@ -307,9 +307,9 @@ that route returning (see the decisions page).
   Log's own filter, kept for the tab (`security.ssh.log.filter`): a tile is pressed only where the
   Log has taken its narrowing, it stays pressed after a reload, a filter changed in the Log presses
   the tile whose lines the Log now shows or none (of two counts that ask the same lines, the one
-  pressed on this visit while the Log still shows it, else the first), none is pressed while words
-  typed in the Log narrow it further, and a pressed tile pressed again opens the Log on every
-  line. The narrowing a press asks for is let go once the Log view closes, so a Log opened again
+  pressed, until the Log stops asking its lines, else the first), none is drawn pressed while words
+  typed in the Log narrow it further (cleared, the pressed one is drawn again), and a pressed tile
+  pressed again opens the Log on every line. The narrowing a press asks for is let go once the Log view closes, so a Log opened again
   keeps the filter the reader left it on rather than being narrowed again. Then
   **How a login gets in** as a framed table (public keys, passwords, root, keyboard-interactive when
   on, forwarding, who may sign in when a list narrows it — the state a word in its tone, the detail
@@ -411,12 +411,16 @@ that route returning (see the decisions page).
   rule as a sentence, each value and what a restart would load, the allowlist) beside it from
   `2xl`, the two heads' rules on one line. Below `2xl` the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
-  address stay at a laptop's width. Until fail2ban's status and the jail's policy have answered the
-  Overview is one waiting block ("Reading <jail>"): they decide the findings, which stand over every
-  section, and drawn before them the findings landing moved the page down. While the bans are then
-  read, Banned now is drawn as the table it will be, with as many waiting rows as the status says
-  the jail holds (to a window's height of rows), or "Nobody is banned right now." when it holds
-  none, so *Policy* and *What it does* do not move when the list lands. **What it does** (what it
+  address stay at a laptop's width. Until fail2ban's status, the jail's policy and the reader's own
+  address have answered the Overview is one waiting block ("Reading <jail>"): they decide the
+  findings, which stand over every section, and drawn before them the findings landing moved the
+  page down. As any hold does, the block lets go four seconds after the status (`HOLD_AT_MOST_MS`),
+  the policy then waiting in its own place: it is ten `fail2ban-client` calls, and a slow one must
+  not keep the bans behind it. While the bans are then read, Banned now is drawn as the table it
+  will be, with as many waiting rows as the status says the jail holds (to a window's height of
+  rows), or "Nobody is banned right now." when it holds none, so *Policy* and *What it does* do not
+  move when the list lands. A policy that could not be read says so under Policy, and *What it
+  does*, which is the policy's, is not drawn. **What it does** (what it
   reads, what each action does with a ban, whether the sshd ban covers sshd's actual port), and its
   log as `?tab=log`, narrowed to the jail each time the view opens (the reader can widen it while
   there). A jail fail2ban no longer has, a fail2ban that is not running and a read that failed each
