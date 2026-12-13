@@ -30,7 +30,6 @@ import {
   Digest,
   DockerfilePieces,
   JsonCode,
-  ShellWords,
   dockerfileLines,
 } from "@/components/code"
 import { tokenClass } from "@/components/logs/log-text"
