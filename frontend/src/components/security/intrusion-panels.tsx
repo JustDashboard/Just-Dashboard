@@ -15,7 +15,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import type { FindingAction } from "@/components/finding-list"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { LoadingRows } from "@/components/loading"
 import type { ServiceLogsProps } from "@/components/logs/service-logs"
 import { PageContext } from "@/components/page"
 import { Status } from "@/components/status-dot"
@@ -47,6 +46,7 @@ import { useSecurity } from "@/components/security/security-context"
 import { SuricataPanel } from "@/components/security/suricata-panel"
 import {
   HEAD_LINE,
+  LogPaneWaiting,
   ReadingView,
   ViewHead,
   ViewStrip,
@@ -72,10 +72,10 @@ const LABELS: Record<IntrusionTab, string> = {
  * Suricata reads the packets. They are not alternatives (a server can run all
  * three), so the page opens on what is true of them together: its line with
  * the worst thing true of any engine as its state and Ban as its command,
- * then the Overview, which is the findings, the engines table and every
+ * then the Overview, which is the findings, the three engine cards and every
  * address anything refuses. Each engine that is installed is a view of its
- * own; one that is not is a row of the engines table with its way to
- * install it. The engines' logs are the Log view, a workbench.
+ * own; one that is not is a card among the engines with its way to install
+ * it. The engines' logs are the Log view, a framed pane held to the window.
  *
  * Until 0.9.3 a picture stood under the line (the internet, this server and
  * a tile per engine, two of them "not installed" placeholders) and the
@@ -411,9 +411,7 @@ export function IntrusionPanels() {
         <WorkbenchView value="log">
           {tab === "log" &&
             (state === undefined && !fail2ban.data ? (
-              <div className="max-sm:px-5">
-                <LoadingRows rows={8} hold />
-              </div>
+              <LogPaneWaiting label="Reading the engines' logs" />
             ) : (
               <IntrusionLog
                 fail2ban={fail2ban.data?.available ? fail2banLog : undefined}
