@@ -144,7 +144,11 @@ export function AddressLine({
   const flag = flagOf(country)
   return (
     <>
-      <span className="inline-flex min-w-0 shrink-0 items-center font-medium">
+      {/* The address gives way before anything beside it: in a column that
+          cannot hold a range or an IPv6 address and the mark after it, the
+          address takes the ellipsis (the prefix length stays) rather than
+          the mark losing half its word at the cell's edge. */}
+      <span className="inline-flex min-w-0 items-center font-medium" title={value}>
         <Address ip={base} />
         {bits && <span className="font-mono">/{bits}</span>}
       </span>
