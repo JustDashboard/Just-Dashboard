@@ -16,6 +16,7 @@ import { InstallHandoff } from "@/components/install-handoff"
 import { useLensReadings } from "@/components/logs/lens-readings"
 import type { ServiceLogSource } from "@/components/logs/service-logs"
 import { MissingThing } from "@/components/missing-thing"
+import { Section } from "@/components/section"
 import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -88,8 +89,8 @@ export function useFail2banFixes(onChanged: () => void) {
 /**
  * fail2ban, as the Intrusion page's view of it: its line (running, version,
  * jails, since), the last day's counts as the view's headline figures, the
- * jails as a table, and who keeps coming back. Its log is the page's Log view, which every count here opens
- * narrowed to what it counts (`onPress`).
+ * jails as a table, and who keeps coming back. Its log is the page's Log
+ * view, which every count here opens narrowed to what it counts (`onPress`).
  *
  * It used to open on a second identity line over four stretched tiles, the
  * jails as cards with an arrow, the offenders and its log at the foot. An
@@ -155,11 +156,7 @@ export function Fail2banPanel({
         readings={readings}
         hues={HUES}
         onPick={onPress}
-        actions={
-          <Button size="xs" variant="ghost" onClick={() => onPress()}>
-            Log
-          </Button>
-        }
+        actions={<LogButton onPress={() => onPress()} />}
       />
 
       <JailsTable
@@ -174,9 +171,21 @@ export function Fail2banPanel({
   )
 }
 
+/** The day counts' way to the whole log, the head's one command. */
+function LogButton({ onPress }: { onPress?: () => void }) {
+  return (
+    <Button size="xs" variant="ghost" disabled={!onPress} onClick={onPress}>
+      Log
+    </Button>
+  )
+}
+
 /**
  * The view while its read is out, in the loaded view's order: the engine's
- * line, the day's four figures, the jails, so nothing moves as it lands.
+ * line, the day's four figures under their head with its Log drawn (disabled,
+ * so the head is as tall on a touch screen, where the button is 32px), and the
+ * jails' head over grey rows where the table's head and rows will stand, so
+ * nothing above the rows moves as it lands. Its rows say what is being read.
  */
 function Fail2banWaiting() {
   return (
@@ -187,8 +196,10 @@ function Fail2banWaiting() {
         state={<Status tone="unknown" label="reading" />}
         facts={<span>&nbsp;</span>}
       />
-      <DayCountsWaiting />
-      <LoadingRows rows={4} hold />
+      <DayCountsWaiting actions={<LogButton />} />
+      <Section title="Jails">
+        <LoadingRows rows={4} hold label="Reading fail2ban" />
+      </Section>
     </>
   )
 }

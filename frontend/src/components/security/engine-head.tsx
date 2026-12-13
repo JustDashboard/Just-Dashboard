@@ -1,9 +1,6 @@
 import { Bug } from "@/components/icons"
 import { FactLine } from "@/components/fact-line"
 import { ProductLogo } from "@/components/product-logo"
-import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
-import { LoadingRows } from "@/components/loading"
-import { Status } from "@/components/status-dot"
 import type { EngineId } from "@/components/security/intrusion-model"
 
 /**
@@ -52,42 +49,5 @@ export function EngineHead({
       </span>
       {command && <div className="ml-auto flex shrink-0 items-center gap-2">{command}</div>}
     </section>
-  )
-}
-
-/**
- * An engine's view while its read is out: its line, the lines its readings
- * will stand on, and grey rows, so the view has its shape before it has its
- * figures.
- */
-export function EngineWaiting({
-  id,
-  name,
-  lines,
-}: {
-  id: EngineId
-  name: string
-  /** How many reading lines the view opens with. */
-  lines: number
-}) {
-  return (
-    <>
-      <EngineHead
-        id={id}
-        name={name}
-        state={<Status tone="unknown" label="reading" />}
-        facts={<span>&nbsp;</span>}
-      />
-      {lines > 0 && (
-        <ReadingLines aria-hidden>
-          {Array.from({ length: lines }, (_, index) => (
-            <ReadingLine key={index} mark={<ReadingMark />} name={" "}>
-              <NoReading>No reading yet</NoReading>
-            </ReadingLine>
-          ))}
-        </ReadingLines>
-      )}
-      <LoadingRows rows={4} hold />
-    </>
   )
 }

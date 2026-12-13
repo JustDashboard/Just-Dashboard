@@ -41,8 +41,9 @@ export function engineFacts(
 
 /**
  * An engine's view while its read is out, in the shape it will have: the
- * engine's line, then the rows of its first table. `EngineWaiting` draws the
- * reading lines these views no longer open on, so they hold their own.
+ * engine's line, then the rows of its first table, said to a screen reader as
+ * the engine being read. fail2ban's view draws its own (`Fail2banWaiting`),
+ * because its day counts stand between its line and its first table.
  */
 export function EngineHolding({ id, name }: { id: EngineId; name: string }) {
   return (
