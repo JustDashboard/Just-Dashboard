@@ -1280,6 +1280,9 @@ test("the index marks the section being read, and a press takes the keyboard to 
   // A count is said with what it counts: "3", alone, is three of nothing.
   await expect(entry(page, "Access")).toHaveAccessibleName(/^Access \d+ directives?$/)
   await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
+  // Where it stands before the form scrolls is where it sticks: it rode up
+  // 8px first when its sticky top was less than the view's own top room.
+  const indexTop = (await index(page).boundingBox())!.y
 
   // The section's heading takes the keyboard, so a screen reader says where
   // it landed; the section stands at the top, and its name is marked.
@@ -1297,6 +1300,7 @@ test("the index marks the section being read, and a press takes the keyboard to 
   await page.mouse.wheel(0, 6000)
   await expect.poll(() => atFoot(page)).toBe(true)
   await expect(entry(page, "Connect through it")).toHaveAttribute("aria-current", "location")
+  expect(Math.abs((await index(page).boundingBox())!.y - indexTop)).toBeLessThanOrEqual(0.5)
   await page.mouse.wheel(0, -12000)
   await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
 
