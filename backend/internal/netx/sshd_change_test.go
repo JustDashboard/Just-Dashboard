@@ -799,3 +799,79 @@ func TestSSHRecoveryProcessFixture(t *testing.T) {
 	}
 	os.Exit(84)
 }
+
+// Going back to an older version is refused while an SSH change is in any
+// phase that has not settled, begun included: 0.9.21 refuses such a journal
+// and then every network change after it. A settled one, or another
+// subsystem's open change, lets it go on, and the step runs under the lock
+// every SSH write takes.
+func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
+	h := pendingSSHHost(t)
+	ran := 0
+	step := func() error { ran++; return nil }
+	absent := filepath.Join(t.TempDir(), "absent")
+	if err := WithSSHChangesSettled(absent, step); err != nil || ran != 1 {
+		t.Fatalf("no journal directory: ran=%d err=%v", ran, err)
+	}
+	if _, err := os.Stat(absent); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the journal directory was created")
+	}
+	if err := WithSSHChangesSettled(h.paths.Dir, step); err != nil || ran != 2 {
+		t.Fatalf("no journal: ran=%d err=%v", ran, err)
+	}
+
+	change := h.begin(t, false)
+	var open *SSHChangeUnsettledError
+	if err := WithSSHChangesSettled(h.paths.Dir, step); !errors.As(err, &open) || open.Phase != sshBegun || ran != 2 {
+		t.Fatalf("begun: ran=%d err=%v", ran, err)
+	}
+	if !strings.Contains(open.Error(), "Nothing was changed") || !strings.Contains(open.Error(), change.ID) {
+		t.Fatalf("message = %q", open.Error())
+	}
+	h.write(t, false)
+	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithSSHChangesSettled(h.paths.Dir, step); !errors.As(err, &open) || open.Phase != "awaiting_confirmation" {
+		t.Fatalf("awaiting confirmation: %v", err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	held := make(chan struct{})
+	if err := WithSSHChangesSettled(h.paths.Dir, func() error {
+		go func() {
+			lock, err := lockChange(h.paths.Dir)
+			if err == nil {
+				unlockChange(lock)
+			}
+			close(held)
+		}()
+		select {
+		case <-held:
+			return errors.New("the journal was free while the step ran")
+		case <-time.After(100 * time.Millisecond):
+		}
+		return step()
+	}); err != nil || ran != 3 {
+		t.Fatalf("settled: ran=%d err=%v", ran, err)
+	}
+	<-held
+
+	j := &changeJournal{Paths: h.paths, ChangeStatus: ChangeStatus{ID: "routes", Generation: strings.Repeat("c", 64), Phase: "awaiting_confirmation"}}
+	if err := j.save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithSSHChangesSettled(h.paths.Dir, step); err != nil || ran != 4 {
+		t.Fatalf("another subsystem's open change: ran=%d err=%v", ran, err)
+	}
+
+	// A journal that cannot be read is not taken for a settled one.
+	if err := os.WriteFile(filepath.Join(h.paths.Dir, recoveryFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithSSHChangesSettled(h.paths.Dir, step); err == nil || ran != 4 {
+		t.Fatalf("unreadable journal: ran=%d err=%v", ran, err)
+	}
+}

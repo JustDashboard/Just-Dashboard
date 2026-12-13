@@ -1,0 +1,215 @@
+package netsec
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	downgradeFrom = "/etc/ssh/sshd_config.d/00-just-dashboard.conf"
+	downgradeTo   = "/etc/ssh/sshd_config.d/99-just-dashboard.conf"
+)
+
+func downgradeFile(t *testing.T, root, p string) (string, bool) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, p))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b), true
+}
+
+// The ordinary case: the lines this version moved into 00- go back into 99-,
+// 00- goes (kept as .bak, which the drop-in glob never reads), and the new
+// file keeps the old one's mode.
+func TestGoingBackMovesTheDropInIntoTheOldFile(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom: "# Written by Just Dashboard. Named to sort before the other drop-ins,\n" +
+			"# because sshd keeps the first value it reads for a keyword: these\n" +
+			"# override cloud-init's and the distribution's files and sshd_config.\n" +
+			"PermitRootLogin no\nX11Forwarding no\n",
+	})
+	if err := os.Chmod(filepath.Join(root, downgradeFrom), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stubSSHD(t, root, "port 22\npermitrootlogin no\nx11forwarding no\n")
+	plan, err := PlanSSHDowngrade()
+	if err != nil || plan == nil {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+	if plan.From != downgradeFrom || plan.To != downgradeTo {
+		t.Fatalf("from=%q to=%q", plan.From, plan.To)
+	}
+	if strings.Contains(plan.Content, "Named to sort before") || !strings.Contains(plan.Content, "PermitRootLogin no\nX11Forwarding no\n") {
+		t.Fatalf("content:\n%s", plan.Content)
+	}
+	if err := ApplySSHDowngrade(t.Context(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := downgradeFile(t, root, downgradeFrom); ok {
+		t.Fatal("00- is still there")
+	}
+	if got, _ := downgradeFile(t, root, downgradeTo); got != plan.Content {
+		t.Fatalf("99- holds:\n%s", got)
+	}
+	if bak, ok := downgradeFile(t, root, downgradeFrom+".bak"); !ok || !strings.Contains(bak, "PermitRootLogin no") {
+		t.Fatalf("no copy of 00- kept: %q", bak)
+	}
+	if info, err := os.Stat(filepath.Join(root, downgradeTo)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode of 99- = %v, %v", info.Mode().Perm(), err)
+	}
+	// A second run finds nothing to move.
+	if plan, err := PlanSSHDowngrade(); plan != nil || err != nil {
+		t.Fatalf("second plan=%+v err=%v", plan, err)
+	}
+}
+
+// In 99- a line reads after cloud-init's drop-in, which is why it moved out:
+// moving "PasswordAuthentication no" back would switch passwords on again.
+// That is refused, naming the line that would decide it, and nothing moves.
+func TestGoingBackRefusesAMoveThatChangesWhatSSHDUses(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config":                      ubuntuMain,
+		"/etc/ssh/sshd_config.d/50-cloud-init.conf": "PasswordAuthentication yes\n",
+		downgradeFrom:                               "PasswordAuthentication no\n",
+	})
+	stubSSHD(t, root, "")
+	plan, err := PlanSSHDowngrade()
+	if !errors.Is(err, ErrSSHDowngradeMoves) || plan != nil {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+	if !strings.Contains(err.Error(), "PasswordAuthentication (/etc/ssh/sshd_config.d/50-cloud-init.conf line 1 would decide it)") ||
+		!strings.Contains(err.Error(), "Nothing was changed") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := downgradeFile(t, root, downgradeTo); ok {
+		t.Fatal("99- was written")
+	}
+}
+
+// An old file already there keeps its lines after this version's, so the
+// earlier of two values still wins, and a Match block from 00- goes after
+// every unconditional line: a Match runs to the end of its file.
+func TestGoingBackKeepsMatchBlocksLast(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\nMatch User jdpeer-office\n  X11Forwarding no\n",
+		downgradeTo:            "AllowTcpForwarding no\n",
+	})
+	stubSSHD(t, root, "")
+	plan, err := PlanSSHDowngrade()
+	if err != nil || plan == nil {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+	permit := strings.Index(plan.Content, "PermitRootLogin no")
+	allow := strings.Index(plan.Content, "AllowTcpForwarding no")
+	match := strings.Index(plan.Content, "Match User jdpeer-office")
+	if permit < 0 || allow < permit || match < allow {
+		t.Fatalf("content:\n%s", plan.Content)
+	}
+	if err := ApplySSHDowngrade(t.Context(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if bak, ok := downgradeFile(t, root, downgradeTo+".bak"); !ok || bak != "AllowTcpForwarding no\n" {
+		t.Fatalf("old 99- not kept: %q", bak)
+	}
+}
+
+// sshd -t refusing the moved files puts both back as they were.
+func TestGoingBackPutsBothFilesBackWhenSSHDRefuses(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+		downgradeTo:            "X11Forwarding no\n",
+	})
+	stubSSHD(t, root, "")
+	sshdTest = func(context.Context) (bool, string) { return false, "line 1: Bad configuration option" }
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = ApplySSHDowngrade(t.Context(), plan)
+	if !errors.Is(err, ErrSSHInvalid) || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("err = %v", err)
+	}
+	if got, _ := downgradeFile(t, root, downgradeFrom); got != "PermitRootLogin no\n" {
+		t.Fatalf("00- = %q", got)
+	}
+	if got, _ := downgradeFile(t, root, downgradeTo); got != "X11Forwarding no\n" {
+		t.Fatalf("99- = %q", got)
+	}
+}
+
+// sshd's own reading is the last word: a value it reads differently once the
+// files moved puts them back, even when the files read the same here.
+func TestGoingBackPutsBothFilesBackWhenSSHDReadsADifferentValue(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+	})
+	stubSSHD(t, root, "port 22\npermitrootlogin no\n")
+	calls := 0
+	sshdDump = func(context.Context, string, ...string) (string, string, bool) {
+		calls++
+		if calls == 1 {
+			return "port 22\npermitrootlogin no\n", "", true
+		}
+		return "port 22\npermitrootlogin yes\n", "", true
+	}
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = ApplySSHDowngrade(t.Context(), plan)
+	if !errors.Is(err, ErrSSHDowngradeMoves) || !strings.Contains(err.Error(), "PermitRootLogin") {
+		t.Fatalf("err = %v", err)
+	}
+	if got, ok := downgradeFile(t, root, downgradeFrom); !ok || got != "PermitRootLogin no\n" {
+		t.Fatalf("00- = %q", got)
+	}
+	if _, ok := downgradeFile(t, root, downgradeTo); ok {
+		t.Fatal("99- was left behind")
+	}
+}
+
+// A file changed between the plan and the move is not written over.
+func TestGoingBackRefusesAFileChangedSinceThePlan(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+	})
+	stubSSHD(t, root, "")
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, downgradeFrom), []byte("PermitRootLogin prohibit-password\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplySSHDowngrade(t.Context(), plan); !errors.Is(err, ErrSSHChanged) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := downgradeFile(t, root, downgradeTo); ok {
+		t.Fatal("99- was written")
+	}
+}
+
+// A host where this version never wrote 00- has nothing to move.
+func TestGoingBackWithNoNewDropInMovesNothing(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeTo:            "PermitRootLogin no\n",
+	})
+	stubSSHD(t, root, "")
+	if plan, err := PlanSSHDowngrade(); plan != nil || err != nil {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+}

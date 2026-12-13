@@ -254,6 +254,22 @@ build_stack() {
 	fi
 }
 
+# The SSH half of going back (--ssh-downgrade in backend/cmd/server). 0.9.21
+# and earlier read only sshd_config.d/99-just-dashboard.conf and cannot settle
+# an SSH change this version left open, so before their images come back this
+# version, with the image running now, refuses while one is open and moves the
+# lines of 00-just-dashboard.conf back into 99-. The command decides from the
+# version gone back to whether any of it applies. What it printed is left in
+# ssh_said and ssh_error.
+ssh_downgrade() {
+	local errors status=0
+	errors="$(mktemp)" || die "Could not make a temporary file. Nothing was changed."
+	ssh_said="$("${compose[@]}" run --rm --no-deps -T backend --ssh-downgrade "$@" 2>"$errors")" || status=$?
+	ssh_error="$(cat "$errors")"
+	rm -f "$errors"
+	return "$status"
+}
+
 # A release key in the checkout means this version installs only a release
 # signed with it, and so does this command. The same three checks as the
 # dashboard's updater (verifyReleaseTag in backend/internal/selfupdate): a tag
@@ -402,7 +418,25 @@ case "$command" in
 			[ -n "$head" ] || die "$root is not a git checkout this can read. Nothing was changed."
 			full="$(checkout_git rev-parse --verify --quiet "$commit^{commit}")" || die "The checkout has no commit $commit. Nothing was changed."
 		fi
+		# Only when the backend goes back: it is the half that reads sshd's files.
+		ssh_target="" ssh_step=0
+		if image_exists just-dashboard-backend:previous; then
+			ssh_step=1
+			ssh_target="$(docker run --rm --entrypoint /usr/local/bin/jd just-dashboard-backend:previous version 2>/dev/null || true)"
+			if ! ssh_downgrade --check "$ssh_target"; then
+				if [[ "$ssh_error" == *"flag provided but not defined"* ]]; then
+					# A build from before the command: it cannot check, so it is said, not guessed.
+					ssh_step=0
+					printf 'Note: the running image cannot check sshd for the older version. Settle any SSH change in the dashboard first, and if sshd_config.d/00-just-dashboard.conf exists, move its lines into 99-just-dashboard.conf after going back.\n'
+				else
+					die "${ssh_error:-The SSH check for the older version failed.}"
+				fi
+			fi
+		fi
 		printf 'This will:\n'
+		if [ "$ssh_step" -eq 1 ] && [ -n "$ssh_said" ]; then
+			printf '  %s\n' "$ssh_said"
+		fi
 		for name in "${kept[@]}"; do
 			printf '  put %s:previous back as %s:latest\n' "$name" "$name"
 		done
@@ -416,6 +450,13 @@ case "$command" in
 		printf '  recreate the containers from those images\n'
 		printf 'The database is left as it is: the previous version can read it.\n'
 		confirm "Go back to the previous version?"
+		# First, because it can still refuse with nothing changed; if a later
+		# step fails, this version reads 99- and moves it forward at its next
+		# SSH change, and sshd uses the same settings either way.
+		if [ "$ssh_step" -eq 1 ]; then
+			ssh_downgrade "$ssh_target" || die "${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images."
+			[ -z "$ssh_said" ] || printf '%s\n' "$ssh_said"
+		fi
 		if [ -n "$full" ] && [ "$full" != "$head" ]; then
 			checkout_git reset --keep "$full" || die "git would not move the checkout back (the reason is above). Nothing was changed."
 		fi

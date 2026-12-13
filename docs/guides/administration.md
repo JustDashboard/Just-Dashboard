@@ -170,7 +170,13 @@ sudo ./scripts/manage.sh rollback
 ```
 
 That puts each `:previous` image back as `:latest`, moves the checkout back to the commit the update
-started from (your own edits stay) and recreates the containers without building anything. Name the
+started from (your own edits stay) and recreates the containers without building anything. Going back
+to 0.9.21 or earlier, it first moves the dashboard's SSH settings from
+`/etc/ssh/sshd_config.d/00-just-dashboard.conf` back into `99-just-dashboard.conf`, the only file those
+versions read, and checks with sshd that nothing it uses changes. It refuses, changing nothing, while an
+SSH change is still waiting to be kept or put back (keep it or restore it in the dashboard first), or
+when another drop-in such as `50-cloud-init.conf` would decide a setting once the lines move (it names
+the line). Name the
 commit, `rollback 98c9349`, when it cannot tell which one: `manage.sh version` and the transcript both
 show it. By hand, the same thing is:
 
@@ -180,6 +186,9 @@ sudo docker image tag just-dashboard-frontend:previous just-dashboard-frontend:l
 git reset --keep 98c9349                               # the commit you were on before the update
 sudo docker compose up -d --no-build
 ```
+
+By hand, going back to 0.9.21 or earlier, also move the lines of `00-just-dashboard.conf` into
+`99-just-dashboard.conf` first (and check `sudo sshd -t`), once no SSH change is waiting in the dashboard.
 
 A rollback leaves the database alone, because the previous version can read it. If the data itself is
 wrong afterwards, put back the copy from before the update as [Updating](#updating) describes.

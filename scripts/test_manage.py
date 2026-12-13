@@ -47,6 +47,11 @@ if admin_link:
     if os.environ.get("TEST_LINK_OUTPUT"):
         print(os.environ["TEST_LINK_OUTPUT"])
     sys.exit(int(os.environ.get("TEST_ADMIN_EXIT", "0")))
+if "--ssh-downgrade" in args:
+    check = "--check" in args
+    sys.stdout.write(os.environ.get("TEST_SSH_CHECK_SAYS" if check else "TEST_SSH_SAYS", ""))
+    sys.stderr.write(os.environ.get("TEST_SSH_ERROR", ""))
+    sys.exit(int(os.environ.get("TEST_SSH_CHECK_EXIT" if check else "TEST_SSH_EXIT", "0")))
 if args[:2] == ["compose", "build"]:
     sys.exit(int(os.environ.get("TEST_BUILD_FAIL", "0")))
 if args[:1] == ["ps"] and os.environ.get("TEST_UPDATER_RUNNING") == "1":
@@ -335,6 +340,54 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
             self.assertIn(["image", "tag", f"just-dashboard-{name}:previous", f"just-dashboard-{name}:latest"], calls)
         self.assertEqual(calls[-1], ["compose", "up", "-d", "--no-build", "--remove-orphans"])
         self.assertFalse([call for call in calls if call[:2] == ["compose", "build"]])
+
+    # 0.9.21 and earlier read only 99-just-dashboard.conf: before their images
+    # come back, the running image checks for an open SSH change and moves the
+    # dashboard's sshd lines back, told which version it is going back to.
+    def test_rollback_moves_the_ssh_settings_back_first(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        env = {**env, "TEST_JD_SAYS": "jd 0.9.21", "TEST_SSH_CHECK_SAYS": "move the dashboard's SSH settings back",
+               "TEST_SSH_SAYS": "Moved the dashboard's SSH settings back."}
+        result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("  move the dashboard's SSH settings back\n", result.stdout)
+        self.assertIn("Moved the dashboard's SSH settings back.", result.stdout)
+        calls = self.docker_calls()
+        ssh = [i for i, call in enumerate(calls) if "--ssh-downgrade" in call]
+        self.assertEqual([calls[i][-3:] for i in ssh],
+                         [["--ssh-downgrade", "--check", "jd 0.9.21"], ["backend", "--ssh-downgrade", "jd 0.9.21"]])
+        self.assertEqual(calls[ssh[0]][:6], ["compose", "run", "--rm", "--no-deps", "-T", "backend"])
+        tags = [i for i, call in enumerate(calls) if call[:2] == ["image", "tag"]]
+        self.assertLess(ssh[1], tags[0])
+        self.assertEqual(git("rev-parse", "HEAD"), first)
+
+    def test_rollback_refused_by_the_ssh_check_changes_nothing(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        for exits, said in ((("1", "0"), "An SSH change (abc) is waiting to be kept. Nothing was changed."),
+                            (("0", "1"), "sshd rejected the configuration. Both files were put back")):
+            result = self.run_tool("manage.sh", "rollback", "--yes", env={
+                **env, "TEST_SSH_CHECK_EXIT": exits[0], "TEST_SSH_EXIT": exits[1], "TEST_SSH_ERROR": said})
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(said, result.stderr)
+            self.assertEqual(git("rev-parse", "HEAD"), second)
+            self.assertFalse([call for call in self.docker_calls() if call[:2] in (["image", "tag"], ["compose", "up"])])
+
+    # An image from before the command cannot check: it is said, not guessed,
+    # and the rollback goes on.
+    def test_rollback_with_an_image_that_cannot_check_says_so(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={
+            **env, "TEST_SSH_CHECK_EXIT": "2", "TEST_SSH_ERROR": "flag provided but not defined: -ssh-downgrade\nUsage of just-dashboard:"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("cannot check sshd for the older version", result.stdout)
+        self.assertEqual(len([call for call in self.docker_calls() if "--ssh-downgrade" in call]), 1)
+        self.assertEqual(git("rev-parse", "HEAD"), first)
 
     def write_record(self, **fields):
         record = {"id": "20261110T053000Z", "status": "failed", "phase": "build", "fromVersion": "0.1.0",
