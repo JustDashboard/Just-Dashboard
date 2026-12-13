@@ -1015,7 +1015,8 @@ export type WGPeer = {
   hasConfig: boolean
   /** A device's own AllowedIPs as last generated here; absent when unknown. */
   clientRoutes?: string[]
-  createdAt?: string
+  /** Unix seconds; zero when unknown. */
+  createdAt?: number
   transport?: WGTransport
   quota?: WGQuota
 }
@@ -2045,7 +2046,6 @@ export type ProtectionSetting = {
   /** The dashboard keeps a value for boot. */
   setHere: boolean
   value: string
-  atRecommended: boolean
 }
 
 /** A set of kernel values for a kind of host, staged like hand-edited ones. */

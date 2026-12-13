@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -256,10 +257,10 @@ func (inv domainFilterInventory) selection(engine Engine, f DomainFilterChange) 
 	} else {
 		out.InventoryCount = len(inv.Rows)
 		for _, row := range inv.Rows {
-			var domain, disposition, kind string
-			json.Unmarshal(row["domain"], &domain)
-			json.Unmarshal(row["type"], &disposition)
-			json.Unmarshal(row["kind"], &kind)
+			domain, disposition, kind, err := domainRuleIdentity(row)
+			if err != nil {
+				return nil, err
+			}
 			if kind != "exact" || !strings.EqualFold(strings.TrimSuffix(domain, "."), f.Domain) {
 				continue
 			}
@@ -272,9 +273,15 @@ func (inv domainFilterInventory) selection(engine Engine, f DomainFilterChange) 
 			}
 			var enabled bool
 			var groups []int
-			json.Unmarshal(row["enabled"], &enabled)
-			json.Unmarshal(row["groups"], &groups)
-			json.Unmarshal(row["comment"], &out.Comment)
+			if err := decodeRuleField(row, "enabled", &enabled); err != nil {
+				return nil, err
+			}
+			if err := decodeRuleField(row, "groups", &groups); err != nil {
+				return nil, err
+			}
+			if err := decodeRuleField(row, "comment", &out.Comment); err != nil {
+				return nil, err
+			}
 			out.Enabled, out.Groups, out.CommentReported = &enabled, &groups, true
 			out.Exact++
 			out.RuleFingerprint = policyHash(row)
@@ -284,7 +291,9 @@ func (inv domainFilterInventory) selection(engine Engine, f DomainFilterChange) 
 				found := false
 				for _, row := range inv.Groups {
 					var nativeID int
-					json.Unmarshal(row["id"], &nativeID)
+					if err := decodeRuleField(row, "id", &nativeID); err != nil {
+						return nil, errors.New("native filter group identity or policy is unreadable")
+					}
 					found = found || nativeID == id
 				}
 				if !found {
@@ -316,11 +325,10 @@ func (inv domainFilterInventory) otherFingerprint(engine Engine, f DomainFilterC
 	}
 	rows := []map[string]json.RawMessage{}
 	for _, row := range inv.Rows {
-		var domain, disposition, kind string
-		json.Unmarshal(row["domain"], &domain)
-		json.Unmarshal(row["type"], &disposition)
-		json.Unmarshal(row["kind"], &kind)
-		if domain != f.Domain || disposition != f.Disposition || kind != "exact" {
+		// The selection read above has already refused a row it cannot read, so
+		// one here would only be kept as other policy, which is what it is.
+		domain, disposition, kind, err := domainRuleIdentity(row)
+		if err != nil || domain != f.Domain || disposition != f.Disposition || kind != "exact" {
 			rows = append(rows, row)
 		}
 	}
@@ -435,4 +443,32 @@ func domainFilterMatches(req ChangeRequest, s *Snapshot) bool {
 	sort.Ints(wanted)
 	sort.Ints(actual)
 	return reflect.DeepEqual(wanted, actual)
+}
+
+// domainRuleIdentity reads the fields that say which rule a native row is. A
+// row of the wrong shape is refused rather than read as an empty domain, which
+// would quietly make it nobody's rule.
+func domainRuleIdentity(row map[string]json.RawMessage) (domain, disposition, kind string, err error) {
+	if err = decodeRuleField(row, "domain", &domain); err != nil {
+		return
+	}
+	if err = decodeRuleField(row, "type", &disposition); err != nil {
+		return
+	}
+	err = decodeRuleField(row, "kind", &kind)
+	return
+}
+
+// decodeRuleField reads one field of a native row. An absent field leaves the
+// zero value, as the engines omit fields they have no value for; a present one
+// that does not decode is an error.
+func decodeRuleField(row map[string]json.RawMessage, key string, into any) error {
+	raw, ok := row[key]
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		return fmt.Errorf("native domain rule field %q is unreadable: %w", key, err)
+	}
+	return nil
 }

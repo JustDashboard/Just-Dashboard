@@ -442,7 +442,7 @@ func TestDNSDomainFilterAdGuardPreservesBlankCommentsAndRefusesModifiedTarget(t 
 }
 
 func TestDNSDomainFilterMalformedNativeIdentityNeverBecomesEmptyOrGroupZero(t *testing.T) {
-	for _, malformed := range []string{"group-null-id", "group-missing-id", "group-null-enabled", "rule-null-group", "source-null-group", "rule-null-date", "adguard-null-rule"} {
+	for _, malformed := range []string{"group-null-id", "group-missing-id", "group-null-enabled", "rule-null-group", "source-null-group", "rule-null-date", "adguard-null-rule", "rule-number-domain", "rule-number-type", "rule-number-kind", "rule-string-enabled", "rule-string-groups", "rule-number-comment", "group-string-id"} {
 		t.Run(malformed, func(t *testing.T) {
 			engine := PiHole
 			if malformed == "adguard-null-rule" {
@@ -462,6 +462,20 @@ func TestDNSDomainFilterMalformedNativeIdentityNeverBecomesEmptyOrGroupZero(t *t
 				f.sources[0]["groups"] = []any{nil}
 			case "rule-null-date":
 				f.rows[0]["date_added"] = nil
+			case "rule-number-domain":
+				f.rows[0]["domain"] = 42
+			case "rule-number-type":
+				f.rows[0]["type"] = 42
+			case "rule-number-kind":
+				f.rows[0]["kind"] = 42
+			case "rule-string-enabled":
+				f.rows[0]["enabled"] = "yes"
+			case "rule-string-groups":
+				f.rows[0]["groups"] = "0"
+			case "rule-number-comment":
+				f.rows[0]["comment"] = 42
+			case "group-string-id":
+				f.groups[0]["id"] = "0"
 			case "adguard-null-rule":
 				f.adGuardExtra = map[string]any{"user_rules": []any{"# preserved native comment", nil}}
 			}
@@ -536,5 +550,47 @@ func TestDNSDomainFilterVersionBoundsAndCancellationRefuseWithoutEffects(t *test
 				}
 			})
 		}
+	}
+}
+
+// readDomainFilters refuses a malformed row before selection sees it; this
+// holds selection to the same refusal on its own for a field of the wrong
+// type, so it is never read as a zero value. (A null field does decode to its
+// zero value here; reading is what refuses it.)
+func TestDNSDomainFilterSelectionRefusesAnUndecodableRow(t *testing.T) {
+	f := DomainFilterChange{Domain: "reviewed.example", Disposition: "deny", Match: "exact"}
+	row := func(field, value string) map[string]json.RawMessage {
+		r := map[string]json.RawMessage{
+			"domain": json.RawMessage(`"reviewed.example"`), "type": json.RawMessage(`"deny"`), "kind": json.RawMessage(`"exact"`),
+			"enabled": json.RawMessage(`true`), "groups": json.RawMessage(`[0]`), "comment": json.RawMessage(`null`),
+			"id": json.RawMessage(`1`), "date_added": json.RawMessage(`1`), "date_modified": json.RawMessage(`1`),
+		}
+		r[field] = json.RawMessage(value)
+		return r
+	}
+	groups := []map[string]json.RawMessage{{"id": json.RawMessage(`0`), "enabled": json.RawMessage(`true`), "name": json.RawMessage(`"Default"`)}}
+	for _, c := range []struct{ field, value string }{{"domain", `42`}, {"type", `42`}, {"kind", `42`}, {"enabled", `"yes"`}, {"groups", `"0"`}, {"comment", `42`}} {
+		inv := domainFilterInventory{Rows: []map[string]json.RawMessage{row(c.field, c.value)}, Groups: groups}
+		if _, err := inv.selection(PiHole, f); err == nil {
+			t.Errorf("a row whose %s is %s was read as a rule", c.field, c.value)
+		}
+	}
+	member := f
+	member.Groups = &[]int{0}
+	bad := domainFilterInventory{Rows: []map[string]json.RawMessage{}, Groups: []map[string]json.RawMessage{{"id": json.RawMessage(`"0"`)}}}
+	if _, err := bad.selection(PiHole, member); err == nil {
+		t.Error("a group whose id is a string was read as group 0")
+	}
+	good := domainFilterInventory{Rows: []map[string]json.RawMessage{row("comment", `null`), row("domain", `"other.example"`)}, Groups: groups}
+	got, err := good.selection(PiHole, member)
+	if err != nil || !got.Present || got.Owners != 1 || got.Enabled == nil || !*got.Enabled || got.Groups == nil || len(*got.Groups) != 1 {
+		t.Fatalf("a well-formed rule was not selected: %+v %v", got, err)
+	}
+	// Selection reads an absent field as its zero value; whether a row may
+	// leave one out is reading's to say, and it refuses a row with no comment.
+	absent := row("comment", `null`)
+	delete(absent, "comment")
+	if got, err := (domainFilterInventory{Rows: []map[string]json.RawMessage{absent}, Groups: groups}).selection(PiHole, f); err != nil || got.Comment != nil {
+		t.Fatalf("an absent comment was refused or invented: %+v %v", got, err)
 	}
 }

@@ -892,7 +892,7 @@ const wgPeer = (
   txBytes: tx,
   keepalive: kind === "site" ? 25 : 0,
   hasConfig: true,
-  createdAt: iso(60 * 24 * 12),
+  createdAt: Math.floor(Date.now() / 1000) - 12 * 86400,
 })
 
 export const vpn = {
