@@ -271,11 +271,14 @@ func TestRecoverableSecurityRoutesDoNotDemandAPhrase(t *testing.T) {
 		{http.MethodDelete, "/api/v1/proxy/streams/example", ``},
 		{http.MethodDelete, "/api/v1/proxy/auth-files/staging", ``},
 		{http.MethodPost, "/api/v1/ssh-sessions/4242/disconnect", `{}`},
+		// The same login named by logind's id, for one whose leader has gone.
+		{http.MethodPost, "/api/v1/ssh-sessions/logind/c4242/disconnect", `{}`},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			c, _ := newClient(t)
 			// The session list is a stand-in: on this machine's own, a login
-			// whose leader happened to be 4242 would have been ended.
+			// whose leader happened to be 4242, or named c4242, would have
+			// been ended.
 			bareHostForTest(t)
 			w := c.do(tc.method, tc.path, tc.body, nil)
 			if w.Code == http.StatusPreconditionRequired || w.Code == http.StatusPreconditionFailed {
