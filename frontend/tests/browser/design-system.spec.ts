@@ -2379,6 +2379,14 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockImages(page),
     (page) => page.getByRole("heading", { name: "Names", exact: true }),
   ],
+  // sshd's Log: a framed pane on the gutter, held to the window, which keeps
+  // the gutter's room on every side rather than run along the sheet
+  // (*A page's views share one frame*, 13 Dec 2026).
+  [
+    "/security/ssh?tab=log",
+    (page) => mockIntrusion(page),
+    (page) => page.getByLabel("Log lines").getByText(/Failed password for root/),
+  ],
   // A GitHub repository's Actions: its workflows beside their runs.
   [
     "/github/northwind/api?account=1&tab=actions",

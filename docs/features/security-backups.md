@@ -16,11 +16,11 @@ A verdict on how exposed the host is, and a list of everything that is not backe
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="../readme/security-intrusion.png"><img src="../readme/security-intrusion.png" alt="Intrusion prevention: the three engines as a table and every blocked address with who holds it, why and until when"></a>
+<a href="../readme/security-intrusion.png"><img src="../readme/security-intrusion.png" alt="Intrusion prevention: the three engines as cards, each with what it holds as a figure, and every blocked address with who holds it, why and until when"></a>
 <p align="center"><b>Intrusion</b><br><sub>What is blocked, by which engine, and why</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH page: what is wrong, how a login gets in as a table, and the last day's logins"></a>
+<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH page: what is wrong, the last day's logins and attempts as coloured figures, and how a login gets in as a table"></a>
 <p align="center"><b>SSH</b><br><sub>Who knocks, how they get in, and what is allowed</sub></p>
 </td>
 </tr>

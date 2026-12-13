@@ -4,31 +4,30 @@ import { readingLook, readingShown } from "@/components/logs/logs-model"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
 import type { LensReading } from "@/lib/log/lenses"
 import { Bone } from "@/components/bone"
-import { Panel, PanelHeader } from "@/components/panel"
+import { PanelHeader } from "@/components/panel"
 import { TileTrend } from "@/components/sparkline"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { cn } from "@/lib/utils"
+import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile"
 
 /**
- * A log's counts over its window, a row per reading: its name, the figure in
- * the reading's own hue, the window's shape beside the figure, and what it
- * counts. The name is the row's button: it opens the log on the lines the
- * figure counts.
+ * A log's counts over its window, as the page's headline: each reading's
+ * figure at the figure's size in its own hue, the window's shape under it,
+ * and what it counts. A press opens the log on the lines the figure counts;
+ * where the page passes `pressed` and toggles it (sshd), pressed again lets
+ * the narrowing go. A log lens's counts, which is where a row of tiles stays
+ * (`stat-tile.tsx`).
  *
- * These were `ReadingLine`s two across, each with its words at one end and
- * its trend at the other: on a wide sheet the shape stood half a screen from
- * the figure it drew. In a table the three are neighbours at every width,
- * and the block is as wide as the tables it stands among.
+ * They were a table of four rows of 13px text under the ways a login gets in
+ * (0.9.3), and before that `ReadingLine`s two across. The operator, 13 Dec
+ * 2026, on the SSH page: "more important stuff larger and more up top". What
+ * the last day made of the ways in is what the page is opened to see, so it
+ * stands under what needs attention, as four figures read in one sweep.
  *
- * Every state is the row's one height: a reading that has not landed is a
- * dash with no trend, so a figure arriving moves nothing.
+ * Every state is the tile's one height: a reading that has not landed is a
+ * dash over an empty band, so a figure arriving moves nothing.
+ *
+ * A section, a title and a hairline over the tiles, with no box around them
+ * (D6): a frame is a table's, and `StatGrid`'s own rule is that a run of
+ * figures reads as readings on the page, not as a box of them.
  */
 export function DayCounts({
   title = "Last 24 hours",
@@ -44,7 +43,7 @@ export function DayCounts({
   readings: LensReadingsState
   /** A reading's own hue (§10), by id; without one it takes its tone's. */
   hues?: Record<string, string>
-  /** The reading the log is narrowed to now. */
+  /** The reading the log is narrowed to now, read from the log's own filter. */
   pressed?: string
   /** Opens the log on the lines a reading counts. */
   onPick?: (reading: LensReading) => void
@@ -52,128 +51,112 @@ export function DayCounts({
   slot?: string
 }) {
   return (
-    // Its columns follow the panel's width, not the window's: beside the
-    // sidebar on a tablet the panel is a phone's width, and the window's
-    // breakpoints left the last column cut at its edge.
-    <Panel framed data-slot={slot} className="@container">
-      <PanelHeader title={title} actions={actions} />
-      <Table aria-label={title}>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-44 pl-5 @2xl:w-56">Counted</TableHead>
-            <TableHead className="w-24 text-right">Lines</TableHead>
-            <TableHead className="w-36 @2xl:w-56">
-              <span className="sr-only">Trend</span>
-            </TableHead>
-            <TableHead className="hidden pr-5 @3xl:table-cell">
-              <span className="sr-only">What it counts</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {readings.tiles.map(({ reading, figure }) => {
-            const { value, text } = readingShown(reading, figure, readings.window)
-            const hue = hues?.[reading.id] ?? readingLook(reading, figure ? value : 0).hue
-            const name = reading.label.toLowerCase()
-            const on = pressed === reading.id
-            return (
-              <TableRow key={reading.id} data-slot="day-count" data-reading={reading.id}>
-                <TableCell className="pl-5 font-medium">
-                  {onPick ? (
-                    <button
-                      type="button"
-                      onClick={() => onPick(reading)}
-                      aria-pressed={on}
-                      aria-label={
-                        on
-                          ? `Show every line again, not only the ${name}`
-                          : `Show the lines behind ${name}`
-                      }
-                      className={cn(
-                        "rounded-sm text-left focus-ring hover:underline",
-                        on && "underline",
-                      )}
-                    >
-                      {reading.label}
-                    </button>
-                  ) : (
-                    reading.label
-                  )}
-                </TableCell>
-                <TableCell
-                  className="numeric text-right font-medium"
-                  style={figure && value > 0 ? { color: hue } : undefined}
-                >
-                  {figure ? (
-                    text
-                  ) : (
-                    <span className="text-muted-foreground" title="No reading yet">
-                      —
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {/* The trend's box is held without one, so a row is one height;
-                      a count of nothing draws no flat line in its hue. */}
-                  <span className="block h-9 w-full">
-                    {figure?.series && value > 0 && (
-                      <TileTrend
-                        values={figure.series}
-                        color={hue}
-                        label={`${reading.label} over ${readings.window.long}`}
-                      />
-                    )}
+    <section data-slot={slot} className="flex min-w-0 flex-col gap-4">
+      <PanelHeader plain title={title} actions={actions} />
+      <StatGrid columns={4} dense role="group" aria-label={title}>
+        {readings.tiles.map(({ reading, figure }) => {
+          const { value, text } = readingShown(reading, figure, readings.window)
+          const hue = hues?.[reading.id] ?? readingLook(reading, figure ? value : 0).hue
+          const on = pressed === reading.id
+          const hint =
+            figure && value === 0 && reading.requires
+              ? `Logged only with ${reading.requires} set`
+              : reading.hint
+          // The press is named by the words the tile shows, in their order,
+          // then what it does (label in name, WCAG 2.5.3): a tile named only
+          // "Show the lines behind failed attempts" is not found by a person
+          // who says "Failed attempts 8".
+          const said = [reading.label, figure ? text : undefined, hint].filter(Boolean).join(" ")
+          const tile = (
+            <StatTile
+              label={reading.label}
+              value={
+                figure ? (
+                  <span data-slot="day-count-figure" style={value > 0 ? { color: hue } : undefined}>
+                    {text}
                   </span>
-                </TableCell>
-                <TableCell className="hidden max-w-0 truncate pr-5 text-muted-foreground @3xl:table-cell">
-                  {figure && value === 0 && reading.requires
-                    ? `Logged only with ${reading.requires} set`
-                    : reading.hint}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </Panel>
+                ) : (
+                  <span
+                    data-slot="day-count-figure"
+                    className="text-muted-foreground"
+                    title="No reading yet"
+                  >
+                    —
+                  </span>
+                )
+              }
+              trend={
+                <TileBand>
+                  {/* A count of nothing draws no flat line in its hue. */}
+                  {figure?.series && value > 0 && (
+                    <TileTrend
+                      values={figure.series}
+                      color={hue}
+                      label={`${reading.label} over ${readings.window.long}`}
+                    />
+                  )}
+                </TileBand>
+              }
+              // A lone space draws no line box: the hint's line would go.
+              hint={hint ?? "\u00a0"}
+            />
+          )
+          return (
+            <div
+              key={reading.id}
+              data-slot="day-count"
+              data-reading={reading.id}
+              className="h-full"
+            >
+              {onPick ? (
+                <StatButton
+                  label={on ? `${said}, show every line again` : `${said}, show only its lines`}
+                  pressed={on}
+                  onClick={() => onPick(reading)}
+                >
+                  {tile}
+                </StatButton>
+              ) : (
+                tile
+              )}
+            </div>
+          )
+        })}
+      </StatGrid>
+    </section>
   )
 }
 
-/** The table while its log is still being found: the same rows, held. */
+/**
+ * The figures while their log is still being found: the same tiles, held,
+ * under the same head. `actions` is the head's own command drawn as it will
+ * be (disabled), so a head that holds a button on a touch screen is as tall
+ * before the figures land as after.
+ */
 export function DayCountsWaiting({
   title = "Last 24 hours",
   rows = 4,
+  actions,
 }: {
   title?: string
   rows?: number
+  actions?: React.ReactNode
 }) {
   return (
-    <Panel framed aria-hidden data-slot="day-counts" className="@container">
-      <PanelHeader title={title} />
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-44 pl-5 @2xl:w-56">Counted</TableHead>
-            <TableHead className="w-24 text-right">Lines</TableHead>
-            <TableHead className="w-36 @2xl:w-56" />
-            <TableHead className="hidden pr-5 @3xl:table-cell" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: rows }, (_, index) => (
-            <TableRow key={index}>
-              <TableCell className="pl-5">
-                <Bone className="w-28" />
-              </TableCell>
-              <TableCell className="text-right text-muted-foreground">—</TableCell>
-              <TableCell>
-                <span className="block h-9 w-full" />
-              </TableCell>
-              <TableCell className="hidden pr-5 @3xl:table-cell" />
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Panel>
+    <section aria-hidden data-slot="day-counts" className="flex min-w-0 flex-col gap-4">
+      <PanelHeader plain title={title} actions={actions} />
+      <StatGrid columns={4} dense>
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="h-full">
+            <StatTile
+              label={<Bone className="w-24" />}
+              value={<span className="text-muted-foreground">—</span>}
+              trend={<TileBand />}
+              hint={"\u00a0"}
+            />
+          </div>
+        ))}
+      </StatGrid>
+    </section>
   )
 }

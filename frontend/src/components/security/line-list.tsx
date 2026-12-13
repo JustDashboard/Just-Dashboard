@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils"
-import { flagOf } from "@/components/security/intrusion-model"
-import { Address } from "@/components/security/marks"
+import { Address, addressTitle } from "@/components/security/marks"
 
 /**
  * A list read down its columns, one line to a row, on hairlines: a blocked
@@ -72,9 +71,6 @@ const WIDE_ROW =
   "group-[:not([data-roomy])]/lines:@2xl:h-11 group-[:not([data-roomy])]/lines:@2xl:grid-cols-[var(--line-columns)] group-data-[roomy]/lines:@4xl:h-11 group-data-[roomy]/lines:@4xl:grid-cols-[var(--line-columns)]"
 const WIDE_ONLY =
   "hidden group-[:not([data-roomy])]/lines:@2xl:flex group-data-[roomy]/lines:@4xl:flex"
-/** Who owns an address: said only where the row has a line to itself. */
-const OWNER =
-  "hidden group-[:not([data-roomy])]/lines:@2xl:block group-data-[roomy]/lines:@4xl:block"
 /** Drawn only where the list is narrow: the second line, a figure that has a column when wide. */
 export const WIDE_GONE =
   "group-[:not([data-roomy])]/lines:@2xl:hidden group-data-[roomy]/lines:@4xl:hidden"
@@ -127,44 +123,19 @@ export function LineCell({
 }
 
 /**
- * An address or a range on one line, with the network it is on before it and
- * where it is from after it: the flag, then the network's owner where the
- * line has room.
+ * An address or a range on one line, with the network it is on before it.
+ * The address gives way before anything beside it: in a column that cannot
+ * hold a range or an IPv6 address and the mark after it, the address takes
+ * the ellipsis (the prefix length stays) rather than the mark losing half its
+ * word at the cell's edge, and its hover says it whole and where it is.
  */
-export function AddressLine({
-  value,
-  country,
-  owner,
-}: {
-  value: string
-  country?: string
-  owner?: string
-}) {
+export function AddressLine({ value }: { value: string }) {
   const [base, bits] = value.split("/")
-  const flag = flagOf(country)
+  const whole = addressTitle(base, value)
   return (
-    <>
-      <span className="inline-flex min-w-0 shrink-0 items-center font-medium">
-        <Address ip={base} />
-        {bits && <span className="font-mono">/{bits}</span>}
-      </span>
-      {flag && country && (
-        <span
-          className="inline-flex shrink-0 items-center gap-1 text-hint text-muted-foreground"
-          title={country.toUpperCase()}
-        >
-          <span aria-hidden>{flag}</span>
-          <span>{country.toUpperCase()}</span>
-        </span>
-      )}
-      {owner && (
-        <span
-          className={cn("min-w-0 truncate text-hint text-muted-foreground", OWNER)}
-          title={owner}
-        >
-          {owner}
-        </span>
-      )}
-    </>
+    <span className="inline-flex min-w-0 items-center font-medium" title={whole}>
+      <Address ip={base} title={whole} />
+      {bits && <span className="font-mono">/{bits}</span>}
+    </span>
   )
 }

@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // The oldest file read partway starts at the line after the byte the budget
@@ -684,5 +686,50 @@ func TestLoginsDisconnectSessionID(t *testing.T) {
 		if holdsDashboard(sess) {
 			t.Errorf("%+v is refused for a dashboard in its container", sess)
 		}
+	}
+}
+
+// A fault in the shared read answers every request waiting on it with an
+// error, rather than leaving them on a read that died, and the next request
+// starts a read of its own.
+func TestLoginsSharedReadFaultAnswersItsWaiters(t *testing.T) {
+	stubHost(t, func([]string) ([]byte, error) { return nil, errors.New("no journal") }, nil)
+	entered := make(chan struct{}, 4)
+	release := make(chan struct{})
+	runJournal = func(context.Context, ...string) ([]byte, error) {
+		entered <- struct{}{}
+		<-release
+		panic("a line the reader did not expect")
+	}
+	since := time.Now().Add(-time.Hour)
+	answers := make(chan error, 2)
+	for range 2 {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err := sshdEvents(ctx, since)
+			answers <- err
+		}()
+	}
+	<-entered
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	for range 2 {
+		err := <-answers
+		if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "fault in the dashboard") {
+			t.Fatalf("a request waiting on the read that faulted got %v", err)
+		}
+	}
+	faulted := false
+	for _, task := range safego.Faulted() {
+		faulted = faulted || task.Name == "sshd login read"
+	}
+	if !faulted {
+		t.Fatal("the read's fault was not remembered")
+	}
+	runJournal = func(context.Context, ...string) ([]byte, error) { return nil, errors.New("no journal") }
+	var unavailable *RecordUnavailable
+	if _, err := sshdEvents(context.Background(), since); !errors.As(err, &unavailable) {
+		t.Fatalf("the request after the fault got %v, want a read of its own", err)
 	}
 }

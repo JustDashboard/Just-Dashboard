@@ -326,13 +326,19 @@ choice, the file's own key on the label's hover and in the folded file view, wha
 was at the far end of its own label line so an edit moves nothing, and *Applies when the server
 restarts* on the save bar (`SettingApplies` `"restart"`).
 
-**A settings column beside a rail keeps the bar at its own foot.** The bar is centred on the content
-area, which is the column's centre only while the column is alone in it. An account of a database
-(`database/ops/access-account.tsx`, `access-redis-account.tsx`) has its settings as one view of a
-page that stands beside a rail of its siblings, so its `SaveBarProvider` is `inline`: the same bar,
-held to the foot of the column it saves rather than floated over the area. The grants staged on the
-same page wait in a bar of the same surface at the foot of their own view, ending in *Review…*
-rather than *Save*, because what it sends is read as the server's statements first.
+**A settings column beside a rail or an index keeps the bar at its own foot.** The bar is centred on
+the content area, which is the column's centre only while the column is alone in it. An account of a
+database (`database/ops/access-account.tsx`, `access-redis-account.tsx`) has its settings as one
+view of a page that stands beside a rail of its siblings, so its `SaveBarProvider` is `inline`: the
+same bar, held to the foot of the column it saves rather than floated over the area. The grants
+staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
+*Review…* rather than *Save*, because what it sends is read as the server's statements first.
+sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at
+the column's left edge with an index of its sections beside it (`SettingsIndex`), so the provider
+inside its `SettingsColumn` is `inline`; centred on the content area, the bar stood to the right of
+the fields it saves. An inline bar still joins the bottom stack, so the view's scroller keeps room
+for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over
+`--bottom-occupied`), and a directive the keyboard brings into view stands clear of it.
 
 **A database's Settings are that shape too, as pages.** They were one page of six sections under a
 sticky strip of anchors, and the section a reader most often came for — the danger zone, one

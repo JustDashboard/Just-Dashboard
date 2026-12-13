@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle, CrossCircle, Key, Route, TerminalWindow } from "@/components/icons"
 import { get, post } from "@/lib/api"
+import { EMPTY_FILTER, filterEquals } from "@/lib/log/filter"
 import { lensFor, type LensReading } from "@/lib/log/lenses"
 import { notify } from "@/lib/toast"
+import { useSessionState } from "@/lib/view-state"
 import type { Job, LoginSession, NetworkConfirmationView, SSHDConfig } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -14,8 +16,9 @@ import { useDetailTab } from "@/components/detail-page"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { LoadingRows } from "@/components/loading"
 import { useLensReadings } from "@/components/logs/lens-readings"
+import { withAsk } from "@/components/logs/logs-model"
+import type { LogFilterState } from "@/components/logs/types"
 import { PageContext } from "@/components/page"
-import { SaveBarProvider } from "@/components/settings/save-bar"
 import { AUTH_LOG } from "@/components/security/host-logs"
 import { useAddressLineVerbs, useHostLog, useReadingPress } from "@/components/security/log-section"
 import { BASTION_PROFILE, jumpProfiled } from "@/components/security/bastion"
@@ -23,29 +26,23 @@ import { draftAfterJob, draftValues } from "@/components/security/ssh-model"
 import { SSHIdentity, SSHIdentityWaiting } from "@/components/security/ssh-identity"
 import { SSHOverview } from "@/components/security/ssh-overview"
 import { SSHSettings } from "@/components/security/ssh-settings"
-import { SSHLog } from "@/components/security/ssh-log"
+import { SSH_LOG_KEY, SSHLog } from "@/components/security/ssh-log"
 import { ApplyReview } from "@/components/security/ssh-review"
 import { SSHAbsent, SSHInvalid } from "@/components/security/ssh-states"
+import {
+  COLUMN,
+  GUTTER,
+  ReadingView,
+  VIEW_SCROLL,
+  ViewHead,
+  ViewInstead,
+  ViewStrip,
+  ViewStripWaiting,
+  WorkbenchView,
+} from "@/components/security/view-frame"
 import { EmptyState, ErrorState } from "@/components/state"
-import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import type { VerbSpec } from "@/components/verbs"
-
-/** The page's gutter, said once for the head, the strip and the reading views. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * The line and the strip stand on the reading views' own column, so the page
- * has one left edge at every width rather than a head at the sheet's edge
- * over a column centred under it. A workbench view still takes the sheet.
- */
-const HEAD = "mx-auto w-full max-w-[1440px]"
-
-/** A workbench view's box: the sheet's edges and the window's height, no frame of its own. */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
-
-/** A reading view's column: one left edge and one width for every block in it. */
-const READING = cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)
 
 const VIEWS = ["overview", "settings", "log"] as const
 
@@ -96,59 +93,102 @@ export function SSHPanel() {
     [],
     { enabled: admin },
   )
+  // Who is signed in is asked once sshd is there to sign in through, and the
+  // Overview's tables wait for its first answer: a session landing after
+  // they were drawn put a table beside the ways in, which narrowed them, and
+  // pushed Authorized keys down under the reader. Settings and the Log need
+  // no sessions and do not wait for them.
+  const sessions = usePoll<LoginSession[]>(
+    (signal) => get("/ssh-sessions", undefined, signal),
+    30_000,
+    [],
+    { enabled: admin && data?.available === true },
+  )
+  const [sessionsRead, setSessionsRead] = useState(false)
+  if (!sessionsRead && (sessions.data !== undefined || sessions.error !== undefined))
+    setSessionsRead(true)
   const header = <PageContext eyebrow="Security" title="SSH" />
 
   if (!admin) {
     return (
       <Frame header={header}>
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <ViewInstead>
           <EmptyState
             icon={TerminalWindow}
             title="SSH needs the admin capability"
             description="Its settings name who holds a key, and its log records what was typed at the login prompt."
           />
-        </div>
+        </ViewInstead>
       </Frame>
     )
   }
-  if (loading && !data) {
-    return (
-      <Frame header={header} line={<SSHIdentityWaiting />}>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="ssh-waiting">
-          {/* The strip's own box, so nothing moves when the views land. */}
-          <div
-            aria-hidden
-            className={cn(HEAD, "mt-3 box-content h-10 shrink-0 border-b border-hairline")}
-          />
-          <div className={READING}>
+  const waiting = (
+    <Frame header={header} line={<SSHIdentityWaiting />}>
+      <div className="flex min-h-0 flex-1 flex-col" data-slot="ssh-waiting">
+        {/* The strip's own box, so nothing moves when the views land. */}
+        <ViewStripWaiting />
+        <div className={VIEW_SCROLL}>
+          <div className={cn(COLUMN, GUTTER, "pt-6 md:pt-8")}>
             <LoadingRows rows={8} hold />
           </div>
         </div>
-      </Frame>
-    )
-  }
+      </div>
+    </Frame>
+  )
+  if (loading && !data) return waiting
   if (error && !data) {
     return (
       <Frame header={header}>
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <ViewInstead>
           <ErrorState error={error} onRetry={refresh} retryable />
-        </div>
+        </ViewInstead>
       </Frame>
     )
   }
   if (!data?.available) {
     return (
       <Frame header={header}>
-        <div className={cn(HEAD, "py-6", GUTTER)}>
+        <ViewInstead>
           <SSHAbsent config={data} />
-        </div>
+        </ViewInstead>
       </Frame>
     )
   }
-  return <SSHBody config={data} header={header} refresh={refresh} />
+  return (
+    <SSHBody
+      config={data}
+      header={header}
+      refresh={refresh}
+      sessions={sessions.data}
+      sessionsRead={sessionsRead}
+    />
+  )
 }
 
-/** The page's head over whatever stands under it, in the page's gutter. */
+/**
+ * Whether the log's filter holds what a day's count asked for: the fields
+ * and levels the press sets (`useReadingPress`), whatever words are typed
+ * over them.
+ */
+function holds(filter: LogFilterState, reading: LensReading) {
+  // A count that narrows nothing would match every unfiltered log.
+  if (Object.keys(reading.fields ?? {}).length === 0 && !reading.levels?.length) return false
+  return filterEquals(
+    filter,
+    withAsk(filter, { fields: reading.fields ?? {}, levels: reading.levels ?? [] }),
+  )
+}
+
+/**
+ * Whether the log shows what a day's count says: what it asked for and no
+ * words typed. A press on the drawn count lets its fields go and keeps typed
+ * words, so with words it would not show every line, as its name says.
+ */
+function asksFor(filter: LogFilterState, reading: LensReading) {
+  return filter.q === "" && filter.exclude === "" && holds(filter, reading)
+}
+
+/** The page's head over whatever stands under it, on the views' column (`view-frame.tsx`). */
 function Frame({
   header,
   line,
@@ -160,10 +200,10 @@ function Frame({
 }) {
   return (
     <>
-      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <ViewHead>
         {header}
         {line}
-      </div>
+      </ViewHead>
       {children}
     </>
   )
@@ -173,10 +213,16 @@ function SSHBody({
   config,
   header,
   refresh,
+  sessions,
+  sessionsRead,
 }: {
   config: SSHDConfig
   header: React.ReactNode
   refresh: () => void
+  /** Who is signed in now, as its first read answered it and every poll since. */
+  sessions?: LoginSession[]
+  /** The first read of who is signed in has answered, or failed. */
+  sessionsRead: boolean
 }) {
   const { can } = useAuth()
   const [tab, setTab] = useDetailTab(VIEWS)
@@ -184,7 +230,6 @@ function SSHBody({
   const [busy, setBusy] = useState(false)
   const [starting, setStarting] = useState(false)
   const [focus, setFocus] = useState<{ key: string; n: number }>()
-  const [pressed, setPressed] = useState<string>()
 
   // The network journal's temporary apply covers sshd too: where the host can
   // run the independent watchdog, a change is kept only once this session
@@ -198,10 +243,6 @@ function SSHBody({
   const jobs = usePoll<Job[]>((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
     key: "/jobs",
   })
-  const sessions = usePoll<LoginSession[]>(
-    (signal) => get("/ssh-sessions", undefined, signal),
-    30_000,
-  )
   const authLog = useHostLog(AUTH_LOG)
   const readings = useLensReadings(authLog.data?.id ?? "", AUTH_LENS, {
     forcedLens: "auth",
@@ -209,7 +250,7 @@ function SSHBody({
     enabled: Boolean(authLog.data),
   })
   const lineVerbs = useAddressLineVerbs({ comment: "blocked from the auth log", blockOn: ATTACKS })
-  const [ask, narrow] = useReadingPress()
+  const [ask, narrow, dropAsk] = useReadingPress()
 
   // The effective configuration is only right once sshd has reloaded.
   const jobStatus = console_.job?.status
@@ -246,9 +287,51 @@ function SSHBody({
     [choose],
   )
 
+  // The pane takes an ask as it mounts, and it mounts each time the Log view
+  // opens: an ask still held when the reader came back re-narrowed a log
+  // they had since cleared.
+  if (view !== "log" && ask) dropAsk()
+
+  // The count the log is narrowed to, drawn pressed on the Overview: read
+  // from the Log's own filter, kept for the tab, so a narrowing cleared or
+  // changed in the Log, or one asked but left before the pane took it, is
+  // not drawn as pressed, and one kept from an earlier visit is. Two counts
+  // can ask the same lines (failed attempts, attackers): the one pressed on
+  // this visit is drawn, else the first.
+  const [logFilter] = useSessionState<LogFilterState>(`${SSH_LOG_KEY}.filter`, EMPTY_FILTER)
+  // `taken` once the Log's filter has held the press: from then it is let go
+  // the moment the filter stops holding it, on any view, so a narrowing the
+  // reader picks in the Log afterwards is drawn as theirs. Before that the
+  // pane may not have taken it yet, so it is let go only away from the Log.
+  // Words typed over it do not let it go: they narrow it, and cleared, the
+  // count pressed is drawn again.
+  const [chosen, setChosen] = useState<{ id: string; taken: boolean }>()
+  const tiles = readings.tiles.map((tile) => tile.reading)
+  if (chosen) {
+    const reading = tiles.find((candidate) => candidate.id === chosen.id)
+    const kept = Boolean(reading && holds(logFilter, reading))
+    const next = kept
+      ? chosen.taken
+        ? chosen
+        : { ...chosen, taken: true }
+      : chosen.taken || view !== "log"
+        ? undefined
+        : chosen
+    if (next !== chosen) setChosen(next)
+  }
+  const narrowedTo = tiles.filter((reading) => asksFor(logFilter, reading))
+  const pressed = (narrowedTo.find((reading) => reading.id === chosen?.id) ?? narrowedTo[0])?.id
+
+  // A press opens the Log on the lines a count counts; the pressed count
+  // pressed again opens it on every line.
   const press = (reading: LensReading) => {
-    narrow(reading)
-    setPressed(reading.id)
+    if (pressed === reading.id) {
+      narrow()
+      setChosen(undefined)
+    } else {
+      narrow(reading)
+      setChosen({ id: reading.id, taken: false })
+    }
     choose("log")
   }
 
@@ -364,11 +447,9 @@ function SSHBody({
     },
     { key: "log" as const, label: "Log" },
   ]
-  const reading = (name: (typeof VIEWS)[number]) =>
-    cn("min-h-0 flex-1 overflow-y-auto", view === name && "animate-rise")
 
   return (
-    <SaveBarProvider>
+    <>
       <Frame
         header={header}
         line={
@@ -393,47 +474,39 @@ function SSHBody({
         }
       >
         <Tabs value={view} onValueChange={choose} className="flex min-h-0 flex-1 flex-col gap-0">
-          <ViewTabList
-            label="Views of sshd"
-            views={views}
-            value={view}
-            className={cn(HEAD, "mt-3", GUTTER)}
-          />
+          <ViewStrip label="Views of sshd" views={views} value={view} />
 
-          <TabsContent value="overview" className={reading("overview")}>
-            <div className={READING}>
-              <SSHOverview
-                config={config}
-                staged={staged}
-                readings={readings}
-                logUnread={logUnread}
-                pressed={pressed}
-                sessions={sessions.data}
-                onSetting={openSetting}
-                onPress={press}
-              />
-            </div>
-          </TabsContent>
+          <ReadingView value="overview" open={view === "overview"}>
+            <SSHOverview
+              config={config}
+              staged={staged}
+              readings={readings}
+              logUnread={logUnread}
+              pressed={pressed}
+              sessions={sessions}
+              sessionsRead={sessionsRead}
+              onSetting={openSetting}
+              onPress={press}
+            />
+          </ReadingView>
 
-          <TabsContent value="settings" className={reading("settings")}>
-            <div className={READING}>
-              <SSHSettings
-                config={config}
-                pending={pending}
-                onStage={stage}
-                onDiscard={() => setPending({})}
-                saving={busy}
-                onSave={review}
-                focus={focus}
-              />
-            </div>
-          </TabsContent>
+          <ReadingView value="settings" open={view === "settings"}>
+            <SSHSettings
+              config={config}
+              pending={pending}
+              onStage={stage}
+              onDiscard={() => setPending({})}
+              saving={busy}
+              onSave={review}
+              focus={focus}
+            />
+          </ReadingView>
 
-          <TabsContent value="log" className={WORKBENCH_PANE}>
+          <WorkbenchView value="log">
             {view === "log" && (
               <SSHLog log={authLog} ask={ask} lineVerbs={lineVerbs} readings={readings} />
             )}
-          </TabsContent>
+          </WorkbenchView>
         </Tabs>
       </Frame>
 
@@ -456,6 +529,6 @@ function SSHBody({
           }}
         />
       )}
-    </SaveBarProvider>
+    </>
   )
 }

@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   blocks,
   crowdsec,
+  crowdsecCapped,
+  crowdsecEngine,
   crowdsecFlushed,
   fail2banMissingLog,
   fail2banOnRocky,
@@ -22,14 +24,14 @@ import { rowHeights } from "./row-heights"
  * Intrusion and SSH against a mocked API (`security-intrusion-fixture.ts`).
  *
  * Intrusion opens on its identity line and its strip of views, with the
- * Overview (findings, the engines table, every address anything refuses)
- * first and each installed engine a view in the address: the forms send
- * exactly what the routes take, a release asks before it deletes, a jail is
- * a page of its own with no rail, rows are one height whatever they hold,
- * the line and the strip hold still while the engines answer, and an engine
- * that is not installed is a row with its way to install it. The SSH page is
- * `security-ssh.spec.ts`; fail2ban's log and the auth log are covered in
- * `security-ui.spec.ts`.
+ * Overview (findings, the three engine cards, every address anything
+ * refuses) first and each installed engine a view in the address: the forms
+ * send exactly what the routes take, a release asks before it deletes, a jail
+ * is a page of its own with no rail, rows and cards are one height whatever
+ * they hold, the line and the strip hold still while the engines answer, and
+ * an engine that is not installed is a card with its way to install it. The
+ * SSH page is `security-ssh.spec.ts`; fail2ban's log and the auth log are
+ * covered in `security-ui.spec.ts`.
  */
 
 const PAGES = ["/security/intrusion", "/security/ssh"]
@@ -187,16 +189,43 @@ test("the page opens on its line, its strip and the Overview, with no picture", 
   ])
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
 
-  // The engines table: three rows, each with what it reads and holds.
-  const engines = view(page).getByRole("table", { name: "Engines" })
+  // The engines: three cards, each with what it reads and what it holds as a figure.
+  const engines = view(page).getByRole("list", { name: "Engines" })
   const rows = engines.locator("[data-slot=engine-row]")
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(0)).toContainText("the logs")
   await expect(rows.nth(0)).toContainText("2 banned now · 1 jail")
+  // What an engine holds is the card's largest words, larger than its name.
+  const figure = rows.nth(0).locator("[data-slot=engine-figure]")
+  await expect(figure).toHaveText("2")
+  const size = (node: Locator) => node.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(await size(figure)).toBeGreaterThan(await size(rows.nth(0).getByText("fail2ban").first()))
   await expect(rows.nth(1)).toContainText("logs and peers")
   await expect(rows.nth(1)).toContainText("8 decisions · 2 bouncers")
   await expect(rows.nth(2)).toContainText("only reads")
-  // A row opens its engine's view.
+  // No arrow on a card (the standard's rule): nothing but the mark draws a
+  // glyph, and nothing trails the name's column.
+  const glyphs = await rows.evaluateAll((cards) =>
+    cards.map((card) => {
+      const head = card.querySelector("[data-slot=open-card] > div")!
+      const strays = [...card.querySelectorAll("svg")].filter(
+        (svg) => !head.firstElementChild!.contains(svg),
+      )
+      return [head.children.length, strays.length]
+    }),
+  )
+  expect(glyphs).toEqual([
+    [2, 0],
+    [2, 0],
+    [2, 0],
+  ])
+  // The section says no count: the line says how many watch.
+  const enginesHead = view(page)
+    .locator("[data-slot=panel-header]")
+    .filter({ has: page.getByRole("heading", { name: "Engines", exact: true }) })
+  await expect(enginesHead).toHaveCount(1)
+  await expect(enginesHead.locator("[data-slot=panel-count]")).toHaveCount(0)
+  // A card opens its engine's view.
   await rows.nth(1).click()
   await expect(page).toHaveURL(/\/security\/intrusion\?tab=crowdsec$/)
   await expect(view(page).locator("[data-slot=engine-head]")).toContainText("CrowdSec")
@@ -218,9 +247,7 @@ test("old addresses land where their view now lives", async ({ page }) => {
   await expect(view(page).getByRole("table", { name: "Jails" })).toBeVisible()
 })
 
-test("an engine that is not installed is a row of the engines table, not a tab", async ({
-  page,
-}) => {
+test("an engine that is not installed is a card among the engines, not a tab", async ({ page }) => {
   await mockIntrusion(page, [], { overrides: BARE })
   await page.goto("/security/intrusion")
   await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("1 engine watching")
@@ -238,7 +265,29 @@ test("an engine that is not installed is a row of the engines table, not a tab",
   await expect(page.getByRole("tab", { name: "CrowdSec" })).toHaveAttribute("aria-selected", "true")
 })
 
-for (const width of [1280, 390]) {
+/**
+ * Each engine card's name and state word are whole and inside the card:
+ * neither is cut to an ellipsis, and no word runs past the card's edge.
+ */
+const cardsFit = (cards: Locator) =>
+  cards.evaluateAll((all) =>
+    all.map((card) => {
+      const edge = card.getBoundingClientRect()
+      const name = card.querySelector<HTMLElement>(
+        "[data-slot=open-card] button, [data-slot=closed-card] p",
+      )!
+      const words = [...card.querySelectorAll<HTMLElement>("[data-slot=status], p, button")]
+      const status = card.querySelector<HTMLElement>("[data-slot=status] .truncate")
+      return {
+        cut: name.scrollWidth > name.clientWidth,
+        // The state word is cut to an ellipsis rather than run out: whole too.
+        cutStatus: status ? status.scrollWidth > status.clientWidth : false,
+        out: words.filter((word) => word.getBoundingClientRect().right > edge.right + 0.5).length,
+      }
+    }),
+  )
+
+for (const width of [1280, 1240, 820, 390]) {
   test(`the line and the strip hold still while the engines answer, at ${width}`, async ({
     page,
   }) => {
@@ -256,24 +305,206 @@ for (const width of [1280, 390]) {
     await expect(strip.getByRole("tab")).toHaveCount(5)
     await risen(page)
     const before = await Promise.all([line, strip].map((part) => part.boundingBox()))
-    const engines = view(page).getByRole("table", { name: "Engines" })
+    const engines = view(page).getByRole("list", { name: "Engines" })
+    const cards = engines.locator("[data-slot=engine-row]")
     const tableBefore = await engines.boundingBox()
+    const waiting = await rowHeights(cards)
 
     release()
     await expect(line).toContainText("3 engines watching")
-    await expect(engines.locator("[data-slot=engine-row]").first()).toContainText("banned now")
+    await expect(cards.first()).toContainText("banned now")
     await risen(page)
     const after = await Promise.all([line, strip].map((part) => part.boundingBox()))
     expect(after.map((box) => [box!.y, box!.height])).toEqual(
       before.map((box) => [box!.y, box!.height]),
     )
-    // The engines table is three rows of one height before and after.
+    // The engines are three cards of one height before and after.
     const tableAfter = await engines.boundingBox()
     expect([tableAfter!.y, tableAfter!.height]).toEqual([tableBefore!.y, tableBefore!.height])
-    expect((await tableHeights(engines.locator("[data-slot=engine-row]"))).size).toBe(1)
+    expect(new Set([...waiting, ...(await rowHeights(cards))]).size).toBe(1)
+    // Three across once the section holds them (1240 is about the narrowest
+    // that does), one above the other beside the rail on a tablet and on a
+    // phone, every name and word whole.
+    const tops = new Set(
+      (await Promise.all((await cards.all()).map((card) => card.boundingBox()))).map((box) =>
+        Math.round(box!.y),
+      ),
+    )
+    expect(tops.size, "rows of cards").toBe(width >= 1240 ? 1 : 3)
+    expect(await cardsFit(cards)).toEqual(Array(3).fill({ cut: false, cutStatus: false, out: 0 }))
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
+  })
+}
+
+// A card is one height in every form it takes, not only beside its
+// neighbours in a row, where the grid stretches them: one above the other on
+// a phone, a watching card, a closed one (a reader's Suricata) and one that
+// is not installed (with Install, 32px under a finger) are each as tall.
+for (const touch of [false, true]) {
+  test.describe(touch ? "under a finger" : "with a mouse", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: touch })
+
+    test("an engine card is one height watching, closed and not installed", async ({ page }) => {
+      const measure = async () => {
+        await page.goto("/security/intrusion")
+        const cards = view(page)
+          .getByRole("list", { name: "Engines" })
+          .locator("[data-slot=engine-row]")
+        await expect(cards).toHaveCount(3)
+        await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("watching")
+        await risen(page)
+        await page.evaluate(() => document.fonts.ready)
+        expect(await cardsFit(cards)).toEqual(
+          Array(3).fill({ cut: false, cutStatus: false, out: 0 }),
+        )
+        return rowHeights(cards)
+      }
+      await mockIntrusion(page)
+      const watching = await measure()
+      await page.unrouteAll({ behavior: "ignoreErrors" })
+      await mockIntrusion(page, [], { session: viewer })
+      const closed = await measure()
+      await expect(
+        view(page).locator("[data-slot=engine-row][data-engine=suricata] [data-slot=closed-card]"),
+      ).toBeVisible()
+      await page.unrouteAll({ behavior: "ignoreErrors" })
+      await mockIntrusion(page, [], { overrides: BARE })
+      const absent = await measure()
+      await expect(
+        view(page).getByRole("button", { name: "Install Suricata", exact: true }),
+      ).toBeVisible()
+      expect(new Set([...watching, ...closed, ...absent]).size).toBe(1)
+    })
+  })
+}
+
+test("a reader's closed card stands on its neighbours' ground and names no state twice", async ({
+  page,
+}) => {
+  await mockIntrusion(page, [], { session: viewer })
+  await page.goto("/security/intrusion")
+  const closed = view(page).locator("[data-slot=engine-row][data-engine=suricata]")
+  await expect(closed).toContainText("administrators only")
+  // Said once, in its body: its head carries no state beside the name.
+  await expect(closed.locator("[data-slot=status]")).toHaveCount(0)
+  await expect(closed.getByText("administrators only")).toHaveCount(1)
+  // It opens nothing, and it arrives with the others on their ground.
+  await expect(closed.getByRole("button")).toHaveCount(0)
+  const ground = (row: Locator) =>
+    row.evaluate((el) => {
+      const box =
+        el.querySelector("[data-slot=closed-card]") ??
+        el.querySelector("[data-slot=open-card]")!.parentElement!
+      return getComputedStyle(box).backgroundColor
+    })
+  const open = view(page).locator("[data-slot=engine-row][data-engine=crowdsec]")
+  expect(await ground(closed)).toBe(await ground(open))
+  await expect(closed.locator("[data-slot=blur-fade]")).toHaveCount(1)
+})
+
+test("a card with no figure says why, and one that protects nothing is muted", async ({ page }) => {
+  const silent = {
+    available: true,
+    running: false,
+    jails: [],
+    error: "timed out",
+    fault: { unit: "active", said: "timed out" },
+  }
+  await mockIntrusion(page, [], {
+    overrides: { "/fail2ban/": silent, "/security/crowdsec/": crowdsecFlushed },
+  })
+  await page.route("**/api/v1/security/suricata/", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "internal", message: "eve.json unreadable" } }),
+    }),
+  )
+  await page.goto("/security/intrusion")
+  const card = (id: string) => view(page).locator(`[data-slot=engine-row][data-engine=${id}]`)
+  await expect(card("fail2ban").locator("[data-slot=engine-note]")).toHaveText("open it to see why")
+  await expect(card("suricata").locator("[data-slot=engine-note]")).toHaveText("open it to see why")
+  // A CrowdSec that decides and drops nothing keeps its figure, muted.
+  const figure = card("crowdsec").locator("[data-slot=engine-figure]")
+  await expect(figure).toBeVisible()
+  const ink = (node: Locator) => node.evaluate((el) => getComputedStyle(el).color)
+  expect(await ink(figure)).toBe(await ink(card("crowdsec").getByText("reads logs and peers")))
+
+  // Stopped, fail2ban bans nobody, and says so.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockIntrusion(page, [], {
+    overrides: { "/fail2ban/": { ...silent, fault: { unit: "inactive" } } },
+  })
+  await page.reload()
+  await expect(card("fail2ban").locator("[data-slot=engine-note]")).toHaveText(
+    "bans nobody while stopped",
+  )
+})
+
+test("a CrowdSec card's figure is its whole count, and a cut list's floor with a +", async ({
+  page,
+}) => {
+  const figure = () =>
+    view(page).locator("[data-slot=engine-row][data-engine=crowdsec] [data-slot=engine-figure]")
+  // The engine's own count by origin: the community list and the lists too.
+  await mockIntrusion(page, [], { overrides: { "/security/crowdsec/": crowdsecEngine } })
+  await page.goto("/security/intrusion")
+  await expect(figure()).toHaveText("15,914")
+  // No count, and a list the read cut: what was listed is only the floor.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mockIntrusion(page, [], {
+    overrides: { "/security/crowdsec/": { ...crowdsecCapped, counts: undefined } },
+  })
+  await page.reload()
+  await expect(figure()).toHaveText("60+")
+  await expect(view(page).locator("[data-slot=engine-row][data-engine=crowdsec]")).toContainText(
+    "60+ decisions",
+  )
+})
+
+// fail2ban's view stands as it will before its status lands: its line, the
+// day's counts under their head (whose Log is 32px under a finger) and the
+// jails' head over grey rows, so the counts and the jails' head hold still as
+// it answers, and the counts stand above the jails.
+for (const touch of [false, true]) {
+  test.describe(touch ? "fail2ban's view under a finger" : "fail2ban's view with a mouse", () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 900 },
+      hasTouch: touch,
+    })
+
+    test("its day counts and the jails' head hold still while fail2ban answers", async ({
+      page,
+    }) => {
+      await mockIntrusion(page)
+      const release = await gate(page, ["/fail2ban/"])
+      await page.goto("/security/intrusion?tab=fail2ban")
+      const counts = view(page).locator("[data-slot=day-counts]")
+      const jailsHead = view(page).getByRole("heading", { name: "Jails", exact: true })
+      await expect(counts).toBeVisible()
+      await expect(jailsHead).toBeVisible()
+      // The waiting rows say what is being read.
+      await expect(
+        view(page).getByRole("status").filter({ hasText: "Reading fail2ban" }),
+      ).toHaveCount(1)
+      await risen(page)
+      const parts = [counts, counts.locator("[data-slot=panel-header]"), jailsHead]
+      const before = await Promise.all(parts.map((part) => part.boundingBox()))
+
+      release()
+      const table = view(page).getByRole("table", { name: "Jails" })
+      await expect(table).toBeVisible()
+      await expect(view(page).locator("[data-slot=engine-head]")).toContainText("running")
+      await risen(page)
+      const after = await Promise.all(parts.map((part) => part.boundingBox()))
+      expect(after.map((box) => [box!.y, box!.height])).toEqual(
+        before.map((box) => [box!.y, box!.height]),
+      )
+      const countsBox = after[0]!
+      expect(countsBox.y + countsBox.height).toBeLessThan((await table.boundingBox())!.y)
+    })
   })
 }
 
@@ -307,8 +538,301 @@ for (const width of [1280, 1720, 2000]) {
     // The same column whichever view is open, never wider than the page's measure.
     expect([...fail2ban][0]).toBe(overview)
     expect(Number(overview.split(":")[1])).toBeLessThanOrEqual(1440)
+    // The log too: a pane on that column, not the sheet's edges (13 Dec 2026).
+    const strip = page.getByRole("tablist", { name: "Views of intrusion prevention" })
+    const stripBox = (await strip.boundingBox())!
+    await page.getByRole("tab", { name: "Log" }).click()
+    await expect(view(page).getByLabel("Log lines")).toBeVisible()
+    await risen(page)
+    const pane = (await view(page).locator("[data-slot=pane]").first().boundingBox())!
+    expect(`${Math.round(pane.x)}:${Math.round(pane.width)}`).toBe(overview)
+    expect(await strip.boundingBox()).toEqual(stripBox)
   })
 }
+
+// While its source is found a log waits in the framed pane it will be, at the
+// pane's place and size, so when the lines land no frame appears around them.
+for (const path of ["/security/intrusion?tab=log", "/security/intrusion/jails/sshd?tab=log"]) {
+  test(`a log waits in the pane it will be, on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await mockIntrusion(page)
+    const release = await gate(page, ["/logs/source"])
+    await page.goto(path)
+    const pane = view(page).locator("[data-slot=pane]").first()
+    await expect(pane).toBeVisible()
+    await expect(pane.getByRole("status")).toContainText("Reading")
+    await risen(page)
+    const before = (await pane.boundingBox())!
+
+    release()
+    await expect(view(page).getByLabel("Log lines")).toBeVisible()
+    await risen(page)
+    const after = (await view(page).locator("[data-slot=pane]").first().boundingBox())!
+    expect([after.x, after.y, after.width, after.height].map(Math.round)).toEqual(
+      [before.x, before.y, before.width, before.height].map(Math.round),
+    )
+  })
+}
+
+// fail2ban answering "not installed" before CrowdSec does gives the Log no
+// source yet: it waits in the pane all the same, rather than an empty view
+// a frame then appears in.
+test("the log waits in its pane while CrowdSec is read on a host without fail2ban", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockIntrusion(page, [], {
+    overrides: { "/fail2ban/": { available: false, running: false, jails: [] } },
+  })
+  const release = await gate(page, ["/security/crowdsec/"])
+  const fail2ban = page.waitForResponse((response) => response.url().endsWith("/api/v1/fail2ban/"))
+  await page.goto("/security/intrusion?tab=log")
+  await fail2ban
+  const pane = view(page).locator("[data-slot=pane]").first()
+  await expect(pane.getByRole("status")).toContainText("Reading")
+  await risen(page)
+  const before = (await pane.boundingBox())!
+
+  release()
+  await expect(view(page).getByLabel("Log lines")).toBeVisible()
+  await risen(page)
+  const after = (await view(page).locator("[data-slot=pane]").first().boundingBox())!
+  expect([after.x, after.y, after.width, after.height].map(Math.round)).toEqual(
+    [before.x, before.y, before.width, before.height].map(Math.round),
+  )
+})
+
+// A count pressed on the fail2ban view narrows the Log once: cleared there,
+// the Log opened again is the reader's, not narrowed by the press again.
+test("a narrowing let go in the Log is not put back when the Log opens again", async ({ page }) => {
+  const logs = await mockIntrusion(page)
+  await page.goto("/security/intrusion?tab=fail2ban")
+  const count = view(page).locator("[data-slot=day-count] button").first()
+  await expect(count).toBeVisible()
+  await count.click()
+  await expect(page).toHaveURL(/tab=log/)
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f").length ?? 0).toBeGreaterThan(0)
+
+  await view(page).getByRole("button", { name: "Clear filters", exact: true }).click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual([])
+  await page.getByRole("tab", { name: "fail2ban" }).click()
+  await expect(view(page).locator("[data-slot=day-count]").first()).toBeVisible()
+  const opened = logs.sockets.length
+  await page.getByRole("tab", { name: "Log" }).click()
+  await expect(view(page).getByLabel("Log lines")).toBeVisible()
+  await expect.poll(() => logs.sockets.length).toBeGreaterThan(opened)
+  expect(logs.sockets.at(-1)?.getAll("f")).toEqual([])
+  await expect(view(page).getByRole("button", { name: "Clear filters", exact: true })).toHaveCount(
+    0,
+  )
+})
+
+// The jail's bans wait as the table they will be, as many rows as fail2ban's
+// status says it holds (or the line that says there are none), so Policy and
+// What it does stand where they will when the list lands.
+/** The jail's status and bans, holding `count` addresses. */
+function heldBans(count: number) {
+  const bans = Array.from({ length: count }, (_, index) => ({
+    ...sshdBans.bans[index % 2],
+    ip: `203.0.113.${20 + index}`,
+  }))
+  return {
+    "/fail2ban/": {
+      ...jails,
+      jails: [{ ...jails.jails[0], currentlyBanned: count, bannedIps: bans.map((ban) => ban.ip) }],
+    },
+    "/fail2ban/sshd/bans": { ...sshdBans, bans },
+  }
+}
+
+/** Where the heads under the bans stand. */
+async function headsUnderBans(page: Page) {
+  const heads = view(page)
+    .locator("[data-slot=panel-header]")
+    .filter({ has: page.getByRole("heading", { name: /^(Policy|What it does)$/ }) })
+  await expect(heads).toHaveCount(2)
+  return (await heads.evaluateAll((all) => all.map((head) => head.getBoundingClientRect().y))).map(
+    Math.round,
+  )
+}
+
+for (const width of [1280, 2000, 390]) {
+  for (const count of [0, 1, 4, 20]) {
+    test(`a jail's ${count} bans are read without moving what is under them, at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1000 })
+      await mockIntrusion(page, [], { overrides: heldBans(count) })
+      const release = await gate(page, ["/fail2ban/sshd/bans"])
+      await page.goto("/security/intrusion/jails/sshd")
+      const banned = view(page)
+      if (count > 0) await expect(banned.locator("[data-slot=ban-row-waiting]")).toHaveCount(count)
+      else await expect(banned.getByText("Nobody is banned right now.")).toBeVisible()
+      await expect(page.getByRole("button", { name: "Tune", exact: true })).toBeVisible()
+      // The policy, asked with the bans, has landed: only the bans are out.
+      await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
+      await risen(page)
+      await page.evaluate(() => document.fonts.ready)
+      const before = await headsUnderBans(page)
+
+      const landed = page.waitForResponse((response) =>
+        response.url().endsWith("/api/v1/fail2ban/sshd/bans"),
+      )
+      release()
+      await landed
+      await expect(banned.locator("[data-slot=ban-row]")).toHaveCount(count)
+      await expect(banned.locator("[data-slot=ban-row-waiting]")).toHaveCount(0)
+      await risen(page)
+      expect(await headsUnderBans(page)).toEqual(before)
+    })
+  }
+}
+
+// Before fail2ban's status and the jail's policy answer, the Overview is one
+// waiting block: they decide what needs attention, which stands over every
+// section. Once they have, the sections stand where they stay, the bans
+// waiting under their head as the table they will be.
+for (const width of [1280, 2000]) {
+  test(`a jail's Overview waits as one block until what needs attention is known, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await mockIntrusion(page, [], { overrides: heldBans(4) })
+    const bansOut = await gate(page, ["/fail2ban/sshd/bans"])
+    const policyOut = await gate(page, ["/fail2ban/sshd/policy"])
+    const statusOut = await gate(page, ["/fail2ban/"])
+    await page.goto("/security/intrusion/jails/sshd")
+    await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+    await expect(view(page).locator("[data-slot=panel-header]")).toHaveCount(0)
+
+    // The status alone: the policy decides findings too, so still one block.
+    const asked = page.waitForRequest((request) => request.url().endsWith("/fail2ban/sshd/policy"))
+    statusOut()
+    await asked
+    await page.waitForTimeout(500)
+    await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+    await expect(view(page).locator("[data-slot=panel-header]")).toHaveCount(0)
+
+    policyOut()
+    await expect(view(page).locator("[data-slot=ban-row-waiting]")).toHaveCount(4)
+    await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
+    // The policy's drift is a finding, over every section.
+    await expect(view(page).locator("[data-slot=finding-list]")).toBeVisible()
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const before = await headsUnderBans(page)
+
+    bansOut()
+    await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(4)
+    await risen(page)
+    expect(await headsUnderBans(page)).toEqual(before)
+  })
+}
+
+/**
+ * A clock the test moves: the page's timers fire only when it says so, so a
+ * state a hold lets go of after a while is one the test can stay in.
+ */
+async function holdClock(page: Page) {
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1_000))
+}
+
+// A policy that hangs does not keep the Overview behind it: as any hold, the
+// block lets go a while after the jail arrives (HOLD_AT_MOST_MS, 4s), the
+// policy waiting in its own place.
+test("a jail's Overview lets go of a policy that does not answer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await mockIntrusion(page)
+  await page.route("**/api/v1/fail2ban/sshd/policy", () => new Promise(() => {}))
+  await holdClock(page)
+  const asked = page.waitForRequest((request) => request.url().endsWith("/fail2ban/sshd/policy"))
+  await page.goto("/security/intrusion/jails/sshd")
+  await asked
+  await page.waitForTimeout(500)
+  await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
+  await page.clock.runFor(4_100)
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(2)
+  const policy = view(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Policy", exact: true }) })
+  await expect(policy.locator("[data-slot=loading-rows]")).toBeVisible()
+})
+
+// A policy that could not be read opens the Overview too, and says so under
+// Policy; What it does is the policy's, so no head stands over nothing.
+test("a jail's Overview opens on a policy that failed, without What it does", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await mockIntrusion(page)
+  await page.route("**/api/v1/fail2ban/sshd/policy", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "internal", message: "fail2ban did not answer." } }),
+    }),
+  )
+  // The clock held: the failure opens it, not the hold running out.
+  await holdClock(page)
+  await page.goto("/security/intrusion/jails/sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  await expect(view(page).getByText("The policy could not be read.")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "What it does" })).toHaveCount(0)
+})
+
+// The reader's own address decides a finding too ("Your address is banned
+// here"): the block waits for it with the status and the policy.
+test("a jail's Overview waits for the reader's own address", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await mockIntrusion(page)
+  const release = await gate(page, ["/exposure"])
+  await holdClock(page)
+  const policy = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/fail2ban/sshd/policy"),
+  )
+  await page.goto("/security/intrusion/jails/sshd")
+  await policy
+  await page.waitForTimeout(500)
+  await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+  await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
+  release()
+  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+})
+
+// A jail holding more than a window of rows waits on a window of them: what
+// stands under the table is out of sight before and after the list lands.
+test("a jail's many bans wait on a window of rows", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockIntrusion(page, [], { overrides: heldBans(60) })
+  const release = await gate(page, ["/fail2ban/sshd/bans"])
+  await page.goto("/security/intrusion/jails/sshd")
+  const waiting = view(page).locator("[data-slot=ban-row-waiting]")
+  await expect(waiting).toHaveCount(Math.ceil(900 / 40))
+  const below = async () => (await headsUnderBans(page)).every((y) => y > 900)
+  expect(await below()).toBe(true)
+  release()
+  await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(60)
+  expect(await below()).toBe(true)
+})
+
+// A reader cannot install a package: an absent engine's card opens the view
+// that names it, and the finding's button says Open, not Install.
+test("a reader is offered no Install", async ({ page }) => {
+  await mockIntrusion(page, [], { session: viewer, overrides: NONE })
+  await page.goto("/security/intrusion")
+  await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("No engine installed")
+  await expect(view(page).getByRole("button", { name: /^Install\b/ })).toHaveCount(0)
+  const cards = view(page).getByRole("list", { name: "Engines" }).locator("[data-slot=engine-row]")
+  await expect(cards.filter({ hasText: "not on this server" })).toHaveCount(2)
+  expect(new Set(await rowHeights(cards)).size).toBe(1)
+  const open = view(page).locator("[data-slot=finding-list]").getByRole("button", { name: "Open" })
+  await open.click()
+  await expect(page.getByRole("tab", { name: "fail2ban" })).toHaveAttribute("aria-selected", "true")
+  await expect(view(page).getByText("fail2ban is not installed")).toBeVisible()
+  await expect(view(page).getByRole("button", { name: /^Install\b/ })).toHaveCount(0)
+})
 
 test("the findings say what is wrong and offer what fixes it", async ({ page }) => {
   const mutations: Mutation[] = []
@@ -394,6 +918,70 @@ test("your own address blocked is the first finding, marked in the list and neve
     })
   expect(fits).toBe(true)
 })
+
+// Beside a range or an IPv6 address the mark needs more than a laptop's
+// address column holds: the address takes the ellipsis, never the mark.
+for (const [held, client] of [
+  ["100.110.34.0/24", "100.110.34.9"],
+  ["2001:db8:bad:feed::1", "2001:db8:bad:feed::1"],
+] as const) {
+  test(`the mark beside ${held} is whole at a laptop's widths`, async ({ page }) => {
+    await mockIntrusion(page, [], {
+      overrides: {
+        "/exposure": {
+          grade: "tailscale",
+          summary: "Reachable only from your tailnet. Nothing is exposed to the internet.",
+          allowlist: [],
+          interfaces: ["tailscale0"],
+          client,
+        },
+        "/security/blocks": {
+          ...blocks,
+          entries: [
+            ...blocks.entries,
+            {
+              value: held,
+              range: held.includes("/"),
+              engines: ["crowdsec"],
+              sources: [{ engine: "crowdsec", ref: "21", detail: "manual", origin: "cscli" }],
+            },
+          ],
+        },
+      },
+    })
+    const mine = view(page).locator("[data-slot=blocked-row]").filter({ hasText: "your address" })
+    for (const width of [1280, 1366, 1440, 1536]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto("/security/intrusion")
+      const tag = mine.locator("[data-slot=tag]", { hasText: "your address" })
+      await expect(tag).toBeVisible()
+      await risen(page)
+      await page.evaluate(() => document.fonts.ready)
+      const fit = await mine
+        .locator("td")
+        .first()
+        .evaluate((cell) => {
+          const box = cell.getBoundingClientRect()
+          const right = box.right - parseFloat(getComputedStyle(cell).paddingRight)
+          const tag = cell.querySelector<HTMLElement>("[data-slot=tag]")!
+          // Every hover over the address, the address's own mark's too.
+          const titles = [...cell.querySelectorAll<HTMLElement>("[title]")]
+            .filter((node) => !node.closest("[data-slot=tag]"))
+            .map((node) => node.title)
+          return {
+            tag: tag.getBoundingClientRect().right <= right + 0.5,
+            wholeTag: tag.scrollWidth <= tag.clientWidth,
+            titles,
+          }
+        })
+      // The hover says the whole range or address and where it is: the
+      // address's own mark would otherwise stand over it with only the place.
+      expect(fit, `${width}`).toEqual({ tag: true, wholeTag: true, titles: expect.any(Array) })
+      expect(fit.titles.length, "the line and its mark").toBe(2)
+      for (const title of fit.titles) expect(title.startsWith(`${held}, `), title).toBe(true)
+    }
+  })
+}
 
 test("your own address's Release is offered only where it can act, and a refused one reads the list again", async ({
   page,
@@ -521,6 +1109,92 @@ test("a jail holding your own address marks it, whole on a phone, every row one 
   expect(whole).toBe(true)
   expect(new Set(await rowHeights(rows)).size).toBe(1)
 })
+
+// A jail's page stands on the frame every Security page shares: its line,
+// its strip, every block of its Overview and its Log on one left edge and one
+// width. From 2xl who it holds stands beside its policy, the two heads' rules
+// level on a mouse and under a finger, and the bans keep their desk form
+// there; below it they stand one above the other, the table at full width.
+for (const [width, touch] of [
+  [1280, false],
+  [1720, false],
+  [1720, true],
+  [2000, false],
+] as const) {
+  test.describe(`a jail's page at ${width}${touch ? " under a finger" : ""}`, () => {
+    test.use({ viewport: { width, height: 1000 }, hasTouch: touch })
+
+    test("keeps one left edge and one width, its paired heads level", async ({ page }) => {
+      await mockIntrusion(page, [], {
+        overrides: {
+          "/fail2ban/sshd/bans": {
+            ...sshdBans,
+            bans: [...sshdBans.bans, { ...sshdBans.bans[0], ip: "100.110.34.9" }],
+          },
+        },
+      })
+      await page.goto("/security/intrusion/jails/sshd")
+      await loaded(page)
+      const banned = page.getByRole("table", { name: "Banned addresses" })
+      await expect(banned.locator("[data-slot=ban-row]")).toHaveCount(3)
+      // Tune is an administrator's, and stands in the Policy head.
+      await expect(page.getByRole("button", { name: "Tune", exact: true })).toBeVisible()
+      await risen(page)
+      await page.evaluate(() => document.fonts.ready)
+
+      const edge = (box: { x: number; width: number } | null) =>
+        `${Math.round(box!.x)}:${Math.round(box!.width)}`
+      const head = edge(await page.locator("[data-slot=jail-identity]").boundingBox())
+      const strip = edge(await page.getByRole("tablist", { name: "Views of sshd" }).boundingBox())
+      const blocks = await view(page)
+        .locator(":scope > div > *")
+        .evaluateAll((nodes) =>
+          nodes
+            .map((node) => node.getBoundingClientRect())
+            .filter((box) => box.height > 0)
+            .map((box) => `${Math.round(box.left)}:${Math.round(box.width)}`),
+        )
+      expect(blocks.length).toBeGreaterThan(1)
+      expect(new Set([head, strip, ...blocks])).toEqual(new Set([head]))
+      expect(Number(head.split(":")[1])).toBeLessThanOrEqual(1440)
+
+      const sections = ["Banned now", "Policy"].map((name) =>
+        view(page)
+          .locator("[data-slot=panel-header]")
+          .filter({ has: page.getByRole("heading", { name, exact: true }) }),
+      )
+      const [bans, policy] = await Promise.all(sections.map((section) => section.boundingBox()))
+      if (width >= 1536) {
+        // Beside each other, and the two rules one line.
+        expect(bans!.x + bans!.width).toBeLessThan(policy!.x)
+        expect(Math.round(policy!.y + policy!.height)).toBe(Math.round(bans!.y + bans!.height))
+        expect(Math.round(policy!.height)).toBe(Math.round(bans!.height))
+      } else {
+        expect(policy!.y).toBeGreaterThan(bans!.y + bans!.height)
+        expect(Math.round(policy!.width)).toBe(Math.round(bans!.width))
+      }
+      // The bans' desk form wherever the page stands: Since, the count, the
+      // mark beside the address.
+      await expect(banned.getByRole("columnheader", { name: "Since" })).toBeVisible()
+      await expect(
+        banned
+          .locator("[data-slot=ban-row]")
+          .filter({ hasText: "100.110.34.9" })
+          .locator("[data-slot=tag]"),
+      ).toBeVisible()
+
+      // The Log: a pane on the same column, under the same strip.
+      const stripBox = await page.getByRole("tablist", { name: "Views of sshd" }).boundingBox()
+      await page.getByRole("tab", { name: "Log" }).click()
+      await expect(view(page).getByLabel("Log lines")).toBeVisible()
+      await risen(page)
+      expect(edge(await view(page).locator("[data-slot=pane]").first().boundingBox())).toBe(head)
+      expect(await page.getByRole("tablist", { name: "Views of sshd" }).boundingBox()).toEqual(
+        stripBox,
+      )
+    })
+  })
+}
 
 test("passwords on SSH with no jail watching it is a finding that goes to the setting", async ({
   page,
@@ -1106,9 +1780,11 @@ test("a jail's page says nothing about its bans until fail2ban has answered", as
   // fail2ban's status never lands: the bans are not asked for, and nobody is said to be free.
   await page.route("**/api/v1/fail2ban/", () => new Promise(() => {}))
   await page.goto("/security/intrusion/jails/sshd")
-  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  // The Overview waits as one block until what needs attention is known.
+  await expect(view(page).getByRole("status")).toContainText("Reading sshd")
   await page.waitForTimeout(800)
   await expect(page.getByText("Nobody is banned right now.")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
 })
 
 test("a ban across the access boundary is shown first and sent acknowledged", async ({ page }) => {
@@ -1411,7 +2087,12 @@ test("engines that are not installed hand off to their packages, fail2ban includ
   await expect(page.getByRole("tab", { name: /^Overview/ })).toBeVisible()
   await expect(view(page)).toContainText("No intrusion prevention is installed")
   await expect(view(page)).toContainText("Nothing is blocked right now.")
-  await view(page).getByRole("button", { name: "Install fail2ban" }).click()
+  // The finding's button, which fail2ban's own card names the same way.
+  await expect(view(page).getByRole("button", { name: "Install fail2ban" })).toHaveCount(2)
+  await view(page)
+    .locator("[data-slot=finding-list]")
+    .getByRole("button", { name: "Install fail2ban" })
+    .click()
   await expect(page.getByRole("tab", { name: "fail2ban" })).toHaveAttribute("aria-selected", "true")
   await expect(view(page).getByText("fail2ban is not installed")).toBeVisible()
   await view(page).getByRole("button", { name: "Install fail2ban" }).click()

@@ -10,7 +10,7 @@ import {
 } from "@/components/logs/service-logs"
 import { useAddressLineVerbs } from "@/components/security/log-section"
 import { ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { LogPaneWaiting } from "@/components/security/view-frame"
 
 /**
  * The lines whose address a deny answers: every strike and ban, and the ones
@@ -29,8 +29,9 @@ export const SURICATA_SOURCE = journalSource("suricata.service")
  * units where they are installed, one source at a time behind the pane's own
  * picker. It was the foot of the fail2ban view, under four tiles, the jails
  * and the offenders, six screens down on a laptop; a log is a view of its
- * own now, the window's height and the sheet's width, and the last day's
- * counts on the fail2ban view each open it narrowed to what they count.
+ * own now, the window's height and the page's width, and the last day's
+ * counts on the fail2ban view each open it narrowed to what they count. It
+ * is a framed pane on the page's column (`WorkbenchView`), as SSH's is.
  */
 export function IntrusionLog({
   fail2ban,
@@ -79,18 +80,13 @@ export function IntrusionLog({
   // units: they are the picker's choices without it.
   if (fail2ban && !own && fail2ban.error && sources.length === 0)
     return (
-      <div className="p-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]">
+      <div className="max-sm:px-5">
         <ErrorState error={fail2ban.error} onRetry={fail2ban.refresh} retryable />
       </div>
     )
   // fail2ban's files are still being asked after: the pane waits for them
   // rather than opening on another engine's unit and moving.
-  if (fail2ban && !own && !fail2ban.error)
-    return (
-      <div className="p-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]">
-        <LoadingRows rows={8} hold />
-      </div>
-    )
+  if (fail2ban && !own && !fail2ban.error) return <LogPaneWaiting label="Reading fail2ban's log" />
   if (sources.length === 0) return null
   return (
     <ServiceLogs
@@ -100,7 +96,6 @@ export function IntrusionLog({
       pickerLabel="Engine log"
       lineVerbs={lineVerbs}
       ask={ask}
-      flush
       size="fill"
       className="min-h-0 flex-1"
     />

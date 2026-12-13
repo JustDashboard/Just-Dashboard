@@ -1,4 +1,4 @@
-import { plural } from "@/lib/format"
+import { grouped, plural } from "@/lib/format"
 import type {
   BlockedEntry,
   BlocksView,
@@ -32,7 +32,7 @@ export const ENGINE_NAME: Record<EngineId, string> = {
   suricata: "Suricata",
 }
 
-/** What each engine reads, in the Overview's engines table. */
+/** What each engine reads, under its name on the Overview's engine cards. */
 export const ENGINE_READS: Record<EngineId, string> = {
   fail2ban: "the logs",
   crowdsec: "logs and peers",
@@ -82,6 +82,13 @@ export type EngineStanding = {
   word: string
   /** What it holds right now: "2 banned now", "8 decisions", "214 alerts". */
   count?: string
+  /**
+   * The count's headline, apart: its figure and what it counts ("2", "banned
+   * now"), and what else the count says ("1 jail"). An engine card draws the
+   * figure at the figure's size. `atLeast` marks a figure that is only the
+   * floor of a cut list, drawn with a "+".
+   */
+  figure?: { value: number; unit: string; more?: string; atLeast?: boolean }
 }
 
 const VERDICT_TONE = {
@@ -113,7 +120,8 @@ export function fail2banStanding(status: Fail2banStatus | undefined): EngineStan
     kind: "watching",
     tone: "running",
     word: "running",
-    count: `${banned.toLocaleString()} banned now · ${jails}`,
+    count: `${grouped(banned)} banned now · ${jails}`,
+    figure: { value: banned, unit: "banned now", more: jails },
   }
 }
 
@@ -141,7 +149,7 @@ export function jailState(jail: Fail2banJail): {
   if (jail.error) return { tone: "warning", word: "not answering" }
   if (readsNothing(jail)) return { tone: "danger", word: "reads nothing" }
   if (jail.currentlyBanned > 0)
-    return { tone: "warning", word: `${jail.currentlyBanned.toLocaleString()} banned now` }
+    return { tone: "warning", word: `${grouped(jail.currentlyBanned)} banned now` }
   return { tone: "running", word: "watching" }
 }
 
@@ -160,11 +168,25 @@ export function crowdsecStanding(view: CrowdSecView | undefined): EngineStanding
   const words = ENFORCEMENT[state]
   const bouncers = view.bouncers?.length ?? 0
   const count = `${crowdsecDecisionCount(view)} · ${plural(bouncers, "bouncer")}`
+  const total = crowdsecDecisionTotal(view)
+  const figure = {
+    value: total.value,
+    atLeast: total.atLeast,
+    unit: total.value === 1 && !total.atLeast ? "decision" : "decisions",
+    more: plural(bouncers, "bouncer"),
+  }
   if (state === "stopped")
-    return { ...base, kind: "stopped", tone: "warning", word: words.label, count }
+    return { ...base, kind: "stopped", tone: "warning", word: words.label, count, figure }
   if (words.verdict === "critical")
-    return { ...base, kind: "failing", tone: "danger", word: words.label, count }
-  return { ...base, kind: "watching", tone: VERDICT_TONE[words.verdict], word: words.label, count }
+    return { ...base, kind: "failing", tone: "danger", word: words.label, count, figure }
+  return {
+    ...base,
+    kind: "watching",
+    tone: VERDICT_TONE[words.verdict],
+    word: words.label,
+    count,
+    figure,
+  }
 }
 
 /**
@@ -174,13 +196,22 @@ export function crowdsecStanding(view: CrowdSecView | undefined): EngineStanding
  * well, which are most of what CrowdSec refuses on a host that has them.
  */
 export function crowdsecDecisionCount(view: CrowdSecView): string {
+  const total = crowdsecDecisionTotal(view)
+  if (total.atLeast) return `${grouped(total.value)}+ decisions`
+  return plural(total.value, "decision")
+}
+
+/**
+ * The same total as a figure, and whether it is only the floor of a cut list
+ * (`atLeast`, drawn "500+"), so an engine card's headline and its words agree.
+ */
+export function crowdsecDecisionTotal(view: CrowdSecView): { value: number; atLeast: boolean } {
   const c = view.counts
   if (c) {
     const total = c.local + c.manual + c.community + c.lists + c.other
-    return plural(Math.max(total, view.decisions.length), "decision")
+    return { value: Math.max(total, view.decisions.length), atLeast: false }
   }
-  if (view.decisionsCapped) return `${view.decisions.length.toLocaleString("en")}+ decisions`
-  return plural(view.decisions.length, "decision")
+  return { value: view.decisions.length, atLeast: view.decisionsCapped === true }
 }
 
 export function suricataStanding(view: SuricataView | undefined, admin: boolean): EngineStanding {
@@ -189,14 +220,48 @@ export function suricataStanding(view: SuricataView | undefined, admin: boolean)
   if (!view) return { ...base, kind: "unknown", tone: "unknown", word: "reading" }
   if (!view.installed) return { ...base, kind: "absent", tone: "unknown", word: "not installed" }
   const count = `${plural(view.scanned, "alert")} scanned`
-  if (!view.active) return { ...base, kind: "stopped", tone: "warning", word: "not running", count }
+  const figure = {
+    value: view.scanned,
+    unit: view.scanned === 1 ? "alert scanned" : "alerts scanned",
+  }
+  if (!view.active)
+    return { ...base, kind: "stopped", tone: "warning", word: "not running", count, figure }
   return {
     ...base,
     kind: "watching",
     tone: "running",
     word: view.mode === "ips" ? "can drop" : "only reads",
     count,
+    figure,
   }
+}
+
+/**
+ * What an engine's card says where it has no figure to draw, as one short
+ * phrase rather than a bare dash: that it is not on this host, that it is not
+ * this reader's, what a stopped fail2ban means, where to look for why a read
+ * failed or why a running fail2ban is silent, and how many jails a fail2ban
+ * that protects nothing has. Nothing while it is still being read.
+ */
+export function engineNote(engine: EngineStanding): string | undefined {
+  switch (engine.kind) {
+    case "unknown":
+      return undefined
+    case "absent":
+      return "not on this server"
+    case "closed":
+      return "administrators only"
+    case "unread":
+      return "open it to see why"
+    case "stopped":
+      if (engine.id === "fail2ban")
+        return engine.word === "not answering" ? "open it to see why" : "bans nobody while stopped"
+      break
+    case "failing":
+      // "no jail" beside the name and "0 jails" under it said one thing twice.
+      if (engine.id === "fail2ban" && engine.word === "no jail") return "bans nobody without a jail"
+  }
+  return engine.count ?? "—"
 }
 
 /** An engine whose read failed: it is not known to be absent, stopped or working. */
@@ -240,8 +305,8 @@ export function tabFor(requested: string | null | undefined): IntrusionTab {
 
 /**
  * The views the strip carries. The Overview always; an engine's view when it
- * is installed (an engine that is not is one row of the Overview's engines
- * table, with its way to install it, not a tab with an empty page); the log
+ * is installed (an engine that is not is one of the Overview's engine cards,
+ * with its way to install it, not a tab with an empty page); the log
  * when any engine is; and whatever the address asks for, so a link to an
  * engine that is not installed opens its install step.
  *
@@ -544,10 +609,4 @@ export function holderWords(source: BlockedEntry["sources"][number]): string {
     case "firewall":
       return `firewall rule ${source.ref}`
   }
-}
-
-/** The flag a two-letter country code spells in regional indicators, where it is one. */
-export function flagOf(code?: string) {
-  if (!code || !/^[A-Za-z]{2}$/.test(code)) return undefined
-  return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
 }
