@@ -7,7 +7,6 @@ import { LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import type { BanSummary, BlocksView, JailBan, JailBans, JailPolicy } from "@/lib/types"
 import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
@@ -57,12 +56,11 @@ import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
 import {
-  COLUMN,
-  GUTTER,
   HEAD_LINE,
   LogPaneWaiting,
   ReadingView,
   ViewHead,
+  ViewInstead,
   ViewStrip,
   WorkbenchView,
 } from "@/components/security/view-frame"
@@ -198,11 +196,11 @@ function JailBody() {
       </ViewHead>
 
       {status.error && !status.data ? (
-        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
+        <ViewInstead>
           <ErrorState error={status.error} onRetry={status.refresh} retryable />
-        </div>
+        </ViewInstead>
       ) : gone ? (
-        <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>
+        <ViewInstead>
           <EmptyState
             icon={Slash}
             title={
@@ -221,7 +219,7 @@ function JailBody() {
               </Button>
             }
           />
-        </div>
+        </ViewInstead>
       ) : (
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
           <ViewStrip

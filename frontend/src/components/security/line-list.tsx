@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 import { flagOf } from "@/components/security/intrusion-model"
-import { Address } from "@/components/security/marks"
+import { Address, addressTitle } from "@/components/security/marks"
 
 /**
  * A list read down its columns, one line to a row, on hairlines: a blocked
@@ -141,6 +141,7 @@ export function AddressLine({
   owner?: string
 }) {
   const [base, bits] = value.split("/")
+  const whole = addressTitle(base, value)
   const flag = flagOf(country)
   return (
     <>
@@ -148,8 +149,8 @@ export function AddressLine({
           cannot hold a range or an IPv6 address and the mark after it, the
           address takes the ellipsis (the prefix length stays) rather than
           the mark losing half its word at the cell's edge. */}
-      <span className="inline-flex min-w-0 items-center font-medium" title={value}>
-        <Address ip={base} />
+      <span className="inline-flex min-w-0 items-center font-medium" title={whole}>
+        <Address ip={base} title={whole} />
         {bits && <span className="font-mono">/{bits}</span>}
       </span>
       {flag && country && (

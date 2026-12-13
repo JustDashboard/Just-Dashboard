@@ -183,3 +183,17 @@ export function LogPaneWaiting({ label }: { label: string }) {
     </Pane>
   )
 }
+
+/**
+ * A state standing in for the views (no admin, nothing installed, a failed
+ * read, a jail that is gone), on the views' column and scrolled as a view is:
+ * the install card and its command on a phone turned sideways were cut off in
+ * a page that does not scroll.
+ */
+export function ViewInstead({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={VIEW_SCROLL}>
+      <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>{children}</div>
+    </div>
+  )
+}

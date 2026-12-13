@@ -1,11 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { networkOf } from "@/lib/clients"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { KeyedAccount, LoginSession, SSHDConfig, SSHHostKey } from "@/lib/types"
 import { Panel, PanelHeader } from "@/components/panel"
-import { Address } from "@/components/security/marks"
+import { Address, addressTitle } from "@/components/security/marks"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -252,11 +251,6 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
       </Table>
     </Panel>
   )
-}
-
-/** An address whole and where it is, for the hover of a cell that may cut it. */
-function addressTitle(ip: string) {
-  return /^[0-9a-f.:]+$/i.test(ip) && /[.:]/.test(ip) ? `${ip}, ${networkOf(ip).label}` : ip
 }
 
 /**

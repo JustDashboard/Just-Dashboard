@@ -705,7 +705,10 @@ for (const [held, client] of [
             title: address.title,
           }
         })
-      expect(fit, `${width}`).toEqual({ tag: true, wholeTag: true, title: held })
+      // The hover says the whole range or address and where it is: the
+      // address's own mark would otherwise stand over it with only the place.
+      expect(fit, `${width}`).toEqual({ tag: true, wholeTag: true, title: expect.any(String) })
+      expect(fit.title.startsWith(`${held}, `), fit.title).toBe(true)
     }
   })
 }

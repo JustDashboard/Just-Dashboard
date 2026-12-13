@@ -35,6 +35,7 @@ import {
   ReadingView,
   VIEW_SCROLL,
   ViewHead,
+  ViewInstead,
   ViewStrip,
   ViewStripWaiting,
   WorkbenchView,
@@ -110,13 +111,13 @@ export function SSHPanel() {
   if (!admin) {
     return (
       <Frame header={header}>
-        <Instead>
+        <ViewInstead>
           <EmptyState
             icon={TerminalWindow}
             title="SSH needs the admin capability"
             description="Its settings name who holds a key, and its log records what was typed at the login prompt."
           />
-        </Instead>
+        </ViewInstead>
       </Frame>
     )
   }
@@ -137,37 +138,23 @@ export function SSHPanel() {
   if (error && !data) {
     return (
       <Frame header={header}>
-        <Instead>
+        <ViewInstead>
           <ErrorState error={error} onRetry={refresh} retryable />
-        </Instead>
+        </ViewInstead>
       </Frame>
     )
   }
   if (!data?.available) {
     return (
       <Frame header={header}>
-        <Instead>
+        <ViewInstead>
           <SSHAbsent config={data} />
-        </Instead>
+        </ViewInstead>
       </Frame>
     )
   }
   if (!sessionsRead) return waiting
   return <SSHBody config={data} header={header} refresh={refresh} sessions={sessions.data} />
-}
-
-/**
- * A state standing in for the views (no admin, no sshd, a failed read), on
- * the views' column and scrolled as a view is: the install card and its
- * command on a phone turned sideways were cut off in a page that does not
- * scroll.
- */
-function Instead({ children }: { children: React.ReactNode }) {
-  return (
-    <div className={VIEW_SCROLL}>
-      <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>{children}</div>
-    </div>
-  )
 }
 
 /**
