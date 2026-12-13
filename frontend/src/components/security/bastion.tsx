@@ -90,9 +90,12 @@ export function JumpHostSection({
   profiled,
   rows,
   onPreset,
+  count,
 }: {
   /** The section's element id, a scroll target. */
   id?: string
+  /** How many directives it holds, at its head as every other section's count. */
+  count?: React.ReactNode
   /** A directive's value as the page holds it: the draft over the saved one. */
   value: (key: string) => string | undefined
   edited: boolean
@@ -121,6 +124,7 @@ export function JumpHostSection({
       status={settingStatus({ dirty: edited })}
       actions={
         <>
+          {count}
           <InfoTip label="What the profile sets">
             Allows TCP forwarding, which is what <span className="font-mono">ssh -J</span> rides on,
             and refuses agent forwarding, gateway ports and tunnel devices, none of which a machine

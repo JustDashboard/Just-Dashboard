@@ -1,4 +1,11 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test"
 import { iso, mockIntrusion, sshd, viewer, type Mutation } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
 import { risen } from "./risen"
@@ -126,6 +133,13 @@ const sessions = [
     pid: 4310,
     isSsh: true,
   },
+]
+
+/** A session from an IPv6 address, the longest an address is. */
+const V6 = "2001:db8:85a3:1f2e:8a2e:370:7334:1a2b"
+const withV6 = [
+  ...sessions,
+  { user: "ubuntu", tty: "pts/2", from: V6, loginTime: iso(90), pid: 4400, isSsh: true },
 ]
 
 const bar = (page: Page) => page.getByRole("region", { name: "Save changes" })
@@ -348,30 +362,87 @@ test("a day's count is a press into the Log view, narrowed to what it counts", a
   await expect(reading(page, "Accepted logins").locator("[data-slot=day-count-figure]")).toHaveText(
     "2",
   )
+  // Each count's trend is drawn: the readings land before it.
+  await expect(counts.locator("svg[role=img]").first()).toBeVisible()
+  await risen(page)
   // A tile per count, the figure large over its trend in the same tile: as
   // lines two across the trend stood half a sheet from its figure, and as a
-  // table the figure was body text.
+  // table the figure was body text, the size of its name.
+  let trends = 0
   for (const tile of await counts.locator("[data-slot=day-count]").all()) {
     const box = (await tile.boundingBox())!
     const figure = tile.locator("[data-slot=day-count-figure]")
     const at = (await figure.boundingBox())!
     expect(at.x).toBeGreaterThanOrEqual(box.x)
     expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width)
-    expect(
-      await figure.evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
-    ).toBeGreaterThanOrEqual(20)
-    for (const trend of await tile.locator("svg").all()) {
-      const line = (await trend.boundingBox())!
-      expect(line.x).toBeGreaterThanOrEqual(box.x)
-      expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
-    }
+    const size = (node: Element) => parseFloat(getComputedStyle(node).fontSize)
+    const name = tile.locator("[data-slot=stat-tile] > p").first()
+    expect(await figure.evaluate(size)).toBeGreaterThan(await name.evaluate(size))
+    // The trend, not the press's funnel: the line is an image with a name.
+    const trend = tile.locator("svg[role=img]")
+    const value = Number((await figure.textContent())?.replace(/\D/g, "") || 0)
+    if (value === 0) continue
+    // The distinct count of attackers has no series of its own to draw.
+    if ((await trend.count()) === 0) continue
+    trends++
+    const line = (await trend.boundingBox())!
+    expect(line.x).toBeGreaterThanOrEqual(box.x)
+    expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+    expect(at.y + at.height).toBeLessThanOrEqual(line.y + 0.5)
   }
+  expect(trends).toBeGreaterThan(0)
 
   await reading(page, "Failed attempts").getByRole("button").click()
   await expect(page).toHaveURL(/tab=log/)
   await expect
     .poll(() => logs.sockets.at(-1)?.getAll("f"))
     .toEqual(["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"])
+})
+
+test("a pressed count pressed again lets its narrowing go, and so does a filter changed in the Log", async ({
+  page,
+}) => {
+  const logs = await mock(page)
+  await page.goto("/security/ssh")
+  await loaded(page)
+  const failed = () => reading(page, "Failed attempts").getByRole("button")
+  const overview = () => views(page).getByRole("tab", { name: "Overview" }).click()
+  const FAILED = ["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"]
+
+  await expect(failed()).toHaveAttribute("aria-pressed", "false")
+  await expect(failed()).toHaveAccessibleName(/, show only its lines$/)
+  await failed().click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
+  await overview()
+  // The press is the log's narrowing, and the tile says what pressing it again does.
+  await expect(failed()).toHaveAttribute("aria-pressed", "true")
+  await expect(failed()).toHaveAccessibleName(
+    /^Failed attempts \d+ Bad passwords, users, show every line again$/,
+  )
+  const asked = logs.sockets.length
+  await failed().click()
+  await expect(page).toHaveURL(/tab=log/)
+  // Every line: no field narrows the log.
+  await expect.poll(() => logs.sockets.length).toBeGreaterThan(asked)
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual([])
+  await overview()
+  await expect(failed()).toHaveAttribute("aria-pressed", "false")
+  await expect(failed()).toHaveAccessibleName(/, show only its lines$/)
+
+  // Narrowed by the tile, then changed in the Log: the tile is not pressed
+  // any more, and the Log opened again is the reader's, not the tile's.
+  await failed().click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
+  await page.getByRole("button", { name: /^Accepted\b/ }).click()
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
+  await overview()
+  await expect(failed()).toHaveAttribute("aria-pressed", "false")
+  await expect(page.locator("[data-slot=day-count] [aria-pressed=true]")).toHaveCount(0)
+  const opened = logs.sockets.length
+  await views(page).getByRole("tab", { name: "Log" }).click()
+  await expect(page.getByLabel("Log lines")).toBeVisible()
+  await expect.poll(() => logs.sockets.length).toBeGreaterThan(opened)
+  expect(logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
 })
 
 test("the keys table names every key, and the host's own keys are listed", async ({ page }) => {
@@ -412,7 +483,123 @@ test("who is signed in now is drawn only when somebody is", async ({ page }) => 
   ).toHaveAttribute("href", "/security/logins")
 })
 
+test("nothing on the Overview moves when who is signed in lands", async ({ page }) => {
+  // From 2xl the sessions stand beside the ways, which narrows them, and
+  // Authorized keys stand under both: a session read that landed after the
+  // Overview was drawn moved both under the reader.
+  await page.setViewportSize({ width: 1720, height: 1000 })
+  await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+  const release = await gate(page, ["/ssh-sessions"])
+  // Every frame from the first one the blocks are drawn in: the ways'
+  // width, and how far under the Overview's top the keys stand.
+  await page.addInitScript(() => {
+    const seen: { ways: number; keys: number }[] = []
+    Object.assign(window, { __seen: seen })
+    const frame = () => {
+      const top = document.querySelector("[data-slot=ssh-overview]")
+      const ways = document.querySelector<HTMLElement>("[data-slot=ssh-ways]")
+      const keys = document.querySelector("[data-slot=ssh-keys]")
+      if (top && ways && keys)
+        seen.push({
+          ways: ways.offsetWidth,
+          keys: keys.getBoundingClientRect().top - top.getBoundingClientRect().top,
+        })
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+  await page.goto("/security/ssh")
+  await expect(line(page)).toContainText("reading")
+  // The views wait for the first answer of who is in, under the head.
+  await page.waitForTimeout(400)
+  await expect(ways(page)).toHaveCount(0)
+  release()
+  await expect(page.getByRole("table", { name: "Signed in over SSH" })).toBeVisible()
+  await risen(page)
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  const seen = await page.evaluate(
+    () => (window as unknown as { __seen: { ways: number; keys: number }[] }).__seen,
+  )
+  expect(seen.length).toBeGreaterThan(0)
+  expect(new Set(seen.map((frame) => frame.ways)).size).toBe(1)
+  expect(new Set(seen.map((frame) => Math.round(frame.keys))).size).toBe(1)
+})
+
 /* Layout */
+
+for (const width of [1280, 1720, 2000]) {
+  test(`the ways keep their detail, a fingerprint and an address are whole, and no row grows, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await mock(page, [], { overrides: { "/ssh-sessions": withV6 } })
+    await page.goto("/security/ssh")
+    await loaded(page)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    // Cut is any box in the cell that clips its text: the cell's own, or the
+    // address's inside it.
+    const whole = (cells: Locator) =>
+      cells.evaluateAll((all) =>
+        all.map((cell) => ({
+          text: cell.textContent,
+          cut: [cell, ...cell.querySelectorAll("*")].some(
+            (box) =>
+              getComputedStyle(box).overflowX !== "visible" && box.scrollWidth > box.clientWidth,
+          ),
+        })),
+      )
+
+    // How a login gets in reads its detail at every desk width: paired at
+    // `xl` it lost it from 1280 to about 1500px.
+    await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeVisible()
+    await expect(ways(page).getByRole("cell", { name: "3 keys in 2 accounts" })).toBeVisible()
+
+    // Who is signed in stands beside the ways from 2xl, and under them below.
+    const waysBox = (await page.locator("[data-slot=ssh-ways]").boundingBox())!
+    const sessionsBox = (await page.locator("[data-slot=ssh-sessions]").boundingBox())!
+    const table = page.getByRole("table", { name: "Signed in over SSH" })
+    if (width >= 1536) {
+      expect(sessionsBox.x).toBeGreaterThan(waysBox.x + waysBox.width)
+      expect(Math.abs(sessionsBox.y - waysBox.y)).toBeLessThanOrEqual(1)
+    } else {
+      expect(sessionsBox.y).toBeGreaterThan(waysBox.y + waysBox.height)
+      expect(Math.abs(sessionsBox.width - waysBox.width)).toBeLessThanOrEqual(1)
+    }
+    await expect(table.getByRole("columnheader", { name: "Terminal" })).toBeVisible()
+
+    // The host's keys run the column under them, file and all, and every
+    // fingerprint is whole: it is compared with a client's prompt.
+    const overview = (await page.locator("[data-slot=ssh-overview]").boundingBox())!
+    const host = (await page.locator("[data-slot=ssh-host-keys]").boundingBox())!
+    expect(Math.abs(host.x - overview.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(host.width - overview.width)).toBeLessThanOrEqual(1)
+    expect(host.y).toBeGreaterThan(Math.max(waysBox.y + waysBox.height, sessionsBox.y))
+    const hostTable = page.getByRole("table", { name: "Host keys" })
+    await expect(hostTable.getByRole("columnheader", { name: "File" })).toBeVisible()
+    const fingerprints = await whole(page.locator("[data-slot=host-key-fingerprint]"))
+    expect(fingerprints).toHaveLength(2)
+    for (const cell of fingerprints) expect(cell.cut, cell.text!).toBe(false)
+    // They stand before who holds a key.
+    const keys = (await page.locator("[data-slot=ssh-keys]").boundingBox())!
+    expect(keys.y).toBeGreaterThan(host.y + host.height)
+
+    // An IPv4 address is whole; an IPv6 one takes what the row leaves, cut
+    // there with the whole of it in its hover, and grows no row.
+    const from = page.locator("[data-slot=session-from]")
+    for (const cell of (await whole(from)).filter((c) => !c.text?.includes(":")))
+      expect(cell.cut, cell.text!).toBe(false)
+    await expect(from.filter({ hasText: "2001:db8" })).toHaveAttribute("title", `${V6}, internet`)
+    expect(new Set(await rowHeights(table.locator("tbody tr"))).size).toBe(1)
+    const container = table.locator("xpath=..")
+    expect(
+      await container.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(0)
+    // The time is one line: it never wraps beside a long address.
+    for (const since of await table.locator("tbody tr td:nth-child(3)").all())
+      expect(await since.evaluate((cell) => getComputedStyle(cell).whiteSpace)).toBe("nowrap")
+  })
+}
 
 for (const width of [1280, 1720, 2000]) {
   test(`each view has one left edge and one width at ${width}`, async ({ page }) => {
@@ -500,12 +687,226 @@ test.describe("on a phone", () => {
       await risen(page)
       expect(await sideways(), view).toBeLessThanOrEqual(0)
     }
-    // The log is the whole pane under the strip.
+    // The log is the whole pane under the strip: the screen's edges, the
+    // sheet's foot, and the strip's hairline as its top, with no side or
+    // top rule of its own and no room between the two.
     await expect(page.getByLabel("Log lines")).toBeVisible()
+    await risen(page)
     const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-    const log = (await page.getByRole("tabpanel").boundingBox())!
-    expect(Math.round(log.width)).toBe(Math.round(sheet.width))
+    const pane = page.getByRole("tabpanel").locator("[data-slot=pane]").first()
+    const log = (await pane.boundingBox())!
+    expect(Math.abs(log.x - sheet.x)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(log.width - sheet.width)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
+    const strip = (await page.locator("[data-slot=view-tabs]").boundingBox())!
+    expect(Math.abs(log.y - (strip.y + strip.height))).toBeLessThanOrEqual(0.5)
+    expect(
+      await pane.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth]
+      }),
+    ).toEqual(["0px", "0px", "0px"])
+  })
+})
+
+test("on a short window the log's foot is reached, not cut off", async ({ page }) => {
+  // The pane keeps a floor a log is readable at (320px). Where the window
+  // leaves less, the view scrolls as a page, so the pane's last lines and
+  // its foot are under the reader's hand rather than past the sheet's edge.
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=log")
+  await expect(page.getByLabel("Log lines")).toBeVisible()
+  await risen(page)
+  const view = page.getByRole("tabpanel")
+  const pane = view.locator("[data-slot=pane]").first()
+  expect((await pane.boundingBox())!.height).toBeGreaterThanOrEqual(319.5)
+  expect(await view.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+  await view.evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
+  const [box, foot] = [(await view.boundingBox())!, (await pane.boundingBox())!]
+  expect(foot.y + foot.height).toBeLessThanOrEqual(box.y + box.height)
+  // With the gutter's room still under it.
+  expect(box.y + box.height - (foot.y + foot.height)).toBeGreaterThanOrEqual(31)
+})
+
+test("with no sshd on a phone turned sideways, the install command scrolls into reach", async ({
+  page,
+}) => {
+  // The state stands where the views would, in a page that does not scroll
+  // itself, so a short window cut the command off unless the state scrolls.
+  await page.setViewportSize({ width: 740, height: 240 })
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        available: false,
+        install: {
+          distribution: "Ubuntu",
+          package: "openssh-server",
+          command: "apt install openssh-server",
+        },
+      },
+    },
+  })
+  await page.goto("/security/ssh")
+  const copy = page.getByRole("button", { name: "Copy the install command" })
+  await expect(copy).toBeAttached()
+  await risen(page)
+  // Cut at the window's foot as it opens, or there is nothing to reach.
+  const opened = (await copy.boundingBox())!
+  expect(opened.y + opened.height).toBeGreaterThan(240)
+  // A reader's wheel, not a script's scroll: a box that hides its overflow
+  // can still be scrolled from script.
+  await page.getByText("No SSH server on this host", { exact: true }).hover()
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 200)
+  await expect.poll(async () => (await copy.boundingBox())!.y).toBeLessThan(opened.y)
+  const box = (await copy.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(240)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+})
+
+test.describe("with scrollbars that take room", () => {
+  // Headless Chromium hides scrollbars; a desktop set to show them (Windows,
+  // or Linux and macOS set to always) gives a scrolling view a gutter, and
+  // with it the views centred their column on less width than the head did.
+  // A browser of its own, launched without the flag that hides them: launch
+  // options cannot change for one group of a file's tests.
+  let browser: Browser
+  let context: BrowserContext | undefined
+  test.beforeAll(async ({ playwright }) => {
+    browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] })
+  })
+  test.afterAll(async () => browser?.close())
+  test.afterEach(async () => {
+    await context?.close()
+    context = undefined
+  })
+  const open = async (baseURL: string | undefined, width: number, height: number) => {
+    context = await browser.newContext({
+      baseURL,
+      viewport: { width, height },
+      timezoneId: "UTC",
+      locale: "en-US",
+    })
+    return context.newPage()
+  }
+
+  for (const width of [1280, 1720]) {
+    test(`the head, the strip and every view keep one left and right edge, at ${width}`, async ({
+      baseURL,
+    }) => {
+      const page = await open(baseURL, width, 900)
+      await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+      await page.goto("/security/ssh")
+      await loaded(page)
+      await risen(page)
+      // Scrollbars are drawn here: the Overview is longer than the window.
+      const gutter = await page
+        .getByRole("tabpanel")
+        .evaluate((node) => (node as HTMLElement).offsetWidth - node.clientWidth)
+      expect(gutter).toBeGreaterThan(0)
+
+      const edges = (box: { x: number; width: number }) => [box.x, box.x + box.width]
+      const near = (a: number[], b: number[], what: string) => {
+        expect(Math.abs(a[0] - b[0]), `${what}, left`).toBeLessThanOrEqual(1)
+        expect(Math.abs(a[1] - b[1]), `${what}, right`).toBeLessThanOrEqual(1)
+      }
+      const strip = edges((await views(page).boundingBox())!)
+      near(edges((await line(page).boundingBox())!), strip, "the line")
+      for (const block of await page.locator("[data-slot=ssh-overview] > *").all())
+        near(edges((await block.boundingBox())!), strip, "an Overview block")
+
+      await views(page).getByRole("tab", { name: "Settings" }).click()
+      await expect(page.locator("[data-slot=settings-column]")).toBeVisible()
+      await risen(page)
+      const index = (await page.locator("[data-slot=settings-index]").boundingBox())!
+      expect(Math.abs(index.x - strip[0])).toBeLessThanOrEqual(1)
+
+      await views(page).getByRole("tab", { name: "Log" }).click()
+      await expect(page.getByLabel("Log lines")).toBeVisible()
+      await risen(page)
+      const pane = page.getByRole("tabpanel").locator("[data-slot=pane]").first()
+      near(edges((await pane.boundingBox())!), strip, "the log")
+      near(edges((await views(page).boundingBox())!), strip, "the strip, after the views")
+    })
+  }
+
+  test("a focus ring in the head or the strip is not cut by the room kept for a scrollbar", async ({
+    baseURL,
+  }) => {
+    const page = await open(baseURL, 1280, 900)
+    await mock(page)
+    await page.goto("/security/ssh")
+    await loaded(page)
+    await risen(page)
+    // Where the keyboard starts on the page: its own column, before the head.
+    await page.evaluate(() => {
+      const start = document.querySelector<HTMLElement>("[data-slot=page]")!
+      start.tabIndex = -1
+      start.focus()
+    })
+    const checked: string[] = []
+    for (let step = 0; step < 30; step++) {
+      await page.keyboard.press("Tab")
+      const at = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null
+        if (!el) return undefined
+        const style = getComputedStyle(el)
+        const out = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+        const box = el.getBoundingClientRect()
+        const ring = {
+          left: box.left - out,
+          right: box.right + out,
+          top: box.top - out,
+          bottom: box.bottom + out,
+        }
+        const cut: string[] = []
+        for (let up = el.parentElement; up; up = up.parentElement) {
+          const clip = getComputedStyle(up)
+          if (clip.overflowX === "visible" && clip.overflowY === "visible") continue
+          const edge = up.getBoundingClientRect()
+          const left = edge.left + up.clientLeft
+          const top = edge.top + up.clientTop
+          if (
+            ring.left < left - 0.5 ||
+            ring.top < top - 0.5 ||
+            ring.right > left + up.clientWidth + 0.5 ||
+            ring.bottom > top + up.clientHeight + 0.5
+          )
+            cut.push(`${up.tagName} ${String(up.className).slice(0, 60)}`)
+        }
+        return {
+          name: el.getAttribute("aria-label") || el.textContent?.trim().slice(0, 30) || el.tagName,
+          visible: el.matches(":focus-visible"),
+          tab: el.getAttribute("role") === "tab",
+          inHead: Boolean(el.closest("[data-slot=ssh-identity]")),
+          cut,
+        }
+      })
+      if (!at || (!at.inHead && !at.tab)) {
+        if (checked.some((name) => name.startsWith("tab "))) break
+        continue
+      }
+      expect(at.visible, at.name).toBe(true)
+      expect(at.cut, at.name).toEqual([])
+      checked.push(`${at.tab ? "tab" : "head"} ${at.name}`)
+      // The strip is one stop: the arrows walk its tabs.
+      if (at.tab) {
+        for (const key of ["ArrowRight", "ArrowRight"]) {
+          await page.keyboard.press(key)
+          const cut = await page.evaluate(() => {
+            const el = document.activeElement as HTMLElement
+            const box = el.getBoundingClientRect()
+            const list = el.closest("[role=tablist]")!.getBoundingClientRect()
+            return box.top < list.top - 0.5 || box.bottom > list.bottom + 0.5
+          })
+          expect(cut).toBe(false)
+        }
+        break
+      }
+    }
+    expect(checked.filter((name) => name.startsWith("head")).length).toBeGreaterThan(0)
+    expect(checked.some((name) => name.startsWith("tab"))).toBe(true)
   })
 })
 
@@ -850,6 +1251,199 @@ test("a link to a directive opens Settings on it, with the keyboard there", asyn
     "aria-selected",
     "true",
   )
+})
+
+/** The index of the settings' sections, and an entry of it by the name it starts with. */
+const index = (page: Page) => page.getByRole("navigation", { name: "Sections of sshd's settings" })
+const entry = (page: Page, name: string) =>
+  index(page).getByRole("button", { name: new RegExp(`^${name}\\b`) })
+/** How far under the view's top a section stands. */
+const fromTop = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const section = document.getElementById(id)!
+    const view = section.closest("[role=tabpanel]")!
+    return section.getBoundingClientRect().top - view.getBoundingClientRect().top
+  }, id)
+const atFoot = (page: Page) =>
+  page
+    .getByRole("tabpanel")
+    .evaluate((view) => view.scrollTop + view.clientHeight >= view.scrollHeight - 4)
+
+test("the index marks the section being read, and a press takes the keyboard to it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  await risen(page)
+  // A count is said with what it counts: "3", alone, is three of nothing.
+  await expect(entry(page, "Access")).toHaveAccessibleName(/^Access \d+ directives?$/)
+  await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
+
+  // The section's heading takes the keyboard, so a screen reader says where
+  // it landed; the section stands at the top, and its name is marked.
+  await entry(page, "Access").click()
+  await expect(
+    page.locator("#ssh-section-access").getByRole("heading", { name: "Access", exact: true }),
+  ).toBeFocused()
+  await expect(entry(page, "Access")).toHaveAttribute("aria-current", "location")
+  await expect.poll(() => fromTop(page, "ssh-section-access")).toBeLessThanOrEqual(26)
+  expect(await fromTop(page, "ssh-section-access")).toBeGreaterThanOrEqual(22)
+
+  // The reader's own scroll takes the mark on: at the foot the last section
+  // is the one being read, and at the head the first.
+  await page.getByRole("tabpanel").hover()
+  await page.mouse.wheel(0, 6000)
+  await expect.poll(() => atFoot(page)).toBe(true)
+  await expect(entry(page, "Connect through it")).toHaveAttribute("aria-current", "location")
+  await page.mouse.wheel(0, -12000)
+  await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
+
+  // A staged edit is said in place of the count, and named with it.
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await expect(entry(page, "Authentication")).toHaveAccessibleName("Authentication, edited")
+  await expect(entry(page, "Authentication")).not.toContainText(/\d/)
+})
+
+test("a pressed section stays marked where its scroll stops at the foot", async ({ page }) => {
+  // Tall enough that Forwarding cannot reach the reading line: the scroll
+  // stops at the form's foot, which used to hand the mark to the last section.
+  await page.setViewportSize({ width: 1280, height: 1500 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  await risen(page)
+  await entry(page, "Forwarding").click()
+  await expect.poll(() => atFoot(page)).toBe(true)
+  expect(await fromTop(page, "ssh-section-forwarding")).toBeGreaterThan(96)
+  await page.waitForTimeout(300)
+  await expect(entry(page, "Forwarding")).toHaveAttribute("aria-current", "location")
+  await expect(entry(page, "Connect through it")).not.toHaveAttribute("aria-current", "location")
+})
+
+test("a form that does not scroll is read from its first section", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1400 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await page.getByRole("button", { name: /^Edited/ }).click()
+  await expect(page.locator("[data-slot=ssh-setting]")).toHaveCount(1)
+  await risen(page)
+  // The form is shorter than the view: it is at its head and its foot at
+  // once, and the head is what the reader is reading.
+  expect(
+    await page.getByRole("tabpanel").evaluate((view) => view.scrollHeight <= view.clientHeight),
+  ).toBe(true)
+  await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
+  await expect(entry(page, "Connect through it")).not.toHaveAttribute("aria-current", "location")
+})
+
+test("under reduced motion a press on the index lands at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  await risen(page)
+  await entry(page, "Access").click()
+  const top = await fromTop(page, "ssh-section-access")
+  expect(Math.abs(top - 24)).toBeLessThanOrEqual(2)
+})
+
+test("with one section to list, the form keeps its own track", async ({ page }) => {
+  // No forwarding directives, so no "Connect through it" either, and the
+  // Edited filter down to one section: the index draws nothing, and the
+  // form used to drop into the index's 12rem track.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": { ...full, settings: full.settings.filter((s) => !JUMP_KEYS.includes(s.key)) },
+    },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await page.getByRole("button", { name: /^Edited/ }).click()
+  await expect(index(page)).toHaveCount(0)
+  await risen(page)
+  const column = (await page.locator("[data-slot=settings-column]").boundingBox())!
+  expect(column.width).toBeGreaterThan(600)
+})
+
+test("Forwarding's head counts its directives as the index does", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page)
+  await page.goto("/security/ssh?tab=settings")
+  await loaded(page)
+  const count = page.locator("#ssh-section-forwarding [data-slot=panel-count]")
+  await expect(count).toHaveText(/^\d+ directives?$/)
+  await expect(entry(page, "Forwarding")).toHaveAccessibleName(
+    `Forwarding ${await count.textContent()}`,
+  )
+})
+
+for (const width of [1280, 1720]) {
+  test(`the save bar stands under the form it saves, at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    await page.getByRole("switch", { name: "Password authentication" }).click()
+    await expect(bar(page)).toContainText("1 unsaved change")
+    await risen(page)
+    const column = (await page.locator("[data-slot=settings-column]").boundingBox())!
+    const floating = (await bar(page).boundingBox())!
+    // Centred on the column beside the index, not on the whole content area.
+    expect(
+      Math.abs(floating.x + floating.width / 2 - (column.x + column.width / 2)),
+    ).toBeLessThanOrEqual(2)
+    expect(floating.x).toBeGreaterThanOrEqual(column.x - 1)
+    expect(floating.x + floating.width).toBeLessThanOrEqual(column.x + column.width + 1)
+    // And on screen, at the view's foot, while the form runs on under it.
+    expect(floating.y + floating.height).toBeLessThanOrEqual(900)
+    const view = (await page.getByRole("tabpanel").boundingBox())!
+    expect(view.y + view.height - (floating.y + floating.height)).toBeLessThanOrEqual(24)
+  })
+}
+
+test.describe("the save bar on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("stands on the screen with its Save in reach", async ({ page }) => {
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    await page.getByRole("switch", { name: "Password authentication" }).click()
+    await expect(bar(page)).toContainText("1 unsaved change")
+    await risen(page)
+    const floating = (await bar(page).boundingBox())!
+    expect(floating.x).toBeGreaterThanOrEqual(0)
+    expect(floating.x + floating.width).toBeLessThanOrEqual(390)
+    expect(floating.y + floating.height).toBeLessThanOrEqual(844)
+    await expect(bar(page).getByRole("button", { name: "Save" })).toBeInViewport()
+  })
+})
+
+test("the Log waits as the pane it will be, so nothing appears around the lines", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page)
+  const release = await gate(page, ["/logs/source"])
+  await page.goto("/security/ssh?tab=log")
+  const pane = page.getByRole("tabpanel").locator("[data-slot=pane]").first()
+  await expect(pane).toBeVisible()
+  await expect(page.getByLabel("Log lines")).toHaveCount(0)
+  await risen(page)
+  const before = (await pane.boundingBox())!
+  release()
+  await expect(page.getByLabel("Log lines")).toBeVisible()
+  await risen(page)
+  const after = (await pane.boundingBox())!
+  for (const key of ["x", "y", "width", "height"] as const)
+    expect(Math.abs(after[key] - before[key]), key).toBeLessThanOrEqual(1)
 })
 
 test("an SSH change applies until confirmed, with what it does to the tunnel shown first", async ({

@@ -606,8 +606,10 @@ const PAGES = [
  * pages gain and lose tables.
  */
 async function framedNonTables(page: Page) {
+  // By the frame itself rather than the slot: a caller's `data-slot` takes
+  // the Panel's own, and hid the one framed block that was not a table.
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll("[data-slot=page] [data-slot=panel]:not([data-plain])"))
+    Array.from(document.querySelectorAll("[data-slot=page] [data-framed]"))
       .filter((el) => !el.querySelector("[data-slot=table-container]"))
       .map((el) => el.outerHTML.slice(0, 120)),
   )
@@ -928,7 +930,7 @@ test("the ssh page reads its auth log through the lens, the day's counts as figu
   expect(logs.requests.filter((path) => path === "/logs/source")).toHaveLength(2)
 
   // A count is a press away from the lines it counts, in the Log view: the
-  // whole tile is the button, and a tile is one height with its neighbours.
+  // whole tile is the button.
   await views.getByRole("tab", { name: "Overview" }).click()
   const accepted = reading(page, "Accepted logins")
   await accepted.scrollIntoViewIfNeeded()
@@ -938,9 +940,6 @@ test("the ssh page reads its auth log through the lens, the day's counts as figu
     "Accepted logins 2 SSH sessions signed in, show only its lines",
   )
   await expect(press.locator("[data-slot=day-count-figure]")).toHaveText("2")
-  expect((await accepted.boundingBox())!.height).toBe(
-    (await reading(page, "Failed attempts").boundingBox())!.height,
-  )
   await press.click()
   await expect(page).toHaveURL(/tab=log/)
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
@@ -956,6 +955,78 @@ test("the ssh page reads its auth log through the lens, the day's counts as figu
     .toEqual(["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"])
   await expect(lines.getByText("sudo", { exact: true })).toHaveCount(0)
 })
+
+/** Holds every request to `path` until released. */
+async function hold(page: Page, path: string) {
+  let release = () => {}
+  const open = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/**", async (route) => {
+    if (new URL(route.request().url()).pathname === `/api/v1${path}`) await open
+    return route.fallback()
+  })
+  return release
+}
+
+/** The tiles of a day's counts, waiting or landed, each tile's box. */
+const tileBoxes = async (page: Page) =>
+  Promise.all(
+    (await page.locator("[data-slot=day-counts] [data-slot=stat-tile]").all()).map(
+      async (tile) => (await tile.boundingBox())!,
+    ),
+  )
+
+test("a day's tile is one height waiting and landed, in either row of two", async ({ page }) => {
+  // Two across below xl, so Accepted opens the first row and Attackers ends
+  // the second: tiles in one row stretch to it, and only tiles in other rows
+  // or in other states can differ.
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await mockSecurity(page)
+  const release = await hold(page, "/logs/search")
+  await page.goto("/security/ssh")
+  await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
+  await expect(counted(page, "Accepted logins")).toHaveText("—")
+  await risen(page)
+  const waiting = await tileBoxes(page)
+  release()
+  await expect(counted(page, "Accepted logins")).toHaveText("2")
+  await expect(counted(page, "Attackers")).toHaveText("3")
+  await risen(page)
+  const landed = await tileBoxes(page)
+  expect(new Set(landed.map((box) => Math.round(box.y))).size).toBe(2)
+  expect(landed.map((box) => box.height)).toEqual(waiting.map((box) => box.height))
+  // The tile inside its cell: a cell under the first row carries the
+  // hairline above it, a pixel the tile does not.
+  const tile = (label: string) => reading(page, label).locator("[data-slot=stat-tile]")
+  const accepted = (await tile("Accepted logins").boundingBox())!
+  const attackers = (await tile("Attackers").boundingBox())!
+  expect(attackers.y).toBeGreaterThan(accepted.y)
+  expect(attackers.height).toBe(accepted.height)
+})
+
+for (const width of [1440, 1100]) {
+  test(`fail2ban's day tiles waiting for the read stand as tall as the landed ones, at ${width}`, async ({
+    page,
+  }) => {
+    // The waiting tile's hint is a held line: a lone space draws none, and
+    // the tiles stood 16px shorter until the read landed.
+    await page.setViewportSize({ width, height: 900 })
+    await mockSecurity(page)
+    const release = await hold(page, "/fail2ban/")
+    await page.goto("/security/intrusion?tab=fail2ban")
+    const tiles = page.locator("[data-slot=day-counts] [data-slot=stat-tile]")
+    await expect(tiles).toHaveCount(4)
+    await expect(page.locator("[data-slot=day-count]")).toHaveCount(0)
+    await risen(page)
+    const waiting = await tileBoxes(page)
+    release()
+    await expect(counted(page, "Strikes")).toHaveText("8")
+    await risen(page)
+    const landed = await tileBoxes(page)
+    expect(landed.map((box) => box.height)).toEqual(waiting.map((box) => box.height))
+  })
+}
 
 test("an attacker in the auth log is blocked from its line; a tailnet address is not", async ({
   page,

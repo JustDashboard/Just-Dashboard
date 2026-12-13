@@ -28,16 +28,16 @@ const HUES: Record<string, string> = {
 /**
  * The SSH page's reading view, on the page's one column: what is wrong
  * first, then what the last day made of the ways in, as the page's headline
- * figures; then how a login gets in beside who is signed in now and the
- * server's own keys, and who holds a key across the column under them. A
- * block with nothing in it is not drawn.
+ * figures; then how a login gets in, with who is signed in now beside it on
+ * a wide screen; then the server's own keys and who holds a key, each across
+ * the column. A block with nothing in it is not drawn.
  *
  * Until 13 Dec 2026 every block was a full-width table of the same 13px text
  * in this order: ways, the day's counts, keys, sessions, host keys. The
  * operator asked for "better hierarchy, more important stuff larger and more
- * up top": the counts are the figures the page is opened for, and the short
- * tables stand two across from `xl` rather than each stretching four columns
- * over the whole sheet.
+ * up top": the counts are the figures the page is opened for, and the
+ * sessions, one or two short rows, stand beside the ways from `2xl` rather
+ * than stretch four columns over the whole sheet.
  */
 export function SSHOverview({
   config,
@@ -95,12 +95,15 @@ export function SSHOverview({
       ) : null}
     </div>
   )
-  const beside = live.length > 0 || hostKeys.length > 0
+  const beside = live.length > 0
 
   return (
     <div className="flex min-w-0 flex-col gap-8" data-slot="ssh-overview">
       <NeedsAttention findings={findings} />
 
+      {/* A read that failed is a final state, not a load: the tiles it
+          replaces stood for figures still coming, and there are none to
+          hold room for, so what is under it moves up once. */}
       {logUnread ? (
         <Section title="Last 24 hours">
           <p className="text-body text-muted-foreground" data-slot="ssh-log-unread">
@@ -116,29 +119,28 @@ export function SSHOverview({
           actions={
             <InfoTip label="Where these are counted">
               From the auth log, read through its lens. Each opens the Log view on the lines it
-              counts.
+              counts, and pressed again, on every line.
             </InfoTip>
           }
         />
       )}
 
-      {/* Two across from xl: the ways are five short rows, and who is in and
-          the host's keys are one or two each; a column apiece kept every one
-          of them a strip of four cells across the whole sheet. */}
+      {/* Beside the ways from 2xl only: in a 7fr column narrower than that
+          the ways lost their detail, the column the reader reads a state's
+          reason in, from 1280 to about 1500px. The host's keys are not
+          paired: a fingerprint is compared whole with a client's prompt, and
+          in the 5fr column it was cut. */}
       <div
         className={cn(
           "grid min-w-0 items-start gap-8",
-          beside && "xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+          beside && "2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
         )}
       >
         <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />
-        {beside && (
-          <div className="flex min-w-0 flex-col gap-8">
-            {live.length > 0 && <SessionsTable sessions={live} paired />}
-            {hostKeys.length > 0 && <HostKeysTable keys={hostKeys} paired />}
-          </div>
-        )}
+        {beside && <SessionsTable sessions={live} />}
       </div>
+
+      {hostKeys.length > 0 && <HostKeysTable keys={hostKeys} />}
 
       {keysBlock}
     </div>
