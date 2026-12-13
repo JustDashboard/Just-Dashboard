@@ -1683,9 +1683,11 @@ test("a jail's page says nothing about its bans until fail2ban has answered", as
   // fail2ban's status never lands: the bans are not asked for, and nobody is said to be free.
   await page.route("**/api/v1/fail2ban/", () => new Promise(() => {}))
   await page.goto("/security/intrusion/jails/sshd")
-  await expect(page.getByRole("heading", { name: "Banned now" })).toBeVisible()
+  // The Overview waits as one block until what needs attention is known.
+  await expect(view(page).getByRole("status")).toContainText("Reading sshd")
   await page.waitForTimeout(800)
   await expect(page.getByText("Nobody is banned right now.")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
 })
 
 test("a ban across the access boundary is shown first and sent acknowledged", async ({ page }) => {
