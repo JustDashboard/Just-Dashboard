@@ -42,7 +42,6 @@ import {
 import { IntrusionOverview } from "@/components/security/intrusion-overview"
 import { useHostLog } from "@/components/security/log-section"
 import { Address } from "@/components/security/marks"
-import { useRememberedBans } from "@/components/security/remembered-bans"
 import { useSecurity } from "@/components/security/security-context"
 import { SuricataPanel } from "@/components/security/suricata-panel"
 import {
@@ -95,8 +94,6 @@ export function IntrusionPanels() {
   // and by the ban form, which says what already holds an address.
   const blocks = usePoll<BlocksView>((signal) => get("/security/blocks", undefined, signal), 30_000)
   const fail2ban = usePoll<Fail2banStatus>((signal) => get("/fail2ban/", undefined, signal), 20_000)
-  // Each jail's count, so a jail opened from here waits on its rows.
-  useRememberedBans(fail2ban.data)
   const crowdsec = usePoll<CrowdSecView>(
     (signal) => get("/security/crowdsec/", undefined, signal),
     20_000,

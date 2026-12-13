@@ -688,31 +688,33 @@ for (const width of [1280, 2000, 390]) {
   }
 }
 
-// Before fail2ban's status answers, the bans have not been asked for: the
-// count the last read left decides the rows, and Policy and What it does
-// wait as they will while the policy is read.
+// Before fail2ban's status and the jail's policy answer, the Overview is one
+// waiting block: they decide what needs attention, which stands over every
+// section. Once they have, the sections stand where they stay, the bans
+// waiting under their head as the table they will be.
 for (const width of [1280, 2000]) {
-  test(`a jail's page holds still from before its status answers, at ${width}`, async ({
+  test(`a jail's Overview waits as one block until what needs attention is known, at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 })
     await mockIntrusion(page, [], { overrides: heldBans(4) })
-    // A first visit, here from Intrusion, leaves each jail's count.
-    await page.goto("/security/intrusion")
-    await expect(page.locator("[data-slot=intrusion-identity]")).toContainText("watching")
-
-    const release = await gate(page, ["/fail2ban/", "/fail2ban/sshd/bans", "/fail2ban/sshd/policy"])
+    const bansOut = await gate(page, ["/fail2ban/sshd/bans"])
+    const statusOut = await gate(page, ["/fail2ban/", "/fail2ban/sshd/policy"])
     await page.goto("/security/intrusion/jails/sshd")
+    await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+    await expect(view(page).locator("[data-slot=panel-header]")).toHaveCount(0)
+
+    statusOut()
     await expect(view(page).locator("[data-slot=ban-row-waiting]")).toHaveCount(4)
-    await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(2)
+    await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
+    // The policy's drift is a finding, over every section.
+    await expect(view(page).locator("[data-slot=finding-list]")).toBeVisible()
     await risen(page)
     await page.evaluate(() => document.fonts.ready)
     const before = await headsUnderBans(page)
 
-    release()
+    bansOut()
     await expect(view(page).locator("[data-slot=ban-row]")).toHaveCount(4)
-    await expect(view(page).locator("[data-slot=loading-rows]")).toHaveCount(0)
-    await expect(page.getByRole("button", { name: "Tune", exact: true })).toBeVisible()
     await risen(page)
     expect(await headsUnderBans(page)).toEqual(before)
   })

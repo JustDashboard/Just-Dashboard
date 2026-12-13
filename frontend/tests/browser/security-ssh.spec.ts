@@ -1535,7 +1535,10 @@ test("a directive brought into view by focus stands clear of the save bar", asyn
   // for the bars at its foot makes this one so. Left as it was, Tab stops
   // on a switch nobody can see.
   const scroller = page.getByRole("tabpanel")
-  const target = page.locator("[data-slot=settings-column] [role=switch]").nth(3)
+  const controls = page.locator(
+    "[data-slot=settings-column] :is([role=switch], [role=combobox], [role=radio], input)",
+  )
+  const target = controls.nth(Math.floor((await controls.count()) / 2))
   const floating = (await bar(page).boundingBox())!
   const before = (await target.boundingBox())!
   await scroller.evaluate(

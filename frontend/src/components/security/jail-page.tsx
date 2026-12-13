@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils"
 import type { BanSummary, BlocksView, JailBan, JailBans, JailPolicy } from "@/lib/types"
 import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
-import { useRememberedBans } from "@/components/security/remembered-bans"
 import { usePoll } from "@/hooks/use-poll"
 import { Bone } from "@/components/bone"
 import { Fact } from "@/components/fact-line"
@@ -109,7 +108,6 @@ function JailBody() {
   const client = exposure?.client
 
   const status = usePoll<Fail2banStatus>((signal) => get("/fail2ban/", undefined, signal), 20_000)
-  const remembered = useRememberedBans(status.data)
   const blocks = usePoll<BlocksView>((signal) => get("/security/blocks", undefined, signal), 30_000)
   const jail = status.data?.jails.find((candidate) => candidate.name === name)
   const present = Boolean(jail)
@@ -133,10 +131,12 @@ function JailBody() {
   )
   const log = useHostLog(FAIL2BAN_LOG, Boolean(status.data?.available))
 
-  // The policy is asked for once the status names the jail: until then its
-  // lists wait as they will while it is read, rather than stand as bare heads
-  // that grow as the status lands.
-  const asked = { ...policy, loading: true }
+  // The Overview waits as one block until the status and the policy have
+  // answered: they decide what needs attention, which stands over every
+  // section, and the sections themselves. Drawn before them, the findings
+  // landing moved the whole page down. After them only the bans are out,
+  // and they wait as the table they will be.
+  const settled = Boolean(status.data) && Boolean(policy.data || policy.error)
 
   const view = useView()
   const [tab, setTab] = view
@@ -240,49 +240,53 @@ function JailBody() {
             value={tab}
           />
           <ReadingView value="overview" open={tab === "overview"}>
-            <JailFindings jail={jail} policy={policy.data} client={client} />
-            {/* Who it holds beside the rule that put them there, from 2xl: the
+            {settled ? (
+              <>
+                <JailFindings jail={jail} policy={policy.data} client={client} />
+                {/* Who it holds beside the rule that put them there, from 2xl: the
                 policy is five short lines, and under the table it was a strip
                 of label and value across the whole sheet. Not from xl: there
                 the bans' 7fr side is under 42rem from 1280 to about 1520, and
                 the table took its phone form, losing Since, Banned and the
                 mark beside the address at a laptop's width. */}
-            <div className="grid min-w-0 items-start gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-              <BannedNow
-                name={name}
-                bans={bans}
-                waiting={!status.data}
-                total={jail?.currentlyBanned}
-                expected={jail?.currentlyBanned ?? remembered[name]}
-                offenders={offenders.data}
-                client={client}
-                admin={admin}
-                onChanged={changed}
-              />
-              <Section
-                title="Policy"
-                actions={
-                  admin && jail ? (
-                    // Held to the title's 20px line on every pointer (24px
-                    // less 8, 32px on a touch screen less 12), so this head's
-                    // rule meets the one beside it.
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      className="-my-1 pointer-coarse:-my-1.5"
-                      onClick={() => setTuning(true)}
-                    >
-                      Tune
-                    </Button>
-                  ) : undefined
-                }
-              >
-                <JailPolicyList policy={status.data ? policy : asked} />
-              </Section>
-            </div>
-            <Section title="What it does">
-              <JailActionsList policy={status.data ? policy : asked} />
-            </Section>
+                <div className="grid min-w-0 items-start gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+                  <BannedNow
+                    name={name}
+                    bans={bans}
+                    total={jail?.currentlyBanned}
+                    offenders={offenders.data}
+                    client={client}
+                    admin={admin}
+                    onChanged={changed}
+                  />
+                  <Section
+                    title="Policy"
+                    actions={
+                      admin && jail ? (
+                        // Held to the title's 20px line on every pointer (24px
+                        // less 8, 32px on a touch screen less 12), so this head's
+                        // rule meets the one beside it.
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="-my-1 pointer-coarse:-my-1.5"
+                          onClick={() => setTuning(true)}
+                        >
+                          Tune
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    <JailPolicyList policy={policy} />
+                  </Section>
+                </div>
+                <Section title="What it does">
+                  <JailActionsList policy={policy} />
+                </Section>
+              </>
+            ) : (
+              <LoadingRows rows={8} label={`Reading ${name}`} />
+            )}
           </ReadingView>
           <WorkbenchView value="log">
             {tab === "log" && <JailLog name={name} log={log} onChanged={changed} />}
@@ -403,9 +407,7 @@ function JailFindings({
 function BannedNow({
   name,
   bans,
-  waiting,
   total,
-  expected,
   offenders,
   client,
   admin,
@@ -413,14 +415,8 @@ function BannedNow({
 }: {
   name: string
   bans: { data?: JailBans; error?: Error; loading: boolean; refresh: () => void }
-  /** fail2ban's status is still out, so the bans have not been asked for yet. */
-  waiting: boolean
+  /** How many the jail holds, as fail2ban's status says: the rows the list waits on. */
   total?: number
-  /**
-   * How many the list will hold: the status's count, or before it answers
-   * the count the last read left (`useRememberedBans`).
-   */
-  expected?: number
   offenders?: BanSummary
   client?: string
   admin: boolean
@@ -444,23 +440,17 @@ function BannedNow({
     }
   }
   const list = bans.data?.bans ?? []
-  const reading = waiting || (bans.loading && !bans.data)
+  const reading = bans.loading && !bans.data
   // While the list is read, the table it will be: as many rows as the status
-  // says it holds (or the last read did, before it answers), so the blocks
-  // under it stand where they will. To a window's height of rows: past that
-  // they are out of sight.
-  const held = reading && expected !== undefined ? Math.min(expected, waitingRows()) : undefined
+  // says it holds, so the blocks under it stand where they will. To a
+  // window's height of rows: past that they are out of sight.
+  const held = reading && total !== undefined ? Math.min(total, waitingRows()) : undefined
   return (
     <Section title="Banned now" count={total}>
       {bans.error && !bans.data ? (
         <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
       ) : reading && held === undefined ? (
         <LoadingRows rows={3} hold />
-      ) : reading && held === 0 && waiting ? (
-        // The last read's none, not yet this one's: the line's place, unsaid.
-        <EmptyNote aria-busy>
-          <Bone className="w-48" />
-        </EmptyNote>
       ) : (reading ? held === 0 : list.length === 0) ? (
         <EmptyNote>Nobody is banned right now.</EmptyNote>
       ) : (
