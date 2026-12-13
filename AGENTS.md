@@ -129,7 +129,8 @@ These invariants must not regress:
    action uses `s.destructive`; only the documented rare, unrecoverable subset requires a server-side
    typed phrase.
 4. Every client path goes through `files.Resolve` (or `ResolveEntry` for entry operations). Host commands
-   use `hostexec` with explicit argv, never a request-built shell string.
+   run with an explicit argv, never a request-built shell string, through `hostexec` when the binary
+   lives on the host.
 5. Database schema changes are additive and migrate existing installs through `store.addedColumns` with
    defaults; shipped migration entries are never removed.
 

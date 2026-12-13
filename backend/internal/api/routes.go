@@ -305,10 +305,14 @@ func (s *Server) mountAccountRoutes(r chi.Router) {
 // irreversible?". Only the deletion routes listed in security invariant 3
 // additionally enforce a typed phrase inside their handlers.
 //
-// The one route that cannot use it is POST /databases/{id}/query, where
-// whether the request is destructive depends on the SQL rather than on the
-// route. That handler applies the same capability check and the same budget by
-// hand, after classifying the statement.
+// A route whose request is destructive only for some bodies cannot sit inside
+// it, and applies the same capability check and budget by hand once it knows
+// (POST /databases/{id}/query, where it depends on the SQL, and the deployment
+// run route's stop and restart, for example). A grep for destrLim finds them,
+// with the few callers that are not routes of that kind: the hub account
+// link's actor, the MCP rollback tool and pprof. Not every delete, restore or
+// revoke route is under it yet; which of them belong here is tracked
+// separately (SEC-09 in the 26 Nov 2026 audit).
 func (s *Server) destructive(r chi.Router, fn func(chi.Router)) {
 	r.Group(func(r chi.Router) {
 		r.Use(markDestructive)

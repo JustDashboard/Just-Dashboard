@@ -239,11 +239,14 @@ A change that weakens any of these has to say so explicitly.
    `api/routes_gates_test.go` lists it, and `TestEveryMutatingRouteIsAuditedAndGated` fails on any other
    mutating route outside an `AuditMutations` group.
 6. Client-supplied paths go through `files.Resolve` — including the ones that do not look like file
-   operations (bind-mount source, build context, a new stack's directory). Host commands go through
-   `hostexec` with an argv, never a shell string. Request-defined shell source is confined to two kinds,
-   deliberately. The first is command text an administrator stored for their own project: pipelines they
-   wrote, read back from the store when the project deploys, never anything a request supplies to be run
-   then. These are all of them, each `/bin/sh -c` over the stored text:
+   operations (bind-mount source, build context, a new stack's directory). Host commands run with an
+   explicit argv, never a request-built shell string, and through `hostexec` when the binary lives
+   on the host. A few process starts outside it (in `selfupdate`, `dockerx`, `gitx` and others,
+   counted as SEC-07 in the 26 Nov 2026 audit) start their programs directly, each with an explicit
+   argv too. Request-defined shell source is confined to two kinds, deliberately. The first is
+   command text an administrator stored for their own project: pipelines they wrote, read back from
+   the store when the project deploys, never anything a request supplies to be run then. These are
+   all of them, each `/bin/sh -c` over the stored text:
 
    - **A legacy project's `preCommand` and `postCommand`** (`deploy.Deployer.shell`). Written by
      `POST /deploy` and `PUT /deploy/{id}` under `system.admin`, in a session or with an ordinary key; a
