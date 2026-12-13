@@ -116,7 +116,7 @@ export function SitePreview({
           {/* A browser window's three buttons, drawn: not a state. */}
           <span aria-hidden="true" className="flex shrink-0 gap-1">
             {[0, 1, 2].map((dot) => (
-              // eslint-disable-next-line retired-apis/retired
+              // eslint-disable-next-line retired-apis/retired -- a browser window's buttons, drawn: not a state
               <span key={dot} className="size-1.5 rounded-full bg-muted-foreground/40" />
             ))}
           </span>

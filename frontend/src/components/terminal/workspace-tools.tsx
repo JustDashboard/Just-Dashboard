@@ -486,7 +486,7 @@ function InlineConfirm({ request, onClose }: { request: ConfirmRequest; onClose:
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the confirm covers the panel, so its request and onClose hold while it is open
   }, [])
   return (
     <div className="absolute inset-0 z-pane flex items-center justify-center bg-background/70 p-3 backdrop-blur-sm">

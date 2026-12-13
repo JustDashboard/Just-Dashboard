@@ -194,8 +194,7 @@ export function SettingsPending({
   const names = waiting.map((item) => `${item.name}:${item.state}`).join(",")
   useEffect(() => {
     if (settled) rememberWaiting(id, waiting)
-    // `names` is what `waiting` says: the list itself is new on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- names is what waiting says; the list itself is new on every render
   }, [id, settled, names])
   const drawn = waiting.length > 0
   const mayRestart = power.can.restart && Boolean(summary)

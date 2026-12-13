@@ -944,8 +944,7 @@ export function useAgentSession(scope: AgentScope) {
   const read = useCallback(() => {
     void version
     return currentFor(scope)
-    // A scope is read for its key; the rest of it follows from the same subject.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a scope is read for its key; the rest follows from the same subject
   }, [key])
   const session = useSyncExternalStore(subscribe, read, read)
   useSyncExternalStore(

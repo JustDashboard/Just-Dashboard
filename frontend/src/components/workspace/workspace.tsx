@@ -380,8 +380,7 @@ export function Workspace({
       shell?.removeEventListener("scroll", onScroll, true)
       node.removeEventListener("focusin", onFocus)
     }
-    // The visit is read once. Writes retain its focus and scroll without replaying restoration.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the visit is read once; writes keep focus and scroll without replaying it
   }, [key, hydrated, memory])
 
   return (

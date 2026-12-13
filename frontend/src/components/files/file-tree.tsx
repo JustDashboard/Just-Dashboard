@@ -153,7 +153,7 @@ export function FileTree({
   useEffect(() => {
     void load(root)
     for (const path of expanded) if (path !== root) void load(path)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new root or hidden toggle reloads; expanded is read as it stands then
   }, [root, showHidden])
 
   const reload = useCallback(
@@ -169,7 +169,7 @@ export function FileTree({
   useEffect(() => {
     if (refreshTick === undefined) return
     for (const path of expanded) void load(path)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new tick reads again; expanded is read as it stands then
   }, [refreshTick])
 
   // Reveal the browsed folder or open file by unfolding its ancestors, so a
@@ -196,7 +196,7 @@ export function FileTree({
       return next
     })
     for (const p of ancestors) if (!children[p] && !loading.has(p)) void load(p)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new target reveals; children and loading only skip folders already read
   }, [activeDir, activeFile, root])
 
   /**
@@ -580,8 +580,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
           ) : dirHasChanges ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                {/* Git's modified hue, named by the tooltip: not a state tone. */}
-                {/* eslint-disable-next-line retired-apis/retired */}
+                {/* eslint-disable-next-line retired-apis/retired -- Git's modified hue, named by the tooltip: not a state tone */}
                 <span className="ml-auto size-1.5 shrink-0 rounded-full bg-git-modified" />
               </TooltipTrigger>
               <TooltipContent>Contains changes</TooltipContent>

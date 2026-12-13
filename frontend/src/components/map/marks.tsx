@@ -144,8 +144,7 @@ export function ItemMark({
           className,
         )}
       >
-        {/* Same-origin, served by the dashboard: a plain element, as ProjectMark's is. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- same-origin, served by the dashboard, as ProjectMark's is */}
         <img
           src={item.icon}
           alt=""

@@ -137,8 +137,7 @@ export function FirewallPreflightCheck({
     return () => {
       live = false
     }
-    // onResult is the caller's setter; the change is what the check is about.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onResult is the caller's setter; the change is what the check is about
   }, [key])
   const current = state?.key === key ? state : undefined
   if (current?.error)

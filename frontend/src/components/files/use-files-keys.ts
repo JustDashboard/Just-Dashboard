@@ -245,6 +245,9 @@ export function useFilesKeys(ctx: KeysContext) {
       window.removeEventListener("cut", onClipWrite)
       window.removeEventListener("paste", onPaste)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The listener is swapped when the listed state changes. view, ops and ctx's callbacks are
+    // read as they were then, so a list/grid switch reaches the arrows only with the next
+    // listed change: a known gap, left for a change that means to alter when the keys rebind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebinds on the listed state only (see above)
   }, [activeEntry, canWrite, canDestruct, entries, path, selected, clip, up, navigation, reload])
 }

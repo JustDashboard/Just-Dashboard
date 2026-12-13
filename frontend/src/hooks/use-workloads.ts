@@ -42,8 +42,7 @@ export function useWorkloadHistory(
       params
         ? get<WorkloadSeries>("/system/metrics/workloads", params, signal).then(series)
         : Promise.resolve(undefined),
-    // Compared by value, as the metrics history's reads are.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compared by value, as the metrics history's reads are
     [signature],
   )
   return usePoll<WorkloadSeries | undefined>(

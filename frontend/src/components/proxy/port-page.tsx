@@ -161,8 +161,7 @@ function useRail(all: Socket[]) {
         visibleSockets(all, { terms: parseQuery(query), reach, proto, hide: range }),
         sort,
       ),
-    // `sort` is rebuilt each render from its string.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sort is rebuilt each render from sortValue, which is listed
     [all, query, reach, proto, range, sortValue],
   )
   return {

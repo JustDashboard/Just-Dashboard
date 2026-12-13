@@ -84,9 +84,7 @@ export function usePreview<T extends DdlAnswer = DdlAnswer>(
       clearTimeout(timer)
       controller.abort()
     }
-    // The request is read through its key: a form hands over a new object
-    // that says the same thing on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the request is read through its key: a form hands over a new object each render
   }, [id, key, attempt])
 
   const current = key !== "" && settled.key === key
@@ -144,7 +142,7 @@ export function useSupport(
         setAnswer({ key, support })
       })
     return () => controller.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per key; the request only needs to be there
   }, [id, key, request === null])
 
   return known ?? (answer?.key === key ? answer.support : undefined)

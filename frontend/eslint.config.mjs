@@ -168,6 +168,9 @@ function notYet(table) {
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // A disable that silences nothing fails the lint rather than warning, so one left behind by a
+  // fix goes with it instead of hiding the next real finding on that line (#729).
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
   {
     plugins: { "design-system": designSystem, "retired-apis": retiredApis },
     rules: {

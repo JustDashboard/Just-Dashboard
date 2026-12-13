@@ -50,9 +50,9 @@ export function ServerPicture({
     <div ref={hub} className="relative z-raised flex flex-col items-center">
       {/* The large tile's two radii are concentric with its 4px of padding,
           past the ladder's tile steps. */}
-      {/* eslint-disable-next-line design-system/tokens */}
+      {/* eslint-disable-next-line design-system/tokens -- concentric with the inner tile across 4px of padding */}
       <span className="flex rounded-[1.375rem] border border-rule-brand bg-background p-1">
-        {/* eslint-disable-next-line design-system/tokens */}
+        {/* eslint-disable-next-line design-system/tokens -- the inner tile's radius, past the ladder's tile steps */}
         <span className="flex size-20 items-center justify-center rounded-[1.125rem] bg-wash-brand text-brand">
           <Servers aria-hidden className="size-9" />
         </span>

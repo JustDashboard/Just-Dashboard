@@ -244,8 +244,7 @@ export function LogWorkspace(props: WorkspaceProps) {
     if (!refreshToken) return
     if (mode === "live") live.reconnect()
     else if (mode === "search") search.run()
-    // The token is an explicit refresh, not a change to the current question.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the token is an explicit refresh, not a change to the question
   }, [refreshToken])
 
   // Arriving on a shared link that already says "history, this term" should
