@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Where a Suricata keeps what the page reads differs by distribution and by
@@ -25,17 +26,36 @@ import (
 // environment files expanded, and the old constants are only the fallback
 // for a Suricata that cannot answer.
 
-// hostRoots are where a host path is looked for, in order. The dashboard's
-// container mounts /etc and /var/log at their own paths and the host's root
-// at /host, so /var/lib/suricata is only reachable under /host.
+// hostRoots are where a host path is looked for. The dashboard's container
+// mounts /etc and /var/log at their own paths and the host's root at /host,
+// so /var/lib/suricata is only reachable under /host. Which of them is
+// looked in is hostRootsHostFirst's: /host where it is mounted, this
+// process's own root only where it is not.
 var hostRoots = []string{"", "/host"}
 
-// hostPath is the first place a host path exists, or the path itself.
+// hostPath is where this process reaches a host path: under the host's root
+// where it is there (hostRootsHostFirst), its links resolved as on the host
+// (resolveInRoot), never the container's file of the same name, which is not
+// the host's wherever the container has its own (its /usr, its /var/lib).
+// Stated or listed at /host with its links left in, an absolute link (a
+// suricata.yaml kept in /usr/share) led into the container: Set-up called a
+// file the interface write reads "could not be read". A path that is nowhere
+// is given under the first root where it would be made (resolveForNew: a
+// link to nothing on the host is where it points there, not a file of this
+// process's that a stat of the link would find), so what is then made or
+// reported there is still the host's.
 func hostPath(path string) string {
-	for _, root := range hostRoots {
-		if _, err := os.Stat(root + path); err == nil {
-			return root + path
+	roots := hostRootsHostFirst()
+	for _, root := range roots {
+		if real, err := resolveInRoot(root, path); err == nil {
+			return root + real
 		}
+	}
+	if len(roots) > 0 {
+		if real, err := resolveForNew(roots[0], path); err == nil {
+			return roots[0] + real
+		}
+		return roots[0] + path
 	}
 	return path
 }
@@ -231,7 +251,7 @@ func readSuricataLayout(ctx context.Context, config string) suricataLayout {
 	l := parseDumpConfig(out)
 	if (err != nil && l.LogDir == "") || (l.LogDir == "" && l.RuleDir == "") {
 		l = suricataDefaultLayout()
-		if yaml, err := os.ReadFile(hostPath(config)); err == nil {
+		if yaml, err := readHostFile(config, suricataConfigMax); err == nil {
 			l.AfPacket = afPacketInterfaces(string(yaml))
 		}
 		// A fallback is not remembered: the next read asks again.
@@ -272,6 +292,11 @@ type suricataService struct {
 	// where that was written.
 	Queue     bool
 	QueueFrom string
+	// Refused is an environment file systemd refuses whole, its lines not
+	// valid UTF-8, and RefusedStops that the unit names it without "-", so
+	// systemd does not start it at all.
+	Refused      string
+	RefusedStops bool
 }
 
 type expandedArg struct {
@@ -288,10 +313,7 @@ func readSuricataService(ctx context.Context) suricataService {
 	if err != nil {
 		return suricataService{}
 	}
-	return parseSuricataService(out, func(path string) (string, error) {
-		b, err := os.ReadFile(hostPath(path))
-		return string(b), err
-	})
+	return parseSuricataService(out, readEnvFile)
 }
 
 // parseSuricataService reads `systemctl show -p ExecStart -p EnvironmentFiles
@@ -301,6 +323,11 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 	var argv string
 	vars := map[string]string{}
 	fileOf := map[string]string{}
+	// systemd reads EnvironmentFile= over Environment=, whatever order
+	// `systemctl show` prints them in, so the unit's own values are kept
+	// apart and only fill what no file set.
+	own := map[string]string{}
+	svc := suricataService{}
 	for _, line := range strings.Split(show, "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
@@ -314,25 +341,39 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 				argv = value
 			}
 		case "EnvironmentFiles":
-			path, _, _ := strings.Cut(strings.TrimSpace(value), " ")
+			// "/etc/default/suricata (ignore_errors=yes)" for a file the unit
+			// names with "-".
+			path, flags, _ := strings.Cut(strings.TrimSpace(value), " ")
 			path = strings.TrimPrefix(path, "-")
 			if path == "" {
 				continue
 			}
 			if body, err := readFile(path); err == nil {
-				for name, v := range parseEnvFile(body) {
+				parsed, ok := parseEnvFileChecked(body)
+				if !ok {
+					if svc.Refused == "" {
+						svc.Refused = path
+						svc.RefusedStops = !strings.Contains(flags, "ignore_errors=yes")
+					}
+					continue
+				}
+				for name, v := range parsed {
 					vars[name], fileOf[name] = v, path
 				}
 			}
 		case "Environment":
-			for _, pair := range strings.Fields(value) {
+			for _, pair := range environmentPairs(value) {
 				if name, v, ok := strings.Cut(pair, "="); ok {
-					vars[name], fileOf[name] = v, ""
+					own[name] = v
 				}
 			}
 		}
 	}
-	svc := suricataService{}
+	for name, v := range own {
+		if _, set := vars[name]; !set {
+			vars[name], fileOf[name] = v, ""
+		}
+	}
 	if argv == "" {
 		return svc
 	}
@@ -380,6 +421,37 @@ func parseSuricataService(show string, readFile func(string) (string, error)) su
 	return svc
 }
 
+// environmentPairs splits `systemctl show`'s Environment= line, which quotes
+// an assignment whose value has a space ("OPTIONS=-i eth0 --user suricata").
+func environmentPairs(value string) []string {
+	var pairs []string
+	var b strings.Builder
+	quoted, any := false, false
+	for _, r := range value {
+		switch {
+		case r == '"':
+			quoted, any = !quoted, true
+		case (r == ' ' || r == '\t') && !quoted:
+			if any {
+				pairs = append(pairs, b.String())
+			}
+			b.Reset()
+			any = false
+		default:
+			b.WriteRune(r)
+			any = true
+		}
+	}
+	if any {
+		pairs = append(pairs, b.String())
+	}
+	return pairs
+}
+
+// envNameRe is a name systemd takes from an environment file
+// (env_name_is_valid).
+var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 var envVarRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
 
 // expandArgv splits a command line and expands its variables. complete is
@@ -419,24 +491,188 @@ func expandArgv(argv string, vars, fileOf map[string]string) ([]expandedArg, boo
 	return out, complete
 }
 
-// parseEnvFile reads KEY=value lines as systemd does, quotes removed.
-func parseEnvFile(body string) map[string]string {
-	vars := map[string]string{}
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
-		}
-		line = strings.TrimPrefix(line, "export ")
-		name, value, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
-			value = value[1 : len(value)-1]
-		}
-		vars[strings.TrimSpace(name)] = value
+// suricataConfigMax bounds a read of suricata.yaml for the page; the stock
+// file is under 100 KiB.
+const suricataConfigMax = 4 << 20
+
+// envFileMax bounds an environment file read: the unit names the file, and a
+// page read is no reason to load whatever it points at.
+const envFileMax = 1 << 20
+
+// readEnvFile reads an environment file from the host, at most envFileMax.
+// Its links resolve as on the host (`openHostRegular`): one into /usr/share,
+// as packages leave, lands on the host's file and not the dashboard's own,
+// and one that leads nowhere on the host is not there. Only a regular file
+// is read, and nothing else at the path is opened, so a pipe or a device
+// there cannot hold the page or be set off by it.
+func readEnvFile(path string) (string, error) {
+	b, err := readHostFile(path, envFileMax)
+	if err != nil {
+		return "", err
 	}
+	return string(b), nil
+}
+
+// parseEnvFile reads an environment file as systemd does (env-file.c's
+// parse_env_file_internal), in one pass: a line starting with # or ; is a
+// comment; a value is unquoted, '…' or "…", and the forms may follow one
+// another; a quoted value may span lines; unquoted, a backslash keeps the
+// character after it and a backslash before a newline joins the next line;
+// inside "…" it does so only before " \ ` $ or a newline; leading and
+// trailing whitespace is dropped; a line without = is passed over; \r ends
+// a line as \n does. A comment ending in a backslash ends at its newline, as
+// it has since systemd 254 (before, the next line was comment too). A name
+// that is not one (letters, digits and _, not starting with a digit) is
+// passed over as systemd passes it over: `export NAME=…` is the name
+// "export NAME" there, and sets nothing. Checked against systemd 252 and 259
+// running a unit with EnvironmentFile=.
+func parseEnvFile(body string) map[string]string {
+	vars, _ := parseEnvFileChecked(body)
 	return vars
+}
+
+// parseEnvFileChecked is parseEnvFile and whether systemd takes the file at
+// all: a name or a value that is not valid UTF-8 makes systemd refuse the
+// whole file (load_env_file_push), the valid lines with it. With
+// EnvironmentFile= the unit then does not start; with EnvironmentFile=- it
+// starts with nothing from the file. A comment or a line without = is never
+// checked. Seen under systemd 252 and 259.
+func parseEnvFileChecked(body string) (map[string]string, bool) {
+	const (
+		preKey = iota
+		inKey
+		preValue
+		inValue
+		valueEscape
+		singleQuote
+		doubleQuote
+		doubleEscape
+		inComment
+		commentEscape
+	)
+	isNewline := func(c byte) bool { return c == '\n' || c == '\r' }
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || isNewline(c) }
+	vars := map[string]string{}
+	valid := true
+	var key, value []byte
+	keySpace, valueSpace := -1, -1
+	state := preKey
+	push := func(chomp bool) {
+		k := key
+		if keySpace >= 0 {
+			k = k[:keySpace]
+		}
+		v := value
+		if chomp && valueSpace >= 0 {
+			v = v[:valueSpace]
+		}
+		if !utf8.Valid(k) || !utf8.Valid(v) {
+			valid = false
+		} else if envNameRe.Match(k) {
+			vars[string(k)] = string(v)
+		}
+		key, value = key[:0], value[:0]
+	}
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		switch state {
+		case preKey:
+			switch {
+			case c == '#' || c == ';':
+				state = inComment
+			case !isSpace(c):
+				state, keySpace = inKey, -1
+				key = append(key, c)
+			}
+		case inKey:
+			switch {
+			case isNewline(c):
+				state, key = preKey, key[:0]
+			case c == '=':
+				state, valueSpace = preValue, -1
+			default:
+				if !isSpace(c) {
+					keySpace = -1
+				} else if keySpace < 0 {
+					keySpace = len(key)
+				}
+				key = append(key, c)
+			}
+		case preValue:
+			switch {
+			case isNewline(c):
+				state = preKey
+				push(false)
+			case c == '\'':
+				state = singleQuote
+			case c == '"':
+				state = doubleQuote
+			case c == '\\':
+				state = valueEscape
+			case !isSpace(c):
+				state = inValue
+				value = append(value, c)
+			}
+		case inValue:
+			switch {
+			case isNewline(c):
+				push(true)
+				state = preKey
+			case c == '\\':
+				state, valueSpace = valueEscape, -1
+			default:
+				if !isSpace(c) {
+					valueSpace = -1
+				} else if valueSpace < 0 {
+					valueSpace = len(value)
+				}
+				value = append(value, c)
+			}
+		case valueEscape:
+			state = inValue
+			if !isNewline(c) {
+				value = append(value, c)
+			}
+		case singleQuote:
+			if c == '\'' {
+				state = preValue
+			} else {
+				value = append(value, c)
+			}
+		case doubleQuote:
+			switch c {
+			case '"':
+				state = preValue
+			case '\\':
+				state = doubleEscape
+			default:
+				value = append(value, c)
+			}
+		case doubleEscape:
+			state = doubleQuote
+			switch {
+			case strings.IndexByte("\"\\`$", c) >= 0:
+				value = append(value, c)
+			case c != '\n':
+				value = append(value, '\\', c)
+			}
+		case inComment:
+			if c == '\\' {
+				state = commentEscape
+			} else if isNewline(c) {
+				state = preKey
+			}
+		case commentEscape:
+			if isNewline(c) {
+				state = preKey
+			} else {
+				state = inComment
+			}
+		}
+	}
+	switch state {
+	case preValue, inValue, valueEscape, singleQuote, doubleQuote, doubleEscape:
+		push(state == inValue)
+	}
+	return vars, valid
 }

@@ -454,19 +454,46 @@ type acquisitionDoc struct {
 	} `yaml:"labels"`
 }
 
-// readCrowdSecAcquisition reads acquis.yaml and acquis.d/*.yaml and joins
-// each source with what the engine's metrics say it has read.
+// crowdsecAcquisitionConfig is where config.yaml says the engine reads its
+// acquisition: one file (acquisition_path, acquis.yaml by default) and every
+// .yaml and .yml file of a directory (acquisition_dir). Debian's 1.4.6 names
+// /etc/crowdsec/acquis.d and ships no such directory; a configuration that
+// names no directory reads none, and a file written into acquis.d there is
+// never read. known is config.yaml having been read.
+func crowdsecAcquisitionConfig() (path, dir string, known bool) {
+	path = filepath.Join(crowdsecConfigDir, "acquis.yaml")
+	b, err := readHostFile(filepath.Join(crowdsecConfigDir, "config.yaml"), 1<<20)
+	if err != nil {
+		return path, filepath.Join(crowdsecConfigDir, "acquis.d"), false
+	}
+	var c struct {
+		Service struct {
+			Path string `yaml:"acquisition_path"`
+			Dir  string `yaml:"acquisition_dir"`
+		} `yaml:"crowdsec_service"`
+	}
+	if yaml.Unmarshal(b, &c) != nil {
+		return path, filepath.Join(crowdsecConfigDir, "acquis.d"), false
+	}
+	if p := strings.TrimSpace(c.Service.Path); p != "" {
+		path = p
+	}
+	return path, strings.TrimSpace(c.Service.Dir), true
+}
+
+// readCrowdSecAcquisition reads the acquisition file and directory
+// config.yaml names and joins each source with what the engine's metrics say
+// it has read.
 func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcquisition {
-	files := []string{filepath.Join(crowdsecConfigDir, "acquis.yaml")}
-	if more, err := filepath.Glob(filepath.Join(hostPath(filepath.Join(crowdsecConfigDir, "acquis.d")), "*.yaml")); err == nil {
-		for _, m := range more {
-			files = append(files, filepath.Join(crowdsecConfigDir, "acquis.d", filepath.Base(m)))
-		}
+	path, dir, _ := crowdsecAcquisitionConfig()
+	files := []string{path}
+	if dir != "" {
+		files = append(files, crowdsecAcquisitionFiles(dir)...)
 	}
 	out := []CrowdSecAcquisition{}
 	for _, file := range files {
-		b, err := os.ReadFile(hostPath(file))
-		if err != nil || len(b) > 1<<20 {
+		b, err := readHostFile(file, 1<<20)
+		if err != nil {
 			continue
 		}
 		dec := yaml.NewDecoder(bytes.NewReader(b))
@@ -485,6 +512,43 @@ func readCrowdSecAcquisition(metrics map[string]acquisitionMetric) []CrowdSecAcq
 	}
 	return out
 }
+
+// crowdsecAcquisitionFiles is each .yaml and .yml file of the acquisition
+// directory, by its name in that directory, sorted. The directory is listed
+// where its links lead on the host (resolveHostOpen), as the page's own write
+// into it goes: listed through this process's links, an acquis.d that is a
+// link to /opt/... listed nothing, and the file the page had just written
+// there read as never written.
+//
+// The listing is bounded, as every read of the engines' poll is: at most
+// crowdsecAcquisitionMaxEntries entries are taken from the directory, and the
+// first crowdsecAcquisitionMaxFiles files by name are read, each up to 1 MiB.
+func crowdsecAcquisitionFiles(dir string) []string {
+	_, open, err := resolveHostOpen(dir)
+	if err != nil {
+		return nil
+	}
+	entries, _ := listDirNoWait(open, crowdsecAcquisitionMaxEntries)
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml") {
+			out = append(out, filepath.Join(dir, name))
+		}
+	}
+	sort.Strings(out)
+	if len(out) > crowdsecAcquisitionMaxFiles {
+		out = out[:crowdsecAcquisitionMaxFiles]
+	}
+	return out
+}
+
+// crowdsecAcquisitionMaxEntries and crowdsecAcquisitionMaxFiles bound the
+// acquisition directory's listing: CrowdSec's own installs hold a handful.
+var (
+	crowdsecAcquisitionMaxEntries = 4096
+	crowdsecAcquisitionMaxFiles   = 256
+)
 
 func acquisitionOf(doc acquisitionDoc, file string) CrowdSecAcquisition {
 	a := CrowdSecAcquisition{Source: doc.Source, Type: doc.Labels.Type, File: file}
@@ -617,7 +681,7 @@ func crowdsecLogGaps(acq []CrowdSecAcquisition, hub *CrowdSecHub) []CrowdSecLogG
 func readFirewallMode() *CrowdSecFirewallMode {
 	for _, name := range []string{"crowdsec-firewall-bouncer.yaml", "cs-firewall-bouncer.yaml"} {
 		path := filepath.Join(crowdsecConfigDir, "bouncers", name)
-		b, err := os.ReadFile(hostPath(path))
+		b, err := readHostFile(path, 1<<20)
 		if err != nil {
 			continue
 		}

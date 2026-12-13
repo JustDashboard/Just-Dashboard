@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 import {
   addedPorts,
   choiceControl,
+  draftAfterJob,
+  matchesSetting,
   passwordsWork,
   riskOf,
   settingGroup,
@@ -200,4 +202,40 @@ test("groups, controls and the ports a move adds", () => {
   expect(choiceControl({ options: ["no", "local", "yes"] })).toBe("segments")
   expect(addedPorts(config({}, { ports: ["22"] }), "22 2222")).toEqual(["2222"])
   expect(addedPorts(config({}, { ports: ["22"] }), undefined)).toEqual([])
+})
+
+test("an apply job that fails stages its change again, under anything staged since", () => {
+  const sent = { passwordauthentication: "no", port: "2222" }
+  expect(draftAfterJob({}, sent, "running")).toBeUndefined()
+  expect(draftAfterJob({ port: "2200" }, sent, "failed")).toEqual({
+    passwordauthentication: "no",
+    port: "2200",
+  })
+  expect(draftAfterJob({}, sent, "cancelled")).toEqual(sent)
+  const later = { x11forwarding: "no" }
+  expect(draftAfterJob(later, sent, "succeeded")).toBe(later)
+})
+
+test("the Match blocks that keep their own value of a staged directive", () => {
+  const blocks = [
+    {
+      criteria: "Address 198.51.100.0/24",
+      file: "/etc/ssh/sshd_config",
+      line: 40,
+      keys: ["passwordauthentication"],
+    },
+    {
+      criteria: "User backup",
+      file: "/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf",
+      line: 1,
+      own: true,
+      keys: ["passwordauthentication"],
+    },
+    { criteria: "User git", file: "/etc/ssh/sshd_config", line: 50, keys: ["x11forwarding"] },
+    { criteria: "Group old", file: "/etc/ssh/sshd_config", line: 60 },
+  ]
+  const c = config({}, { matchBlocks: blocks })
+  expect(matchesSetting(c, "passwordauthentication").map((b) => b.line)).toEqual([40])
+  expect(matchesSetting(c, "permitrootlogin")).toEqual([])
+  expect(matchesSetting(config({}), "passwordauthentication")).toEqual([])
 })

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { Play, RefreshClockwise, ShieldOff, Slash } from "@/components/icons"
-import { del, get, post } from "@/lib/api"
+import { get, post } from "@/lib/api"
 import type { LensReading } from "@/lib/log/lenses"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -25,6 +25,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import type { Verb } from "@/components/verbs"
 import { BanDialog, banKey, type BanTarget } from "@/components/security/ban-dialog"
 import { CrowdSecPanel } from "@/components/security/crowdsec-panel"
+import { releaseDecisions } from "@/components/security/crowdsec-tables"
 import { Fail2banPanel, useFail2banFixes } from "@/components/security/fail2ban-panel"
 import { FAIL2BAN_LOG } from "@/components/security/host-logs"
 import { IntrusionLog } from "@/components/security/intrusion-log"
@@ -226,30 +227,39 @@ export function IntrusionPanels() {
 
   const release = async (entry: BlockedEntry) => {
     for (const source of entry.sources) {
-      if (source.engine === "fail2ban") {
-        try {
-          await post(`/fail2ban/${encodeURIComponent(source.ref)}/unban`, { ip: entry.value })
-          notify.success(`${entry.value} released from ${source.ref}`)
-        } catch (err) {
-          notify.error("Could not release", err)
-        }
-      } else if (source.engine === "crowdsec" && can("destructive")) {
-        confirm({
-          title: `Release ${entry.value}`,
-          confirmLabel: "Release",
-          description: <p>The decision is deleted and the address may connect again.</p>,
-          action: async (c) => {
-            try {
-              await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
-                confirm: c,
-              })
-              notify.success(`${entry.value} released`)
-            } finally {
-              changed()
-            }
-          },
-        })
+      if (source.engine !== "fail2ban") continue
+      try {
+        await post(`/fail2ban/${encodeURIComponent(source.ref)}/unban`, { ip: entry.value })
+        notify.success(`${entry.value} released from ${source.ref}`)
+      } catch (err) {
+        notify.error("Could not release", err)
       }
+    }
+    // Every decision on the address under one question: a dialog per
+    // decision replaced the one before it, and only the last was asked.
+    const decisions = entry.sources.filter((source) => source.engine === "crowdsec")
+    if (decisions.length > 0 && can("destructive")) {
+      confirm({
+        title: `Release ${entry.value}`,
+        confirmLabel: "Release",
+        description: (
+          <p>
+            {decisions.length > 1 ? `Its ${decisions.length} decisions are` : "The decision is"}{" "}
+            deleted and the address may connect again.
+          </p>
+        ),
+        action: async (c) => {
+          try {
+            return await releaseDecisions(
+              decisions.map((source) => source.ref),
+              entry.value,
+              c,
+            )
+          } finally {
+            changed()
+          }
+        },
+      })
     }
     changed()
   }

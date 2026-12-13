@@ -18,7 +18,9 @@ import {
   isAddress,
   loginFindings,
   refusedBy,
+  sessionEndPath,
   sessionFrom,
+  YOUR_ADDRESS,
   type LoginFinding,
 } from "@/components/security/logins-reading"
 import {
@@ -87,7 +89,8 @@ export function SessionsView({
   return (
     <div className={READING}>
       <NeedsAttention findings={findings} slot="login-findings" />
-      <Section title="Signed in now" count={sessions.data?.length}>
+      {/* No count: the tab and the line's state both carry it. */}
+      <Section title="Signed in now">
         <SessionsTable poll={sessions} end={ending} />
       </Section>
       {ending.dialog}
@@ -111,7 +114,7 @@ function findingRow(
   },
 ): Finding {
   const { session, address } = finding
-  const endable = session?.pid && ending.may ? session : undefined
+  const endable = session && sessionEndPath(session) && ending.may ? session : undefined
   const blockable =
     address && blocking.may && !refusedBy(address, denied) && !blocking.blocked.includes(address)
       ? address
@@ -126,8 +129,11 @@ function findingRow(
     switch (finding.kind) {
       case "breach":
         return end || block || undefined
+      // SSH's configuration is an administrator's read: a reader without it
+      // is not sent to a page that refuses it. ListenAddress is not a setting
+      // the page edits, so the SSH page itself is where its listeners are read.
       case "public":
-        return end || { label: "SSH", href: "/security/ssh" }
+        return end || (admin ? { label: "SSH", href: "/security/ssh" } : undefined)
       case "root-password":
         return admin ? { label: "Settings", href: SSH_SETTING("permitrootlogin") } : undefined
       case "first":
@@ -218,7 +224,7 @@ function Account({ session }: { session: LoginSession }) {
     <span className="flex min-w-0 items-center gap-2.5">
       <InitialsMark name={session.user} className="size-6" />
       <span className="truncate font-mono text-body text-foreground">{session.user}</span>
-      {session.you && <Tag>you</Tag>}
+      {session.you && <Tag className="shrink-0">{YOUR_ADDRESS}</Tag>}
     </span>
   )
 }
@@ -226,7 +232,7 @@ function Account({ session }: { session: LoginSession }) {
 function From({ session }: { session: LoginSession }) {
   const from = sessionFrom(session)
   return isAddress(from) ? (
-    <Address ip={from} />
+    <Address ip={from} className="max-w-full" />
   ) : (
     <span className="truncate text-muted-foreground">{from}</span>
   )
@@ -239,8 +245,9 @@ function EndButton({
   session: LoginSession
   end: ReturnType<typeof useEndSession>
 }) {
-  // A session the host gave no process for cannot be ended; the cell stays.
-  if (!end.may || !session.pid) return null
+  // A session with neither a process nor logind's id cannot be ended; the
+  // cell stays. One whose leader has gone is ended by its id.
+  if (!end.may || !sessionEndPath(session)) return null
   return (
     <Button
       size="xs"
@@ -271,7 +278,7 @@ function SessionRow({
       <div role="cell" className="min-w-0">
         <Account session={session} />
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="min-w-0 truncate">
         <From session={session} />
       </div>
       <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">

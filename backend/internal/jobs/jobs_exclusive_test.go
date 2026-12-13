@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A second certbot fails on the lock the first holds, so a second start of
@@ -170,5 +171,38 @@ func TestACancelledExclusiveJobHoldsItsLockUntilItStops(t *testing.T) {
 	if _, ok := m.StartExclusive("certbot.", Spec{Kind: "certbot.renew"},
 		func(ctx context.Context, out Emitter) error { return nil }); !ok {
 		t.Fatal("refused once the stopped job had ended")
+	}
+}
+
+// A family's hold ends however its job ends: a runner that panics, and one
+// its timeout stopped, free the family for the next job. An engine's jobs on
+// the Intrusion page are held this way, and a hold that outlived its job
+// would refuse every fix after it.
+func TestStartExclusiveFreesTheFamilyAfterAPanicOrATimeout(t *testing.T) {
+	m := testManager(t)
+	ends := map[string]Runner{
+		"panic": func(context.Context, Emitter) error { panic("the runner broke") },
+		"timeout": func(ctx context.Context, _ Emitter) error {
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	}
+	for name, run := range ends {
+		job, ok := m.StartExclusive("crowdsec.", Spec{Kind: "crowdsec.hub", Title: name, Timeout: 20 * time.Millisecond}, run)
+		if !ok {
+			t.Fatalf("%s: the job did not start", name)
+		}
+		waitFor(t, name+" to end", func() bool {
+			j, _, _ := m.Get(job.ID)
+			return j.Status != StatusRunning
+		})
+		next, ok := m.StartExclusive("crowdsec.", Spec{Kind: "crowdsec.log"}, func(context.Context, Emitter) error { return nil })
+		if !ok {
+			t.Fatalf("after a %s the family was still held", name)
+		}
+		waitFor(t, "the next job to finish", func() bool {
+			j, _, _ := m.Get(next.ID)
+			return j.Status != StatusRunning
+		})
 	}
 }

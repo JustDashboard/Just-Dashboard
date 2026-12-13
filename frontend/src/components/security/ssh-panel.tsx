@@ -19,7 +19,7 @@ import { SaveBarProvider } from "@/components/settings/save-bar"
 import { AUTH_LOG } from "@/components/security/host-logs"
 import { useAddressLineVerbs, useHostLog, useReadingPress } from "@/components/security/log-section"
 import { BASTION_PROFILE, jumpProfiled } from "@/components/security/bastion"
-import { draftValues } from "@/components/security/ssh-model"
+import { draftAfterJob, draftValues } from "@/components/security/ssh-model"
 import { SSHIdentity, SSHIdentityWaiting } from "@/components/security/ssh-identity"
 import { SSHOverview } from "@/components/security/ssh-overview"
 import { SSHSettings } from "@/components/security/ssh-settings"
@@ -252,6 +252,18 @@ function SSHBody({
     choose("log")
   }
 
+  // The change an apply job carries, until the job ends: a job that fails
+  // has put the previous files back, and its change is staged again so a
+  // refusal after the write keeps the draft as a refusal before it does.
+  const [sent, setSent] = useState<{ job: string; changes: Record<string, string> }>()
+  if (sent && console_.job?.id === sent.job) {
+    const after = draftAfterJob(pending, sent.changes, console_.job.status)
+    if (after) {
+      setSent(undefined)
+      if (after !== pending) setPending(after)
+    }
+  }
+
   const stage = (changes: Record<string, string>) =>
     setPending((previous) => ({ ...previous, ...changes }))
   const changes = useMemo(
@@ -437,6 +449,7 @@ function SSHBody({
           }}
           onApplied={(job) => {
             console_.attach(job)
+            setSent({ job: job.id, changes })
             setPending({})
             setReviewing(false)
             answer(true)

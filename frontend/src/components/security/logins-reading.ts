@@ -11,6 +11,7 @@ import type {
   LoginHistory,
   LoginRecord,
   LoginSession,
+  TriedAccount,
 } from "@/lib/types"
 
 /**
@@ -92,6 +93,17 @@ export function isAddress(from: string) {
   return /^[0-9a-f.:]+$/i.test(from) && /[.:]/.test(from)
 }
 
+/**
+ * The request that ends a session: by its leader's process, or by logind's id
+ * for a session whose leader has gone (it lists with no process, and its scope
+ * still holds what it started). Nothing for a session with neither.
+ */
+export function sessionEndPath(session: Pick<LoginSession, "pid" | "id">): string | undefined {
+  if (session.pid) return `/ssh-sessions/${session.pid}/disconnect`
+  if (session.id) return `/ssh-sessions/logind/${encodeURIComponent(session.id)}/disconnect`
+  return undefined
+}
+
 /** Where a session is held from, in words when it is not an address. */
 export function sessionFrom(session: Pick<LoginSession, "from" | "how" | "isSsh">) {
   const from = session.from.trim()
@@ -133,6 +145,39 @@ export function lastedWords(record: LoginRecord) {
   if (record.ended === "down") return "ended by a restart"
   if (record.ended === "gone") return "gone without logout"
   return record.duration || "—"
+}
+
+/**
+ * Whether a login was let in by something a run of failures could have
+ * guessed: a password, PAM's keyboard-interactive, or a method the record does
+ * not name. A key cannot be guessed; failures before a key login are the
+ * client's agent offering its other keys first.
+ */
+export function guessable(record: Pick<LoginRecord, "method">) {
+  return !record.method || record.method === "password" || record.method.startsWith("keyboard")
+}
+
+/** A source of the login record as a sentence names it: "the journal", "btmp". */
+export function sourceName(source: string) {
+  return source === "journal" ? "the journal" : source
+}
+
+/** Where a session's address is the reader's own, in the words that are true of it. */
+export const YOUR_ADDRESS = "your address"
+
+/**
+ * What a name tried is on this server: an account a right guess opens, an
+ * account whose shell refuses a login, or nothing by that name. The second is
+ * "no shell", not "cannot log in": sshd still takes its password, and a right
+ * guess still opens a tunnel (`ssh -N`) where forwarding is allowed.
+ */
+export function triedAccountWords(
+  account: Pick<TriedAccount, "exists" | "noLogin" | "invalid">,
+): { label: string; tone: "warning" | "faint" } | undefined {
+  if (account.exists && account.noLogin) return { label: "no shell", tone: "faint" }
+  if (account.exists) return { label: "real account", tone: "warning" }
+  if (account.invalid) return { label: "no such account", tone: "faint" }
+  return undefined
 }
 
 /** The way an account proved who it was: a key with its fingerprint, or a password. */
@@ -225,10 +270,8 @@ export function historySourceWords(history: Pick<LoginHistory, "source">) {
     case "wtmp":
     case "wtmpdb":
       return undefined
-    case "journal":
-      return "Read from the journal: this server keeps no wtmp"
     default:
-      return `Read from ${history.source}: this server keeps no wtmp`
+      return `Read from ${sourceName(history.source)}: this server keeps no wtmp`
   }
 }
 
@@ -324,7 +367,7 @@ export function loginFindings({
       now - new Date(r.loginTime).getTime() <= FINDING_WINDOW_MS,
   )
 
-  const breach = recent.find((r) => (r.failedBefore ?? 0) > 0 && isAddress(r.from))
+  const breach = recent.find((r) => (r.failedBefore ?? 0) > 0 && isAddress(r.from) && guessable(r))
   if (breach) {
     findings.push({
       id: `breach:${breach.from}:${breach.loginTime}`,
@@ -396,7 +439,7 @@ export function loginFindings({
         id: "record",
         kind: "record",
         level: "notice",
-        title: `Login record read from ${history.source === "journal" ? "the journal" : history.source}`,
+        title: `Login record read from ${sourceName(history.source)}`,
         sentence: `${source}.`,
       })
   }

@@ -118,8 +118,20 @@ func TestCrowdSecHubOnEveryVersion(t *testing.T) {
 		}
 		t.Run(version, func(t *testing.T) {
 			h := parseCrowdSecHub(out)
-			if h == nil || fmt.Sprint(h.Collections) != "[crowdsecurity/linux crowdsecurity/sshd]" || h.Scenarios < 2 || h.Parsers < 6 || len(h.Attention) != 0 {
+			if h == nil || !containsString(h.Collections, "crowdsecurity/linux") || !containsString(h.Collections, "crowdsecurity/sshd") || h.Scenarios < 2 || h.Parsers < 6 {
 				t.Fatalf("hub = %+v", h)
+			}
+			// 1.5.5's image installs items the hub has since replaced:
+			// cscli marks them update-available, and the page offers Upgrade.
+			outdated := 0
+			for _, item := range h.Attention {
+				if item.Status != "outdated" {
+					t.Fatalf("attention = %+v", item)
+				}
+				outdated++
+			}
+			if want := map[string]int{"1.5.5": 3}[version]; outdated != want {
+				t.Fatalf("%d outdated, want %d: %+v", outdated, want, h.Attention)
 			}
 		})
 	}
@@ -225,6 +237,48 @@ func TestCrowdSecCapIsCountedInAlerts(t *testing.T) {
 	}
 }
 
+// 1.5 and 1.8 as captured with bans, a captcha, an IPv6 address, a range and
+// a country added by hand: the same shape as 1.4 and 1.6, every one manual.
+func TestCrowdSecManualDecisionsOnEveryVersion(t *testing.T) {
+	for _, version := range []string{"1.5.5", "1.8.3"} {
+		t.Run(version, func(t *testing.T) {
+			d, alerts, err := parseDecisionAlerts(testdata(t, "crowdsec-v"+version+"-manual-decisions.txt"), crowdsecNow())
+			if err != nil || len(d) != 5 || alerts != 5 {
+				t.Fatalf("decisions = %d over %d alerts, %v", len(d), alerts, err)
+			}
+			scopes, types := map[string]int{}, map[string]int{}
+			for _, x := range d {
+				scopes[x.Scope]++
+				types[x.Type]++
+				if x.Origin != "cscli" || x.Until == "" || x.ID < 1 {
+					t.Fatalf("decision = %+v", x)
+				}
+			}
+			if scopes["Ip"] != 3 || scopes["Range"] != 1 || scopes["Country"] != 1 || types["captcha"] != 1 || types["ban"] != 4 {
+				t.Fatalf("scopes %v types %v", scopes, types)
+			}
+			if got := fmt.Sprint(DecisionsCovering(d, "203.0.113.9")); len(got) < 3 {
+				t.Fatalf("the range covers nothing: %s", got)
+			}
+			if len(DecisionsCovering(d, "2001:db8::7")) != 1 {
+				t.Fatal("the IPv6 ban covers nothing")
+			}
+			a, err := parseCrowdSecAlerts(testdata(t, "crowdsec-v"+version+"-manual-alerts.txt"))
+			if err != nil || len(a) != 5 {
+				t.Fatalf("alerts = %+v, %v", a, err)
+			}
+			for _, x := range a {
+				if !x.Manual {
+					t.Fatalf("a ban by hand read as a detection: %+v", x)
+				}
+			}
+		})
+	}
+	if c := parseConsoleStatus(testdata(t, "crowdsec-v1.5.5-console.txt"), errors.New("exit status 1")); c == nil || *c != (CrowdSecConsole{}) {
+		t.Fatalf("1.5.5 console = %+v", c)
+	}
+}
+
 // The engine around the decisions, read in one view: the reads that answer
 // fill their part, and the acquisition and the logs nothing reads come from
 // the configuration on disk.
@@ -313,6 +367,27 @@ func TestDecisionsCovering(t *testing.T) {
 
 func TestDeleteDecisionThatWasAlreadyGone(t *testing.T) {
 	h := newCscliHost(t, true)
+	// What each version prints, captured: an id the local API no longer
+	// holds is refused with exit 1 on every one of them.
+	for _, version := range crowdsecVersions {
+		h.replies["cscli decisions delete"] = testdata(t, "crowdsec-v"+version+"-delete-gone.txt")
+		h.errs["cscli decisions delete"] = errors.New("exit status 1")
+		if _, err := New().DeleteDecision(t.Context(), 999); !errors.Is(err, ErrDecisionGone) {
+			t.Fatalf("%s gone: %v", version, err)
+		}
+		h.replies["cscli decisions delete"] = testdata(t, "crowdsec-v"+version+"-delete-one.txt")
+		h.errs["cscli decisions delete"] = nil
+		if _, err := New().DeleteDecision(t.Context(), 4); err != nil {
+			t.Fatalf("%s deleted: %v", version, err)
+		}
+	}
+	// A failure that is not the decision being gone stays one.
+	h.replies["cscli decisions delete"] = `level=fatal msg="unable to delete decision: Post http://127.0.0.1:8080: connection refused"`
+	h.errs["cscli decisions delete"] = errors.New("exit status 1")
+	if _, err := New().DeleteDecision(t.Context(), 7); err == nil || errors.Is(err, ErrDecisionGone) {
+		t.Fatalf("refused = %v", err)
+	}
+	h.errs["cscli decisions delete"] = nil
 	h.replies["cscli decisions delete"] = "0 decision(s) deleted\n"
 	if _, err := New().DeleteDecision(t.Context(), 7); !errors.Is(err, ErrDecisionGone) {
 		t.Fatalf("err = %v", err)
@@ -337,7 +412,8 @@ func TestInstallHints(t *testing.T) {
 		{release("debian", "13", ""), true, true, "install.crowdsec.net", ""},
 		{release("ubuntu", "22.04", "debian"), false, true, "install.crowdsec.net", "universe"},
 		{release("ubuntu", "24.04", "debian"), true, true, "install.crowdsec.net", "universe"},
-		{release("rocky", "9.5", "rhel centos fedora"), false, false, "install.crowdsec.net", "epel-release"},
+		{release("rocky", "9.5", "rhel centos fedora"), false, false, "install.crowdsec.net", "dnf install epel-release"},
+		{release("rhel", "9.4", "fedora"), false, false, "install.crowdsec.net", "epel-release-latest-9.noarch.rpm"},
 		{release("fedora", "43", ""), false, true, "install.crowdsec.net", ""},
 		{release("opensuse-tumbleweed", "20261201", "opensuse suse"), false, true, "", ""},
 		{release("opensuse-leap", "15.6", "suse opensuse"), false, false, "", ""},

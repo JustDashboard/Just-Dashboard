@@ -1,9 +1,19 @@
 import { prefixRelation } from "@/components/network/tools/subnet-math"
 import type { BlockEngine, BlockedEntry, BlocksView } from "@/lib/types"
 
-/** An address as the single-host prefix it blocks; a range as written. */
+/**
+ * An address as the single-host prefix it blocks; a range as written. An
+ * IPv4 address written in IPv6 (`::ffff:192.0.2.6`, as a dual-stack listener
+ * reports a client) is the IPv4 address, as the server reads it: otherwise
+ * the reader's own address was never "in" an IPv4 ban.
+ */
 export function asPrefix(value: string): string {
   const trimmed = value.trim()
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})(?:\/(\d{1,3}))?$/i.exec(trimmed)
+  if (mapped) {
+    const bits = mapped[2] === undefined ? 32 : Number(mapped[2]) - 96
+    return `${mapped[1]}/${bits < 0 ? Number.NaN : bits}`
+  }
   if (trimmed.includes("/")) return trimmed
   return `${trimmed}/${trimmed.includes(":") ? 128 : 32}`
 }

@@ -2,9 +2,11 @@ import { expect, test } from "bun:test"
 import {
   crowdsecStanding,
   fail2banFault,
+  fail2banSilentWord,
   fail2banStanding,
   flagOf,
   intrusionFindings,
+  jailState,
   policyWords,
   posture,
   presentEngines,
@@ -68,6 +70,43 @@ test("fail2ban says what it holds, and a jail on a missing log is no protection"
   expect(fail2banStanding(journal).kind).toBe("watching")
 })
 
+test("a jail's state is the worst thing true of it, never watching when it reads nothing", () => {
+  expect(jailState(jail())).toEqual({ tone: "running", word: "watching" })
+  expect(jailState(jail({ currentlyBanned: 1200 }))).toEqual({
+    tone: "warning",
+    word: "1,200 banned now",
+  })
+  // Every file it names is missing: it bans nobody, whatever it holds from before.
+  expect(jailState(jail({ currentlyBanned: 3, missing: ["/var/log/auth.log"] }))).toEqual({
+    tone: "danger",
+    word: "reads nothing",
+  })
+  // One of two files missing still reads the other.
+  expect(
+    jailState(jail({ fileList: ["/var/log/a", "/var/log/b"], missing: ["/var/log/a"] })).word,
+  ).toBe("watching")
+  // A journal jail has no file to miss, and is watching.
+  expect(jailState(jail({ fileList: [], journalMatch: "_COMM=sshd" })).word).toBe("watching")
+  // fail2ban would not report on it: its zeros are not a reading.
+  expect(jailState(jail({ error: "Sorry but the jail 'sshd' does not exist" }))).toEqual({
+    tone: "warning",
+    word: "not answering",
+  })
+})
+
+test("an installed fail2ban that systemd says is up is not answering, not stopped", () => {
+  const silent = (unit) => ({ ...stopped, fault: unit ? { unit } : undefined })
+  expect(fail2banSilentWord(silent())).toBe("not running")
+  expect(fail2banSilentWord(silent("failed"))).toBe("not running")
+  expect(fail2banSilentWord(silent("inactive"))).toBe("not running")
+  expect(fail2banSilentWord(silent("active"))).toBe("not answering")
+  expect(fail2banSilentWord(silent("activating"))).toBe("not answering")
+  expect(fail2banStanding(silent("active"))).toMatchObject({
+    kind: "stopped",
+    word: "not answering",
+  })
+})
+
 test("CrowdSec is watching only where its verdict says decisions are dropped", () => {
   expect(crowdsecStanding(crowdsec())).toMatchObject({
     kind: "watching",
@@ -89,6 +128,15 @@ test("CrowdSec is watching only where its verdict says decisions are dropped", (
   expect(crowdsecStanding(crowdsec({ enforcement: undefined })).word).toBe("unverified")
   expect(crowdsecStanding(crowdsec({ active: false })).kind).toBe("stopped")
   expect(crowdsecStanding(absent).kind).toBe("absent")
+})
+
+test("CrowdSec's count holds the community and a cut list is said as one", () => {
+  const counts = { local: 2, manual: 1, community: 15002, lists: 900, other: 0, listNames: [] }
+  expect(crowdsecStanding(crowdsec({ counts })).count).toBe("15,905 decisions · 1 bouncer")
+  const cut = Array.from({ length: 500 }, () => ({}))
+  expect(crowdsecStanding(crowdsec({ decisions: cut, decisionsCapped: true })).count).toBe(
+    "500+ decisions · 1 bouncer",
+  )
 })
 
 test("Suricata says whether it can drop, and is closed to a reader", () => {
@@ -193,6 +241,12 @@ test("the page's state is the worst thing true of its engines", () => {
   expect(state({ fail2ban: stopped, crowdsec: crowdsec(), suricata: suricata() })).toEqual({
     tone: "warning",
     label: "fail2ban not running",
+  })
+  // Its unit is up and its socket silent: said as such on the page's line.
+  const silent = { ...stopped, fault: { unit: "active" } }
+  expect(state({ fail2ban: silent, crowdsec: crowdsec(), suricata: suricata() })).toEqual({
+    tone: "warning",
+    label: "fail2ban not answering",
   })
   expect(
     state({ fail2ban: stopped, crowdsec: crowdsec(), suricata: suricata({ active: false }) }),

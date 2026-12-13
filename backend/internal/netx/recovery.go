@@ -208,6 +208,10 @@ func (j *changeJournal) save() error {
 	return writeChangeJournal(filepath.Join(j.Paths.Dir, recoveryFile), append(b, '\n'), 0o600)
 }
 
+// Settled says the change is finished: confirmed, saved or put back. Until
+// then its watchdog may still restore the files it snapshotted.
+func (c *ChangeStatus) Settled() bool { return changeTerminal(c.Phase) }
+
 func changeTerminal(phase string) bool {
 	return phase == "saved" || phase == "confirmed" || phase == "recovered" || phase == "boot_degraded"
 }

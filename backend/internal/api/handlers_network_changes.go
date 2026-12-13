@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -128,8 +129,33 @@ func (s *Server) handleNetworkChangeStatus(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return mapNetworkConfirmationError(err)
 	}
+	if view.Change != nil && !view.Owned && !view.Change.Settled() {
+		view.Orphaned = !s.changeOwnerActive(r.Context())(view.Change.OwnerUserID)
+	}
 	httpx.JSON(w, http.StatusOK, view)
 	return nil
+}
+
+// changeOwnerActive says whether the account that applied a change can still
+// restore it: it exists, is not disabled, and its role may restore (the
+// recover route is system.admin and destructive). One that cannot leaves the
+// change to any administrator who may, or a degraded change would hold every
+// later change until a reboot. A lookup that fails reads as active, so a
+// database hiccup never hands somebody else's change over.
+func (s *Server) changeOwnerActive(ctx context.Context) func(int64) bool {
+	return func(owner int64) bool {
+		if owner <= 0 {
+			return false
+		}
+		u, err := s.Auth.UserByID(ctx, owner)
+		if errors.Is(err, auth.ErrNotFound) {
+			return false
+		}
+		if err != nil {
+			return true
+		}
+		return !u.Disabled && u.Role.Can(auth.CapSystemAdmin) && u.Role.Can(auth.CapDestructive)
+	}
 }
 
 func (s *Server) handleNetworkChangeVerify(w http.ResponseWriter, r *http.Request) error {
@@ -172,8 +198,15 @@ func (s *Server) handleNetworkChangeRecover(w http.ResponseWriter, r *http.Reque
 	id := chi.URLParam(r, "id")
 	ctx, cancel := applyContext(r, 60*time.Second)
 	defer cancel()
-	result, err := s.modules.network.RecoverOwnedChange(ctx, id, httpx.MustPrincipal(r).UserID())
-	httpx.SetAudit(r, "network.change.recover", id, nil)
+	user := httpx.MustPrincipal(r).UserID()
+	result, owner, err := s.modules.network.RecoverChangeAs(ctx, id, user, s.changeOwnerActive(r.Context()))
+	var detail map[string]any
+	if result != nil && owner != user {
+		// Somebody else's change, restored because that account can no
+		// longer: the entry is this administrator's, and names whose it was.
+		detail = map[string]any{"owner": owner, "ownerInactive": true}
+	}
+	httpx.SetAudit(r, "network.change.recover", id, detail)
 	if err != nil {
 		return mapNetworkConfirmationError(err)
 	}

@@ -573,6 +573,74 @@ test.describe("an account", () => {
     expect(new URL((await sent).url()).searchParams.get("pid")).toBe("41220")
   })
 
+  test("a sign-in whose leader has gone is ended by logind's id; one with neither has no End", async ({
+    page,
+  }) => {
+    await mockSystemUsers(page)
+    const base = { user: "ion", from: "198.51.100.23", isSsh: true }
+    await answer(page, "/system-users/ion/activity", {
+      sessions: [
+        { ...base, tty: "pts/7", id: "7" },
+        { ...base, tty: "pts/8" },
+      ],
+      processes: 0,
+      busiest: [],
+      cronJobs: 0,
+    })
+    await page.goto("/system-users/user/ion")
+    await page.waitForLoadState("networkidle")
+    await expect(
+      rowsIn(page, "Right now").filter({ hasText: "pts/8" }).getByRole("button", { name: "End" }),
+    ).toHaveCount(0)
+    await rowsIn(page, "Right now")
+      .filter({ hasText: "pts/7" })
+      .getByRole("button", { name: "End" })
+      .click()
+    const sent = write(page, (r) => r.url().includes("/ion/sessions"))
+    await page.getByRole("dialog").getByRole("button", { name: "End" }).click()
+    const params = new URL((await sent).url()).searchParams
+    expect(params.get("session")).toBe("7")
+    expect(params.get("pid")).toBeNull()
+  })
+
+  test("a sign-in that ended before End was pressed leaves the list at once", async ({ page }) => {
+    await mockSystemUsers(page)
+    const base = { user: "ion", from: "198.51.100.23", isSsh: true }
+    let gone = false
+    await page.route(pathIs("/system-users/ion/activity"), (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify({
+              sessions: gone ? [] : [{ ...base, tty: "pts/7", pid: 4242 }],
+              processes: 0,
+              busiest: [],
+              cronJobs: 1,
+            }),
+          })
+        : route.fallback(),
+    )
+    await page.route(pathIs("/system-users/ion/sessions"), (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback()
+      gone = true
+      return route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "session_not_found",
+          message: "That login is no longer running; it may have ended already.",
+        }),
+      })
+    })
+    await page.goto("/system-users/user/ion")
+    await page.waitForLoadState("networkidle")
+    const row = rowsIn(page, "Right now").filter({ hasText: "pts/7" })
+    await row.getByRole("button", { name: "End" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "End" }).click()
+    // Read again at once, not at the next poll fifteen seconds on.
+    await expect(row).toHaveCount(0, { timeout: 5000 })
+  })
+
   test("an idle account draws no Right now section at all", async ({ page }) => {
     await open(page, "/system-users/user/zoro")
     await expect(page.getByRole("region", { name: "Right now" })).toHaveCount(0)

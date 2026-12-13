@@ -154,7 +154,10 @@ function CrowdSecFindings({
   const job = useEngineJob(onChanged)
   const { allowed: canRelease, release, dialog } = useRelease(onChanged)
   const [pending, setPending] = useState<string | null>(null)
-  if (findings.length === 0) return null
+  // A job's console stays while it runs and after: the read it refreshes can
+  // clear the finding it was started from halfway through (the acquisition is
+  // written before the reload), and its output went with the list.
+  if (findings.length === 0 && !job.panel) return null
 
   const service = async (key: string, unit: string, verb: "start" | "restart") => {
     setPending(key)
@@ -229,16 +232,18 @@ function CrowdSecFindings({
   return (
     <div data-slot="crowdsec-findings" className="flex min-w-0 flex-col gap-3">
       {dialog}
-      <NeedsAttention
-        slot="crowdsec-finding-list"
-        findings={findings.map((f) => ({
-          id: f.id,
-          level: f.level,
-          title: f.title,
-          detail: f.detail,
-          action: actionOf(f),
-        }))}
-      />
+      {findings.length > 0 && (
+        <NeedsAttention
+          slot="crowdsec-finding-list"
+          findings={findings.map((f) => ({
+            id: f.id,
+            level: f.level,
+            title: f.title,
+            detail: f.detail,
+            action: actionOf(f),
+          }))}
+        />
+      )}
       {job.panel}
     </div>
   )

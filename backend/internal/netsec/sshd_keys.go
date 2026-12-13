@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -190,22 +190,28 @@ func expandKeyFile(pattern string, acct passwdEntry) (string, bool) {
 // page and every save that asks who holds a key. sshd refuses anything but a
 // regular file, so whatever else is there holds no key sshd would accept.
 func readAuthorizedKeys(opened, shown string) ([]AuthorizedKey, error) {
-	f, err := os.OpenFile(opened, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	b, err := readKeyFile(opened, maxKeyFileBytes)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errNotRegular) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, nil
-	}
-	return parseAuthorizedKeys(io.LimitReader(f, maxKeyFileBytes), shown), nil
+	return parseAuthorizedKeys(bytes.NewReader(b), shown), nil
+}
+
+// readKeyFile reads a file an account controls the way sshd's auth_openfile
+// does: without blocking, and only if it is a regular file. Any account can
+// make ~/.ssh/authorized_keys a FIFO, a link to /proc/kmsg, which calls itself
+// regular and blocks on read, or a link to a device such as /dev/watchdog,
+// which the dashboard as root could open where sshd, opening it as the
+// account, cannot. Read plainly, the first two hang every read of this page
+// and every SSH apply's plan, and the last arms the watchdog. Such a file
+// holds no key and is never opened; a read that would wait is a file that
+// cannot be read (`readRegularWithoutWaiting`). Links are followed, as sshd
+// follows them.
+func readKeyFile(p string, limit int64) ([]byte, error) {
+	return readRegularWithoutWaiting(p, 0, limit)
 }
 
 // parseAuthorizedKeys reads the lines sshd would accept, in one pass. A line
@@ -364,7 +370,7 @@ func readHostKeys(paths []string, open func(string) string) []HostKey {
 		}
 		seen[p] = true
 		pub := p + ".pub"
-		raw, err := os.ReadFile(open(pub))
+		raw, err := readKeyFile(open(pub), 64<<10+1)
 		if err != nil || len(raw) > 64<<10 {
 			continue
 		}

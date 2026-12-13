@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
 import {
+  decisionGone,
+  releaseEach,
+  releaseWords,
   blocklistLine,
   crowdsecFacts,
   crowdsecFindings,
@@ -191,4 +194,35 @@ test("the engine's line names the version, the local API and the console", () =>
   expect(crowdsecFacts(view({ console: { registered: false } }))[0].text).toBe(
     "offline: no community blocklist",
   )
+})
+
+test("a release that found the decision gone is said, not failed", () => {
+  expect(decisionGone({ code: "decision_gone", status: 409 })).toBe(true)
+  expect(decisionGone({ code: "not_found" })).toBe(false)
+  expect(decisionGone(new Error("x"))).toBe(false)
+  expect(decisionGone(undefined)).toBe(false)
+  expect(releaseWords("198.51.100.4", 1, 0)).toBe("198.51.100.4 released")
+  expect(releaseWords("198.51.100.4", 0, 1)).toBe("198.51.100.4 was no longer banned")
+  expect(releaseWords("198.51.100.4", 1, 2)).toBe(
+    "198.51.100.4 released; 2 decisions were already gone",
+  )
+})
+
+test("a release goes on past a refusal and counts what was released and gone", async () => {
+  const answers = {
+    1: null,
+    2: { code: "decision_gone", status: 409 },
+    3: { code: "forbidden", status: 403 },
+    4: null,
+  }
+  const asked = []
+  const got = await releaseEach([1, 2, 3, 4], async (id) => {
+    asked.push(id)
+    if (answers[id]) throw answers[id]
+  })
+  expect(asked).toEqual([1, 2, 3, 4])
+  expect(got.released).toBe(2)
+  expect(got.gone).toBe(1)
+  expect(got.error).toEqual({ code: "forbidden", status: 403 })
+  expect(await releaseEach([7], async () => {})).toEqual({ released: 1, gone: 0, error: undefined })
 })

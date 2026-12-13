@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Globe, Inspect, LockOpen, Slash } from "@/components/icons"
-import { del, post } from "@/lib/api"
+import { post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -28,8 +28,10 @@ import {
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { blockAddress, toolHref } from "@/components/security/address-verbs"
 import { covers } from "@/components/security/blocks"
+import { releaseDecisions } from "@/components/security/crowdsec-tables"
 import { holderWords } from "@/components/security/intrusion-model"
 import { AddressLine } from "@/components/security/line-list"
+import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 
 /** Rows drawn before "Show all": a campaign leaves thousands. */
 const SHOWN = 50
@@ -44,6 +46,7 @@ const HOLDERS: { value: "all" | BlockEngine; label: string }[] = [
 /** Why and Until as columns of their own only where the table has the width (`@container/blocks`). */
 const OWN_COLUMN = "hidden @3xl/blocks:table-cell"
 const SECOND_LINE = "@3xl/blocks:hidden"
+const WIDE_ONLY = "hidden @3xl/blocks:inline-flex"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -156,12 +159,8 @@ export function BlocksPanel({
                 ),
                 action: async (c) => {
                   try {
-                    await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
-                      confirm: c,
-                    })
-                    notify.success(`${entry.value} released`)
+                    return await releaseDecisions([source.ref], entry.value, c)
                   } finally {
-                    // A 409 decision_gone means the row is already stale.
                     onChanged()
                   }
                 },
@@ -363,12 +362,20 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
   const until = untilWords(entry)
   return (
     <TableRow data-slot="blocked-row" data-value={entry.value}>
-      <TableCell className="w-[52%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[22%]">
+      {/* A phone's column holds a range and no more: the mark for the
+          reader's own address leads the second line there, and stands beside
+          the address once the column holds both. */}
+      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[22%]">
         <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
           <AddressLine value={entry.value} />
-          {mine && <Tag tone="danger">you</Tag>}
+          {mine && (
+            <Tag tone="danger" className={cn("shrink-0", WIDE_ONLY)}>
+              {YOUR_ADDRESS}
+            </Tag>
+          )}
         </span>
         <span className={cn("block truncate text-hint text-muted-foreground", SECOND_LINE)}>
+          {mine && <span className="text-destructive">{YOUR_ADDRESS} · </span>}
           {until.text === "—" ? why : `${until.text} · ${why}`}
         </span>
       </TableCell>
