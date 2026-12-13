@@ -307,9 +307,10 @@ func (s *Server) mountAccountRoutes(r chi.Router) {
 //
 // A route whose request is destructive only for some bodies cannot sit inside
 // it, and applies the same capability check and budget by hand once it knows
-// (POST /databases/{id}/query, where it depends on the SQL, and the
-// deployment run route's stop and restart, for example; the handlers that
-// spend destrLim themselves are the whole list). Not every delete, restore or
+// (POST /databases/{id}/query, where it depends on the SQL, and the deployment
+// run route's stop and restart, for example). A grep for destrLim finds them,
+// with the few callers that are not routes of that kind: the hub account
+// link's actor, the MCP rollback tool and pprof. Not every delete, restore or
 // revoke route is under it yet; which of them belong here is tracked
 // separately (SEC-09 in the 26 Nov 2026 audit).
 func (s *Server) destructive(r chi.Router, fn func(chi.Router)) {
