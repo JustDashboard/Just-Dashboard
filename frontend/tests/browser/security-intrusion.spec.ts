@@ -322,14 +322,15 @@ for (const width of [1280, 1240, 820, 390]) {
     const tableAfter = await engines.boundingBox()
     expect([tableAfter!.y, tableAfter!.height]).toEqual([tableBefore!.y, tableBefore!.height])
     expect(new Set([...waiting, ...(await rowHeights(cards))]).size).toBe(1)
-    // Three across once the section holds them, one above the other beside
-    // the rail on a tablet and on a phone, every name and word whole.
+    // Three across once the section holds them (1240 is about the narrowest
+    // that does), one above the other beside the rail on a tablet and on a
+    // phone, every name and word whole.
     const tops = new Set(
       (await Promise.all((await cards.all()).map((card) => card.boundingBox()))).map((box) =>
         Math.round(box!.y),
       ),
     )
-    expect(tops.size, "rows of cards").toBe(width >= 1280 ? 1 : 3)
+    expect(tops.size, "rows of cards").toBe(width >= 1240 ? 1 : 3)
     expect(await cardsFit(cards)).toEqual(Array(3).fill({ cut: false, cutStatus: false, out: 0 }))
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,

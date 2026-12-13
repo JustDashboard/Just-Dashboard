@@ -627,8 +627,9 @@ for (const width of [1100, 1280, 1720, 2000]) {
     // An IPv4 address is whole; an IPv6 one takes what the row leaves, cut
     // there with the whole of it in its hover, and grows no row.
     const from = page.locator("[data-slot=session-from]")
-    for (const cell of (await whole(from)).filter((c) => !c.text?.includes(":")))
-      expect(cell.cut, cell.text!).toBe(false)
+    const ipv4 = (await whole(from)).filter((c) => /^\s*\d+\.\d+\.\d+\.\d+/.test(c.text ?? ""))
+    expect(ipv4.length).toBeGreaterThan(0)
+    for (const cell of ipv4) expect(cell.cut, cell.text!).toBe(false)
     await expect(from.filter({ hasText: "2001:db8" })).toHaveAttribute("title", `${V6}, internet`)
     // A host name is cut inside its cell too, never drawn over Since.
     await expect(from.filter({ hasText: "comcast" })).toHaveAttribute("title", HOST)
