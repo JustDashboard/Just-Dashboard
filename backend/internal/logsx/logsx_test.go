@@ -527,6 +527,26 @@ func TestAllowRefusesOutsideTheRoots(t *testing.T) {
 	}
 }
 
+// A path the caller has already resolved, and opens as it is, is judged as
+// given: judging it by where its links lead now would judge a file other
+// than the one the caller opens.
+func TestAllowResolvedJudgesThePathAsGiven(t *testing.T) {
+	svc, dir := service(t)
+	if err := svc.AllowResolved("eve.json", filepath.Join(dir, "suricata", "eve.json")); err != nil {
+		t.Errorf("a path inside a root must be allowed: %v", err)
+	}
+	err := svc.AllowResolved("eve.json", "/etc/shadow")
+	if err == nil || !strings.Contains(err.Error(), `"eve.json"`) {
+		t.Errorf("a path outside every root must be refused under the caller's name: %v", err)
+	}
+	if err := svc.AllowResolved("eve.json", filepath.Join(dir, "..", "x")); err == nil {
+		t.Error("a path that climbs out of a root must be refused")
+	}
+	if err := svc.AllowResolved("eve.json", "relative/eve.json"); err == nil {
+		t.Error("a relative path must be refused")
+	}
+}
+
 // Three timestamp shapes, and the one that used to be read an hour wrong.
 func TestTimestampParsing(t *testing.T) {
 	iso, ok := parseTimestamp("2026-08-28T23:03:24.804642+02:00 sshd[1]: Failed password")

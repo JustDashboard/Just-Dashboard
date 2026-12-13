@@ -364,7 +364,7 @@ func canonicalDirective(key string) string {
 		"AllowGroups", "DenyGroups", "AllowTcpForwarding", "GatewayPorts",
 		"AllowAgentForwarding", "PermitTunnel", "MaxSessions", "MaxStartups",
 		"KbdInteractiveAuthentication", "ChallengeResponseAuthentication",
-		"AuthenticationMethods",
+		"AuthenticationMethods", "PerSourcePenalties",
 	} {
 		if strings.EqualFold(name, key) {
 			return name

@@ -509,6 +509,35 @@ test.describe("on a phone", () => {
   })
 })
 
+test("beside the sidebar on a tablet the ways and the day's tiles fit their panels", async ({
+  page,
+}) => {
+  // The panel is a phone's width there: columns sized by the window's
+  // breakpoints left the detail a letter wide, and the day's figures must
+  // stand two to a row inside the panel rather than run past its edge.
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+  await page.goto("/security/ssh")
+  await loaded(page)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeHidden()
+  for (const [slot, parts] of [
+    ["ssh-ways", "th:visible, td:visible"],
+    ["day-counts", "[data-slot=day-count], [data-slot=day-count-figure]"],
+  ] as const) {
+    const block = page.locator(`[data-slot=${slot}]`)
+    await expect(block.locator(parts).first()).toBeVisible()
+    const panel = (await block.boundingBox())!
+    const cells = await boxes(block.locator(parts))
+    expect(cells.length, slot).toBeGreaterThan(0)
+    for (const cell of cells)
+      expect(cell.x + cell.width, slot).toBeLessThanOrEqual(panel.x + panel.width + 0.5)
+  }
+  const tiles = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
+  expect(new Set(tiles.map((tile) => Math.round(tile.y))).size).toBe(2)
+})
+
 /* States */
 
 test("without the admin capability the page says so and asks for nothing", async ({ page }) => {
@@ -900,6 +929,77 @@ test("a change sshd would not use is refused in the review, in the server's word
   await expect(dialog).toBeVisible()
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(bar(page)).toContainText("1 unsaved change")
+})
+
+test("an apply whose job fails after the write stages its change again", async ({ page }) => {
+  await mock(page)
+  const job = (status: string) => ({
+    id: "job-ssh",
+    kind: "ssh.apply",
+    title: "Applying SSH settings: passwordauthentication",
+    status,
+    exitCode: status === "failed" ? 1 : 0,
+    startedAt: new Date().toISOString(),
+    lines: 0,
+  })
+  await page.route("**/api/v1/ssh/config", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ json: job("running") })
+      : route.fallback(),
+  )
+  let fail: (() => void) | undefined
+  await page.routeWebSocket("**/api/v1/jobs/job-ssh/stream**", (socket) => {
+    fail = () => socket.send(JSON.stringify({ type: "job", data: job("failed"), ts: Date.now() }))
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await dialog.getByRole("button", { name: "Test and apply" }).click()
+  await expect(dialog).toHaveCount(0)
+  // Sent: nothing is staged while the job runs.
+  await expect(bar(page)).toHaveCount(0)
+  await expect.poll(() => fail !== undefined).toBe(true)
+  fail?.()
+  // sshd refused it after the write and the files went back: the change is
+  // the reader's to fix and save again, not to enter twice.
+  await expect(bar(page)).toContainText("1 unsaved change")
+  await expect(page.getByRole("switch", { name: "Password authentication" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  )
+})
+
+test("the review names the old drop-in it folds in, and a Match block that keeps its own value", async ({
+  page,
+}) => {
+  await mock(page, [], {
+    overrides: {
+      "/ssh/config": {
+        ...full,
+        legacyFile: "/etc/ssh/sshd_config.d/99-just-dashboard.conf",
+        hasMatchBlocks: true,
+        matchBlocks: [
+          {
+            criteria: "Address 198.51.100.0/24",
+            file: "/etc/ssh/sshd_config",
+            line: 120,
+            keys: ["passwordauthentication"],
+          },
+        ],
+      },
+    },
+  })
+  await page.goto("/security/ssh?tab=settings")
+  await page.getByRole("switch", { name: "Password authentication" }).click()
+  await bar(page).getByRole("button", { name: "Save" }).click()
+  const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(dialog.locator("[data-slot=ssh-legacy-fold]")).toContainText(
+    "/etc/ssh/sshd_config.d/99-just-dashboard.conf",
+  )
+  await expect(dialog.getByRole("list", { name: "Kept by Match blocks" })).toContainText(
+    "Match Address 198.51.100.0/24 keeps its own Password authentication for whom it matches.",
+  )
 })
 
 test("the review's recovery can be turned off, and closing it applies nothing", async ({

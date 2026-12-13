@@ -2,6 +2,7 @@
 
 import { Bug } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { grouped } from "@/lib/format"
 import type { BlocksView } from "@/lib/types"
 import type { useConfirm } from "@/components/confirm-dialog"
 import type { Finding, FindingAction } from "@/components/finding-list"
@@ -207,7 +208,8 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
             engine.kind === "stopped" && "text-muted-foreground",
           )}
         >
-          {engine.figure.value.toLocaleString()}
+          {grouped(engine.figure.value)}
+          {engine.figure.atLeast && "+"}
         </span>{" "}
         <span className="truncate text-body text-muted-foreground">
           {engine.figure.unit}

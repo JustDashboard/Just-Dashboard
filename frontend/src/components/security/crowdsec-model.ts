@@ -79,6 +79,50 @@ export function filterDecisions(
   })
 }
 
+/**
+ * A release the server answered with 409 `decision_gone`: the decision expired
+ * or was released by somebody else meanwhile. The address is not banned by
+ * it, which is what the reader asked for, so it is said rather than failed.
+ */
+export function decisionGone(err: unknown): boolean {
+  return (
+    typeof err === "object" && err !== null && (err as { code?: unknown }).code === "decision_gone"
+  )
+}
+
+/**
+ * Releases each decision in turn and counts what came of it: released, gone
+ * already, or the first refusal. It goes on past a refusal, so one decision
+ * the server would not release does not leave the rest in force, and the
+ * reader is told what was released as well as what was not.
+ */
+export async function releaseEach(
+  ids: readonly (number | string)[],
+  release: (id: number | string) => Promise<unknown>,
+): Promise<{ released: number; gone: number; error?: unknown }> {
+  let released = 0
+  let gone = 0
+  let error: unknown
+  for (const id of ids) {
+    try {
+      await release(id)
+      released++
+    } catch (err) {
+      if (decisionGone(err)) gone++
+      else if (error === undefined) error = err
+    }
+  }
+  return { released, gone, error }
+}
+
+/** What a release of an address's decisions says once each has answered. */
+export function releaseWords(value: string, released: number, gone: number): string {
+  if (released === 0) return `${value} was no longer banned`
+  if (gone > 0)
+    return `${value} released; ${plural(gone, "decision was", "decisions were")} already gone`
+  return `${value} released`
+}
+
 /** The alerts this server's own scenarios raised: a ban by hand is not one. */
 export function detections(alerts: CrowdSecAlert[]): CrowdSecAlert[] {
   return alerts.filter((a) => !a.manual && !a.scenario.startsWith("manual "))

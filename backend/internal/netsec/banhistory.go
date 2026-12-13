@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"io"
-	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -130,8 +129,13 @@ func parseJournalBans(out string) []BanEvent {
 // head is history nobody scrolls back to. A variable so a test can shrink it.
 var banLogTailBytes int64 = 8 << 20
 
+// readBanLog opens only a regular file, and nothing else at the path: the
+// log lives in /var/log, which Ubuntu gives the syslog account's group, so
+// that account can leave a pipe there, which opened plainly holds every poll
+// of the page, or a link to a device, which this process would open as root
+// (as the auth log's reader refuses them, planAuthLog).
 func readBanLog(path string) ([]BanEvent, error) {
-	f, err := os.Open(path)
+	f, _, err := openRegularNoWait(path, false)
 	if err != nil {
 		return nil, err
 	}

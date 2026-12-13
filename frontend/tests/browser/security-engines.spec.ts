@@ -7,6 +7,7 @@ import {
   crowdsecTrouble,
   iso,
   mockIntrusion,
+  suricata,
   suricataEngine,
   suricataIps,
   suricataMissing,
@@ -18,6 +19,7 @@ import {
 } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 
 /**
  * The CrowdSec and Suricata views of Intrusion against a mocked API: each is
@@ -191,6 +193,61 @@ test("releasing a decision asks, sends that decision's delete and reads CrowdSec
   await expect.poll(() => reads.count).toBeGreaterThan(before)
 })
 
+test("a release says itself once, and a decision already gone is said, not failed", async ({
+  page,
+}) => {
+  await mock(page, { "/security/crowdsec/": crowdsecEngine })
+  let gone = false
+  await page.route("**/api/v1/security/crowdsec/decisions/*", (route) =>
+    route.request().method() === "DELETE" && gone
+      ? route.fulfill({
+          status: 409,
+          json: {
+            error: { code: "decision_gone", message: "that decision is no longer in force" },
+          },
+        })
+      : route.fallback(),
+  )
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  const toasts = page.locator("[data-sonner-toast]")
+  const release = async () => {
+    await view(page).getByRole("button", { name: "Release 198.51.100.4", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Release 198.51.100.4" })
+    await dialog.getByRole("button", { name: "Release", exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await release()
+  await expect(toasts.filter({ hasText: "198.51.100.4 released" })).toHaveCount(1)
+  // The dialog's own "completed" was a second toast for the same release.
+  await expect(toasts.filter({ hasText: "completed" })).toHaveCount(0)
+
+  gone = true
+  await release()
+  await expect(toasts.filter({ hasText: "198.51.100.4 was no longer banned" })).toHaveCount(1)
+  await expect(toasts.filter({ hasText: "failed" })).toHaveCount(0)
+})
+
+test("a fix's console stays when the read it refreshes clears its finding", async ({ page }) => {
+  let fixed = false
+  await mock(page, { "/security/crowdsec/": crowdsecTrouble })
+  await page.route("**/api/v1/security/crowdsec/", (route) =>
+    fixed && route.request().method() === "GET"
+      ? route.fulfill({ json: crowdsecEngine })
+      : route.fallback(),
+  )
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await finding(page, "log-nginx").getByRole("button", { name: "Read", exact: true }).click()
+  await expect(view(page).getByText("/security/crowdsec/logs/nginx").first()).toBeVisible()
+  fixed = true
+  await page.getByRole("button", { name: "More actions for intrusion prevention" }).click()
+  await page.getByRole("menuitem", { name: "Read again" }).click()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(view(page).locator("[data-slot=crowdsec-findings] [data-finding]")).toHaveCount(0)
+  await expect(view(page).getByText("/security/crowdsec/logs/nginx").first()).toBeVisible()
+})
+
 test("a capped read says it stops, and shows fifty rows until asked for all", async ({ page }) => {
   await mock(page, { "/security/crowdsec/": crowdsecCapped })
   await page.goto(CROWDSEC)
@@ -220,7 +277,9 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   )
   await expect(finding(page, "yours")).toContainText("A decision bans the address you are using")
   await expect(
-    view(page).locator("[data-decision='11']").getByText("you", { exact: true }),
+    view(page)
+      .locator("[data-decision='11'] [data-slot=tag]")
+      .getByText("your address", { exact: true }),
   ).toBeVisible()
   await expect(finding(page, "lapi")).toContainText("CrowdSec's local API does not answer")
   await expect(finding(page, "enforcement")).toContainText("No bouncer is pulling decisions")
@@ -258,6 +317,164 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
   // Releasing one's own address asks first, as every release does.
   await finding(page, "yours").getByRole("button", { name: "Release", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Release 203.0.113.9" })).toBeVisible()
+})
+
+test("on a phone a decision about your address says so whole, on every row's second line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mock(page, { "/security/crowdsec/": crowdsecTrouble })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  const yours = view(page).locator("[data-decision='11']")
+  // The value's third of the row holds the value; the mark is not a tag cut off after it.
+  await expect(yours.locator("[data-slot=tag]")).toBeHidden()
+  const mark = yours.locator(".text-destructive:not([data-slot=tag])", { hasText: "your address" })
+  await expect(mark).toBeVisible()
+  const whole = await mark.evaluate((el) => {
+    const line = el.parentElement!.getBoundingClientRect()
+    return el.getBoundingClientRect().right <= line.right + 0.5
+  })
+  expect(whole).toBe(true)
+  // "your address · this server" is wider than a 390px phone's column: the
+  // origin goes whole to a line of its own, so that row alone is taller, and
+  // every row whose marks fit one line is one height.
+  const rows = view(page).locator("[data-decision]")
+  const oneLine = view(page).locator("[data-decision]:not([data-decision='11'])")
+  expect(new Set(await rowHeights(oneLine)).size).toBe(1)
+  const lines = await yours
+    .locator("[data-slot=decision-marks]")
+    .evaluate(
+      (line) => line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight),
+    )
+  expect(Math.round(lines)).toBe(2)
+  // Every mark on every row's second line is whole, the words after "your
+  // address" included: none runs past its line or under an ellipsis.
+  const cutMarks = () =>
+    view(page)
+      .locator("[data-slot=decision-marks]")
+      .evaluateAll((lines) =>
+        lines.flatMap((line) => {
+          const box = line.getBoundingClientRect()
+          return [...line.querySelectorAll("span")]
+            .filter((mark) => {
+              const own = mark.getBoundingClientRect()
+              return own.right > box.right + 0.5 || mark.scrollWidth > mark.clientWidth + 0.5
+            })
+            .map((mark) => mark.textContent)
+        }),
+      )
+  expect(await cutMarks()).toEqual([])
+
+  // A list's name too long for the line beside "your address" goes to a line
+  // of its own, whole; only that row is taller.
+  const list = "lists:firehol_webclient_abuse_tracker"
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecTrouble,
+      decisions: crowdsecTrouble.decisions.map((d) =>
+        d.id === 11 ? { ...d, origin: list, scope: "Range" } : d,
+      ),
+    },
+  })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  await expect(yours).toContainText("list firehol_webclient_abuse_tracker")
+  expect(await cutMarks()).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  expect(new Set(await rowHeights(oneLine)).size).toBe(1)
+  expect(await rows.count()).toBeGreaterThan(await oneLine.count())
+})
+
+test("on a phone the decisions' count shares the search's line, and a bare row keeps its height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  // One decision with neither a scope word nor an origin: its second line is
+  // still a line, so the row is the height of every other.
+  const [first, ...rest] = crowdsecEngine.decisions
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecEngine,
+      decisions: [{ ...first, scope: "Ip", origin: "" }, ...rest],
+    },
+  })
+  await page.goto(CROWDSEC)
+  await loaded(page)
+  await risen(page)
+  const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
+  const count = decisions.locator("[data-slot=panel-count]")
+  const search = decisions.getByLabel("Search the decisions")
+  await expect(count).toBeVisible()
+  const [a, b] = [(await count.boundingBox())!, (await search.boundingBox())!]
+  // On one line: the count's middle lies within the field's height.
+  expect(a.y + a.height / 2).toBeGreaterThan(b.y)
+  expect(a.y + a.height / 2).toBeLessThan(b.y + b.height)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  const rows = decisions.locator("[data-decision]")
+  expect(new Set(await rowHeights(rows)).size).toBe(1)
+})
+
+test("a decision's address is read whole: IPv4 on one line at a phone's width, IPv6 broken at its colons", async ({
+  page,
+}) => {
+  // The longest IPv4 address and range there are, and an IPv6 address far
+  // wider than a phone's column.
+  const [first, second, third, ...rest] = crowdsecEngine.decisions
+  const wide = "2001:db8:ffff:ffff:ffff:ffff:ffff:fff1"
+  await mock(page, {
+    "/security/crowdsec/": {
+      ...crowdsecEngine,
+      decisions: [
+        { ...first, value: "255.255.255.255" },
+        { ...second, value: "198.51.100.255/32", scope: "Range" },
+        { ...third, value: wide },
+        ...rest,
+      ],
+    },
+  })
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(CROWDSEC)
+    await loaded(page)
+    const decisions = view(page).locator("[data-slot=crowdsec-decisions]")
+    const cells = decisions.locator("[data-decision] td:first-child")
+    // `loaded` does not wait out the engine's reading rows: the table first,
+    // or the check below passes over no cells at all.
+    const ipv6 = decisions.locator(`[data-decision] td:first-child`, { hasText: wide })
+    await expect(ipv6).toContainText(wide)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    // Nothing cut: no cell holds more than it shows.
+    const cut = await cells.evaluateAll((tds) =>
+      tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent),
+    )
+    expect(cut, `cut at ${width}`).toEqual([])
+    if (width === 390) {
+      // An IPv4 address is one line, and its rows are one height; the IPv6
+      // address takes lines of its own.
+      // (The value's own span: the hidden scenario column holds slashes.)
+      const v4 = decisions.locator("[data-decision]").filter({
+        has: page.locator("td:first-child > span:first-child", { hasNotText: /[:/]/ }),
+      })
+      expect(await v4.count()).toBeGreaterThan(8)
+      expect(new Set(await rowHeights(v4)).size).toBe(1)
+      const lines = await decisions
+        .locator("[data-decision] td:first-child > span:first-child")
+        .evaluateAll((spans) =>
+          spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
+        )
+      expect(lines.filter(([text]) => !/[:/]/.test(text)).every(([, n]) => n === 1)).toBe(true)
+      expect(lines.find(([text]) => text === wide)![1]).toBeGreaterThan(1)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  }
 })
 
 test("a stopped CrowdSec is a state with Start", async ({ page }) => {
@@ -303,6 +520,22 @@ test("CrowdSec in a container is named, not called absent", async ({ page }) => 
   await expect(notice).toContainText("CrowdSec runs in a container")
   await expect(notice).toContainText("crowdsec-1")
   await expect(view(page).getByText("CrowdSec is not installed")).toHaveCount(0)
+})
+
+test("the Log opens on CrowdSec's unit when fail2ban's log cannot be looked up", async ({
+  page,
+}) => {
+  await mock(page, { "/security/crowdsec/": crowdsecEngine })
+  await page.route("**/api/v1/logs/source?*", (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { code: "internal", message: "the log roots are gone" } },
+    }),
+  )
+  await page.goto("/security/intrusion?tab=log")
+  await loaded(page)
+  await expect(view(page).getByText("crowdsec.service").first()).toBeVisible()
+  await expect(view(page).getByRole("button", { name: "Try again" })).toHaveCount(0)
 })
 
 test("a CrowdSec read that fails says so with a retry", async ({ page }) => {
@@ -390,6 +623,35 @@ test("Suricata opens on its line, its signatures and their events", async ({ pag
   await expect(reference).not.toHaveAttribute("target", /.+/)
 })
 
+test("each signature says its sources and when it was last seen; a time the log lacked is a dash", async ({
+  page,
+}) => {
+  // The backend always counts sources and dates the newest alert: the plain
+  // fixture shows figures in both columns, never the dash.
+  await mock(page, { "/security/suricata/": suricata })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(SURICATA)
+  await loaded(page)
+  const signatures = view(page).getByRole("table", { name: "Signatures that fired" })
+  const mssql = signatures.locator("tbody tr").filter({ hasText: "MSSQL" })
+  await expect(mssql.locator("td").nth(3)).toHaveText("2")
+  await expect(mssql.locator("td").nth(4)).toHaveText(/\bago$/)
+  await expect(signatures.locator("tbody td", { hasText: /^—$/ })).toHaveCount(0)
+
+  // An alert without a time is the one real gap: its Last is a dash.
+  const undated = {
+    ...suricata,
+    topSignatures: suricata.topSignatures.map((s, i) =>
+      i === 0 ? { ...s, lastSeen: undefined } : s,
+    ),
+  }
+  await mock(page, { "/security/suricata/": undated })
+  await page.reload()
+  await loaded(page)
+  await expect(mssql.locator("td").nth(4)).toHaveText("—")
+  await expect(mssql.locator("td").nth(3)).toHaveText("2")
+})
+
 test("a rule no loaded file holds says why", async ({ page }) => {
   await mock(page, { "/security/suricata/": suricataEngine })
   await page.route("**/api/v1/security/suricata/rules/2010935", (route) =>
@@ -460,6 +722,10 @@ test("Suricata's set-up is a flow first while it is not running with rules", asy
   await expect
     .poll(() => mutations.find((m) => m.path === "/security/suricata/interface")?.body)
     .toEqual({ interface: "ens4" })
+  // The move is a job that has only started: its console says how it ends,
+  // and the dialog says nothing "completed".
+  await expect(view(page).getByText("/security/suricata/interface").first()).toBeVisible()
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "completed" })).toHaveCount(0)
 
   await setup.getByRole("button", { name: "Update" }).click()
   await expect.poll(() => mutations.map((m) => m.path)).toContain("/security/suricata/rules/update")
@@ -518,6 +784,55 @@ test("a Suricata log it may not read is a finding, with no empty tables", async 
     "/var/log/suricata/eve.json is outside the logs this dashboard may read",
   )
   await expect(view(page).locator("[data-slot=suricata-alerts]")).toHaveCount(0)
+})
+
+test("an environment file systemd refuses is a row of the set-up, and only then", async ({
+  page,
+}) => {
+  // The backend holds the interface change while the file stops the unit.
+  const held = {
+    ...suricataEngine.interfaces,
+    editable: false,
+    reason: "Held until the settings file systemd refuses is fixed.",
+  }
+  await mock(page, {
+    "/security/suricata/": {
+      ...suricataEngine,
+      interfaces: held,
+      refused: { path: "/etc/sysconfig/suricata", stops: true },
+    },
+  })
+  await page.goto(SURICATA)
+  const setup = view(page).getByRole("table", { name: "Suricata's set-up" })
+  // By its name: the Service row's words name the settings file too.
+  const named = (name: string) =>
+    setup.getByRole("row").filter({ has: page.getByText(name, { exact: true }) })
+  const row = named("Settings file")
+  await expect(row).toContainText("/etc/sysconfig/suricata")
+  // Running, it started before the file changed: it will not start again.
+  await expect(row).toContainText("not valid UTF-8, so Suricata will not start again")
+  // No move, whose restart systemd would refuse: the row says why.
+  await expect(named("Captures on")).toContainText("Held until the settings file")
+  await expect(view(page).getByRole("combobox", { name: "Interface to capture on" })).toHaveCount(0)
+  await mock(page, {
+    "/security/suricata/": {
+      ...suricataEngine,
+      active: false,
+      activeSince: undefined,
+      interfaces: held,
+      refused: { path: "/etc/sysconfig/suricata", stops: true },
+    },
+  })
+  await page.reload()
+  await expect(row).toContainText("not valid UTF-8, so Suricata does not start")
+  // No Start that systemd would refuse, in the set-up or Needs attention.
+  const service = named("Service")
+  await expect(service).toContainText("can start once the settings file is fixed")
+  await expect(view(page).getByRole("button", { name: "Start" })).toHaveCount(0)
+  await mock(page, { "/security/suricata/": suricataEngine })
+  await page.reload()
+  await expect(setup.getByRole("row").filter({ hasText: "Captures on" })).toHaveCount(1)
+  await expect(named("Settings file")).toHaveCount(0)
 })
 
 test("Suricata not installed says the distribution's step", async ({ page }) => {

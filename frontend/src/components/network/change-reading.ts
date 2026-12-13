@@ -1,6 +1,7 @@
 import type { NetworkChangeStatus } from "@/lib/types"
 
 export const CHANGE_PHASE: Record<NetworkChangeStatus["phase"], string> = {
+  begun: "Preparing a change",
   prepared: "Preparing a change",
   runtime_applied: "Runtime applied",
   persisted: "Persistence written",

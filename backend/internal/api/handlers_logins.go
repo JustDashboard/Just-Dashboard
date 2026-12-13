@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 )
 
@@ -91,42 +92,47 @@ func (s *Server) handleFailedLoginSummary(w http.ResponseWriter, r *http.Request
 	}
 	// The summary is cached and shared; the marks go on a copy.
 	out := *summary
-	out.Accounts = make([]netsec.TriedAccount, len(summary.Accounts))
-	copy(out.Accounts, summary.Accounts)
 	if s.modules.linuxUsers != nil {
-		for i := range out.Accounts {
-			if _, err := s.modules.linuxUsers.Lookup(out.Accounts[i].User); err == nil {
-				out.Accounts[i].Exists = true
-			}
-		}
+		out.Accounts = markTriedAccounts(summary.Accounts, s.modules.linuxUsers.Lookup)
 	}
 	httpx.JSON(w, http.StatusOK, out)
 	return nil
 }
 
-// endLoginSession ends one interactive login and answers the way every route
-// that does it must: a process that is no login's is 404, a session asked to
-// end that is still open is 409 and audited as such, and an ended one is
-// audited under action with target (the session's account when empty).
+// markTriedAccounts copies the names tried and marks each that is an account
+// on this host, and of those the ones whose shell refuses a login: "real
+// account" is worth a second look only where a right guess opens a shell.
+func markTriedAccounts(accounts []netsec.TriedAccount, lookup func(string) (*linuxusers.User, error)) []netsec.TriedAccount {
+	out := make([]netsec.TriedAccount, len(accounts))
+	copy(out, accounts)
+	for i := range out {
+		if u, err := lookup(out[i].User); err == nil && u != nil {
+			out[i].Exists = true
+			out[i].NoLogin = !linuxusers.IsLoginShell(u.Shell)
+		}
+	}
+	return out
+}
+
+// endLoginSession ends one interactive login by its process and answers the
+// way every route that does it must, with disconnectRefusal's mapping: a
+// session asked to end that is still open is audited as such and said to be
+// open, and an ended one is audited under action with target (the session's
+// account when empty).
 func (s *Server) endLoginSession(r *http.Request, pid int, action, target string) (netsec.LoginSession, error) {
 	session, err := s.modules.netsec.Disconnect(r.Context(), int32(pid))
 	if target == "" {
 		target = session.User
 	}
 	detail := map[string]any{"pid": pid, "tty": session.TTY, "from": session.From}
-	switch {
-	case errors.Is(err, netsec.ErrSessionNotFound):
-		return session, httpx.Err(http.StatusNotFound, "session_not_found",
-			"No interactive login is running as that process; it may have ended already.")
-	case errors.Is(err, netsec.ErrSessionStillOpen):
+	if errors.Is(err, netsec.ErrSessionStillOpen) {
 		// Asked, and it did not go: the audit says so, and the page does not
 		// say it ended.
 		detail["result"] = "still_open"
 		httpx.SetAudit(r, action, target, detail)
-		return session, httpx.Err(http.StatusConflict, "session_still_open",
-			"The session was asked to end and is still open.")
-	case err != nil:
-		return session, httpx.Refused(err)
+	}
+	if err != nil {
+		return session, disconnectRefusal(err)
 	}
 	httpx.SetAudit(r, action, target, detail)
 	return session, nil

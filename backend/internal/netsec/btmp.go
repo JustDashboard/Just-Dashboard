@@ -6,8 +6,8 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -61,8 +61,15 @@ func decodeUtmp(b []byte) (utmpRecord, bool) {
 	case !bytes.Equal(addr, make([]byte, 16)):
 		rec.Address = net.IP(addr).String()
 	}
-	if rec.Address == "" {
+	// sshd writes ut_host as the peer's address unless UseDNS names it. When
+	// it is an address it is the truer of the two: an IPv6 peer whose last
+	// twelve bytes are zero (2001:db8::) has the same ut_addr_v6 as the IPv4
+	// address in its first four, and the bytes alone cannot tell them apart.
+	if ip := net.ParseIP(rec.Host); ip != nil || rec.Address == "" {
 		rec.Address = rec.Host
+		if ip != nil {
+			rec.Address = ip.String()
+		}
 	}
 	return rec, true
 }
@@ -80,15 +87,20 @@ var btmpMaxRecords = 200000
 // readBtmpWindow reads one btmp file from its end back to cutoff, newest
 // first, and reports whether it reached a record older than the cutoff (so
 // the window is wholly inside the file), whether visit asked it to stop, and
-// the oldest record it saw.
+// the oldest record it handed visit.
 //
 // btmp is appended in time order and its records are fixed-size, so the
 // window is read and nothing else: on a host taking fifty thousand attempts a
 // day the file runs to gigabytes, and `lastb -n 5000` had read the newest five
 // thousand of them and called the week's count that. Reading back to the
 // cutoff makes the count the count.
+//
+// A file that ends partway through a record (a write cut short by a full
+// disk, or one landing as the file is read) keeps every whole record before
+// it: the torn tail is left out, as glibc's own reader does, rather than the
+// whole record refused. A file smaller than one record is not btmp.
 func readBtmpWindow(f io.ReaderAt, size int64, cutoff time.Time, visit func(utmpRecord) bool) (reached, stopped bool, oldest time.Time, err error) {
-	if size%utmpRecordSize != 0 {
+	if size > 0 && size < utmpRecordSize {
 		return false, false, time.Time{}, errUtmpShape
 	}
 	records := size / utmpRecordSize
@@ -99,10 +111,14 @@ func readBtmpWindow(f io.ReaderAt, size int64, cutoff time.Time, visit func(utmp
 			start = 0
 		}
 		chunk := buf[:(end-start)*utmpRecordSize]
-		if _, err := f.ReadAt(chunk, start*utmpRecordSize); err != nil && !errors.Is(err, io.EOF) {
+		n, err := f.ReadAt(chunk, start*utmpRecordSize)
+		if err != nil && !errors.Is(err, io.EOF) {
 			return false, false, oldest, err
 		}
-		for i := end - start - 1; i >= 0; i-- {
+		// A file truncated since it was measured (logrotate's copytruncate)
+		// reads short: only the records read are decoded, never what the
+		// buffer held from the chunk before.
+		for i := int64(n)/utmpRecordSize - 1; i >= 0; i-- {
 			rec, ok := decodeUtmp(chunk[i*utmpRecordSize : (i+1)*utmpRecordSize])
 			if !ok {
 				continue
@@ -137,10 +153,8 @@ func btmpFiles() []string {
 
 // readBtmp walks the record and its rotations back to cutoff, handing visit
 // at most btmpMaxRecords records; capped reports that the bound stopped it.
-// ok is false when there is no btmp at all, or the current file is not the
-// shape this reader knows — the caller then has other sources to try. A
-// rotation that cannot be read ends the walk where it is: what was read
-// stands, and the window is not covered, beginning at the oldest record read.
+// ok is false when there is no btmp at all, or it is not the shape this
+// reader knows — the caller then has other sources to try.
 func readBtmp(cutoff time.Time, visit func(utmpRecord)) (covered, capped bool, oldest time.Time, ok bool) {
 	taken := 0
 	take := func(rec utmpRecord) bool {
@@ -151,15 +165,25 @@ func readBtmp(cutoff time.Time, visit func(utmpRecord)) (covered, capped bool, o
 		visit(rec)
 		return true
 	}
+	// Each file once, though a rotation as they are listed gives it two
+	// names.
+	seen := map[[2]uint64]bool{}
 	for _, path := range btmpFiles() {
-		f, err := os.Open(path)
+		// Only a regular file is opened, as the auth log is: /var/log is
+		// writable by the syslog daemon's group, and a pipe left at btmp
+		// held every read of the Logins page, a link to a device was opened
+		// by root (/dev/watchdog arms the machine's watchdog when opened).
+		f, st, err := openRegularNoWait(path, false)
 		if err != nil {
 			continue
 		}
-		st, err := f.Stat()
-		if err != nil || !st.Mode().IsRegular() {
-			f.Close()
-			continue
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			id := [2]uint64{uint64(sys.Dev), sys.Ino}
+			if seen[id] {
+				f.Close()
+				continue
+			}
+			seen[id] = true
 		}
 		reached, stopped, first, err := readBtmpWindow(f, st.Size(), cutoff, take)
 		f.Close()
@@ -168,6 +192,9 @@ func readBtmp(cutoff time.Time, visit func(utmpRecord)) (covered, capped bool, o
 		}
 		switch {
 		case err != nil:
+			// A rotation this reader cannot read ends the walk where it is:
+			// what the newer files held still counts, and the record is said
+			// to begin where they did.
 			return false, false, oldest, ok
 		case stopped:
 			return false, true, oldest, true

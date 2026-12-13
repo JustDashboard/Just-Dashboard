@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -385,6 +386,205 @@ func TestSuricataReadsAcrossARotation(t *testing.T) {
 	if !v.Log.Rotated || !v.Log.Logrotate || v.Log.From != "2026-12-10T07:00:00Z" {
 		t.Fatalf("log = %+v", v.Log)
 	}
+
+	// The copy beside eve.json is never checked against the log roots, and
+	// the account that owns the log directory (suricata's, on the RHEL
+	// family) can put a link there: it is not read wherever it leads.
+	outside := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.WriteFile(outside, []byte(alert(9, "2026-12-10T07:10:00.000000+0000")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(h.dir, "eve.json.1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(h.dir, "eve.json.1")); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := New().Suricata(t.Context(), allowAll); v.Scanned != 1 || v.Alerts[0].SignatureID != 3 {
+		t.Fatalf("read through a link beside eve.json: scanned %d, alerts %+v", v.Scanned, v.Alerts)
+	}
+}
+
+// eve.json's path comes from the log roots' check with its links resolved, so
+// a level of it that is a link now was put there since: on the RHEL family
+// the suricata account owns /var/log/suricata, and on Ubuntu the syslog
+// account's group can swap /var/log/suricata itself. No level is followed.
+func TestEveIsNeverReadThroughALevelSwappedForALink(t *testing.T) {
+	h := newSuricataHost(t)
+	if err := os.MkdirAll(filepath.Join(h.dir, "elsewhere"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.file("elsewhere/eve.json", `{"timestamp":"2026-12-10T08:00:00.000000+0000","event_type":"alert","src_ip":"203.0.113.9","dest_ip":"198.51.100.4","proto":"TCP","alert":{"signature_id":5,"signature":"rule 5","severity":2,"action":"allowed"}}`+"\n")
+	if err := os.Symlink(filepath.Join(h.dir, "elsewhere"), filepath.Join(h.dir, "swapped")); err != nil {
+		t.Fatal(err)
+	}
+	// allowAll hands the path back as asked, as the check would have handed
+	// back a path whose directory was swapped after it resolved it.
+	suricataEvePath = filepath.Join(h.dir, "swapped", "eve.json")
+	forgetSuricataLayout()
+	v, _ := New().Suricata(t.Context(), allowAll)
+	if v.Scanned != 0 || len(v.Alerts) != 0 {
+		t.Fatalf("read through a level that is a link: scanned %d, alerts %+v", v.Scanned, v.Alerts)
+	}
+	// The page says what is there and what to change, not that a level
+	// changed: in the container a host folder linked out of /var/log reads
+	// the same way, and nothing changed.
+	if !strings.Contains(v.LogError, "is a link") || !strings.Contains(v.LogError, "default-log-dir") || strings.Contains(v.LogError, "resolved") {
+		t.Fatalf("the reason given: %q", v.LogError)
+	}
+	suricataEvePath = filepath.Join(h.dir, "elsewhere", "eve.json")
+	forgetSuricataLayout()
+	if v, _ := New().Suricata(t.Context(), allowAll); v.Scanned != 1 {
+		t.Fatalf("the same file at its own path: scanned %d (%s)", v.Scanned, v.LogError)
+	}
+}
+
+// A host path is the host's while the host's root is mounted: the
+// container's file of the same name is not, wherever the container has its
+// own (its /usr, its /var/lib).
+func TestHostPathNeverTakesTheContainersFileWhileTheHostIsMounted(t *testing.T) {
+	host := t.TempDir()
+	if err := os.MkdirAll(host+"/etc", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{"", host}
+	t.Cleanup(func() { hostRoots = prev })
+	if got := hostPath("/etc"); got != host+"/etc" {
+		t.Fatalf("/etc = %q, want the host's", got)
+	}
+	if got := hostPath("/usr"); got != host+"/usr" {
+		t.Fatalf("a path the host does not have = %q, want it under the host's root", got)
+	}
+	hostRoots = []string{"", filepath.Join(host, "absent")}
+	if got := hostPath("/etc"); got != "/etc" {
+		t.Fatalf("without a host root = %q, want the own root's", got)
+	}
+}
+
+// A host link is followed as on the host, inside the host's root: stated at
+// /host with the link left in, an absolute one led into this process's own
+// files, so Set-up called a suricata.yaml kept elsewhere on the host "could
+// not be read" while the interface write read it.
+func TestHostPathFollowsAHostLinkInsideTheHostsRoot(t *testing.T) {
+	host := t.TempDir()
+	// A folder this machine has nowhere, so the link leads nowhere outside
+	// the host's root.
+	kept := "/jd-suricata-kept-" + filepath.Base(host)
+	if err := os.MkdirAll(host+kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host+kept+"/suricata.yaml", []byte("%YAML 1.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(host+"/etc/suricata", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(kept+"/suricata.yaml", host+"/etc/suricata/suricata.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	prev := hostRoots
+	hostRoots = []string{"", host}
+	t.Cleanup(func() { hostRoots = prev })
+	got := hostPath("/etc/suricata/suricata.yaml")
+	if got != host+kept+"/suricata.yaml" {
+		t.Fatalf("a host link = %q, want where it leads under the host's root", got)
+	}
+	if _, err := os.Stat(got); err != nil {
+		t.Fatalf("the file the link leads to on the host is not there: %v", err)
+	}
+	// A link that leads nowhere on the host is not there: it is named where
+	// it leads under the host's root, not at the link, which a stat would
+	// follow to this machine's /etc/passwd.
+	if err := os.Symlink("/etc/passwd", host+"/etc/suricata/gone.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	got = hostPath("/etc/suricata/gone.yaml")
+	if got != host+"/etc/passwd" {
+		t.Fatalf("a link to nothing on the host = %q", got)
+	}
+	if _, err := os.Stat(got); err == nil {
+		t.Fatalf("a link to nothing on the host was found at %q", got)
+	}
+	// Nothing at all: named under the host's root as asked.
+	if got := hostPath("/etc/suricata/never.yaml"); got != host+"/etc/suricata/never.yaml" {
+		t.Fatalf("a path that is nowhere = %q", got)
+	}
+}
+
+// A logrotate entry that is a link is followed as on the host, inside the
+// host's root: followed from this process it led into the container's files.
+func TestLogrotateEntriesAreFollowedOnTheHost(t *testing.T) {
+	host := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "ids")
+	if err := os.WriteFile(outside, []byte("/var/log/suricata/*.json {\n  daily\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(host+"/etc/logrotate.d", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, host+"/etc/logrotate.d/ids"); err != nil {
+		t.Fatal(err)
+	}
+	prevRoots, prevDir := hostRoots, logrotateDir
+	hostRoots, logrotateDir = []string{"", host}, "/etc/logrotate.d"
+	t.Cleanup(func() { hostRoots, logrotateDir = prevRoots, prevDir })
+	if logrotateNamesSuricata() {
+		t.Fatal("a link was followed into this process's own files")
+	}
+	if err := os.Remove(host + "/etc/logrotate.d/ids"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host+"/etc/logrotate.d/ids", []byte("/var/log/suricata/*.json {\n  daily\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !logrotateNamesSuricata() {
+		t.Fatal("the host's own entry was not read")
+	}
+}
+
+// suricata-update's sources live under /var/lib/suricata, which is the
+// suricata account's on the RHEL family: it can fill the directory, or put a
+// pipe, or a link to one, where it was. The listing is bounded, as every read
+// of the page's poll is, and only a directory is opened.
+func TestSuricataSourcesAreListedOnlyFromADirectory(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("no FIFOs here: %v", err)
+	}
+	link := filepath.Join(dir, "sources")
+	if err := os.Symlink(fifo, link); err != nil {
+		t.Fatal(err)
+	}
+	prevSources, prevMax, prevHas := suricataSources, suricataSourcesMax, hasTool
+	t.Cleanup(func() { suricataSources, suricataSourcesMax, hasTool = prevSources, prevMax, prevHas })
+	hasTool = func(string) bool { return false }
+	for _, p := range []string{fifo, link} {
+		suricataSources = p
+		var r SuricataRules
+		openerFinishesInTestTime(t, fifo, func() { r = suricataRules(suricataLayout{}) })
+		if len(r.Sources) != 0 {
+			t.Fatalf("sources read from %s: %v", p, r.Sources)
+		}
+	}
+	real := filepath.Join(dir, "real")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 10 {
+		if err := os.WriteFile(filepath.Join(real, fmt.Sprintf("et-open-%d.yaml", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suricataSources, suricataSourcesMax = real, 3
+	if r := suricataRules(suricataLayout{}); len(r.Sources) != 3 {
+		t.Fatalf("a bound of 3 listed %d: %v", len(r.Sources), r.Sources)
+	}
+	suricataSourcesMax = 4096
+	if r := suricataRules(suricataLayout{}); len(r.Sources) != 10 || r.Sources[0] != "et/open/0" {
+		t.Fatalf("sources = %v", r.Sources)
+	}
 }
 
 func TestSuricataRulesFilesAndUnloadedOutput(t *testing.T) {
@@ -472,6 +672,152 @@ func TestSuricataRuleLookupReadsPastAnOverlongLine(t *testing.T) {
 	}
 	if r.Message != "after the long line" || r.Line != 3 {
 		t.Fatalf("rule = %+v", r)
+	}
+}
+
+// A rule-files entry, or a link among the rules, that leads out of the rule
+// directory and the configuration's is not opened: the route returns a line
+// of what it opens.
+func TestSuricataRuleLookupStaysInTheRuleDirectories(t *testing.T) {
+	h := newSuricataHost(t)
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret.rules")
+	if err := os.WriteFile(secret, []byte(`alert ip any any -> any any (msg:"outside"; sid:7700001; rev:1;)`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, suricataRulesFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New().SuricataRule(t.Context(), 7700001); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("a linked file outside was read: %v", err)
+	}
+	// An entry naming a file outside, as --dump-config would print it.
+	h.dump = "default-log-dir = /var/log/suricata/\ndefault-rule-path = " + h.dir + "\nrule-files.0 = " + secret + "\n"
+	forgetSuricataLayout()
+	if _, err := New().SuricataRule(t.Context(), 7700001); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("an entry outside was read: %v", err)
+	}
+	// A link that stays inside is followed, and the rule names the entry.
+	if err := os.Remove(suricataRulesFile); err != nil {
+		t.Fatal(err)
+	}
+	h.file("real.rules", `alert ip any any -> any any (msg:"inside"; sid:7700002; rev:3;)`+"\n")
+	if err := os.Symlink(filepath.Join(h.dir, "real.rules"), suricataRulesFile); err != nil {
+		t.Fatal(err)
+	}
+	h.dump = ""
+	forgetSuricataLayout()
+	if r, err := New().SuricataRule(t.Context(), 7700002); err != nil || r.File != suricataRulesFile || r.Rev != 3 {
+		t.Fatalf("rule = %+v, %v", r, err)
+	}
+}
+
+// A rule directory the host links absolutely (/etc/suricata/rules ->
+// /usr/share/suricata/rules) resolves inside the host's root, not in the
+// dashboard's own filesystem, so its files are found and counted. A link
+// never leaves the host's root, by ".." or by an absolute target, and what
+// it reaches must still be inside the rule directories.
+func TestSuricataRuleFileThroughAnAbsoluteLinkInTheHostRoot(t *testing.T) {
+	root := t.TempDir()
+	prev := hostRoots
+	hostRoots = []string{root}
+	t.Cleanup(func() { hostRoots = prev })
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(root+path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(root+path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, root+path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("/usr/share/suricata/rules/et.rules", `alert ip any any -> any any (msg:"linked"; sid:7700003; rev:1;)`+"\n")
+	write("/etc/suricata/suricata.yaml", "%YAML 1.1\n")
+	write("/etc/shadow-like", `alert ip any any -> any any (msg:"outside"; sid:7700004; rev:1;)`+"\n")
+	outside := filepath.Join(t.TempDir(), "outside.rules")
+	if err := os.WriteFile(outside, []byte(`alert ip any any -> any any (msg:"off the host"; sid:7700005; rev:1;)`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link("/usr/share/suricata/rules", "/etc/suricata/rules")
+	link("/../../../../etc/shadow-like", "/usr/share/suricata/rules/up.rules")
+	link("../../../../../../../../../../.."+outside, "/usr/share/suricata/rules/relative.rules")
+	link("/.."+outside, "/usr/share/suricata/rules/absolute.rules")
+	link("/usr/share/suricata/rules/loop-b.rules", "/usr/share/suricata/rules/loop-a.rules")
+	link("/usr/share/suricata/rules/loop-a.rules", "/usr/share/suricata/rules/loop-b.rules")
+
+	roots := ruleRoots("/etc/suricata/rules", "/etc/suricata/suricata.yaml")
+	file, ok := ruleFileWithin("/etc/suricata/rules/et.rules", roots)
+	if !ok || file.open != root+"/usr/share/suricata/rules/et.rules" || file.onHost != "/usr/share/suricata/rules/et.rules" {
+		t.Fatalf("roots %q: %+v %v, want the host's file under its root", roots, file, ok)
+	}
+	if rule, err := findRule(file, 7700003, []byte("7700003")); err != nil || rule == nil || rule.Message != "linked" {
+		t.Fatalf("rule %+v, %v", rule, err)
+	}
+	// What was resolved is opened as resolved: a link put in its place
+	// afterwards is not followed.
+	link("../../../../etc/shadow-like", "/usr/share/suricata/rules/swapped.rules")
+	if rule, err := findRule(resolvedFile{onHost: "/usr/share/suricata/rules/swapped.rules", open: root + "/usr/share/suricata/rules/swapped.rules"}, 7700004, []byte("7700004")); err == nil || rule != nil {
+		t.Fatalf("a link at the resolved path was followed: %+v, %v", rule, err)
+	}
+	if n, _, err := countRuleFile("/etc/suricata/rules/et.rules"); err != nil || n != 1 {
+		t.Fatalf("counted %d, %v: a linked file read as missing", n, err)
+	}
+	// A pipe where a rule file is named is a file that cannot be counted,
+	// at once, not a read that waits for a writer.
+	if err := syscall.Mkfifo(root+"/usr/share/suricata/rules/piped.rules", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	counted := make(chan error, 1)
+	go func() { _, _, err := countRuleFile("/etc/suricata/rules/piped.rules"); counted <- err }()
+	select {
+	case err := <-counted:
+		if err == nil {
+			t.Fatal("a pipe was counted as a rule file")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a pipe at a rule path held the count")
+	}
+	for _, name := range []string{"up.rules", "relative.rules", "absolute.rules", "loop-a.rules"} {
+		if file, ok := ruleFileWithin("/etc/suricata/rules/"+name, roots); ok {
+			t.Errorf("%s: opened %+v", name, file)
+		}
+	}
+	// ".." stops at the host's root: the escaping links land inside it.
+	if real, err := resolveInRoot(root, "/usr/share/suricata/rules/up.rules"); err != nil || real != "/etc/shadow-like" {
+		t.Errorf("up.rules resolved to %q, %v", real, err)
+	}
+	if _, err := resolveInRoot(root, "/usr/share/suricata/rules/relative.rules"); err == nil {
+		t.Error("a relative link left the host's root")
+	}
+	if _, err := resolveInRoot(root, "/usr/share/suricata/rules/loop-a.rules"); !errors.Is(err, errHostLinkLoop) {
+		t.Errorf("a loop: %v", err)
+	}
+}
+
+// The lookup is one pass over the file whatever it holds: a file whose every
+// line contains the id's digits and is no rule of it is read in well under a
+// second.
+func TestSuricataRuleLookupIsLinear(t *testing.T) {
+	h := newSuricataHost(t)
+	var b strings.Builder
+	line := `alert tcp 203.0.113.11 any -> 203.0.113.111 1111 (msg:"` + strings.Repeat("1;", 40) + `"; sid:11111; rev:1; gid:1;)` + "\n"
+	for b.Len() < 24<<20 {
+		b.WriteString(line)
+	}
+	b.WriteString(strings.Repeat("1", maxRuleLine-1) + "\n")
+	h.file("suricata.rules", b.String())
+	start := time.Now()
+	if _, err := New().SuricataRule(t.Context(), 1); !errors.Is(err, ErrRuleNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("took %s over %d bytes", took, b.Len())
 	}
 }
 

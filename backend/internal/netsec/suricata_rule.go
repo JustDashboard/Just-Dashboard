@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,11 +69,19 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 	svc := readSuricataService(ctx)
 	layout := readSuricataLayout(ctx, svc.Config)
 	needle := []byte(strconv.Itoa(sid))
+	within := ruleRoots(layout.RuleDir, suricataConfigOf(svc))
 	for _, path := range layout.RuleFiles {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		rule, err := findRule(path, sid, needle)
+		file, ok := ruleFileWithin(path, within)
+		if !ok {
+			continue
+		}
+		rule, err := findRule(file, sid, needle)
+		if rule != nil {
+			rule.File = path
+		}
 		if err != nil || rule == nil {
 			continue
 		}
@@ -81,20 +90,68 @@ func (s *Service) SuricataRule(ctx context.Context, sid int) (*SuricataRule, err
 	return nil, ErrRuleNotFound
 }
 
-func findRule(path string, sid int, needle []byte) (*SuricataRule, error) {
-	f, err := os.Open(hostPath(path))
+// ruleRoots are the directories a rule file is read from: the rule path
+// Suricata reports and the directory of its configuration (where an
+// absolute rule-files entry such as /etc/suricata/rules/local.rules lives),
+// with their links resolved as on the host (`hostResolved`). A directory that
+// resolves to the host's root is none: everything is inside it.
+func ruleRoots(ruleDir, config string) []string {
+	var roots []string
+	for _, dir := range []string{ruleDir, filepath.Dir(config)} {
+		if dir == "" || dir == "." || dir == "/" {
+			continue
+		}
+		if real, _, ok := hostResolved(dir); ok && real != "/" {
+			roots = append(roots, real)
+		}
+	}
+	return roots
+}
+
+// ruleFileWithin is the file to open for a rule-files entry, its links
+// resolved as on the host, where it is a regular file inside one of roots.
+// The route hands back a line of whatever it opens, so an entry, or a link in
+// the rule directory, that points elsewhere on the host is not opened.
+func ruleFileWithin(path string, roots []string) (resolvedFile, bool) {
+	real, open, ok := hostResolved(path)
+	if !ok {
+		return resolvedFile{}, false
+	}
+	if st, err := os.Stat(open); err != nil || !st.Mode().IsRegular() {
+		return resolvedFile{}, false
+	}
+	for _, root := range roots {
+		if strings.HasPrefix(real, strings.TrimSuffix(root, "/")+"/") {
+			return resolvedFile{onHost: real, open: open}, true
+		}
+	}
+	return resolvedFile{}, false
+}
+
+// resolvedFile is a host file with its links resolved: where it is on the
+// host, and the path this process reaches it at.
+type resolvedFile struct{ onHost, open string }
+
+func findRule(file resolvedFile, sid int, needle []byte) (*SuricataRule, error) {
+	// The path is resolved already (ruleFileWithin): no level of it is a
+	// link, and one swapped in since is not followed (openHostResolved), so
+	// the line handed back is from the file that was judged inside the
+	// roots. Only a regular file is opened, so a pipe or a device swapped in
+	// is neither waited on nor opened.
+	f, _, err := openHostResolved(file.onHost, file.open)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return scanRules(io.LimitReader(f, maxRuleFileBytes), path, sid, needle)
+	return scanRules(io.LimitReader(f, maxRuleFileBytes), sid, needle)
 }
 
 // scanRules reads rule lines until one is the rule with this id. A line over
 // maxRuleLine is skipped rather than ending the read: a bufio.Scanner stops
 // the whole file at the first such line, and every rule after it then read as
-// not loaded.
-func scanRules(r io.Reader, path string, sid int, needle []byte) (*SuricataRule, error) {
+// not loaded. What is held of a long line stops growing past the bound, so
+// the read stays one pass over the file.
+func scanRules(r io.Reader, sid int, needle []byte) (*SuricataRule, error) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	var line []byte
 	n, tooLong := 0, false
@@ -114,13 +171,39 @@ func scanRules(r io.Reader, path string, sid int, needle []byte) (*SuricataRule,
 			continue
 		}
 		n++
-		if !tooLong && bytes.Contains(line, needle) {
+		if !tooLong && lineHasSid(line, needle) {
 			if rule := parseRuleLine(string(line), sid); rule != nil {
-				rule.File, rule.Line = path, n
+				rule.Line = n
 				return rule, nil
 			}
 		}
 		line, tooLong = line[:0], false
+	}
+}
+
+// lineHasSid is a line naming sid:<needle> as a whole number, found without a
+// regular expression: every line of the ET set holds the digits of a small id
+// somewhere, and only the one naming it is worth parsing.
+func lineHasSid(line, needle []byte) bool {
+	for i := 0; ; {
+		j := bytes.Index(line[i:], []byte("sid"))
+		if j < 0 {
+			return false
+		}
+		k := i + j + 3
+		for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+			k++
+		}
+		if k < len(line) && line[k] == ':' {
+			k++
+			for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+				k++
+			}
+			if bytes.HasPrefix(line[k:], needle) && (k+len(needle) == len(line) || line[k+len(needle)] < '0' || line[k+len(needle)] > '9') {
+				return true
+			}
+		}
+		i = i + j + 3
 	}
 }
 

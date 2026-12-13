@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { del } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -28,12 +28,15 @@ import {
   detections,
   filterDecisions,
   originGroup,
+  releaseEach,
   originWords,
+  releaseWords,
   scopeWord,
   type Decision,
   type OriginFilter,
 } from "@/components/security/crowdsec-model"
 import { pullAge } from "@/components/security/enforcement"
+import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 
 /** Past this many rows a table is a wall; the rest is one press away. */
 export const ROWS_SHOWN = 50
@@ -55,6 +58,31 @@ function untilWords(until?: string) {
   return words.endsWith(" from now") ? `in ${words.slice(0, -" from now".length)}` : words
 }
 
+/**
+ * Deletes an address's decisions, one request each, and says what came of
+ * them in one toast: a decision already gone is not a failure. Resolves to
+ * "reported" so the confirm dialog adds no "completed" of its own.
+ */
+export async function releaseDecisions(
+  ids: readonly (number | string)[],
+  value: string,
+  confirm: string | undefined,
+): Promise<"reported"> {
+  const { released, gone, error } = await releaseEach(ids, (id) =>
+    del(`/security/crowdsec/decisions/${encodeURIComponent(String(id))}`, { confirm }),
+  )
+  // A refusal is the dialog's to show; what was released before or after it
+  // is said here, so it is not taken for nothing having happened.
+  if (error !== undefined) {
+    if (released > 0) notify.success(releaseWords(value, released, gone))
+    throw error
+  }
+  const words = releaseWords(value, released, gone)
+  if (released === 0) notify.info(words)
+  else notify.success(words)
+  return "reported"
+}
+
 /** Releasing a decision re-admits the address: an administrator's, and marked destructive. */
 export function useRelease(onChanged: () => void) {
   const { can } = useAuth()
@@ -72,8 +100,7 @@ export function useRelease(onChanged: () => void) {
       ),
       action: async (c) => {
         try {
-          await del(`/security/crowdsec/decisions/${decision.id}`, { confirm: c })
-          notify.success(`${decision.value} released`)
+          return await releaseDecisions([decision.id], decision.value, c)
         } finally {
           onChanged()
         }
@@ -126,7 +153,9 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
               placeholder="Address, scenario, country"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              containerClassName="w-56 max-sm:w-full"
+              // On a phone the count shares the search's line, as on the
+              // blocked list; a full-width field left it alone above.
+              containerClassName="w-56 max-sm:w-40"
             />
           ) : undefined
         }
@@ -156,7 +185,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
             <TableRow>
               <TableHead className="pl-5">Decided about</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead className="hidden md:table-cell">From</TableHead>
+              <TableHead className="hidden lg:table-cell">From</TableHead>
               <TableHead className="hidden lg:table-cell">Scenario</TableHead>
               <TableHead className={cn(!allowed && "pr-5")}>Until</TableHead>
               {allowed && (
@@ -172,18 +201,35 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
               const yours = view.yours?.includes(d.id)
               return (
                 <TableRow key={d.id} data-decision={d.id}>
-                  <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/3")}>
-                    {d.value}
+                  {/* Until the scenario has a column the value takes what
+                      Type, Until and Release leave, so an IPv4 address is
+                      whole on one line: a third of the table, beside a
+                      tablet's open sidebar, cut one. There the marks lead a
+                      second line with where the decision came from (that
+                      column is a desk's), the reader's own address first;
+                      at a desk they stand beside the value, and one with no
+                      room there goes under it rather than being cut. */}
+                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-mono text-ellipsis whitespace-normal lg:w-1/3">
+                    <DecisionValue value={d.value} />
                     {scope && (
-                      <Tag className="ml-2 align-middle font-sans" tone="default">
+                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="default">
                         {scope}
                       </Tag>
                     )}
                     {yours && (
-                      <Tag className="ml-2 align-middle font-sans" tone="danger">
-                        you
+                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="danger">
+                        {YOUR_ADDRESS}
                       </Tag>
                     )}
+                    <DecisionMarks
+                      words={[
+                        ...(yours ? [YOUR_ADDRESS] : []),
+                        ...[scope, originWords(d.origin)].filter((word): word is string =>
+                          Boolean(word),
+                        ),
+                      ]}
+                      yours={!!yours}
+                    />
                   </TableCell>
                   <TableCell className="py-2.5 whitespace-nowrap">
                     {d.type}
@@ -197,7 +243,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground md:table-cell">
+                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground lg:table-cell">
                     {originWords(d.origin)}
                   </TableCell>
                   <TableCell
@@ -255,6 +301,60 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
         </div>
       )}
     </Panel>
+  )
+}
+
+/**
+ * A phone's second line under a decision's value: the reader's own address
+ * first, then the scope and where it came from. Every word is read whole:
+ * each mark moves to a line of its own rather than being cut, which only a
+ * narrow column with a long list's name needs, so a row is one height unless
+ * one of its marks wraps. A bare decision keeps the line, blank.
+ */
+function DecisionMarks({ words, yours }: { words: string[]; yours: boolean }) {
+  return (
+    <span
+      data-slot="decision-marks"
+      className="block font-sans text-hint break-words text-muted-foreground lg:hidden"
+    >
+      {words.length === 0
+        ? "\u00a0"
+        : words.map((word, index) => (
+            <Fragment key={index}>
+              {index > 0 && " · "}
+              <span
+                className={cn(
+                  "inline-block max-w-full",
+                  yours && index === 0 && "text-destructive",
+                )}
+              >
+                {word}
+              </span>
+            </Fragment>
+          ))}
+    </span>
+  )
+}
+
+/**
+ * A decision's value, read whole: an address is never cut to an ellipsis. An
+ * IPv4 address never breaks. A range may break before its prefix length, and
+ * an IPv6 address, too long for a phone's column or a third of a tablet's,
+ * after its colons, onto lines of their own. The text is the value as it is,
+ * so a copy or a search reads it so.
+ */
+function DecisionValue({ value }: { value: string }) {
+  if (!/[:/]/.test(value)) return <span className="whitespace-nowrap">{value}</span>
+  const parts = value.split(/(?<=:)|(?=\/)/)
+  return (
+    <span data-slot="decision-value" className="whitespace-normal">
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </span>
   )
 }
 

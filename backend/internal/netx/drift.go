@@ -289,12 +289,47 @@ func (s *Service) Drift(ctx context.Context) DriftReport {
 	return s.drift(ctx, false)
 }
 
+// driftServiceWait bounds how long the drift read waits for s.mu. A network
+// change holds s.mu across its host commands, and also while it waits for
+// the journal lock behind an SSH apply's guarded socket move or a failed
+// apply's put-back, which run systemctl under that lock alone for up to a
+// minute. The Drift page polls this read, so past the wait it goes on
+// without s.mu and says the network changed during inspection: the spec and
+// journal are replaced whole, the before and after reads below still see a
+// change that lands meanwhile, and an inconsistent report offers no repair.
+var driftServiceWait = 2 * time.Second
+
+// lockWithin takes s.mu if it comes free within wait.
+func (s *Service) lockWithin(ctx context.Context, wait time.Duration) bool {
+	if s.mu.TryLock() {
+		return true
+	}
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-deadline.C:
+			return s.mu.TryLock()
+		case <-tick.C:
+			if s.mu.TryLock() {
+				return true
+			}
+		}
+	}
+}
+
 // locked is used only by the selected repair preflight, which already holds
 // both the service mutex and the independent recovery process lock.
 func (s *Service) drift(ctx context.Context, locked bool) DriftReport {
+	held := false
 	if !locked {
-		s.mu.Lock()
+		held = s.lockWithin(ctx, driftServiceWait)
 	}
+	busy := !locked && !held
 	r := DriftReport{CheckedAt: time.Now().UTC(), Consistent: true, Status: "unknown",
 		Files: []DriftObservation{}, Runtime: []DriftObservation{}, Blocklists: []BlocklistView{}}
 	sp, specObservation, saved := readDriftSpec(s)
@@ -316,7 +351,7 @@ func (s *Service) drift(ctx context.Context, locked bool) DriftReport {
 			r.Journal.Observed = map[string]string{"candidateGeneration": copy.Generation, "phase": copy.Phase}
 		}
 	}
-	if !locked {
+	if held {
 		s.mu.Unlock()
 	}
 	if sp != nil {
@@ -408,7 +443,7 @@ func (s *Service) drift(ctx context.Context, locked bool) DriftReport {
 	r.Boot = s.driftBoot(ctx)
 	_, after, afterSaved := readDriftSpec(s)
 	journalAfter, afterErr := readDriftFile(filepath.Join(s.paths.Dir, recoveryFile))
-	if afterSaved != saved || after.Status != r.Spec.Status || digestBytes(journalBefore) != digestBytes(journalAfter) || (journalErr == nil) != (afterErr == nil) {
+	if busy || afterSaved != saved || after.Status != r.Spec.Status || digestBytes(journalBefore) != digestBytes(journalAfter) || (journalErr == nil) != (afterErr == nil) {
 		r.Consistent = false
 	}
 	r.FinishedAt = time.Now().UTC()

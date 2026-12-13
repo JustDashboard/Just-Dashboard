@@ -22,7 +22,11 @@ import { Button } from "@/components/ui/button"
 import { DayCounts, DayCountsWaiting } from "@/components/security/day-counts"
 import { EngineHead } from "@/components/security/engine-head"
 import { LoadingRows } from "@/components/loading"
-import { fail2banFault, type Fail2banStatus } from "@/components/security/intrusion-model"
+import {
+  fail2banFault,
+  fail2banSilentWord,
+  type Fail2banStatus,
+} from "@/components/security/intrusion-model"
 import { JailsTable } from "@/components/security/jail-panel"
 import { OffendersPanel } from "@/components/security/offenders-panel"
 import { useSecurity } from "@/components/security/security-context"
@@ -274,7 +278,7 @@ function Fail2banSilent({
       <EngineHead
         id="fail2ban"
         name="fail2ban"
-        state={<Status tone="warning" label="not running" />}
+        state={<Status tone="warning" label={fail2banSilentWord(status)} />}
         facts={
           <>
             {status.version && <Fact className="numeric">{status.version}</Fact>}

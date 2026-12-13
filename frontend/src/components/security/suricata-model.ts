@@ -44,17 +44,39 @@ export function dropShare(view: SuricataView): number | undefined {
   return c.kernelDrops / (c.kernelPackets + c.kernelDrops)
 }
 
+/**
+ * What an environment file systemd refuses means for the engine, true whether
+ * it runs now or not: a file the unit names without "-" keeps it from
+ * starting (a running one started before the file changed), and one named
+ * with "-" is left out of the next start.
+ */
+export function refusedOutcome(view: SuricataView): string | undefined {
+  if (!view.refused) return undefined
+  if (!view.refused.stops) return "Suricata starts without any of it"
+  return view.active ? "Suricata will not start again" : "Suricata does not start"
+}
+
 /** What is wrong with this Suricata and what to do about each, worst first. */
 export function suricataFindings(view: SuricataView, now = Date.now()): SuricataFinding[] {
   if (!view.installed) return []
   const out: SuricataFinding[] = []
+  const refused = view.refused
+  if (refused) {
+    out.push({
+      id: "settings-refused",
+      level: refused.stops ? "critical" : "warning",
+      title: `systemd refuses ${refused.path}`,
+      detail: `A line of it is not valid UTF-8, so ${refusedOutcome(view)}. Correct that line by hand.`,
+    })
+  }
   if (!view.active) {
     out.push({
       id: "stopped",
       level: "warning",
       title: "Suricata is installed and not running",
       detail: "Nothing is inspected until it starts.",
-      fix: { kind: "start" },
+      // A start systemd refuses for its settings file would only fail.
+      fix: refused?.stops ? undefined : { kind: "start" },
     })
   }
   const loaded = view.rulesLoaded ?? 0

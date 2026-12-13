@@ -227,7 +227,11 @@ function BanForm({
             id="ban-value"
             aria-describedby={held ? "ban-value-held" : undefined}
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => {
+              setValue(event.target.value)
+              // The server's refusal was about the value it was sent.
+              setError(undefined)
+            }}
             placeholder="203.0.113.77"
             className="font-mono"
             autoComplete="off"

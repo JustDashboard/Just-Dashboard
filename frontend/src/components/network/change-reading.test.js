@@ -55,3 +55,10 @@ test("pending changes remain warnings until the fresh response is explicitly con
   })
   expect(changeStatus({ ...saved, phase: "confirmed", runtime: "unknown" }).tone).toBe("warning")
 })
+
+test("an SSH change that has not reached its write reads as being prepared", () => {
+  expect(changeStatus({ ...saved, phase: "begun", watchdog: "armed" })).toEqual({
+    label: "Preparing a change",
+    tone: "warning",
+  })
+})

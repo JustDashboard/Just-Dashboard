@@ -17,6 +17,7 @@ import {
   attemptsWords,
   blockedBy,
   failedSourceWords,
+  triedAccountWords,
   triedWords,
   windowWords,
 } from "@/components/security/logins-reading"
@@ -310,8 +311,8 @@ function AddressRow({
         "hover:bg-row-hover has-aria-expanded:bg-row-hover",
       )}
     >
-      <div role="cell" className="min-w-0">
-        <Address ip={attacker.address} className="text-foreground" />
+      <div role="cell" className="min-w-0 truncate">
+        <Address ip={attacker.address} className="max-w-full text-foreground" />
       </div>
       <div role="cell" className="min-w-0 truncate text-muted-foreground">
         {networkOf(attacker.address).label}
@@ -449,7 +450,9 @@ function AccountTable({ accounts }: { accounts: TriedAccount[] | undefined }) {
 
 /** Whether the name tried is an account on this server: the one fact worth a second look. */
 function Here({ account }: { account: TriedAccount }) {
-  if (account.exists) return <span className="text-warning">real account</span>
-  if (account.invalid) return <span className="text-faint">no such account</span>
-  return <span className="text-faint">—</span>
+  const words = triedAccountWords(account)
+  if (!words) return <span className="text-faint">—</span>
+  return (
+    <span className={words.tone === "warning" ? "text-warning" : "text-faint"}>{words.label}</span>
+  )
 }

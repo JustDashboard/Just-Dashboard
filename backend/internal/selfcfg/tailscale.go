@@ -294,6 +294,10 @@ type Identity struct {
 	// Detail is why this cannot be used, in a sentence meant for the person
 	// reading it.
 	Detail string `json:"detail,omitempty"`
+	// Addresses is every address the node holds on its tailnet, both
+	// families, for finding the device that carries them whatever it is
+	// called (netsec's tailnet device). Kept out of the JSON, which says IP4.
+	Addresses []string `json:"-"`
 }
 
 // Usable reports whether a Tailscale address can be filled in from this.
@@ -314,11 +318,13 @@ type tailscaleStatus struct {
 // On the host rather than in this container: tailscaled's socket is the host's,
 // and this image deliberately carries no Tailscale client.
 func DetectTailscale(ctx context.Context) Identity {
-	if !hostexec.Available("tailscale") {
-		return Identity{Detail: "Tailscale is not installed on this host."}
-	}
+	// The lookup is bound too: a caller on a short deadline of its own (the
+	// tailnet device, read from a request) must not wait past it there.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	if !hostexec.AvailableContext(ctx, "tailscale") {
+		return Identity{Detail: "Tailscale is not installed on this host."}
+	}
 
 	out, err := hostexec.CommandOnHost(ctx, "tailscale", "status", "--json").Output()
 	if err != nil {
@@ -349,9 +355,13 @@ func parseTailscaleStatus(raw []byte) Identity {
 		HTTPSEnabled: len(st.CertDomains) > 0,
 	}
 	for _, addr := range st.Self.TailscaleIPs {
-		if ip := net.ParseIP(addr); ip != nil && ip.To4() != nil {
+		ip := net.ParseIP(addr)
+		if ip == nil {
+			continue
+		}
+		id.Addresses = append(id.Addresses, ip.String())
+		if id.IP4 == "" && ip.To4() != nil {
 			id.IP4 = ip.String()
-			break
 		}
 	}
 	switch {

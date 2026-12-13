@@ -43,15 +43,18 @@ export function WaysTable({
   onChange: (key: string) => void
 }) {
   return (
-    <Panel framed data-slot="ssh-ways">
+    // Its detail follows the panel's width, not the window's: beside the
+    // sidebar on a tablet the panel is a phone's width, and the detail had
+    // room for a letter or two.
+    <Panel framed data-slot="ssh-ways" className="@container">
       <PanelHeader title="How a login gets in" />
       <Table aria-label="How a login gets in">
         <TableHeader>
           <TableRow>
             <TableHead className="w-44 pl-5">Way</TableHead>
             <TableHead className="w-44">State</TableHead>
-            {/* On a phone the detail had room for a letter or two: it is left out. */}
-            <TableHead className="hidden sm:table-cell">Detail</TableHead>
+            {/* In a narrow panel the detail had room for a letter or two: it is left out. */}
+            <TableHead className="hidden @2xl:table-cell">Detail</TableHead>
             <TableHead className="w-24 pr-5">
               <span className="sr-only">Change</span>
             </TableHead>
@@ -71,7 +74,7 @@ export function WaysTable({
                     </span>
                   )}
                 </TableCell>
-                <TableCell className="hidden max-w-0 truncate text-muted-foreground sm:table-cell">
+                <TableCell className="hidden max-w-0 truncate text-muted-foreground @2xl:table-cell">
                   {way.detail}
                 </TableCell>
                 <TableCell className="pr-5 text-right">

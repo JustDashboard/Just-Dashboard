@@ -52,9 +52,14 @@ func (e *ConfirmationError) Error() string { return e.Reason }
 // ConfirmationView exposes lifecycle evidence but never recovery snapshots or
 // the challenge digest. Availability is a prerequisite, not proof of arming.
 type ConfirmationView struct {
-	Available bool          `json:"available"`
-	Owned     bool          `json:"owned"`
-	Change    *ChangeStatus `json:"change"`
+	Available bool `json:"available"`
+	Owned     bool `json:"owned"`
+	// Orphaned says the account that applied an unsettled change can no
+	// longer restore it (gone, disabled, or no longer an administrator who
+	// may), so any administrator who may restore can (RecoverChangeAs). The
+	// API sets it; netx knows no accounts.
+	Orphaned bool          `json:"orphaned,omitempty"`
+	Change   *ChangeStatus `json:"change"`
 }
 
 func (s *Service) ConfirmationStatus(ctx context.Context, userID int64) (*ConfirmationView, error) {
@@ -175,18 +180,37 @@ func (s *Service) ConfirmChange(ctx context.Context, id string, userID int64, se
 }
 
 func (s *Service) RecoverOwnedChange(ctx context.Context, id string, userID int64) (*ChangeStatus, error) {
+	status, _, err := s.RecoverChangeAs(ctx, id, userID, nil)
+	return status, err
+}
+
+// RecoverChangeAs restores an unsettled change for its owner, or for another
+// administrator when ownerActive says the owner can no longer restore it: a
+// degraded change holds every later SSH save and journaled network change
+// until a restore succeeds, and an owner whose account went must not leave
+// that to a reboot. The caller has already checked that userID may restore
+// (the route's destructive gate). owner is the account that applied the
+// change, for the audit to name when it was somebody else's.
+func (s *Service) RecoverChangeAs(ctx context.Context, id string, userID int64, ownerActive func(owner int64) bool) (_ *ChangeStatus, owner int64, _ error) {
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer unlockChange(lock)
 	j, err := readChange(s.paths.Dir)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if userID <= 0 || j.ID != id || j.OwnerUserID != userID || changeTerminal(j.Phase) {
-		return nil, &ConfirmationError{"This account has no recoverable pending change with that ID."}
+	mine := j.OwnerUserID > 0 && j.OwnerUserID == userID
+	orphaned := !mine && ownerActive != nil && !ownerActive(j.OwnerUserID)
+	if userID <= 0 || j.ID != id || !(mine || orphaned) || changeTerminal(j.Phase) {
+		return nil, 0, &ConfirmationError{"This account has no recoverable pending change with that ID."}
 	}
+	status, err := s.recoverLocked(ctx, j)
+	return status, j.OwnerUserID, err
+}
+
+func (s *Service) recoverLocked(ctx context.Context, j *changeJournal) (*ChangeStatus, error) {
 	defer s.firewallMayHaveChanged()
 	if err := recoverChange(ctx, j); err != nil {
 		return &j.ChangeStatus, err

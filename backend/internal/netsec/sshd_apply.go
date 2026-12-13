@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -36,9 +38,19 @@ var ErrSSHInvalid = fmt.Errorf("sshd rejected the configuration")
 // another file decides the same directive first.
 var ErrSSHNotInForce = errors.New("the change would not take effect")
 
-// ErrSSHChanged is a plan whose files changed after it was made: applying it
-// would overwrite whatever changed them.
-var ErrSSHChanged = errors.New("the SSH configuration changed since this change was reviewed")
+// ErrSSHSideEffect is a write that would change a directive nobody asked to
+// change: the review shows only what was staged, so anything else moving is
+// a change the operator never saw.
+var ErrSSHSideEffect = errors.New("the change would also change other settings")
+
+// ErrSSHChanged is a plan whose files changed between the review and the
+// write: another save got there first. Writing it would put back what that
+// save changed, and its put-back would undo that save too.
+var ErrSSHChanged = errors.New("the SSH configuration changed since this change was reviewed; review it again")
+
+// ErrSSHSocket is a socket-activated port move whose socket would not move:
+// everything is put back, because a socket left failed answers on no port.
+var ErrSSHSocket = errors.New("the SSH socket did not move to the new port")
 
 // ErrSSHRestore is a failed apply whose previous files could not be put back,
 // so what was written may still be on disk.
@@ -71,12 +83,45 @@ type SSHApplyPlan struct {
 	SELinuxPorts []string
 	// Expect is what `sshd -T` has to report afterwards, per directive.
 	Expect map[string]string
+	// Conditional names the Match blocks that set a changed directive for
+	// whom they match: the change is global, and they keep their own value.
+	Conditional []string
 
 	host            sshHost
 	original        string
 	existed         bool
 	removedOriginal string
 	removedExisted  bool
+	socketOriginal  string
+	socketExisted   bool
+	// hold, when set, runs under the write lock once the plan is found
+	// current and before the first write (HoldWrite).
+	hold func() (release func(), err error)
+	// guard, when set, runs the socket move (GuardSocketMove).
+	guard func(step func() error) error
+	// unjudged says the lockout guard could not judge who logs in after
+	// the change, and why; the apply says it before it writes.
+	unjudged string
+}
+
+// HoldWrite makes the apply take hold just before its first write, after
+// the plan is found current and under the lock every SSH write takes, and
+// release it once its files are written or removed. A hold that refuses
+// stops the apply with nothing written. A pending apply holds its journal
+// this way, so its watchdog never puts a snapshot back while the apply waits
+// for another to finish.
+func (p *SSHApplyPlan) HoldWrite(hold func() (release func(), err error)) {
+	p.hold = hold
+}
+
+// GuardSocketMove makes the apply move ssh.socket through guard, which runs
+// the move only while nothing has put the change back yet. A pending apply's
+// watchdog can fire after the write, while sshd -t, an SELinux label or a
+// wait ran; it puts the files and the socket back, and a move made after
+// that would leave the socket on the new port with the files on the old one
+// and nothing left to undo it. A guard that refuses stops the apply there.
+func (p *SSHApplyPlan) GuardSocketMove(guard func(step func() error) error) {
+	p.guard = guard
 }
 
 // PlannedFile is one file an apply writes, with its whole new content. An
@@ -101,24 +146,6 @@ func (p *SSHApplyPlan) Files() []PlannedFile {
 		})
 	}
 	return files
-}
-
-// unchanged refuses a plan whose files no longer hold what it was built on.
-func (p *SSHApplyPlan) unchanged() error {
-	check := func(path, want string, existed bool) error {
-		got, ok := p.host.readFile(path)
-		if ok != existed || got != want {
-			return fmt.Errorf("%w: %s is not what it was. Review the change again", ErrSSHChanged, path)
-		}
-		return nil
-	}
-	if err := check(p.File, p.original, p.existed); err != nil {
-		return err
-	}
-	if p.Remove != "" {
-		return check(p.Remove, p.removedOriginal, p.removedExisted)
-	}
-	return nil
 }
 
 // SocketUnit is the socket unit the apply restarts, or empty.
@@ -264,6 +291,23 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 		}
 	}
 
+	if len(plan.SocketPorts) > 0 && !plan.Socket.Generated && plan.Socket.DropIn != "" {
+		// Kept so a socket that will not move can be put back as it was.
+		// A drop-in that is there and cannot be read refuses the plan: read
+		// as absent, the put-back would delete it.
+		b, err := os.ReadFile(plan.Socket.DropIn)
+		switch {
+		case err == nil:
+			plan.socketOriginal, plan.socketExisted = string(b), true
+		case !errors.Is(err, os.ErrNotExist):
+			return nil, fmt.Errorf("reading %s: %w", plan.Socket.DropIn, err)
+		}
+	}
+
+	before, err := h.readTree(current.ConfigFile, nil)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", current.ConfigFile, err)
+	}
 	plan.File = current.ManagedFile
 	plan.original, plan.existed = h.readFile(plan.File)
 	base := plan.original
@@ -272,9 +316,11 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 		if content, ok := h.readFile(legacy); ok {
 			// 0.9.2 wrote here, where a cloud-init drop-in beat it. Its lines
 			// move into the file that sorts first, after whatever that file
-			// already holds, so the earlier of two values still wins.
+			// already holds, so the earlier of two values still wins — and a
+			// line that was losing is moved as a comment, because in the
+			// earlier file it would win and switch on a value nobody saw.
 			plan.Remove, plan.removedOriginal, plan.removedExisted = legacy, content, true
-			base = joinConfig(base, content)
+			base = joinConfig(base, foldLegacy(content, legacy, before))
 		}
 	}
 	plan.Content = applyDirectives(base, writeKeys(current, clean), filepath.Base(plan.File) == managedDropIn)
@@ -294,7 +340,293 @@ func (s *Service) planAgainst(ctx context.Context, h sshHost, current *SSHDConfi
 	if err := notInForce(tree, plan.File, clean); err != nil {
 		return nil, err
 	}
+	if _, moving := clean["port"]; moving {
+		if err := listenPortsFixed(tree); err != nil {
+			return nil, err
+		}
+	}
+	// The lockout guard and the review read only what was asked; anything
+	// else the write would move is refused rather than made unseen.
+	if err := sideEffects(before, tree, clean); err != nil {
+		return nil, err
+	}
+	plan.Conditional = conditionalOn(tree.Matches, clean)
+	if current.accountsElsewhere != "" && touches(clean, "allowusers", "allowgroups", "denyusers", "denygroups", "permitrootlogin") {
+		plan.unjudged = "This host takes accounts or groups from " + current.accountsElsewhere +
+			" as well as its own files, so whether these lists still let anyone in was not checked. Keep this session open and try a new one"
+	}
 	return plan, nil
+}
+
+// accumulating are the keywords sshd adds up across every line rather than
+// taking the first: where such a line sits does not change what it does.
+// SetEnv is not one of them (sshd keeps only the first SetEnv line), and
+// Subsystem adds up by name, the first line for a name deciding it: both go
+// by their first line, Subsystem through firstFor.
+var accumulating = map[string]bool{
+	"port": true, "listenaddress": true, "hostkey": true, "hostcertificate": true,
+	"allowusers": true, "denyusers": true, "allowgroups": true, "denygroups": true,
+	"acceptenv": true,
+}
+
+// firstFor is the line that decides key for a line whose value is value: the
+// first line of the keyword, or for Subsystem the first line with its name.
+func firstFor(t *sshTree, key, value string) (sshValue, bool) {
+	if key != "subsystem" {
+		return t.first(key)
+	}
+	name := first(strings.Fields(value), "")
+	for _, v := range t.Values[key] {
+		if first(strings.Fields(v.Value), "") == name {
+			return v, true
+		}
+	}
+	return sshValue{}, false
+}
+
+// foldLegacy is the old drop-in's text as it moves to the front: a line whose
+// keyword some earlier line decided is kept only as a comment, saying where
+// the value sshd used came from.
+func foldLegacy(content, legacy string, before *sshTree) string {
+	var out []string
+	conditional := false
+	n := 0
+	for _, line := range strings.Split(strings.TrimRight(content, "\n"), "\n") {
+		n++
+		key, value, ok := splitDirective(line)
+		if !ok || conditional {
+			out = append(out, line)
+			continue
+		}
+		if key == "match" {
+			conditional = true
+			out = append(out, line)
+			continue
+		}
+		key = sshKeyword(key)
+		if accumulating[key] || key == "include" {
+			out = append(out, line)
+			continue
+		}
+		if key == penaltiesKey {
+			// Each sub-key goes by its own first value: a line with one that
+			// no earlier line set is in force, and moves as it is. Moved to
+			// the front, its other sub-keys would beat the earlier lines', and
+			// sideEffects refuses that rather than guess.
+			if !penaltiesLineInForce(before.Values[key], legacy, n) {
+				out = append(out, "# "+strings.TrimSpace(line)+"  # not in force in "+legacyDropIn+": earlier lines set each of its values")
+				continue
+			}
+			out = append(out, line)
+			continue
+		}
+		if v, ok := firstFor(before, key, value); ok && (v.File != legacy || v.Line != n) {
+			out = append(out, "# "+strings.TrimSpace(line)+"  # not in force in "+legacyDropIn+": "+place(v)+" decides it")
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+// sideEffects compares every unconditional value before and after the write,
+// apart from the directives being changed, and the order of the Match blocks:
+// of two blocks that match one connection the earlier decides, so a block the
+// fold moved ahead of another changes what that connection gets.
+func sideEffects(before, after *sshTree, clean map[string]string) error {
+	was, now := decidedValues(before), decidedValues(after)
+	keys := map[string]bool{}
+	for k := range was {
+		keys[k] = true
+	}
+	for k := range now {
+		keys[k] = true
+	}
+	var moved []string
+	for _, key := range sortedKeys(boolKeys(keys)) {
+		if _, asked := clean[key]; asked {
+			continue
+		}
+		if was[key] != now[key] {
+			moved = append(moved, canonicalDirective(key))
+		}
+	}
+	if matchesReordered(before, after) {
+		moved = append(moved, "the order of the Match blocks")
+	}
+	if len(moved) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: writing this would also change %s, which nobody staged. Check the dashboard's drop-in by hand, then apply again",
+		ErrSSHSideEffect, strings.Join(moved, ", "))
+}
+
+// decidedValues is what sshd makes of each keyword: every value of one that
+// adds up, as a set; each name's first command for Subsystem; each sub-key's
+// first value for PerSourcePenalties; the first line of any other.
+func decidedValues(t *sshTree) map[string]string {
+	out := map[string]string{}
+	for key, vs := range t.Values {
+		switch {
+		case accumulating[key]:
+			fields := strings.Fields(joinValues(vs))
+			sort.Strings(fields)
+			out[key] = strings.Join(fields, " ")
+		case key == penaltiesKey:
+			out[key] = penaltiesDecided(vs)
+		case key == "subsystem":
+			byName := map[string]string{}
+			for _, v := range vs {
+				f := strings.Fields(v.Value)
+				if name := first(f, ""); name != "" {
+					if _, ok := byName[name]; !ok {
+						byName[name] = strings.Join(f[1:], " ")
+					}
+				}
+			}
+			names := sortedKeys(byName)
+			for i, name := range names {
+				names[i] = name + "=" + byName[name]
+			}
+			out[key] = strings.Join(names, "; ")
+		case len(vs) > 0:
+			out[key] = strings.ToLower(vs[0].Value)
+		}
+	}
+	return out
+}
+
+// matchOrder is the Match blocks in the order sshd tries them, each by its
+// whole criteria and its lines: two blocks with the same criteria that set
+// one keyword to different values decide it differently in either order.
+func matchOrder(t *sshTree) []string {
+	out := make([]string, 0, len(t.Matches))
+	for _, m := range t.Matches {
+		criteria, _ := m.fullCriteria()
+		body := m.body
+		if body == nil {
+			body = slices.Clone(m.Keys)
+			sort.Strings(body)
+		}
+		out = append(out, strings.ToLower(strings.Join(strings.Fields(criteria), " "))+" | "+strings.Join(body, "\n"))
+	}
+	return out
+}
+
+// matchPairLimit bounds the pairwise comparison of Match blocks; past it any
+// change of order counts.
+const matchPairLimit = 256
+
+// matchesReordered says the write changes what some connection gets from the
+// Match blocks: a block appears or goes, or two blocks swap that could both
+// match one connection and set a keyword in common. Two blocks that set
+// different keywords, or name different accounts outright, decide nothing for
+// each other in either order: the dashboard's partner blocks are each
+// `Match User jdpeer-…`, and a hand-written block for another account must
+// not refuse every save.
+//
+// Each block is read once (matchReading), so the pairing costs at most
+// matchPairLimit² pairs of bounded sets (64 keywords, matchUserLimit names),
+// whatever the criteria hold.
+func matchesReordered(before, after *sshTree) bool {
+	was, now := matchOrder(before), matchOrder(after)
+	if slices.Equal(was, now) {
+		return false
+	}
+	if len(was) != len(now) || len(was) > matchPairLimit {
+		return true
+	}
+	// Where each block went, the k-th of equal blocks to the k-th.
+	places := map[string][]int{}
+	for i, id := range now {
+		places[id] = append(places[id], i)
+	}
+	pos := make([]int, len(was))
+	for i, id := range was {
+		if len(places[id]) == 0 {
+			return true
+		}
+		pos[i], places[id] = places[id][0], places[id][1:]
+	}
+	ids := map[string]int{}
+	read := make([]matchReading, len(was))
+	for i, m := range before.Matches {
+		read[i] = readMatch(m, ids)
+	}
+	for i := range was {
+		for j := i + 1; j < len(was); j++ {
+			if pos[i] > pos[j] && matchesInteract(read[i], read[j]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func boolKeys(m map[string]bool) map[string]string {
+	out := map[string]string{}
+	for k := range m {
+		out[k] = ""
+	}
+	return out
+}
+
+func joinValues(vs []sshValue) string {
+	parts := []string{}
+	for _, v := range vs {
+		parts = append(parts, v.Value)
+	}
+	return strings.Join(parts, " ")
+}
+
+// listenPortsFixed refuses a port move where a ListenAddress names its own
+// port: sshd listens there whatever Port says, so the move would change
+// nothing on that address.
+func listenPortsFixed(tree *sshTree) error {
+	for _, v := range tree.Values["listenaddress"] {
+		fields := strings.Fields(v.Value)
+		if len(fields) == 0 {
+			continue
+		}
+		if port := listenAddressPort(fields[0]); port != "" {
+			return fmt.Errorf("%w: %s sets ListenAddress %s, whose port sshd uses whatever Port says. Change that line, then apply again",
+				ErrSSHNotInForce, place(v), v.Value)
+		}
+	}
+	return nil
+}
+
+// listenAddressPort is the port a ListenAddress names, or "": host:port and
+// [v6]:port carry one, a bare address or a bare IPv6 address does not.
+func listenAddressPort(addr string) string {
+	if strings.HasPrefix(addr, "[") {
+		if i := strings.Index(addr, "]:"); i >= 0 {
+			return addr[i+2:]
+		}
+		return ""
+	}
+	if strings.Count(addr, ":") == 1 {
+		return addr[strings.Index(addr, ":")+1:]
+	}
+	return ""
+}
+
+// conditionalOn names the Match blocks that set a directive being changed.
+// The dashboard's own blocks (the backup partners') are its business, not an
+// override somebody else left.
+func conditionalOn(matches []SSHMatch, clean map[string]string) []string {
+	out := []string{}
+	for _, m := range matches {
+		if m.Own {
+			continue
+		}
+		for _, key := range sortedKeys(clean) {
+			if slices.Contains(m.Keys, key) {
+				out = append(out, fmt.Sprintf("Match %s (%s line %d) sets %s for whom it matches", m.Criteria, m.File, m.Line, canonicalDirective(key)))
+			}
+		}
+	}
+	return out
 }
 
 // sshFirewallStatus is the firewall a port move is checked against.
@@ -397,15 +729,28 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	sshdWriteMu.Lock()
 	defer sshdWriteMu.Unlock()
 	h := plan.host
-	// The plan was made from the files as they were when it was reviewed, and
-	// its content is a whole file built on them. Another save, or a hand
-	// edit, since then would be overwritten without a word, and a rollback
-	// would put back the review-time file over it.
-	if err := plan.unchanged(); err != nil {
+	if err := plan.stale(); err != nil {
 		return res, err
+	}
+	release := func() {}
+	if plan.hold != nil {
+		r, err := plan.hold()
+		if err != nil {
+			return res, err
+		}
+		// Released once the files are written, below; deferred as well, so a
+		// panic in the write cannot leave the journal locked against the
+		// watchdog. Wrapped once here, whatever the hold's own release does.
+		var once sync.Once
+		release = func() { once.Do(r) }
+		defer release()
+	}
+	if plan.unjudged != "" {
+		out.Status("%s", plan.unjudged)
 	}
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(h.path(plan.File), plan.Content); err != nil {
+		release()
 		return res, explainWriteError(plan.File, err)
 	}
 	res.Written = true
@@ -431,9 +776,12 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	if plan.Remove != "" {
 		out.Status("Removing %s, whose lines moved into %s", plan.Remove, filepath.Base(plan.File))
 		if err := os.Remove(h.path(plan.Remove)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return res, fail(explainWriteError(plan.Remove, err))
+			err = fail(explainWriteError(plan.Remove, err))
+			release()
+			return res, err
 		}
 	}
+	release()
 
 	out.Status("Testing the configuration with sshd -t")
 	valid, output := sshdTest(ctx)
@@ -478,11 +826,48 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	// the apply stops: nothing it wrote is left in force.
 	if len(plan.SocketPorts) > 0 {
 		res.SocketUnit = plan.Socket.Unit
-		if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out, restore); err != nil {
-			res.SocketError = err.Error()
+		var moveErr error
+		move := func() error {
+			if err := applySocketPort(ctx, plan.Socket, plan.SocketPorts, out); err != nil {
+				// A socket that would not rebind may be listening nowhere now,
+				// which on a socket-activated host is every way in. So the files
+				// go back and the socket is restarted on them, rather than
+				// sshd_config naming one port while nothing answers on any.
+				res.SocketError = err.Error()
+				out.Line("stderr", err.Error())
+				out.Status("The socket did not move — putting the previous files back")
+				undo := restore()
+				if rerr := plan.restoreSocket(ctx); rerr != nil {
+					out.Line("stderr", rerr.Error())
+					undo = errors.Join(undo, fmt.Errorf("%w: %v", ErrSSHRestore, rerr))
+				}
+				if undo != nil {
+					moveErr = fmt.Errorf("%w: %s; putting it back failed too: %w. SSH may not be listening on any port", ErrSSHSocket, err, undo)
+				} else {
+					moveErr = fmt.Errorf("%w: %s; the previous port and files were put back", ErrSSHSocket, err)
+				}
+			}
+			return nil
+		}
+		var err error
+		if plan.guard != nil {
+			err = plan.guard(move)
+		} else {
+			err = move()
+		}
+		if err != nil {
+			// The watchdog put the files and the socket back first: the
+			// socket stays where that left it.
+			out.Line("stderr", err.Error())
 			return res, err
 		}
+		if moveErr != nil {
+			return res, moveErr
+		}
 		res.SocketMoved = true
+	}
+	for _, c := range plan.Conditional {
+		out.Status("%s: this change is global, and that block keeps its own value", c)
 	}
 
 	out.Status("Reloading sshd")
@@ -511,6 +896,86 @@ func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out Line
 	return res, nil
 }
 
+// stale refuses a plan whose files are no longer the ones it was made from.
+func (p *SSHApplyPlan) stale() error {
+	if now, ok := p.host.readFile(p.File); ok != p.existed || now != p.original {
+		return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.File)
+	}
+	if p.Remove != "" {
+		if now, ok := p.host.readFile(p.Remove); ok != p.removedExisted || now != p.removedOriginal {
+			return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.Remove)
+		}
+	}
+	// The socket drop-in too, where the plan moves the socket: the move
+	// writes it whole and a failed move puts back what was read at review,
+	// either of which would undo an edit made since.
+	if len(p.SocketPorts) > 0 && !p.Socket.Generated && p.Socket.DropIn != "" {
+		b, err := os.ReadFile(p.Socket.DropIn)
+		if (err != nil && !errors.Is(err, os.ErrNotExist)) || (err == nil) != p.socketExisted || string(b) != p.socketOriginal {
+			return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.Socket.DropIn)
+		}
+	}
+	return nil
+}
+
+// restoreSocket puts the socket's drop-in back as it was and restarts the
+// socket on it, so it listens where it did before the move.
+func (p *SSHApplyPlan) restoreSocket(ctx context.Context) error {
+	if !p.Socket.Generated && p.Socket.DropIn != "" {
+		if p.socketExisted {
+			if err := replaceFile(p.Socket.DropIn, p.socketOriginal, 0o644); err != nil {
+				return err
+			}
+		} else if err := os.Remove(p.Socket.DropIn); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	// Its own clock, not the job's: a job cancelled or timed out mid-move is
+	// the likeliest reason to be here, and a put-back that ran on that
+	// context would never start, leaving the socket on no port at all.
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if b, err := socketSystemctl(sctx, "daemon-reload"); err != nil {
+		return fmt.Errorf("systemctl daemon-reload: %s", systemctlSaid(sctx, sctx, b, err))
+	}
+	if b, err := socketSystemctl(sctx, "restart", p.Socket.Unit); err != nil {
+		return fmt.Errorf("systemctl restart %s: %s", p.Socket.Unit, systemctlSaid(sctx, sctx, b, err))
+	}
+	return nil
+}
+
+// commandSaid is what a failed command printed, or its error when it printed
+// nothing (it never started: a context already done says so only there).
+func commandSaid(out []byte, err error) string {
+	if said := strings.TrimSpace(string(out)); said != "" {
+		return said
+	}
+	return err.Error()
+}
+
+// systemctlSaid is what a failed systemctl call printed, and why it stopped
+// when it was cut short. A killed call prints nothing or only part, and its
+// error ("signal: killed") says neither that nor why. job is the job's
+// context, own the call's: own runs out at its 30 seconds, job when the job
+// is cancelled or runs out of time.
+func systemctlSaid(job, own context.Context, out []byte, err error) string {
+	var why string
+	switch {
+	case errors.Is(job.Err(), context.Canceled):
+		why = "stopped because the job was cancelled"
+	case job.Err() != nil:
+		why = "stopped because the job ran out of time"
+	case own.Err() != nil:
+		why = "stopped after 30 seconds without finishing"
+	default:
+		return commandSaid(out, err)
+	}
+	if said := strings.TrimRight(strings.TrimSpace(string(out)), "."); said != "" {
+		return said + "; " + why
+	}
+	return why
+}
+
 // verifyDump compares `sshd -T` with what was asked. Only the kinds sshd prints
 // in the form they were written are compared: MaxStartups is printed expanded.
 func verifyDump(values map[string][]string, expect map[string]string) error {
@@ -537,6 +1002,15 @@ func verifyDump(values map[string][]string, expect map[string]string) error {
 		case "ports":
 			if !sameFields(strings.Join(got, " "), want) {
 				wrong = append(wrong, fmt.Sprintf("Port is %s", strings.Join(got, " ")))
+				continue
+			}
+			// sshd -T prints each address it binds with its port: one that
+			// names its own port goes on listening there whatever Port says.
+			wanted := strings.Fields(want)
+			for _, addr := range values["listenaddress"] {
+				if port := listenAddressPort(first(strings.Fields(addr), "")); port != "" && !slices.Contains(wanted, port) {
+					wrong = append(wrong, fmt.Sprintf("ListenAddress %s keeps port %s", addr, port))
+				}
 			}
 		default:
 			if !present {
@@ -691,7 +1165,7 @@ func keyedLoginBlocked(accounts []KeyedAccount, eff func(string) string) string 
 			} else {
 				reasons["root may not log in"] = true
 			}
-		case matchesAny(a.User, denyUsers):
+		case deniedEverywhere(a.User, denyUsers):
 			reasons["DenyUsers names every account holding a key"] = true
 		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
 			reasons["none of the accounts holding an SSH key are on that list"] = true
@@ -755,7 +1229,7 @@ func listsAdmitAnyone(accounts []loginAccount, eff func(string) string) bool {
 	for _, a := range accounts {
 		switch {
 		case a.User == "root" && (root == "no" || root == "forced-commands-only"):
-		case matchesAny(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
+		case deniedEverywhere(a.User, denyUsers), anyGroupMatches(a.Groups, denyGroups):
 		case len(allowUsers) > 0 && !matchesAny(a.User, allowUsers):
 		case len(allowGroups) > 0 && !anyGroupMatches(a.Groups, allowGroups):
 		default:
@@ -796,6 +1270,24 @@ func matchesAny(user string, patterns []string) bool {
 	for _, p := range patterns {
 		name, _, _ := strings.Cut(p, "@")
 		if ok, _ := filepath.Match(name, user); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// deniedEverywhere is matchesAny for DenyUsers, where a pattern with a host
+// part refuses the account only from that host: the guards refuse only a
+// certain lockout, and "deny alice from 203.0.113.5" leaves alice every other
+// way in. A host part of wildcards alone ("alice@*", "*@*") is every host,
+// as sshd matches it, and so is a deny everywhere.
+func deniedEverywhere(user string, patterns []string) bool {
+	for _, p := range patterns {
+		_, host, bound := strings.Cut(p, "@")
+		if bound && strings.Trim(host, "*") != "" {
+			continue
+		}
+		if matchesAny(user, []string{p}) {
 			return true
 		}
 	}
@@ -890,6 +1382,10 @@ func guardSSHPort(port string, fw *FirewallStatus) error {
 // Port is the one directive written as several lines, one per port.
 func applyDirectives(content string, changes map[string]string, header bool) string {
 	seen := map[string]bool{}
+	spelled := map[string]string{}
+	for key := range changes {
+		spelled[sshKeyword(key)] = key
+	}
 	var out []string
 	// Everything from the first Match on applies only to whom it matches, so
 	// a line there is never the global value, and a directive added at the
@@ -922,6 +1418,12 @@ func applyDirectives(content string, changes map[string]string, header bool) str
 			if key == "match" {
 				conditional = []string{line}
 				continue
+			}
+			// A line under the other name of the same setting is the same
+			// setting: left alone, the earlier of the two would go on
+			// deciding it.
+			if written, ok := spelled[sshKeyword(key)]; ok {
+				key = written
 			}
 			value, managed := changes[key]
 			if !managed {
@@ -1011,7 +1513,8 @@ func writeSSHFile(path, content string) error {
 	}
 	mode := fileModeOr(path, 0o600)
 	if prev, err := os.ReadFile(path); err == nil {
-		os.WriteFile(path+".bak", prev, mode)
+		// The copy is a courtesy: one that cannot be written stops nothing.
+		_ = swapInFile(path+".bak", ".jd-sshd-*", prev, mode)
 	}
 	return replaceFile(path, content, mode)
 }
@@ -1019,28 +1522,43 @@ func writeSSHFile(path, content string) error {
 // replaceFile swaps content in whole: a reader sees the old file or the new
 // one, never half of either.
 func replaceFile(path, content string, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".jd-sshd-*")
+	return swapInFile(path, ".jd-sshd-*", []byte(content), mode)
+}
+
+// swapInFile is the one way this package's sshd, socket and jail files are
+// written: a temporary file beside path, its mode set on the open file
+// (never by name, which follows whatever link is put at that name once it is
+// closed), synced, then renamed over path. prefix names the temporary file,
+// starting with a dot and ending in no suffix a reader of the directory
+// globs.
+func swapInFile(path, prefix string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), prefix)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(content); err != nil {
-		tmp.Close()
+	err = func() error {
+		if _, err := tmp.Write(data); err != nil {
+			return err
+		}
+		if err := tmp.Chmod(mode); err != nil {
+			return err
+		}
+		return tmp.Sync()
+	}()
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
+	swapTempWritten(tmp.Name())
 	return os.Rename(tmp.Name(), path)
 }
+
+// swapTempWritten runs once the temporary file is written and closed, before
+// it is renamed over the file, for a test to swap a link in.
+var swapTempWritten = func(string) {}
 
 func fileModeOr(path string, fallback os.FileMode) os.FileMode {
 	if st, err := os.Stat(path); err == nil {

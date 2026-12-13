@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -40,7 +41,8 @@ type Exposure struct {
 // these is reachable from the operator's own devices and nothing else.
 var (
 	tailscaleNet    = mustCIDR("100.64.0.0/10")
-	tailscaleNets   = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+	tailscaleULA    = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+	tailscaleNets   = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), tailscaleULA}
 	loopbackNets    = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 	privatePrefixes = []netip.Prefix{
 		netip.MustParsePrefix("10.0.0.0/8"),
@@ -205,13 +207,17 @@ func privateInterfaces() (names []string, tailscaleIP string) {
 	if err != nil {
 		return []string{}, ""
 	}
-	return privateInterfacesFrom(ifaces, linkKind)
+	return privateInterfacesFrom(ifaces, linkKind, interfaceAddrs, tailnetSelfAddrs()...)
 }
 
 // overlayPrefixes name the overlay networks' devices by the names their
 // daemons give them: Tailscale's tailscale0, wg-quick's wg0, OpenVPN's tun0,
 // ZeroTier's zt plus the network's hash, Nebula's nebula1.
 var overlayPrefixes = []string{"tailscale", "wg", "tun", "zt", "nebula"}
+
+// notOverlayPrefixes share an overlay's prefix and are not one: tunl0 is the
+// kernel's IP-in-IP device, which Calico and the ipip module bring up.
+var notOverlayPrefixes = []string{"tunl"}
 
 // linkKind is the kernel's DEVTYPE for a device, which names a WireGuard
 // device whatever it was called: wg-quick names it after its file (home.conf
@@ -229,7 +235,50 @@ func linkKind(name string) string {
 	return ""
 }
 
-func privateInterfacesFrom(ifaces []net.Interface, kind func(string) string) (names []string, tailscaleIP string) {
+func interfaceAddrs(ifc net.Interface) []net.Addr {
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return nil
+	}
+	return addrs
+}
+
+// tailnetDevice reports whether a device is Tailscale's and its IPv4 address.
+// The surest sign is Tailscale's own word: the device that carries one of the
+// addresses `tailscale status` gives this node (own, `tailnetSelfAddrs`) is
+// the tailnet's, whatever it is called and with or without IPv6, and
+// Cloudflare WARP's device, which holds a CGNAT address too, never carries
+// one. Where Tailscale is absent or did not answer, the device is the one
+// named tailscale0 (tailscaled's name unless told otherwise with --tun), or
+// one holding an address in its own IPv6 prefix, which no other network hands
+// out.
+func tailnetDevice(ifc net.Interface, addrs []net.Addr, own []netip.Addr) (bool, string) {
+	is := strings.HasPrefix(ifc.Name, "tailscale")
+	ip := ""
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		addr, ok := netip.AddrFromSlice(ipn.IP)
+		if !ok {
+			continue
+		}
+		addr = addr.Unmap()
+		if addr.Is6() && tailscaleULA.Contains(addr) || slices.Contains(own, addr) {
+			is = true
+		}
+		if addr.Is4() && ip == "" {
+			ip = addr.String()
+		}
+	}
+	if !is {
+		return false, ""
+	}
+	return true, ip
+}
+
+func privateInterfacesFrom(ifaces []net.Interface, kind func(string) string, addrsOf func(net.Interface) []net.Addr, own ...netip.Addr) (names []string, tailscaleIP string) {
 	// Non-nil so a host with no tunnel device serialises as [], not null: the
 	// dashboard reads .length on it.
 	names = []string{}
@@ -238,35 +287,33 @@ func privateInterfacesFrom(ifaces []net.Interface, kind func(string) string) (na
 			continue
 		}
 		n := ifc.Name
-		isTailscale := strings.HasPrefix(n, "tailscale")
-		overlay := false
-		for _, prefix := range overlayPrefixes {
-			if strings.HasPrefix(n, prefix) {
-				overlay = true
-			}
+		var addrs []net.Addr
+		if addrsOf != nil {
+			addrs = addrsOf(ifc)
 		}
-		if !overlay && kind != nil && kind(n) == "wireguard" {
+		isTailscale, ip := tailnetDevice(ifc, addrs, own)
+		overlay := isTailscale || (kind != nil && kind(n) == "wireguard")
+		if !overlay && !hasAnyPrefix(n, notOverlayPrefixes) && hasAnyPrefix(n, overlayPrefixes) {
 			overlay = true
 		}
 		if !overlay {
 			continue
 		}
 		names = append(names, n)
-		if !isTailscale || tailscaleIP != "" {
-			continue
-		}
-		addrs, err := ifc.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, a := range addrs {
-			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil {
-				tailscaleIP = ipn.IP.String()
-				break
-			}
+		if isTailscale && tailscaleIP == "" {
+			tailscaleIP = ip
 		}
 	}
 	return names, tailscaleIP
+}
+
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // TailnetInterface is the Tailscale device that is up and its IPv4 address,
@@ -276,12 +323,15 @@ func TailnetInterface() (name, ip string) {
 	if err != nil {
 		return "", ""
 	}
+	return tailnetInterfaceFrom(ifaces, interfaceAddrs, tailnetSelfAddrs()...)
+}
+
+func tailnetInterfaceFrom(ifaces []net.Interface, addrsOf func(net.Interface) []net.Addr, own ...netip.Addr) (name, ip string) {
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || !strings.HasPrefix(ifc.Name, "tailscale") {
+		if ifc.Flags&net.FlagUp == 0 {
 			continue
 		}
-		_, ip := privateInterfacesFrom([]net.Interface{ifc}, nil)
-		if ip != "" {
+		if is, ip := tailnetDevice(ifc, addrsOf(ifc), own); is && ip != "" {
 			return ifc.Name, ip
 		}
 	}

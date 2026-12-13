@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -171,6 +172,11 @@ func suricataInterfaces(svc suricataService, layout suricataLayout, mode string)
 		}
 	}
 	switch {
+	// A move restarts a running Suricata, and systemd refuses that start
+	// while the unit's settings file is refused: the put-back's restart is
+	// refused too, and the engine was left stopped.
+	case svc.Refused != "" && svc.RefusedStops:
+		in.Reason = "Held until the settings file systemd refuses is fixed."
 	case mode == "ips" && svc.Queue:
 		in.Reason = "Inline mode reads a netfilter queue, not an interface."
 	case svc.Iface != "" && svc.IfaceFile == "":
@@ -356,7 +362,7 @@ func suricataRules(layout suricataLayout) SuricataRules {
 			r.Unloaded = suricataUpdateOutput
 		}
 	}
-	entries, err := os.ReadDir(hostPath(suricataSources))
+	entries, err := listDirNoWait(hostPath(suricataSources), suricataSourcesMax)
 	if err != nil {
 		return r
 	}
@@ -368,6 +374,11 @@ func suricataRules(layout suricataLayout) SuricataRules {
 	sort.Strings(r.Sources)
 	return r
 }
+
+// suricataSourcesMax bounds the listing of suricata-update's sources, as
+// every read of the page's poll is: a host enables a handful, and on the RHEL
+// family /var/lib/suricata is the suricata account's to fill.
+var suricataSourcesMax = 4096
 
 // latestCapture reads the newest stats event in the tail.
 func latestCapture(eve []byte) *SuricataCapture {
@@ -531,10 +542,17 @@ type SuricataInterfacePlan struct {
 	Interface string
 	Previous  string
 	// File is the file that changes.
-	File     string
-	content  string
-	original []byte
-	mode     os.FileMode
+	File string
+	// onHost is where File's links lead on the host, and open where this
+	// process writes it: the file the page read, and the one systemd and
+	// Suricata read, so a link stays a link.
+	onHost, open string
+	content      string
+	original     []byte
+	mode         os.FileMode
+	// uid and gid are the file's owner, kept by the write as its mode is:
+	// Rocky 9's /etc/sysconfig/suricata is suricata:root 0600.
+	uid, gid int
 	config   string
 }
 
@@ -563,16 +581,28 @@ func (s *Service) PlanSuricataInterface(ctx context.Context, iface string) (*Sur
 	} else {
 		plan.File = suricataConfigOf(svc)
 	}
-	path := hostPath(plan.File)
-	original, err := os.ReadFile(path)
+	// Read where the host's links lead, as the page read it: opened at this
+	// process's own path, an absolute link (/etc/default/suricata into
+	// /usr/share) led into the dashboard's container, and the rename that
+	// writes it would have put a file in the link's place.
+	onHost, open, err := resolveHostOpen(plan.File)
 	if err != nil {
 		return nil, err
 	}
-	st, err := os.Stat(path)
+	f, st, err := openHostResolved(onHost, open)
 	if err != nil {
 		return nil, err
 	}
-	plan.original, plan.mode = original, st.Mode().Perm()
+	original, err := readAtMost(f, plan.File, suricataConfigMax)
+	f.Close()
+	if err != nil {
+		return nil, err
+	}
+	plan.onHost, plan.open = onHost, open
+	plan.original, plan.mode, plan.uid, plan.gid = original, st.Mode().Perm(), -1, -1
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		plan.uid, plan.gid = int(sys.Uid), int(sys.Gid)
+	}
 	if svc.IfaceFile != "" {
 		plan.content, err = setEnvInterface(string(original), svc.IfaceVar, svc.Iface, iface)
 		plan.Previous = svc.Iface
@@ -611,16 +641,34 @@ func setEnvInterface(body, name, old, iface string) (string, error) {
 // back. The environment file is not something -T reads, so for it the
 // restart is the test.
 func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInterfacePlan, out LineWriter) error {
-	path := hostPath(plan.File)
-	out.Status("Writing %s", plan.File)
-	if err := writeFileKeepingMode(path, []byte(plan.content), plan.mode); err != nil {
+	path := plan.open
+	if path == "" {
+		path = hostPath(plan.File)
+	}
+	if plan.onHost != "" && plan.onHost != plan.File {
+		out.Status("Writing %s, where %s leads", plan.onHost, plan.File)
+	} else {
+		out.Status("Writing %s", plan.File)
+	}
+	// The plan was read when the request came; what is there now is
+	// written over only while it is still what was read, so an edit made
+	// in between, by hand or by another move, is not lost.
+	if now, err := suricataFileNow(plan, path); err != nil || !bytes.Equal(now, plan.original) {
+		return fmt.Errorf("%s changed since the page read it, so nothing was written; open the page again to see it as it is", plan.File)
+	}
+	if err := writeFileKeepingOwner(path, []byte(plan.content), plan.mode, plan.uid, plan.gid); err != nil {
 		return err
 	}
 	forgetSuricataLayout()
+	// The put-back is made only over the job's own change: the test and
+	// the restart take minutes, and an edit made meanwhile stays.
 	restore := func(why string) error {
 		out.Status("%s — putting the previous file back", why)
 		defer forgetSuricataLayout()
-		return writeFileKeepingMode(path, plan.original, plan.mode)
+		if now, err := suricataFileNow(plan, path); err != nil || !bytes.Equal(now, []byte(plan.content)) {
+			return fmt.Errorf("%s was changed by something else meanwhile and was left as it is", plan.File)
+		}
+		return writeFileKeepingOwner(path, plan.original, plan.mode, plan.uid, plan.gid)
 	}
 	out.Status("Testing the configuration with suricata -T")
 	if text, err := runLong(ctx, 2*time.Minute, "suricata", "-T", "-c", plan.config); err != nil {
@@ -630,37 +678,45 @@ func (s *Service) ApplySuricataInterface(ctx context.Context, plan *SuricataInte
 		}
 		return fmt.Errorf("suricata rejected the configuration; the previous interface %s was kept", plan.Previous)
 	}
+	// Read back as the page reads it: a drop-in's Environment=, an include
+	// in suricata.yaml or a second af-packet entry can still name the old
+	// interface, and a move that changed a file and not the capture is not
+	// one.
+	// The old interface still named beside the new one is no move either:
+	// Suricata captures on both, and on one the server lacks it fails to
+	// start. Nothing read back is not taken for a move.
+	if now := suricataCapturesOn(ctx); !slices.Contains(now, plan.Interface) || slices.Contains(now, plan.Previous) {
+		why := "Suricata would still capture on " + strings.Join(now, ", ")
+		if len(now) == 0 {
+			why = "Where Suricata captures could not be read back"
+		}
+		if rerr := restore(why); rerr != nil {
+			return fmt.Errorf("%s did not move the capture and restoring it failed: %w", plan.File, rerr)
+		}
+		if len(now) == 0 {
+			return fmt.Errorf("%s was changed and where Suricata captures could not be read back, so the file was put back", plan.File)
+		}
+		return fmt.Errorf("%s was changed and Suricata would still capture on %s: something else names its interface, so the file was put back",
+			plan.File, strings.Join(now, ", "))
+	}
 	active, _ := run(ctx, "systemctl", "is-active", "suricata")
 	if strings.TrimSpace(active) != "active" {
 		out.Status("Suricata is not running; it captures on %s when it starts", plan.Interface)
 		return nil
 	}
 	out.Status("Restarting Suricata onto %s", plan.Interface)
-	if text, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataStayedUp(ctx) {
+	if text, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !settledActive(ctx) {
 		lines(out, text)
 		if rerr := restore("Suricata did not come back"); rerr != nil {
 			return fmt.Errorf("suricata did not restart on %s and restoring the file failed: %w", plan.Interface, rerr)
 		}
-		if _, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !suricataStayedUp(ctx) {
+		if _, err := runLong(ctx, 2*time.Minute, "systemctl", "restart", "suricata"); err != nil || !settledActive(ctx) {
 			return fmt.Errorf("suricata did not restart on %s, and did not come back on %s either", plan.Interface, plan.Previous)
 		}
 		return fmt.Errorf("suricata did not restart on %s; it is back on %s", plan.Interface, plan.Previous)
 	}
 	out.Status("Suricata captures on %s", plan.Interface)
 	return nil
-}
-
-// suricataStayedUp is the service still active a moment after a restart. The
-// unit forks (-D) before the capture threads bind the interface, so a restart
-// onto an interface Suricata cannot open reports active and dies a second
-// later; read at once, that read as a move that worked.
-func suricataStayedUp(ctx context.Context) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case <-time.After(suricataSettle):
-	}
-	return suricataActive(ctx)
 }
 
 // UpdateSuricataRules fetches the rule set with suricata-update — which tests
@@ -745,6 +801,29 @@ func (s *Service) StartSuricata(ctx context.Context, out LineWriter) error {
 	return nil
 }
 
+// settledActive is Suricata running a settle after a restart: a unit that
+// forks reports started before a capture that cannot open stops it.
+func settledActive(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(suricataSettle):
+	}
+	return suricataActive(ctx)
+}
+
+// suricataCapturesOn is where Suricata will capture as the page reads it: the
+// interface its command line names, with the environment expanded, else
+// suricata.yaml's af-packet entries as Suricata resolves them.
+func suricataCapturesOn(ctx context.Context) []string {
+	forgetSuricataLayout()
+	svc := readSuricataService(ctx)
+	if svc.Iface != "" {
+		return []string{svc.Iface}
+	}
+	return readSuricataLayout(ctx, svc.Config).AfPacket
+}
+
 // suricataSettle is how long a start is given before it is believed.
 var suricataSettle = 3 * time.Second
 
@@ -771,25 +850,60 @@ var runLong = func(ctx context.Context, limit time.Duration, name string, args .
 	return string(out), err
 }
 
-// writeFileKeepingMode replaces a file through a temporary file beside it.
-func writeFileKeepingMode(path string, data []byte, mode os.FileMode) error {
+// suricataFileNow is what the file the interface change writes holds now,
+// read as the plan read it.
+func suricataFileNow(plan *SuricataInterfacePlan, path string) ([]byte, error) {
+	var f *os.File
+	var err error
+	if plan.open != "" {
+		f, _, err = openHostResolved(plan.onHost, plan.open)
+	} else {
+		f, _, err = openRegularNoWait(path, false)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readAtMost(f, plan.File, suricataConfigMax)
+}
+
+// writeFileKeepingOwner replaces a file through a temporary file beside it,
+// with the mode, owner and group it had (-1 leaves an id as the new file has
+// it): a file made new is root's, and Rocky 9's /etc/sysconfig/suricata is
+// suricata:root 0600.
+//
+// The owner and mode are set on the open temporary file, never by its name:
+// on the RHEL family /etc/suricata, where suricata.yaml is written, is the
+// suricata account's, which can put a link in the temporary file's place
+// once it is closed, and a chmod by name follows it (to /etc/shadow, say).
+func writeFileKeepingOwner(path string, data []byte, mode os.FileMode, uid, gid int) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".jd-suricata-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	err = func() error {
+		if _, err := tmp.Write(data); err != nil {
+			return err
+		}
+		if uid >= 0 || gid >= 0 {
+			if err := tmp.Chown(uid, gid); err != nil {
+				return err
+			}
+		}
+		// After the chown, which clears set-id bits.
+		return tmp.Chmod(mode)
+	}()
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	if err := keepOwner(tmp.Name(), path); err != nil {
-		return err
-	}
+	suricataTempWritten(tmp.Name())
 	return os.Rename(tmp.Name(), path)
 }
+
+// suricataTempWritten runs once the temporary file is written and closed,
+// before it is renamed over the file, for a test to swap a link in.
+var suricataTempWritten = func(string) {}

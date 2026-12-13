@@ -1,5 +1,5 @@
 import type { DotTone } from "@/components/tone"
-import type { SSHDConfig, SSHSetting } from "@/lib/types"
+import type { JobStatus, SSHDConfig, SSHSetting } from "@/lib/types"
 import { plural } from "@/lib/format"
 
 /**
@@ -437,4 +437,29 @@ export function addedPorts(config: SSHDConfig, staged: string | undefined) {
   if (staged === undefined) return []
   const now = new Set(config.ports)
   return staged.split(/[\s,]+/).filter((port) => port !== "" && !now.has(port))
+}
+
+/**
+ * The draft once the apply job it was sent with has finished: a failed or
+ * cancelled job put the previous files back, so the change it carried is
+ * staged again (under anything staged since), and the reader can fix and
+ * save it rather than enter it twice. Undefined while the job runs.
+ */
+export function draftAfterJob(
+  pending: Record<string, string>,
+  sent: Record<string, string>,
+  status: JobStatus | undefined,
+): Record<string, string> | undefined {
+  if (status === "succeeded") return pending
+  if (status === "failed" || status === "cancelled") return { ...sent, ...pending }
+  return undefined
+}
+
+/**
+ * The Match blocks that set a staged directive: the change is global, and
+ * each keeps its own value for whom it matches. The dashboard's own blocks
+ * (the backup partners') are left out.
+ */
+export function matchesSetting(config: SSHDConfig, key: string) {
+  return (config.matchBlocks ?? []).filter((block) => !block.own && block.keys?.includes(key))
 }
