@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // The sources the login record is read from, said in every answer so the page
@@ -772,8 +773,14 @@ func startSSHDRead(ctx context.Context, since time.Time) *sshdRead {
 	readCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	rd := &sshdRead{since: since, done: make(chan struct{}), stop: stop}
 	sshdCache.read = rd
-	go func() {
-		scan, err := readSSHDEvents(readCtx, since)
+	safego.Once(nil, "sshd login read", func() {
+		// A fault in the read comes back as its error, so the requests waiting
+		// on done are answered rather than left hanging on a read that died.
+		var scan *sshdScan
+		err := safego.Try(nil, "sshd login read", func() (err error) {
+			scan, err = readSSHDEvents(readCtx, since)
+			return err
+		})
 		stop()
 		sshdCache.mu.Lock()
 		// A read forgotten while it ran (resetLoginCaches) is not cached.
@@ -787,7 +794,7 @@ func startSSHDRead(ctx context.Context, since time.Time) *sshdRead {
 		}
 		close(rd.done)
 		sshdCache.mu.Unlock()
-	}()
+	})
 	return rd
 }
 
