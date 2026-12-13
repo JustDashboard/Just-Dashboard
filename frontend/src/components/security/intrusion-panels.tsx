@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { Play, RefreshClockwise, ShieldOff, Slash } from "@/components/icons"
@@ -8,7 +8,6 @@ import { get, post } from "@/lib/api"
 import type { LensReading } from "@/lib/log/lenses"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import type { BlockedEntry, BlocksView, CrowdSecView, SSHDConfig, SuricataView } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -16,12 +15,10 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import type { FindingAction } from "@/components/finding-list"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { LoadingRows } from "@/components/loading"
 import type { ServiceLogsProps } from "@/components/logs/service-logs"
 import { PageContext } from "@/components/page"
 import { Status } from "@/components/status-dot"
-import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import type { Verb } from "@/components/verbs"
 import { BanDialog, banKey, type BanTarget } from "@/components/security/ban-dialog"
 import { CrowdSecPanel } from "@/components/security/crowdsec-panel"
@@ -47,25 +44,14 @@ import { useHostLog } from "@/components/security/log-section"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { SuricataPanel } from "@/components/security/suricata-panel"
-
-/** The page's gutter, said once for the head, the strip and the reading views. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * The line and the strip stand on the reading views' own column, so the page
- * has one left edge at every width rather than a head at the sheet's edge
- * over a column centred under it. A workbench view still takes the sheet.
- */
-const HEAD = "mx-auto w-full max-w-[1440px]"
-
-/** A reading view's column: every block on one left edge and one width. */
-const READING = cn(
-  "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
-  GUTTER,
-)
-
-/** A workbench view: the window's height, the sheet's edges, no frame of its own. */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
+import {
+  HEAD_LINE,
+  LogPaneWaiting,
+  ReadingView,
+  ViewHead,
+  ViewStrip,
+  WorkbenchView,
+} from "@/components/security/view-frame"
 
 const LABELS: Record<IntrusionTab, string> = {
   overview: "Overview",
@@ -86,10 +72,10 @@ const LABELS: Record<IntrusionTab, string> = {
  * Suricata reads the packets. They are not alternatives (a server can run all
  * three), so the page opens on what is true of them together: its line with
  * the worst thing true of any engine as its state and Ban as its command,
- * then the Overview, which is the findings, the engines table and every
+ * then the Overview, which is the findings, the three engine cards and every
  * address anything refuses. Each engine that is installed is a view of its
- * own; one that is not is a row of the engines table with its way to
- * install it. The engines' logs are the Log view, a workbench.
+ * own; one that is not is a card among the engines with its way to install
+ * it. The engines' logs are the Log view, a framed pane held to the window.
  *
  * Until 0.9.3 a picture stood under the line (the internet, this server and
  * a tile per engine, two of them "not installed" placeholders) and the
@@ -176,19 +162,30 @@ export function IntrusionPanels() {
   // A count on the fail2ban view opens the Log view narrowed to its lines.
   const [ask, setAsk] = useState<ServiceLogsProps["ask"]>()
   const [logSource, setLogSource] = useState<string>()
+  // Counted apart from the ask, so one asked after the ask was let go is new.
+  const asked = useRef(0)
   const pressLog = useCallback(
     (reading?: LensReading) => {
       setLogSource(fail2banLog.data?.id)
-      if (reading)
-        setAsk((prev) => ({
-          key: String(Number(prev?.key ?? 0) + 1),
+      if (reading) {
+        asked.current += 1
+        setAsk({
+          key: String(asked.current),
           fields: reading.fields ?? {},
           levels: reading.levels ?? [],
-        }))
+        })
+      }
       setTab("log")
     },
     [fail2banLog.data?.id, setTab],
   )
+  // The pane takes the ask and the source as it mounts, and it mounts each
+  // time the Log view opens: held after it closed, they narrowed again a log
+  // the reader had since cleared, and put it back on fail2ban's lines.
+  if (tab !== "log" && (ask || logSource)) {
+    setAsk(undefined)
+    setLogSource(undefined)
+  }
 
   const refreshAll = () => {
     blocks.refresh()
@@ -284,7 +281,12 @@ export function IntrusionPanels() {
             }
           : undefined
       case "tab":
-        return { label: finding.label, onClick: () => setTab(r.tab) }
+        // Install is an administrator's; a reader is opened the view that
+        // names the package, as the Start remedy does.
+        return {
+          label: !admin && finding.label.startsWith("Install") ? "Open" : finding.label,
+          onClick: () => setTab(r.tab),
+        }
       case "href":
         return { label: finding.label, href: r.href }
       case "release":
@@ -347,17 +349,15 @@ export function IntrusionPanels() {
     label: LABELS[key],
     count: key === "overview" && findings.length > 0 ? findings.length : undefined,
   }))
-  const reading = (view: IntrusionTab) =>
-    cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
 
   return (
     <>
-      <div className={cn(HEAD, "flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <ViewHead>
         <PageContext eyebrow="Security" title="Intrusion prevention" />
         <IdentityHeader
           label="About intrusion prevention"
           slot="intrusion-identity"
-          className="border-b-0 pb-0"
+          className={HEAD_LINE}
           fallback={ShieldOff}
           title="Intrusion prevention"
           state={
@@ -389,58 +389,47 @@ export function IntrusionPanels() {
           command={line.command}
           menu={line.menu}
         />
-      </div>
+      </ViewHead>
 
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-        <ViewTabList
-          label="Views of intrusion prevention"
-          views={views}
-          value={tab}
-          className={cn(HEAD, "mt-3", GUTTER)}
-        />
+        <ViewStrip label="Views of intrusion prevention" views={views} value={tab} />
 
-        <TabsContent value="overview" className={reading("overview")}>
-          <div className={READING}>
-            <IntrusionOverview
-              findings={findings}
-              remedy={remedy}
-              engines={engines}
-              onOpen={setTab}
-              blocks={blocks}
-              client={client}
-              admin={admin}
-              destroy={can("destructive")}
-              confirm={confirm}
+        <ReadingView value="overview" open={tab === "overview"}>
+          <IntrusionOverview
+            findings={findings}
+            remedy={remedy}
+            engines={engines}
+            onOpen={setTab}
+            blocks={blocks}
+            client={client}
+            admin={admin}
+            destroy={can("destructive")}
+            confirm={confirm}
+            onChanged={changed}
+          />
+        </ReadingView>
+        <ReadingView value="fail2ban" open={tab === "fail2ban"}>
+          {tab === "fail2ban" && (
+            <Fail2banPanel
+              view={fail2ban}
+              log={fail2banLog}
               onChanged={changed}
+              onPress={pressLog}
             />
-          </div>
-        </TabsContent>
-        <TabsContent value="fail2ban" className={reading("fail2ban")}>
-          <div className={READING}>
-            {tab === "fail2ban" && (
-              <Fail2banPanel
-                view={fail2ban}
-                log={fail2banLog}
-                onChanged={changed}
-                onPress={pressLog}
-              />
-            )}
-          </div>
-        </TabsContent>
-        <TabsContent value="crowdsec" className={reading("crowdsec")}>
-          <div className={READING}>
-            {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
-          </div>
-        </TabsContent>
-        <TabsContent value="suricata" className={reading("suricata")}>
-          <div className={READING}>{tab === "suricata" && <SuricataPanel view={suricata} />}</div>
-        </TabsContent>
-        <TabsContent value="log" className={WORKBENCH_PANE}>
+          )}
+        </ReadingView>
+        <ReadingView value="crowdsec" open={tab === "crowdsec"}>
+          {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
+        </ReadingView>
+        <ReadingView value="suricata" open={tab === "suricata"}>
+          {tab === "suricata" && <SuricataPanel view={suricata} />}
+        </ReadingView>
+        <WorkbenchView value="log">
           {tab === "log" &&
-            (state === undefined && !fail2ban.data ? (
-              <div className={cn(HEAD, "py-6", GUTTER)}>
-                <LoadingRows rows={8} hold />
-              </div>
+            // Until an engine gives the Log a source: fail2ban answering
+            // "not installed" before CrowdSec does left an empty view.
+            (state === undefined && !fail2ban.data?.available ? (
+              <LogPaneWaiting label="Reading the engines' logs" />
             ) : (
               <IntrusionLog
                 fail2ban={fail2ban.data?.available ? fail2banLog : undefined}
@@ -451,7 +440,7 @@ export function IntrusionPanels() {
                 onChanged={changed}
               />
             ))}
-        </TabsContent>
+        </WorkbenchView>
       </Tabs>
 
       <BanDialog

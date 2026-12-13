@@ -30,7 +30,6 @@ import {
   LoginList,
   LoginTable,
   NothingRow,
-  READING,
   TABLE_ROW,
   noRecord,
 } from "@/components/security/logins-table"
@@ -87,14 +86,14 @@ export function SessionsView({
   const findings = found.map((finding) => findingRow(finding, { ending, blocking, denied, admin }))
 
   return (
-    <div className={READING}>
+    <>
       <NeedsAttention findings={findings} slot="login-findings" />
       {/* No count: the tab and the line's state both carry it. */}
       <Section title="Signed in now">
         <SessionsTable poll={sessions} end={ending} />
       </Section>
       {ending.dialog}
-    </div>
+    </>
   )
 }
 

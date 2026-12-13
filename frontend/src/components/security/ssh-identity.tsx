@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import type { SSHDConfig } from "@/lib/types"
 import { sshRunning, sshVerdict } from "@/components/security/ssh-model"
+import { HEAD_LINE } from "@/components/security/view-frame"
 
 /**
  * sshd's line, as every Security page opens: its name and the port in the
@@ -46,6 +47,7 @@ export function SSHIdentity({
     <IdentityHeader
       label="About sshd"
       slot="ssh-identity"
+      className={HEAD_LINE}
       fallback={SecureConnection}
       title={
         <span className="flex items-baseline gap-2">
@@ -115,6 +117,7 @@ export function SSHIdentityWaiting() {
   return (
     <IdentityHeader
       slot="ssh-identity"
+      className={HEAD_LINE}
       fallback={SecureConnection}
       title="sshd"
       state={<Status tone="unknown" label="reading" />}

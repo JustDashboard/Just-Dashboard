@@ -3,9 +3,8 @@
 import { useState } from "react"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { KeyedAccount, LoginSession, SSHDConfig, SSHHostKey } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { Panel, PanelHeader } from "@/components/panel"
-import { Address } from "@/components/security/marks"
+import { Address, addressTitle } from "@/components/security/marks"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -51,8 +50,8 @@ export function WaysTable({
       <Table aria-label="How a login gets in">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-48 pl-5">Way</TableHead>
-            <TableHead className="w-56">State</TableHead>
+            <TableHead className="w-44 pl-5">Way</TableHead>
+            <TableHead className="w-44">State</TableHead>
             {/* In a narrow panel the detail had room for a letter or two: it is left out. */}
             <TableHead className="hidden @2xl:table-cell">Detail</TableHead>
             <TableHead className="w-24 pr-5">
@@ -209,7 +208,10 @@ export function shortType(type: string) {
 
 /**
  * The server's own keys, as a client is asked to trust them on its first
- * connection: what to compare that prompt with.
+ * connection: what to compare that prompt with. Where the file is drawn
+ * beside it (from `lg`) the fingerprint keeps its whole width and the file's
+ * path gives way, whole in its hover; on a phone the fingerprint is cut, and
+ * its hover holds it whole.
  */
 export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   return (
@@ -218,9 +220,9 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
       <Table aria-label="Host keys">
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-5">Type</TableHead>
+            <TableHead className="w-36 pl-5">Type</TableHead>
             <TableHead>Fingerprint</TableHead>
-            <TableHead className="hidden pr-5 lg:table-cell">File</TableHead>
+            <TableHead className="hidden w-full pr-5 lg:table-cell">File</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -234,8 +236,17 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
                   ) : null}
                 </span>
               </TableCell>
-              <TableCell className="max-w-0 truncate font-mono">{key.fingerprint}</TableCell>
-              <TableCell className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell">
+              <TableCell
+                data-slot="host-key-fingerprint"
+                className="max-w-0 truncate font-mono max-lg:pr-5 lg:max-w-none"
+                title={key.fingerprint}
+              >
+                {key.fingerprint}
+              </TableCell>
+              <TableCell
+                className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell"
+                title={key.file}
+              >
                 {key.file}
               </TableCell>
             </TableRow>
@@ -246,7 +257,13 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   )
 }
 
-/** Who is signed in over SSH now, with the way to the Logins page that can end a session. */
+/**
+ * Who is signed in over SSH now, with the way to the Logins page that can end
+ * a session. Beside the ways in from `2xl` it has under 500px, and an IPv6
+ * address is up to 39 characters: the address takes the room the other
+ * columns leave and is cut there, whole in its hover, so a row never grows
+ * a line and the table never scrolls sideways. An IPv4 address fits whole.
+ */
 export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
   return (
     <Panel framed data-slot="ssh-sessions">
@@ -259,8 +276,8 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
         <TableHeader>
           <TableRow>
             <TableHead className="pl-5">Account</TableHead>
-            <TableHead>From</TableHead>
-            <TableHead>Since</TableHead>
+            <TableHead className="w-full">From</TableHead>
+            <TableHead className="max-md:pr-5">Since</TableHead>
             <TableHead className="hidden pr-5 md:table-cell">Terminal</TableHead>
           </TableRow>
         </TableHeader>
@@ -268,18 +285,22 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
           {sessions.map((session) => (
             <TableRow key={`${session.tty}-${session.pid ?? session.user}`}>
               <TableCell className="pl-5 font-mono">{session.user}</TableCell>
-              <TableCell className="max-w-0">
-                <Address ip={session.from} />
+              {/* The cell's hover is the address's: the mark's own names only
+                  the place, and it would stand over the cell's. */}
+              <TableCell
+                data-slot="session-from"
+                className="max-w-0"
+                title={addressTitle(session.from)}
+              >
+                <Address ip={session.from} className="pointer-events-none flex" />
               </TableCell>
               <TableCell
-                className="numeric whitespace-nowrap text-muted-foreground"
+                className="whitespace-nowrap text-muted-foreground max-md:pr-5"
                 title={session.loginTime ? timestamp(session.loginTime) : undefined}
               >
                 {session.loginTime ? relativeTime(session.loginTime) : null}
               </TableCell>
-              <TableCell
-                className={cn("hidden pr-5 font-mono text-muted-foreground md:table-cell")}
-              >
+              <TableCell className="hidden pr-5 font-mono text-muted-foreground md:table-cell">
                 {session.tty}
               </TableCell>
             </TableRow>

@@ -72,7 +72,7 @@ tab stop: the title is the keyboard's way in.
 
 ## OpenCard
 
-`OpenCard({ index, onOpen, href, title, titleHint, mark, aside, subtitle, media, menu, foot, children })`:
+`OpenCard({ index, onOpen, href, title, titleHint, mark, aside, subtitle, media, menu, foot, arrow, children })`:
 `BlurFade`, the lit edge, the surface press, the title button, the arrow and the menu, in that order.
 
 - `media`: a preview across the card's top (a drawing).
@@ -80,8 +80,12 @@ tab stop: the title is the keyboard's way in.
 - `subtitle`: the lines under the name.
 - `children`: the body; `foot`: the card's floor, pushed down so a run of cards lines its feet up.
 - `href` is what a modified press opens in a new tab; `onOpen` is the plain press.
+- `arrow={false}` drops the arrow (*No arrow on a card* in the standard); the menu, when there is
+  one, still ends the line.
 
-`RepoCard` (Git), `DrawingCard` (Excalidraw) and the Overview's workspace card use it. The deploy
+`RepoCard` (Git), `DrawingCard` (Excalidraw), the Overview's workspace card and Intrusion's engine
+cards (`security/intrusion-overview.tsx`, no arrow; a reader's Suricata card, which opens nothing,
+is a plain card on the same ground instead) use it. The deploy
 and database fleet cards still carry the shell by hand.
 
 ## States

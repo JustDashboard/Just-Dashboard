@@ -54,25 +54,57 @@ export function jailProduct(name: string): string | undefined {
   return hasProductLogo(id) ? id : undefined
 }
 
+// wtmp writes a hostname where the resolver gave it one, and a boot record's
+// "from" is the kernel version: neither is anywhere, so neither takes a mark.
+function isAddress(ip: string) {
+  return /^[0-9a-f.:]+$/i.test(ip) && /[.:]/.test(ip)
+}
+
+/**
+ * An address whole and the network it is on, for the hover of a cell that may
+ * cut it. `shown` is what the cell writes, where that is more than the bare
+ * address: a range's prefix length.
+ */
+export function addressTitle(ip: string, shown = ip): string {
+  return isAddress(ip) ? `${shown}, ${networkOf(ip).label}` : shown
+}
+
 /**
  * An address in a table, with the network it is on drawn before it: the
  * tailnet as Tailscale's mark, the rest as a glyph for the place. A column of
  * forty addresses is scanned for the one that is not on the tailnet before
  * any of them is read, which is the whole reason the Connections page exists.
  */
-export function Address({ ip, className }: { ip: string; className?: string }) {
-  // wtmp writes a hostname where the resolver gave it one, and a boot
-  // record's "from" is the kernel version: neither is anywhere, so neither
-  // takes a mark.
-  if (!/^[0-9a-f.:]+$/i.test(ip) || !/[.:]/.test(ip)) {
-    return <span className={cn("font-mono", className)}>{ip}</span>
+export function Address({
+  ip,
+  className,
+  title,
+}: {
+  ip: string
+  className?: string
+  /**
+   * The hover, where the address may be cut: `addressTitle`, so the whole
+   * value is said. Without it the hover names only the network.
+   */
+  title?: string
+}) {
+  // A name is cut as an address is, so a reverse-DNS host in a narrow cell
+  // ends in an ellipsis rather than over the cell beside it. Held to its
+  // parent's width either way: in a line that is cut itself, an inline box
+  // wider than the line was hidden whole behind the line's ellipsis.
+  if (!isAddress(ip)) {
+    return (
+      <span className={cn("inline-flex max-w-full min-w-0 items-center", className)} title={title}>
+        <span className="truncate font-mono">{ip}</span>
+      </span>
+    )
   }
   const network = networkOf(ip)
   const Glyph = NETWORK_GLYPH[network.kind]
   return (
     <span
-      className={cn("inline-flex min-w-0 items-center gap-1.5", className)}
-      title={network.label}
+      className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", className)}
+      title={title ?? network.label}
     >
       {network.product ? (
         <ProductGlyph id={network.product} />

@@ -31,12 +31,12 @@ import {
   type LoginView,
 } from "@/components/security/logins-reading"
 import { SessionsView } from "@/components/security/logins-sessions"
-import { GUTTER, HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
+import { HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
+import { HEAD_LINE, ReadingView, ViewHead, ViewStrip } from "@/components/security/view-frame"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { Status } from "@/components/status-dot"
-import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 
@@ -122,15 +122,11 @@ export function LoginsPanels() {
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
       <Page fill="workspace">
-        {/* The line and the strip stand on the views' own column, so the page
-            has one left edge at every width rather than a head at the sheet's
-            edge over a column centred under it. */}
-        <div
-          className={cn(
-            "mx-auto flex w-full max-w-[1440px] min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6",
-            GUTTER,
-          )}
-        >
+        {/* The line, the strip and every view stand on one column
+            (`view-frame.tsx`), as on the section's other pages: each view is
+            a `ReadingView`, which scrolls in its own box, so a table's
+            heading holds to the top of it. */}
+        <ViewHead>
           <PageContext title="Logins" />
           <LoginsIdentity
             hostname={host?.hostname}
@@ -141,13 +137,13 @@ export function LoginsPanels() {
             admin={admin}
             refresh={refresh}
           />
-        </div>
+        </ViewHead>
         <Tabs
           value={tab}
           onValueChange={(next) => setTab(next)}
           className="flex min-h-0 flex-1 flex-col gap-0"
         >
-          <ViewTabList
+          <ViewStrip
             label="Views of the login record"
             views={[
               { key: "sessions", label: "Sessions", count: sessions.data?.length, countRoom: 2 },
@@ -164,9 +160,8 @@ export function LoginsPanels() {
                 : []),
             ]}
             value={tab}
-            className={cn("mx-auto mt-3 w-full max-w-[1440px]", GUTTER)}
           />
-          <TabsContent value="sessions" className={scroller(tab === "sessions")}>
+          <ReadingView value="sessions" open={tab === "sessions"}>
             <SessionsView
               sessions={sessions}
               history={history}
@@ -176,8 +171,8 @@ export function LoginsPanels() {
               admin={admin}
               onBlocked={refreshFirewall}
             />
-          </TabsContent>
-          <TabsContent value="history" className={scroller(tab === "history")}>
+          </ReadingView>
+          <ReadingView value="history" open={tab === "history"}>
             {visited.has("history") && (
               <HistoryView
                 history={history}
@@ -188,9 +183,9 @@ export function LoginsPanels() {
                 }}
               />
             )}
-          </TabsContent>
+          </ReadingView>
           {admin && (
-            <TabsContent value="failed" className={scroller(tab === "failed")}>
+            <ReadingView value="failed" open={tab === "failed"}>
               {visited.has("failed") && (
                 <FailedView
                   summary={summary}
@@ -204,16 +199,13 @@ export function LoginsPanels() {
                   }}
                 />
               )}
-            </TabsContent>
+            </ReadingView>
           )}
         </Tabs>
       </Page>
     </Workspace>
   )
 }
-
-/** A reading view scrolls in its own box, so a table's heading holds to the top of it. */
-const scroller = (open: boolean) => cn("min-h-0 flex-1 overflow-y-auto", open && "animate-rise")
 
 /**
  * The line the page opens on: this server, how many are signed in, and a
@@ -249,6 +241,7 @@ function LoginsIdentity({
       mark={platformProduct(platform)}
       fallback={SignIn}
       label="Logins on this server"
+      className={HEAD_LINE}
       title={<span className="truncate">{hostname || "This server"}</span>}
       loading={waiting}
       state={

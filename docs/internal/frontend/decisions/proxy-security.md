@@ -25,15 +25,18 @@ row. SSH's doors, `ssh-picture.tsx` (removed), went in 0.9.3 at the operator's r
 facts are its Overview's findings and the table of how a login gets in, which say what is wrong and
 open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
-sets its directives in one centred column of `SettingSection`s behind the product's save bar (its
-Settings view since 0.9.3), and
+sets its directives in a column of `SettingSection`s behind the product's save bar (its Settings
+view since 0.9.3; centred until 13 Dec 2026, at the column's left edge beside an index of its
+sections since, below), and
 Intrusion's jail choices carry their watched service's mark, state and comparable readings (both
 are described in the next paragraph). Firewall and
 Intrusion each end on their own log (SSH did until 0.9.3, when its auth log became the Log view, a
-workbench to the sheet's edges, and its day's counts moved to its Overview as presses into it) — the auth log, the firewall's log, fail2ban's Activity — read
+workbench to the sheet's edges until 13 Dec 2026 and a framed pane in the views' column since, and
+its day's counts moved to its Overview as presses into it) — the auth log, the firewall's log, fail2ban's Activity — read
 through its lens in one `Pane` under a title across the page, since a log needs the width a rail or a
 half row does not have; the last day's counts are on Firewall's picture's nodes and were `ReadingLine`s
-on SSH and Intrusion (0.8.7) until 0.9.3 made them a table (`DayCounts`, below), and an attacker's address is blocked from the line it is on. Repeat offenders
+on SSH and Intrusion (0.8.7) until 0.9.3 made them a table (`DayCounts`, below; figure tiles since
+13 Dec 2026), and an attacker's address is blocked from the line it is on. Repeat offenders
 therefore take Intrusion's row alone. Logins and Network combine related facts into fewer,
 richer columns: an account and its terminal, an
 interface and its kind. Their action columns are always drawn. Connections lists each address as a
@@ -50,12 +53,14 @@ it out with every picture (*No illustrations* in `standard.md`), and the page is
 now: the line, then a view strip. **Overview** (`intrusion-overview.tsx`, the default) is findings
 (`intrusionFindings`, unit-tested: nothing installed, fail2ban stopped, a jail on a missing log,
 your own address banned, CrowdSec with no bouncer, sshd taking passwords with no sshd jail), the
-three engines as one framed table a row each, and every address anything refuses (`blocks-panel.tsx`).
-An engine that is not installed is a row of that table with Install, not a tab; the strip remembers
+three engines (one framed table a row each until 13 Dec 2026, three cards since, below), and every
+address anything refuses (`blocks-panel.tsx`). An engine that is not installed is among them with
+Install (a row of that table, then a card), not a tab; the strip remembers
 the engines it last showed (`security.intrusion.engines`) so it holds still while they are asked.
-`?tab=fail2ban|crowdsec|suricata` opens an engine, `?tab=log` the engines' logs as one workbench
-(`intrusion-log.tsx`; the fail2ban view's last-day readings each open it narrowed), and the old
-`?tab=blocked` and `?tab=jails` land on the Overview and on fail2ban. Each engine`?tab=blocked`. Each engine's view opens on its own line (`engine-head.tsx`), one step down from the
+`?tab=fail2ban|crowdsec|suricata` opens an engine, `?tab=log` the engines' logs as one log (a
+workbench to the sheet's edges until 13 Dec 2026, a framed pane in the views' column since;
+`intrusion-log.tsx`; the fail2ban view's last-day counts each open it narrowed), and the old
+`?tab=blocked` and `?tab=jails` land on the Overview and on fail2ban. Each engine's view opens on its own line (`engine-head.tsx`), one step down from the
 page's: the section head's anatomy with the engine's 32px mark, its state and facts on one line
 over a hairline (0.9.0; a full identity line there read as a second page header). The certificate,
 port pages use `DetailPage`, `IdentityVerbs` and the shared `Rail`. Ports is a `ChoiceList` at every width with
@@ -80,13 +85,15 @@ jail stays a dialog, because it is a form. A fail2ban that is installed and sile
 says why (`fault` on `GET /fail2ban/`: stopped, failed on a jail's missing log, running and not
 answering) with the fix that answers it — **Start**, or point the jail at the journal — and its
 client's words under a fold; an absent one hands off to its package, EPEL first on the RHEL family.
-SSH's four readings are lines on a hue each (`--tag-green` for a login, amber for a failure, red
-for an unknown account, violet for the addresses behind them), and its directives are one centred
-column of `SettingSection`s: a switch for a yes or no, `Segments` for three short words, a list
+SSH's four readings were lines on a hue each (`--tag-green` for a login, amber for a failure, red
+for an unknown account, violet for the addresses behind them; tiles in the same hues since 13 Dec
+2026), and its directives are a column of `SettingSection`s (centred until 13 Dec 2026): a switch
+for a yes or no, `Segments` for three short words, a list
 otherwise, each row one height with *sshd runs …* under a staged value. While the draft changes
 something an *Edited N* chip stands at the end of the first section's title line and narrows the
 page to those rows; no chip stands over the settings when nothing is edited. The floating save bar
-(`save-bar.tsx`) replaced an apply bar of the page's own; **Save** opens a review that lists each old
+(`save-bar.tsx`) replaced an apply bar of the page's own (held at the form's own foot since 13 Dec
+2026, below); **Save** opens a review that lists each old
 and new value, what the change does to the dashboard's access boundary and which recovery stands
 behind it, and a change that would cut the way in holds the review's button.
 The diagram and the workbench have edges for §7's reasons; tables keep theirs, and forms and
@@ -153,18 +160,61 @@ and nothing drawn when the list is empty (the overview alone keeps a quiet "Noth
 attention" line, because its whole purpose is that verdict). The day's counts on sshd and fail2ban
 were reading lines two across, whose words sat at one end of a line and whose trend at the other:
 on a 2000px window the shape stood half a sheet from the figure it drew, the stretched layout the
-operator sent a picture of. They are `DayCounts` (`day-counts.tsx`), a framed table the width of the
-tables around it with the figure and its trend in neighbouring cells at every width, and the name
-of a count is the press that opens the log narrowed to it. The overview's SSH row and sshd's own
+operator sent a picture of. They became `DayCounts` (`day-counts.tsx`), a framed table the width
+of the tables around it with the figure and its trend in neighbouring cells at every width, where
+the name of a count was the press that opened the log narrowed to it; since 13 Dec 2026 they are
+figure tiles, and the whole tile is the press (below). The overview's SSH row and sshd's own
 page also decide "passwords get in" by one rule (`sshReading` and `passwordsWork`:
 keyboard-interactive counts when the server's own `facts.usePam` is yes), so the two never say
 different words about one server.
 
 **One left edge down each page (0.9.3).** The identity line and the view strip of sshd, Intrusion
-and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell), as the
+and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell then,
+`view-frame.tsx` since 13 Dec 2026), as the
 overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' do, and on a 2000px
 window that put the head 150px to the left of everything under it. A workbench view (a Log) still
-takes the sheet to its edges under the head, and the Settings view keeps D8's centred column.
+took the sheet to its edges under the head, and the Settings view kept D8's centred column, until
+the next change.
+
+**One frame for every view, and the important things first (13 Dec 2026).** One left edge for the
+head was not enough. Opened tab after tab, sshd's Overview stood on the 1440px column, its Settings
+on a 768px column centred inside it, and its Log on the sheet's edges, with the identity line's
+rule and the strip's rule two different widths; Intrusion's head had no rule at all where sshd's
+had one. The operator: "the tabs its 3 totaly diff layouts sizes margins like whyyyyyyyy". Every
+view now stands on `view-frame.tsx`: `ViewHead` and `ViewStrip` for the head, `ReadingView` and
+`WorkbenchView` for what is under it, one column, one gutter, one top margin, and the strip's rule
+the only rule under the head. A log is a framed `Pane` in that column, held to the window, the
+screen edge to edge on a phone; it gave up the sheet's edges so a tab does not jump 32px sideways.
+The head and the strip are full-width bands that keep a scrollbar's room from `md`
+(`scrollbar-gutter: stable`), as every view's scroller does (`VIEW_SCROLL`): where a desktop draws
+scrollbars that take room (Windows, or a Linux or macOS set to always show them), the views that
+scrolled centred on 15px less than the head did, and a tab moved the column half a scrollbar. It
+holds only from `md`, because Chromium keeps the gutter even for a scrollbar it hides, and a phone's
+log would stop 15px short of the screen; a desktop window narrower than `md` with such scrollbars
+keeps the half-scrollbar shift, which was accepted, since a width is all there is to tell it from
+a phone by. sshd's Settings keep D8's measure for the form but stand at the column's left edge,
+with an index of their sections in the space the centring wasted (`settings-index.tsx`), which says
+which section holds a staged change, and the save bar holds to the form's own foot (`inline`):
+centred on the content area, it stood to the right of a form at the left edge. The same note said
+the pages read as "just text same sizing spanning on all the page": the day's counts were a table
+whose figures were body text, and the engines a table of three rows. The counts are `DayCounts`
+tiles now, the figure large in its hue over the day's shape and each tile still the press into the
+log, and they come straight after the findings, ahead of the tables. A quiet day keeps four tiles
+reading 0 with no trend and no hue: they are the figures the page is opened for, and a day with
+nothing in it is one of their answers, not D4's row of bare tiles standing in for a reading. On sshd
+the table of how a login gets in stands beside who is signed in, and on a jail Banned now beside
+its Policy, from `2xl`; from `xl`, as first built, the pair's 7fr side was too narrow from 1280 to
+about 1510px for the ways and 1520px for the bans, where the ways lost their Detail column and the
+bans' table took its phone form,
+dropping Since, times banned and the mark beside the address. The host keys run the column's
+width under the ways, so a fingerprint, compared whole with a client's prompt, is not cut. The
+Overview's tables wait for the first read of who is signed in, in their own place, because a
+session landing after they were drawn put a table beside the ways and pushed the keys down under
+the reader; the counts above them and the other views do not wait. The engines are three cards
+under a head with no count, each saying what it holds as one large figure
+(`EngineStanding.figure`), or why it holds nothing in a phrase where it has no figure; they go
+three across once the section holds each card's name beside its state word (`@4xl`) and stand one
+above the other below that.
 
 ## The proxy draws routes, engines and authorities (from §14)
 
