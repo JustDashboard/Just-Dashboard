@@ -275,7 +275,7 @@ test("an engine that is not installed is no tab, unless the address asks for it"
     "suricata",
     "log",
   ])
-  // None at all: the Overview alone, with its finding and the engines table.
+  // None at all: the Overview alone, with its finding and the three engine cards.
   const none = all({
     fail2ban: missing,
     crowdsec: absent,
