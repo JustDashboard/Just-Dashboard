@@ -130,7 +130,7 @@ the table's head, Errored in its tone and drawn only while there is one; Restart
 application's counter since PM2 last reset it, so the one worker crash-looping hid inside a
 number — it is the table's first row now, its unstable restarts in red under the count, which
 rises when it moves; and Memory, one figure for all of them, was the band's
-(`components/procs/pm2-band.tsx`, removed with `BarReading` in #722: the table's columns and its
+(`components/procs/pm2-band.tsx` (removed), taken out with `BarReading` in #722: the table's columns and its
 foot say it, and the search narrows to an application): the Processes band drawn for PM2 alone, each application —
 a cluster summed into one — a span of one bar the size of the host beside everything else in
 use, a press narrowing the table to it. Each row's uptime ticks between polls, from a start held
@@ -283,7 +283,7 @@ record.
 Packages took the same exit in 0.7.1 at the operator's request. Installed is a fact in the
 identity and a count on its view; by-hand and dependencies are scope chips; Updates is its view's
 count, the security chip and the band's Updates waiting; On disk heads the software band. The band
-(`components/packages/software-band.tsx`) was two bar readings (§10) until #722 (14 Dec 2026), when
+(`components/packages/software-band.tsx` (removed)) was two bar readings (§10) until #722 (14 Dec 2026), when
 `BarReading` was removed: the installed size became the identity's fact, the press that narrowed to
 a software group the Software menu in Installed's toolbar, and the upgrades the line's menu. On disk is Processes' question
 applied to installed software: the five largest products, or archive sections for packages no

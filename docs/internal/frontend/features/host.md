@@ -718,7 +718,7 @@ started since the save turns it amber and offers **Save list**; the account, the
 application runs, the boot hook, the last save and the application count as facts; **Start
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
 several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
-memory in its foot — the band of bar readings that said it, `pm2-band.tsx`, went with `BarReading`
+memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
 in #722, and the application filter its press set with it), state chips (online, stopped, errored) in the table's head that count and narrow, and a
 table of every instance — crashing applications first, each drawn as its interpreter, its uptime
 ticking, CPU and memory as figures in aligned columns (memory over the limit PM2 restarts it at,
@@ -760,7 +760,7 @@ cards with their marks and which shows the `pm2 start` command it will run, colo
 active and boot-enabled counts and when it booted as facts, the failed count as the verdict that
 narrows the table to them, Reload unit files and the shortcuts at its right end, and how many units
 started, stopped, finished or failed in the last day since boot as a fact; the band of bar readings
-that drew who was busiest and those changes, `procs/service-band.tsx`, went with `BarReading` in
+that drew who was busiest and those changes, `procs/service-band.tsx` (removed), went with `BarReading` in
 #722), then the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
 has the startup chips; failed units first, each drawn as what it runs with how long it has been in
 its state (up for, failed since and why, its restarts) and its CPU and memory as a figure beside a
@@ -1614,7 +1614,7 @@ section. These sums cover the whole inventory, not the 400-row rendered table. C
 clears the search and selects Everything so dependencies appear too; Escape or the menu's All
 software lets it go. What is waiting is the identity's verdict and the Updates view, and the
 confirmed security and all-upgrade actions are the line's menu. The On disk and Updates waiting
-band (`software-band.tsx`) went with `BarReading` in #722. Missing advisory data is stated; a failed
+band (`software-band.tsx` (removed)) went with `BarReading` in #722. Missing advisory data is stated; a failed
 update read is an error in the Updates view, never an empty all-clear.
 A package's detail is its own page, `/packages/[name]` (`package-page.tsx`), on the shape a service's
 page has: the identity line with its state, one command (Install or Update) and Remove and Remove and
