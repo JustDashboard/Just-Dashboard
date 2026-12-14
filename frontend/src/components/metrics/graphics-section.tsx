@@ -74,7 +74,7 @@ export function useGraphics(
   // The series follow the set of cards, not each frame's figures, so the
   // memoised charts are not handed a new identity every two seconds.
   const signature = list.map((g) => `${g.id}\u0000${g.name}`).join("\u0001")
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the series follow the set of cards, which the signature says
   const liveSeries = useMemo(() => gpuMeta(list), [signature])
   const current = useMemo(() => {
     if (list.length === 0) return NONE
@@ -325,7 +325,7 @@ function GraphicsProcesses({ graphics }: { graphics: Graphics }) {
             label: p.name || `PID ${p.pid}`,
             hint: p.card ? `${p.pid} · ${p.card}` : String(p.pid),
             href: `/processes/${p.pid}`,
-            title: `Open ${p.name || `process ${p.pid}`}`,
+            title: `Open ${p.name || `PID ${p.pid}`}`,
             value: bytes(p.memory),
           }))}
         />

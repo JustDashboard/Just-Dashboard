@@ -59,7 +59,7 @@ export function OutputLines({
     return () => controller.abort()
     // The question is its words: the object is rebuilt by every render of the
     // row it sits in, and only a different question is a new read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key is the question's words, and asked is read from the same query
   }, [key])
 
   const answer = state?.key === key ? state : undefined

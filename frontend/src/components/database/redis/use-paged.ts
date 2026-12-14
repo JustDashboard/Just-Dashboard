@@ -65,7 +65,7 @@ export function usePaged<P, S>(
 ): Paged<S> {
   // An object per key, so a state that was held for another key is told
   // apart by identity and never drawn for this one.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object per key: key is the identity, not an input
   const resource = useMemo(() => ({}), [key])
   const [held, setHeld] = useState<Held<S>>()
   const [extending, setExtending] = useState<object | null>(null)

@@ -256,12 +256,14 @@ test("the engines stand beside it from xl, and Alt+↓ walks them with the view 
   await page.goto(`${HOME}?tab=records`)
   const rail = page.locator("[data-slot=engine-rail]")
   await expect(rail).toBeVisible()
-  await expect(rail.getByRole("link")).toHaveText([/^Fixture DNS/, /^Second DNS/])
+  await expect(rail.locator("[data-slot=rail-row]")).toHaveText([/^Fixture DNS/, /^Second DNS/])
   await expect(rail.getByRole("link", { name: "Fixture DNS" })).toHaveAttribute(
     "aria-current",
     "page",
   )
-  await expect(rail.getByRole("link", { name: "Second DNS" })).toContainText("Pi-hole · read-only")
+  await expect(rail.getByRole("link", { name: "Second DNS" }).locator("..")).toContainText(
+    "Pi-hole · read-only",
+  )
   await expect(page.getByRole("button", { name: "Previous engine" })).toBeDisabled()
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL(/\/network\/dns\/services\/dns-second\?tab=records$/)

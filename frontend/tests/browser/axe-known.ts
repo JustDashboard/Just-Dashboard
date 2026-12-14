@@ -12,43 +12,9 @@
  * to the elements themselves.
  */
 export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
-  backups__job: {
-    "label-content-name-mismatch": {
-      'a "Databases nightly"': 1,
-      'a "Nginx configuration"': 1,
-      'a "n8n data"': 1,
-      'button "Run 100, success, <date> <time>"': 1,
-      'button "Run 101, success, <date> <time>"': 1,
-      'button "Run 102, success, <date> <time>"': 1,
-      'button "Run 103, success, <date> <time>"': 1,
-      'button "Run 104, success, <date> <time>"': 1,
-      'button "Run 105, success, <date> <time>"': 1,
-    },
-  },
-  databases__4: {
-    "label-content-name-mismatch": {
-      'a "Cache on Performance"': 1,
-      'a "Clients on Performance"': 1,
-      'a "Commands on Performance"': 1,
-      'a "Memory on Performance"': 1,
-      'a "Network on Performance"': 1,
-    },
-  },
-  databases__id: {
-    "label-content-name-mismatch": {
-      'a "Cache on Performance"': 1,
-      'a "Rows on Performance"': 1,
-      'a "Sessions on Performance"': 1,
-      'a "Throughput on Performance"': 1,
-    },
-  },
   deploy__id: {
     "label-content-name-mismatch": {
-      'a "CPU on Runtime"': 1,
-      'a "Failing requests on Logs"': 1,
-      'a "Memory on Runtime"': 1,
       'a "Open #14 Deploy"': 1,
-      'a "Requests on Logs"': 1,
     },
   },
   "deploy__id at 390": {
@@ -59,7 +25,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
   deploy__id__deployments: {
     "label-content-name-mismatch": {
       'a "Open #14 Deploy"': 1,
-      'button "Show the failed deployments"': 2,
     },
   },
   docker__events: {
@@ -78,43 +43,14 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'button "Show only the warnings"': 1,
     },
   },
-  metrics: {
-    "label-content-name-mismatch": {
-      'a "Open caddy, process 3301"': 1,
-      'a "Open containerd, process 737"': 1,
-      'a "Open cron, process 848"': 1,
-      'a "Open dockerd, process 700"': 1,
-      'a "Open node, process 2210"': 1,
-      'a "Open postgres, process 1204"': 1,
-      'a "Open sshd, process 811"': 1,
-      'a "Open systemd-journald, process 774"': 1,
-    },
-  },
   network__connections: {
     "label-content-name-mismatch": {
       'a "Listening ports"': 1,
     },
   },
-  network__connections__address: {
-    "label-content-name-mismatch": {
-      'a "10.0.1.2"': 1,
-      'a "10.0.4.3"': 1,
-      'a "100.110.34.9"': 1,
-      'a "100.84.53.82"': 1,
-      'a "192.0.2.145"': 1,
-      'a "198.51.100.200"': 1,
-      'a "198.51.100.23"': 1,
-      'a "203.0.113.77"': 1,
-    },
-  },
   network__dns__services: {
     "label-content-name-mismatch": {
       'a "Open AdGuard Home\'s web page on port 3000"': 1,
-    },
-  },
-  network__dns__services__id: {
-    "label-content-name-mismatch": {
-      'a "Fixture DNS"': 1,
     },
   },
   network__gateway: {
@@ -134,68 +70,11 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "Open wg0"': 1,
     },
   },
-  network__interfaces__name: {
-    "label-content-name-mismatch": {
-      'a "br-041b209e03b1, up"': 1,
-      'a "br-93e5e9c9442b, up"': 1,
-      'a "br-b17d23d019f2, up"': 1,
-      'a "docker0, up"': 1,
-      'a "ens3, up"': 1,
-      'a "jd-lab, up"': 1,
-      'a "tailscale0, up"': 1,
-      'a "vlan30, up"': 1,
-      'a "wg0, up"': 1,
-    },
-  },
   "network__traffic--ebpf": {
     "label-content-name-mismatch": {
       'a "Open program 30"': 1,
       'a "Open program 4633"': 1,
       'a "Open program 9101"': 1,
-    },
-  },
-  network__traffic__containers__name: {
-    "label-content-name-mismatch": {
-      'a "api, 829.7 MB"': 1,
-      'a "caddy, 1.9 GB"': 1,
-      'a "grafana, 1.4 GB"': 1,
-      'a "postgres, 1.6 GB"': 1,
-      'a "redis, 1.1 GB"': 1,
-      'a "registry, 276.6 MB"': 1,
-      'a "worker, 553.1 MB"': 1,
-    },
-  },
-  network__traffic__ebpf__id: {
-    "label-content-name-mismatch": {
-      'a "jd_flow_egress, program 9101"': 1,
-      'a "sd_fw_egress, program 4633"': 1,
-    },
-  },
-  network__vpn__tunnel: {
-    "label-content-name-mismatch": {
-      'a "wg0"': 1,
-    },
-  },
-  overview: {
-    "label-content-name-mismatch": {
-      'a "CPU on Metrics"': 1,
-      'a "Disk I/O on Metrics"': 1,
-      'a "Load on Metrics"': 1,
-      'a "Memory on Metrics"': 1,
-      'a "Network on Metrics"': 1,
-    },
-  },
-  packages__name: {
-    "label-content-name-mismatch": {
-      'a "curl"': 1,
-      'a "docker.io"': 1,
-      'a "git"': 1,
-      'a "linux-image-6.8.0-45-generic"': 1,
-      'a "nginx"': 1,
-      'a "nodejs"': 1,
-      'a "postgresql-16"': 1,
-      'a "python3.12"': 1,
-      'a "redis-server"': 1,
     },
   },
   processes__pm2__app: {
@@ -206,9 +85,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "Open process 4022"': 1,
       'a "Open the PM2 daemon, PID 900"': 1,
       'a "Show what it listens on and its connections"': 1,
-      'a "api"': 1,
-      'a "queue"': 1,
-      'a "worker"': 1,
       'button "Read its log"': 1,
     },
   },
@@ -223,29 +99,7 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
   },
   processes__services__unit: {
     "label-content-name-mismatch": {
-      'a "certbot.service"': 1,
-      'a "containerd.service"': 1,
-      'a "docker.service"': 1,
-      'a "fail2ban.service"': 1,
-      'a "grafana-server.service"': 1,
-      'a "mongod.service"': 1,
-      'a "nginx.service"': 1,
-      'a "php8.3-fpm.service"': 1,
-      'a "pm2-deploy.service"': 1,
-      'a "postgresql.service"': 1,
-      'a "prometheus-node-exporter.service"': 1,
-      'a "prometheus.service"': 1,
-      'a "redis-server.service"': 1,
-      'a "ssh.service"': 1,
-      'a "systemd-journald.service"': 1,
-      'a "tailscaled.service"': 1,
       'button "Read its journal"': 1,
-    },
-  },
-  proxy__certificates__name: {
-    "label-content-name-mismatch": {
-      'a "app.example.com, 29 days left"': 1,
-      'a "old.example.com, Expired"': 1,
     },
   },
   proxy__ports: {
@@ -255,42 +109,9 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "Open tcp 127.0.0.1:3000"': 1,
     },
   },
-  proxy__ports__port: {
-    "label-content-name-mismatch": {
-      'a "3000/tcp, node"': 1,
-      'a "443/tcp, nginx"': 1,
-      'a "5432/tcp, postgres"': 1,
-    },
-  },
-  proxy__sites__name: {
-    "label-content-name-mismatch": {
-      'a "app.example.com"': 1,
-      'a "legacy.example.com"': 1,
-      'a "shop.example.com"': 1,
-    },
-  },
   "system-users__groups": {
     "label-content-name-mismatch": {
       'button "Only the groups that reach root"': 1,
-    },
-  },
-  "system-users__groups__name": {
-    "label-content-name-mismatch": {
-      'a "developers"': 1,
-      'a "docker"': 1,
-      'a "lxd"': 1,
-      'a "sudo"': 1,
-    },
-  },
-  "system-users__user__name": {
-    "label-content-name-mismatch": {
-      'a "alex"': 1,
-      'a "deploy"': 1,
-      'a "ion"': 1,
-      'a "mira"': 1,
-      'a "root"': 1,
-      'a "ubuntu"': 1,
-      'a "zoro"': 1,
     },
   },
 }

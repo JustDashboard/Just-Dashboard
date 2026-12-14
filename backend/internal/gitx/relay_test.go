@@ -344,11 +344,18 @@ func TestAWorkspaceCloneThatFailsLeavesNothing(t *testing.T) {
 	}
 
 	// A remote that answers nothing for longer than the clone may take.
+	// It answers once git has gone or the test is over, so Close, which waits
+	// for the handler, does not wait out a guess at the clone's deadline.
+	answer := make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(3 * time.Second)
+		select {
+		case <-r.Context().Done():
+		case <-answer:
+		}
 		http.Error(w, "late", http.StatusServiceUnavailable)
 	}))
 	defer slow.Close()
+	defer close(answer)
 	plan, err := s.PrepareClone(root, slow.URL+"/acme/shop.git", "slow", CloneOptions{})
 	if err != nil {
 		t.Fatal(err)

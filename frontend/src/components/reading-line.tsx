@@ -1,5 +1,6 @@
 import { useId } from "react"
 import Link from "next/link"
+import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/icons"
 import type { Tone } from "@/components/tone"
@@ -47,6 +48,24 @@ import { WireMark } from "@/components/wire/wire"
  */
 export const readingLineHeight = "min-h-[4.359375rem]"
 
+/**
+ * A line pressed as a button is named by what the press does: the button is
+ * laid over the line and holds no words, so without a `label` it would have no
+ * name at all.
+ */
+type ReadingPress =
+  | {
+      /** The line is a button that does this. Not read with `href`. */
+      onPress: () => void
+      /** What a press does, as the button's accessible name. */
+      label: string
+    }
+  | {
+      onPress?: undefined
+      /** Where the line goes, as the link's accessible name. */
+      label?: string
+    }
+
 export function ReadingLine({
   href,
   onPress,
@@ -58,12 +77,8 @@ export function ReadingLine({
   trend,
   action,
   className,
-}: {
+}: ReadingPress & {
   href?: string
-  /** The line is a button that does this. Not read with `href`. */
-  onPress?: () => void
-  /** Where the line goes or what a press does, as its accessible name. */
-  label?: string
   /** A `ReadingMark`: the measure's glyph on its own hue, or on the reading's tone. */
   mark: React.ReactNode
   name: React.ReactNode
@@ -79,16 +94,29 @@ export function ReadingLine({
   className?: string
 }) {
   const reading = useId()
-  // A link named by `label` ("CPU on Metrics") holds the words it shows in
-  // its name: the measure's name does, and the reading and its detail are
-  // the link's description instead, outside the name's check (WCAG 2.5.3,
-  // axe `label-content-name-mismatch`). A screen reader still hears them.
+  const measure = useId()
+  // A link named by `label` ("CPU on Metrics") is laid over the line, as the
+  // button is, rather than wrapped around it: around the reading and its
+  // detail it held words its name did not, and a voice user who says what
+  // they see could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
+  // The reading and its detail are the link's description, so a screen
+  // reader still hears them, and are hidden as words of the line itself.
   const described = Boolean(href && label)
+  // A line pressed by a named link or button laid over it has its measure's
+  // name said by that name, so the eyebrow is not read a second time after it.
+  // A name that leaves the eyebrow's words out keeps them readable.
+  const overlaid = Boolean(label && !action && (href || onPress)) && nameSays(label, name)
   const body = (
     <>
       {mark}
       <span className="block min-w-0 flex-1">
-        <span className="eyebrow flex items-center gap-1.5">{name}</span>
+        <span
+          id={measure}
+          aria-hidden={overlaid || undefined}
+          className="eyebrow flex items-center gap-1.5"
+        >
+          {name}
+        </span>
         <span id={reading} aria-hidden={described || undefined} className="block min-w-0">
           <span className="block truncate text-body leading-snug font-medium">{children}</span>
           {/* The line's third row holds its place when there is no detail, so
@@ -121,10 +149,13 @@ export function ReadingLine({
         className={cn(shape, "relative transition-colors hover:bg-row-hover", className)}
       >
         {body}
+        {/* The type asks a pressed line for its label; a caller the type
+            does not reach is named by the line's own words, never by none. */}
         <button
           type="button"
           onClick={onPress}
-          aria-label={label}
+          aria-label={label || undefined}
+          aria-labelledby={label ? undefined : `${measure} ${reading}`}
           className="absolute inset-0 rounded-lg focus-ring"
         />
       </div>
@@ -135,16 +166,31 @@ export function ReadingLine({
         {body}
       </div>
     )
+  // Without a label the line's own words are the link's name, and they are
+  // all in it.
+  if (!label)
+    return (
+      <Link
+        href={href}
+        data-slot="reading-line"
+        className={cn(shape, "focus-ring transition-colors hover:bg-row-hover", className)}
+      >
+        {body}
+      </Link>
+    )
   return (
-    <Link
-      href={href}
-      aria-label={label}
-      aria-describedby={described ? reading : undefined}
+    <div
       data-slot="reading-line"
-      className={cn(shape, "focus-ring transition-colors hover:bg-row-hover", className)}
+      className={cn(shape, "relative transition-colors hover:bg-row-hover", className)}
     >
       {body}
-    </Link>
+      <Link
+        href={href}
+        aria-label={label}
+        aria-describedby={described ? reading : undefined}
+        className="absolute inset-0 rounded-lg focus-ring"
+      />
+    </div>
   )
 }
 

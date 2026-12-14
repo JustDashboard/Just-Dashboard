@@ -2947,7 +2947,7 @@ test("the queries are named in the engine's words, from the registry and from wh
   await expect(page.getByText("1 statement", { exact: true })).toBeVisible()
   // The engine keeps statement statistics: the third reading is offered.
   await page.getByRole("button", { name: "Top statements" }).click()
-  await expect(region(page, "Top statements").locator("[data-slot=rank-row] > a")).toHaveCount(3)
+  await expect(region(page, "Top statements").locator("[data-slot=rank-row] a")).toHaveCount(3)
 
   // A list read from the server's own query table is a list of queries.
   await mockOps(page, {
@@ -3366,6 +3366,35 @@ test("a name with a dot and one with a slash are each one segment of an address,
   await expect(page.getByText(/not among the ones the server lists/)).toBeVisible()
 })
 
+test("a statement's rail row is read once: after a name that holds it whole, not again", async ({
+  page,
+}) => {
+  const long =
+    "SELECT o.id, o.total, o.status FROM orders o WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT $2"
+  await mockOps(page, {
+    answers: {
+      "GET 1/statements": () => ({
+        ...STATEMENTS,
+        statements: [statement("s1", "SELECT 1", 0.6), statement("s2", long, 0.4)],
+      }),
+    },
+  })
+  await visit(page, "/databases/1/performance/statements/s1")
+  const list = rail(page, "Statements")
+  const short = list.getByRole("link", { name: "Statement: SELECT 1", exact: true })
+  await expect(short).toBeVisible()
+  // The name says the whole statement, so its words beside the link are not read again.
+  const said = short.locator("..").locator("span.min-w-0.flex-1")
+  await expect(said).toContainText("SELECT 1")
+  await expect(said).toHaveAttribute("aria-hidden", "true")
+  // A statement past what the name holds keeps its line readable: the name does not say the rest.
+  const cut = list.getByRole("link", { name: `Statement: ${long.slice(0, 80)}`, exact: true })
+  await expect(cut).toBeVisible()
+  const words = cut.locator("..").locator("span.min-w-0.flex-1")
+  await expect(words).toContainText("LIMIT $2")
+  await expect(words).not.toHaveAttribute("aria-hidden", "true")
+})
+
 test("one digest listed twice keeps each row's page when the two swap places", async ({ page }) => {
   await holdTime(page)
   let swapped = false
@@ -3416,7 +3445,9 @@ test("a statement's page walks its list: the rail, the arrows, Alt and the arrow
   await expect(list.getByLabel("Filter the statements")).toHaveValue("SELECT")
   await expect(list.getByRole("link")).toHaveCount(2)
   await expect(list).toContainText("2 of 3 statements · by total time")
-  await expect(list.locator("[aria-current=page]")).toContainText("SELECT * FROM orders")
+  await expect(list.locator("[aria-current=page]").locator("..")).toContainText(
+    "SELECT * FROM orders",
+  )
 
   // The view on screen goes with the reader to the next statement.
   await tab(page, "Text").click()
@@ -3469,7 +3500,9 @@ test("a session that ends while its page is open is said to have ended, and offe
   // It is a state of the page, not a failure of it.
   await expect(page.getByText(/could not/i)).toHaveCount(0)
   // It is still on its own rail, apart from the sessions that are there.
-  await expect(rail(page, "Sessions").locator("[aria-current=page]")).toContainText("ended")
+  await expect(rail(page, "Sessions").locator("[aria-current=page]").locator("..")).toContainText(
+    "ended",
+  )
 })
 
 test("terminating is in the page's menu, never its command, and asks first", async ({ page }) => {
@@ -3689,7 +3722,7 @@ test("a top statement on Logs opens the statement's page, not a dialog of its ow
   })
   await visit(page, "/databases/1/logs")
   await page.getByRole("button", { name: "Top statements" }).click()
-  const top = region(page, "Top statements").locator("[data-slot=rank-row] > a")
+  const top = region(page, "Top statements").locator("[data-slot=rank-row] a")
   await expect(top).toHaveCount(3)
   await top.nth(1).click()
   await expect(dialog(page)).toHaveCount(0)

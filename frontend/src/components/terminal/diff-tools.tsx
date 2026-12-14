@@ -66,8 +66,7 @@ export function DiffTools({
         staged: splitDiff(staged.diff),
       }
     },
-    // The signature stands in for the list's contents.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature stands in for the list's contents
     [repoPath, signature],
   )
   const diffs = usePoll(fetchDiffs, 0, [repoPath, signature])

@@ -312,7 +312,7 @@ test("the overview reads in sentences, with no metric tile anywhere in it", asyn
   await expect(page.getByRole("heading", { name: "Delivery" })).toBeVisible()
   await expect(page.locator('[data-slot="reading-line"]')).toHaveCount(4)
   await expect(page.getByRole("link", { name: "CPU on Runtime" })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Requests on Logs", exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Traffic on Logs", exact: true })).toBeVisible()
   await expect(page.getByTestId("insights-daily")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Release history" })).toHaveCount(0)
   await expect(page.locator('[data-slot="stat-tile"]')).toHaveCount(0)
@@ -365,7 +365,11 @@ test("the deployments tab reports delivery figures with their basis and window",
   // A reason for failing narrows the list below to the failed runs, and each
   // status chip counts what it would show.
   await expect(page.getByRole("button", { name: /^All/ })).toHaveText(/All\s*1/)
-  await page.getByRole("button", { name: "Show the failed deployments" }).first().click()
+  // Each cause's press is named by the cause it shows (WCAG 2.5.3).
+  await page
+    .getByRole("button", { name: /, show the failed deployments$/ })
+    .first()
+    .click()
   await expect(page.getByRole("button", { name: /^Failed/ })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -475,7 +479,9 @@ test("a window nothing succeeded in draws no release time, and a lone cause no b
     .getByRole("heading", { name: "Why releases failed" })
     .locator("xpath=ancestor::header[1]/..")
   await expect(failures.locator("[data-slot=bar-list]")).toHaveCount(0)
-  const cause = failures.getByRole("button", { name: "Show the failed deployments" })
+  // Named by the words it shows, its press said in its tip.
+  const cause = failures.getByRole("button", { name: /^Build failed/ })
+  await expect(cause).toHaveAttribute("title", "Show the failed deployments")
   await expect(cause).toHaveText(/Build failed\s*×2/)
   await cause.click()
   await expect(page.getByRole("button", { name: /^Failed/ })).toHaveAttribute(
@@ -1512,7 +1518,7 @@ test("overview, logs and runtime read cleanly at phone and desktop widths", asyn
     await page.goto("/deploy/7")
     await expect(page.getByRole("heading", { name: "Production", exact: true })).toBeVisible()
     // The four live readings under the picture, each a way to the page with the rest.
-    for (const reading of ["Requests on Logs", "Failing requests on Logs", "CPU on Runtime"])
+    for (const reading of ["Traffic on Logs", "Errors on Logs", "CPU on Runtime"])
       await expect(page.getByRole("link", { name: reading, exact: true })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

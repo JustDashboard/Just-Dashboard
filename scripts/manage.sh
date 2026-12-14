@@ -254,6 +254,33 @@ build_stack() {
 	fi
 }
 
+# The SSH half of going back (--ssh-downgrade in backend/cmd/server). 0.9.21
+# and earlier read only sshd_config.d/99-just-dashboard.conf and cannot settle
+# an SSH change this version left open, so before their images come back this
+# version, with the image running now, refuses while one is open and moves the
+# lines of 00-just-dashboard.conf back into 99-. The command decides from the
+# version gone back to whether any of it applies. What it printed is left in
+# ssh_said and ssh_error.
+ssh_downgrade() {
+	local errors status=0
+	# A failure here is returned, not died on: after the backend stops, the
+	# caller starts it again before it stops.
+	if ! errors="$(mktemp)"; then
+		ssh_error="Could not make a temporary file for the SSH step. Nothing was changed."
+		return 1
+	fi
+	ssh_said="$("${compose[@]}" run --rm --no-deps -T backend --ssh-downgrade "$@" 2>"$errors")" || status=$?
+	ssh_error="$(cat "$errors")"
+	rm -f "$errors"
+	# The command's errors end without a stop, and the rollback goes on with
+	# sentences of its own after them.
+	case "$ssh_error" in
+	'' | *.) ;;
+	*) ssh_error+="." ;;
+	esac
+	return "$status"
+}
+
 # A release key in the checkout means this version installs only a release
 # signed with it, and so does this command. The same three checks as the
 # dashboard's updater (verifyReleaseTag in backend/internal/selfupdate): a tag
@@ -375,7 +402,7 @@ case "$command" in
 			if image_exists "$name:previous"; then kept+=("$name"); fi
 		done
 		[ "${#kept[@]}" -gt 0 ] ||
-			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh"
+			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose stop backend, then sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21 (if that refuses, start the backend again with sudo docker compose start backend)"
 		commit="${1:-}"
 		head="$(checkout_git rev-parse HEAD 2>/dev/null || true)"
 		if [ -z "$commit" ] && [ -n "$head" ]; then
@@ -402,7 +429,33 @@ case "$command" in
 			[ -n "$head" ] || die "$root is not a git checkout this can read. Nothing was changed."
 			full="$(checkout_git rev-parse --verify --quiet "$commit^{commit}")" || die "The checkout has no commit $commit. Nothing was changed."
 		fi
+		# Only when the backend goes back: it is the half that reads sshd's files.
+		ssh_target="" ssh_step=0
+		# Every version that writes 00- carries --ssh-downgrade, and with no
+		# version it only prints its usage: one that knows it reads 00- itself,
+		# whatever its number (versions compare by number, so 0.9.3 sorts below
+		# 0.9.21). An older one stops at "flag provided but not defined".
+		previous_knows=""
+		if image_exists just-dashboard-backend:previous; then
+			previous_knows="$(docker run --rm --entrypoint /usr/local/bin/just-dashboard just-dashboard-backend:previous --ssh-downgrade 2>&1 || true)"
+		fi
+		if image_exists just-dashboard-backend:previous && [[ "$previous_knows" != *"usage: --ssh-downgrade"* ]]; then
+			ssh_step=1
+			ssh_target="$(docker run --rm --entrypoint /usr/local/bin/jd just-dashboard-backend:previous version 2>/dev/null || true)"
+			if ! ssh_downgrade --check "$ssh_target"; then
+				if [[ "$ssh_error" == *"flag provided but not defined"* ]]; then
+					# A build from before the command: it cannot check, so it is said, not guessed.
+					ssh_step=0
+					printf 'Note: the running image cannot check sshd for the older version. Settle any SSH change in the dashboard first, and if sshd_config.d/00-just-dashboard.conf exists, move its lines into 99-just-dashboard.conf after going back.\n'
+				else
+					die "${ssh_error:-The SSH check for the older version failed.}"
+				fi
+			fi
+		fi
 		printf 'This will:\n'
+		if [ "$ssh_step" -eq 1 ]; then
+			printf '  stop the backend%s\n' "${ssh_said:+, then $ssh_said}"
+		fi
 		for name in "${kept[@]}"; do
 			printf '  put %s:previous back as %s:latest\n' "$name" "$name"
 		done
@@ -416,13 +469,54 @@ case "$command" in
 		printf '  recreate the containers from those images\n'
 		printf 'The database is left as it is: the previous version can read it.\n'
 		confirm "Go back to the previous version?"
+		# First, because it can still refuse with nothing changed; if a later
+		# step fails, this version reads 99- and moves it forward at its next
+		# SSH change, and sshd uses the same settings either way. The backend
+		# stops first: left running through the checkout and the recreate, an
+		# SSH save there would move the lines into 00- again, or open a change
+		# the older version cannot settle. A refusal starts it again.
+		if [ "$ssh_step" -eq 1 ]; then
+			# From the stop to the recreate the backend may be down, so an
+			# interrupt says so rather than leaving it down without a word. Set
+			# before the stop: docker goes on stopping it after an interrupted
+			# compose stop. The exit status is the signal's, as without a trap,
+			# also when the message cannot be written (a hangup that closed the
+			# terminal): under set -e a failed printf would exit 1 first.
+			interrupted='Interrupted, and the backend may be stopped. Run this rollback again to finish it, or start the backend again with: sudo ./scripts/manage.sh restart'
+			trap 'printf "\n%s\n" "$interrupted" >&2 || :; exit 130' INT
+			trap 'printf "\n%s\n" "$interrupted" >&2 || :; exit 143' TERM
+			trap 'printf "\n%s\n" "$interrupted" >&2 || :; exit 129' HUP
+			"${compose[@]}" stop backend || die "The backend could not be stopped to move the SSH settings. Nothing was changed."
+			if ! ssh_downgrade "$ssh_target"; then
+				said="${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images,"
+				"${compose[@]}" start backend || die "$said and the backend could not be started again: sudo ./scripts/manage.sh restart"
+				die "$said and the backend was started again."
+			fi
+			[ -z "$ssh_said" ] || printf '%s\n' "$ssh_said"
+		fi
 		if [ -n "$full" ] && [ "$full" != "$head" ]; then
-			checkout_git reset --keep "$full" || die "git would not move the checkout back (the reason is above). Nothing was changed."
+			if ! checkout_git reset --keep "$full"; then
+				[ "$ssh_step" -eq 1 ] || die "git would not move the checkout back (the reason is above). Nothing was changed."
+				# The images and the checkout are as they were, so the backend
+				# that ran comes back; it reads 99- too and moves it forward at
+				# its next SSH change. A step that found nothing to move said
+				# nothing, and then nothing moved.
+				moved=""
+				[ -z "$ssh_said" ] || moved=" The SSH settings were moved back into 99-just-dashboard.conf, which this version reads too."
+				"${compose[@]}" start backend || die "git would not move the checkout back (the reason is above).$moved The backend, stopped for the SSH step, could not be started again: sudo ./scripts/manage.sh restart"
+				die "git would not move the checkout back (the reason is above).$moved The backend was started again; nothing else was changed."
+			fi
+		fi
+		stopped="" down=""
+		if [ "$ssh_step" -eq 1 ]; then
+			stopped=" The backend is stopped: run this rollback again to finish it."
+			down=" The backend may still be stopped: once the cause is fixed, run this rollback again to finish it."
 		fi
 		for name in "${kept[@]}"; do
-			docker image tag "$name:previous" "$name:latest" || die "Could not put $name:previous back as $name:latest."
+			docker image tag "$name:previous" "$name:latest" || die "Could not put $name:previous back as $name:latest.$stopped"
 		done
-		"${compose[@]}" up -d --no-build --remove-orphans || die "The containers could not be recreated. See: sudo ./scripts/manage.sh status"
+		"${compose[@]}" up -d --no-build --remove-orphans || die "The containers could not be recreated.$down See: sudo ./scripts/manage.sh status"
+		trap - INT TERM HUP
 		printf '\nThe previous version is back. Check it with: sudo ./scripts/manage.sh status\n'
 		copy="$(recorded databaseCopy)"
 		if [ -n "$copy" ]; then

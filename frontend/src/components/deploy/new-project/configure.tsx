@@ -755,9 +755,7 @@ export function Configure({
       void submit("check")
     }, 0)
     return () => clearTimeout(timer)
-    // `submit` closes over the whole form; re-running this for each of those
-    // is what the `preflight` guard is there to make unnecessary.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- submit closes over the whole form; the preflight guard makes that re-run needless
   }, [
     current,
     preflight,

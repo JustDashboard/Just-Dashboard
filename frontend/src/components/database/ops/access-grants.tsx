@@ -869,8 +869,7 @@ function GrantsReview({
   const [failure, setFailure] = useState<string>()
   const planned = useMemo(
     () => plan({ grantOption, future }),
-    // The plan is a function of the two options; the changes do not move while this is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the plan is a function of the two options and does not move while this is open
     [grantOption, future],
   )
   const whole = planned.some(
@@ -912,8 +911,7 @@ function GrantsReview({
     return () => {
       cancelled = true
     }
-    // `path` is derived from the role and the connection, which do not change here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- path is fixed by the role and connection; planKey is derived from planned
   }, [planned])
 
   const revokes = planned.filter((one) => one.action === "revoke").length

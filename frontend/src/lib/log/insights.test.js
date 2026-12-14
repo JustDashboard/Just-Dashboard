@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import {
   andFields,
+  groupPress,
   andLevels,
   groupScope,
   overviewFacets,
   overviewSplit,
+  patternPress,
   patternRegex,
   readingFigure,
   readingSearches,
@@ -159,5 +161,26 @@ describe("readings", () => {
       },
     }
     expect(readingFigure(read, result)).toEqual({ value: 20000, capped: true })
+  })
+})
+
+describe("a group's and a pattern's press", () => {
+  const pattern = "connection authorized: user=<*> database=<*>"
+  test("each pattern row is named by its own pattern, in the list and the table", () => {
+    const names = ["checkpoint starting: time", pattern].map(patternPress)
+    expect(names).toEqual([
+      "checkpoint starting: time: show its lines in History",
+      `${pattern}: show its lines in History`,
+    ])
+    expect(new Set(names).size).toBe(2)
+  })
+
+  test("a group is named by its field and value, or by the statement a fingerprint shows", () => {
+    const value = { value: "postgres", count: 3, errors: 0 }
+    expect(groupPress("user", value, false)).toBe("Only lines where user is postgres")
+    const fp = { value: "3f2a9c", count: 4, errors: 0, samples: { query: "SELECT 1" } }
+    expect(groupPress("fp", fp, true)).toBe("Only lines of SELECT 1")
+    // A fingerprint with no statement among others that have one keeps its value.
+    expect(groupPress("fp", { value: "9e8d", count: 1, errors: 0 }, true)).toMatch(/is 9e8d$/)
   })
 })

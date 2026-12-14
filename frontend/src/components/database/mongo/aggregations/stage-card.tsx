@@ -98,8 +98,7 @@ function usePreview(
       clearTimeout(timer)
       controller.abort()
     }
-    // `key` stands for the prefix and the nonce.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key stands for the prefix and the nonce
   }, [target, trigger, index, key])
 
   const waiting = prefix !== null && (auto || nonce > 0) && state?.key !== key

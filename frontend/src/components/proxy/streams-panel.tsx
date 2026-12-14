@@ -183,7 +183,7 @@ export function StreamsPage() {
       url.searchParams.delete(key)
     }
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the first listing lands; the address is then cleared
   }, [data])
 
   // "n" starts a new stream, as on the other lists. `/` is the section's (the

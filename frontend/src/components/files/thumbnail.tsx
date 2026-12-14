@@ -76,7 +76,7 @@ export function Thumbnail({
       )}
     >
       {kind === "image" && src && (
-        // eslint-disable-next-line @next/next/no-img-element
+        // eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image
         <img
           src={src}
           alt=""

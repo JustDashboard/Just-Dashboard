@@ -476,8 +476,7 @@ function FieldsPopover({
       }
       return { key, values: lines ? tally(lines, key).values.slice(0, TOP) : [] }
     })
-    // `keys` is derived from the lens, which the memo already follows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keys is derived from the lens, which the memo already follows
   }, [open, lens, lines, facets])
 
   return (

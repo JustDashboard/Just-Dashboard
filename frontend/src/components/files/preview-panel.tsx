@@ -279,7 +279,7 @@ function Hero({
           onClick={() => onView(entry)}
           title="View full screen"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image */}
           <img
             src={rawUrl(entry.path, preview.modified)}
             alt={entry.name}

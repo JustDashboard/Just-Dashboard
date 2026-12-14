@@ -598,7 +598,7 @@ function FileEditorPanel({
           download route's octet-stream is refused by nosniff. */}
       {file?.binary && path && isImage(path) && (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto checkerboard p-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image */}
           <img
             src={rawUrl(path)}
             alt={path}

@@ -53,7 +53,17 @@ that has not landed is `NoReading` ("No reading yet", "Not running") in the read
 **Phone.** The trend hides below `sm`; the words wrap no further than the line's three rows.
 
 **Accessibility.** The link's or button's name is `label`; the mark and the trend are decoration
-(the trend carries its own `label` as an image).
+(the trend carries its own `label` as an image). A named link is laid over the line as the button
+is, never wrapped round it: round the reading and its detail it held words "CPU on Metrics" does
+not, which fails label in name (WCAG 2.5.3) however they are hidden, since axe reads the visible
+words and ignores `aria-hidden`. The reading and its detail are the link's description, and the
+eyebrow is `aria-hidden` under a named link or button whose label says its words (`nameSays` in
+`lib/label-words.ts`); a label that leaves them out, or an eyebrow drawn by a component, keeps it
+readable rather than lose it. The `label` starts with the eyebrow's words ("Traffic on Logs" over
+"Traffic"): the press is empty, so axe no longer checks it. A link with no `label` wraps the line,
+and its words are its name. `onPress` takes a `label` by type, since the laid-over button holds
+no words; a caller the type does not reach is named by the eyebrow and the reading
+(`aria-labelledby`), never by none. **Enforced by** `reading-line.test.js`.
 
 **Example.** `components/procs/pm2-app-overview.tsx` (`AppReadings`), the database home's
 activity lines (`database/home/activity-lines.tsx`), and with `action` the control center's lines of
@@ -195,7 +205,26 @@ A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch
 `sharePercent` from `lib/format.ts` ("<1%", "42%", ">99%"), the one way the product says a share;
 the `percent` this file used to export is a deprecated name for it.
 
-**Enforced by** `rank-list.test.js` (the share column) and `format.test.js` (`sharePercent`).
+A row with `href` or `onClick` is pressed by its name. With a `title` ("Open caddy, process
+3301") the title is the press's name, and the link or button is laid over the name and the hint
+(`data-slot="rank-press"`) rather than wrapped round them, so the name holds no words it does not
+say (WCAG 2.5.3, label in name). The row's name under the press is `aria-hidden` where the title
+says every word of it (`nameSays` in `lib/label-words.ts`), and read after it otherwise; the hint
+is always read after it, since no title says it. A name drawn by a component (`<PatternText>`,
+`<RequestPath>`, `<Address>`) has words that are not known until it runs, so it stays readable
+unless the row gives `shows`, the exact words the component draws (a log pattern, a request path). The title starts with or holds the row's name
+("Build failed, show the failed deployments", "Show every 404 Not found"), never one name for
+every row. The press covers the words, so a tip of their own (a command line, a whole pattern)
+is out of the pointer's reach: the row's `tip` is shown where it must say more than the title. It
+stands on the box round the press, and the press then has no title, so the pointer over the press
+shows it while a screen reader does not hear it as the press's description (the name and the hint
+a second time). `nameSays` compares whole words in the order shown, the words of each element
+together (a name and its PID in two spans are two runs, each found in the title, in order), and
+keeps the signs that change
+a figure ("45%", "×3", "-12", "1.5", "/api"), so "45%" under a title saying "45 MB" stays readable;
+a node of symbols alone ("—") is never hidden. Without a `title` the press wraps them and they are its name.
+
+**Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
 
 ## BarReading
 

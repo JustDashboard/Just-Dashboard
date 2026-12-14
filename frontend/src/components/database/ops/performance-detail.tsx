@@ -29,6 +29,12 @@ export type RailRow = {
   href: string
   /** The row's accessible name: "Session 52". */
   label: string
+  /**
+   * What the row's first line says, where `title` is drawn by a component and
+   * `label` says all of it (`RailRow`'s `shows`). Left out, the line stays
+   * readable after the name.
+   */
+  shows?: string
   mark?: React.ReactNode
   title: React.ReactNode
   sub?: React.ReactNode
@@ -201,6 +207,7 @@ export function DetailRail({
         <RailItem
           item={row.key}
           name={row.label}
+          shows={row.shows}
           current={on}
           href={row.href}
           mark={row.mark}

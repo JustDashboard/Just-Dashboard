@@ -129,7 +129,7 @@ test("the views are in the address and the list beside it carries the view along
 
   // The list's own order, crashing first, a cluster as one row; the one on
   // screen is filled.
-  const rows = rail(page).getByRole("link")
+  const rows = rail(page).locator("[data-slot=rail-row]")
   await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([
     /worker[\s\S]*errored · 15 unstable/,
     /api[\s\S]*cluster of 2/,

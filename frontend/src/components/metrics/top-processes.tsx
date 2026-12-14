@@ -200,7 +200,8 @@ function workloadItem(
   return {
     key: w.key,
     href,
-    title: `Open Processes${href.includes("?at=") ? " at this moment" : ""}`,
+    // Named by the workload it shows, then where it goes (WCAG 2.5.3).
+    title: `Open ${name} on Processes${href.includes("?at=") ? " at this moment" : ""}`,
     mark:
       product && hasProductLogo(product) ? (
         <ProductGlyph id={product} />
@@ -236,6 +237,9 @@ function item(p: ProcessRow, sort: Sort): RankItem {
     key: String(p.pid),
     href: `/processes/${p.pid}`,
     title: `Open ${p.name}, process ${p.pid}`,
+    // The facts are cut short on the row; under the press that covers them,
+    // its tip is where the whole command line is read.
+    tip: `Open ${p.name}, process ${p.pid}\n${facts}`,
     mark: hasProductLogo(product) ? (
       <ProductGlyph id={product} />
     ) : (

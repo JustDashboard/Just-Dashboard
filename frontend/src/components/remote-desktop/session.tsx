@@ -818,9 +818,7 @@ export function RemoteSession({
                     viewport.current?.focus()
                   }}
                   className={cn(
-                    // The remote screen takes every key while it is in use; a
-                    // ring would frame it for the whole session.
-                    // eslint-disable-next-line design-system/tokens
+                    // eslint-disable-next-line design-system/tokens -- the screen takes every key while in use; a ring would frame the whole session
                     "absolute inset-0 flex items-center justify-center overflow-hidden outline-none",
                     phase.kind !== "connected" && "invisible",
                   )}

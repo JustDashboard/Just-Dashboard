@@ -250,8 +250,6 @@ export function useGridColumns(
         comment: meta?.comment,
       }
     })
-    // The page is read through its signature: a refetch hands back new arrays
-    // that say the same thing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the page is read through its signature: a refetch hands back equal new arrays
   }, [signature, detail])
 }

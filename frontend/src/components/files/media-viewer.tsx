@@ -116,7 +116,7 @@ export function MediaViewer({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- step reads index and items.length, which are listed; onIndexChange is the caller's
   }, [open, index, items.length])
 
   // The next pictures are fetched while this one is on screen, so an arrow
@@ -338,7 +338,7 @@ function Stage({
           )}
           onClick={() => onFit(!fit)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image */}
           <img
             src={src}
             alt={entry.name}
@@ -389,8 +389,7 @@ function AudioStage({ entry, items }: { entry: FileEntry; items: FileEntry[] }) 
   const playFrom = queue?.playFrom
   useEffect(() => {
     playFrom?.(entry, items)
-    // Only on arriving at a track: a later change to the listing is not a new press.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arriving at a track: a later listing change is not a new press
   }, [entry.path])
   const track = queue?.tracks[queue.index]
   const here = track?.path === entry.path

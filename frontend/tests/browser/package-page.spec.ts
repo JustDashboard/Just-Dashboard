@@ -229,7 +229,7 @@ test("the list stands beside the package with its own filter, and Alt and the ar
   await page.goto("/packages/libc6")
   await expect(list.getByRole("link")).toHaveCount(10)
   await expect(list.getByRole("link").first()).toHaveAttribute("aria-current", "page")
-  await expect(list.getByRole("link").first()).toContainText("libc6")
+  await expect(list.getByRole("link").first().locator("..")).toContainText("libc6")
 
   await list.getByRole("button", { name: "Clear filters" }).click()
   await expect(list.getByText("14 packages")).toBeVisible()

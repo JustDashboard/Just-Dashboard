@@ -588,7 +588,7 @@ test.describe("a tunnel's own page", () => {
     await page.goto("/network/vpn/wg0?tab=history")
     const rail = page.getByRole("navigation", { name: "Tunnels" })
     await expect(rail.getByRole("link", { name: "wg0" })).toHaveAttribute("aria-current", "page")
-    await expect(rail.getByRole("link", { name: "wg1" })).toContainText("removed")
+    await expect(rail.getByRole("link", { name: "wg1" }).locator("..")).toContainText("removed")
     await page.keyboard.press("Alt+ArrowDown")
     await expect(page).toHaveURL(/\/network\/vpn\/wg1\?tab=history$/)
     await expect(rail.getByRole("link", { name: "wg1" })).toHaveAttribute("aria-current", "page")

@@ -353,7 +353,11 @@ never into `docs/audits/`.
   only when the test fails, instead of sleeping a guessed amount: on a loaded machine the guess is
   too short, and everywhere else too long. A sleep stays where the time is the point: a fake
   server's latency, a window in which nothing may happen, or code that reads the clock with no way
-  to be handed another.
+  to be handed another. A fake server that must stay silent holds until its client goes or the test
+  ends (`r.Context()`, a channel closed in a `defer`, `t.Context()`), not for a guessed time:
+  `httptest.Server.Close` waits for its handlers, so a three-second hold was three seconds of the
+  test. Where the code measures over a clock window and keeps the window's start across an early
+  read, as the process and unit rates do, the test polls until the reading is measured.
 - A test that reaches an update, restart or uninstall puts the recording `docker` of
   `selfupdatetest.Docker` (`internal/selfupdate/selfupdatetest`) on `PATH` first. Those operations run
   the docker CLI, and without it the test would ask the daemon of the machine running it to remove and
@@ -906,6 +910,10 @@ never into `docs/audits/`.
   `scripts/release.sh` runs again with the version the branch already carries,
   which rewrites nothing else.
 - Match the surrounding code. Comments explain *why*, not *what*.
+- An `eslint-disable` comment says why the rule is wrong there, after ` -- `
+  on the directive (`// eslint-disable-next-line rule -- reason`), and a
+  disable that silences nothing fails the lint, so it goes with the code that
+  needed it ([docs/internal/frontend/README.md](docs/internal/frontend/README.md)).
 
 ## Security issues
 

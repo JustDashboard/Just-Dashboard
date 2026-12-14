@@ -20,7 +20,14 @@ import {
   type LogLevel,
 } from "@/lib/log/filter"
 import { fieldOf, isFilterable } from "@/lib/log/fields"
-import { groupScope, overviewFacets, overviewSplit, patternRegex } from "@/lib/log/insights"
+import {
+  groupPress,
+  groupScope,
+  overviewFacets,
+  overviewSplit,
+  patternPress,
+  patternRegex,
+} from "@/lib/log/insights"
 import { eventLabel, eventMeta, type LensGroup, type LogLens } from "@/lib/log/lenses"
 import { RankList, SplitBar, type RankItem } from "@/components/rank-list"
 import { FAMILY_HUE, Facet } from "@/components/deploy/traffic-facets"
@@ -918,7 +925,7 @@ function GroupTable({
           ]
             .filter(Boolean)
             .join(" · "),
-          title: `Only lines where ${fieldOf(group.by).label} is ${v.value}`,
+          title: groupPress(group.by, v, byQuery),
           onClick: () => onPick(v.value),
         }))}
       />
@@ -946,7 +953,7 @@ function GroupTable({
           <TableRow
             key={v.value}
             onActivate={() => onPick(v.value)}
-            title={`Only lines where ${fieldOf(group.by).label} is ${v.value}`}
+            title={groupPress(group.by, v, byQuery)}
           >
             <TableCell className={cn(CELL, "w-full max-w-0")}>
               <GroupValue value={v} by={group.by} byQuery={byQuery} lensId={lensId} />
@@ -1065,6 +1072,8 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
         items={values.map((v) => ({
           key: v.value,
           label: <PatternText pattern={v.value} />,
+          // PatternText draws the pattern as it is; the press's name says it.
+          shows: v.value,
           value: plural(v.count, "line"),
           hint: [
             v.errors > 0 && plural(v.errors, "error"),
@@ -1072,7 +1081,7 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
           ]
             .filter(Boolean)
             .join(" · "),
-          title: "Show the lines of this pattern in History",
+          title: patternPress(v.value),
           onClick: () => onPick(v.value),
         }))}
       />
@@ -1089,11 +1098,7 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
       </TableHeader>
       <TableBody>
         {values.map((v) => (
-          <TableRow
-            key={v.value}
-            onActivate={() => onPick(v.value)}
-            title="Show the lines of this pattern in History"
-          >
+          <TableRow key={v.value} onActivate={() => onPick(v.value)} title={patternPress(v.value)}>
             <TableCell className={cn(CELL, "w-full max-w-0")}>
               <PatternText pattern={v.value} />
             </TableCell>

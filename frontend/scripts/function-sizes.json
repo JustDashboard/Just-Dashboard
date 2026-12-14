@@ -45,7 +45,7 @@
       "TableView": 662
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 913
+      "Configure": 911
     },
     "src/components/deploy/new-project/source-git.tsx": {
       "SourceGit": 586
@@ -105,7 +105,7 @@
       "GitHubListPage": 598
     },
     "src/components/logs/log-workspace.tsx": {
-      "LogWorkspace": 576
+      "LogWorkspace": 575
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 822
@@ -132,7 +132,7 @@
       "SitesPage": 1197
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 764
+      "RemoteSession": 762
     },
     "src/components/shell/command-palette.tsx": {
       "Palette": 626

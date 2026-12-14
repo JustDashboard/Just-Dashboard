@@ -2720,7 +2720,7 @@ test("a timer's old sheet address opens its page, with the schedules beside it",
   await expect(page).toHaveURL(/\/processes\/scheduled\/timers\/certbot\.timer$/)
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const rail = page.getByRole("navigation", { name: "Schedules" })
-  await expect(rail.locator("[aria-current='page']")).toContainText("certbot")
+  await expect(rail.locator("[aria-current='page']").locator("..")).toContainText("certbot")
   // Alt+↓ walks the schedules, soonest first, and the view goes with it.
   await page.getByRole("tab", { name: "Runs" }).click()
   await page.locator("body").click({ position: { x: 900, y: 10 } })

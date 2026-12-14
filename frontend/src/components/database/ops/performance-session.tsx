@@ -141,8 +141,7 @@ function Session({ pid }: { pid: string | null }) {
       state ? statusOf(session) === state : statusOf(session) !== "idle" || idleOpen,
     )
     return listed.map((session) => railRow(id, session, known, carried))
-    // `carried` is two strings: held by what they are.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
   }, [sessions, filter, state, idleOpen, id, known, carried.tab, carried.state])
   const pinned =
     shown && !rows.some((row) => row.key === shown.pid)
