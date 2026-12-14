@@ -142,316 +142,414 @@ func (s *Service) EditWireGuardPeer(ctx context.Context, iface string, id int, r
 	if err != nil {
 		return nil, err
 	}
-	var target *wgPeerConf
-	for _, sec := range conf.peers() {
-		if p := wgPeerOf(sec); p.id == id && id != 0 {
-			target = &p
-		}
+	e := &wgPeerEditRun{iface: iface, id: id, req: req, client: client, actor: actor, conf: conf}
+	if err := e.plan(); err != nil {
+		return nil, err
 	}
-	if target == nil {
-		return nil, fmt.Errorf("peer %d of %s: %w", id, iface, ErrNotFound)
+	if err := e.guardOwnPath(); err != nil {
+		return nil, err
 	}
-	site := target.kind == wgKindSite
-	if !site && (req.Endpoint != nil || req.RemoteNetworks != nil) {
-		return nil, fmt.Errorf("an endpoint and remote networks belong to a site; a device roams and is dialled by nobody")
-	}
-	if site && req.FullTunnel != nil && *req.FullTunnel {
-		return nil, fmt.Errorf("a full tunnel is a device's setting; a site shares networks instead")
-	}
-
-	v4, v6 := wgInterfacePrefixes(conf)
-	subnet := v4.Masked()
-	dual := wgIPv6Enabled(conf) && v6.IsValid()
-	name := target.name
-	if req.Name != nil {
-		if name, err = CleanLabel(*req.Name, 64); err != nil {
-			return nil, err
-		}
-		for _, sec := range conf.peers() {
-			if p := wgPeerOf(sec); p.id != id && strings.EqualFold(p.name, name) {
-				return nil, fmt.Errorf("a peer called %s: %w", name, ErrExists)
-			}
-		}
-	}
-	if req.Keepalive != nil && (*req.Keepalive < 0 || *req.Keepalive > 65535) {
-		return nil, fmt.Errorf("the keepalive is 0 (off) to 65535 seconds")
-	}
-
-	// The peer's own addresses inside the tunnel stay; what follows them are
-	// the site's networks.
-	var own, oldRemote []netip.Prefix
-	for _, raw := range target.allowedIPs {
-		p, err := ParsePrefix(raw)
-		if err != nil {
-			continue
-		}
-		if p.Bits() == p.Addr().BitLen() && (subnet.Contains(p.Addr()) || (dual && v6.Masked().Contains(p.Addr()))) {
-			own = append(own, p)
-		} else {
-			oldRemote = append(oldRemote, p.Masked())
-		}
-	}
-	remote := oldRemote
-	if req.RemoteNetworks != nil {
-		if remote, err = wgParseNetworks(*req.RemoteNetworks, "remoteNetworks"); err != nil {
-			return nil, err
-		}
-	}
-	endpoint := target.endpoint
-	if req.Endpoint != nil {
-		endpoint = ""
-		if raw := strings.TrimSpace(*req.Endpoint); raw != "" {
-			if endpoint, err = parseWGEndpoint(raw, wgDefaultPort); err != nil {
-				return nil, err
-			}
-		}
-	}
-	var added, removed []netip.Prefix
-	for _, r := range remote {
-		if !slices.Contains(oldRemote, r) {
-			added = append(added, r)
-		}
-	}
-	for _, r := range oldRemote {
-		if !slices.Contains(remote, r) {
-			removed = append(removed, r)
-		}
-	}
-	// The operator arriving through this site is the one case where taking a
-	// network away, or redialling the site, cuts the request's own path.
-	if addr, err := ParseAddr(client); err == nil {
-		for _, r := range removed {
-			if r.Contains(addr) {
-				return nil, guarded("%s is how your own connection (%s) reaches the dashboard, so it cannot be withdrawn from %s", r, addr, target.name)
-			}
-		}
-		if req.Endpoint != nil && endpoint != target.endpoint {
-			for _, r := range append(append([]netip.Prefix{}, own...), oldRemote...) {
-				if r.Contains(addr) {
-					return nil, guarded("your own connection (%s) comes through %s, so where this server dials it cannot change from here", addr, target.name)
-				}
-			}
-		}
-	}
-	if authorizeWithdrawal != nil && (len(removed) > 0 || (req.Endpoint != nil && endpoint != target.endpoint)) {
+	if authorizeWithdrawal != nil && (len(e.removed) > 0 || e.endpointChanged()) {
 		if err := authorizeWithdrawal(); err != nil {
 			return nil, err
 		}
 	}
-	if len(added) > 0 || (req.Endpoint != nil && endpoint != target.endpoint && len(remote) > 0) {
-		for _, r := range remote {
-			if r.Overlaps(subnet) || (dual && r.Overlaps(v6.Masked())) {
-				return nil, fmt.Errorf("remoteNetworks: %s overlaps the tunnel's own network", r)
-			}
-			for _, sec := range conf.peers() {
-				other := wgPeerOf(sec)
-				if other.id == id {
-					continue
-				}
-				for _, a := range other.allowedIPs {
-					if t, err := ParsePrefix(a); err == nil && t.Overlaps(r) {
-						return nil, fmt.Errorf("remoteNetworks: %s overlaps %s, already routed to another peer of %s", r, t.Masked(), iface)
-					}
-				}
-			}
+	if len(e.added) > 0 || (e.endpointChanged() && len(e.remote) > 0) {
+		if err := e.refuseRemoteOverlaps(); err != nil {
+			return nil, err
 		}
-		if err := s.refuseSiteRoutes(ctx, iface, remote, endpoint, client); err != nil {
+		if err := s.refuseSiteRoutes(ctx, iface, e.remote, e.endpoint, client); err != nil {
 			return nil, err
 		}
 	}
+	if err := s.regenerateWGPeerClient(ctx, e); err != nil {
+		return nil, err
+	}
+	e.editServerHalf()
+	e.oldName = e.stored.Name
+	if !e.clientEdit {
+		if c, err := s.vpn.Get(ctx, iface, int64(id)); err == nil || errors.Is(err, ErrForgotten) {
+			e.oldName = c.Name
+		}
+	}
+	live, err := s.applyWGPeerEdit(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	s.wg.note(ctx, WGEvent{Iface: iface, Kind: "peer_edited", Peer: e.target.publicKey, PeerName: e.name, Actor: actor, Detail: strings.Join(e.summary(), "; ")})
+	return s.wgPeerEditResult(ctx, e, live)
+}
 
-	// The peer's own configuration: regenerated from its sealed copy when an
-	// edit reaches it. A device's routes and keepalive, and what a site may
-	// reach here, exist only there, so without the copy such an edit is
-	// refused rather than half applied. A site's new endpoint is this
-	// server's setting; its own listen port follows when the copy is kept,
-	// and is otherwise named for the operator to set on the site.
-	needClient := req.FullTunnel != nil || req.ShareNetworks != nil || (!site && req.Keepalive != nil)
-	endpointMoved := site && req.Endpoint != nil && endpoint != target.endpoint
-	clientEdit := needClient || endpointMoved
-	var warnings []string
-	var stored VPNClient
-	var newConfig, newRoutes, qr string
-	if clientEdit {
-		stored, err = s.peerClient(ctx, iface, id)
+// wgPeerEditRun carries one EditWireGuardPeer through its steps: what the
+// peer was, what the request makes of it, and what was written, so a
+// failure can put each part back.
+type wgPeerEditRun struct {
+	iface          string
+	id             int
+	req            WGPeerEdit
+	client, actor  string
+	conf           *wgConf
+	target         *wgPeerConf
+	site           bool
+	subnet, v6     netip.Prefix
+	dual           bool
+	name, endpoint string
+
+	own, oldRemote, remote, added, removed []netip.Prefix
+
+	clientEdit               bool
+	stored                   VPNClient
+	newConfig, newRoutes, qr string
+	warnings                 []string
+	original                 string
+	serverChanged            bool
+	oldName                  string
+}
+
+func (e *wgPeerEditRun) endpointChanged() bool {
+	return e.req.Endpoint != nil && e.endpoint != e.target.endpoint
+}
+
+// plan finds the peer, refuses what does not fit its kind, and works out its
+// new name, endpoint and networks without changing anything.
+func (e *wgPeerEditRun) plan() error {
+	req, id := e.req, e.id
+	for _, sec := range e.conf.peers() {
+		if p := wgPeerOf(sec); p.id == id && id != 0 {
+			e.target = &p
+		}
+	}
+	if e.target == nil {
+		return fmt.Errorf("peer %d of %s: %w", id, e.iface, ErrNotFound)
+	}
+	e.site = e.target.kind == wgKindSite
+	if !e.site && (req.Endpoint != nil || req.RemoteNetworks != nil) {
+		return fmt.Errorf("an endpoint and remote networks belong to a site; a device roams and is dialled by nobody")
+	}
+	if e.site && req.FullTunnel != nil && *req.FullTunnel {
+		return fmt.Errorf("a full tunnel is a device's setting; a site shares networks instead")
+	}
+
+	v4, v6 := wgInterfacePrefixes(e.conf)
+	e.subnet, e.v6 = v4.Masked(), v6
+	e.dual = wgIPv6Enabled(e.conf) && v6.IsValid()
+	if err := e.planName(); err != nil {
+		return err
+	}
+	if req.Keepalive != nil && (*req.Keepalive < 0 || *req.Keepalive > 65535) {
+		return fmt.Errorf("the keepalive is 0 (off) to 65535 seconds")
+	}
+
+	// The peer's own addresses inside the tunnel stay; what follows them are
+	// the site's networks.
+	for _, raw := range e.target.allowedIPs {
+		p, err := ParsePrefix(raw)
+		if err != nil {
+			continue
+		}
+		if p.Bits() == p.Addr().BitLen() && (e.subnet.Contains(p.Addr()) || (e.dual && v6.Masked().Contains(p.Addr()))) {
+			e.own = append(e.own, p)
+		} else {
+			e.oldRemote = append(e.oldRemote, p.Masked())
+		}
+	}
+	e.remote = e.oldRemote
+	if req.RemoteNetworks != nil {
+		var err error
+		if e.remote, err = wgParseNetworks(*req.RemoteNetworks, "remoteNetworks"); err != nil {
+			return err
+		}
+	}
+	e.endpoint = e.target.endpoint
+	if req.Endpoint != nil {
+		e.endpoint = ""
+		if raw := strings.TrimSpace(*req.Endpoint); raw != "" {
+			var err error
+			if e.endpoint, err = parseWGEndpoint(raw, wgDefaultPort); err != nil {
+				return err
+			}
+		}
+	}
+	for _, r := range e.remote {
+		if !slices.Contains(e.oldRemote, r) {
+			e.added = append(e.added, r)
+		}
+	}
+	for _, r := range e.oldRemote {
+		if !slices.Contains(e.remote, r) {
+			e.removed = append(e.removed, r)
+		}
+	}
+	return nil
+}
+
+func (e *wgPeerEditRun) planName() error {
+	e.name = e.target.name
+	if e.req.Name == nil {
+		return nil
+	}
+	var err error
+	if e.name, err = CleanLabel(*e.req.Name, 64); err != nil {
+		return err
+	}
+	for _, sec := range e.conf.peers() {
+		if p := wgPeerOf(sec); p.id != e.id && strings.EqualFold(p.name, e.name) {
+			return fmt.Errorf("a peer called %s: %w", e.name, ErrExists)
+		}
+	}
+	return nil
+}
+
+// guardOwnPath refuses the one case where taking a network away, or
+// redialling the site, cuts the request's own path: the operator arriving
+// through this site.
+func (e *wgPeerEditRun) guardOwnPath() error {
+	addr, err := ParseAddr(e.client)
+	if err != nil {
+		return nil
+	}
+	for _, r := range e.removed {
+		if r.Contains(addr) {
+			return guarded("%s is how your own connection (%s) reaches the dashboard, so it cannot be withdrawn from %s", r, addr, e.target.name)
+		}
+	}
+	if e.endpointChanged() {
+		for _, r := range append(append([]netip.Prefix{}, e.own...), e.oldRemote...) {
+			if r.Contains(addr) {
+				return guarded("your own connection (%s) comes through %s, so where this server dials it cannot change from here", addr, e.target.name)
+			}
+		}
+	}
+	return nil
+}
+
+func (e *wgPeerEditRun) refuseRemoteOverlaps() error {
+	for _, r := range e.remote {
+		if r.Overlaps(e.subnet) || (e.dual && r.Overlaps(e.v6.Masked())) {
+			return fmt.Errorf("remoteNetworks: %s overlaps the tunnel's own network", r)
+		}
+		for _, sec := range e.conf.peers() {
+			other := wgPeerOf(sec)
+			if other.id == e.id {
+				continue
+			}
+			for _, a := range other.allowedIPs {
+				if t, err := ParsePrefix(a); err == nil && t.Overlaps(r) {
+					return fmt.Errorf("remoteNetworks: %s overlaps %s, already routed to another peer of %s", r, t.Masked(), e.iface)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// regenerateWGPeerClient works out the peer's own configuration: regenerated
+// from its sealed copy when an edit reaches it. A device's routes and
+// keepalive, and what a site may reach here, exist only there, so without the
+// copy such an edit is refused rather than half applied. A site's new endpoint
+// is this server's setting; its own listen port follows when the copy is
+// kept, and is otherwise named for the operator to set on the site.
+func (s *Service) regenerateWGPeerClient(ctx context.Context, e *wgPeerEditRun) error {
+	req := e.req
+	needClient := req.FullTunnel != nil || req.ShareNetworks != nil || (!e.site && req.Keepalive != nil)
+	endpointMoved := e.site && e.endpointChanged()
+	e.clientEdit = needClient || endpointMoved
+	if e.clientEdit {
+		var err error
+		e.stored, err = s.peerClient(ctx, e.iface, e.id)
 		switch {
 		case err == nil:
 		case needClient && errors.Is(err, ErrForgotten):
-			return nil, &ReadOnlyError{Reason: "this change is in " + name + "'s own configuration, which was forgotten here; remove the peer and add it again to make a new one"}
+			return &ReadOnlyError{Reason: "this change is in " + e.name + "'s own configuration, which was forgotten here; remove the peer and add it again to make a new one"}
 		case needClient:
-			return nil, err
+			return err
 		default:
-			clientEdit = false
-			if endpoint != "" {
-				warnings = append(warnings, name+"'s own configuration is not kept here: set its ListenPort to "+endpoint[strings.LastIndex(endpoint, ":")+1:]+" on the site.")
+			e.clientEdit = false
+			if e.endpoint != "" {
+				e.warnings = append(e.warnings, e.name+"'s own configuration is not kept here: set its ListenPort to "+e.endpoint[strings.LastIndex(e.endpoint, ":")+1:]+" on the site.")
 			}
 		}
 	}
-	if clientEdit {
-		cc, err := wgClientFrom(stored.Config)
-		if err != nil {
-			return nil, err
+	if !e.clientEdit {
+		return nil
+	}
+	cc, err := wgClientFrom(e.stored.Config)
+	if err != nil {
+		return err
+	}
+	if req.FullTunnel != nil || req.ShareNetworks != nil {
+		full := cc.fullTunnel
+		if req.FullTunnel != nil {
+			full = *req.FullTunnel
 		}
-		if req.FullTunnel != nil || req.ShareNetworks != nil {
-			full := cc.fullTunnel
-			if req.FullTunnel != nil {
-				full = *req.FullTunnel
-			}
-			share := cc.sharedBeyond(subnet, v6, dual)
-			if req.ShareNetworks != nil {
-				if share, err = wgParseNetworks(*req.ShareNetworks, "shareNetworks"); err != nil {
-					return nil, err
-				}
-			}
-			cc.fullTunnel = full
-			cc.allowedIPs = wgClientRoutes(subnet, v6, dual, full, share)
-		}
-		if req.Keepalive != nil {
-			cc.keepalive = *req.Keepalive
-		}
-		if site && req.Endpoint != nil {
-			cc.listenPort = 0
-			if endpoint != "" {
-				cc.listenPort, _ = strconv.Atoi(endpoint[strings.LastIndex(endpoint, ":")+1:])
+		share := cc.sharedBeyond(e.subnet, e.v6, e.dual)
+		if req.ShareNetworks != nil {
+			if share, err = wgParseNetworks(*req.ShareNetworks, "shareNetworks"); err != nil {
+				return err
 			}
 		}
-		newConfig = cc.render()
-		if qr, err = qrDataURL(newConfig); err != nil {
-			return nil, err
-		}
-		if !site {
-			newRoutes = strings.Join(cc.allowedIPs, ", ")
+		cc.fullTunnel = full
+		cc.allowedIPs = wgClientRoutes(e.subnet, e.v6, e.dual, full, share)
+	}
+	if req.Keepalive != nil {
+		cc.keepalive = *req.Keepalive
+	}
+	if e.site && req.Endpoint != nil {
+		cc.listenPort = 0
+		if e.endpoint != "" {
+			cc.listenPort, _ = strconv.Atoi(e.endpoint[strings.LastIndex(e.endpoint, ":")+1:])
 		}
 	}
+	e.newConfig = cc.render()
+	if e.qr, err = qrDataURL(e.newConfig); err != nil {
+		return err
+	}
+	if !e.site {
+		e.newRoutes = strings.Join(cc.allowedIPs, ", ")
+	}
+	return nil
+}
 
-	// The server's half: metadata, AllowedIPs, endpoint and keepalive.
-	original := conf.render()
-	sec := target.sec
+// editServerHalf edits the server's half in memory: metadata, AllowedIPs,
+// endpoint and keepalive.
+func (e *wgPeerEditRun) editServerHalf() {
+	req := e.req
+	e.original = e.conf.render()
+	sec := e.target.sec
 	if req.Name != nil {
-		wgSetLeadMeta(sec, "name", name)
+		wgSetLeadMeta(sec, "name", e.name)
 	}
 	if req.RemoteNetworks != nil {
-		sec.set("AllowedIPs", strings.Join(append(wgPrefixStrings(own), wgPrefixStrings(remote)...), ", "))
+		sec.set("AllowedIPs", strings.Join(append(wgPrefixStrings(e.own), wgPrefixStrings(e.remote)...), ", "))
 	}
-	if site && req.Endpoint != nil {
-		if endpoint == "" {
+	if e.site && req.Endpoint != nil {
+		if e.endpoint == "" {
 			sec.remove("endpoint")
 		} else {
-			sec.set("Endpoint", endpoint)
+			sec.set("Endpoint", e.endpoint)
 		}
 	}
-	if site && req.Keepalive != nil {
+	if e.site && req.Keepalive != nil {
 		if *req.Keepalive == 0 {
 			sec.remove("persistentkeepalive")
 		} else {
 			sec.set("PersistentKeepalive", strconv.Itoa(*req.Keepalive))
 		}
 	}
-	serverChanged := conf.render() != original
+	e.serverChanged = e.conf.render() != e.original
+}
 
-	oldName := stored.Name
-	if !clientEdit {
-		if c, err := s.vpn.Get(ctx, iface, int64(id)); err == nil || errors.Is(err, ErrForgotten) {
-			oldName = c.Name
+// applyWGPeerEdit stores the peer's half, writes and loads the server's, and
+// puts every part back when a step fails. It reports whether the interface
+// is running.
+func (s *Service) applyWGPeerEdit(ctx context.Context, e *wgPeerEditRun) (bool, error) {
+	if e.clientEdit || e.req.Name != nil {
+		if err := s.vpn.Update(ctx, e.iface, int64(e.id), e.name, e.newConfig, e.newRoutes); err != nil && !(errors.Is(err, ErrNotFound) && !e.clientEdit) {
+			return false, err
 		}
 	}
-	fail := func(cause error, reload bool) (*WGPeerEditResult, error) {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		var left []string
-		if path, err := s.wgConfPath(iface); err == nil && serverChanged {
-			if err := writeFileAtomic(path, []byte(original), 0o600); err != nil {
-				left = append(left, "the tunnel's file: "+err.Error())
-			}
-		}
-		if reload {
-			if _, err := s.syncWG(cleanup, iface); err != nil {
-				left = append(left, "the running interface: "+err.Error())
-			}
-		}
-		if clientEdit {
-			if err := s.vpn.Update(cleanup, iface, int64(id), oldName, stored.Config, stored.ClientRoutes); err != nil {
-				left = append(left, "the stored configuration: "+err.Error())
-			}
-		} else if req.Name != nil && oldName != "" {
-			if err := s.vpn.Update(cleanup, iface, int64(id), oldName, "", ""); err != nil && !errors.Is(err, ErrNotFound) {
-				left = append(left, "the stored name: "+err.Error())
-			}
-		}
-		e := WGEvent{Iface: iface, Kind: "peer_edit_failed", Outcome: wgOutcomeFailed, Peer: target.publicKey, PeerName: target.name, Actor: actor, Detail: cause.Error() + "; put back"}
-		if len(left) > 0 {
-			e.Outcome, e.Detail = wgOutcomeDegraded, cause.Error()+"; not restored: "+strings.Join(left, "; ")
-		}
-		s.wg.note(cleanup, e)
-		return nil, cause
+	if !e.serverChanged {
+		return false, nil
 	}
+	if err := s.writeWGConf(e.iface, e.conf); err != nil {
+		return false, s.undoWGPeerEdit(ctx, e, err, false)
+	}
+	live, err := s.syncWG(ctx, e.iface)
+	if err != nil {
+		return false, s.undoWGPeerEdit(ctx, e, err, true)
+	}
+	if live && len(e.added) > 0 {
+		if err := s.addPeerRoutes(ctx, e.iface, e.added, e.client); err != nil {
+			return false, s.undoWGPeerEdit(ctx, e, err, true)
+		}
+	}
+	if live {
+		for _, r := range e.removed {
+			// Absent when the route was never installed; the kernel's
+			// answer either way is that the network no longer goes here.
+			_, _ = run(ctx, "ip", "route", "del", r.String(), "dev", e.iface)
+		}
+	}
+	return live, nil
+}
 
-	if clientEdit || req.Name != nil {
-		if err := s.vpn.Update(ctx, iface, int64(id), name, newConfig, newRoutes); err != nil && !(errors.Is(err, ErrNotFound) && !clientEdit) {
-			return nil, err
+// undoWGPeerEdit puts back what applyWGPeerEdit had changed, records what
+// could not be, and returns the cause.
+func (s *Service) undoWGPeerEdit(ctx context.Context, e *wgPeerEditRun, cause error, reload bool) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	var left []string
+	if path, err := s.wgConfPath(e.iface); err == nil && e.serverChanged {
+		if err := writeFileAtomic(path, []byte(e.original), 0o600); err != nil {
+			left = append(left, "the tunnel's file: "+err.Error())
 		}
 	}
-	live := false
-	if serverChanged {
-		if err := s.writeWGConf(iface, conf); err != nil {
-			return fail(err, false)
-		}
-		if live, err = s.syncWG(ctx, iface); err != nil {
-			return fail(err, true)
-		}
-		if live && len(added) > 0 {
-			if err := s.addPeerRoutes(ctx, iface, added, client); err != nil {
-				return fail(err, true)
-			}
-		}
-		if live {
-			for _, r := range removed {
-				// Absent when the route was never installed; the kernel's
-				// answer either way is that the network no longer goes here.
-				_, _ = run(ctx, "ip", "route", "del", r.String(), "dev", iface)
-			}
+	if reload {
+		if _, err := s.syncWG(cleanup, e.iface); err != nil {
+			left = append(left, "the running interface: "+err.Error())
 		}
 	}
+	if e.clientEdit {
+		if err := s.vpn.Update(cleanup, e.iface, int64(e.id), e.oldName, e.stored.Config, e.stored.ClientRoutes); err != nil {
+			left = append(left, "the stored configuration: "+err.Error())
+		}
+	} else if e.req.Name != nil && e.oldName != "" {
+		if err := s.vpn.Update(cleanup, e.iface, int64(e.id), e.oldName, "", ""); err != nil && !errors.Is(err, ErrNotFound) {
+			left = append(left, "the stored name: "+err.Error())
+		}
+	}
+	ev := WGEvent{Iface: e.iface, Kind: "peer_edit_failed", Outcome: wgOutcomeFailed, Peer: e.target.publicKey, PeerName: e.target.name, Actor: e.actor, Detail: cause.Error() + "; put back"}
+	if len(left) > 0 {
+		ev.Outcome, ev.Detail = wgOutcomeDegraded, cause.Error()+"; not restored: "+strings.Join(left, "; ")
+	}
+	s.wg.note(cleanup, ev)
+	return cause
+}
 
+// summary names each change the edit made, for the event log.
+func (e *wgPeerEditRun) summary() []string {
+	req := e.req
 	var changed []string
-	if req.Name != nil && name != target.name {
-		changed = append(changed, "name "+name)
+	if req.Name != nil && e.name != e.target.name {
+		changed = append(changed, "name "+e.name)
 	}
-	if len(added) > 0 {
-		changed = append(changed, "routes "+strings.Join(wgPrefixStrings(added), ", ")+" added")
+	if len(e.added) > 0 {
+		changed = append(changed, "routes "+strings.Join(wgPrefixStrings(e.added), ", ")+" added")
 	}
-	if len(removed) > 0 {
-		changed = append(changed, "routes "+strings.Join(wgPrefixStrings(removed), ", ")+" withdrawn")
+	if len(e.removed) > 0 {
+		changed = append(changed, "routes "+strings.Join(wgPrefixStrings(e.removed), ", ")+" withdrawn")
 	}
-	if site && req.Endpoint != nil && endpoint != target.endpoint {
-		changed = append(changed, "endpoint "+firstNonEmpty(endpoint, "cleared"))
+	if e.site && e.endpointChanged() {
+		changed = append(changed, "endpoint "+firstNonEmpty(e.endpoint, "cleared"))
 	}
 	if req.Keepalive != nil {
 		changed = append(changed, "keepalive "+strconv.Itoa(*req.Keepalive))
 	}
-	if clientEdit && (req.FullTunnel != nil || req.ShareNetworks != nil) {
-		changed = append(changed, "client routes "+newRoutes)
+	if e.clientEdit && (req.FullTunnel != nil || req.ShareNetworks != nil) {
+		changed = append(changed, "client routes "+e.newRoutes)
 	}
-	if clientEdit {
+	if e.clientEdit {
 		changed = append(changed, "its own configuration was regenerated")
 	}
-	s.wg.note(ctx, WGEvent{Iface: iface, Kind: "peer_edited", Peer: target.publicKey, PeerName: name, Actor: actor, Detail: strings.Join(changed, "; ")})
+	return changed
+}
 
-	res := &WGPeerEditResult{ClientChanged: clientEdit, Reloaded: live, Warnings: append([]string{}, warnings...)}
-	if clientEdit {
-		res.Config, res.QR = newConfig, qr
-		res.Warnings = append(res.Warnings, name+" keeps its old configuration until the new one is imported on it.")
+func (s *Service) wgPeerEditResult(ctx context.Context, e *wgPeerEditRun, live bool) (*WGPeerEditResult, error) {
+	res := &WGPeerEditResult{ClientChanged: e.clientEdit, Reloaded: live, Warnings: append([]string{}, e.warnings...)}
+	if e.clientEdit {
+		res.Config, res.QR = e.newConfig, e.qr
+		res.Warnings = append(res.Warnings, e.name+" keeps its old configuration until the new one is imported on it.")
 	}
-	if serverChanged && !live {
-		res.Warnings = append(res.Warnings, iface+" is not running, so the change takes effect when it is started.")
+	if e.serverChanged && !live {
+		res.Warnings = append(res.Warnings, e.iface+" is not running, so the change takes effect when it is started.")
 	}
-	view, err := s.readWireGuard(ctx, iface, true)
+	view, err := s.readWireGuard(ctx, e.iface, true)
 	if err != nil {
 		return nil, err
 	}
 	for _, ifc := range view.Interfaces {
 		for _, p := range ifc.Peers {
-			if p.ID == id {
+			if p.ID == e.id {
 				res.Peer = p
 			}
 		}

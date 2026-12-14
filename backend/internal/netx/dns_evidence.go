@@ -667,11 +667,6 @@ func dnsBestPolicy(name string, all []DNSPolicyScope) ([]DNSPolicyScope, string)
 	return chosen, match
 }
 
-func decodeDNSNativeRecords(out, name, rtype string, r *DNSInvestigation) (uint64, error) {
-	flags, _, err := decodeDNSNativeRecordBatch(out, name, rtype, r)
-	return flags, err
-}
-
 func decodeDNSNativeRecordBatch(out, name, rtype string, r *DNSInvestigation) (uint64, int, error) {
 	var reply dnsBusReply
 	var rows [][]json.RawMessage

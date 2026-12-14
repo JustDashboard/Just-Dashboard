@@ -365,12 +365,6 @@ func RecoverNetwork(ctx context.Context, dir, id string) error {
 	return recoverNetwork(ctx, dir, id, false)
 }
 
-// RecoverNetworkBoot runs after native network owners have restored their
-// devices, but before the dashboard's ordinary boot restoration begins.
-func RecoverNetworkBoot(ctx context.Context, dir, id string) error {
-	return recoverNetwork(ctx, dir, id, true)
-}
-
 func recoverNetwork(ctx context.Context, dir, id string, boot bool) error {
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return fmt.Errorf("network recovery needs an absolute, clean directory")
