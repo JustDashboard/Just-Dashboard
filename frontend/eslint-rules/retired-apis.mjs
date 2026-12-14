@@ -1,3 +1,5 @@
+import path from "node:path"
+
 import { classes, elementName, elementOf, literalProp } from "./design-system.mjs"
 
 /**
@@ -34,9 +36,14 @@ const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
  * The names #727 retired once their callers had moved: a module that only
  * re-exported another, a name re-exported beside its caller, and a label
  * helper that was `ago` with a word in front. A name is refused when it is
- * imported from anywhere but its home, re-exported, or declared again.
+ * imported from anywhere but its home, re-exported, or declared again, and a
+ * retired module when anything imports or re-exports from it. A relative
+ * specifier is read as the `@/` path it names, so `./fact-line` beside the old
+ * shim is the shim.
  */
 const RETIRED_MODULES = {
+  // No prototype, so a name such as `toString` is not found in it.
+  __proto__: null,
   "@/components/deploy/fact-line": "Import FactLine and Fact from components/fact-line.",
   "@/components/network/install": "Import the install hand-off from components/install-handoff.",
 }
@@ -51,6 +58,7 @@ const RETIRED_FROM = {
   },
 }
 const RETIRED_NAMES = {
+  __proto__: null,
   CopyButton: { home: "@/components/copy", says: "Import CopyButton from components/copy." },
   CODE: { home: "@/components/code", says: "Import CODE from components/code." },
   ShellWords: { home: "@/components/code", says: "Import ShellWords from components/code." },
@@ -175,6 +183,22 @@ const RULES = {
   },
 }
 
+/**
+ * A module specifier as the `@/` path it names: `../code` from
+ * `src/components/deploy/` is `@/components/code`. A package name, or a path
+ * that leaves `src/`, is returned as written.
+ */
+function moduleOf(from, filename) {
+  if (typeof from !== "string" || !from.startsWith(".")) return from
+  const full = path.resolve(path.dirname(filename), from).replaceAll("\\", "/")
+  const at = full.lastIndexOf("/src/")
+  if (at < 0) return from
+  return `@/${full
+    .slice(at + "/src/".length)
+    .replace(/\.(?:tsx?|jsx?|mjs)$/, "")
+    .replace(/\/index$/, "")}`
+}
+
 /** Whether a JSX subtree draws an element of one of these names. */
 function draws(node, test) {
   if (!node || typeof node !== "object") return false
@@ -243,7 +267,7 @@ const rule = {
 
     return {
       ImportDeclaration(node) {
-        const from = node.source.value
+        const from = moduleOf(node.source.value, filename)
         if (RETIRED_MODULES[from]) report("retired-name", node.source, RETIRED_MODULES[from])
         for (const specifier of node.specifiers) {
           if (specifier.type === "ImportSpecifier") {
@@ -267,17 +291,37 @@ const rule = {
           if (name === "StatGrid") report("stat-grid", specifier)
         }
       },
-      // A retired name handed on from a file that is not its home.
+      // A retired module handed on, and a retired name handed on, under its
+      // own name or another, from a file that is not its home.
+      "ExportNamedDeclaration, ExportAllDeclaration"(node) {
+        const from = node.source && moduleOf(node.source.value, filename)
+        if (from && RETIRED_MODULES[from])
+          report("retired-name", node.source, RETIRED_MODULES[from])
+      },
+      ImportExpression(node) {
+        const from = node.source.type === "Literal" && moduleOf(node.source.value, filename)
+        if (from && RETIRED_MODULES[from])
+          report("retired-name", node.source, RETIRED_MODULES[from])
+      },
       ExportSpecifier(node) {
-        const name = node.local.name ?? node.local.value
+        const local = node.local.name ?? node.local.value
+        const exported = node.exported.name ?? node.exported.value
+        const name = RETIRED_NAMES[local] ? local : exported
         if (RETIRED_NAMES[name]) report("retired-name", node, RETIRED_NAMES[name].says)
       },
       // A retired name declared again is the copy coming back.
       "FunctionDeclaration, VariableDeclarator"(node) {
         const name = node.id?.type === "Identifier" ? node.id.name : undefined
         if (!name) return
-        if (name === "updatedLabel" || name === "testedLabel")
-          report("retired-name", node.id, RETIRED_NAMES[name].says)
+        // A label helper declared at all is the copy coming back; a name with a
+        // home only when it is exported again, since a local `CODE` in a
+        // script is some other code. A copy control is copy-control's to say.
+        const retired = RETIRED_NAMES[name]
+        const exported =
+          (node.type === "FunctionDeclaration" ? node.parent : node.parent?.parent)?.type ===
+          "ExportNamedDeclaration"
+        if (retired && !COPY_CONTROL.test(name) && (exported || !retired.home))
+          report("retired-name", node.id, retired.says)
         if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
           report("list-skeleton", node.id)
         if (COPY_CONTROL.test(name)) report("copy-control", node.id)
