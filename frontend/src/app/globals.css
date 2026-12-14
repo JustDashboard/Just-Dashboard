@@ -1517,7 +1517,9 @@
    or in the strip's bleed before the first, fell through to the page and the
    strip stayed where it was. So each chip's press box reaches 4px sideways,
    past half the gap to the next (two meeting at a pixel's edge left a line
-   that fell through), and the first's and the last's reach into the bleed
+   that fell through), as do the chips of a group in the strip; a rule
+   between two runs of chips takes the line's height and its margins and
+   gaps; and the first's and the last's reach into the bleed
    (`--strip-edge`): the line is pressable end to end, and every press on it
    lands in the strip. */
 @media (width < 40rem) and (pointer: coarse) {
@@ -1528,9 +1530,18 @@
       24px calc(100% - 1rem),
       24px calc(100% - 1rem);
   }
-  [data-chip-strip] > .hit-area::after {
+  [data-chip-strip] > .hit-area::after,
+  [data-chip-strip] > [role="group"] > .hit-area::after {
     left: min(calc((100% - 44px) / 2), -4px);
     right: min(calc((100% - 44px) / 2), -4px);
+  }
+  [data-chip-strip] > span[aria-hidden]:empty {
+    position: relative;
+  }
+  [data-chip-strip] > span[aria-hidden]:empty::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
   [data-chip-strip] > .hit-area:first-child::after {
     left: min(calc((100% - 44px) / 2), calc(-1 * var(--strip-edge, 0px)));
@@ -1547,9 +1558,18 @@
       24px calc(100% - 1rem),
       24px calc(100% - 1rem);
   }
-  [data-chip-strip][data-one-line] > .hit-area::after {
+  [data-chip-strip][data-one-line] > .hit-area::after,
+  [data-chip-strip][data-one-line] > [role="group"] > .hit-area::after {
     left: min(calc((100% - 44px) / 2), -4px);
     right: min(calc((100% - 44px) / 2), -4px);
+  }
+  [data-chip-strip][data-one-line] > span[aria-hidden]:empty {
+    position: relative;
+  }
+  [data-chip-strip][data-one-line] > span[aria-hidden]:empty::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
   [data-chip-strip][data-one-line] > .hit-area:first-child::after {
     left: min(calc((100% - 44px) / 2), calc(-1 * var(--strip-edge, 0px)));
