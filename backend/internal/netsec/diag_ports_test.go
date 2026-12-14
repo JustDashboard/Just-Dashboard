@@ -51,11 +51,14 @@ func TestBannerGrabReportsSelfReportedSoftware(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
+	// The server holds the connection open until the test ends: the grab
+	// reads the banner, not the close.
+	held := t.Context()
 	go func() {
 		if c, err := ln.Accept(); err == nil {
 			defer c.Close()
 			fmt.Fprintf(c, "SSH-2.0-OpenSSH_9.6p1 Debian-4\r\n")
-			time.Sleep(time.Second)
+			<-held.Done()
 		}
 	}()
 	res, err := New().BannerGrab(t.Context(), "127.0.0.1", ln.Addr().(*net.TCPAddr).Port)

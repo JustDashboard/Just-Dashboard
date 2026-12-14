@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -159,24 +160,28 @@ func TestProcessDetailCarriesItsHistory(t *testing.T) {
 	c, _ := newClient(t)
 	path := "/api/v1/processes/" + strconv.Itoa(os.Getpid())
 	var got procs.Process
-	for range 2 {
+	read := func() {
 		w := c.do(http.MethodGet, path, "", nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET detail: %d: %s", w.Code, w.Body.String())
 		}
+		got = procs.Process{}
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(1100 * time.Millisecond)
 	}
-	if !got.CPUReady || len(got.History) != 1 {
-		t.Fatalf("second read: cpuReady %v, %d history points, want a measured window", got.CPUReady, len(got.History))
+	read()
+	// A read inside the first second keeps the window's start, so the first
+	// read after it measures the whole window.
+	waitFor(t, "a measured window", func() bool { read(); return got.CPUReady })
+	if len(got.History) != 1 {
+		t.Fatalf("measured read: %d history points, want one", len(got.History))
 	}
 }
 
 // The unit list carries each unit's live readings from one `systemctl show`
 // over the loaded units, the manager's state, and a CPU share once a unit has
-// been read twice; the unit files are listed once for both reads.
+// been read twice; the unit files are listed once for all the reads.
 func TestUnitListCarriesReadingsAndTheManager(t *testing.T) {
 	s, bin := engineHost(t, map[string]string{"systemctl": `
 case "$1" in
@@ -188,8 +193,8 @@ show)
 	case "$*" in
 	*Version*) printf 'Version=257.4-1ubuntu3.2\nSystemState=degraded\n' ;;
 	*)
-		n=0; [ -f "$0.n" ] && read n < "$0.n"; n=$((n+1)); echo $n > "$0.n"
-		printf 'Id=nginx.service\nType=forking\nActiveState=active\nInvocationID=a\nMainPID=812\nMemoryCurrent=48234496\nTasksCurrent=5\nCPUUsageNSec=%s000000000\nNRestarts=0\nResult=success\nExecMainCode=0\nExecMainStatus=0\nActiveEnterTimestampMonotonic=1000000\nStateChangeTimestampMonotonic=1000000\nFragmentPath=/usr/lib/systemd/system/nginx.service\n' "$((n*3))" ;;
+		cpu=3; [ -f "$0.cpu" ] && read cpu < "$0.cpu"
+		printf 'Id=nginx.service\nType=forking\nActiveState=active\nInvocationID=a\nMainPID=812\nMemoryCurrent=48234496\nTasksCurrent=5\nCPUUsageNSec=%s000000000\nNRestarts=0\nResult=success\nExecMainCode=0\nExecMainStatus=0\nActiveEnterTimestampMonotonic=1000000\nStateChangeTimestampMonotonic=1000000\nFragmentPath=/usr/lib/systemd/system/nginx.service\n' "$cpu" ;;
 	esac ;;
 esac
 `})
@@ -214,8 +219,13 @@ esac
 	if body.RatesReady || len(body.Units) != 2 {
 		t.Fatalf("first read: ready %v, %d units", body.RatesReady, len(body.Units))
 	}
-	time.Sleep(1100 * time.Millisecond)
-	read()
+	// The counter moves three seconds once, and every read after that sees the
+	// same: a read inside the first second keeps the window's start, so the
+	// first read after it measures the three seconds over a little more than one.
+	if err := os.WriteFile(filepath.Join(bin, "systemctl.cpu"), []byte("6\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a measured window", func() bool { read(); return body.RatesReady })
 	nginx := body.Units[0]
 	if nginx.Name != "nginx.service" || nginx.MainPID != 812 || nginx.Memory != 48234496 ||
 		nginx.Tasks != 5 || nginx.Fragment == "" || nginx.SinceUnix == 0 {
@@ -231,7 +241,7 @@ esac
 	}
 	log := shimLog(t, bin, "systemctl")
 	if strings.Count(log, "list-unit-files") != 1 {
-		t.Fatalf("unit files listed %d times over two reads", strings.Count(log, "list-unit-files"))
+		t.Fatalf("unit files listed %d times over the reads", strings.Count(log, "list-unit-files"))
 	}
 	if strings.Contains(log, "ghost.service") {
 		t.Fatalf("a unit that is not loaded was shown: %q", log)
