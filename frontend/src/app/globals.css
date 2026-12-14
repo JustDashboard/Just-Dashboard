@@ -1505,17 +1505,57 @@
   background-attachment: local, local, scroll, scroll;
 }
 
-/* A chip strip on a phone pads 8px above and below its chips for their press
-   boxes, over its neighbours (`ChipStrip`'s ROOM in components/chips.tsx), so
-   its edges are drawn the height of the chips' line, not over the rule or the
-   row beside it. */
-@media (width < 40rem) {
+/* A chip strip under a finger pads 8px above and below its chips for their
+   press boxes, over its neighbours (`ChipStrip`'s room in
+   components/chips.tsx): on a phone, and at every width for a `oneLine` strip.
+   Its edges are drawn the height of the chips' line, not over the rule or the
+   row beside it.
+
+   That padding presses nothing (it is `pointer-events: none`, or it would
+   take a press meant for the row under it), and a swipe or a wheel lands on
+   what is under the pointer: one that started in the 6px between two chips,
+   or in the strip's bleed before the first, fell through to the page and the
+   strip stayed where it was. So each chip's press box reaches 4px sideways,
+   past half the gap to the next (two meeting at a pixel's edge left a line
+   that fell through), and the first's and the last's reach into the bleed
+   (`--strip-edge`): the line is pressable end to end, and every press on it
+   lands in the strip. */
+@media (width < 40rem) and (pointer: coarse) {
   [data-chip-strip].scroll-affordance {
     background-size:
       28px calc(100% - 1rem),
       28px calc(100% - 1rem),
       24px calc(100% - 1rem),
       24px calc(100% - 1rem);
+  }
+  [data-chip-strip] > .hit-area::after {
+    left: min(calc((100% - 44px) / 2), -4px);
+    right: min(calc((100% - 44px) / 2), -4px);
+  }
+  [data-chip-strip] > .hit-area:first-child::after {
+    left: min(calc((100% - 44px) / 2), calc(-1 * var(--strip-edge, 0px)));
+  }
+  [data-chip-strip] > .hit-area:last-child::after {
+    right: min(calc((100% - 44px) / 2), calc(-1 * var(--strip-edge, 0px)));
+  }
+}
+@media (pointer: coarse) {
+  [data-chip-strip][data-one-line].scroll-affordance {
+    background-size:
+      28px calc(100% - 1rem),
+      28px calc(100% - 1rem),
+      24px calc(100% - 1rem),
+      24px calc(100% - 1rem);
+  }
+  [data-chip-strip][data-one-line] > .hit-area::after {
+    left: min(calc((100% - 44px) / 2), -4px);
+    right: min(calc((100% - 44px) / 2), -4px);
+  }
+  [data-chip-strip][data-one-line] > .hit-area:first-child::after {
+    left: min(calc((100% - 44px) / 2), calc(-1 * var(--strip-edge, 0px)));
+  }
+  [data-chip-strip][data-one-line] > .hit-area:last-child::after {
+    right: min(calc((100% - 44px) / 2), calc(-1 * var(--strip-edge, 0px)));
   }
 }
 

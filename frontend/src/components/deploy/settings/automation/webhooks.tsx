@@ -837,7 +837,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
       <div className="space-y-3">
         <DeliveryStrip recent={[...log].reverse()} />
         {/* The sheet's body pads 16px, not the page's 20. */}
-        <ChipStrip role="group" aria-label="Show deliveries" className="max-sm:-mx-4 max-sm:px-4">
+        <ChipStrip role="group" aria-label="Show deliveries" className="max-sm:[--strip-edge:1rem]">
           {FILTERS.map((item) => (
             <FilterChip
               key={item.key}

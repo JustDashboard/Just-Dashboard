@@ -213,7 +213,7 @@ export function LifecycleFeed({
           />
         </InputGroup>
 
-        <ChipStrip className="scroll-affordance flex-1 max-sm:-mx-2 max-sm:px-2">
+        <ChipStrip className="scroll-affordance flex-1 max-sm:[--strip-edge:0.5rem]">
           {/* The moment a failing request sent the reader here is a scope,
               and a scope is a filter: a chosen chip with its way back — first,
               because it is the one narrowing the reader did not choose here. */}

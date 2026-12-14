@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
+import { mockLensLogs, PG } from "./logs-lens-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
 import { mockOverview, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
@@ -272,20 +273,37 @@ test.describe("under a finger at 390", () => {
     expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
 
     // The strip presses nothing itself on a phone (its padding is drawn over
-    // its neighbours), so a thumb dragged along a chip must still move it.
-    const chip = (await strip.getByRole("button").nth(1).boundingBox())!
+    // its neighbours), so a swipe lands on what is under the thumb: it must
+    // move the strip from a chip, from the gap between two (where it fell
+    // through to the page), and from the bleed before the first.
     const cdp = await page.context().newCDPSession(page)
-    const at = { x: Math.round(chip.x + chip.width / 2), y: Math.round(chip.y + chip.height / 2) }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] })
-    for (let step = 1; step <= 12; step++) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x: at.x - step * 10, y: at.y }],
-      })
+    const chips = await strip.evaluate((el) =>
+      [...el.children].map((chip) => {
+        const box = chip.getBoundingClientRect()
+        return { left: box.left, right: box.right, middle: box.top + box.height / 2 }
+      }),
+    )
+    const [first, second] = chips
+    for (const [where, x] of [
+      ["a chip", (second.left + second.right) / 2],
+      ["the gap between two chips", (first.right + second.left) / 2],
+      ["the bleed before the first chip", first.left / 2],
+    ] as const) {
+      await strip.evaluate((el) => (el.scrollLeft = 0))
+      const at = { x: Math.round(x), y: Math.round(first.middle) }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] })
+      for (let step = 1; step <= 12; step++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: at.x - step * 10, y: at.y }],
+        })
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect
+        .poll(() => strip.evaluate((el) => el.scrollLeft), { message: `a swipe from ${where}` })
+        .toBeGreaterThan(0)
+      expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
     }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-    expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
   })
 
   // A chip's press box reached 8px under its face, which the strip clipped
@@ -567,3 +585,62 @@ async function mockTerminal(page: Page) {
     socket.send(Buffer.from("operator@host:~/project$ "))
   })
 }
+
+// A mouse needs no room round a chip (its press box is the face), so on a
+// narrow window the strip is a plain scroller: a wheel turned anywhere over it
+// scrolls it, where with the finger's room it passed through the gaps.
+test("on a narrow window under a mouse, a wheel over a strip's gap scrolls it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockContainers(page)
+  await page.goto("/docker/containers")
+  await risen(page)
+  expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true)
+  const strip = page.locator("[data-slot=list-toolbar]").getByRole("group", { name: "Filters" })
+  await expect(strip).toBeVisible()
+  const read = await strip.evaluate((el) => {
+    const [first, second] = [...el.children].map((chip) => chip.getBoundingClientRect())
+    const style = getComputedStyle(el)
+    return {
+      gap: { x: (first.right + second.left) / 2, y: first.top + first.height / 2 },
+      pointerEvents: style.pointerEvents,
+      height: el.getBoundingClientRect().height,
+    }
+  })
+  expect(read.pointerEvents).toBe("auto")
+  expect(read.height).toBe(28)
+  await page.mouse.move(read.gap.x, read.gap.y)
+  await page.mouse.wheel(80, 0)
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+})
+
+// A strip that is one scrolling line from `sm` up (`oneLine`: the log lens's)
+// makes the same room under a finger on a tablet, where it clipped its chips'
+// press boxes to their faces.
+test.describe("under a finger at 820", () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
+
+  test("a one-line strip's chips press as 44px, and the bar keeps its height", async ({ page }) => {
+    await mockLensLogs(page)
+    await page.goto(`/logs?source=${encodeURIComponent(PG)}`)
+    await risen(page)
+    const strip = page.locator("[data-chip-strip][data-one-line]:visible").first()
+    await expect(strip.getByRole("button").first()).toBeVisible()
+    const read = await strip.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        scrolls: style.overflowX === "auto",
+        footprint: el.getBoundingClientRect().height + parseFloat(style.marginTop),
+        grown: el.scrollHeight - el.clientHeight,
+        bar: el.parentElement!.getBoundingClientRect().height,
+      }
+    })
+    expect(read.scrolls).toBe(true)
+    expect(read.footprint).toBeCloseTo(28, 1)
+    expect(read.grown).toBe(0)
+    expect(read.bar).toBeCloseTo(41, 0)
+    await expectTargets(strip, "lens chips")
+    expect(await smallTargets(strip, 44), "lens chips under 44px").toEqual([])
+  })
+})

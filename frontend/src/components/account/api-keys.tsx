@@ -649,9 +649,7 @@ export function ApiKeysView({
                           onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
                         >
                           {label}
-                          <ChipCount
-                            className={cn(warn && count > 0 && "text-warning opacity-100")}
-                          >
+                          <ChipCount className={cn(warn && count > 0 && "text-warning")}>
                             {count}
                           </ChipCount>
                         </FilterChip>
