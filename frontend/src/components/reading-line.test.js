@@ -5,13 +5,7 @@ import { ReadingLine } from "./reading-line"
 
 const draw = (props) =>
   renderToStaticMarkup(
-    createElement(ReadingLine, {
-      mark: null,
-      name: "CPU",
-      children: "12%",
-      hint: "4 cores",
-      ...props,
-    }),
+    createElement(ReadingLine, { mark: null, name: "CPU", hint: "4 cores", ...props }, "12%"),
   )
 
 describe("ReadingLine", () => {
