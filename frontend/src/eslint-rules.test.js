@@ -399,6 +399,7 @@ describe("retired APIs", () => {
     // By another spelling of the module, or with the module as a folder.
     expect(retiredName(`import { compact } from "${readings}.ts"`)).toBe(1)
     expect(retiredName(`import { compact } from "${gateway}/index"`)).toBe(1)
+    expect(retiredName(`import { compact } from "${readings}/"`)).toBe(1)
     expect(
       retiredName(
         `export function compact(n) { return n }`,
