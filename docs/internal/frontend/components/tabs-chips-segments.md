@@ -194,8 +194,9 @@ the scroller, as the touch standard asks ([`layout-phone.md`](../foundations/lay
 padding is drawn over its neighbours, so the strip presses nothing itself (`pointer-events: none`,
 its children `auto`). A swipe or a wheel lands on what is under the pointer, so one that started
 between two chips, or in the bleed before the first, fell through to the page and the strip did not
-move: each chip's press box reaches 4px sideways, past half the 6px gap, and the first's and the
-last's reach into the bleed, which the strip names as `--strip-edge` (`globals.css`). A caller that
+move: each chip's press box reaches 4px sideways, past half the 6px gap (a `role="group"` of chips
+in the strip too), an empty `aria-hidden` rule between two runs takes the line's height and the gaps
+round it, and the first's and the last's reach into the bleed, which the strip names as `--strip-edge` (`globals.css`). A caller that
 bleeds by another amount sets `--strip-edge` rather than its own margin and padding (a webhook's
 deliveries in a sheet, 16px; the lifecycle feed, 8px), and a strip that wraps on a phone sets it to
 nothing. A mouse's press box is the chip's face, so none of this applies under one (the room is
