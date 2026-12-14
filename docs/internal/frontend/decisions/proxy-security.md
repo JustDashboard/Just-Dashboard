@@ -790,7 +790,7 @@ else its unit — never the port alone, so an upstream nothing on the list names
 engine's mark. The card's edge carries no hue (0.7.5, at the operator's request: the stripe read as noise). The card leads with the application tucked over its engine
 (`ProductLogos`), names it in its second line and at the route's far end beside the address, and
 draws a static site's directory as *Files* and a redirect's target as *Redirects to* where both
-read "Served by configuration"; its hour is a short bar against the busiest site's. A site
+read "Served by configuration"; its hour was a short bar against the busiest site's (words since 0.8.7, `HourWords`). A site
 whose application refuses connections joins Needs attention, since its visitors get a 502.
 Chips that name something wrong carry its tone in their word, and a site new since the last
 read rises (`useArrivals`).
@@ -800,7 +800,9 @@ its notes, and Edit, Raw config and a menu at its foot — two to a line, each a
 tallest thing it held. It is one `ChoiceRow` now, one height in every state: the overview's
 `RouteMark` (what it fronts, the engine in the corner), its name over its kind and
 `names → destination` in mono, then its hour, ports, TLS, certificate and state in aligned
-columns, and every verb in its menu. The state is one word: an upstream that refuses takes the
+columns, and every verb in its menu (since 0.9.3, with the band gone, a narrow screen says the
+hour and a certificate due for renewal on the line under the name where their columns are off the
+row). The state is one word: an upstream that refuses takes the
 place of *serving*, since that is what its visitors meet. The notes and the feature words are on
 the site's page; the Cards/Table switch went, since a row read down its columns is the table.
 The verdict moved beside the host's name, New site is the line's command, and Import and Export

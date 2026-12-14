@@ -2,6 +2,7 @@ import { Box, CornerUpRight, FileText, FolderOpen, ShieldCheck } from "@/compone
 import type { SiteUpstreamHealth, VHost } from "@/lib/types"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
+import { compactCount } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { SiteTrafficReading } from "@/lib/types"
 import { errorRateTone, share, trafficLabel } from "@/components/proxy/site-traffic"
@@ -43,10 +44,19 @@ export function RouteMark({
  * A site's last hour in words, as the Overview's routes and the Sites rows
  * both say it: "295 req/h · 1.0% 5xx", in the warning or danger ink when the
  * 5xx share says so. The Sites rows drew a growing bar against the busiest
- * site's beside the count; a list row's reading is words (the band above the
- * list already ranks the traffic).
+ * site's beside the count; a list row's reading is words, and the Traffic
+ * sort is what ranks them.
  */
-export function HourWords({ hour, className }: { hour: SiteTrafficReading; className?: string }) {
+export function HourWords({
+  hour,
+  compact,
+  className,
+}: {
+  hour: SiteTrafficReading
+  /** The requests alone, the 5xx share only where it is loud: for a narrow row's second line. */
+  compact?: boolean
+  className?: string
+}) {
   const tone = errorRateTone(hour.errorRate)
   return (
     <span
@@ -62,7 +72,7 @@ export function HourWords({ hour, className }: { hour: SiteTrafficReading; class
       )}
       title={`${hour.requests.toLocaleString()} requests in the last hour, ${share(hour.errorRate)} answered 5xx`}
     >
-      {trafficLabel(hour)}
+      {compact && tone === "default" ? `${compactCount(hour.requests)} req/h` : trafficLabel(hour)}
     </span>
   )
 }

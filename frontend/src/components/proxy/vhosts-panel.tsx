@@ -81,6 +81,7 @@ import {
 import { siteDestination } from "@/components/proxy/site-rail"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { ExpiryStatus } from "@/components/proxy/expiry-status"
+import { certificateTone } from "@/lib/certificates"
 import {
   CHIP_LABEL,
   SORT_LABEL,
@@ -438,7 +439,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     [hosts],
   )
   // What each site hands its requests to, read through the Ports page's list
-  // of sockets: the card's logo and the Applications block are this answer.
+  // of sockets: each row's logo and the identity line's marks are this answer.
   const listeners = portsPoll.error ? undefined : portsPoll.data
   const apps = useMemo(() => {
     const out = new Map<string, SiteApp | undefined>()
@@ -1508,6 +1509,9 @@ function SiteRow({
   // A leftover's upstream is often gone with its deployment; what there is
   // to do about it is remove the route, which is the word it keeps.
   const down = plainlyServing && !leftover && health.some(isDown)
+  const narrowHour = handlers.traffic && !linkOnly ? hour : undefined
+  // Only a certificate that wants something: a valid one is the expected answer.
+  const narrowCert = cert && !linkOnly && certificateTone(cert) !== "ok" ? cert : undefined
   return (
     <ChoiceRow
       href={sitePath(vhost.name)}
@@ -1543,6 +1547,22 @@ function SiteRow({
       title={title}
       description={
         <span className="flex min-w-0 items-center gap-1.5">
+          {/* Where the hour's and the expiry's columns are off the row, the
+              line under the name says them first, short, and the route takes
+              what is left: a narrow screen still reads each site's traffic
+              and a certificate that wants renewing, which the band over the
+              list said at every width until #722. */}
+          {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
+          {narrowCert && (
+            <span className="flex shrink-0 items-center lg:hidden">
+              <ExpiryStatus cert={narrowCert} />
+            </span>
+          )}
+          {(narrowHour || narrowCert) && (
+            <span aria-hidden className={cn("shrink-0", narrowHour ? "xl:hidden" : "lg:hidden")}>
+              ·
+            </span>
+          )}
           <span className="shrink-0 max-sm:hidden">{kind}</span>
           {!linkOnly && (
             <>

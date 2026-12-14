@@ -192,10 +192,65 @@ test("/proxy/sites draws no band, and its list stays put while the traffic summa
   const before = await sites.boundingBox()
 
   land()
-  await expect(app.locator("[data-slot=site-hour]")).toContainText("1.2k")
+  await expect(app.locator("[data-slot=site-hour]:visible")).toContainText("1.2k")
   await risen(page)
   expect((await sites.boundingBox())?.y).toBe(before?.y)
 })
+
+// The band said the busiest sites and the soonest certificate at every
+// width; the hour's column shows from `xl` and the expiry's from `lg`, so
+// under them the line under a site's name says them, and no row grows.
+for (const { width, hourColumn, expiryColumn } of [
+  { width: 390, hourColumn: false, expiryColumn: false },
+  { width: 1024, hourColumn: false, expiryColumn: true },
+  { width: 1440, hourColumn: true, expiryColumn: true },
+]) {
+  test(`/proxy/sites says each site's hour and a certificate due for renewal at ${width}`, async ({
+    page,
+  }) => {
+    await mockProxy(page, { included: true })
+    await page.route("**/api/v1/proxy/traffic", (route) =>
+      json(route, {
+        observedAt: now,
+        sites: [
+          {
+            site: "app.example.com",
+            file: "/etc/nginx/sites-available/app.example.com",
+            engine: "nginx",
+            status: "available",
+            requests: 1_200,
+            errorRate: 0.002,
+            bytes: 1_000,
+            complete: true,
+            points: [],
+          },
+        ],
+      }),
+    )
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/proxy/sites")
+
+    const sites = page.getByRole("region", { name: "Sites", exact: true })
+    const rows = sites.locator("[data-slot='choice-row']")
+    const app = rows.filter({ hasText: "app.example.com" })
+    // One hour on the row, in its column or under the name, never both.
+    await expect(app.locator("[data-slot=site-hour]:visible")).toHaveCount(1)
+    await expect(app.locator("[data-slot=site-hour]:visible")).toContainText("1.2k req/h")
+    const description = app.locator("[data-slot=site-route]").locator("..")
+    if (hourColumn) await expect(description.locator("[data-slot=site-hour]")).toBeHidden()
+    else await expect(description.locator("[data-slot=site-hour]")).toBeVisible()
+    // The certificate in its last month is said once too; a valid one is not
+    // repeated under the name.
+    await expect(app.getByText(/\d+[dh] left/).locator("visible=true")).toHaveCount(1)
+    if (expiryColumn) await expect(description.getByText(/\d+[dh] left/)).toBeHidden()
+    else await expect(description.getByText(/\d+[dh] left/)).toBeVisible()
+    await risen(page)
+    const heights = await rows.evaluateAll((all) =>
+      all.map((row) => row.getBoundingClientRect().height),
+    )
+    expect(new Set(heights).size).toBe(1)
+  })
+}
 
 test("/proxy/sites counts the sites whose application refuses, and its chip narrows to them", async ({
   page,
