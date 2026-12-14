@@ -116,7 +116,6 @@ export function NowBlock({
                 <li key={state.id} className="min-w-0">
                   <Link
                     href={href("performance", { view: "sessions", state: state.id })}
-                    aria-label={`${plural(count, "session")} ${state.label.toLowerCase()}: open them`}
                     className="flex min-w-0 items-baseline gap-2 rounded-sm text-body focus-ring hover:underline"
                   >
                     <span
@@ -128,6 +127,9 @@ export function NowBlock({
                     >
                       {waiting ? <Bone className="w-3" /> : count.toLocaleString()}
                     </span>
+                    {/* Heard as "3 sessions Running a statement": the name is the words
+                        seen, with the noun the figure counts (WCAG 2.5.3). */}
+                    <span className="sr-only">{count === 1 ? "session" : "sessions"}</span>
                     <span className="truncate text-muted-foreground">{state.label}</span>
                   </Link>
                   {/* The line is held while nothing has been in the state a

@@ -112,10 +112,11 @@ function Lane({
 }
 
 function NeighbourRow({ node }: { node: NeighbourNode }) {
-  // A node named by its `label` ("Open the PM2 daemon, PID 900") says what it
-  // shows as its description instead, kept out of the name's check, so the
-  // name holds no words the reader cannot see and the words they see are
-  // still heard (WCAG 2.5.3, axe `label-content-name-mismatch`).
+  // A node named by its `label` ("Open the PM2 daemon, PID 900") is a link or
+  // button laid over the row whose only content is that name, and the row's
+  // words are its description. An `aria-label` over the visible words failed
+  // WCAG 2.5.3 (axe `label-content-name-mismatch`): the name held words the
+  // reader could not see and lacked the ones they could.
   const shown = useId()
   const pressable = Boolean(node.href || node.open)
   const labelled = Boolean(node.label && pressable)
@@ -142,7 +143,7 @@ function NeighbourRow({ node }: { node: NeighbourNode }) {
   const face = cn(
     "flex min-w-0 items-center gap-3 px-5 py-3 text-left",
     ROW_BLEED,
-    pressable && "focus-ring-inset transition-colors hover:bg-row-hover",
+    pressable && "transition-colors hover:bg-row-hover",
   )
   const inner = (
     <>
@@ -159,24 +160,38 @@ function NeighbourRow({ node }: { node: NeighbourNode }) {
       {words}
     </>
   )
+  if (labelled) {
+    const cover = "absolute inset-0 focus-ring-inset"
+    const name = <span className="sr-only">{node.label}</span>
+    return (
+      <li data-slot="neighbour" className="min-w-0">
+        <div className={cn(face, "relative")}>
+          {inner}
+          {node.href ? (
+            <Link href={node.href} aria-describedby={shown} className={cover}>
+              {name}
+            </Link>
+          ) : (
+            <button type="button" onClick={node.open} aria-describedby={shown} className={cover}>
+              {name}
+            </button>
+          )}
+        </div>
+      </li>
+    )
+  }
+  const pressFace = cn(face, pressable && "focus-ring-inset")
   return (
     <li data-slot="neighbour" className="min-w-0">
       {node.href ? (
-        <Link
-          href={node.href}
-          aria-label={node.label}
-          aria-describedby={labelled ? shown : undefined}
-          className={face}
-        >
+        <Link href={node.href} className={pressFace}>
           {inner}
         </Link>
       ) : node.open ? (
         <button
           type="button"
           onClick={node.open}
-          aria-label={node.label}
-          aria-describedby={labelled ? shown : undefined}
-          className={cn(face, "w-full group-data-[plain]/panel:w-[calc(100%+1.5rem)]")}
+          className={cn(pressFace, "w-full group-data-[plain]/panel:w-[calc(100%+1.5rem)]")}
         >
           {inner}
         </button>

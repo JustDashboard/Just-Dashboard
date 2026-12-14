@@ -1326,7 +1326,7 @@ test("the Overview lists who is connected right now as their programs, and a sta
     /1\s*Holding a transaction/,
     /1\s*Connected, idle/,
   ])
-  await now.getByRole("link", { name: "1 session waiting on a lock: open them" }).click()
+  await now.getByRole("link", { name: "1 session Waiting on a lock" }).click()
   await expect(view(page, /^Sessions/)).toHaveAttribute("aria-pressed", "true")
   await expect(page).toHaveURL(/state=blocked/)
   await expect(sessionRow(page, "40,77")).toBeVisible()
