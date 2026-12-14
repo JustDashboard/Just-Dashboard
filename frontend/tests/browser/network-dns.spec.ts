@@ -960,22 +960,24 @@ test.describe("Traffic", () => {
     await open(page, "/network/traffic", { charts: true })
     await expect(page.getByRole("region", { name: "Bandwidth by device" })).toBeVisible()
     await expect(page.getByRole("radio", { name: "24h" })).toBeVisible()
+    // Each a ranked list with its share of what moved: no bar.
     const programs = page.getByRole("region", { name: "Traffic by program" })
-    const line = programs.locator("[data-slot=bar-reading-line]")
-    await expect(line).toContainText("caddy")
-    await programs.getByRole("button", { name: "Who postgres talks to" }).hover()
-    await expect(line).toContainText("postgres")
+    await expect(programs.locator("[data-slot=rank-row]").first()).toContainText("caddy")
+    await expect(programs.getByRole("button", { name: "postgres: who it talks to" })).toBeVisible()
     const containers = page.getByRole("region", { name: "Traffic by container" })
-    await containers.getByRole("link", { name: "Open adguardhome's traffic" }).hover()
-    await expect(containers.locator("[data-slot=bar-reading-line]")).toContainText("adguardhome")
+    await expect(containers.getByRole("link", { name: /^adguardhome/ })).toHaveAttribute(
+      "href",
+      /adguardhome/,
+    )
+    await expect(page.locator("[data-slot=rank-share]").first()).toContainText("%")
   })
 
   test("pressing a program opens the peers it talks to", async ({ page }) => {
     await open(page, "/network/traffic")
-    await page.getByRole("button", { name: "Who caddy talks to" }).click()
+    await page.getByRole("button", { name: "caddy: who it talks to" }).click()
     const peers = page.getByRole("region", { name: "Who caddy talks to" })
     await expect(peers.getByText("203.0.113.77")).toBeVisible()
-    await page.getByRole("button", { name: "Who caddy talks to" }).first().click()
+    await page.getByRole("button", { name: "caddy: who it talks to" }).first().click()
     await expect(peers).toBeHidden()
   })
 
@@ -1115,7 +1117,7 @@ test.describe("screenshots", () => {
       // live ring would otherwise hold the browser too busy to press.
       test(`/network/traffic peers at ${width}`, async ({ page }) => {
         await open(page, "/network/traffic")
-        await page.getByRole("button", { name: "Who caddy talks to" }).click()
+        await page.getByRole("button", { name: "caddy: who it talks to" }).click()
         await page.waitForTimeout(1200)
         await page.getByRole("region", { name: "Who caddy talks to" }).scrollIntoViewIfNeeded()
         await page.waitForTimeout(600)

@@ -27,8 +27,8 @@ import { InstallPanel } from "@/components/packages/install-panel"
 import { upgradeDescription } from "@/components/packages/upgrade-description"
 import { PackageLogView } from "@/components/packages/log-view"
 import { OriginFact, PackageMark, VersionTo, managerProduct } from "@/components/packages/marks"
-import { SoftwareBand } from "@/components/packages/software-band"
-import { packageHref, softwareName } from "@/components/packages/inventory"
+import { SoftwareMenu } from "@/components/packages/software-menu"
+import { packageHref } from "@/components/packages/inventory"
 import { usePackageFilter } from "@/components/packages/use-package-filter"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
@@ -61,8 +61,11 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * Reading register, design-system §15. The four summary tiles each moved to
  * what they describe: installed to the identity and view count, by-hand and
  * dependencies to scope chips, updates to their queue and view, and disk use
- * to the software band. Like Processes, the band answers who, and pressing a
- * software group narrows the whole inventory, including its dependencies.
+ * to the identity line's installed size and the Software menu, which lists
+ * the software groups largest first and narrows the whole inventory to one,
+ * including its dependencies. The On disk and Updates waiting band went in
+ * December 2026 with `BarReading` (#722): what is waiting is the line's
+ * verdict and the Updates view, and its upgrades are the menu's.
  */
 
 /** Rows rendered at once. See the footer below for why there is a cap at all. */
@@ -239,6 +242,12 @@ function PackagesPage({ asked }: { asked: string | null }) {
 
   const upgradeCount = data?.upgradeCount ?? 0
   const securityCount = data?.securityCount ?? 0
+  // What the inventory takes on disk, as the line's fact: the manager's own
+  // total where it reports one, or the packages' sizes summed.
+  const installedSize = Math.max(
+    (data?.packages ?? []).reduce((n, p) => n + Math.max(p.size ?? 0, 0), 0),
+    data?.totalSize ?? 0,
+  )
   const reread = () => {
     inventory.refresh()
     updates.refresh()
@@ -360,6 +369,9 @@ function PackagesPage({ asked }: { asked: string | null }) {
                 <Fact className="numeric font-medium text-foreground">
                   {data.packages.length.toLocaleString()} packages
                 </Fact>
+                {installedSize > 0 && (
+                  <Fact className="numeric">{bytes(installedSize)} installed</Fact>
+                )}
                 {data.indexAge && (
                   <Fact className={cn(indexStale && "text-warning")}>
                     index refreshed {relativeTime(data.indexAge)}
@@ -383,26 +395,6 @@ function PackagesPage({ asked }: { asked: string | null }) {
             // The verbs' place, so on a phone the line holds the row they land on.
             menu={false}
             facts={<span>&nbsp;</span>}
-          />
-        )}
-
-        {(!data || data.available) && (
-          <SoftwareBand
-            inventory={data}
-            report={report}
-            error={updates.error}
-            selected={software}
-            onSelect={(key) => {
-              setSoftware(key)
-              setScope("all")
-              setFilter("")
-              choose("installed")
-            }}
-            onInspect={open}
-            onUpdates={() => choose("updates")}
-            onUpgrade={upgrade}
-            canUpgrade={Boolean(canUpgrade)}
-            busy={applying}
           />
         )}
 
@@ -557,15 +549,19 @@ function PackagesPage({ asked }: { asked: string | null }) {
                       Behind <ChipCount>{upgradeCount}</ChipCount>
                     </FilterChip>
                   </div>
-                  {software && (
-                    <FilterChip
-                      selected
-                      onClick={() => setSoftware("")}
-                      aria-label="Clear software filter"
-                    >
-                      {softwareName(software)} ×
-                    </FilterChip>
-                  )}
+                  <SoftwareMenu
+                    packages={data.packages}
+                    software={software}
+                    onSoftware={(key) => {
+                      setSoftware(key)
+                      // A software group is its dependencies too, so it reads
+                      // over everything, and a search would hide some of it.
+                      if (key) {
+                        setScope("all")
+                        setFilter("")
+                      }
+                    }}
+                  />
                   <Button
                     variant="ghost"
                     size="sm"

@@ -2,7 +2,6 @@ import type { ListeningPort, PM2Process, ProcessRow } from "@/lib/types"
 import {
   isCluster,
   memoryLimitShare,
-  pm2AppKey,
   pm2Apps,
   pm2Failing,
   pm2Select,
@@ -17,19 +16,17 @@ import {
 export const PM2_FILTER_KEYS = {
   query: "processes.pm2.query",
   state: "processes.pm2.state.v2",
-  app: "processes.pm2.app",
 } as const
 
 export type PM2StateFilter = "" | "online" | "stopped" | "errored"
 
-export type PM2Filter = { query: string; state: PM2StateFilter; app: string }
+export type PM2Filter = { query: string; state: PM2StateFilter }
 
-/** Whether one PM2 process is among what the list's search, state chip and band ask for. */
+/** Whether one PM2 process is among what the list's search and state chip ask for. */
 export function pm2Matches(process: PM2Process, filter: PM2Filter): boolean {
   if (filter.state === "online" && process.status !== "online") return false
   if (filter.state === "stopped" && process.status !== "stopped") return false
   if (filter.state === "errored" && !pm2Failing(process)) return false
-  if (filter.app && pm2AppKey(process) !== filter.app) return false
   const needle = filter.query.trim().toLowerCase()
   if (!needle) return true
   return (

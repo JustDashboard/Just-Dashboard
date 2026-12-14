@@ -48,7 +48,9 @@ Shaping, and the eBPF programs, each of which is a page, `/network/traffic/ebpf/
 list as a rail). Uplink packets and TCP's resent share and round trip are two reading lines, the
 window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
 its throughput spread in words with (admin) change/incident marks, devices carry alert-only
-transfer budgets set in a sheet, programs say what a read could not see and list UDP peers without
+transfer budgets set in a sheet, the programs moving bytes now and the containers that moved the most
+over the window are two `RankList`s with each one's share of what moved (`workloads.tsx`; two bar
+readings until #722), programs say what a read could not see and list UDP peers without
 bytes, every container opens its own page (`/network/traffic/containers/[name]`: chart, service,
 attributed peers, the other containers as a rail), each queue is a one-line card whose sheet holds
 its evidence for any account and the form for an administrator: what the next change does with it
@@ -138,9 +140,10 @@ none has a `StatGrid`:
   is shown in the sheet that made it and stays reachable from the source's menu until it expires) and
   Compare are sheets. Revoke needs `destructive` as well as `system.admin`.
 - **Address planning** (`components/network/ipam/`): named as the rail names it. A pool is a card
-  holding one `BarReading` of planned, observed and free blocks with the server's exact counts and its
-  owners as logos (`reading.ts` joins a pool's held plans with the native observations inside its
-  network); the prefix preview is a field over the bands; reservations are `ChoiceRow`s that link to
+  saying how many blocks are free of how many, then the planned, observed and unavailable blocks
+  in words with the server's exact counts, and its owners as logos, one height in every state
+  (`reading.ts` joins a pool's held plans with the native observations inside its network); the
+  prefix preview is a field over the cards; reservations are `ChoiceRow`s that link to
   the Docker or WireGuard creation form while they are only reserved (`?ipamReservation=`); coverage is
   a framed table. New pool and Reserve are sheets. Retire and Release need `destructive`.
 - **Socket history** (`components/network/flows/`, `components/network/kernel-observer.tsx`): with the

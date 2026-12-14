@@ -97,13 +97,12 @@ describe("pm2LegacyHref", () => {
 })
 
 describe("pm2Matches", () => {
-  const none = { query: "", state: "", app: "" }
-  test("narrows by state, by application and by what is typed", () => {
+  const none = { query: "", state: "" }
+  test("narrows by state and by what is typed", () => {
     const errored = proc({ name: "worker", status: "errored" })
     expect(pm2Matches(errored, none)).toBe(true)
     expect(pm2Matches(errored, { ...none, state: "online" })).toBe(false)
     expect(pm2Matches(errored, { ...none, state: "errored" })).toBe(true)
-    expect(pm2Matches(errored, { ...none, app: "deploy/api" })).toBe(false)
     expect(pm2Matches(errored, { ...none, query: " SRV/api " })).toBe(true)
     expect(pm2Matches(errored, { ...none, query: "nginx" })).toBe(false)
   })

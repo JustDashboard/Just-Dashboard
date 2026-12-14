@@ -1640,13 +1640,11 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(identity.getByText("Resurrects on boot")).toBeVisible()
   await expect(identity.getByRole("button", { name: "Save list" })).toHaveCount(0)
 
-  // No tiles: what PM2 takes of the machine is the band, the counts are the
-  // state chips in the table's head, and the crashing worker is the first row.
+  // No tiles and no band: what PM2 takes of the machine is the table's
+  // columns and its foot, the counts are the state chips in the table's head,
+  // and the crashing worker is the first row.
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  const band = page.locator("[data-slot='pm2-band']")
-  await expect(band.getByRole("button", { name: "Only api" })).toHaveCount(2)
-  await band.getByRole("button", { name: "Only api" }).first().hover()
-  await expect(band.locator("[data-slot=bar-reading-line]").first()).toContainText("×2")
+  await expect(page.locator("[data-slot='pm2-band']")).toHaveCount(0)
   const states = page.locator("[aria-label='State']")
   await expect(states.getByRole("button", { name: /Online/ })).toContainText("2")
   await expect(states.getByRole("button", { name: /Errored/ })).toContainText("1")
@@ -1658,11 +1656,10 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(page.locator("td img[src='/logos/nodejs.svg']")).toHaveCount(3)
   await expect(page.getByRole("row", { name: /api #0/ })).toContainText("of 300 MB")
 
-  // A press on the band narrows the table to the application, and its chip
-  // lets it go.
-  await band.getByRole("button", { name: "Only api" }).first().click()
+  // The search narrows the table to an application's instances.
+  await page.getByPlaceholder("Name, script or account").fill("api")
   await expect(rows).toHaveCount(2)
-  await page.getByRole("button", { name: /Showing api only/ }).click()
+  await page.getByPlaceholder("Name, script or account").fill("")
   await expect(rows).toHaveCount(3)
   await states.getByRole("button", { name: /Errored/ }).click()
   await expect(rows).toHaveCount(1)

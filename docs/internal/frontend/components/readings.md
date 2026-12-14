@@ -1,10 +1,10 @@
 # Readings
 
-A reading in words, a figure that moves, a band, a rank, a share and a chart (D4, D10).
+A reading in words, a figure that moves, a rank, a share and a chart (D4, D10).
 
 **Members:** `ReadingLine`, `ReadingLines`, `ReadingMark`, `NoReading` (`reading-line.tsx`);
 `StatTile`, `StatGrid`, `StatButton`, `TileBand` (`stat-tile.tsx`); `Meter`, `utilisationTone`
-(`meter.tsx`); `BarReading` (`bar-reading.tsx`, its arithmetic in `bar-reading-model.ts`);
+(`meter.tsx`);
 `RankList`, `RankSkeleton`, `SplitBar` (`rank-list.tsx`); `Sparkline`, `TileTrend`
 (`sparkline.tsx`); `LiveFigure`, `LiveBytes`, `LandedFigures`, `HUE`, `CoreBars`, `SeriesKey`,
 `StreamState` (`live-figure.tsx`); `ChartPanel` (`chart-panel.tsx`) and `components/metrics/`.
@@ -18,7 +18,7 @@ A reading in words, a figure that moves, a band, a rank, a share and a chart (D4
 | A figure whose press narrows what is under it | `StatButton` | a tile wrapped in a button by hand |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
-| A band between the identity line and the table | `BarReading`, which is retiring: build no new band (a reading goes in a section head's count, a card's columns or a `ReadingLine`) | a bar with rows under it |
+| What a band between the identity line and the table used to say | a section head's count, the identity line's facts, a card's columns or a `ReadingLine`; a band's press is a chip or a menu in the list's toolbar | a band of bars (`BarReading` was removed in #722) |
 | The heaviest few, ranked | `RankList` (a `SplitBar` over it for the proportion) | `BarList`, bars that grow row to row |
 | A reading's last hour | `TileTrend`; in a table cell `Sparkline` | a chart in a tile |
 | A figure fed by a socket | `LiveFigure` / `LiveBytes` | a number re-rendered every frame |
@@ -166,8 +166,7 @@ the track showing past it), `legend`:
   is `picked`; pressing it again is the caller's to clear.
 
 **Use when** the reading is parts of one whole: a table's bytes, a database's keys by type, traffic
-by country, in and out. **Not** for a list of the heaviest few (`RankList`) or a band
-(`BarReading`). The four bars that were drawn by hand beside it (the schema's `Composition`, the
+by country, in and out. **Not** for a list of the heaviest few (`RankList`). The four bars that were drawn by hand beside it (the schema's `Composition`, the
 home's `TypeBar`, Redis's `TypeComposition` with `legend="pick"`, a table's `Split`) are callers
 of it now, and the metrics page's own bar against the busiest is `ScaledPair`, the shared bar
 with `total`.
@@ -225,15 +224,6 @@ a figure ("45%", "×3", "-12", "1.5", "/api"), so "45%" under a title saying "45
 a node of symbols alone ("—") is never hidden. Without a `title` the press wraps them and they are its name.
 
 **Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
-
-## BarReading
-
-**Retiring** (30 Nov 2026, the standard's *BarReading is leaving*): build nothing new on it. The
-bands that exist keep it until the product-wide removal, which is its own job. The order that
-holds between frames (`settleOrder`, `sameOrder`) is `lib/settle-order.ts`'s, which
-`bar-reading-model.ts` re-exports until then.
-
-The band's block, one height in every state; the rules are below under *The bar reading*.
 
 ## Sparkline and TileTrend
 
@@ -360,59 +350,26 @@ rather than assembling its own recharts tree — adding a measurement should mea
   plan add up to the whole. The figure beside it is the step's own, which is what "slowest first"
   orders by.
 
-### The bar reading
+### No band
 
-A band, the blocks between a page's identity line and its table, draws each block as one `BarReading`
-(`components/bar-reading.tsx`; its logic and tests are `bar-reading-model.ts` and
-`bar-reading-model.test.js`): a head, a bar, one fixed-height readout line and one strip of marks,
-the same height in every state. **No rows under a bar in a band.** The bands over the Docker,
-Processes, Packages, Proxy and Database pages were a bar with a list under it, the five heaviest
-things as rows and a sentence where there were none yet. Each poll reordered the rows; a block grew
-from a sentence to five lines when its first reading landed, which pushed the table under it down the
-page; and the rows repeated that table's columns. No new band is built on this component, which is
-retiring; what a band would have listed is the table's. Scheduled's hour chart and the Overview's Storage are not shares
-of one bar and keep their own shapes.
+There is no band between a page's identity line and its table. The bands over the Docker,
+Processes, Packages, Proxy, Metrics, Network and Database pages were each a block of
+`BarReading`s: a bar of the five heaviest things, a readout line and a strip of marks. The operator
+took the component out of the product (30 Nov 2026; the last bands went in #722, 14 Dec 2026),
+because each band said again what the line, the list's columns and its chips already said. What a
+band said goes where the reading belongs:
 
-- **The line holds one part.** At rest that is the heaviest, or the part the table is narrowed to, or
-  the first given on a `ticks` or `fixed` reading, so those lead with the one worth reading: Recent's
-  newest, Certificates' soonest to end, the worst standing. Hovering a span or a mark, or focusing a
-  mark, puts that part on the line and fades the other spans; off the block it returns. A sliver too
-  narrow to point at is still reached by its mark, which is also how a keyboard reaches any part. A
-  touch press previews first and acts on the second, because a tap has no hover. The line rises when
-  its part changes (§11), and its figures have landed already, so reading another part shows its
-  value rather than counting up to it (`LandedFigures`).
-- **A press is the part's.** `press` narrows the table, and `pressed` keeps that part on the line and
-  lit; `press.opens` or `href` opens its page, from the span, the mark or the line alike. `control` is
-  a part's own verb, drawn on the line while it is the part there, as a kind's Reclaim is on Images.
-- **Order holds between polls** (`settleOrder`): a part must pass the one above it by 25% before they
-  change places, so neighbours within a rounding of each other stop swapping and a mark stays where
-  it was pointed at. `fixed` keeps the order given: standings, kinds, newest first.
-- **`trail`** draws the part's readings since the page opened as a sparkline on the line, only for
-  readings that move. A flat trail or one under three readings draws nothing: the line already
-  says the part's figure, and a trail is there to show it moving.
-- **`live` is reserved for socket-fed figures** (§11's rule) and draws a breathing cap at the end of
-  the filled bar. The container socket's bands carry it; a polled reading has a trail and no cap, even
-  beside a head figure that is live.
-- **`ticks`** makes the bar an axis, each part a tick at its `at`: Recent is a day (`timeAt`, anything
-  older on the far end where it can still be reached).
-- **`hatch`** draws the share of a span a prune would take, hatched inside it. **`working`** sweeps the
-  bar while work on what it draws runs, a registry check or a prune.
-- **`message`** fills the line and the strip, two lines at most: no reading yet, nothing to say, a
-  failed read. What needs more goes under the block. **`note`**, at the strip's end, holds what the
-  strip leaves out or a control for the whole block. **At most six marks**; a part past them keeps its
-  span and is read under the pointer.
-- **A mark is bare**: the part's picture alone, drawn a little larger than the glyph a caller passes
-  (`scale-115`), with no rule under it. **One rule for what scales: a mark's picture, never its
-  words.** The picture is the mark's outermost graphic: a glyph, an image, a dot (a live one too), or
-  a tile, which scales whole with its logo inside it so the logo keeps its margin. Words beside a
-  dot, and a count drawn as a mark, keep the strip's hint size. Until 0.8.6 each mark sat on a short rule in its part's
-  colour, which made the strip read as a row of tabs; it was removed at the operator's request. The
-  colour is the span's alone: the line has no colour bar before its name (removed in 0.9.1, see
-  [*No colour bars*](../standard.md#the-operators-decisions)), and a pointed or pressed mark takes
-  the row's hover or accent ground.
-- **A band must not mount, unmount or change columns as data lands, and its page renders it during
-  load.** Whether a block is drawn is decided by what the host is, never by what a read has said so
-  far, so a page whose readings land does not move.
+- **A total** is a fact on the identity line (Packages' installed size, PM2's memory, Services'
+  changes in the last day) or a section head's count.
+- **The heaviest few** are the list's columns and its sort, or a `RankList` with its share column
+  where there is no list to sort (Network › Traffic's programs and containers).
+- **A press that narrowed the list** is a chip that counts and narrows (Docker › Events' outcomes),
+  or a menu in the list's toolbar when there are many choices (Packages' Software, Volumes' Holder).
+- **A split of one whole** is said in words, as `ReadingLine`s (Metrics' memory) or a line of
+  exact counts (Network › IPAM's pools).
+
+The order that holds a ranked list still between polls is `settleOrder` in
+`lib/settle-order.ts`: a part must pass the one above it by 25% before they change places.
 
 ## Charts
 

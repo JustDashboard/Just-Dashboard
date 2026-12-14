@@ -497,21 +497,18 @@ for (const width of [1280, 390]) {
 
       await page.goto("/processes/pm2")
       const line = page.locator("[data-slot='host-identity']")
-      const band = page.locator("[data-slot='pm2-band']")
-      await expect(band).toContainText("Reading PM2…")
+      await expect(line).toContainText("Reading its list…")
       await risen(page)
-      const loading = { line: await box(line), band: await box(band) }
+      const loading = await box(line)
       release()
       await expect(page.locator("[data-workspace-item]:visible")).toHaveCount(4)
       await risen(page)
-      const loaded = { line: await box(line), band: await box(band) }
-      expect(Math.round(loaded.line.y)).toBe(Math.round(loading.line.y))
-      // The line and the band keep their height when the applications land
-      // under them. On a phone the line's facts wrap, and the band follows.
+      const loaded = await box(line)
+      expect(Math.round(loaded.y)).toBe(Math.round(loading.y))
+      // The line keeps its height when the applications land under it. On a
+      // phone its facts wrap.
       if (width === 1280) {
-        expect(Math.round(loaded.line.height)).toBe(Math.round(loading.line.height))
-        expect(Math.round(loaded.band.y)).toBe(Math.round(loading.band.y))
-        expect(Math.round(loaded.band.height)).toBe(Math.round(loading.band.height))
+        expect(Math.round(loaded.height)).toBe(Math.round(loading.height))
       }
     })
 

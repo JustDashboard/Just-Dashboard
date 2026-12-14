@@ -96,7 +96,7 @@ function searchHasFocus() {
  *
  * Then the list, which is the page: no band over it and no frame round it.
  * The processor, memory and recent-changes band went, as it did from the
- * Containers page (`BarReading` is leaving); what it ranked is the list's,
+ * Containers page (`BarReading`, since retired); what it ranked is the list's,
  * sorted by its CPU or Memory heading. Over the list, what narrows it: a
  * search, the state chips that count and narrow, and who runs the stacks.
  * In it, each stack as its deployment's mark or its services' products, its

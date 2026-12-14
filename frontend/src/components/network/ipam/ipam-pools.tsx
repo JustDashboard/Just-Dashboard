@@ -1,7 +1,6 @@
 "use client"
 
-import { Bridge, Eye, Globe, Hash, Layers, Plus, Trash, type Icon } from "@/components/icons"
-import { BarReading } from "@/components/bar-reading"
+import { Bridge, Globe, Hash, Layers, Plus, Trash, type Icon } from "@/components/icons"
 import { InfoTip } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
@@ -11,11 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { cn } from "@/lib/utils"
 import type { IPAMPool, IPAMView } from "@/lib/network/ipam"
-import { exact, ownerProduct, poolBand, poolOwners } from "@/components/network/ipam/reading"
-
-/** The planner's own hue, and the one for what a native owner was seen holding. */
-const PLANNED = "var(--chart-1)"
-const OBSERVED = "var(--chart-3)"
+import { exact, ownerProduct, poolOwners } from "@/components/network/ipam/reading"
 
 const OWNER_GLYPH: Record<string, Icon> = {
   interface: Bridge,
@@ -33,11 +28,12 @@ const OWNER_WORD: Record<string, string> = {
 }
 
 /**
- * The pools, a card each: one band of the blocks the planner holds, the
- * blocks native owners were seen holding, and what is left, with who holds
- * space in it as logos. A table of six exact counts stood here, and the
- * reader turned them into "how full is it" by hand; the counts are still the
- * exact ones the server returned, on the band's line and in its head.
+ * The pools, a card each: how many blocks are free of how many, then the
+ * blocks the planner holds, the blocks native owners were seen holding and
+ * the two joined, with who holds space in it as logos. A table of six exact
+ * counts stood here, and the reader turned them into "how full is it" by
+ * hand; the card leads with that answer, and the counts are still the exact
+ * ones the server returned.
  */
 export function IPAMPools({
   view,
@@ -91,7 +87,7 @@ export function IPAMPools({
         {loading ? (
           <div aria-hidden className="grid gap-4 lg:grid-cols-2">
             {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-[180px] rounded-xl" />
+              <Skeleton key={i} className="h-[78px] rounded-xl" />
             ))}
           </div>
         ) : pools.length === 0 ? (
@@ -116,8 +112,8 @@ export function IPAMPools({
             className={cn("grid gap-4", pools.length > 1 && "lg:grid-cols-2")}
           >
             {pools.map((pool) => (
-              <li key={pool.id} className="min-w-0 rounded-xl border px-4 pt-3 pb-2">
-                <PoolBand
+              <li key={pool.id} className="min-w-0 rounded-xl border px-4 py-3">
+                <PoolCard
                   pool={pool}
                   view={view!}
                   canRetire={canRetire}
@@ -133,7 +129,14 @@ export function IPAMPools({
   )
 }
 
-function PoolBand({
+/**
+ * A pool as two lines of one height in every state: its name, prefix and how
+ * many blocks are free, then what holds the rest in words, exact counts the
+ * server returned, and who holds space in it as their marks. It was a band
+ * of planned, observed and free blocks until December 2026, when `BarReading`
+ * was retired (#722); the counts were already the band's words.
+ */
+function PoolCard({
   pool,
   view,
   canRetire,
@@ -147,30 +150,19 @@ function PoolBand({
   onRetire: (pool: IPAMPool) => void
 }) {
   const use = view.utilization.find((item) => item.poolId === pool.id)
-  const band = use ? poolBand(use) : undefined
   const owners = poolOwners(pool, view)
   const blocks = (value: string) =>
     `${exact(value)} ${BigInt(value) === BigInt(1) ? "block" : "blocks"}`
-  // The spans need shares, which a float holds; the figures stay the exact strings.
-  const SCALE = 1_000_000
   return (
-    <BarReading
-      label={`${pool.name}, ${pool.prefix}`}
-      list={`What holds ${pool.name}`}
-      fixed
-      capacity={SCALE}
-      free="Free"
-      format={() => (use ? blocks(use.candidateBlocks) : "Unknown")}
-      title={
-        <span className="flex min-w-0 items-baseline gap-2">
+    <div data-slot="pool" className="min-w-0 space-y-1">
+      <div className="flex h-7 min-w-0 items-center gap-3">
+        <h3 className="flex min-w-0 flex-1 items-baseline gap-2 text-body font-medium">
           <span className="truncate">{pool.name}</span>
           <span className="truncate font-mono text-hint font-normal text-muted-foreground">
             {pool.prefix} → /{pool.allocationBits}
           </span>
-        </span>
-      }
-      figure={
-        <span className="flex h-7 items-center gap-2 text-hint text-muted-foreground">
+        </h3>
+        <span className="flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
           {pool.retiredAt ? (
             <span>Retired</span>
           ) : (
@@ -197,49 +189,34 @@ function PoolBand({
             />
           )}
         </span>
-      }
-      message={
-        !use || !band ? "Blocks unknown. No utilization was returned for this pool." : undefined
-      }
-      parts={
-        use && band
-          ? [
-              {
-                key: "planned",
-                value: band.share(band.planned) * SCALE,
-                color: PLANNED,
-                mark: <Hash className="size-3.5" style={{ color: PLANNED }} />,
-                name: "Planned",
-                detail: "held by reservations",
-                figure: blocks(use.reservedBlocks),
-                label: `planned ${blocks(use.reservedBlocks)}`,
-              },
-              {
-                key: "observed",
-                value: band.share(band.observedOnly) * SCALE,
-                color: OBSERVED,
-                mark: <Eye className="size-3.5" style={{ color: OBSERVED }} />,
-                name: "Observed",
-                detail:
-                  use.coverage === "observed" ? "seen on native owners" : "seen; coverage unknown",
-                figure: blocks(use.observedBlocks),
-                label: `observed ${blocks(use.observedBlocks)}`,
-                title: `${blocks(use.unavailableBlocks)} unavailable once planned and observed are joined`,
-              },
-            ]
-          : []
-      }
-      note={
-        use && (
+      </div>
+      <p className="numeric flex h-5 min-w-0 items-center gap-3 text-hint text-muted-foreground">
+        {use ? (
           <>
-            <span title="Planned and observed, a block both hold counted once">
-              {exact(use.unavailableBlocks)} unavailable
+            <span className="min-w-0 truncate">
+              <span title="Held by reservations">{blocks(use.reservedBlocks)} planned</span>
+              {" · "}
+              <span
+                title={
+                  use.coverage === "observed" ? "Seen on native owners" : "Seen; coverage unknown"
+                }
+              >
+                {blocks(use.observedBlocks)} observed
+              </span>
+              {" · "}
+              <span title="Planned and observed, a block both hold counted once">
+                {exact(use.unavailableBlocks)} unavailable
+              </span>
             </span>
             {owners.length > 0 && <Owners owners={owners} />}
           </>
-        )
-      }
-    />
+        ) : (
+          <span className="truncate">
+            Blocks unknown. No utilization was returned for this pool.
+          </span>
+        )}
+      </p>
+    </div>
   )
 }
 

@@ -65,7 +65,7 @@ export function parseActivityRange(value: unknown): ActivityRange {
 /**
  * Who is using the machine, over time: the heaviest workloads stacked, with
  * everything else as the last layer, against the machine's size where it has
- * one. It replaced the Processor / Memory band (`BarReading`, retiring): the
+ * one. It replaced the Processor / Memory band (`BarReading`, since retired): the
  * band said who was heavy now, and nobody could ask it about 03:00.
  *
  * One control picks the resource, and the same choice ranks the table under

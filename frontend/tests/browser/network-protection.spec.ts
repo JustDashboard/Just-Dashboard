@@ -709,7 +709,7 @@ test("a first read that fails says so on the line and offers the retry", async (
   await expect(identity(page)).toContainText("In force")
 })
 
-test("the connection table has its band before its breakdown lands", async ({ page }) => {
+test("the connection table has its head before its breakdown lands", async ({ page }) => {
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await mockNetwork(page, [], { overrides })
@@ -719,12 +719,12 @@ test("the connection table has its band before its breakdown lands", async ({ pa
   })
   await page.goto("/network/protection?tab=table")
   const view = page.getByLabel("Connection table pressure")
-  const band = view.locator("[data-slot=bar-reading]")
-  // The band is drawn from the page's own reading of the table.
-  await expect(band).toContainText("18% full")
-  await expect(band).toContainText("11,796 of 65,536")
+  const head = view.locator("[data-slot=table-reading]")
+  // The head is drawn from the page's own reading of the table.
+  await expect(head).toContainText("18% full")
+  await expect(head).toContainText("11,796 of 65,536")
   const parts = {
-    band,
+    head,
     charts: view.getByRole("heading", { name: "Tracked connections, last day" }),
     ranks: view.getByRole("region", { name: "By state", exact: true }),
     findings: view.getByRole("heading", { name: "What the shares point at" }),
@@ -738,7 +738,7 @@ test("the connection table has its band before its breakdown lands", async ({ pa
   for (const [name, part] of Object.entries(parts)) {
     expect((await box(page, part)).y, `${name} moved`).toBe(before[name])
   }
-  // What the closing paragraph said is the line under the band and a tip.
+  // What the closing paragraph said is the line under the head and a tip.
   await expect(view.getByText("6,100 never answered")).toBeVisible()
   await view.getByRole("button", { name: "How the table is read" }).hover()
   await expect(page.getByRole("tooltip")).toContainText("Read from the kernel's connection table")

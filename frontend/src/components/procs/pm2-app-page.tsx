@@ -217,25 +217,20 @@ function AppFrame({
 }
 
 /**
- * The list, read for the rail: the search, state chip and band choice the
+ * The list, read for the rail: the search and state chip the
  * list was left on (they are its session's), a cluster folded into one row,
  * in the list's order — what is crashing first.
  */
 function useRail(processes: PM2Process[]) {
   const [query, setQuery] = useSessionState(PM2_FILTER_KEYS.query, "")
   const [state, setState] = useSessionState<PM2StateFilter>(PM2_FILTER_KEYS.state, "")
-  const [app, setApp] = useSessionState(PM2_FILTER_KEYS.app, "")
   const matching = useMemo(
-    () => pm2Apps(processes.filter((p) => pm2Matches(p, { query, state, app }))),
-    [processes, query, state, app],
+    () => pm2Apps(processes.filter((p) => pm2Matches(p, { query, state }))),
+    [processes, query, state],
   )
-  const inspection = useInspectionOrder(
-    matching,
-    (row) => row.key,
-    JSON.stringify([query, state, app]),
-  )
+  const inspection = useInspectionOrder(matching, (row) => row.key, JSON.stringify([query, state]))
   const all = useMemo(() => pm2Apps(processes).length, [processes])
-  const filtered = Boolean(state || app)
+  const filtered = Boolean(state)
   const caption = `${
     filtered || query ? `${matching.length} of ${all}` : plural(all, "application")
   }${state ? ` · ${state}` : " · crashing first"}`
@@ -247,7 +242,6 @@ function useRail(processes: PM2Process[]) {
     filtered,
     clearFilters: () => {
       setState("")
-      setApp("")
     },
     caption,
   }
