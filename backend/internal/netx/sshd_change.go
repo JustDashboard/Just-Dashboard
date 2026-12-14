@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -517,5 +519,79 @@ func runSSHRecovery(ctx context.Context, c recoveryCommand, boot bool) error {
 			failures = append(failures, err.Error())
 		}
 		return fmt.Errorf("reload sshd: %s", strings.Join(failures, "; "))
+	}
+}
+
+// SSHChangeUnsettledError refuses going back to an older version while an
+// SSH change is unsettled. 0.9.21 and earlier refuse a journal naming
+// sshd_config.d/00-just-dashboard.conf, or one in the begun phase, and then
+// refuse every later network change until the journal is deleted by hand.
+type SSHChangeUnsettledError struct{ Phase, ID string }
+
+func (e *SSHChangeUnsettledError) Error() string {
+	state := map[string]string{
+		sshBegun:                "is being applied",
+		"prepared":              "is being applied",
+		"awaiting_confirmation": "is waiting to be kept",
+		"recovering":            "is being put back",
+		"degraded":              "could not be put back whole and needs Restore",
+	}[e.Phase]
+	if state == "" {
+		state = "has not settled (" + e.Phase + ")"
+	}
+	return "An SSH change (" + e.ID + ") " + state + ", and the older version cannot settle it: it would refuse every network change after it. " +
+		"Open the dashboard and keep the change, or put the previous settings back from the notice it shows about the change; once it is confirmed or recovered, go back again. Nothing was changed."
+}
+
+// WithSSHChangesSettled runs step under the journal lock once no SSH change
+// in dir is unsettled, and refuses with SSHChangeUnsettledError while one is.
+// The lock is the one every SSH write takes (HoldSSHChange,
+// HoldImmediateSSHWrite), so no SSH change begins or writes while step runs.
+// A directory that is not there holds no journal and is not created. A
+// journal that cannot be read is refused too: whether it is settled is not
+// known, and the older version would refuse it the same way. The lock is
+// waited for only until ctx ends: a change holding it that long is one the
+// person should see to first.
+func WithSSHChangesSettled(ctx context.Context, dir string, step func() error) error {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return step()
+	}
+	lock, err := tryLockChange(ctx, dir)
+	if err != nil {
+		return err
+	}
+	defer unlockChange(lock)
+	j, err := readChange(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return fmt.Errorf("the network change journal in %s could not be read (%w), so whether an SSH change is still open is not known. Nothing was changed", dir, err)
+	case j.Subsystem == sshSubsystem && !changeTerminal(j.Phase):
+		return &SSHChangeUnsettledError{Phase: j.Phase, ID: j.ID}
+	}
+	return step()
+}
+
+// tryLockChange is lockChange that gives up when ctx ends.
+func tryLockChange(ctx context.Context, dir string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(dir, ".change.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return f, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			f.Close()
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, fmt.Errorf("a network change in %s held its lock the whole time this waited (%w), so whether an SSH change is open is not known. Let it finish in the dashboard, then go back again. Nothing was changed", dir, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }

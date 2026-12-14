@@ -74,6 +74,9 @@ func main() {
 		fmt.Println(netx.NativeRecoveryCapability())
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--ssh-downgrade" {
+		os.Exit(runSSHDowngrade(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--network-recovery-check" {
 		return
 	}
