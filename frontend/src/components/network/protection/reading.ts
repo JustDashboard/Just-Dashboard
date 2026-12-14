@@ -534,16 +534,6 @@ export function listSource(list: ProtectionBlocklist) {
   }
 }
 
-/** A limit in the few words a picture's node has: its rate, else its ceiling. */
-export function limitShort(limit: ProtectionLimit) {
-  if (limit.rate > 0)
-    return `${limit.rate.toLocaleString()} ${PER_WORD[limit.per]}${limit.perSource ? " per address" : ""}`
-  if (limit.maxConnections > 0) return `${limit.maxConnections.toLocaleString()} open per address`
-  if ((limit.globalConnections ?? 0) > 0)
-    return `${(limit.globalConnections ?? 0).toLocaleString()} open for everyone`
-  return undefined
-}
-
 /** How many sources a limit's per-source sets track now, and how full they are. */
 export function metersWord(limit: Pick<ProtectionLimit, "meters">) {
   const m = limit.meters
@@ -605,19 +595,4 @@ export function settingControl(s: ProtectionSetting, value: string) {
   if (s.kind !== "choice" || s.allowed.length > 3) return "number" as const
   const onOff = s.allowed.length === 2 && s.allowed.includes("0") && s.allowed.includes("1")
   return onOff && (value === "0" || value === "1") ? ("switch" as const) : ("segments" as const)
-}
-
-/** How many of each kind the picture draws; the lists under it hold the rest. */
-export const LISTS_DRAWN = 3
-export const LIMITS_DRAWN = 1
-
-/** Every counter the picture's lines are alive by, under the key `grown` compares. */
-export function protectionCounters(
-  view: Pick<ProtectionView, "blocklists" | "limits" | "exceptions">,
-) {
-  return Object.fromEntries([
-    ...view.blocklists.map((l) => [`list:${l.id}`, l.packets] as const),
-    ...view.limits.map((l) => [`limit:${l.id}`, l.packets] as const),
-    ["exceptions", (view.exceptions ?? []).reduce((n, e) => n + e.packets, 0)] as const,
-  ])
 }

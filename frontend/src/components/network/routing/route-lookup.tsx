@@ -38,7 +38,7 @@ function useSettled<T>(value: T, ms: number) {
 }
 
 /**
- * The kernel's own answer for the question in the picture's head: `ip route
+ * The kernel's own answer for the question in the decision's head: `ip route
  * get`, which sends nothing and proves no connection. It is asked once the
  * typing pauses on one literal address and again every fifteen seconds, since
  * a route added meanwhile changes it; a network is not a packet's
@@ -67,12 +67,11 @@ export function useRouteLookup({ target, source, mark }: RouteQuestion): RouteLo
 }
 
 /**
- * The picture's question: where does a packet to this address go. One field
- * where the page had two — "Ask the kernel" under the picture and a target
- * filter over the tables — because they asked the same thing and neither
- * moved the picture. What is typed narrows the routes to those covering it,
- * and one address is also put to the kernel, whose table lights in the
- * picture. The packet's source and mark sit behind the field: they are for
+ * The decision's question: where does a packet to this address go. One field
+ * where the page had two — "Ask the kernel" under the decision and a target
+ * filter over the tables — because they asked the same thing. What is typed
+ * narrows the routes to those covering it, and one address is also put to
+ * the kernel, the rule that leads to its table saying so in the decision. The packet's source and mark sit behind the field: they are for
  * the question a policy rule raises, which is the rarer one.
  */
 export function TargetField({
@@ -157,9 +156,9 @@ const mono = "font-mono text-foreground break-all"
 const KERNEL_TABLES: Record<number, string> = { 253: "default", 254: "main", 255: "local" }
 
 /**
- * The answer, on the one line under the picture's head: the kernel's for the
+ * The answer, on the one line under the decision's head: the kernel's for the
  * address asked about, and with nothing asked the path this browser's
- * replies take, which is what the picture lights then. It holds its line in
+ * replies take, which the decision's rules mark then. It holds its line in
  * every state, so asking moves nothing under it.
  */
 export function AnswerLine({

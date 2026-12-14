@@ -257,16 +257,21 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   })
   await page.goto("/network/routing")
   await loaded(page)
-  const picture = page.getByRole("region", { name: "How a packet is routed" })
+  const decision = page.getByRole("region", { name: "How a packet is routed" })
+  const answering = decision.locator("[data-answers]")
   const answer = page.locator('[data-slot="route-answer"]')
-  // With nothing asked the picture answers for this browser.
+  // With nothing asked the rules answer for this browser: the rule that carries its replies
+  // says so at its end (the rules were wired to their tables in a picture until 0.9.3, #721).
   await expect(answer).toContainText("Your replies to 100.110.34.9 leave on tailscale0")
-  await expect(picture.getByText("table 52 · answers you (inferred)")).toBeVisible()
+  await expect(answering).toHaveCount(1)
+  await expect(answering).toContainText("your replies (inferred)")
+  await expect(answering).toContainText("52")
 
   await page.getByRole("textbox", { name: "Target", exact: true }).fill("10.8.0.7")
-  await expect(picture.getByText("table 254 · answers 10.8.0.7 (kernel)")).toBeVisible()
-  await expect(picture.getByText("32766 · the one rule that looks there")).toBeVisible()
-  await expect(picture.getByText(/answers you/)).toHaveCount(0)
+  await expect(answering).toHaveCount(1)
+  await expect(answering).toContainText("32766")
+  await expect(answering).toContainText("the one rule that looks there")
+  await expect(decision.getByText(/your replies/)).toHaveCount(0)
   await expect(answer).toContainText("10.8.0.7 leaves on wg0 from 10.8.0.1 directly")
   await expect(answer).toContainText("table main")
   expect(lookups[0].searchParams.get("target")).toBe("10.8.0.7")
@@ -298,7 +303,7 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   await expect(page.getByText("Nothing has changed")).toBeVisible()
   await page.getByRole("tab", { name: "Overview" }).click()
   await expect(page.getByRole("textbox", { name: "Target", exact: true })).toHaveValue("")
-  await expect(picture.getByText("table 52 · answers you (inferred)")).toBeVisible()
+  await expect(answering).toContainText("your replies (inferred)")
 })
 
 test("a network narrows the routes without asking the kernel, and a wrong value says so", async ({
@@ -459,7 +464,7 @@ test("forwarding is a setting: switched as a draft, saved from the bar, stopping
   await expect(page.getByText("Stop forwarding IPv6 completed")).toHaveCount(0)
 })
 
-test("a switch something needs is locked, the picture says by what, and its row carries no footnotes", async ({
+test("a switch something needs is locked, a sentence says by what, and its row carries no footnotes", async ({
   page,
 }) => {
   await mockNetwork(page, [], {
@@ -489,22 +494,22 @@ test("a switch something needs is locked, the picture says by what, and its row 
   const rows = page.locator('[data-slot="forwarding-row"]')
   await expect(rows).toHaveCount(2)
   await expect(page.getByRole("switch", { name: "IPv4 forwarding" })).toBeDisabled()
-  // What it carries and for whom is the picture: each family, this server, what needs it.
-  const picture = page.locator('[data-slot="wire-flow"]')
-  await expect(picture).toContainText("Forwarding traffic")
-  await expect(picture).toContainText("43 datagrams/s over 15s")
-  await expect(picture).toContainText("5 Docker networks")
-  await expect(picture).toContainText("The WireGuard exit through wg0")
-  await expect(picture).toContainText("IPv4 and IPv6")
-  await expect(picture.locator("img")).toHaveCount(3)
-  // A row is its name and its switch: one line.
+  // What it carries is each family's reading on its row, and what needs it a sentence (a
+  // wiring picture until 0.9.3, #721).
+  await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
+  const reading = page.locator('[data-slot="forwarding-reading"]').first()
+  await expect(reading).toContainText("Forwarding traffic")
+  await expect(reading).toContainText("43 datagrams/s over 15s")
+  const needs = page.locator('[data-slot="forwarding-needs"]')
+  await expect(needs).toContainText("5 Docker networks")
+  await expect(needs).toContainText("The WireGuard exit through wg0")
+  // A row is its name, its reading and its switch, one height whatever it says.
   const heights = await rows.evaluateAll((elements) =>
     elements.map((element) => element.getBoundingClientRect().height),
   )
   // To two decimals: a row of another height is whole pixels apart, and CI's
   // layout reads sub-pixel float noise (47.999969 against 48).
   expect(heights[0]).toBeCloseTo(heights[1], 2)
-  expect(heights[0]).toBeLessThanOrEqual(48.01)
   await page.getByRole("button", { name: "About IPv4 forwarding" }).focus()
   const tip = page.getByRole("tooltip")
   await expect(tip).toContainText("Turning it off would stop 5 Docker networks")

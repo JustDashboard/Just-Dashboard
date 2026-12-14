@@ -85,7 +85,7 @@ test("the identity says both forwarding families and keeps a translated source f
   await expect(page.getByRole("table").filter({ hasText: "The internet sees" })).toHaveCount(0)
 })
 
-test("paths in use come from tracked flows and pointing at a node lights who it trades with", async ({
+test("paths in use come from tracked flows, and the internet's line counts them", async ({
   page,
 }) => {
   await mockNetwork(page)
@@ -102,16 +102,13 @@ test("paths in use come from tracked flows and pointing at a node lights who it 
     "href",
     "/network/interfaces/ens3",
   )
-  await page.locator('li[data-node="internet"]').hover()
-  await expect(page.locator('li[data-node="docker:93e5e9c9442b5f1a"]')).not.toHaveAttribute(
-    "data-dim",
-    "",
-  )
-  await expect(page.locator('li[data-node="docker:b17d23d019f2aa00"]')).toHaveAttribute(
-    "data-dim",
-    "",
-  )
-  await expect(page.locator('li[data-node="internet"]')).toContainText("49 tracked flows")
+  // The topology was a wiring picture that lit who a node trades with until 0.9.3 (#721);
+  // the paths above say it, and the internet's line counts its flows.
+  await expect(
+    page.getByTestId("topology").locator("[data-slot=reading-line]").filter({
+      hasText: "The internet",
+    }),
+  ).toContainText("49 tracked flows")
 })
 
 test("a failed connection-tracking read is said, not drawn as no traffic", async ({ page }) => {
@@ -230,20 +227,20 @@ test("the throughput lines and the chart drill into the devices under them", asy
 // the link around its mark had no name at all. And a table that scrolls with
 // nothing in it to focus is itself a stop, or the rows past its fold could not
 // be reached; one that does not scroll adds no stop.
-test("a node's mark names what it opens, and a scrolling table of plain rows can be reached", async ({
+test("a topology line names what it opens, and a scrolling table of plain rows can be reached", async ({
   page,
 }) => {
   await mockNetwork(page)
   await page.goto("/network")
   await loaded(page)
-  const marks = page.locator("[data-node] a[href^='/network/']")
-  await expect(marks.first()).toBeVisible()
-  const names = await marks.evaluateAll((nodes) =>
-    nodes.map((node) => node.getAttribute("aria-label") ?? ""),
+  const lines = page.getByTestId("topology").getByRole("link")
+  await expect(lines.first()).toBeVisible()
+  const names = await lines.evaluateAll((nodes) =>
+    nodes.map((node) => (node.getAttribute("aria-label") ?? node.textContent ?? "").trim()),
   )
-  expect(names.filter((name) => name.trim() === "")).toEqual([])
+  expect(names.filter((name) => name === "")).toEqual([])
   // The private bridge is the one the audit met with no name.
-  expect(names).toContain("jd-lab")
+  expect(names.some((name) => name.includes("jd-lab"))).toBe(true)
 
   // The overview has no table left; the firewall's policy by family is one
   // of plain rows.
@@ -452,7 +449,7 @@ test("a veth hands off to the namespace it leads into and a container's to the i
     },
   })
   const device = await openDevice(page, "lab-h")
-  // Its other end is a node of its picture, and that node opens the namespace.
+  // Its other end is a line of what it leads to, and that line opens the namespace.
   const away = device.getByRole("region", { name: "Leads to" })
   await expect(away).toContainText("lab-n")
   await expect(away).toContainText("inside lab")

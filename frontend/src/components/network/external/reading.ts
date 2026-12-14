@@ -1,6 +1,5 @@
 import { plural } from "@/lib/format"
 import type { DotTone } from "@/components/status-dot"
-import type { WireLine } from "@/components/wire/wire-flow-model"
 import {
   activeCheck,
   type ExternalCheck,
@@ -9,17 +8,15 @@ import {
 } from "@/lib/network/external"
 
 /**
- * What one check says about a path, in the words the picture, the identity
+ * What one check says about a path, in the words the services, the identity
  * line and the table share. Only a stage the agent *measured* can call a path
  * broken: a check that expired, was cancelled or never reported is "no
- * measurement", drawn dashed and still, never red — a missing agent is not a
- * failed service.
+ * measurement", never red — a missing agent is not a failed service.
  */
 export type CheckOutcome = {
   kind: "reached" | "failed" | "unclear" | "pending" | "none"
   word: string
   tone: DotTone
-  line: WireLine
 }
 
 const GOOD = ["resolved", "connected", "verified", "not_applicable", "not_requested"]
@@ -33,29 +30,26 @@ const STATE_WORD: Record<string, string> = {
 }
 
 export function checkOutcome(check: ExternalCheck | undefined): CheckOutcome {
-  if (!check)
-    return { kind: "none", word: "not checked yet", tone: "unknown", line: { state: "idle" } }
+  if (!check) return { kind: "none", word: "not checked yet", tone: "unknown" }
   if (activeCheck(check))
     return {
       kind: "pending",
       word: check.status === "running" ? "measuring" : "queued",
       tone: "notice",
-      line: { state: "up", moving: true, dashed: true },
     }
   const stages = check.result?.stages ?? []
   if (!check.result || stages.length === 0)
-    return { kind: "none", word: "no measurement", tone: "unknown", line: { state: "idle" } }
+    return { kind: "none", word: "no measurement", tone: "unknown" }
   const broken = stages.find((stage) => stage.basis === "measured" && BAD.includes(stage.state))
   if (broken)
     return {
       kind: "failed",
       word: `${STAGE_WORD[broken.name]} ${STATE_WORD[broken.state] ?? broken.state}`,
       tone: "danger",
-      line: { state: "danger" },
     }
   const measured = stages.every((stage) => stage.basis === "measured" && GOOD.includes(stage.state))
-  if (measured) return { kind: "reached", word: "reached", tone: "running", line: { state: "up" } }
-  return { kind: "unclear", word: "partly unknown", tone: "warning", line: { state: "warning" } }
+  if (measured) return { kind: "reached", word: "reached", tone: "running" }
+  return { kind: "unclear", word: "partly unknown", tone: "warning" }
 }
 
 /** When a check last changed: its result, else when it was asked for. */

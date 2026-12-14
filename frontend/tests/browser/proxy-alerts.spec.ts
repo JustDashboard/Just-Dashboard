@@ -116,11 +116,10 @@ test("the alerts page wires what is watched to each channel and leads with what 
   await page.goto("/proxy/alerts")
   const watched = page.getByRole("region", { name: "What the rules watch" })
   await expect(watched).toContainText("1 firing")
-  // Certificates are drawn as Let's Encrypt, the channel as its own service.
+  // Certificates are marked as Let's Encrypt. What the rules watch was wired to the channels
+  // told until 0.9.3 (#721); it is a reading line an area now.
   await expect(watched.locator("img[src='/logos/lets-encrypt.svg']")).toHaveCount(1)
-  await expect(
-    page.getByRole("region", { name: "Who is told" }).locator("img[src='/logos/slack.svg']"),
-  ).toHaveCount(1)
+  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   const firing = page.getByRole("region", { name: "Firing" })
   await expect(firing.getByText("legacy.example.com")).toBeVisible()
   await expect(firing.getByRole("button", { name: "Mute legacy.example.com" })).toBeVisible()
@@ -171,9 +170,9 @@ for (const width of [1280, 390]) {
       "data-variant",
       "default",
     )
-    // The server in the picture says what it does with a rule, which a
-    // paragraph under Rules used to.
-    await expect(page.getByText("checks every 5 min")).toBeVisible()
+    // The line says how often the rules are checked, which a paragraph
+    // under Rules used to.
+    await expect(identity.getByText("checks every 5 min")).toBeVisible()
     await expect(page.getByText(/Nobody is told when a certificate runs low/)).toHaveCount(0)
 
     // The catalogue: every kind a card of one height, a few words on it and
@@ -365,9 +364,9 @@ test("behind the Caddy ingress a rule that reads nothing here is not counted as 
     .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)))
   expect(new Set(heights).size).toBe(1)
 
-  // The picture says the same of each area, and offers no rule for it.
-  const picture = page.getByRole("region", { name: "What the rules watch" })
-  await expect(picture).toContainText("not on this server")
+  // The area's line says the same, and offers no rule for it.
+  const area = page.getByRole("region", { name: "What the rules watch" })
+  await expect(area).toContainText("not on this server")
   await expect(page.getByRole("button", { name: "Watch the engine" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Watch sites" })).toHaveCount(0)
 

@@ -61,7 +61,7 @@ test("an IPv6-only browser sees IPv6 decisions and asks the kernel with read acc
   await page.getByRole("button", { name: "How the highlight was decided" }).focus()
   await expect(page.getByRole("tooltip")).toContainText(/Highlights infer/)
   await page.keyboard.press("Escape")
-  // The picture's question is the kernel's to answer, for a read account too.
+  // The decision's question is the kernel's to answer, for a read account too.
   await page.getByRole("textbox", { name: "Target", exact: true }).fill("2001:db8::9")
   await page.getByRole("button", { name: "Source and mark" }).click()
   await page.getByRole("textbox", { name: "Source address" }).fill("2001:db8::1")

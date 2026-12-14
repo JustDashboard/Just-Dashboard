@@ -98,42 +98,6 @@ export function sentence(text: string) {
   return /[.!?]$/.test(raised) ? raised : `${raised}.`
 }
 
-/** How a line of the tunnel's picture is drawn: moving only where both ends are up. */
-export type TunnelLine = { live: boolean; tone: "default" | "warning" | "danger"; dashed: boolean }
-
-/**
- * The picture's three kinds of line: a hostname to Cloudflare's edge (its
- * route and record), the edge to the connector (the connections cloudflared
- * holds), and the connector to this server's proxy (the container running).
- * Before anything is connected every line is dashed: a link not there yet.
- */
-export function tunnelLines(status: TunnelStatus | undefined): {
-  edge: TunnelLine
-  origin: TunnelLine
-  hostname: (hostname: TunnelHostname) => TunnelLine
-} {
-  if (!status?.connected) {
-    const none: TunnelLine = { live: false, tone: "default", dashed: true }
-    return { edge: none, origin: none, hostname: () => none }
-  }
-  const running = status.connector.state === "running" && !status.connector.foreign
-  const ready = running && status.ready
-  return {
-    edge: ready
-      ? { live: true, tone: "default", dashed: false }
-      : { live: false, tone: "danger", dashed: true },
-    origin: running
-      ? { live: ready, tone: "default", dashed: false }
-      : { live: false, tone: "danger", dashed: true },
-    hostname: (hostname) => {
-      if (hostname.dns === "error") return { live: false, tone: "danger", dashed: true }
-      if (!hostname.routed || hostname.dns === "manual")
-        return { live: false, tone: "warning", dashed: hostname.dns === "manual" }
-      return { live: ready, tone: "default", dashed: false }
-    },
-  }
-}
-
 /** The connector's state in words: running, or what it did instead. */
 export function connectorWords(connector: TunnelStatus["connector"]): string {
   if (connector.foreign) return "a container this dashboard did not make"

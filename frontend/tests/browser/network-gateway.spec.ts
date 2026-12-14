@@ -15,7 +15,7 @@ const open = async (page: Page, path: string, mutations: Mutation[] = [], data =
   await page.goto(path)
 }
 
-/** A blocklist's row; the picture over the list names the same lists in its own items. */
+/** A blocklist's row. */
 const blocklistRow = (page: Page, name: string) =>
   page.locator("#blocklists").getByRole("listitem").filter({ hasText: name })
 
@@ -70,14 +70,10 @@ test.describe("screenshots", () => {
   }
 })
 
-test("the gateway draws the picture, the readings and both lists", async ({ page }) => {
+test("the gateway reads its forwards and both lists, with no picture", async ({ page }) => {
   await open(page, "/network/gateway")
-  await expect(page.getByRole("region", { name: "Arrives" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Goes to" })).toBeVisible()
-  // A forward is a public port on the left and its target on the right.
-  const arrives = page.getByRole("region", { name: "Arrives" })
-  await expect(arrives.getByText(":8080")).toBeVisible()
-  await expect(page.getByRole("region", { name: "Goes to" }).getByText("10.0.4.5:80")).toBeVisible()
+  // Where traffic goes was a wiring picture until 0.9.3 (#721); each forward's row says it.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   // Each is a lit row that opens its editor, with a switch of its own.
   for (const title of [
     ":8080 → 10.0.4.5:80",
@@ -549,11 +545,8 @@ test.describe("installed, measured and previewed", () => {
       "Live counters belong to table generation 41",
     )
     await page.keyboard.press("Escape")
-    // The one-to-one mapping reads as one, in its row and in the picture.
+    // The one-to-one mapping reads as one, in its row.
     await expect(page.getByText("Mail host · one-to-one with 203.0.113.25/32")).toBeVisible()
-    await expect(
-      page.getByRole("region", { name: "Goes to" }).getByText("one-to-one with 203.0.113.25/32"),
-    ).toBeVisible()
   })
 
   test("the editor checks the target, shows external evidence and re-decides", async ({ page }) => {

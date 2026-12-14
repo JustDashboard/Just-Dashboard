@@ -7,8 +7,6 @@ import {
   parseSocketParam,
   portHref,
   portKey,
-  reachLane,
-  reachPicture,
 } from "./ports"
 
 const listener = (overrides) => ({
@@ -46,27 +44,6 @@ const caddy = listener({
   reach: "network",
   network: "tailnet",
   interface: "tailscale0",
-})
-const redis = listener({
-  address: "203.0.113.5",
-  port: 6379,
-  pid: 3200,
-  process: "redis-server",
-  reach: "public",
-  network: "public",
-  service: "Redis",
-  danger: "Redis should not face the internet.",
-  level: "critical",
-  clients: { count: 2, peers: [{ address: "198.51.100.7", count: 2 }] },
-})
-const exporter = listener({
-  address: "10.0.0.1",
-  port: 9100,
-  pid: 5120,
-  process: "node_exporter",
-  reach: "network",
-  network: "docker",
-  interface: "docker0",
 })
 
 describe("a port's page key", () => {
@@ -136,42 +113,5 @@ describe("the side sheet's old address", () => {
   test("opens the page it names", () => {
     expect(keyHref(parseSocketParam("tcp:0.0.0.0:5432"))).toBe("/proxy/ports/tcp-5432-0.0.0.0")
     expect(keyHref(parseSocketParam("tcp::::22"))).toBe("/proxy/ports/tcp-22-%3A%3A")
-  })
-})
-
-describe("the picture of who reaches what", () => {
-  test("puts each socket on the widest network that reaches it", () => {
-    expect(reachLane(sshd)).toBe("internet")
-    expect(reachLane(redis)).toBe("internet")
-    expect(reachLane(caddy)).toBe("tailnet")
-    expect(reachLane(exporter)).toBe("docker")
-    expect(reachLane(stub)).toBe("local")
-    expect(reachLane({ reach: "network", network: "uplink" })).toBe("private")
-  })
-
-  test("wires each network to the programs on it, the worst first and red where critical", () => {
-    const model = reachPicture(foldDualStack([sshd, sshd6, stub, caddy, redis, exporter]))
-    expect(model.lanes.map((l) => l.lane)).toEqual(["internet", "tailnet", "docker", "local"])
-    expect(model.lanes[0]).toEqual({ lane: "internet", sockets: 2, tone: "danger" })
-    expect(model.owners[0].title).toBe("redis-server")
-    expect(model.owners[0].tone).toBe("danger")
-    const wire = model.wires.find((w) => w.owner === model.owners[0].key)
-    expect(wire).toMatchObject({ lane: "internet", tone: "danger", busy: true })
-    // Nobody is connected to sshd here, so its wire is still.
-    const quiet = model.wires.find(
-      (w) => w.owner === model.owners.find((o) => o.title === "sshd").key,
-    )
-    expect(quiet.busy).toBe(false)
-    expect(model.hidden).toBe(0)
-  })
-
-  test("counts the programs past its room rather than drawing them", () => {
-    const many = Array.from({ length: 11 }, (_, i) =>
-      listener({ port: 9000 + i, pid: 100 + i, process: `app${i}` }),
-    )
-    const model = reachPicture(many, 8)
-    expect(model.owners).toHaveLength(8)
-    expect(model.hidden).toBe(3)
-    expect(model.wires).toHaveLength(8)
   })
 })

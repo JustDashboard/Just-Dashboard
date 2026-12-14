@@ -5,8 +5,8 @@ import type { EgressGroup, EgressView } from "../../src/lib/network/egress"
 
 /**
  * Egress groups against a mocked API: the list as one card a group, and a
- * group's own page — the member carrying its traffic as its state, the
- * picture of what it does, every member's own measurement, the decision
+ * group's own page — the member carrying its traffic as its state, its
+ * policy and decision on the line, every member's own measurement, the decision
  * record with its evidence, the simulation automation waits on, and the
  * commands, each sending exactly what the routes take and each destructive
  * one confirmed.
@@ -587,7 +587,7 @@ test.describe("the list", () => {
 })
 
 test.describe("a group's page", () => {
-  test("opens on the carrying member, the picture and the members", async ({ page }) => {
+  test("opens on the carrying member, its policy and the members", async ({ page }) => {
     await openGroup(page, "providers")
     await expect(page.locator('[data-slot="stat-grid"], [data-slot="stat-tile"]')).toHaveCount(0)
     await expect(header(page)).toContainText("Through provider-b")
@@ -596,28 +596,10 @@ test.describe("a group's page", () => {
     await expect(header(page)).toContainText("route verified")
     await expect(header(page).getByRole("button", { name: "Run simulation" })).toBeEnabled()
 
-    const picture = page.locator('[data-slot="wire-flow"]')
-    await expect(picture).toContainText("Selected traffic")
-    await expect(picture).toContainText("All traffic")
-    await expect(picture).toContainText("to the default route")
-    await expect(picture).toContainText("Group table 7700")
-    await expect(picture.getByText(/^decided .+ ago$/)).toHaveAttribute(
-      "title",
-      /by egress monitor$/,
-    )
-    await expect(picture).toContainText("Down · no probe answered")
-    await expect(picture).toContainText("Carrying · 19.8 ms")
-    await expect(picture).toContainText("198.51.100.1 · eth1")
-    // The group in the middle is its own mark on a logo tile, as the list and
-    // the rail draw it: not the filled brand tile, which is the command's face.
-    const tiles = await picture.evaluate((root) =>
-      [...root.querySelectorAll("span")]
-        .filter((mark) => mark.className.includes("size-14"))
-        .map((mark) => mark.className),
-    )
-    expect(tiles).toHaveLength(1)
-    expect(tiles[0]).toContain("bg-background")
-    expect(tiles[0]).not.toContain("bg-brand")
+    // What the group does was a wiring picture until 0.9.3 (#721): the policy and when it was
+    // decided are the line's facts, the members the table.
+    await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
+    await expect(header(page).getByText(/^decided .+ ago$/)).toBeVisible()
 
     const members = page.getByRole("table", { name: "Members of providers" })
     const a = members.getByRole("row", { name: "Member provider-a" })
@@ -775,7 +757,6 @@ test.describe("a group's page", () => {
     await page.goto("/network/egress/vpn%20clients")
     await expect(header(page)).toContainText("Not carrying traffic")
     // The member it has decided on carries nothing while the group is off.
-    await expect(page.locator('[data-slot="wire-flow"]')).toContainText("Would carry")
     const decided = page.getByRole("row", { name: "Member provider-a" })
     await expect(decided.getByText("decided", { exact: true })).toBeVisible()
     await expect(decided.getByText("carrying", { exact: true })).toHaveCount(0)
@@ -905,7 +886,7 @@ test.describe("a group's page", () => {
     await expect(page).toHaveURL(/\/network\/egress$/)
   })
 
-  test("a route the kernel does not hold is said above the picture", async ({ page }) => {
+  test("a route the kernel does not hold is said above the members", async ({ page }) => {
     await openGroup(page, "providers", [], {
       data: {
         ...view,
@@ -1000,56 +981,21 @@ test.describe("a group's page", () => {
   })
 
   for (const width of [1280, 390]) {
-    test(`the header and the picture stand where they will while loading at ${width}`, async ({
-      page,
-    }) => {
+    test(`the header stands where it will while loading at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await mockNetwork(page, [], { overrides: { "/network/egress": view } })
       const release = await holdEgress(page)
       await page.goto("/network/egress/providers")
       await expect(header(page)).toContainText("Reading the group")
-      const picture = page.locator('[data-slot="wire-flow"]')
-      await expect(picture).toBeVisible()
-      // The waiting picture is the shared one's own, not grey nodes of this page's.
-      await expect(picture).toHaveAttribute("data-loading", "true")
       await risen(page)
       const before = await box(header(page))
-      const drawn = await box(picture)
       release()
       await expect(header(page)).toContainText("Through provider-b")
       await risen(page)
       const after = await box(header(page))
       expect(after.y).toBe(before.y)
       expect(after.height).toBe(before.height)
-      const settled = await box(picture)
-      expect(settled.y).toBe(drawn.y)
-      expect(settled.height).toBe(drawn.height)
-    })
-
-    test(`a group of three waits at three members on the next visit at ${width}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 })
-      const third = { ...providers.members[1], id: 9, name: "provider-c", priority: 3 }
-      const three = { ...providers, members: [...providers.members, { ...third, active: false }] }
-      const data = { ...view, groups: [three, vpn] }
-      await openGroup(page, "providers", [], { data })
-      const picture = page.locator('[data-slot="wire-flow"]')
-      await expect(picture).toContainText("provider-c")
-      await risen(page)
-      const drawn = await box(picture)
-      // The page remembers how many members the group had, and reads again.
-      await page.unrouteAll({ behavior: "ignoreErrors" })
-      await mockNetwork(page, [], { overrides: { "/network/egress": data } })
-      const release = await holdEgress(page, data)
-      await page.reload()
-      await expect(picture).toHaveAttribute("data-loading", "true")
-      await risen(page)
-      const waiting = await box(picture)
-      expect(waiting.y).toBe(drawn.y)
-      expect(waiting.height).toBe(drawn.height)
-      release()
-      await expect(picture).toContainText("provider-c")
+      await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
     })
 
     test(`members are one height with and without a reason at ${width}`, async ({ page }) => {

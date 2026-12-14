@@ -28,7 +28,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { useProxyRead } from "@/components/proxy/proxy-context"
 import {
   CertificateFiles,
   CertificateTimeline,
@@ -46,7 +45,6 @@ import {
   findCertificate,
   type CertificateTab,
 } from "@/components/proxy/certificate-paths"
-import { CertificatePicture } from "@/components/proxy/certificate-picture"
 import { CertificateRail } from "@/components/proxy/certificate-rail"
 import { CertificateRun, useCertificateWork } from "@/components/proxy/certificate-work"
 import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
@@ -144,7 +142,6 @@ function CertificateMain({
   const router = useRouter()
   const { admin, certs } = work
   const detail = useCertificateDetail(cert)
-  const vhosts = useProxyRead("vhosts")
 
   // The frame every detail page has (D9): the way back with the arrows, the
   // rail from `xl`, and the identity line held still over the views.
@@ -232,7 +229,6 @@ function CertificateMain({
         <CertificateOverview
           cert={cert}
           detail={detail}
-          vhosts={vhosts.data}
           replace={verbs.find((verb) => verb.key === "replace")}
         />
       </TabsContent>
@@ -379,19 +375,18 @@ function DetailView({
 }
 
 /**
- * What the certificate is: what refuses it, if anything does, the picture of
- * who signed it and who serves it, its facts, and its identity read from the
- * file.
+ * What the certificate is: what refuses it, if anything does, its facts
+ * (who serves it among them; who signed it is the line's), and its identity
+ * read from the file. A wiring picture of the authority, the certificate and
+ * the sites serving it stood over the facts until 0.9.3 (#721).
  */
 function CertificateOverview({
   cert,
   detail,
-  vhosts,
   replace,
 }: {
   cert: Certificate
   detail: DetailRead
-  vhosts?: Parameters<typeof CertificatePicture>[0]["vhosts"]
   replace?: Verb
 }) {
   const users = certificateUsers(cert)
@@ -421,8 +416,6 @@ function CertificateOverview({
         </Notice>
       )}
       <PrivateTrustNote cert={cert} />
-
-      <CertificatePicture cert={cert} vhosts={vhosts} />
 
       <Section title="Facts">
         <DetailList labelWidth="fixed">

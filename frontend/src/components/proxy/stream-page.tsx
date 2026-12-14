@@ -13,7 +13,6 @@ import type {
   StreamSpec,
   StreamStatus,
   StreamTraffic,
-  StreamTrafficSummary,
   StreamWindow,
 } from "@/lib/types"
 import {
@@ -27,7 +26,6 @@ import {
   stateStatus,
   streamMatchesFilter,
   streamMatchesQuery,
-  streamOutage,
   streamsLive,
   type StreamFilter,
 } from "@/lib/streams"
@@ -52,7 +50,6 @@ import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
 import { StreamForm, StreamSettings } from "@/components/proxy/stream-form"
-import { StreamPicture } from "@/components/proxy/stream-picture"
 import { StreamRail } from "@/components/proxy/stream-rail"
 import {
   STREAM_TABS,
@@ -238,13 +235,6 @@ function StreamMain({
     [name],
     { enabled: readable && tab === "connections" },
   )
-  // The hour of every stream, for whether the picture's line moves.
-  const summaries = usePoll<Record<string, StreamTrafficSummary>>(
-    (signal) => get("/proxy/streams/traffic", undefined, signal),
-    60_000,
-    [],
-    { enabled: readable && tab === "overview" },
-  )
 
   const canCreate = admin && Boolean(status) && !saveBlocked(status!)
   const verbs = useStreamVerbs({
@@ -327,7 +317,6 @@ function StreamMain({
   const tested = verbs.tests[stream.name]
   const window = windowRead(traffic, name, span)
   const views = STREAM_TABS.filter((key) => key !== "settings" || admin)
-  const engineTone: DotTone = streamOutage(status!) ? "danger" : !live ? "warning" : "running"
   const settingsHref = admin && !stream.paused ? streamHref(name, "settings") : undefined
 
   const onSaved = (res: StreamResult) => {
@@ -399,13 +388,6 @@ function StreamMain({
         <TabsContent value="overview" className="pt-6">
           {tab === "overview" && readable && (
             <div className="flex min-w-0 flex-col gap-8">
-              <StreamPicture
-                streams={[stream]}
-                summaries={summaries.data}
-                engineTone={engineTone}
-                engineHint={<span className="font-mono">{status!.dir}</span>}
-                current={stream.name}
-              />
               {window && <LogState traffic={window} settingsHref={settingsHref} />}
               {traffic.error && !window && (
                 <ErrorState error={traffic.error} onRetry={traffic.refresh} />

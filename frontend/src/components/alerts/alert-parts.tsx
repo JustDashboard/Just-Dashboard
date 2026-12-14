@@ -5,11 +5,9 @@ import Link from "next/link"
 import { Bell, CheckCircle, Envelope, PaperAirplane } from "@/components/icons"
 import { plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { NotificationChannel, NotificationChannelKind } from "@/lib/types"
-import { ProductLogo, ProductLogos, channelProduct } from "@/components/product-logo"
-import { ChannelGlyph, channelMark } from "@/components/deploy/vocabulary"
-import { WireMark, WirePlaceholder } from "@/components/wire/wire"
-import type { WireFlowNode } from "@/components/wire/wire-flow"
+import type { NotificationChannel } from "@/lib/types"
+import { ProductLogo, ProductLogos } from "@/components/product-logo"
+import { channelMark } from "@/components/deploy/vocabulary"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -21,14 +19,6 @@ import { Button } from "@/components/ui/button"
  * showing — the channels a rule tells, the all-clear, a subject's card, a line
  * of what was told — lives here once, and each page keeps only its kinds.
  */
-
-/** The channel kinds the picture offers where no channel is set up yet. */
-export const ALERT_CHANNEL_KINDS: { kind: NotificationChannelKind; title: string }[] = [
-  { kind: "slack", title: "Slack" },
-  { kind: "discord", title: "Discord" },
-  { kind: "telegram", title: "Telegram" },
-  { kind: "email", title: "E-mail" },
-]
 
 export type AlertTone = "danger" | "warning"
 
@@ -324,74 +314,4 @@ export function ChannelTests({
       ))}
     </ul>
   )
-}
-
-/**
- * One channel as the picture's node: its own service's mark, its wire moving
- * while an enabled rule reaches it, or a dashed way to add one.
- */
-export function channelNode(
-  target: { key: string; channel?: NotificationChannel; kind: NotificationChannelKind },
-  live: boolean,
-): WireFlowNode {
-  const { channel, kind } = target
-  const title = ALERT_CHANNEL_KINDS.find((item) => item.kind === kind)?.title ?? kind
-  if (!channel)
-    return {
-      id: target.key,
-      name: title,
-      label: `Add a ${title} channel`,
-      href: "/deploy/notifications",
-      placeholder: true,
-      mark: (size) => (
-        <WirePlaceholder size={size} product={channelProduct(kind)} fallback={Envelope} />
-      ),
-      title: <span className="text-muted-foreground">{title}</span>,
-      hint: "add on Notifications",
-      line: { state: "idle" },
-    }
-  const address = channel.target || channel.url
-  const hint = !channel.enabled
-    ? "paused"
-    : live
-      ? address && `told · ${address}`
-      : "no rule tells it"
-  return {
-    id: target.key,
-    name: hint ? `${channel.name}: ${hint}` : channel.name,
-    mark: (size) => (
-      <WireMark tone="logo" size={size}>
-        <ChannelGlyph channel={channel} />
-      </WireMark>
-    ),
-    title: channel.name,
-    hint: hint ? (
-      <span className="block truncate" title={hint}>
-        {hint}
-      </span>
-    ) : undefined,
-    line: live
-      ? { state: "up", moving: true, duration: 2.2, delay: (channel.id % 5) * 0.3 }
-      : { state: "up" },
-  }
-}
-
-/**
- * The channels the picture draws: every configured one, or, with none yet,
- * the kinds that can be added.
- */
-export function pictureTargets(channels: NotificationChannel[]) {
-  const missing = ALERT_CHANNEL_KINDS.filter(
-    (item) => !channels.some((channel) => channel.kind === item.kind),
-  )
-  return [
-    ...channels.map((channel) => ({ key: `channel-${channel.id}`, channel, kind: channel.kind })),
-    ...(channels.length === 0
-      ? missing.map((item) => ({
-          key: `add-${item.kind}`,
-          channel: undefined as NotificationChannel | undefined,
-          kind: item.kind,
-        }))
-      : []),
-  ]
 }

@@ -214,11 +214,10 @@ test("the page wires what is watched to each channel, leads with what fires and 
   await page.goto("/metrics/alerts")
   const watched = page.getByRole("region", { name: "What the rules watch" })
   await expect(watched).toContainText("1 firing")
-  // Containers are drawn as Docker, the channel as its own service.
+  // Containers are marked as Docker. What the rules watch was wired to the channels told until
+  // 0.9.3 (#721); it is a reading line an area now.
   await expect(watched.locator("img[src='/logos/docker.svg']")).toHaveCount(1)
-  await expect(
-    page.getByRole("region", { name: "Who is told" }).locator("img[src='/logos/slack.svg']"),
-  ).toHaveCount(1)
+  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   const firing = page.getByRole("region", { name: "Firing" })
   await expect(firing.getByText("It exited with code 1.")).toBeVisible()
   await expect(firing.getByRole("button", { name: "Mute shop-api-1" })).toBeVisible()
@@ -273,10 +272,10 @@ test("the page opens on what the rules are doing, with its verbs on that line", 
   await line.getByRole("button", { name: "Alert actions" }).click()
   await page.getByRole("menuitem", { name: "Check now" }).click()
   await expect.poll(() => checks).toBe(1)
-  // The line is the page's first block, over the picture, and no tile row.
+  // The line is the page's first block, over what the rules watch, and no tile row.
   const first = (await line.boundingBox())!
-  const picture = (await page.getByRole("region", { name: "What the rules watch" }).boundingBox())!
-  expect(first.y).toBeLessThan(picture.y)
+  const watched = (await page.getByRole("region", { name: "What the rules watch" }).boundingBox())!
+  expect(first.y).toBeLessThan(watched.y)
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 })
 
@@ -318,15 +317,15 @@ for (const width of [1280, 390]) {
     await page.route("**/api/v1/deploy/notifications", (route) => json(route, []))
     await page.goto("/metrics/alerts")
     const line = identity(page)
-    const picture = page.getByRole("region", { name: "What the rules watch" })
+    const watched = page.getByRole("region", { name: "What the rules watch" })
     const blocks = [
       line,
-      picture,
+      watched,
       page.getByRole("region", { name: "Firing" }),
       page.getByRole("region", { name: "Rules", exact: true }),
     ]
     await expect(line.locator("[data-slot=skeleton]").first()).toBeVisible()
-    await expect(picture).toBeVisible()
+    await expect(watched).toBeVisible()
     await risen(page)
     const measure = () =>
       Promise.all(
@@ -340,7 +339,7 @@ for (const width of [1280, 390]) {
     await expect(line.getByText("No rules", { exact: true })).toBeVisible()
     await risen(page)
     const after = await measure()
-    // The line, the picture and Firing stand where they stood; Rules starts
+    // The line, what the rules watch and Firing stand where they stood; Rules starts
     // where it started (its templates are taller than the rows it waited as).
     expect(after.slice(0, 3)).toEqual(before.slice(0, 3))
     expect(after[3].y).toBe(before[3].y)

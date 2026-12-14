@@ -37,7 +37,7 @@ import { AddressRail } from "@/components/network/connections/address-rail"
 import {
   AddressLive,
   AddressPast,
-  AddressPicture,
+  AddressSummary,
 } from "@/components/network/connections/address-views"
 import { AddressMark } from "@/components/network/connections/rows"
 import {
@@ -354,8 +354,8 @@ function AddressMain({
         </Tabs>
       ) : (
         // Without the detail's capability the summary is all there is of the
-        // address: its picture, and no views to choose between.
-        <AddressPicture
+        // address: its summary, and no views to choose between.
+        <AddressSummary
           address={address}
           peer={peer}
           listed={list !== undefined}
@@ -392,7 +392,7 @@ function oldestSocket(detail: ConnectionDetail | undefined) {
  * for the tailnet), and after it what it holds now — its sockets, the
  * established ones and how long the oldest has been seen — with its standing
  * beside the name: blocked with when the block ends, connected, or gone from
- * the table. What it reached is the picture under the line.
+ * the table. What it reached is the summary under the line.
  */
 function AddressIdentity({
   address,

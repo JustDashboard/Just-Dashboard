@@ -194,12 +194,6 @@ export function foldPeers(peers: Peer[]): { places: Place[]; programs: Program[]
   return { places, programs }
 }
 
-/** A wire's pulse for how many connections it carries: quicker the more there are. */
-export function beat(active: number) {
-  if (active <= 1) return 3.6
-  return Math.max(1.4, 3.6 - Math.log2(active) * 0.4)
-}
-
 /**
  * The address a step of Alt+↑ or Alt+↓ opens: the next row of the list, or
  * from an address the list no longer holds, its first or last.

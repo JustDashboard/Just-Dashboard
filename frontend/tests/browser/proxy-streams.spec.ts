@@ -2063,16 +2063,11 @@ test("the list draws the forwards: open to anyone in the warning colour, 5432 as
   await expect(identity).toContainText("2 open to anyone")
   await expect(identity).toContainText("1 paused")
   await expect(identity).toContainText("2,461 sessions in the hour")
-  const picture = page.locator("[data-slot='stream-picture']")
-  await expect(
-    picture.getByRole("region", { name: "Ports on this host" }).getByRole("listitem"),
-  ).toHaveCount(5)
-  await expect(picture.locator("img[src='/logos/postgresql.svg']").first()).toBeVisible()
-  await expect(picture.getByText("PostgreSQL to anyone")).toHaveClass(/text-destructive/)
-  await expect(picture.getByText("anyone", { exact: true })).toHaveClass(/text-warning/)
-  await expect(
-    picture.getByRole("region", { name: "Forwarded to" }).getByText("10.0.0.5:5432"),
-  ).toBeVisible()
+  // The ports wired through nginx were a picture until 0.9.3 (#721); the rows say it.
+  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
+  await expect(page.locator("[data-slot='choice-row']")).toHaveCount(4)
+  await expect(page.getByText("PostgreSQL to anyone").first()).toHaveClass(/text-destructive/)
+  await expect(page.getByText("anyone", { exact: true }).first()).toHaveClass(/text-warning/)
   const row = page.locator("[data-slot='choice-row']").filter({ hasText: "postgres-replica" })
   await expect(row.locator("img[src='/logos/postgresql.svg']")).toHaveCount(1)
   await expect(row.getByText("142 sessions/h")).toBeVisible()

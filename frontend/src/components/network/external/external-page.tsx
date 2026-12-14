@@ -25,7 +25,7 @@ import {
   type ExternalEnrollment,
   type ExternalVantage,
 } from "@/lib/network/external"
-import { ExternalPicture } from "@/components/network/external/external-picture"
+import { ExternalServices } from "@/components/network/external/external-services"
 import { ExternalSources } from "@/components/network/external/external-sources"
 import { CheckReading, ExternalChecks } from "@/components/network/external/external-checks"
 import {
@@ -49,9 +49,10 @@ type Sheet = "check" | "enroll" | "compare" | null
  * measurements, checks without evidence — over a paragraph, the check form,
  * a framed table, two compare pickers and the sources with the enrol form
  * folded under them. The counts are the identity line's facts and the lists'
- * own counts now; the page opens on the picture of sources, the internet and
- * the approved services with each line's last outcome; the forms are sheets
- * opened from the one command and the sections' verbs.
+ * own counts now; the page opens on the approved services with each one's
+ * last outcome (a wiring picture of sources, the internet and services until
+ * 0.9.3, #721); the forms are sheets opened from the one command and the
+ * sections' verbs.
  */
 export function ExternalChecksPage() {
   const { can } = useAuth()
@@ -256,13 +257,7 @@ export function ExternalChecksPage() {
               <p role="alert">{error}</p>
             </Notice>
           )}
-          <ExternalPicture
-            vantages={allVantages}
-            checks={rows}
-            loading={loading}
-            onSource={(v) => checkFrom(v)}
-            onEnroll={() => open("enroll")}
-          />
+          <ExternalServices vantages={allVantages} checks={rows} loading={loading} />
           <ExternalChecks
             checks={rows}
             vantages={allVantages}

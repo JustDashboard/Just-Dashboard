@@ -108,10 +108,10 @@
       "MapCanvas": 822
     },
     "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 560
+      "HostAlertsPage": 547
     },
     "src/components/network/firewall-panel.tsx": {
-      "FirewallWorkspace": 684
+      "FirewallWorkspace": 669
     },
     "src/components/proxy/certbot-panel.tsx": {
       "IssueDialogBody": 773
@@ -123,7 +123,7 @@
       "SiteFormBody": 1807
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 745
+      "TLSReport": 743
     },
     "src/components/proxy/vhosts-panel.tsx": {
       "SitesPage": 1197

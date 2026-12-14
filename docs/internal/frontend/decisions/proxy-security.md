@@ -216,6 +216,30 @@ under a head with no count, each saying what it holds as one large figure
 three across once the section holds each card's name beside its state word (`@4xl`) and stand one
 above the other below that.
 
+## No wiring pictures in the proxy (0.9.3, #721)
+
+The operator's *No illustrations* decision of 13 Dec 2026 ([`../standard.md`](../standard.md)) took
+the proxy's last pictures in 0.9.3; the stories below that describe them are history:
+
+- **A certificate**: `certificate-picture.tsx` (removed). Its facts list names who uses it and the
+  identity line its issuer.
+- **Configuration**: `config-picture.tsx` is `config-reach.tsx`, what nginx reads as rows by folder,
+  a row's press narrowing the files to it.
+- **Ports and a port**: `ports-picture.tsx` and `port-path.tsx` (removed). The socket list's reach
+  column and chips say who reaches what, a database the internet reaches in red; a port's Reach view
+  says where it answers, its interface, the firewall and the proxy.
+- **A site**: `site-route-map.tsx` is `site-route.tsx`, the visitors, the names, the engine and what
+  answers behind it as reading lines in that order.
+- **Streams and a stream**: `stream-picture.tsx` (removed); each row, and a stream's identity line,
+  says its port, who may connect and where it goes.
+- **TLS**: `tls-chain-picture.tsx` is `tls-chain.tsx`, the steps the scan met as reading lines, each
+  in its verdict's colour, the leaf's term as the line's meter.
+- **Tunnel**: the way a visitor arrives is three reading lines — Cloudflare's edge, the connector,
+  this server's proxy — over the Hostnames list.
+- **Alerts, here and on Metrics**: `AlertsPicture` (removed) is `AlertsWatched`, a reading line an
+  area saying whether a rule watches it and what fires there; who is told is the identity line's
+  fact and the channels' own list.
+
 ## The proxy draws routes, engines and authorities (from §14)
 
 **The proxy section draws routes, engines and authorities.** All seven pages stay in the reading

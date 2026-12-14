@@ -356,8 +356,8 @@ forecast](../../deployments/right-sizing.md#capacity-forecast))
 
 The host's Alerts (administrators; under Monitoring beside Metrics, whose identity line links here
 with the firing count): the proxy Alerts page's layout over the machine's own readings — CPU,
-memory, filesystems, Docker's containers and backups wired through this server to the channels told
-— under an identity line laid out as a project's header: what the rules are doing now as its state
+memory, filesystems, Docker's containers and backups, a reading line an area saying whether a
+rule watches it (`AlertsWatched`) — under an identity line laid out as a project's header: what the rules are doing now as its state
 (*N firing*, *N holding*, *Watching*, *No rules*), how many are on, how many channels they tell and
 when they were last checked as its facts, **Add rule** as its command and *Check now* behind `⋯`.
 Then what fires or holds with its mute, the rules as rows of one height that open their form in a

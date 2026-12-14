@@ -1,5 +1,5 @@
 /**
- * The TLS report's picture, worked out apart from the page so each verdict
+ * The TLS report's chain of steps, worked out apart from the page so each verdict
  * can be tested: the way a scan reached the name it was asked about — this
  * server as the visitor, the name and the address it resolved to, whatever
  * answered the handshake, the certificate it sent, the intermediates, and
@@ -35,8 +35,6 @@ export type ChainNode = {
   mono?: boolean
   /** The site whose file answered, which the proxy node opens. */
   site?: string
-  /** The line into this node: dashed where nothing arrives at its end. */
-  wire: { tone: "default" | "warning" | "danger"; dashed: boolean }
 }
 
 const WHOSE: Record<AddressKind, string> = {
@@ -104,7 +102,6 @@ function visitorNode(scan: TLSScan): ChainNode {
     title: "This server",
     hint: asked,
     tone: "neutral",
-    wire: { tone: "default", dashed: false },
   }
 }
 
@@ -135,7 +132,6 @@ function domainNode(scan: TLSScan): ChainNode {
           : reached,
     tone: others.length > 0 ? "warning" : "success",
     mono: true,
-    wire: { tone: "default", dashed: false },
   }
 }
 
@@ -173,7 +169,6 @@ function proxyNode(scan: TLSScan): ChainNode {
       product: origin.state === "foreign" ? serverProduct(scan.http?.server) : "nginx",
       mono: Boolean(origin.site),
       site: origin.site,
-      wire: { tone: "default", dashed: false },
     }
   }
   return {
@@ -186,7 +181,6 @@ function proxyNode(scan: TLSScan): ChainNode {
     product:
       serverProduct(scan.http?.server) ??
       (scan.addressKind === "cloudflare" ? "cloudflare" : undefined),
-    wire: { tone: "default", dashed: false },
   }
 }
 
@@ -223,10 +217,6 @@ function leafNode(scan: TLSScan, now: number): ChainNode {
         : [timeLeft(cert, now), key].filter(Boolean).join(" · "),
     tone,
     mono: true,
-    wire: {
-      tone: tone === "danger" ? "danger" : tone === "warning" ? "warning" : "default",
-      dashed: !cert,
-    },
   }
 }
 
@@ -245,7 +235,6 @@ function intermediateNode(scan: TLSScan): ChainNode | undefined {
       title: "not sent",
       hint: "browsers may fetch it, other clients fail",
       tone: "warning",
-      wire: { tone: "warning", dashed: true },
     }
   }
   const first = sent[0]
@@ -269,10 +258,6 @@ function intermediateNode(scan: TLSScan): ChainNode | undefined {
               .join(", ")}`
           : `issued by ${first.issuer}`,
     tone,
-    wire: {
-      tone: tone === "danger" ? "danger" : tone === "warning" ? "warning" : "default",
-      dashed: false,
-    },
   }
 }
 
@@ -292,7 +277,6 @@ function rootNode(scan: TLSScan): ChainNode {
         : "trusted"
       : "not trusted",
     tone: scan.trusted ? "success" : "danger",
-    wire: { tone: scan.trusted ? "default" : "danger", dashed: !scan.trusted },
   }
 }
 
@@ -335,10 +319,6 @@ export function failureNodes(scan: TLSScan): ChainNode[] {
         hint: step.hint || undefined,
         tone: step.value === "—" ? "neutral" : tone,
         mono: index === 0 && step.value === "address",
-        wire: {
-          tone: tone === "danger" ? "danger" : "default",
-          dashed: !reached || tone === "danger",
-        },
       }
     }),
   ]
@@ -350,7 +330,6 @@ export function failureNodes(scan: TLSScan): ChainNode[] {
  * unjudged.
  */
 export function pendingNodes(target: string | undefined): ChainNode[] {
-  const wire = { tone: "default" as const, dashed: true }
   return [
     {
       key: "visitor",
@@ -358,7 +337,6 @@ export function pendingNodes(target: string | undefined): ChainNode[] {
       eyebrow: "Visitor",
       title: "This server",
       tone: "neutral",
-      wire,
     },
     {
       key: "domain",
@@ -367,19 +345,17 @@ export function pendingNodes(target: string | undefined): ChainNode[] {
       title: target ?? "a name",
       tone: "neutral",
       mono: Boolean(target),
-      wire,
     },
-    { key: "proxy", kind: "proxy", eyebrow: "Served by", title: "—", tone: "neutral", wire },
-    { key: "leaf", kind: "leaf", eyebrow: "Certificate", title: "—", tone: "neutral", wire },
+    { key: "proxy", kind: "proxy", eyebrow: "Served by", title: "—", tone: "neutral" },
+    { key: "leaf", kind: "leaf", eyebrow: "Certificate", title: "—", tone: "neutral" },
     {
       key: "intermediate",
       kind: "intermediate",
       eyebrow: "Intermediate",
       title: "—",
       tone: "neutral",
-      wire,
     },
-    { key: "root", kind: "root", eyebrow: "Root", title: "—", tone: "neutral", wire },
+    { key: "root", kind: "root", eyebrow: "Root", title: "—", tone: "neutral" },
   ]
 }
 

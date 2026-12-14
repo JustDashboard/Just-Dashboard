@@ -50,7 +50,7 @@ import {
   SubjectCard,
 } from "@/components/alerts/alert-parts"
 import {
-  AlertsPicture,
+  AlertsWatched,
   KindCards,
   KindTile,
   PAIRED_HEAD,
@@ -88,11 +88,10 @@ import { engineProduct } from "@/components/proxy/marks"
  * It was a sheet over the overview, grey rows under five headings, and the
  * operator asked for a page of its own drawn the way Notifications is. It
  * opens on a line saying what it is — how many rules are on, what is firing
- * and who is told — with Add rule as its command, then on the same kind of
- * picture: what the rules watch — certificates as
- * Let's Encrypt, the engine as itself, upstreams, sites and watched endpoints
- * — wired into this server and out to each channel as its own service, each
- * wire in the colour of what it carries. Under it what is firing now, because
+ * and who is told — with Add rule as its command, then what the rules watch,
+ * a reading line an area — certificates as Let's Encrypt, the engine as
+ * itself, upstreams, sites and watched endpoints — each in the colour of what
+ * it carries (a wiring picture until 0.9.3, #721). Under it what is firing now, because
  * that is what a reader comes for, then the rules as cards that open their
  * form; beside them what was told lately and a test per channel. A rule is
  * edited in a sheet, so the page behind it stays as it was.
@@ -193,7 +192,7 @@ const DEFAULT_PARAMS: Record<ProxyAlertKind, ProxyAlertParams> = {
 }
 
 /**
- * What a rule watches, as the picture's left column draws it: the things a
+ * What a rule watches, as the lines of what the rules watch read it: the things a
  * reader thinks in — a certificate, the engine, a site — rather than the ten
  * kinds of rule there are.
  */
@@ -383,7 +382,7 @@ export function AlertsPage() {
   const every = Math.round((data?.intervalSeconds ?? 300) / 60)
 
   // A rule whose kind reads nothing here is on and can never fire: it is not
-  // counted as watching, and the picture, the cards and the form say why.
+  // counted as watching, and the watched lines, the cards and the form say why.
   const absent = new Set<string>(data?.absent ?? [])
   const on = judging(rules, absent).length
   const idle = rules.length - paused - on
@@ -434,6 +433,8 @@ export function AlertsPage() {
               <span className="numeric">
                 {told === 0 ? "telling nobody yet" : `telling ${plural(told, "channel")}`}
               </span>
+              {/* The server's half of the picture that stood here until 0.9.3 (#721). */}
+              <span className="numeric">checks every {every} min</span>
             </>
           )
         }
@@ -457,20 +458,14 @@ export function AlertsPage() {
         <LoadingPanel plain rows={4} />
       ) : (
         <>
-          {/* On the page's own ground, as Notifications' picture is. */}
-          <div className="relative animate-rise py-2 lg:py-6">
-            <AlertsPicture
-              kinds={PROXY_KINDS}
-              rules={rules}
-              subjects={subjects}
-              channels={channelList}
-              engine={engine}
-              title={`checks every ${every} min`}
-              reach="tells each change once"
-              absent={absent}
-              onAdd={admin ? (kind) => edit({ kind }) : undefined}
-            />
-          </div>
+          <AlertsWatched
+            kinds={PROXY_KINDS}
+            rules={rules}
+            subjects={subjects}
+            engine={engine}
+            absent={absent}
+            onAdd={admin ? (kind) => edit({ kind }) : undefined}
+          />
 
           <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:gap-x-10 [&>*]:min-w-0">
             <div className="min-w-0 space-y-8">

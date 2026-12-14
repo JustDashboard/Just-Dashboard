@@ -1,6 +1,5 @@
 import { plural } from "@/lib/format"
 import type { Tone } from "@/components/tone"
-import type { WireLine } from "@/components/wire/wire-flow-model"
 import {
   egressNames,
   type EgressDecision,
@@ -162,30 +161,6 @@ export function egressMemberState(
   }
   if (member.state === "up") return { label: "Up, evidence stale", tone: "warning" }
   return { label: "Measuring", tone: "default" }
-}
-
-/**
- * The wire from the group to a member. The one carrying traffic moves while
- * it is up and the group is on; a carrying member that failed is red; a
- * member that is down is dashed; a standby, or anything of a group that is
- * off, is configured but idle.
- */
-export function egressMemberLine(group: EgressGroup, member: EgressMemberView): WireLine {
-  if (member.active && group.enabled) {
-    if (member.state === "down") return { state: "danger" }
-    if (member.state === "up") return { state: member.proven ? "up" : "warning", moving: true }
-    return { state: "idle" }
-  }
-  if (member.state === "down") return { state: "down" }
-  return { state: "idle" }
-}
-
-/** The wire from the selected traffic into the group. */
-export function egressTrafficLine(group: EgressGroup): WireLine {
-  if (!group.enabled) return { state: "idle" }
-  const carrying = group.members.filter((m) => m.active)
-  if (carrying.length === 0 || carrying.every((m) => m.state === "down")) return { state: "danger" }
-  return { state: "up", moving: true }
 }
 
 /** The path a member stands for, without the verb: "203.0.113.1 · eth0". */

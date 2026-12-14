@@ -20,13 +20,13 @@ A picture of what is connected to what, drawn first (D2).
 A picture that is the hub shape uses `WireFlow` and lays its nodes by hand only when it is not that
 shape. In 0.9.0 the account's access picture and the link picture (Settings → Connect, Settings →
 Hub) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
-pictures (`alerts/kit.tsx`), the proxy's route picture, `proxy/route-picture.tsx` (removed with
+pictures (`alerts/kit.tsx`, removed in 0.9.3 under #721), the proxy's route picture, `proxy/route-picture.tsx` (removed with
 the overview's overhaul in 0.9.3), the stream
-picture (`proxy/stream-picture.tsx`) and Remote Desktop's, `remote-desktop/picture.tsx` (removed
+picture (`proxy/stream-picture.tsx` (removed), in 0.9.3 under #721) and Remote Desktop's, `remote-desktop/picture.tsx` (removed
 with the page's picture on 11 Dec 2026 under *No illustrations*). The
 others the 0.9.0 pass looked at stay laid by hand on purpose: the procs wiring picture, the stack
-map (many to many), a project's runtime lanes, the routing decision's two columns, the ports
-picture (networks to programs). Porting those would either lose what they show or grow `WireFlow`
+map (many to many), a project's runtime lanes, and until 0.9.3 (#721) the routing decision's two
+columns and the ports picture (networks to programs). Porting those would either lose what they show or grow `WireFlow`
 into a layout engine.
 
 ## WireFlow
@@ -57,7 +57,8 @@ read once from a ref object kept the three-across guess.
   needs a look is painted last (`paintOrder`); every line is drawn from the hub's end out, which
   puts their dashes in the same places. What is dropped takes `transition-none`: under reduced
   motion and Pause animations every element has a near-instant transition, and the lines would be
-  measured before the drop had moved (`wire-level-lines.spec.ts`).
+  measured before the drop had moved. `wire-level-lines.spec.ts` checked it on the Network
+  overview's topology until that went in 0.9.3 (#721).
 - **Column**, where a side has no room for three across (beside a rail, on a page with a narrow
   measure). Each side is one column, the start side's words before their marks and the end's after,
   and a line fans from each node to the hub. Words under a mark cost a row twice the height of
@@ -167,7 +168,7 @@ level), `dense` (a 12px gap for a lane of small marks that outnumbers the other 
 `WireLaneTitle` is the heading alone, and with `href` it is a link with an arrow; `WireFlow`'s
 columns draw their headings with it.
 
-**Example.** `components/proxy/ports-picture.tsx`:
+**Example.** `components/proxy/ports-picture.tsx` (removed in 0.9.3, #721):
 
 ```tsx
 <WireLane title="Who can reach it" count={model.lanes.length} align="end" float>
@@ -175,10 +176,10 @@ columns draw their headings with it.
 </WireLane>
 ```
 
-Its users: `procs/wiring-picture.tsx` and `proxy/ports-picture.tsx` (the container page's
+Its users: `procs/wiring-picture.tsx` (`proxy/ports-picture.tsx` went in 0.9.3 under #721, and the container page's
 `container-picture.tsx` (removed) and the stack's `stack-map.tsx` (removed) went in 0.9.3: the operator wants no illustrations, and no
 new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map still carries its own copy. Until 0.9.1 the
-proxy's route and stream pictures were two more, which are `WireFlow`s now.
+proxy's route and stream pictures were two more, which became `WireFlow`s and went in 0.9.3.
 
 ## WireMarks
 

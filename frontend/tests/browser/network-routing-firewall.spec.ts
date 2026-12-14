@@ -392,8 +392,8 @@ test("forwarding shows its measured health and how Docker was counted", async ({
   })
   await page.goto("/network/routing?tab=forwarding")
   await loaded(page)
-  // The measured reading is on the picture's family; what was a footnote is behind its row's mark.
-  await expect(page.getByText("Forwarding traffic", { exact: true })).toBeVisible()
+  // The measured reading is on the family's row; what was a footnote is behind its row's mark.
+  await expect(page.getByText(/Forwarding traffic/).first()).toBeVisible()
   await expect(page.getByText(/43 datagrams\/s over 15s/)).toBeVisible()
   await expect(page.getByText("Some devices do not forward")).toBeVisible()
   await expect(page.getByText(/not from wg0/)).toBeVisible()
