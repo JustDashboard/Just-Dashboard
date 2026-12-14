@@ -164,8 +164,7 @@ function Statement({ address }: { address: string | null }) {
     return keyed
       .filter((row) => !needle || oneLine(row.statement.query).toLowerCase().includes(needle))
       .map(({ key, statement }) => railRow(id, key, statement, carried))
-    // `carried` is two strings: held by what they are.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
   }, [keyed, filter, id, carried.tab, carried.sort])
   const pinned =
     address !== null && text !== undefined && !found

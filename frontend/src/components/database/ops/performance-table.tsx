@@ -150,8 +150,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
       figure: bytes(entry.totalBytes),
       figureSub: whole > 0 ? sharePercent(entry.totalBytes / whole) : undefined,
     }))
-    // `carried` is two strings: held by what they are.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
   }, [
     all,
     scope,
