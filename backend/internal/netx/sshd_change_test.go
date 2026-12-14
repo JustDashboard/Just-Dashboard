@@ -810,19 +810,19 @@ func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
 	ran := 0
 	step := func() error { ran++; return nil }
 	absent := filepath.Join(t.TempDir(), "absent")
-	if err := WithSSHChangesSettled(absent, step); err != nil || ran != 1 {
+	if err := WithSSHChangesSettled(t.Context(), absent, step); err != nil || ran != 1 {
 		t.Fatalf("no journal directory: ran=%d err=%v", ran, err)
 	}
 	if _, err := os.Stat(absent); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the journal directory was created")
 	}
-	if err := WithSSHChangesSettled(h.paths.Dir, step); err != nil || ran != 2 {
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); err != nil || ran != 2 {
 		t.Fatalf("no journal: ran=%d err=%v", ran, err)
 	}
 
 	change := h.begin(t, false)
 	var open *SSHChangeUnsettledError
-	if err := WithSSHChangesSettled(h.paths.Dir, step); !errors.As(err, &open) || open.Phase != sshBegun || ran != 2 {
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); !errors.As(err, &open) || open.Phase != sshBegun || ran != 2 {
 		t.Fatalf("begun: ran=%d err=%v", ran, err)
 	}
 	if !strings.Contains(open.Error(), "Nothing was changed") || !strings.Contains(open.Error(), change.ID) {
@@ -832,7 +832,7 @@ func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
 	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := WithSSHChangesSettled(h.paths.Dir, step); !errors.As(err, &open) || open.Phase != "awaiting_confirmation" {
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); !errors.As(err, &open) || open.Phase != "awaiting_confirmation" {
 		t.Fatalf("awaiting confirmation: %v", err)
 	}
 	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
@@ -840,7 +840,7 @@ func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
 	}
 
 	held := make(chan struct{})
-	if err := WithSSHChangesSettled(h.paths.Dir, func() error {
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, func() error {
 		go func() {
 			lock, err := lockChange(h.paths.Dir)
 			if err == nil {
@@ -863,7 +863,7 @@ func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
 	if err := j.save(); err != nil {
 		t.Fatal(err)
 	}
-	if err := WithSSHChangesSettled(h.paths.Dir, step); err != nil || ran != 4 {
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); err != nil || ran != 4 {
 		t.Fatalf("another subsystem's open change: ran=%d err=%v", ran, err)
 	}
 
@@ -871,7 +871,28 @@ func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.paths.Dir, recoveryFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := WithSSHChangesSettled(h.paths.Dir, step); err == nil || ran != 4 {
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); err == nil || ran != 4 {
 		t.Fatalf("unreadable journal: ran=%d err=%v", ran, err)
+	}
+}
+
+// A change that holds the journal lock is waited for only as long as the
+// caller's context lasts, and then refused rather than hung on.
+func TestGoingBackGivesUpOnALockHeldTooLong(t *testing.T) {
+	dir := t.TempDir()
+	lock, err := lockChange(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	ran := false
+	err = WithSSHChangesSettled(ctx, dir, func() error { ran = true; return nil })
+	if err == nil || ran || !strings.Contains(err.Error(), "Nothing was changed") {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	unlockChange(lock)
+	if err := WithSSHChangesSettled(t.Context(), dir, func() error { ran = true; return nil }); err != nil || !ran {
+		t.Fatalf("free lock: ran=%v err=%v", ran, err)
 	}
 }

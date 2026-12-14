@@ -213,3 +213,109 @@ func TestGoingBackWithNoNewDropInMovesNothing(t *testing.T) {
 		t.Fatalf("plan=%+v err=%v", plan, err)
 	}
 }
+
+// A move that wrote 99- and stopped before removing 00- finishes by removing
+// 00- alone: 99- keeps the one copy of each line and Match block, and its
+// .bak still holds what it was before the move began.
+func TestGoingBackFinishesAMoveThatStoppedHalfway(t *testing.T) {
+	from := "PermitRootLogin no\nMatch User jdpeer-office\n  X11Forwarding no\n"
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          from,
+		downgradeTo:            "AllowTcpForwarding no\nMatch User deploy\n  PermitTTY no\n",
+	})
+	stubSSHD(t, root, "")
+	plan, err := PlanSSHDowngrade()
+	if err != nil || plan == nil {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+	moved := plan.Content
+	// The first half of the move, then a stop before 00- is removed.
+	if err := writeSSHFile(filepath.Join(root, downgradeTo), moved); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = PlanSSHDowngrade()
+	if err != nil || plan == nil {
+		t.Fatalf("second plan=%+v err=%v", plan, err)
+	}
+	if plan.Content != moved {
+		t.Fatalf("the second plan moves the lines again:\n%s", plan.Content)
+	}
+	if err := ApplySSHDowngrade(t.Context(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := downgradeFile(t, root, downgradeFrom); ok {
+		t.Fatal("00- is still there")
+	}
+	got, _ := downgradeFile(t, root, downgradeTo)
+	if got != moved || strings.Count(got, "Match User jdpeer-office") != 1 || strings.Count(got, "PermitRootLogin no") != 1 {
+		t.Fatalf("99- holds:\n%s", got)
+	}
+	if bak, _ := downgradeFile(t, root, downgradeTo+".bak"); bak != "AllowTcpForwarding no\nMatch User deploy\n  PermitTTY no\n" {
+		t.Fatalf("99-.bak = %q", bak)
+	}
+	// A 99- that only looks moved (the header, then something else) is
+	// moved into as usual.
+	if _, ok := movedFrom(from, movedBackHeader+"PermitRootLogin yes\n"); ok {
+		t.Fatal("a different 99- was taken for a finished move")
+	}
+}
+
+// sshd -T that cannot run for want of the privilege-separation directory is
+// retried once it is made, so the before-and-after comparison still runs.
+func TestGoingBackReadsSSHDAfterMakingThePrivsepDirectory(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+	})
+	stubSSHD(t, root, "port 22\npermitrootlogin no\n")
+	made, calls := false, 0
+	ensurePrivsep = func(context.Context, string) bool { made = true; return true }
+	sshdDump = func(context.Context, string, ...string) (string, string, bool) {
+		calls++
+		if !made {
+			return "", "Missing privilege separation directory: /run/sshd", false
+		}
+		if calls == 2 {
+			return "port 22\npermitrootlogin no\n", "", true
+		}
+		return "port 22\npermitrootlogin yes\n", "", true
+	}
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplySSHDowngrade(t.Context(), plan); !errors.Is(err, ErrSSHDowngradeMoves) || !made {
+		t.Fatalf("made=%v err=%v", made, err)
+	}
+}
+
+// A put-back that itself fails says so rather than "nothing was changed".
+func TestGoingBackSaysWhenTheFilesCouldNotBePutBack(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+	})
+	stubSSHD(t, root, "")
+	dir := filepath.Join(root, "/etc/ssh/sshd_config.d")
+	sshdTest = func(context.Context) (bool, string) {
+		// The directory turns read-only once the move is written, so
+		// neither file can be put back.
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		return false, "line 1: Bad configuration option"
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = ApplySSHDowngrade(t.Context(), plan)
+	if !errors.Is(err, ErrSSHInvalid) || !errors.Is(err, ErrSSHRestore) || strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 )
 
 // 0.9.21 is the last release that reads only 99-; whatever number the next
@@ -27,9 +30,10 @@ func TestOnlyAnOlderVersionTakesTheDropInBack(t *testing.T) {
 	}
 }
 
-func fakeDowngrade(t *testing.T, plan *netsec.SSHDowngradePlan, applyErr error) (sshDowngradeSteps, *int) {
+func fakeDowngrade(t *testing.T, plan *netsec.SSHDowngradePlan, applyErr error) (sshDowngradeSteps, *int, *[]audit.Entry) {
 	t.Helper()
 	applied := 0
+	var recorded []audit.Entry
 	return sshDowngradeSteps{
 		journal: filepath.Join(t.TempDir(), "network"),
 		plan:    func() (*netsec.SSHDowngradePlan, error) { return plan, nil },
@@ -37,21 +41,31 @@ func fakeDowngrade(t *testing.T, plan *netsec.SSHDowngradePlan, applyErr error) 
 			applied++
 			return applyErr
 		},
-	}, &applied
+		record: func(_ context.Context, e audit.Entry, _ io.Writer) { recorded = append(recorded, e) },
+	}, &applied, &recorded
 }
 
 func TestTheRollbackStepChecksThenMoves(t *testing.T) {
 	plan := &netsec.SSHDowngradePlan{From: "/etc/ssh/sshd_config.d/00-just-dashboard.conf", To: "/etc/ssh/sshd_config.d/99-just-dashboard.conf"}
-	steps, applied := fakeDowngrade(t, plan, nil)
+	steps, applied, recorded := fakeDowngrade(t, plan, nil)
 	var out, errOut bytes.Buffer
 
 	if code := sshDowngrade(t.Context(), steps, []string{"--check", "jd 0.9.21"}, &out, &errOut); code != 0 || *applied != 0 ||
 		!strings.Contains(out.String(), "back into /etc/ssh/sshd_config.d/99-just-dashboard.conf, the file 0.9.21 reads") {
 		t.Fatalf("check: code=%d applied=%d out=%q err=%q", code, *applied, out.String(), errOut.String())
 	}
+	if len(*recorded) != 0 {
+		t.Fatalf("a check was audited: %+v", *recorded)
+	}
 	out.Reset()
 	if code := sshDowngrade(t.Context(), steps, []string{"0.9.21"}, &out, &errOut); code != 0 || *applied != 1 || !strings.Contains(out.String(), "Moved") {
 		t.Fatalf("move: code=%d applied=%d out=%q", code, *applied, out.String())
+	}
+	// The move is a change to sshd's files on the host, audited as root at
+	// the terminal, as the other host-script commands are.
+	if len(*recorded) != 1 || (*recorded)[0].Action != "ssh.downgrade" || !(*recorded)[0].Success ||
+		(*recorded)[0].Actor != "cli" || (*recorded)[0].Target != plan.To || !strings.Contains((*recorded)[0].Detail, `"version":"0.9.21"`) {
+		t.Fatalf("audit = %+v", *recorded)
 	}
 	// A newer version reads 00- itself: nothing is checked or moved.
 	out.Reset()
@@ -65,17 +79,20 @@ func TestTheRollbackStepChecksThenMoves(t *testing.T) {
 
 func TestTheRollbackStepRefusesWhenTheMoveFails(t *testing.T) {
 	plan := &netsec.SSHDowngradePlan{From: "a", To: "b"}
-	steps, _ := fakeDowngrade(t, plan, errors.New("sshd rejected the configuration"))
+	steps, _, recorded := fakeDowngrade(t, plan, errors.New("sshd rejected the configuration"))
 	var out, errOut bytes.Buffer
 	if code := sshDowngrade(t.Context(), steps, []string{"0.9.21"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "sshd rejected") {
 		t.Fatalf("code=%d err=%q", code, errOut.String())
+	}
+	if len(*recorded) != 1 || (*recorded)[0].Success || (*recorded)[0].Status != 400 || !strings.Contains((*recorded)[0].Detail, "sshd rejected") {
+		t.Fatalf("audit = %+v", *recorded)
 	}
 }
 
 // An unsettled SSH change refuses the check and the move alike, before the
 // plan is even made.
 func TestTheRollbackStepRefusesWhileAnSSHChangeIsOpen(t *testing.T) {
-	steps, applied := fakeDowngrade(t, &netsec.SSHDowngradePlan{From: "a", To: "b"}, nil)
+	steps, applied, recorded := fakeDowngrade(t, &netsec.SSHDowngradePlan{From: "a", To: "b"}, nil)
 	if err := os.MkdirAll(steps.journal, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -89,5 +106,39 @@ func TestTheRollbackStepRefusesWhileAnSSHChangeIsOpen(t *testing.T) {
 			!strings.Contains(errOut.String(), "is being applied") {
 			t.Fatalf("%v: code=%d err=%q", args, code, errOut.String())
 		}
+	}
+	if len(*recorded) != 0 {
+		t.Fatalf("a refusal before any move was audited as one: %+v", *recorded)
+	}
+}
+
+// The audit row goes into the dashboard's own store, and a host without one
+// says so and does not stop the move.
+func TestTheMoveIsWrittenToTheAuditLog(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("JD_DATA_DIR", dir)
+	var errOut bytes.Buffer
+	recordInStore(t.Context(), audit.Entry{Action: "ssh.downgrade"}, &errOut)
+	if !strings.Contains(errOut.String(), "not written to the audit log") {
+		t.Fatalf("no store: %q", errOut.String())
+	}
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	errOut.Reset()
+	recordInStore(t.Context(), audit.Entry{Username: "root", Actor: "cli", Action: "ssh.downgrade", Target: "99-", Success: true, Status: 200}, &errOut)
+	if errOut.Len() != 0 {
+		t.Fatalf("errOut = %q", errOut.String())
+	}
+	st, err = store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var action, actor string
+	if err := st.DB.QueryRow(`SELECT action, actor FROM audit_log`).Scan(&action, &actor); err != nil || action != "ssh.downgrade" || actor != "cli" {
+		t.Fatalf("row: %q %q %v", action, actor, err)
 	}
 }

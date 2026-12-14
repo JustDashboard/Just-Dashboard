@@ -391,7 +391,7 @@ case "$command" in
 			if image_exists "$name:previous"; then kept+=("$name"); fi
 		done
 		[ "${#kept[@]}" -gt 0 ] ||
-			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh"
+			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21"
 		commit="${1:-}"
 		head="$(checkout_git rev-parse HEAD 2>/dev/null || true)"
 		if [ -z "$commit" ] && [ -n "$head" ]; then
@@ -420,7 +420,15 @@ case "$command" in
 		fi
 		# Only when the backend goes back: it is the half that reads sshd's files.
 		ssh_target="" ssh_step=0
+		# Every version that writes 00- carries --ssh-downgrade, and with no
+		# version it only prints its usage: one that knows it reads 00- itself,
+		# whatever its number (versions compare by number, so 0.9.3 sorts below
+		# 0.9.21). An older one stops at "flag provided but not defined".
+		previous_knows=""
 		if image_exists just-dashboard-backend:previous; then
+			previous_knows="$(docker run --rm --entrypoint /usr/local/bin/just-dashboard just-dashboard-backend:previous --ssh-downgrade 2>&1 || true)"
+		fi
+		if image_exists just-dashboard-backend:previous && [[ "$previous_knows" != *"usage: --ssh-downgrade"* ]]; then
 			ssh_step=1
 			ssh_target="$(docker run --rm --entrypoint /usr/local/bin/jd just-dashboard-backend:previous version 2>/dev/null || true)"
 			if ! ssh_downgrade --check "$ssh_target"; then
@@ -434,8 +442,8 @@ case "$command" in
 			fi
 		fi
 		printf 'This will:\n'
-		if [ "$ssh_step" -eq 1 ] && [ -n "$ssh_said" ]; then
-			printf '  %s\n' "$ssh_said"
+		if [ "$ssh_step" -eq 1 ]; then
+			printf '  stop the backend%s\n' "${ssh_said:+, then $ssh_said}"
 		fi
 		for name in "${kept[@]}"; do
 			printf '  put %s:previous back as %s:latest\n' "$name" "$name"
@@ -452,9 +460,16 @@ case "$command" in
 		confirm "Go back to the previous version?"
 		# First, because it can still refuse with nothing changed; if a later
 		# step fails, this version reads 99- and moves it forward at its next
-		# SSH change, and sshd uses the same settings either way.
+		# SSH change, and sshd uses the same settings either way. The backend
+		# stops first: left running through the checkout and the recreate, an
+		# SSH save there would move the lines into 00- again, or open a change
+		# the older version cannot settle. A refusal starts it again.
 		if [ "$ssh_step" -eq 1 ]; then
-			ssh_downgrade "$ssh_target" || die "${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images."
+			"${compose[@]}" stop backend || die "The backend could not be stopped to move the SSH settings. Nothing was changed."
+			if ! ssh_downgrade "$ssh_target"; then
+				"${compose[@]}" start backend || printf 'The backend could not be started again: sudo ./scripts/manage.sh restart\n' >&2
+				die "${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images, and the backend was started again."
+			fi
 			[ -z "$ssh_said" ] || printf '%s\n' "$ssh_said"
 		fi
 		if [ -n "$full" ] && [ "$full" != "$head" ]; then

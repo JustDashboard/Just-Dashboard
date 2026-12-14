@@ -775,18 +775,29 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   and write only `99-just-dashboard.conf`, so with `00-` left in place every setting named in both would
   keep this version's value whatever they saved. `scripts/manage.sh rollback` runs
   `just-dashboard --ssh-downgrade [--check] VERSION` (`backend/cmd/server/ssh_downgrade.go`) with the
-  running image before the older images come back; VERSION is what the `:previous` backend's `jd`
-  calls itself, and only one at or below `0.9.21` (`lastLegacySSHVersion`, the last release that never
-  writes `00-`), or one that cannot be read, gets the step. Under the network journal lock it refuses
-  while an SSH change is in any unsettled phase (`netx.WithSSHChangesSettled`, below), then
+  running image before the older images come back. A `:previous` backend that knows the command
+  itself (it prints `usage: --ssh-downgrade`) reads `00-` and gets no step, whatever its number:
+  versions compare by number, so a `0.9.3` would sort below `0.9.21`. Otherwise VERSION is what its
+  `jd` calls itself, and only one at or below `0.9.21` (`lastLegacySSHVersion`, the last release that
+  never writes `00-`), or one that cannot be read, gets the step. The rollback stops the backend
+  before the move, so no SSH save between the move and the recreate puts `00-` back or opens a change
+  the older version cannot settle, and starts it again if the move refuses. Under the network journal
+  lock, waited for only within the command's two minutes, it refuses while an SSH change is in any
+  unsettled phase (`netx.WithSSHChangesSettled`, below), then
   `PlanSSHDowngrade` writes `00-`'s unconditional lines, then whatever `99-` held, then the Match blocks of
   both, drops the "named to sort first" header, and compares every value sshd decides and the Match order
   before and after (`decidedValues`, `matchesReordered`). Read after cloud-init's and the distribution's
   drop-ins, a line can lose (a `PasswordAuthentication no` beaten by `50-cloud-init.conf` would switch
   passwords back on), so any change refuses the move, naming the line that would decide each setting,
   and nothing is written. `ApplySSHDowngrade` keeps `00-` as `.bak`, writes `99-` atomically (a new
-  one takes `00-`'s mode), removes `00-`, runs `sshd -t`, and compares `sshd -T` before and after; a
-  failure of either puts both files back. sshd is not reloaded, because what it uses has not changed.
+  one takes `00-`'s mode), removes `00-`, runs `sshd -t`, and compares `sshd -T` before and after
+  (both with the privilege-separation retry); a failure of either puts both files back. sshd is not
+  reloaded, because what it uses has not changed. A move that wrote `99-` and stopped before removing
+  `00-` is recognised (`movedFrom`: `99-` is exactly what moving `00-` into its old content writes) and
+  finished by removing `00-` alone, checked against the files as they were before it began, so no line
+  or Match block lands in `99-` twice. Each move tried is audited as `ssh.downgrade` (root, actor
+  `cli`, with the version, both files and any error) in the dashboard's store; a store that cannot be
+  opened is said and does not stop it.
   The dashboard's own updater needs none of this: it runs the image of the version it updates from, so
   its rollback never lands below the version running it.
 - **A save changes only what was staged.** The plan reads the tree before and after the write;

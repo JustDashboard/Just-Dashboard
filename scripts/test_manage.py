@@ -47,6 +47,11 @@ if admin_link:
     if os.environ.get("TEST_LINK_OUTPUT"):
         print(os.environ["TEST_LINK_OUTPUT"])
     sys.exit(int(os.environ.get("TEST_ADMIN_EXIT", "0")))
+if args[:4] == ["run", "--rm", "--entrypoint", "/usr/local/bin/just-dashboard"] and "--ssh-downgrade" in args:
+    # The kept image asked whether it knows the command: from 0.9.3 on it
+    # prints its usage, before that Go's flag package refuses the flag.
+    sys.stderr.write(os.environ.get("TEST_PREVIOUS_SSH", "flag provided but not defined: -ssh-downgrade\\n"))
+    sys.exit(2)
 if "--ssh-downgrade" in args:
     check = "--check" in args
     sys.stdout.write(os.environ.get("TEST_SSH_CHECK_SAYS" if check else "TEST_SSH_SAYS", ""))
@@ -352,15 +357,42 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
                "TEST_SSH_SAYS": "Moved the dashboard's SSH settings back."}
         result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("  move the dashboard's SSH settings back\n", result.stdout)
         self.assertIn("Moved the dashboard's SSH settings back.", result.stdout)
+        self.assertIn("  stop the backend, then move the dashboard's SSH settings back\n", result.stdout)
         calls = self.docker_calls()
-        ssh = [i for i, call in enumerate(calls) if "--ssh-downgrade" in call]
+        probe = [i for i, call in enumerate(calls) if call[:4] == ["run", "--rm", "--entrypoint", "/usr/local/bin/just-dashboard"]]
+        self.assertEqual([calls[i][-2:] for i in probe], [["just-dashboard-backend:previous", "--ssh-downgrade"]])
+        ssh = self.ssh_steps(calls)
         self.assertEqual([calls[i][-3:] for i in ssh],
                          [["--ssh-downgrade", "--check", "jd 0.9.21"], ["backend", "--ssh-downgrade", "jd 0.9.21"]])
         self.assertEqual(calls[ssh[0]][:6], ["compose", "run", "--rm", "--no-deps", "-T", "backend"])
+        # The backend stops before the move, so nothing it saves can put 00-
+        # back before the older images start, and the move comes before any tag.
+        stop = calls.index(["compose", "stop", "backend"])
+        self.assertLess(ssh[0], stop)
+        self.assertLess(stop, ssh[1])
         tags = [i for i, call in enumerate(calls) if call[:2] == ["image", "tag"]]
         self.assertLess(ssh[1], tags[0])
+        self.assertEqual(git("rev-parse", "HEAD"), first)
+
+    @staticmethod
+    def ssh_steps(calls):
+        return [i for i, call in enumerate(calls)
+                if "--ssh-downgrade" in call and call[:4] != ["run", "--rm", "--entrypoint", "/usr/local/bin/just-dashboard"]]
+
+    # A kept image that knows --ssh-downgrade reads 00- itself, whatever its
+    # number says (0.9.3 compares below 0.9.21): nothing is checked, stopped or moved.
+    def test_rollback_to_a_version_that_reads_00_leaves_sshd_alone(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={
+            **env, "TEST_JD_SAYS": "jd 0.9.3", "TEST_PREVIOUS_SSH": "usage: --ssh-downgrade [--check] VERSION\n"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.docker_calls()
+        self.assertEqual(self.ssh_steps(calls), [])
+        self.assertNotIn(["compose", "stop", "backend"], calls)
+        self.assertNotIn("stop the backend", result.stdout)
         self.assertEqual(git("rev-parse", "HEAD"), first)
 
     def test_rollback_refused_by_the_ssh_check_changes_nothing(self):
@@ -374,7 +406,15 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertIn(said, result.stderr)
             self.assertEqual(git("rev-parse", "HEAD"), second)
-            self.assertFalse([call for call in self.docker_calls() if call[:2] in (["image", "tag"], ["compose", "up"])])
+            calls = self.docker_calls()
+            self.assertFalse([call for call in calls if call[:2] in (["image", "tag"], ["compose", "up"])])
+            # A move refused after the backend stopped starts it again.
+            if exits[1] == "1":
+                self.assertLess(calls.index(["compose", "stop", "backend"]), calls.index(["compose", "start", "backend"]))
+                self.assertIn("the backend was started again", result.stderr)
+            else:
+                self.assertNotIn(["compose", "stop", "backend"], calls)
+            self.calls.unlink(missing_ok=True)
 
     # An image from before the command cannot check: it is said, not guessed,
     # and the rollback goes on.
@@ -386,7 +426,7 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
             **env, "TEST_SSH_CHECK_EXIT": "2", "TEST_SSH_ERROR": "flag provided but not defined: -ssh-downgrade\nUsage of just-dashboard:"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("cannot check sshd for the older version", result.stdout)
-        self.assertEqual(len([call for call in self.docker_calls() if "--ssh-downgrade" in call]), 1)
+        self.assertEqual(len(self.ssh_steps(self.docker_calls())), 1)
         self.assertEqual(git("rev-parse", "HEAD"), first)
 
     def write_record(self, **fields):

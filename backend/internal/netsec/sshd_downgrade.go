@@ -69,9 +69,19 @@ func planSSHDowngrade(h sshHost) (*SSHDowngradePlan, error) {
 		return nil, fmt.Errorf("%s is there but cannot be read, so nothing was moved into it", p.To)
 	}
 	p.Content = downgradeContent(from, p.toOriginal)
+	// What sshd read before the move. A move that wrote 99- and stopped
+	// before removing 00- (a crash, or a put-back that failed) finishes by
+	// removing 00- alone: moving the lines again would leave every one of
+	// them, and every Match block, in 99- twice. It is checked against the
+	// files as they were before it began, which its 99- still says.
+	var was map[string]*string
+	if orig, ok := movedFrom(from, p.toOriginal); ok {
+		p.Content = p.toOriginal
+		was = map[string]*string{p.To: orig}
+	}
 
 	main := h.mainConfig()
-	before, err := h.readTree(main, nil)
+	before, err := h.readTree(main, was)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", main, err)
 	}
@@ -115,6 +125,28 @@ func dropHeader(content string) string {
 		content = strings.Replace(content, header, "", 1)
 	}
 	return content
+}
+
+// movedFrom says whether to is already what a move of from wrote, and if so
+// what to held before it (nil when there was no 99-): the file it wrote, less
+// the header and from's lines, rebuilt to exactly the same content.
+func movedFrom(from, to string) (*string, bool) {
+	if !strings.HasPrefix(to, movedBackHeader) {
+		return nil, false
+	}
+	global, matches := splitAtMatch(dropHeader(from))
+	prefix := joinConfig(movedBackHeader, global)
+	if !strings.HasPrefix(to, prefix) {
+		return nil, false
+	}
+	orig := strings.Replace(strings.TrimPrefix(to, prefix), matches, "", 1)
+	if downgradeContent(from, orig) != to {
+		return nil, false
+	}
+	if orig == "" {
+		return nil, true
+	}
+	return &orig, true
 }
 
 // splitAtMatch cuts a file at its first Match line.
@@ -182,7 +214,11 @@ func ApplySSHDowngrade(ctx context.Context, p *SSHDowngradePlan) error {
 	var before map[string][]string
 	bin, haveBin := sshdBinary()
 	if haveBin {
-		if dump, _, ran := sshdDump(ctx, bin); ran {
+		dump, said, ran := sshdDump(ctx, bin)
+		if !ran && ensurePrivsep(ctx, said) {
+			dump, _, ran = sshdDump(ctx, bin)
+		}
+		if ran {
 			before = parseSSHDDump(dump)
 		}
 	}
@@ -205,6 +241,10 @@ func ApplySSHDowngrade(ctx context.Context, p *SSHDowngradePlan) error {
 	write := func() error { return writeSSHFile(h.path(p.To), p.Content) }
 	if !p.toExisted {
 		write = func() error { return replaceFile(h.path(p.To), p.Content, p.fromMode) }
+	} else if p.Content == p.toOriginal {
+		// An interrupted move finishing: 99- already holds it, and writing it
+		// again would put it over the .bak of what 99- held before the move.
+		write = func() error { return nil }
 	}
 	if err := write(); err != nil {
 		return restore(explainWriteError(p.To, err))
