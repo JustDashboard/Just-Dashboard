@@ -3366,6 +3366,35 @@ test("a name with a dot and one with a slash are each one segment of an address,
   await expect(page.getByText(/not among the ones the server lists/)).toBeVisible()
 })
 
+test("a statement's rail row is read once: after a name that holds it whole, not again", async ({
+  page,
+}) => {
+  const long =
+    "SELECT o.id, o.total, o.status FROM orders o WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT $2"
+  await mockOps(page, {
+    answers: {
+      "GET 1/statements": () => ({
+        ...STATEMENTS,
+        statements: [statement("s1", "SELECT 1", 0.6), statement("s2", long, 0.4)],
+      }),
+    },
+  })
+  await visit(page, "/databases/1/performance/statements/s1")
+  const list = rail(page, "Statements")
+  const short = list.getByRole("link", { name: "Statement: SELECT 1", exact: true })
+  await expect(short).toBeVisible()
+  // The name says the whole statement, so its words beside the link are not read again.
+  const said = short.locator("..").locator("span.min-w-0.flex-1")
+  await expect(said).toContainText("SELECT 1")
+  await expect(said).toHaveAttribute("aria-hidden", "true")
+  // A statement past what the name holds keeps its line readable: the name does not say the rest.
+  const cut = list.getByRole("link", { name: `Statement: ${long.slice(0, 80)}`, exact: true })
+  await expect(cut).toBeVisible()
+  const words = cut.locator("..").locator("span.min-w-0.flex-1")
+  await expect(words).toContainText("LIMIT $2")
+  await expect(words).not.toHaveAttribute("aria-hidden", "true")
+})
+
 test("one digest listed twice keeps each row's page when the two swap places", async ({ page }) => {
   await holdTime(page)
   let swapped = false

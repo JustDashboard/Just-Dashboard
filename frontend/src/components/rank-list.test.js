@@ -150,4 +150,38 @@ describe("RankList", () => {
     expect(html).toMatch(/<a data-slot="rank-press" aria-label="Open Processes"/)
     expect(html).not.toMatch(/data-slot="rank-press"[^>]*title=/)
   })
+  test("a label drawn by a component is hidden under a title that says it only where the row says what it shows", () => {
+    function Drawn({ text }) {
+      return createElement("span", null, text)
+    }
+    const html = renderToStaticMarkup(
+      createElement(RankList, {
+        items: [
+          {
+            key: "a",
+            label: createElement(Drawn, { text: "GET /api/<*>" }),
+            shows: "GET /api/<*>",
+            title: "GET /api/<*>: show its lines in History",
+            onClick: () => {},
+            value: "4",
+          },
+          {
+            key: "b",
+            label: createElement(Drawn, { text: "deadlock detected" }),
+            title: "deadlock detected: show its lines in History",
+            onClick: () => {},
+            value: "2",
+          },
+        ],
+      }),
+    )
+    // Said by the press's name, the first is not read a second time after it.
+    expect(html).toMatch(
+      /<span aria-hidden="true"[^>]*><span>GET \/api\/&lt;\*&gt;<\/span><\/span>/,
+    )
+    // Without `shows` a component's words cannot be known, so they stay readable.
+    expect(html).toMatch(
+      /<span class="[^"]*font-mono[^"]*"><span>deadlock detected<\/span><\/span>/,
+    )
+  })
 })

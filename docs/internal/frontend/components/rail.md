@@ -133,7 +133,9 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   own, "443", "TCP" and "caddy"), and a `RailLine` as nothing, since it is hidden under the label.
   A session row named "Session 12" that shows its user keeps "alice" readable. A first line drawn
   by another component, or cut short for the column, says what it shows with `shows`
-  (`AccountName` as "app@%", an IPv6 address whole); without it the words stay readable. A label
+  (`AccountName` as "app@%", an IPv6 address whole); without it the words stay readable. A
+  database performance statement row gives `shows` only when its name ("Statement: …", the first 80
+  characters) holds the whole statement; a longer one keeps its line readable for the rest. A label
   that leaves a shown word out keeps them readable.
   The label starts with the row's name, which the gate no longer checks, as the link is empty.
 - The ghosts are `aria-hidden`. The failure is the `ErrorState`'s `role="alert"`.

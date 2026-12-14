@@ -38,6 +38,13 @@ export type RankItem = {
   /** What a press does, as its accessible name: it starts with or holds the row's name. */
   title?: string
   /**
+   * What `label` says, where a component draws it (`<PatternText>`,
+   * `<RequestPath>`): its words are not known until it runs, so without this
+   * they stay readable after a press whose title says them, and are heard
+   * twice. Give it only where the component draws exactly these words.
+   */
+  shows?: string
+  /**
    * The press's tip where it is not the title: a row whose words carry a tip
    * of their own (a command line, a full pattern) is pressed through a box
    * laid over them, which takes the pointer from them and their tip with it.
@@ -122,7 +129,9 @@ export function RankList({
                     the title says every word of it. The hint is read after
                     the press: no title says it, and hidden it was lost. */}
                 <span
-                  aria-hidden={(overlaid && nameSays(item.title, item.label)) || undefined}
+                  aria-hidden={
+                    (overlaid && nameSays(item.title, item.shows ?? item.label)) || undefined
+                  }
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs leading-4",
                     item.mono === false ? "font-medium" : "font-mono",

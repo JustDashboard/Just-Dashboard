@@ -374,6 +374,9 @@ function heightFor(text: string): string {
   return lines <= 2 ? "h-28" : lines <= 5 ? "h-44" : lines <= 12 ? "h-72" : "h-96"
 }
 
+/** How much of a statement a rail row's name holds. */
+const LABELLED = 80
+
 function railRow(
   id: number,
   key: string,
@@ -384,7 +387,10 @@ function railRow(
   return {
     key,
     href: statementHref(id, key, carried),
-    label: `Statement: ${line.slice(0, 80)}`,
+    label: `Statement: ${line.slice(0, LABELLED)}`,
+    // A statement the name holds whole is not read again after it; one cut
+    // short keeps its line readable, as the name does not say the rest.
+    shows: line.length <= LABELLED ? line : undefined,
     mark: <StatementTile text={statement.query} small />,
     title: <StatementLine text={statement.query} className="font-[inherit]" />,
     sub:

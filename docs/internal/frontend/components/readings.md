@@ -210,7 +210,9 @@ A row with `href` or `onClick` is pressed by its name. With a `title` ("Open cad
 (`data-slot="rank-press"`) rather than wrapped round them, so the name holds no words it does not
 say (WCAG 2.5.3, label in name). The row's name under the press is `aria-hidden` where the title
 says every word of it (`nameSays` in `lib/label-words.ts`), and read after it otherwise; the hint
-is always read after it, since no title says it. The title starts with or holds the row's name
+is always read after it, since no title says it. A name drawn by a component (`<PatternText>`,
+`<RequestPath>`, `<Address>`) has words that are not known until it runs, so it stays readable
+unless the row gives `shows`, the exact words the component draws (a log pattern, a request path). The title starts with or holds the row's name
 ("Build failed, show the failed deployments", "Show every 404 Not found"), never one name for
 every row. The press covers the words, so a tip of their own (a command line, a whole pattern)
 is out of the pointer's reach: the row's `tip` is shown where it must say more than the title. It

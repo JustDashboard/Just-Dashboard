@@ -1072,6 +1072,8 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
         items={values.map((v) => ({
           key: v.value,
           label: <PatternText pattern={v.value} />,
+          // PatternText draws the pattern as it is; the press's name says it.
+          shows: v.value,
           value: plural(v.count, "line"),
           hint: [
             v.errors > 0 && plural(v.errors, "error"),

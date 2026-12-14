@@ -164,6 +164,7 @@ export function TrafficFacets({
               items={rank(summary.paths).map((p) => ({
                 key: p.value,
                 label: <RequestPath path={p.value} />,
+                shows: p.value,
                 value: p.count.toLocaleString(),
                 share: ofTotal(p.count),
                 hint: pageHint(p, latencyKnown),
@@ -235,6 +236,7 @@ export function TrafficFacets({
                 items={heaviest.map((p) => ({
                   key: p.value,
                   label: <RequestPath path={p.value} />,
+                  shows: p.value,
                   value: bytes(p.bytes ?? 0, 0),
                   share: summary.bytes > 0 ? (p.bytes ?? 0) / summary.bytes : undefined,
                   title: `Show every request to ${p.value}`,
@@ -611,6 +613,7 @@ function Scanners({
                   <Place className="size-3.5 text-muted-foreground" />
                 ),
                 label: <Address ip={scanner.value} />,
+                shows: scanner.value,
                 value: (scanner.probes ?? 0).toLocaleString(),
                 title: `Only the requests from ${scanner.value}`,
                 onClick: () => onFilterClient(scanner.value),
@@ -643,6 +646,7 @@ function Scanners({
             items={summary.probes.slice(0, 6).map((probe) => ({
               key: probe.value,
               label: <RequestPath path={probe.value} />,
+              shows: probe.value,
               value: probe.count.toLocaleString(),
               title: `Show every request to ${probe.value}`,
               onClick: () => onFilterPath(probe.value),
