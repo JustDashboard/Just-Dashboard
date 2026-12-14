@@ -196,7 +196,8 @@ sudo docker compose stop backend
 sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21
 ```
 
-It refuses, changing nothing, in the same cases as `rollback`, and says why.
+It refuses, changing nothing, in the same cases as `rollback`, and says why; start the backend again
+with `sudo docker compose start backend` and settle what it names before going back.
 
 A rollback leaves the database alone, because the previous version can read it. If the data itself is
 wrong afterwards, put back the copy from before the update as [Updating](#updating) describes.

@@ -59,6 +59,10 @@ if "--ssh-downgrade" in args:
     sys.exit(int(os.environ.get("TEST_SSH_CHECK_EXIT" if check else "TEST_SSH_EXIT", "0")))
 if args[:2] == ["compose", "build"]:
     sys.exit(int(os.environ.get("TEST_BUILD_FAIL", "0")))
+if args == ["compose", "stop", "backend"]:
+    sys.exit(int(os.environ.get("TEST_STOP_FAIL", "0")))
+if args[:2] == ["image", "tag"] and args[-1].endswith(":latest"):
+    sys.exit(int(os.environ.get("TEST_TAG_BACK_FAIL", "0")))
 if args[:1] == ["ps"] and os.environ.get("TEST_UPDATER_RUNNING") == "1":
     print("0123456789ab")
 if args[:2] == ["image", "inspect"] and args[-1].endswith(":previous"):
@@ -428,6 +432,61 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertIn("cannot check sshd for the older version", result.stdout)
         self.assertEqual(len(self.ssh_steps(self.docker_calls())), 1)
         self.assertEqual(git("rev-parse", "HEAD"), first)
+
+    # A probe of the kept image that fails for another reason (docker, a
+    # missing binary) says nothing about what it reads: the step runs.
+    def test_rollback_moves_the_ssh_settings_when_the_kept_image_cannot_be_asked(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={
+            **env, "TEST_PREVIOUS_SSH": "docker: Error response from daemon: failed to create task\n"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.docker_calls()
+        self.assertEqual(len(self.ssh_steps(calls)), 2)
+        self.assertIn(["compose", "stop", "backend"], calls)
+
+    def test_rollback_that_cannot_stop_the_backend_changes_nothing(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={**env, "TEST_STOP_FAIL": "1"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("could not be stopped", result.stderr)
+        calls = self.docker_calls()
+        self.assertEqual(len(self.ssh_steps(calls)), 1)
+        self.assertFalse([call for call in calls if call[:2] in (["image", "tag"], ["compose", "up"])])
+        self.assertEqual(git("rev-parse", "HEAD"), second)
+
+    # Once the backend is stopped and the lines moved, a later step that fails
+    # does not leave the dashboard down without a word.
+    def test_rollback_that_git_refuses_after_the_move_starts_the_backend_again(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        (self.root / "release").write_text("an edit of the operator's in the way\n")
+        result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("the backend was started again", result.stderr)
+        self.assertNotIn("Nothing was changed", result.stderr)
+        calls = self.docker_calls()
+        self.assertLess(calls.index(["compose", "stop", "backend"]), calls.index(["compose", "start", "backend"]))
+        self.assertLess(self.ssh_steps(calls)[1], calls.index(["compose", "start", "backend"]))
+        self.assertFalse([call for call in calls if call[:2] in (["image", "tag"], ["compose", "up"])])
+        self.assertEqual(git("rev-parse", "HEAD"), second)
+
+    def test_rollback_that_cannot_tag_an_image_back_says_the_backend_is_stopped(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={**env, "TEST_TAG_BACK_FAIL": "1"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("The backend is stopped: run this rollback again to finish it.", result.stderr)
+        # Without the SSH step nothing was stopped, and the message does not say so.
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={
+            **env, "TEST_TAG_BACK_FAIL": "1", "TEST_PREVIOUS_SSH": "usage: --ssh-downgrade [--check] VERSION\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertNotIn("backend is stopped", result.stderr)
 
     def write_record(self, **fields):
         record = {"id": "20261110T053000Z", "status": "failed", "phase": "build", "fromVersion": "0.1.0",

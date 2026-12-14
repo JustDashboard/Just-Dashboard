@@ -391,7 +391,7 @@ case "$command" in
 			if image_exists "$name:previous"; then kept+=("$name"); fi
 		done
 		[ "${#kept[@]}" -gt 0 ] ||
-			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21"
+			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose stop backend, then sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21 (if that refuses, start the backend again with sudo docker compose start backend)"
 		commit="${1:-}"
 		head="$(checkout_git rev-parse HEAD 2>/dev/null || true)"
 		if [ -z "$commit" ] && [ -n "$head" ]; then
@@ -473,10 +473,19 @@ case "$command" in
 			[ -z "$ssh_said" ] || printf '%s\n' "$ssh_said"
 		fi
 		if [ -n "$full" ] && [ "$full" != "$head" ]; then
-			checkout_git reset --keep "$full" || die "git would not move the checkout back (the reason is above). Nothing was changed."
+			if ! checkout_git reset --keep "$full"; then
+				[ "$ssh_step" -eq 1 ] || die "git would not move the checkout back (the reason is above). Nothing was changed."
+				# The images and the checkout are as they were, so the backend
+				# that ran comes back; it reads 99- too and moves it forward at
+				# its next SSH change.
+				"${compose[@]}" start backend || die "git would not move the checkout back (the reason is above), and the backend stopped for the SSH move could not be started again: sudo ./scripts/manage.sh restart"
+				die "git would not move the checkout back (the reason is above). The SSH settings were moved back into 99-just-dashboard.conf, which this version reads too, and the backend was started again; nothing else was changed."
+			fi
 		fi
+		stopped=""
+		[ "$ssh_step" -eq 0 ] || stopped=" The backend is stopped: run this rollback again to finish it."
 		for name in "${kept[@]}"; do
-			docker image tag "$name:previous" "$name:latest" || die "Could not put $name:previous back as $name:latest."
+			docker image tag "$name:previous" "$name:latest" || die "Could not put $name:previous back as $name:latest.$stopped"
 		done
 		"${compose[@]}" up -d --no-build --remove-orphans || die "The containers could not be recreated. See: sudo ./scripts/manage.sh status"
 		printf '\nThe previous version is back. Check it with: sudo ./scripts/manage.sh status\n'

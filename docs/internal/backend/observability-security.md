@@ -782,7 +782,7 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   never writes `00-`), or one that cannot be read, gets the step. The rollback stops the backend
   before the move, so no SSH save between the move and the recreate puts `00-` back or opens a change
   the older version cannot settle, and starts it again if the move refuses. Under the network journal
-  lock, waited for only within the command's two minutes, it refuses while an SSH change is in any
+  lock, waited for at most one of the command's two minutes so the move keeps time for sshd, it refuses while an SSH change is in any
   unsettled phase (`netx.WithSSHChangesSettled`, below), then
   `PlanSSHDowngrade` writes `00-`'s unconditional lines, then whatever `99-` held, then the Match blocks of
   both, drops the "named to sort first" header, and compares every value sshd decides and the Match order

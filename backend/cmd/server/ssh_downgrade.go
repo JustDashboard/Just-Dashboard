@@ -119,7 +119,11 @@ func sshDowngrade(ctx context.Context, steps sshDowngradeSteps, args []string, o
 	if target == "" {
 		target = "the older version"
 	}
-	err := netx.WithSSHChangesSettled(ctx, steps.journal, func() error {
+	// The lock is waited for at most half the command's time, so a move that
+	// gets it still has the rest for sshd -t and -T.
+	lockCtx, cancelLock := context.WithTimeout(ctx, time.Minute)
+	defer cancelLock()
+	err := netx.WithSSHChangesSettled(lockCtx, steps.journal, func() error {
 		plan, err := steps.plan()
 		if err != nil || plan == nil {
 			return err
