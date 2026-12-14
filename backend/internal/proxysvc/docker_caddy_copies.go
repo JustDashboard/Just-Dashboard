@@ -17,7 +17,7 @@ import (
 // A route that serves a certificate certbot or an import holds — a wildcard
 // proved over DNS-01, a name under one, a private import — carries an
 // immutable copy of it in Caddy's own volume, <root>/certs/<sha256>.crt and
-// .key, named after the certificate's bytes (dockerCaddyCertificatePaths),
+// .key, named after the certificate's bytes (certificateCopyPaths),
 // and a `tls` line pointing at the pair. Caddy serves that copy and nothing
 // else, so certbot renewing the lineage on the host changed nothing Caddy
 // read: the route served the old certificate until the next deploy, and past
