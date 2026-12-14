@@ -12,7 +12,6 @@ import {
 } from "@/lib/network/egress"
 import type { PollState } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
-import { relativeTime } from "@/lib/format"
 import { useViewState } from "@/lib/view-state"
 import { Fact } from "@/components/fact-line"
 import { Lifebuoy } from "@/components/icons"
@@ -61,8 +60,8 @@ const VIEW_PANE = "pt-6"
  * with the member carrying its traffic as the state, Run simulation as the
  * one command and every other verb in the `⋯` — fail over, fail back,
  * enable or disable, automation, edit and remove, each confirmed as it
- * always was; the line's facts say the traffic its policy selects and when
- * its route was last decided. Under it its members, its decisions and its
+ * always was; the line's facts say the traffic its policy selects (when its
+ * route was last decided is the Decisions view's first record). Under it its members, its decisions and its
  * simulation as views in the address (`?tab=`). A picture of the group wired
  * to its members stood over Members until 0.9.3 (#721); the members' table
  * says each one's tier, state and path.
@@ -279,13 +278,6 @@ function GroupIdentity({
               </span>
             </Fact>
             {group.enabled && <Fact>{group.automation ? "automatic" : "switches by hand"}</Fact>}
-            {group.decidedAt && (
-              <Fact
-                title={`${new Date(group.decidedAt).toLocaleString()}${group.decidedBy ? ` by ${group.decidedBy}` : ""}`}
-              >
-                decided {relativeTime(group.decidedAt)}
-              </Fact>
-            )}
             <Fact>
               <span className={cn(sim.tone === "danger" && "text-destructive")} title={sim.label}>
                 {egressSimulationFact(group.lastSimulation, group.fingerprint)}

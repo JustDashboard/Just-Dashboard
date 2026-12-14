@@ -458,7 +458,12 @@ test("retained partial attachments survive a failed stop and offer a truthful re
   ).toBeVisible()
   await page.getByRole("button", { name: "Review observer stop" }).click()
   await page.getByRole("button", { name: "Stop observer", exact: true }).click()
-  await expect(page.getByText("Partial observer coverage", { exact: true })).toBeVisible()
+  // The kept lines over the views say the state too; this is the observer's own.
+  await expect(
+    page
+      .getByLabel("Kernel packet observer", { exact: true })
+      .getByText("Partial observer coverage", { exact: true }),
+  ).toBeVisible()
   await expect(page.getByText("Owned attachments remain.", { exact: false })).toBeVisible()
   await expect(
     page.getByText("Detach failed; owned links remain Inspect observer state before trying again."),
@@ -567,7 +572,12 @@ test("interrupted restart needs a new explicit opt-in and historical IDs do not 
   })
   await page.goto("/network/flows?tab=observer")
   await loaded(page)
-  await expect(page.getByText("Previous observer interrupted", { exact: true })).toBeVisible()
+  // The kept lines over the views say the state too; this is the observer's own.
+  await expect(
+    page
+      .getByLabel("Kernel packet observer", { exact: true })
+      .getByText("Previous observer interrupted", { exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole("button", { name: "Review observer activation" })).toBeEnabled()
   await expect(page.getByRole("button", { name: "Review observer stop" })).toHaveCount(0)
   expect(mutations).toEqual([])

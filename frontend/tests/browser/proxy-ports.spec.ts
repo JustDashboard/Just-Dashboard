@@ -1098,11 +1098,11 @@ test("the list says who reaches what, a database the internet reaches in red", a
   const redis = rowsOf(page).filter({ hasText: "redis-server" })
   await expect(redis.locator(".text-destructive").first()).toBeVisible()
 
-  // A chip narrows the list; pressed again, it lets go.
+  // A chip narrows the list; All lets go.
   await chip(page, "Private networks").click()
   await expect(rowsOf(page)).toHaveCount(2)
   await expect(page).toHaveURL(/reach=private/)
-  await chip(page, "Private networks").click()
+  await chip(page, "All").click()
   await expect(rowsOf(page)).toHaveCount(7)
 
   // A program's port opens its page.
@@ -1127,7 +1127,7 @@ test("a port pressed straight after a filter still opens its page", async ({ pag
   // The filter let go and the port pressed inside the quarter-second the page
   // waits before it writes its view to the address. That write, landing while
   // the navigation was on its way, used to cancel it.
-  const name = (await chip(page, "Private networks").textContent()) ?? ""
+  const name = (await chip(page, "All").textContent()) ?? ""
   await page.evaluate(async (name) => {
     ;[...document.querySelectorAll<HTMLElement>("button")]
       .find((el) => el.textContent === name)!

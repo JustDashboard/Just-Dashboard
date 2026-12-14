@@ -52,8 +52,10 @@ test("an IPv6-only browser sees IPv6 decisions and asks the kernel with read acc
     await json(route, { ...ipv6.clientPath, family: "inet6", table: 254 })
   })
   await page.goto("/network/routing")
-  await expect(page.getByText("32766 · your replies (inferred)")).toBeVisible()
-  await expect(page.getByText("table 254 · answers you (inferred)")).toBeVisible()
+  // The rule that answers is the lit row of the rules, as the picture lit it until 0.9.3.
+  const answering = page.locator("[data-answers]")
+  await expect(answering).toContainText("32766")
+  await expect(answering).toContainText("your replies (inferred)")
   const answer = page.locator('[data-slot="route-answer"]')
   await expect(answer).toContainText(
     "Your replies to 2001:db8::9 leave on ens3 from 2001:db8::1 via fe80::1",
@@ -70,13 +72,19 @@ test("an IPv6-only browser sees IPv6 decisions and asks the kernel with read acc
   expect(lookups.at(-1)?.searchParams.get("target")).toBe("2001:db8::9")
   expect(lookups.at(-1)?.searchParams.get("source")).toBe("2001:db8::1")
   await page.keyboard.press("Escape")
-  await expect(page.getByText("table 254 · answers 2001:db8::9 (kernel)")).toBeVisible()
+  // The kernel's answer lights the rules that look up its table.
+  await expect(answering.first()).toContainText(
+    /the one rule that looks there|answers 2001:db8::9 \(kernel\)/,
+  )
   await expect(answer).toContainText("2001:db8::9 leaves on ens3 from 2001:db8::1 via fe80::1")
   await expect(answer).toContainText("table main")
   await page.getByRole("button", { name: "Clear the target" }).click()
-  await expect(page.getByText("32766 · your replies (inferred)")).toBeVisible()
+  const replies = answering
+    .filter({ hasText: "32766" })
+    .filter({ hasText: "your replies (inferred)" })
+  await expect(replies).toHaveCount(1)
   await page.getByRole("button", { name: "IPv4", exact: true }).first().click()
-  await expect(page.getByText("32766 · your replies (inferred)")).toHaveCount(0)
+  await expect(replies).toHaveCount(0)
 })
 
 for (const status of [409, 500]) {

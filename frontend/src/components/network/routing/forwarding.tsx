@@ -221,9 +221,11 @@ function FamilyRow({
   const reading = forwardingReading(state)
   const stuck = state.health?.disabled ?? []
   return (
+    // One height with and without the note beside the name: the note's button
+    // stands a pixel over the name's line, and the row's floor is above both.
     <div
       data-slot="forwarding-row"
-      className="flex min-h-12 min-w-0 items-center justify-between gap-6 py-2"
+      className="flex min-h-14 min-w-0 items-center justify-between gap-6 py-2"
     >
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">

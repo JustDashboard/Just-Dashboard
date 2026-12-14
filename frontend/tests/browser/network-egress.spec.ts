@@ -596,10 +596,10 @@ test.describe("a group's page", () => {
     await expect(header(page)).toContainText("route verified")
     await expect(header(page).getByRole("button", { name: "Run simulation" })).toBeEnabled()
 
-    // What the group does was a wiring picture until 0.9.3 (#721): the policy and when it was
-    // decided are the line's facts, the members the table.
+    // What the group does was a wiring picture until 0.9.3 (#721): the policy is a fact on
+    // the line, the members the table, when it was decided the Decisions view.
     await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
-    await expect(header(page).getByText(/^decided .+ ago$/)).toBeVisible()
+    await expect(header(page)).toContainText("All traffic")
 
     const members = page.getByRole("table", { name: "Members of providers" })
     const a = members.getByRole("row", { name: "Member provider-a" })

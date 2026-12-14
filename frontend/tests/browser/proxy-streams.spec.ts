@@ -2065,7 +2065,8 @@ test("the list draws the forwards: open to anyone in the warning colour, 5432 as
   await expect(identity).toContainText("2,461 sessions in the hour")
   // The ports wired through nginx were a picture until 0.9.3 (#721); the rows say it.
   await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
-  await expect(page.locator("[data-slot='choice-row']")).toHaveCount(4)
+  // The four that forward and the paused one: every stream is a row.
+  await expect(page.locator("[data-slot='choice-row']")).toHaveCount(5)
   await expect(page.getByText("PostgreSQL to anyone").first()).toHaveClass(/text-destructive/)
   await expect(page.getByText("anyone", { exact: true }).first()).toHaveClass(/text-warning/)
   const row = page.locator("[data-slot='choice-row']").filter({ hasText: "postgres-replica" })

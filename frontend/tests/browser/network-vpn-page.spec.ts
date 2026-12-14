@@ -234,7 +234,8 @@ test("a long column draws six peers and sends the rest to the tunnel's page, whi
   await expect(
     page.getByRole("region", { name: "Devices" }).getByRole("button", { name: /^Open Phone/ }),
   ).toHaveCount(9)
-  await expect(page.getByRole("button", { name: "Add a device" })).toHaveCount(2)
+  // Adding one is the tunnel line's command; the picture's own add node went with it in 0.9.3.
+  await expect(page.getByRole("button", { name: "Add a device" })).toHaveCount(1)
 })
 
 test("a tunnel's menu takes it down, brings it up and removes it, each after its confirmation", async ({

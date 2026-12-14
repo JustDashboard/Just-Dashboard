@@ -104,10 +104,10 @@ test("paths in use come from tracked flows, and the internet's line counts them"
   )
   // The topology was a wiring picture that lit who a node trades with until 0.9.3 (#721);
   // the paths above say it, and the internet's line counts its flows.
+  // The Connections line counts callers "from the internet" too; the internet's own line is
+  // the one that opens the uplink.
   await expect(
-    page.getByTestId("topology").locator("[data-slot=reading-line]").filter({
-      hasText: "The internet",
-    }),
+    page.getByTestId("topology").getByRole("link", { name: "Uplink · ens3 The internet" }),
   ).toContainText("49 tracked flows")
 })
 
@@ -299,7 +299,9 @@ test("a failed native reading remains an error without advisory findings or inci
   await page.goto("/network")
   await loaded(page)
   await expect(page.getByRole("alert").filter({ hasText: "ufw status timed out" })).toBeVisible()
-  await expect(page.getByText("firewall unread", { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId("topology").locator("a[href='/network/firewall'][data-slot=reading-line]"),
+  ).toContainText("Not read")
   await expect(page.getByText("no firewall", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("list", { name: "Incident history" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Attention", exact: true })).toHaveCount(0)

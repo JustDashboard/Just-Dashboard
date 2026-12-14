@@ -26,8 +26,8 @@ table where it is read:
 - **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
   address and encryption (`resolver-chain.tsx`).
 - **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.
-- **An egress group**: `egress-picture.tsx` (removed); the policy and when it was decided are
-  identity facts, the members' table the rest.
+- **An egress group**: `egress-picture.tsx` (removed); the policy it selects is an identity
+  fact, when it was decided the Decisions view, the members' table the rest.
 - **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
   each the last check's outcome (`external-services.tsx`).
 - **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines

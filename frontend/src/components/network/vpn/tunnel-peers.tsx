@@ -197,12 +197,14 @@ function PeerRow({
           {/* The row opens the peer's sheet: said first, so a voice or a
               screen reader names the press before the peer's facts. */}
           <span className="sr-only">Open </span>
-          {peer.name || <span className="font-mono">{peer.address}</span>}
+          {peer.name || <span className="align-top font-mono">{peer.address}</span>}
         </>
       }
       subtitle={
         <>
-          <span className="font-mono" title={reach}>
+          {/* On the line's top, not its baseline: the mono face's own
+              baseline grew the row a pixel over the rows that waited. */}
+          <span className="align-top font-mono" title={reach}>
             {reach}
           </span>
           {moved && (
@@ -211,15 +213,17 @@ function PeerRow({
             </span>
           )}
           {findings.length > 0 && (
-            <span
-              role="note"
-              aria-label={`${name} findings`}
-              title={findings.map(findingSentence).join("\n")}
-              className="text-warning"
-            >
+            <>
               {" · "}
-              {findings.map(findingWords).join(" · ")}
-            </span>
+              <span
+                role="note"
+                aria-label={`${name} findings`}
+                title={findings.map(findingSentence).join("\n")}
+                className="text-warning"
+              >
+                {findings.map(findingWords).join(" · ")}
+              </span>
+            </>
           )}
         </>
       }

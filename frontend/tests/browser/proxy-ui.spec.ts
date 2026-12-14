@@ -1221,7 +1221,8 @@ test("/proxy/sites/app.example.com says who balances its requests and what nginx
   await expect(panel.getByRole("row", { name: /10\.0\.0\.3:3000/ })).toContainText("backup")
   // The route's far end is the pool's servers, each with the check's reading.
   const route = page.getByRole("region", { name: "How a request reaches the site" })
-  await expect(route.getByText("Pool · jd_app_example_com_pool")).toBeVisible()
+  // Each server's line names the pool it stands in.
+  await expect(route.getByText("Pool · jd_app_example_com_pool").first()).toBeVisible()
   await expect(route).toContainText("10.0.0.2:3000")
   await expect(route).toContainText("refused 4×, set aside 1×")
   // Another site's single endpoint is not this site's.
