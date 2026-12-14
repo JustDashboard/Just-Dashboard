@@ -221,11 +221,9 @@ test("Insights ranks the window's values and a press narrows it in place", async
   // errors and warnings among them, its busiest minute and the clients that
   // spoke. The measure's tail is the block under the chart, not a tile that
   // said its p95 a second time. The lens's own readings stay the chips' counts.
-  const tiles = page
-    .locator("[data-slot=stat-grid]")
-    .filter({ hasText: "Errors" })
-    .locator("[data-slot=stat-tile]")
+  const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(tiles.filter({ hasText: "Errors" })).toContainText("2")
   await expect(tiles.filter({ hasText: "Warnings" })).toContainText("None")
   await expect(tiles.filter({ hasText: "Client" })).toContainText("busiest 172.18.0.5")
@@ -255,7 +253,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
   await expect(page.getByRole("button", { name: "Clear the user filter" })).toBeVisible()
 })
 
-test("a filter changes Insights' figures in place, and its tiles keep their lines in a row", async ({
+test("a filter changes Insights' figures in place, and its readings are one height", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 })
@@ -270,24 +268,15 @@ test("a filter changes Insights' figures in place, and its tiles keep their line
     await route.fallback()
   })
   await page.goto(`${pgLog}&mode=insights`)
-  const tiles = page
-    .locator("[data-slot=stat-grid]")
-    .filter({ hasText: "Errors" })
-    .locator("[data-slot=stat-tile]")
+  const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   await risen(page)
-  // Every tile's name and hint stand in one row: each keeps its picture line,
-  // a flat one where there is nothing to draw, as the request record's do.
-  const lines = await tiles.evaluateAll((all) =>
-    all.map((tile) => [
-      tile.firstElementChild!.getBoundingClientRect().top,
-      tile.lastElementChild!.getBoundingClientRect().bottom,
-    ]),
+  // Every reading is one line's height, with its picture or without one, so
+  // a figure landing moves nothing under it.
+  const heights = await tiles.evaluateAll((all) =>
+    all.map((line) => line.getBoundingClientRect().height),
   )
-  for (const [top, bottom] of lines) {
-    expect(Math.abs(top - lines[0][0])).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(bottom - lines[0][1])).toBeLessThanOrEqual(0.5)
-  }
+  for (const height of heights) expect(Math.abs(height - heights[0])).toBeLessThanOrEqual(0.5)
   // A list's figures end on its head's right edge.
   // The facet is a section under a plain section head; the head's right edge is the header's.
   const events = page
@@ -393,12 +382,13 @@ test("a log whose lines carry no time or level says so rather than nothing", asy
     })
   })
   await page.goto(`${pgLog}&mode=insights`)
-  const busiest = page.locator("[data-slot=stat-tile]").filter({ hasText: "Busiest" })
+  const readings = page.getByTestId("insights-readings")
+  const busiest = readings.locator("[data-slot=reading-line]").filter({ hasText: "Busiest" })
   // Matched lines with no time have no column to be busiest: that is not
   // "nothing in the window".
   await expect(busiest).toContainText("these lines carry no time")
-  // No tile has a picture to draw, so none keeps a line for one.
-  await expect(page.locator("[data-slot=stat-tile] .h-9")).toHaveCount(0)
+  // No reading has a picture to draw, so none draws an empty one.
+  await expect(readings.getByRole("img")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Events over time" })).toHaveCount(0)
   // A level list of one "other" said nothing, and so did a chip of it.
   await expect(page.getByRole("heading", { name: "Levels", exact: true })).toHaveCount(0)

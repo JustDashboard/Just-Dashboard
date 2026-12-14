@@ -24,14 +24,15 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ChartPanel } from "@/components/chart-panel"
 import { HeadReading } from "@/components/metrics/chart-reading"
 import { RankList } from "@/components/rank-list"
-import { StatTile } from "@/components/stat-tile"
+import { ReadingLevel, ReadingLine, ReadingMark } from "@/components/reading-line"
+import { Monitoring } from "@/components/icons"
 import { utilisationTone } from "@/components/meter"
-import { LiveFigure, SeriesKey } from "@/components/live-figure"
+import { LiveFigure } from "@/components/live-figure"
 import { TileTrend } from "@/components/sparkline"
 import type { Series } from "@/components/metrics/metric-chart"
 
 /*
- * The Graphics section of /metrics, and the one tile it adds to Resources.
+ * The Graphics section of /metrics, and the one reading it adds to Resources.
  *
  * Everything here is drawn only where the server has a GPU, and each chart
  * only where some card's driver measures its figure: an Intel card, whose
@@ -102,39 +103,41 @@ export function metricsCsv(rows: { ts: number }[], graphics: Graphics): string {
   return rowsToCsv(merged.rows, merged.columns)
 }
 
-/** The Resources row's GPU figure: the busiest card, over its line on the window. */
-export function GraphicsTile({ graphics, over }: { graphics: Graphics; over: string }) {
+/** The Resources run's GPU reading: the busiest card, over its line on the window. */
+export function GraphicsReading({ graphics, over }: { graphics: Graphics; over: string }) {
   const tile = gpuTile(graphics.cards)
   const color = graphics.series[0]?.color ?? "var(--chart-3)"
   const trend = gpuTrend(graphics.rows, graphics.series)
   const memShare =
     tile.memoryUsed !== null && tile.memoryTotal ? (tile.memoryUsed / tile.memoryTotal) * 100 : null
+  const tone = tile.busy !== null ? utilisationTone(tile.busy) : "default"
   return (
-    <StatTile
-      label={
-        <>
-          <SeriesKey color={color} />
-          GPU
-        </>
-      }
-      meterLabel="GPU"
-      value={
-        tile.busy !== null ? (
-          <LiveFigure value={tile.busy} decimals={0} unit="%" />
-        ) : (
-          <span className="text-muted-foreground">not measured</span>
-        )
-      }
-      tone={tile.busy !== null ? utilisationTone(tile.busy) : "default"}
-      trend={
-        trend.length < 2 ? undefined : (
-          <TileTrend values={trend} max={100} color={color} label={`GPU over ${over}`} />
-        )
-      }
-      meter={trend.length < 2 && tile.busy !== null ? tile.busy : undefined}
+    <ReadingLine
+      mark={<ReadingMark tone={tone} hue={color} glyph={Monitoring} />}
+      name="GPU"
       hint={tile.hint}
-      trailing={memShare !== null ? `${percent(memShare, 0)} memory` : undefined}
-    />
+      trend={
+        trend.length >= 2 ? (
+          <TileTrend values={trend} max={100} color={color} label={`GPU over ${over}`} />
+        ) : tile.busy !== null ? (
+          <ReadingLevel value={tile.busy} tone={tone} label="GPU" />
+        ) : undefined
+      }
+    >
+      {tile.busy !== null ? (
+        <>
+          <span className="numeric">
+            <LiveFigure value={tile.busy} decimals={0} unit="%" />
+          </span>{" "}
+          busy
+        </>
+      ) : (
+        <span className="text-muted-foreground">Busy not measured</span>
+      )}
+      {memShare !== null && (
+        <span className="numeric text-muted-foreground"> · {percent(memShare, 0)} memory</span>
+      )}
+    </ReadingLine>
   )
 }
 

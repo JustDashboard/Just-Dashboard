@@ -20,7 +20,7 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
 import { EmptyNote, ErrorState } from "@/components/state"
-import { StatGrid, StatTile, TileBand } from "@/components/stat-tile"
+import { NoReading, ReadingLevel, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Status } from "@/components/status-dot"
 import { TileTrend } from "@/components/sparkline"
 import { LiveBytes, SeriesKey } from "@/components/live-figure"
@@ -116,9 +116,10 @@ export function NetworkOverview({
 }
 
 /**
- * In and out on the network's bridge now, each with its last two minutes, as
- * a container's Resources are drawn; and the subnet's addresses beside them
- * where that count is worth reading (`addressReading`).
+ * In and out on the network's bridge now, each a reading line with its last
+ * two minutes at its end, and the subnet's addresses beside them where that
+ * count is worth reading (`addressReading`). They were `StatTile`s, a figure
+ * over a unit; a reading page carries no row of tiles (§15 pass 2).
  */
 function Traffic({
   device,
@@ -132,7 +133,6 @@ function Traffic({
   const traffic = useLiveTraffic(active)
   const points = traffic.series[device]?.slice(-TREND_POINTS)
   const newest = points?.at(-1)
-  const waiting = <span className="text-muted-foreground">—</span>
   return (
     <Section
       title="Traffic"
@@ -146,63 +146,83 @@ function Traffic({
         )
       }
     >
-      <StatGrid columns={addresses ? 3 : 2} dense data-testid="network-traffic">
-        <StatTile
-          label={
-            <>
-              <SeriesKey color={RX} />
-              In
-            </>
-          }
-          value={newest ? <LiveBytes value={newest.rx} suffix="/s" /> : waiting}
+      <ReadingLines data-testid="network-traffic">
+        <ReadingLine
+          mark={null}
+          name={<TrafficKey way="in" />}
           trend={
-            // The band is kept while the first points are on their way, so
-            // the tile is its final height from the start.
-            <TileBand>
-              {points && (
-                <TileTrend
-                  values={points.map((point) => point.rx)}
-                  color={RX}
-                  label="In over the last two minutes"
-                />
-              )}
-            </TileBand>
+            points && (
+              <TileTrend
+                values={points.map((point) => point.rx)}
+                color={RX}
+                label="In over the last two minutes"
+              />
+            )
           }
-        />
-        <StatTile
-          label={
-            <>
-              <SeriesKey color={TX} />
-              Out
-            </>
-          }
-          value={newest ? <LiveBytes value={newest.tx} suffix="/s" /> : waiting}
+        >
+          {newest ? (
+            <span className="numeric">
+              <LiveBytes value={newest.rx} suffix="/s" />
+            </span>
+          ) : (
+            <NoReading>Reading the bridge</NoReading>
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={null}
+          name={<TrafficKey way="out" />}
           trend={
-            // The band is kept while the first points are on their way, so
-            // the tile is its final height from the start.
-            <TileBand>
-              {points && (
-                <TileTrend
-                  values={points.map((point) => point.tx)}
-                  color={TX}
-                  label="Out over the last two minutes"
-                />
-              )}
-            </TileBand>
+            points && (
+              <TileTrend
+                values={points.map((point) => point.tx)}
+                color={TX}
+                label="Out over the last two minutes"
+              />
+            )
           }
-        />
+        >
+          {newest ? (
+            <span className="numeric">
+              <LiveBytes value={newest.tx} suffix="/s" />
+            </span>
+          ) : (
+            <NoReading>Reading the bridge</NoReading>
+          )}
+        </ReadingLine>
         {addresses && (
-          <StatTile
-            label="Addresses"
-            meterLabel="Addresses taken"
-            value={<span className="numeric">{addresses.taken.toLocaleString()}</span>}
-            trailing={`of ${addresses.capacity.toLocaleString()}`}
-            tone={addresses.full ? "warning" : "default"}
-            meter={(addresses.taken / addresses.capacity) * 100}
-          />
+          <ReadingLine
+            mark={null}
+            name="Addresses"
+            trend={
+              <ReadingLevel
+                value={(addresses.taken / addresses.capacity) * 100}
+                tone={addresses.full ? "warning" : "default"}
+                label="Addresses taken"
+              />
+            }
+          >
+            <span className={cn("numeric", addresses.full && "text-warning")}>
+              {addresses.taken.toLocaleString()} of {addresses.capacity.toLocaleString()} taken
+            </span>
+          </ReadingLine>
         )}
-      </StatGrid>
+      </ReadingLines>
     </Section>
+  )
+}
+
+/**
+ * In or out's name with the key to its line at the line's end, the dot a
+ * chart's legend draws. No glyph on a mark before it: the operator had the
+ * glyph-marked reading lines taken out of this page with its picture (10 Dec
+ * 2026), so the lines here lead with their words.
+ */
+function TrafficKey({ way }: { way: "in" | "out" }) {
+  return (
+    <>
+      <SeriesKey color={way === "in" ? RX : TX} />
+      {way === "in" ? "In" : "Out"}
+    </>
   )
 }
 
@@ -536,18 +556,14 @@ function OverviewWaiting() {
   return (
     <div data-slot="network-overview" className={NETWORK_OVERVIEW_WAITING} aria-busy="true">
       <Section title="Traffic" actions={<Status tone="notice" label="Connecting…" />}>
-        <StatGrid columns={2} dense>
-          <StatTile
-            label="In"
-            value={<span className="text-muted-foreground">—</span>}
-            trend={<TileBand />}
-          />
-          <StatTile
-            label="Out"
-            value={<span className="text-muted-foreground">—</span>}
-            trend={<TileBand />}
-          />
-        </StatGrid>
+        <ReadingLines>
+          <ReadingLine mark={null} name={<TrafficKey way="in" />}>
+            <NoReading>Reading the bridge</NoReading>
+          </ReadingLine>
+          <ReadingLine mark={null} name={<TrafficKey way="out" />}>
+            <NoReading>Reading the bridge</NoReading>
+          </ReadingLine>
+        </ReadingLines>
       </Section>
       <Section title="Recent">
         <RecentWaiting />

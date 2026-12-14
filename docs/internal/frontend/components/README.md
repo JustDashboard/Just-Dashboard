@@ -247,9 +247,10 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ReadingLine`, `ReadingLines`, `readingLineHeight` | [Readings](readings.md) | `components/reading-line.tsx` | One reading as a sentence on a mark with its last hour, or the verb that answers it, at the end; two columns from `xl`; and the one height every state of a line keeps, for a line drawn by hand. | keep |
 | `ReadingMark` | [Readings](readings.md) | `components/reading-line.tsx` | A reading's glyph on its measure's hue, or on the tone of what is wrong with it. | keep |
 | `NoReading` | [Readings](readings.md) | `components/reading-line.tsx` | A reading that has not arrived, in the reading's own place and height. | keep |
+| `ReadingLevel` | [Readings](readings.md) | `components/reading-line.tsx` | A named meter at a reading line's end while it has no trend yet, at the trend's height. | keep |
 | `Sparkline` | [Readings](readings.md) | `components/sparkline.tsx` | A trend the width of a table cell, as one SVG path. | keep |
 | `TileTrend`, `isSteady`, `buildPath` | [Readings](readings.md) | `components/sparkline.tsx` | A reading's last hour at a tile's or a reading line's end; a steady series is a level line. | keep |
-| `StatTile`, `StatGrid` | [Readings](readings.md) | `components/stat-tile.tsx` | A headline figure, and a run of them as a table; only in a sanctioned headline set. | keep |
+| `StatTile`, `StatGrid` | [Readings](readings.md) | `components/stat-tile.tsx` | A headline figure, and a run of them as a table; only the Security day counts. | keep |
 | `StatButton` | [Readings](readings.md) | `components/stat-tile.tsx` | A tile whose press narrows what is under it (a lens's counts). | keep |
 | `TileBand` | [Readings](readings.md) | `components/stat-tile.tsx` | A tile's picture on the one line every tile of a row keeps for it. | keep |
 | `StatLink` | [Readings](readings.md) | `components/stat-tile.tsx` | A tile that was a link; a `Link` around a `StatTile` is. | retired (0.9.0) |

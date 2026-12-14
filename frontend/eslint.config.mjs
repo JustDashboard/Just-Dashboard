@@ -24,14 +24,10 @@ const NOT_YET = [
       "src/components/deploy/build-console.tsx": ["sweep"],
       "src/components/deploy/settings/domains.tsx": ["container-arbitrary"],
       "src/components/map/nodes.tsx": ["radius-arbitrary", "status-dot"],
-      "src/components/procs/cron-job-parts.tsx": ["stat-grid"],
       "src/components/procs/cron-jobs.tsx": ["status-dot", "toggle-group"],
       "src/components/procs/pm2-scale-dialog.tsx": ["icon-button"],
-      "src/components/procs/process-detail.tsx": ["stat-grid"],
       "src/components/procs/process-table.tsx": ["media-literal"],
       "src/components/procs/schedule-band.tsx": ["animate-pulse-status"],
-      "src/components/procs/service-views.tsx": ["stat-grid"],
-      "src/components/procs/timer-parts.tsx": ["stat-grid"],
       "src/components/shell/app-sidebar.tsx": ["status-dot"],
     },
   },
@@ -139,11 +135,6 @@ const NOT_YET = [
       "src/components/network/routing/route-tables.tsx",
       "src/components/network/vpn/tailnet-machines.tsx",
     ],
-  },
-  {
-    why: "A row of tiles still to be said in words (PRM-29).",
-    ids: ["stat-grid"],
-    files: ["src/components/deploy/run-railpack.tsx", "src/components/deploy/runtime-usage.tsx"],
   },
 ]
 

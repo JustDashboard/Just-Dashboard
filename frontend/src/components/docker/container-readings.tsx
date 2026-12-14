@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { ArrowRight } from "@/components/icons"
+import { ArrowRight, Connection, Cpu, Database, Layers } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
 import { containerRates } from "@/lib/container-usage"
@@ -9,11 +9,11 @@ import type { ContainerDetail, ContainerHistory, ContainerStats } from "@/lib/ty
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope, type SocketState } from "@/hooks/use-socket"
 import { Section } from "@/components/section"
-import { StatGrid, StatTile } from "@/components/stat-tile"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Status } from "@/components/status-dot"
 import { utilisationTone } from "@/components/meter"
 import { TileTrend } from "@/components/sparkline"
-import { HUE, LiveBytes, LiveFigure, SeriesKey } from "@/components/live-figure"
+import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { peak, trendOf } from "@/components/docker/container"
 
 /** The container's last two frames of Docker's stats, and whether more are coming. */
@@ -57,10 +57,12 @@ export function useContainerFrames(containerId: string, enabled: boolean): Conta
 }
 
 /**
- * What the container is using, as the four readings the host Overview opens
- * on: each figure gliding to Docker's frame every second, keyed by its line's
- * colour and carrying its last hour where a meter would be, so "is it busy"
- * and "has it been" are one glance.
+ * What the container is using, as the four reading lines the host Overview
+ * opens on: each figure gliding to Docker's frame every second in its
+ * sentence, its glyph on its measure's hue, and its last hour at the line's
+ * end, so "is it busy" and "has it been" are one glance. They were four
+ * `StatTile`s; a reading page carries no row of tiles (§15 pass 2), and the
+ * Usage tab says the same measures as lines.
  *
  * Memory with a ceiling is drawn against it, because the ceiling is where the
  * kernel kills it; without one it is a share of the host, which is a fact,
@@ -112,7 +114,10 @@ export function ContainerReadings({
     const top = peak(line)
     return top === undefined ? "Not running" : `Not running · peaked at ${format(top)}`
   }
-  const waiting = <span className="text-muted-foreground">—</span>
+  const waiting = <NoReading>{running ? "Waiting for Docker" : "Not running"}</NoReading>
+  const cpuTone =
+    cpuLimit > 0 && cpu !== undefined ? utilisationTone(cpu / cpuLimit) : ("default" as const)
+  const memTone = memLimited && shown ? utilisationTone(memShare) : ("default" as const)
 
   return (
     <Section
@@ -138,20 +143,10 @@ export function ContainerReadings({
         </div>
       }
     >
-      <StatGrid columns={4} dense data-testid="container-readings">
-        <StatTile
-          label={
-            <>
-              <SeriesKey color={HUE.cpu} />
-              CPU
-            </>
-          }
-          meterLabel="CPU"
-          value={cpu === undefined ? waiting : <LiveFigure value={cpu} decimals={1} unit="%" />}
-          tone={cpuLimit > 0 && cpu !== undefined ? utilisationTone(cpu / cpuLimit) : "default"}
-          trailing={
-            cpuLimit > 0 ? `of ${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "of a core"
-          }
+      <ReadingLines data-testid="container-readings">
+        <ReadingLine
+          mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone} />}
+          name="CPU"
           trend={<TileTrend values={cpuLine} label="CPU over the last hour" color={HUE.cpu} />}
           hint={
             !running
@@ -162,19 +157,23 @@ export function ContainerReadings({
                   }`
                 : "Waiting for Docker"
           }
-        />
-        <StatTile
-          label={
+        >
+          {cpu === undefined ? (
+            waiting
+          ) : (
             <>
-              <SeriesKey color={HUE.mem} />
-              Memory
+              <span className="numeric">
+                <LiveFigure value={cpu} decimals={1} unit="%" />
+              </span>{" "}
+              <span className="text-muted-foreground">
+                {cpuLimit > 0 ? `of ${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "of a core"}
+              </span>
             </>
-          }
-          meterLabel="Memory against its limit"
-          value={shown ? <LiveBytes value={shown.memUsage} /> : waiting}
-          tone={memLimited ? utilisationTone(memShare) : "default"}
-          trailing={memLimited ? `of ${bytes(memLimit)}` : shown ? "no limit" : undefined}
-          meter={memLimited && shown ? memShare : undefined}
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={<ReadingMark glyph={Layers} hue={HUE.mem} tone={memTone} />}
+          name="Memory"
           trend={<TileTrend values={memLine} label="Memory over the last hour" color={HUE.mem} />}
           hint={
             !running
@@ -185,16 +184,23 @@ export function ContainerReadings({
                   }`
                 : "Waiting for Docker"
           }
-        />
-        <StatTile
-          label={
+        >
+          {shown ? (
             <>
-              <SeriesKey color={HUE.net} />
-              Network
+              <span className="numeric">
+                <LiveBytes value={shown.memUsage} />
+              </span>{" "}
+              <span className="text-muted-foreground">
+                {memLimited ? `of ${bytes(memLimit)}` : "no limit"}
+              </span>
             </>
-          }
-          meterLabel="Network"
-          value={net === undefined || !running ? waiting : <LiveBytes value={net} suffix="/s" />}
+          ) : (
+            waiting
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
+          name="Network"
           trend={<TileTrend values={netLine} label="Network over the last hour" color={HUE.net} />}
           hint={
             !running
@@ -205,16 +211,18 @@ export function ContainerReadings({
                   ? "Shares the host's network"
                   : "Measuring"
           }
-        />
-        <StatTile
-          label={
-            <>
-              <SeriesKey color={HUE.disk} />
-              Disk I/O
-            </>
-          }
-          meterLabel="Disk I/O"
-          value={disk === undefined || !running ? waiting : <LiveBytes value={disk} suffix="/s" />}
+        >
+          {net === undefined || !running ? (
+            waiting
+          ) : (
+            <span className="numeric">
+              <LiveBytes value={net} suffix="/s" />
+            </span>
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
+          name="Disk I/O"
           trend={
             <TileTrend values={diskLine} label="Disk I/O over the last hour" color={HUE.disk} />
           }
@@ -225,8 +233,16 @@ export function ContainerReadings({
                 ? `read ${bytes(rates.read)}/s · write ${bytes(rates.write)}/s`
                 : "Measuring"
           }
-        />
-      </StatGrid>
+        >
+          {disk === undefined || !running ? (
+            waiting
+          ) : (
+            <span className="numeric">
+              <LiveBytes value={disk} suffix="/s" />
+            </span>
+          )}
+        </ReadingLine>
+      </ReadingLines>
     </Section>
   )
 }

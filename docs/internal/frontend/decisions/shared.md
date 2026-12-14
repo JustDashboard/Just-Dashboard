@@ -32,3 +32,34 @@ Since 0.7.5, automatic Attention/Needs attention sections, recommendation compar
 navigation attention marks have been removed. Historical layout examples
 below describe the earlier pages; their attention blocks are no longer part of those page passes.
 Requested diagnostic reports and operational validation remain.
+
+## The last rows of tiles (14 Dec 2026, #724)
+
+Issue #724 found pages still opening on, or carrying, a row of `StatTile`s after §15 pass 2 said a
+reading page has none. Each was said in words rather than named an exception; the Security pages'
+day counts, approved on 13 Dec 2026 (#717), are the one row left.
+
+- **Metrics.** The five readings are `ReadingLine`s in the Overview's words and hues ("38.0% busy",
+  "12 GB free", "0.42, 0.11 a core", "1.2 MB/s in", the disks' rate with how busy they are), each
+  with the window on screen at its end, a `ReadingLevel` meter where there is no trend yet, and on
+  a recorded range the delta against the window before at the end of its detail. A server with a
+  GPU adds a sixth line (`GraphicsReading`). The project Runtime's five, which the operator asked to
+  read as Metrics does, moved with it.
+- **A container's Overview.** Its four readings are the lines its Usage tab already drew (#696 took
+  that tab's five tiles out); #696's Overview kept tiles without the operator asking for them.
+- **A Docker network's Traffic.** In and out are lines led by their key dot and word, not a glyph
+  mark: the network page's own decision of 10 Dec 2026 took its glyph-marked reading lines out with
+  its picture. The address count is a line with its meter at the end.
+- **A process's Overview.** CPU, memory, disk, network and open files are lines; GPU memory leads
+  the Memory line's detail, and Open files ends on its meter against the limit.
+- **A log's Insights.** Lines, words, errors, warnings, the busiest minute and the clients are
+  lines; the errors and the warnings keep their press that narrows the lines (`PressedLine`, a
+  toggle laid over the line as `LensReadingLine` lays one), so the axe gate's two known
+  label-in-name misses on them went too.
+- **A run's Railpack step** is one sentence: the release pinned by digest, the provider and where it
+  came from, the packages resolved, the plan written or refused.
+- **A cron job's and a timer's pages** say Next run, This week, Last run and Took as lines.
+- **A service's Limits and security** says its exposure, what would lower it, what is in place and
+  who it runs as in two sentences over the settings list.
+
+The `stat-grid` lint rule's homes are now `stat-tile.tsx` and `security/day-counts.tsx` alone.

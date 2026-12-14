@@ -2,7 +2,7 @@
 
 A reading in words, a figure that moves, a band, a rank, a share and a chart (D4, D10).
 
-**Members:** `ReadingLine`, `ReadingLines`, `ReadingMark`, `NoReading` (`reading-line.tsx`);
+**Members:** `ReadingLine`, `ReadingLines`, `ReadingMark`, `ReadingLevel`, `NoReading` (`reading-line.tsx`);
 `StatTile`, `StatGrid`, `StatButton`, `TileBand` (`stat-tile.tsx`); `Meter`, `utilisationTone`
 (`meter.tsx`); `BarReading` (`bar-reading.tsx`, its arithmetic in `bar-reading-model.ts`);
 `RankList`, `RankSkeleton`, `SplitBar` (`rank-list.tsx`); `Sparkline`, `TileTrend`
@@ -14,7 +14,7 @@ A reading in words, a figure that moves, a band, a rank, a share and a chart (D4
 | You are saying | Use | Not |
 | --- | --- | --- |
 | One reading the page is opened for, in words | `ReadingLine` with a `ReadingMark` | a `StatTile` row |
-| A run of figures read across as a table, in a sanctioned headline set | `StatGrid` of `StatTile`s | tiles on a project's or the host's Overview |
+| A run of figures read across as a table, only the Security day counts | `StatGrid` of `StatTile`s | tiles on any other page |
 | A figure whose press narrows what is under it | `StatButton` | a tile wrapped in a button by hand |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
@@ -48,7 +48,10 @@ draws the measure's glyph on its own hue (`HUE.cpu`) and switches to the warning
 once the reading is past a line; `success` is not a reading's worry and draws as the hue.
 
 **States.** Every state is one height: the third line holds its place with no hint, and a reading
-that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place.
+that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place. A
+reading with no line across its window yet (a host that has just started sampling, a limit with no
+history) puts `ReadingLevel` where the trend goes: a named `Meter` at the trend's height, what a
+tile's `meter` was, so the line keeps its place when the trend lands.
 
 **Phone.** The trend hides below `sm`; the words wrap no further than the line's three rows.
 
@@ -94,13 +97,15 @@ below).
 then a meter or a trend, then at most one hint. `StatGrid` runs them with a hairline between and
 nothing around them.
 
-**Use when** the page is the sanctioned headline set, Metrics' five readings (processor, memory,
-load, network, disks), and each tile carries a sparkline or a meter and its tone. The Docker
-overview held one too until its tiles became facts on its identity line (2026-10-08); since 0.9.2 it
-draws neither tiles nor a band, only lists. A container's Resources and a Docker network's Traffic
-(in and out on its bridge, `docker/network-overview.tsx`, 0.9.3) are the other two sets, the lint
-rule's homes beside Metrics and a log lens. The Security day counts are the last
-(`security/day-counts.tsx`, `DayCounts`, 13 Dec 2026): sshd's and fail2ban's last 24 hours, a plain
+**Use when** the page is the one sanctioned headline set left, the Security day counts
+(`security/day-counts.tsx`, `DayCounts`, 13 Dec 2026, #717), the `stat-grid` lint rule's one home
+beside `stat-tile.tsx` itself. Every other set became reading lines or sentences on 14 Dec 2026
+(#724): Metrics' five readings, a container's Resources, a Docker network's Traffic (lines led by
+their key dot and words, no glyph mark, as the network page's own decision of 10 Dec 2026 keeps
+it), a process's readings, a project's Runtime, a log's Insights, a run's Railpack step, a cron
+job's and a timer's page and a service's exposure (*No row of tiles on a reading page* in the
+standard). The Docker overview's tiles went earlier, to facts on its identity line (2026-10-08).
+The day counts are sshd's and fail2ban's last 24 hours, a plain
 section, its title and hairline over four `StatButton`s in a `StatGrid` with no frame round them
 (D6), each figure in its count's hue over the day's trend and each a press that opens the log
 narrowed to its lines. A count of nothing is a plain 0 with no hue and no trend, and a quiet day
@@ -109,16 +114,17 @@ page is opened for, and nothing happening is one of their answers. While the log
 wait as the same tiles, a dash over an empty band (`DayCountsWaiting`). They were a table whose
 figures were body text, and the operator asked for the important things larger.
 
-A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
-audience, the Security day counts). Where the page draws the press's state, the pressed tile pressed
+A figure whose press narrows what is under it is a `StatButton` on the Security day counts; a
+log's Insights narrows its errors and warnings from reading lines with a pressed toggle over each
+(`PressedLine` in `logs/insights.tsx`, the way `LensReadingLine` does). Where the page draws the press's state, the pressed tile pressed
 again lets the narrowing go: sshd passes `DayCounts` the count its Log's own filter is narrowed to,
 so a tile is drawn pressed only where the Log took it, and fail2ban's tiles are plain presses. A log
 pane's own lens readings are `LensReadingLine`s (above), and Docker's Events counts its four
 outcomes as chips in its containers table's head, not tiles.
 
 **Not** on a project's Overview or the host's (the operator's rule: a logo, a sentence, one
-picture), and not as the row of bare grey tiles that opens a page (D4). Every other tile row is a
-page waiting for its pass (PRM-29). A tile that is a destination is a `Link` around a `StatTile`;
+picture), and not as a row of tiles on any other page (D4, *No row of tiles on a reading page*).
+A new set is an exception the standard names first. A tile that is a destination is a `Link` around a `StatTile`;
 `StatLink`, which drew that, went in 0.9.0.
 
 **Props.** `label`, `value`, `trailing` (a unit or a delta beside the figure), `meter` (0–100) or

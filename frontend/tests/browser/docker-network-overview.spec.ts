@@ -66,12 +66,13 @@ test("the Overview says what it carries, what happened and where it leads — no
 
   await expect(overview(page)).toBeVisible()
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(0)
+  // No row of tiles (§15 pass 2): a bridge's traffic is two reading lines.
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
   // A bridge's traffic, live, in and out with their trends.
   const traffic = section(page, "Traffic")
   await expect(traffic.getByText("Live", { exact: true })).toBeVisible({ timeout: 10_000 })
-  await expect(traffic.locator("[data-slot=stat-tile]")).toHaveCount(2)
+  await expect(traffic.locator("[data-slot=reading-line]")).toHaveCount(2)
   await expect(traffic.getByText(/\/s$/).first()).toBeVisible()
   // A /16 with four members: the count is Configuration's, not a tile here.
   await expect(traffic.getByText("Addresses")).toHaveCount(0)

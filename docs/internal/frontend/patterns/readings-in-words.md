@@ -21,9 +21,12 @@ Ask what the reader opened the page for, then put each figure in the first place
 | A series over time | a chart with Min / Mean / Max / Now under it | `ChartPanel` |
 | A pair of label and value about the thing | a stacked list | `DetailList` |
 
-A `StatTile` stays only in a set read across as a table, each tile with a sparkline or a meter and
-its tone: Metrics' five readings. A project's Overview has none
-(the operator's rule: a real logo, a sentence, one coloured picture).
+A `StatTile` stays only in the one set read across as a table that the standard names: the
+Security pages' day counts (approved 13 Dec 2026, #717). Metrics' five readings, a container's, a
+network's, a process's, a project's Runtime, a log's Insights and the schedule and service pages
+were tiles until 14 Dec 2026 (#724) and are reading lines or sentences now; a reading with no trend
+yet keeps a `ReadingLevel` meter where the trend goes. A project's Overview never had any (the
+operator's rule: a real logo, a sentence, one coloured picture).
 
 ## How it is said
 

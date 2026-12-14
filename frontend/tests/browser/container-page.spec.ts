@@ -33,9 +33,11 @@ test("a container opens on its identity, its live readings and the project it ru
   await expect(identity.getByText("Running", { exact: true })).toBeVisible()
   await expect(identity.getByText("healthy", { exact: true })).toBeVisible()
 
-  // Four readings off the container's own socket, the socket said to be live.
+  // Four reading lines off the container's own socket, the socket said to be
+  // live: no row of tiles (§15 pass 2).
   const readings = page.getByTestId("container-readings")
-  await expect(readings.locator("[data-slot=stat-tile]")).toHaveCount(4)
+  await expect(readings.locator("[data-slot=reading-line]")).toHaveCount(4)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.getByText("Live", { exact: true })).toBeVisible()
   await expect(readings.getByText("of 2.0 GB")).toBeVisible()
   await expect(readings.getByText("of 2 cores")).toBeVisible()

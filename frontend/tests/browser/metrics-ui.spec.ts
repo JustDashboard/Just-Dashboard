@@ -42,10 +42,13 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Metrics" })).toHaveClass(/sr-only/)
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
 
-  // The five readings that move, as the Overview draws them: hairlines
-  // between, nothing around, each over its line across the window on screen.
-  const tiles = page.locator("[data-slot=stat-tile]")
-  await expect(tiles).toHaveCount(5)
+  // The five readings that move, as the Overview draws them: reading lines,
+  // each figure in its sentence and its line across the window at the end.
+  // No row of tiles opens the page (§15 pass 2).
+  const lines = page.getByTestId("metrics-readings").locator("[data-slot=reading-line]")
+  await expect(lines).toHaveCount(5)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(lines.filter({ hasText: "Memory" })).toContainText("free")
   for (const name of ["CPU", "Memory", "Load", "Network", "Disk I/O"]) {
     await expect(page.getByRole("img", { name: `${name} over the last hour` })).toBeVisible()
   }
@@ -100,17 +103,17 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByText("nvme_Composite")).toBeVisible()
 })
 
-test("with no window to draw yet, each tile's bar is a meter named for what it measures", async ({
+test("with no window to draw yet, each reading's bar is a meter named for what it measures", async ({
   page,
 }) => {
   // A history with no points: a host that has just started sampling. The
-  // tiles fall back from their trend to a bar, and Disk I/O's bar is how busy
+  // lines fall back from their trend to a bar, and Disk I/O's bar is how busy
   // the disks are, not the rate its figure says. It was an unnamed meter.
   await page.route("**/api/v1/system/metrics/history**", (route) =>
     route.fulfill({ json: { ...history(Date.now() - 3_600_000, Date.now(), 20), points: [] } }),
   )
   await page.goto("/metrics")
-  const tiles = page.locator("[data-slot=stat-tile]")
+  const tiles = page.getByTestId("metrics-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   const meters = tiles.getByRole("meter")
   await expect(meters).toHaveCount(4)
@@ -265,8 +268,10 @@ test("an incident is the signals that came together, and pins or zooms the chart
 test("the window exports as a spreadsheet", async ({ page }) => {
   await page.goto("/metrics")
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
-  // The tiles compare this window with the one before it.
-  await expect(page.locator("[data-slot=stat-tile]", { hasText: "CPU" }).first()).toContainText("+")
+  // The readings compare this window with the one before it.
+  await expect(
+    page.getByTestId("metrics-readings").locator("[data-slot=reading-line]", { hasText: "CPU" }),
+  ).toContainText("+")
 
   const download = page.waitForEvent("download")
   await page.getByRole("button", { name: "Export CSV" }).click()
@@ -521,7 +526,9 @@ test("a server without a GPU has no Graphics anywhere and asks for none", async 
   await page.goto("/metrics")
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
   await expect(page.locator(".recharts-cartesian-grid").first()).toBeAttached({ timeout: 20_000 })
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(5)
+  await expect(
+    page.getByTestId("metrics-readings").locator("[data-slot=reading-line]"),
+  ).toHaveCount(5)
   await expect(page.getByRole("heading", { name: "Graphics" })).toHaveCount(0)
   await expect(page.getByTestId("graphics")).toHaveCount(0)
   await expect(page.getByText(/\bGPU\b/)).toHaveCount(0)
@@ -538,8 +545,8 @@ test("two GPUs are a reading and a section of their own", async ({ page }) => {
   await page.goto("/metrics")
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
 
-  // Six readings, as two rows of three.
-  const tiles = page.locator("[data-slot=stat-tile]")
+  // Six readings, as three rows of two lines.
+  const tiles = page.getByTestId("metrics-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(6)
   const tile = tiles.filter({ hasText: "GPU" })
   await expect(tile).toContainText("64%")
@@ -626,20 +633,21 @@ test("a card whose driver reads nothing is named and draws no empty chart", asyn
   await expect(
     section.getByRole("heading", { name: /GPU (utilisation|memory|temperature)/ }),
   ).toHaveCount(0)
-  // No figure and no driver that gives one: no tile reading "not measured"
-  // for as long as the server runs, and the row keeps its five.
-  await expect(page.locator("[data-slot=stat-tile]", { hasText: "Memory" }).first()).toBeVisible()
-  await expect(page.locator("[data-slot=stat-tile]", { hasText: "GPU" })).toHaveCount(0)
+  // No figure and no driver that gives one: no line reading "not measured"
+  // for as long as the server runs, and the run keeps its five.
+  const readings = page.getByTestId("metrics-readings").locator("[data-slot=reading-line]")
+  await expect(readings.filter({ hasText: "Memory" })).toBeVisible()
+  await expect(readings.filter({ hasText: "GPU" })).toHaveCount(0)
 })
 
-// GPU memory is memory the process holds, so the Memory tile reads it rather
-// than a sixth tile: the five chart hues key the five readings apart, Network
+// GPU memory is memory the process holds, so the Memory line reads it rather
+// than a sixth line: the five chart hues key the five readings apart, Network
 // among them, and a sixth could only repeat one.
 test("a process holding GPU memory reads it on its page", async ({ page }) => {
   await mockGpuHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/processes/2841")
-  const tiles = page.locator("[data-slot=stat-tile]")
+  const tiles = page.getByTestId("process-readings").locator("[data-slot=reading-line]")
   const memory = tiles.filter({ hasText: "Memory" })
   await expect(memory).toContainText("9.8 GB on the GPU", { timeout: 20_000 })
   await expect(memory).toContainText("412.0 MB swapped")
@@ -647,8 +655,9 @@ test("a process holding GPU memory reads it on its page", async ({ page }) => {
   await expect(tiles).toHaveCount(5)
   const keys = await tiles.evaluateAll((all) =>
     all.map((tile) => {
-      const dot = tile.querySelector<HTMLElement>("span[aria-hidden].rounded-full")
-      return dot ? getComputedStyle(dot).backgroundColor : null
+      // Each line's mark is drawn on its measure's hue, or its tone once past a line.
+      const mark = tile.querySelector<SVGElement>("svg")
+      return mark ? getComputedStyle(mark).color : null
     }),
   )
   expect(keys).not.toContain(null)

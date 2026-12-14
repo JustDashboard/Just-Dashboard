@@ -104,7 +104,8 @@ it cannot be one. The words are in `templates.ts` (unit-tested). The new-project
 Build settings offer Railpack beside the recipes, a Dockerfile and a static site, with its one-line
 description, its provider (Railpack's detection unless one is chosen) and its configuration file,
 and the run page reads a Railpack prepare step as what Railpack decided — the release, the provider,
-the packages it resolved, its plan's steps and start, and the images it builds from — with
+the packages it resolved and whether it wrote a plan in one sentence (four `StatTile`s until 14 Dec
+2026, #724), then its plan's steps and start, and the images it builds from — with
 Railpack's own errors first when it refused (`run-railpack.tsx`, its words in the unit-tested
 `railpack-model.ts`; [Railpack](../../deployments/recipes.md#railpack)). Runtime settings carries the
 release container's process flags under *Inside the container* — the user it runs as, a read-only
