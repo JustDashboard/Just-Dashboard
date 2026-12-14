@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { del, post } from "@/lib/api"
-import { relativeTime } from "@/lib/format"
+import { compactCount, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ProtectionBlocklist, ProtectionException } from "@/lib/types"
 import { LockOpen, Plus, Trash } from "@/components/icons"
@@ -23,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Cidr } from "@/components/address"
-import { compact } from "@/components/network/gateway/reading"
 import { EXPIRY_CHOICES, exceptionState, expiryFrom } from "@/components/network/protection/reading"
 import { useAuth } from "@/hooks/use-auth"
 
@@ -105,7 +104,9 @@ export function ExceptionList({
                 <>
                   {/* The figure has a column from `sm`; on a phone it leads
                       the line, which is cut at its end. */}
-                  <span className="numeric sm:hidden">{compact(e.packets)} let through · </span>
+                  <span className="numeric sm:hidden">
+                    {compactCount(e.packets)} let through ·{" "}
+                  </span>
                   {[
                     e.reason,
                     e.scope === "all" ? "every list and limit" : e.scopeName,
@@ -118,7 +119,7 @@ export function ExceptionList({
               trailing={
                 <>
                   <span className="numeric w-28 text-right font-mono text-micro text-muted-foreground max-sm:hidden">
-                    {compact(e.packets)} let through
+                    {compactCount(e.packets)} let through
                   </span>
                   <span className="flex sm:w-44">
                     <Status tone={state.tone} label={state.label} />

@@ -154,7 +154,7 @@ its name lit (`build-console.tsx`). On `/deploy/new` the GitHub App that is not 
 Credentials picture, small (`new-project/app-picture.tsx`), with Connect on the section's title line,
 the Git column ends on Import, and a shelf of one template stands beside its neighbours in the cards'
 columns. A subject's assistant whose settings cannot be read is the off state with *Try again*
-(`assistant/off.tsx`), a database's included. A line of facts that wraps is `deploy/fact-line.tsx`,
+(`assistant/off.tsx`), a database's included. A line of facts that wraps is `components/fact-line.tsx`,
 which never leaves a separator at a line's end.
 
 **Implementation:** `components/deploy/`; see

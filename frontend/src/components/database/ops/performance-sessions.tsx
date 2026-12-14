@@ -4,7 +4,7 @@ import { useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Cross, StopCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { bytes, duration, plural } from "@/lib/format"
+import { bytes, compactCount, duration, plural } from "@/lib/format"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
@@ -26,7 +26,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { compact } from "@/components/database/home/readings"
 import { EngineMark } from "@/components/database/kit"
 import type { KnownClient } from "@/components/database/clients"
 import { useKnownClients } from "@/components/database/use-known-clients"
@@ -600,7 +599,8 @@ function RunningQueries() {
                       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
                         {progress(query)}
                         <span className="numeric">
-                          {compact(query.rowsRead)} rows · {bytes(query.bytesRead)} read
+                          {compactCount(query.rowsRead, { exactBelow: 10_000 })} rows ·{" "}
+                          {bytes(query.bytesRead)} read
                         </span>
                         <span className="numeric">{bytes(query.memory)} held</span>
                       </div>
@@ -639,7 +639,7 @@ function RunningQueries() {
                         <TableCell className="px-2 py-2 text-right">{elapsed(query)}</TableCell>
                         <TableCell className="px-2 py-2">{progress(query)}</TableCell>
                         <TableCell className="numeric px-2 py-2 text-right">
-                          {compact(query.rowsRead)} rows
+                          {compactCount(query.rowsRead, { exactBelow: 10_000 })} rows
                           <span className="block text-hint text-muted-foreground">
                             {bytes(query.bytesRead)}
                           </span>
