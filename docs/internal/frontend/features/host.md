@@ -385,7 +385,7 @@ window has no chip), each narrowing the page (Failures counts what its filter sh
 OOM kills and health checks that turned unhealthy, an OOM kill and its exit once, `isFailure` and
 `failureCount` in `lib/docker-events.ts`). On a phone the chips wrap rather than scroll, their lines
 16px apart so a finger's 44px press boxes meet rather than overlap, and with no gutter to bleed into
-(`--strip-edge` none) no press box reaches past the strip into the head. The chips and the window were a band of two bar readings
+(`bleed={false}`) no press box reaches past the strip into the head. The chips and the window were a band of two bar readings
 (Outcomes, Recent; `event-band.tsx` (removed)) until `BarReading` was retired (#722). The table is worst first, each with its state now from Docker's listing, its window as a lane
 of outcome-coloured marks (a loop a red band), its failures, comebacks and who last acted on it, a
 row narrowing the feed and its name opening the container; and the feed, a plain section (a title,
