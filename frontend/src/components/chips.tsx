@@ -65,29 +65,10 @@ export function FilterChip({
 // gutter; until the page names it, the 20px Page draws below `md`.
 // `--strip-edge` names it, so the first and last chips' press boxes can reach
 // into it under a finger (globals.css); a caller that bleeds by another amount
-// names that instead of its own margin and padding.
+// names that instead of its own margin and padding, and one that pads its own
+// ends (`bleed={false}` in a bar) names the padding.
 const BLEED =
   "max-sm:[--strip-edge:var(--page-inset,1.25rem)] max-sm:-mx-[var(--strip-edge)] max-sm:px-[var(--strip-edge)]"
-
-// The room a chip's press box needs in a scrolling strip under a finger.
-// There `hit-area` reaches 8px past a 28px face, and a scroller clips what is
-// outside its padding box and holds what is below it as content. So the strip
-// pads 8px above and below, takes 16px back above with its margin and is drawn
-// 8px lower: in the layout it is still its 28px line, where it was, and every
-// press box is all of 44px inside the scroller. Only the margin above, so a
-// `space-y` stack's gap below the strip stays its own (PGP-06). The padding is
-// drawn over its neighbours, so the strip presses nothing itself, only what
-// is in it; the chips' press boxes reach across the gaps between them and into
-// the strip's bleed (globals.css), so a thumb that starts a swipe anywhere on
-// the line still moves it. Under a mouse a press box is the face (no reach),
-// so none of this is needed there and the strip is a plain scroller: a wheel
-// anywhere over it scrolls it.
-const ROOM_PHONE =
-  "max-sm:pointer-coarse:relative max-sm:pointer-coarse:top-2 max-sm:pointer-coarse:-mt-4 max-sm:pointer-coarse:py-2 max-sm:pointer-coarse:pointer-events-none max-sm:pointer-coarse:[&>*]:pointer-events-auto"
-// The same at every width, for a strip that is one scrolling line from `sm` up
-// too (`oneLine`), which a tablet's finger presses.
-const ROOM_ALWAYS =
-  "pointer-coarse:relative pointer-coarse:top-2 pointer-coarse:-mt-4 pointer-coarse:py-2 pointer-coarse:pointer-events-none pointer-coarse:[&>*]:pointer-events-auto"
 
 /**
  * A run of `FilterChip`s.
@@ -111,17 +92,22 @@ const ROOM_ALWAYS =
  * under a thumb that swiped it along. The strip clipped that reach and still
  * held the part below as content, 36px of scroller showing 28, so a focused
  * chip scrolled into view could lift its row by 8px, and a chip pressed only
- * as its face. Under a finger the strip makes the room itself (`ROOM_PHONE`):
- * the same 28px in the layout, 44px for every press box. A caller's own
- * vertical padding or margin there would undo that, so a strip that wants
- * space around it stands in a box that has it.
+ * as its face. Under a finger the strip makes the room itself, and lets a
+ * swipe start anywhere on its line (`[data-chip-strip]` in globals.css): the
+ * same 28px in the layout, 44px for every press box. It sets its own vertical
+ * padding and margin there, so a strip that wants space around it stands in
+ * a box that has it.
+ *
+ * Its chips stand 6px apart; a caller that spaces them wider sets
+ * `--strip-gap`, which is what a finger's press boxes reach across, rather
+ * than a `gap-x-*` of its own.
  *
  * `bleed={false}` keeps the strip in its box, for a strip inside a form, a
  * dialog or a pane, which has no page gutter to reach into.
  *
  * `oneLine` keeps it one scrolling line from `sm` up too, for a strip in a
  * bar beside other controls (a log's lens, a statement list, the request
- * log), and makes the room under a finger at every width.
+ * log).
  */
 export function ChipStrip({
   bleed = true,
@@ -132,11 +118,9 @@ export function ChipStrip({
   return (
     <div
       data-chip-strip=""
-      data-one-line={oneLine || undefined}
       className={cn(
-        "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden",
+        "flex min-w-0 [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",
-        oneLine ? ROOM_ALWAYS : ROOM_PHONE,
         bleed && BLEED,
         oneLine ? "sm:flex-nowrap sm:overflow-x-auto" : "sm:flex-wrap sm:overflow-visible",
         className,
