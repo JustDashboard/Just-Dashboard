@@ -3,7 +3,7 @@ import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
-import { mockOverview, mockShowcase } from "./proxy-fixtures"
+import { mockOverview } from "./proxy-fixtures"
 import { risen } from "./risen"
 
 /**
@@ -335,13 +335,6 @@ test.describe("under a finger at 390", () => {
     const arrowBox = (await right.boundingBox())!
     expect(arrowBox.x).toBeGreaterThanOrEqual(scroller.x + scroller.width)
     await expectTargets(strip, "window strip")
-  })
-
-  test("the proxy's site-band", async ({ page }) => {
-    await mockShowcase(page)
-    await page.goto("/proxy/sites")
-    await risen(page)
-    await expectTargets(page.locator("[data-slot=site-band]"), "site-band")
   })
 
   // The overview's band went on 11 Dec 2026; a thumb presses its site cards,

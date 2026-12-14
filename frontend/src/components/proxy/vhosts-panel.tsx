@@ -60,7 +60,6 @@ import { RouteResolver } from "@/components/proxy/route-resolver"
 import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useNewSiteLink } from "@/components/proxy/site-link"
 import { UnknownHostsFact } from "@/components/proxy/default-site"
-import { SiteBand } from "@/components/proxy/site-band"
 import {
   siteApp,
   siteTraffic,
@@ -1059,9 +1058,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           they front, beside the name the verdict — a press of which narrows
           the rows to exactly what it counts — then the engines, how many
           serve and on TLS and the hour's requests, and at its far end the
-          command that adds a site with the rest behind the menu. Four tiles
-          stood here, each one count with no site named in it; site-band.tsx
-          says where each went. The marks stand in the line's own 40px tile,
+          command that adds a site with the rest behind the menu. The rows
+          under it carry each site's hour, certificate and upstream in their
+          columns, and a chip's count says how many need looking at: the
+          three bars that stood between (traffic, certificates, applications)
+          said the same things again and went with BarReading (#722). The
+          marks stand in the line's own 40px tile,
           so on a phone its row is as tall as the loading line's. */}
       <IdentityHeader
         className="animate-rise"
@@ -1113,7 +1115,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       />
 
       {/* The rows stay on a failed read, and would pass for what nginx
-          serves now: the readings and cards below are from the last good one. */}
+          serves now: the rows below are from the last good one. */}
       {error && (
         <Notice live="alert" tone="warning" icon={Warning} title="Could not read the sites again">
           <p className="break-words">{failure?.message}</p>
@@ -1171,20 +1173,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             pendingPoll.refresh()
           }}
           onOutput={(title, text) => setOutput({ title, output: text })}
-        />
-      )}
-
-      {hosts.length > 0 && (
-        <SiteBand
-          hosts={hosts}
-          appOf={appOf}
-          healthOf={(v) => siteUpstreams(v, upstreamPoll.data)}
-          traffics={traffics}
-          traffic={trafficPoll.data}
-          trafficError={trafficPoll.error}
-          certs={certPoll.data}
-          certsLoading={certPoll.loading}
-          onChip={setChip}
         />
       )}
 

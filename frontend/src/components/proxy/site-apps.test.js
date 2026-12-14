@@ -1,15 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-  certCounts,
-  certRows,
-  certTone,
-  errorTone,
-  listenerAt,
-  siteApp,
-  siteHue,
-  trafficShares,
-  upstreamEndpoint,
-} from "./site-apps"
+import { listenerAt, siteApp, upstreamEndpoint } from "./site-apps"
 
 const vhost = (overrides) => ({
   name: "app.example.com",
@@ -38,22 +28,6 @@ const listener = (overrides) => ({
   reach: "loopback",
   network: "loopback",
   exposed: false,
-  ...overrides,
-})
-
-const cert = (overrides) => ({
-  name: "app.example.com",
-  path: "/etc/letsencrypt/live/app.example.com/fullchain.pem",
-  domains: ["app.example.com"],
-  issuer: "R11",
-  notBefore: "2026-09-01T00:00:00Z",
-  notAfter: "2026-11-30T00:00:00Z",
-  daysLeft: 50,
-  expired: false,
-  expiring: false,
-  selfSigned: false,
-  source: "certbot",
-  usedBy: ["app.example.com"],
   ...overrides,
 })
 
@@ -128,112 +102,5 @@ describe("siteApp", () => {
     const health = [{ address: "127.0.0.1:3000", owner: "grafana-server", state: "up" }]
     expect(siteApp(vhost({}), [], health).product).toBe("grafana")
     expect(siteApp(vhost({ upstreams: [] }), [], [])).toBeUndefined()
-  })
-})
-
-test("a site's hue is stable and never a state's", () => {
-  expect(siteHue("App.example.com")).toBe(siteHue("app.example.com"))
-  for (const name of ["a", "b", "c", "grafana", "git", "n8n", "cloud", "home"]) {
-    expect(["var(--tag-red)", "var(--tag-amber)", "var(--tag-slate)"]).not.toContain(siteHue(name))
-  }
-})
-
-describe("trafficShares", () => {
-  const traffic = {
-    observedAt: "2026-10-10T00:00:00Z",
-    sites: [
-      {
-        site: "a",
-        file: "",
-        status: "available",
-        requests: 10,
-        errorRate: 0,
-        bytes: 0,
-        complete: true,
-      },
-      {
-        site: "b",
-        file: "",
-        status: "available",
-        requests: 90,
-        errorRate: 0,
-        bytes: 0,
-        complete: true,
-      },
-      {
-        site: "c",
-        file: "",
-        status: "available",
-        requests: 0,
-        errorRate: 0,
-        bytes: 0,
-        complete: true,
-      },
-      {
-        site: "d",
-        file: "",
-        status: "unavailable",
-        requests: 0,
-        errorRate: 0,
-        bytes: 0,
-        complete: true,
-      },
-    ],
-  }
-
-  test("busiest first, quiet and unread counted apart", () => {
-    const shares = trafficShares(
-      ["a", "b", "c", "d"].map((name) => vhost({ name })),
-      traffic,
-    )
-    expect(shares.busy.map((s) => s.vhost.name)).toEqual(["b", "a"])
-    expect(shares.total).toBe(100)
-    expect(shares.quiet).toBe(1)
-    expect(shares.unread).toBe(1)
-  })
-
-  test("no summary is no reading, not a quiet hour", () => {
-    expect(trafficShares([vhost({})], undefined)).toBeUndefined()
-  })
-})
-
-test("errorTone", () => {
-  expect(errorTone(0.004)).toBeUndefined()
-  expect(errorTone(0.02)).toBe("warning")
-  expect(errorTone(0.18)).toBe("danger")
-})
-
-describe("certRows", () => {
-  test("soonest first, with plain HTTP and unread certificates counted", () => {
-    const sites = [
-      vhost({ name: "late.example.com" }),
-      vhost({ name: "soon.example.com" }),
-      vhost({ name: "caddy-route", kind: "caddy", path: "" }),
-      vhost({ name: "plain.example.com", tls: false }),
-      vhost({ name: "off.example.com", enabled: false }),
-    ]
-    const certs = [
-      cert({ name: "late", path: "/l", usedBy: ["late.example.com"], daysLeft: 80 }),
-      cert({ name: "soon", path: "/s", usedBy: ["soon.example.com"], daysLeft: 6 }),
-      cert({ name: "off", path: "/o", usedBy: ["off.example.com"], daysLeft: 1 }),
-    ]
-    const read = certRows(sites, certs)
-    expect(read.rows.map((r) => r.vhost.name)).toEqual(["soon.example.com", "late.example.com"])
-    expect(read.plain.map((v) => v.name)).toEqual(["plain.example.com"])
-    expect(read.unknown).toBe(1)
-    expect(read.tls).toBe(3)
-  })
-
-  test("the tones, and the bar's count of each", () => {
-    const valid = cert({ daysLeft: 50 })
-    const due = cert({ daysLeft: 9 })
-    const renewing = cert({ daysLeft: 25, expiring: true })
-    const expired = cert({ daysLeft: -1, expired: true })
-    expect(certTone(valid)).toBeUndefined()
-    expect(certTone(due)).toBe("warning")
-    expect(certTone(renewing)).toBe("warning")
-    expect(certTone(expired)).toBe("danger")
-    const rows = [valid, due, renewing, expired].map((c) => ({ vhost: vhost({}), cert: c }))
-    expect(certCounts(rows)).toEqual({ valid: 1, due: 2, expired: 1 })
   })
 })

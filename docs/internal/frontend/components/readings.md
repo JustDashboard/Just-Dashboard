@@ -376,7 +376,7 @@ of one bar and keep their own shapes.
   (`scale-115`), with no rule under it. **One rule for what scales: a mark's picture, never its
   words.** The picture is the mark's outermost graphic: a glyph, an image, a dot (a live one too), or
   a tile, which scales whole with its logo inside it so the logo keeps its margin. Words beside a
-  dot, and a count drawn as a mark (`proxy/site-band.tsx`), keep the strip's hint size. Until 0.8.6 each mark sat on a short rule in its part's
+  dot, and a count drawn as a mark, keep the strip's hint size. Until 0.8.6 each mark sat on a short rule in its part's
   colour, which made the strip read as a row of tabs; it was removed at the operator's request. The
   colour is the span's alone: the line has no colour bar before its name (removed in 0.9.1, see
   [*No colour bars*](../standard.md#the-operators-decisions)), and a pointed or pressed mark takes

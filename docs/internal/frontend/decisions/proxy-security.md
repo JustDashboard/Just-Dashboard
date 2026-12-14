@@ -219,7 +219,7 @@ above the other below that.
 ## The proxy draws routes, engines and authorities (from §14)
 
 **The proxy section draws routes, engines and authorities.** All seven pages stay in the reading
-register. Sites opens on its identity line and the site band (§15, *The proxy's Sites page*); what
+register. Sites opens on its identity line, with the list straight under it (§15, *The proxy's Sites page*); what
 the reader has to act on first — a failed read, nginx not running, changes on disk nginx has not
 loaded, with Test config and Reload nginx — stands under the line as a `Notice`. No page of the section
 begins with a row of tiles since 0.8.7; each opens on its identity line. The overview took §15's exit
@@ -767,9 +767,8 @@ sign-ins with the refused ones.
 The proxy's Sites page took the exit in 0.7.1, at the operator's request, because it had no
 life: four grey counts — sites, on TLS, plain HTTP, disabled — over a grid of cards that each
 drew the same nginx mark, so a Grafana and a blog read alike. Each figure went where it is said
-better. Sites is the identity line's *12 sites* and the All chip; On TLS the line's fact and the
-Certificates block's head; Plain HTTP a chip, a cause in the verdict and a press under the
-Certificates block that narrows to it; Disabled a fact in the line — with the sites nginx still
+better. Sites is the identity line's *12 sites* and the All chip; On TLS the line's fact; Plain
+HTTP a chip and a cause in the verdict; Disabled a fact in the line — with the sites nginx still
 serves until it reloads said beside it in amber — and a chip. The line is `HostIdentity`: the
 host's sites drawn as the applications they front, the commonest first, then the host's name,
 the engines with their versions, how many sites serve (none of a stopped engine's, none nginx
@@ -777,19 +776,18 @@ has not loaded), how many are on TLS and the hour's requests; at its right end t
 how many sites need attention, said by the worst thing about each (a broken link or an
 application refusing connections red, plain HTTP, a parked site or a change not live amber), a
 press of which narrows the cards to exactly them through a *Needs attention* chip — beside
-Export all, Import and New site. Under it `components/proxy/site-band.tsx` answers what the
-tiles never did, in three bar readings (§10): **Traffic**, the hour's requests as spans of one bar
-in each site's hue with the busiest five named, a 5xx share on the line in amber from 1% and red
-from 5%; **Certificates**, the enabled TLS sites' certificates counted expired, due for renewal and
-valid on one bar, worst first, the line naming the soonest to end in that standing with its days
-left; and **Applications**, what the sites stand in front of drawn as itself, those refusing
-connections first, the line carrying the health check's answer. A press opens its site. Until
-0.8.5 Traffic's five and Certificates' five soonest were rows under their bars, the second on a
-`StandingBar` (removed after 0.8.5). What a site fronts is read off the Ports page's
+Export all, Import and New site. From 0.7.1 to 0.9.3 three bar readings (§10) stood under the
+line in `components/proxy/site-band.tsx`: **Traffic**, the hour's requests as one bar in each
+site's hue with the busiest five named; **Certificates**, the TLS sites' certificates counted
+expired, due and valid; and **Applications**, what the sites stand in front of with whether each
+answers. They went with `BarReading` (#722, 14 Dec 2026), and nothing took their place, since
+each said again what the rows already carry: a site's hour, certificate and upstream are its
+row's columns (the Traffic sort puts the busiest first), and *Upstream down*, *Cert expiring* and
+*Plain HTTP* are chips whose counts say how many need looking at and whose press narrows the list
+to them. What a site fronts is read off the Ports page's
 sockets (`components/proxy/site-apps.ts`, unit-tested): the container's image, else the program,
 else its unit — never the port alone, so an upstream nothing on the list names keeps the
-engine's mark. A site's hue is a lane hue without slate, the bar's muted "everything else"; the
-card's edge carries none (0.7.5, at the operator's request: the stripe read as noise). The card leads with the application tucked over its engine
+engine's mark. The card's edge carries no hue (0.7.5, at the operator's request: the stripe read as noise). The card leads with the application tucked over its engine
 (`ProductLogos`), names it in its second line and at the route's far end beside the address, and
 draws a static site's directory as *Files* and a redirect's target as *Redirects to* where both
 read "Served by configuration"; its hour is a short bar against the busiest site's. A site

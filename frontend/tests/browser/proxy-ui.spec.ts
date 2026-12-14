@@ -152,7 +152,7 @@ test("a site's card says whether it answers, how it is encrypted and what it car
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com$/)
 })
 
-test("/proxy/sites keeps the band's blocks and height while the traffic summary lands", async ({
+test("/proxy/sites draws no band, and its list stays put while the traffic summary lands", async ({
   page,
 }) => {
   await mockProxy(page, { included: true })
@@ -180,26 +180,26 @@ test("/proxy/sites keeps the band's blocks and height while the traffic summary 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/proxy/sites")
 
-  const band = page.locator("[data-slot=site-band]")
-  const blocks = band.locator("[data-slot=bar-reading]")
-  await expect(blocks).toHaveCount(3)
-  const traffic = band.getByRole("region", { name: "Traffic", exact: true })
-  await expect(traffic).toContainText("Reading the sites' access logs")
+  // The three bars over the list (traffic, certificates, applications) went
+  // with BarReading (#722): each site's hour, certificate and upstream are
+  // its row's columns, and a chip's count says how many need looking at.
+  const sites = page.getByRole("region", { name: "Sites", exact: true })
+  const app = sites.locator("[data-slot='choice-row']").filter({ hasText: "app.example.com" })
+  await expect(app).toBeVisible()
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=site-band]")).toHaveCount(0)
   await risen(page)
-  const heights = await blocks.evaluateAll((all) =>
-    all.map((block) => block.getBoundingClientRect().height),
-  )
-  expect(new Set(heights).size).toBe(1)
-  const before = await band.boundingBox()
+  const before = await sites.boundingBox()
 
   land()
-  await expect(traffic).toContainText("requests in the hour")
-  await expect(blocks).toHaveCount(3)
+  await expect(app.locator("[data-slot=site-hour]")).toContainText("1.2k")
   await risen(page)
-  expect(await band.boundingBox()).toEqual(before)
+  expect((await sites.boundingBox())?.y).toBe(before?.y)
 })
 
-test("/proxy/sites reads each standing and application on the band's line", async ({ page }) => {
+test("/proxy/sites counts the sites whose application refuses, and its chip narrows to them", async ({
+  page,
+}) => {
   await mockProxy(page, { included: true })
   await page.route("**/api/v1/proxy/upstreams", (route) =>
     json(route, {
@@ -229,27 +229,15 @@ test("/proxy/sites reads each standing and application on the band's line", asyn
   )
   await page.goto("/proxy/sites")
 
-  const band = page.locator("[data-slot=site-band]")
-  const certificates = band.getByRole("region", { name: "Certificates" })
-  await expect(certificates.getByRole("listitem").first()).toBeVisible()
-  await expect(certificates.locator("[data-slot=bar-reading-line]")).toContainText(
-    /\d+ (valid|renewal due|expired)/,
-  )
-
-  const applications = band.getByRole("region", { name: "Applications" })
-  const line = applications.locator("[data-slot=bar-reading-line]")
-  // The one that does not answer leads.
-  await expect(line).toContainText("refused")
-  await applications.getByRole("link", { name: "Open app.example.com" }).hover()
-  await expect(line).toContainText("up 2 ms")
-  // The count at the strip's end narrows the list to them.
-  await applications.getByRole("button", { name: "1 refuses connections" }).click()
-  await expect(page.getByRole("button", { name: /Upstream down/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await applications.getByRole("link", { name: "Open app.example.com" }).click()
-  await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com$/)
+  const sites = page.getByRole("region", { name: "Sites", exact: true })
+  const rows = sites.locator("[data-slot='choice-row']")
+  const down = page.getByRole("button", { name: /Upstream down/ })
+  await expect(down).toContainText("1")
+  await down.click()
+  await expect(down).toHaveAttribute("aria-pressed", "true")
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText("legacy.example.com")
+  await expect(rows.first()).toContainText("upstream refused")
 })
 
 test("the raw editor reads its file afresh on every opening", async ({ page }) => {
