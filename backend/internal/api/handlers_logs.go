@@ -956,15 +956,6 @@ func splitDockerStamp(text string) (*time.Time, string) {
 	return nil, text
 }
 
-// dockerLine turns one line of a container's output into the viewer's line,
-// read through st when there is one.
-func dockerLine(l dockerx.LogLine, st *logsx.Stream) logsx.Line {
-	stamp, text := splitDockerStamp(l.Text)
-	var line logsx.Line
-	readDockerLine(&line, stamp, text, l, st, containerTag{})
-	return line
-}
-
 // containerTag is what a stack adds to each of its containers' lines: the
 // service as the source and as an attr, the short container id, and the lens
 // the container reads through when it is not the stack's.

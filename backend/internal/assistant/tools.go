@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -87,29 +86,6 @@ func Calls(blocks []Block) ([]ToolCall, error) {
 		return nil, ErrMalformedCall
 	}
 	return calls, nil
-}
-
-// maxToolResult bounds what one call answers with, as the schema text is
-// bounded: ten wide tables are still a known size.
-const maxToolResult = 30_000
-
-// DescribedText is a call's answer: the tables as the schema text writes
-// them, and a line for each name nothing answered to.
-func DescribedText(tables []Table, missing []string, focus string) string {
-	var b strings.Builder
-	for _, t := range tables {
-		text := tableText(t, focus)
-		if b.Len()+len(text) > maxToolResult {
-			fmt.Fprintf(&b, "(%s and the rest were left out: the answer was long enough)\n", qualified(t.Schema, t.Name, focus))
-			break
-		}
-		b.WriteString(text)
-		b.WriteString("\n")
-	}
-	for _, name := range missing {
-		fmt.Fprintf(&b, "No table or view is called %s.\n", name)
-	}
-	return strings.TrimSpace(b.String())
 }
 
 // Declined is what a call is answered with when the person did not allow it.
