@@ -135,9 +135,30 @@ test("the window narrows everything, and an arriving event is drawn", async ({ p
 
   const feed = page.getByRole("region", { name: "Event feed" })
   await expect(feed.getByText("redis started")).toBeVisible()
+  // The outcome chips count the window, so a shorter one counts fewer, and a
+  // kind it has none of has no chip.
+  const chips = page
+    .getByRole("region", { name: "Containers", exact: true })
+    .getByRole("group", { name: "Outcome" })
+    .getByRole("button")
+  const read = async () =>
+    Object.fromEntries(
+      (await chips.allTextContents()).map((text) => {
+        const [, kind, count] = /^(.*?)\s*(\d+)$/.exec(text.trim())!
+        return [kind, Number(count)]
+      }),
+    ) as Record<string, number>
+  await expect(chips.first()).toBeVisible()
+  const day = await read()
   await page.getByRole("radio", { name: "1h" }).click()
   await expect(feed.getByText("redis started")).toHaveCount(0)
   await expect(feed.getByText("worker ran out of memory")).toBeVisible()
+  await expect.poll(read).not.toEqual(day)
+  const hour = await read()
+  for (const [kind, count] of Object.entries(hour)) {
+    expect(count, kind).toBeGreaterThan(0)
+    expect(count, kind).toBeLessThanOrEqual(day[kind] ?? 0)
+  }
 
   mock.emit([
     {

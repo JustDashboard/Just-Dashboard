@@ -549,7 +549,9 @@ every container with each network it is on, its address there and the names it a
 "can the API reach the database" is whether two rows share a colour. The band went in December 2026, when
 `BarReading` was retired (#722): a network's traffic is its row's, the pool is a fact on the
 identity line (*9 of 31 address blocks taken*, the pools and the next free block in its tooltip),
-and who joined or left is the Events page's and each network's own Overview's. The sheet became a live
+and who joined or left is the Events page's and each network's own Overview's. A network's colour is
+now drawn in one place only, its name in the containers table, since the edge (0.9.1), the spans
+and the ticks are gone. The sheet became a live
 readout: four readings over the bridge's two minutes, the bridge wired to each member in the
 wiring vocabulary with a pulse while that member moves bytes, the members as a table, the settings.
 In 0.8.7 the sheet became a page (`components/docker/network-page.tsx`), on the process page's

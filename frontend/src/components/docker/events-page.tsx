@@ -628,6 +628,7 @@ function ReadingChips({
     // page's owner chips are: four chips are two short lines, and a scrolled
     // strip cut the last one off at the panel's edge.
     <ChipStrip
+      role="group"
       aria-label="Outcome"
       className="mr-auto max-sm:mx-0 max-sm:my-0 max-sm:flex-wrap max-sm:overflow-visible max-sm:px-0 max-sm:py-0"
     >
@@ -639,11 +640,7 @@ function ReadingChips({
           onClick={() => onReading(kind)}
         >
           {READING_LABEL[kind]}
-          <ChipCount
-            className={cn(
-              kind === "failures" && counts[kind] > 0 && "text-destructive opacity-100",
-            )}
-          >
+          <ChipCount className={cn(kind === "failures" && counts[kind] > 0 && "text-destructive")}>
             {counts[kind]}
           </ChipCount>
         </FilterChip>

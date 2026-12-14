@@ -107,9 +107,11 @@ export function networkOwner(
 }
 
 /**
- * A network's colour wherever it is drawn — its row's key, its span of the
- * traffic bar, its blocks of the address pool, a member's chip — so a network
- * is found across the page by its colour before its name is read. From the
+ * A network's colour where it is drawn — its name beside each container in
+ * the containers table — so the containers on one network are found by its
+ * colour before its name is read. Its row's edge, its span of the traffic bar
+ * and its blocks of the address pool went (the edge in 0.9.1, the band with
+ * `BarReading`, #722). From the
  * lane hues, which no state uses (§3); Docker's own three take slate, since
  * nothing about them is chosen.
  */
