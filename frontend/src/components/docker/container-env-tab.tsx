@@ -13,7 +13,7 @@ import { Section } from "@/components/section"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import { CODE } from "@/components/deploy/run-evidence"
+import { CODE } from "@/components/code"
 import { envKind, type EnvKind } from "@/components/docker/container"
 import {
   dotenv,

@@ -8,7 +8,7 @@ import { notify } from "@/lib/toast"
 import type { AccountLinkScope, AccountLinkStatus } from "@/lib/types"
 import { useNow } from "@/hooks/use-now"
 import { ScopeCards } from "@/components/account-link/scope-cards"
-import { ShellWords } from "@/components/deploy/run-evidence"
+import { ShellWords } from "@/components/code"
 import { Meter } from "@/components/meter"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
@@ -232,6 +232,3 @@ function Waiting({
     </Section>
   )
 }
-
-/** @deprecated import `CopyButton` from components/copy. */
-export { CopyButton }

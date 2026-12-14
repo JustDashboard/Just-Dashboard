@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { percent, relativeTime, timestamp } from "@/lib/format"
+import { compactCount, percent, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
@@ -24,7 +24,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { compact } from "@/components/database/home/readings"
 import { EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
 import { statementHref } from "@/components/database/ops/performance-address"
@@ -298,7 +297,7 @@ export function StatementsView() {
                             {shareWords(statement.share)}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
-                            {compact(statement.calls)}
+                            {compactCount(statement.calls, { exactBelow: 10_000 })}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
                             {millis(statement.meanMs)}
@@ -314,7 +313,7 @@ export function StatementsView() {
                           )}
                           {counted && (
                             <TableCell className="numeric px-2 py-2 text-right text-muted-foreground">
-                              {compact(statement.rows)}
+                              {compactCount(statement.rows, { exactBelow: 10_000 })}
                             </TableCell>
                           )}
                           {cached && (

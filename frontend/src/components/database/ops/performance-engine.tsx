@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
-import { bytes, duration, relativeTime, timestamp, plural } from "@/lib/format"
+import { bytes, compactCount, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { Disclosure } from "@/components/form"
@@ -22,7 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { compact } from "@/components/database/home/readings"
 import {
   readChMerges,
   readChMutations,
@@ -142,7 +141,7 @@ export function PartsView() {
                             {partition.parts.toLocaleString()}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
-                            {compact(partition.rows)}
+                            {compactCount(partition.rows, { exactBelow: 10_000 })}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
                             {bytes(partition.bytes)}
@@ -197,7 +196,7 @@ export function PartsView() {
                                 {part.table}
                               </TableCell>
                               <TableCell className="numeric px-2 py-2 text-right">
-                                {compact(part.rows)}
+                                {compactCount(part.rows, { exactBelow: 10_000 })}
                               </TableCell>
                               <TableCell className="numeric px-2 py-2 text-right">
                                 {bytes(part.bytes)}

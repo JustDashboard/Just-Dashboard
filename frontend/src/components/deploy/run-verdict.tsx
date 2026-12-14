@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils"
-import { Fact, FactLine } from "@/components/deploy/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { WireMark } from "@/components/wire/wire"
 import type { Verdict } from "@/components/deploy/run-verdicts"
 

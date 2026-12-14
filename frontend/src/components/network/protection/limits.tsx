@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
-import { calendarDate } from "@/lib/format"
+import { calendarDate, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { LimitProfile, ProtectionLimit, ProtectionPressure } from "@/lib/types"
 import { Pencil, ShieldCheck, Trash } from "@/components/icons"
@@ -21,7 +21,7 @@ import { Switch } from "@/components/ui/switch"
 import { Status } from "@/components/status-dot"
 import { Segments } from "@/components/segments"
 import { useAuth } from "@/hooks/use-auth"
-import { compact, totalWord } from "@/components/network/gateway/reading"
+import { totalWord } from "@/components/network/gateway/reading"
 import {
   limitFromProfile,
   limitProduct,
@@ -131,7 +131,7 @@ export function LimitList({
                     line, which is cut at its end. */}
                 <span className="numeric sm:hidden">
                   {!admin && (limit.enabled ? "in force · " : "off · ")}
-                  {compact(limit.packets)} refused{" · "}
+                  {compactCount(limit.packets)} refused{" · "}
                 </span>
                 {[limitSentence(limit), metersWord(limit)].filter(Boolean).join(" · ")}
               </>
@@ -146,7 +146,7 @@ export function LimitList({
                   className="numeric hidden w-24 text-right leading-tight sm:grid"
                   title={totalWord(limit.total, calendarDate)}
                 >
-                  <span className="text-body font-medium">{compact(limit.packets)}</span>
+                  <span className="text-body font-medium">{compactCount(limit.packets)}</span>
                   <span className="font-mono text-micro text-muted-foreground">refused</span>
                 </span>
                 {admin ? (

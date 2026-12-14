@@ -6,7 +6,7 @@ How a page says a few facts about a thing: in a line of words under its name, in
 **Members:** `FactLine`, `Fact`, `facts` (`components/fact-line.tsx`); `DetailList`, `Detail`
 (`components/detail-list.tsx`); `FormFacts`, `FormFact` (`components/form.tsx`, the forms family).
 **Deprecated, kept until their callers move:** `FactsLine` (`database/workbench/facts-line.tsx`,
-now drawn through `FactLine`), the re-export in `deploy/fact-line.tsx`, and `Metric`/`MetricStrip`,
+now drawn through `FactLine`), and `Metric`/`MetricStrip`,
 which now draw as `FormFact`/`FormFacts`.
 
 ## Which one

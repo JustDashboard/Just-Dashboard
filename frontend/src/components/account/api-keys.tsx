@@ -59,7 +59,7 @@ import {
 } from "@/components/account/key-list"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { ShellWords } from "@/components/deploy/run-evidence"
+import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
 import { cn } from "@/lib/utils"
 import { RoleChoice } from "@/components/account/role-choice"

@@ -6,7 +6,7 @@ import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CodeBracket, GridSquare } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { bytes, relativeTime, sharePercent, timestamp } from "@/lib/format"
+import { bytes, compactCount, relativeTime, sharePercent, timestamp } from "@/lib/format"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
@@ -20,7 +20,6 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
-import { compact } from "@/components/database/home/readings"
 import { EngineMark } from "@/components/database/kit"
 import { parseTableSegment, tableHref } from "@/components/database/ops/performance-address"
 import { STORAGE_LIMIT, readTableStats } from "@/components/database/ops/performance-api"
@@ -146,7 +145,10 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
           name={entry.table}
         />
       ),
-      sub: entry.rows < 0 ? "rows not counted" : `${compact(entry.rows)} rows`,
+      sub:
+        entry.rows < 0
+          ? "rows not counted"
+          : `${compactCount(entry.rows, { exactBelow: 10_000 })} rows`,
       figure: bytes(entry.totalBytes),
       figureSub: whole > 0 ? sharePercent(entry.totalBytes / whole) : undefined,
     }))
@@ -306,7 +308,9 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
                 {whole > 0 && ` · ${sharePercent(table.totalBytes / whole)} of the database`}
               </Fact>
               <Fact className="numeric">
-                {table.rows < 0 ? "rows not counted" : `${compact(table.rows)} rows`}
+                {table.rows < 0
+                  ? "rows not counted"
+                  : `${compactCount(table.rows, { exactBelow: 10_000 })} rows`}
               </Fact>
               {table.engine && <Fact className="font-mono">{table.engine}</Fact>}
               {table.kind && table.kind !== "table" && <Fact>{table.kind}</Fact>}
@@ -509,7 +513,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
                 {counted(table.seqRowsRead) !== undefined && (
                   <span className="text-muted-foreground">
                     {" "}
-                    · {compact(table.seqRowsRead)} rows read
+                    · {compactCount(table.seqRowsRead, { exactBelow: 10_000 })} rows read
                   </span>
                 )}
               </Detail>
@@ -518,7 +522,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
                 {counted(table.indexRowsRead) !== undefined && (
                   <span className="text-muted-foreground">
                     {" "}
-                    · {compact(table.indexRowsRead)} rows read
+                    · {compactCount(table.indexRowsRead, { exactBelow: 10_000 })} rows read
                   </span>
                 )}
               </Detail>

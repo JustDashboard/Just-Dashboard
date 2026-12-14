@@ -1,6 +1,6 @@
-import { bytes } from "@/lib/format"
+import { bytes, compactCount } from "@/lib/format"
 import type { ChartUnit, ChartView } from "@/components/database/home/charts"
-import { compact, perSecond } from "@/components/database/home/readings"
+import { perSecond } from "@/components/database/home/readings"
 import { chartRows, gauge, type Sample } from "@/components/database/home/samples"
 
 /**
@@ -29,7 +29,7 @@ export function said(unit: ChartUnit, value: number, label: string, whole = true
   const what = label.toLowerCase()
   switch (unit) {
     case "count":
-      return `${compact(value)} ${what}`
+      return `${compactCount(value, { exactBelow: 10_000 })} ${what}`
     case "rate":
       return `${perSecond(value)} ${what}${whole ? " a second" : ""}`
     case "bytes":
@@ -59,7 +59,7 @@ export function lineReading(view: ChartView, samples: readonly Sample[]): LineRe
   const ceiling = view.ceiling ? gauge(samples, view.ceiling) : undefined
   const words =
     first && newest !== undefined
-      ? `${said(view.unit, newest, first.label)}${ceiling && ceiling > 0 ? ` of ${compact(ceiling)}` : ""}`
+      ? `${said(view.unit, newest, first.label)}${ceiling && ceiling > 0 ? ` of ${compactCount(ceiling, { exactBelow: 10_000 })}` : ""}`
       : undefined
   const rest = others
     .flatMap((line) => {
