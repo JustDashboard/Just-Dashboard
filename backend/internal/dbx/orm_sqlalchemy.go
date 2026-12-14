@@ -188,354 +188,399 @@ func (s *sqlalchemyGen) columnType(m *ormTable, c *ormCol) pyType {
 		el := saType(saCore, "Enum", args, "str")
 		return s.array(el, t)
 	}
-	numeric := func() pyType {
-		if t.HasPrecision {
-			return saType(saCore, "Numeric", fmt.Sprintf("%d, %d", t.Precision, t.Scale), "decimal.Decimal")
-		}
-		return saType(saCore, "Numeric", "", "decimal.Decimal")
-	}
-	sized := func(module, name, py string) pyType {
-		if t.Length > 0 {
-			return saType(module, name, fmt.Sprintf("%d", t.Length), py)
-		}
-		return saType(module, name, "", py)
-	}
-	// SQLAlchemy's own stand-in for "no type", NullType, cannot be mapped: the
-	// ORM then looks for a type in the annotation and finds none. Text reads
-	// and writes whatever the driver hands over as a string.
-	unknown := func() pyType {
-		s.warn("%s.%s has type %s, which SQLAlchemy has no type for here; it is declared as Text.", s.label(m), c.Name, c.Type)
-		return saType(saCore, "Text", "", "str")
-	}
-
+	k := saColumn{s: s, m: m, c: c, t: t}
 	var out pyType
 	switch s.driver {
 	case DriverPostgres:
-		switch t.Kind {
-		case ormBool:
-			out = saType(saCore, "Boolean", "", "bool")
-		case ormInt16:
-			out = saType(saCore, "SmallInteger", "", "int")
-		case ormInt32:
-			out = saType(saCore, "Integer", "", "int")
-		case ormInt64:
-			out = saType(saCore, "BigInteger", "", "int")
-			if t.Name == "oid" {
-				out = saType(saPG, "OID", "", "int")
-			}
-		case ormFloat32:
-			out = saType(saCore, "REAL", "", "float")
-		case ormFloat64:
-			out = saType(saCore, "Double", "", "float")
-		case ormDecimal:
-			out = numeric()
-		case ormMoney:
-			out = saType(saPG, "MONEY", "", "str")
-		case ormChar:
-			out = sized(saCore, "CHAR", "str")
-		case ormVarchar:
-			out = sized(saCore, "String", "str")
-		case ormText:
-			out = saType(saCore, "Text", "", "str")
-			if t.Name == "citext" {
-				out = saType(saPG, "CITEXT", "", "str")
-			}
-		case ormUUID:
-			out = saType(saCore, "Uuid", "", "uuid.UUID")
-		case ormJSON:
-			out = saType(saCore, "JSON", "", "Any")
-			if t.Name == "jsonb" {
-				out = saType(saPG, "JSONB", "", "Any")
-			}
-		case ormBytes:
-			out = saType(saCore, "LargeBinary", "", "bytes")
-		case ormDate:
-			out = saType(saCore, "Date", "", "datetime.date")
-		case ormTime:
-			out = saType(saCore, "Time", "", "datetime.time")
-			if t.TZ {
-				out = saType(saCore, "Time", "timezone=True", "datetime.time")
-			}
-		case ormDateTime, ormDateTimeTZ:
-			var args []string
-			if t.Kind == ormDateTimeTZ {
-				args = append(args, "timezone=True")
-			}
-			if t.HasPrecision {
-				args = append(args, fmt.Sprintf("precision=%d", t.Precision))
-				out = saType(saPG, "TIMESTAMP", strings.Join(args, ", "), "datetime.datetime")
-			} else {
-				out = saType(saCore, "DateTime", strings.Join(args, ", "), "datetime.datetime")
-			}
-		case ormInterval:
-			out = saType(saCore, "Interval", "", "datetime.timedelta")
-		case ormNet:
-			out = saType(saPG, strings.ToUpper(t.Name), "", "str")
-		case ormBit:
-			args := ""
-			if t.Length > 0 {
-				args = fmt.Sprintf("%d", t.Length)
-			}
-			if t.Name == "varbit" {
-				args = strings.TrimPrefix(args+", varying=True", ", ")
-			}
-			out = saType(saPG, "BIT", args, "str")
-		case ormXML:
-			// PostgreSQL's xml has no SQLAlchemy type; it reads and writes as text.
-			out = saType(saCore, "Text", "", "str")
-		default:
-			if strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(c.Type), "[]"), "tsvector") {
-				out = saType(saPG, "TSVECTOR", "", "str")
-			} else {
-				out = unknown()
-			}
-		}
-
+		out = k.postgres()
 	case DriverMySQL:
-		unsigned := func(name, generic string) pyType {
-			if t.Unsigned {
-				return saType(saMySQL, name, "unsigned=True", "int")
-			}
-			if generic == "" {
-				return saType(saMySQL, name, "", "int")
-			}
-			return saType(saCore, generic, "", "int")
-		}
-		fsp := func(name string) pyType {
-			return saType(saMySQL, name, fmt.Sprintf("fsp=%d", t.Precision), "datetime.datetime")
-		}
-		switch t.Kind {
-		case ormBool:
-			out = saType(saCore, "Boolean", "", "bool")
-			if t.Name == "bit" {
-				out = saType(saMySQL, "BIT", "1", "int")
-			}
-		case ormInt8:
-			out = unsigned("TINYINT", "")
-		case ormInt16:
-			out = unsigned("SMALLINT", "SmallInteger")
-		case ormInt32:
-			if t.Name == "mediumint" {
-				out = unsigned("MEDIUMINT", "")
-			} else {
-				out = unsigned("INTEGER", "Integer")
-			}
-		case ormInt64:
-			out = unsigned("BIGINT", "BigInteger")
-		case ormFloat32:
-			out = saType(saCore, "Float", "", "float")
-		case ormFloat64:
-			out = saType(saCore, "Double", "", "float")
-		case ormDecimal:
-			out = numeric()
-		case ormChar:
-			out = sized(saCore, "CHAR", "str")
-		case ormVarchar:
-			out = sized(saCore, "String", "str")
-		case ormText:
-			out = saType(saCore, "Text", "", "str")
-			if t.Name != "text" {
-				out = saType(saMySQL, strings.ToUpper(t.Name), "", "str")
-			}
-		case ormJSON:
-			out = saType(saCore, "JSON", "", "Any")
-		case ormBytes:
-			switch t.Name {
-			case "binary":
-				out = sized(saCore, "BINARY", "bytes")
-			case "varbinary":
-				out = sized(saCore, "VARBINARY", "bytes")
-			case "blob":
-				out = saType(saCore, "BLOB", "", "bytes")
-			default:
-				out = saType(saMySQL, strings.ToUpper(t.Name), "", "bytes")
-			}
-		case ormBit:
-			out = saType(saMySQL, "BIT", fmt.Sprintf("%d", max(t.Length, 1)), "int")
-		case ormDate:
-			out = saType(saCore, "Date", "", "datetime.date")
-		case ormTime:
-			out = saType(saCore, "Time", "", "datetime.time")
-			if t.HasPrecision && t.Precision > 0 {
-				out = saType(saMySQL, "TIME", fmt.Sprintf("fsp=%d", t.Precision), "datetime.time")
-			}
-		case ormDateTime:
-			out = saType(saCore, "DateTime", "", "datetime.datetime")
-			if t.HasPrecision && t.Precision > 0 {
-				out = fsp("DATETIME")
-			}
-		case ormDateTimeTZ:
-			out = saType(saCore, "TIMESTAMP", "", "datetime.datetime")
-			if t.HasPrecision && t.Precision > 0 {
-				out = fsp("TIMESTAMP")
-			}
-		case ormYear:
-			out = saType(saMySQL, "YEAR", "", "int")
-		case ormSet:
-			out = saType(saMySQL, "SET", strings.Join(jsStrings(t.Values), ", "), "set[str]")
-		case ormUUID:
-			out = saType(saCore, "Uuid", "", "uuid.UUID")
-		default:
-			out = unknown()
-		}
-
+		out = k.mysql()
 	case DriverSQLite:
-		switch t.Kind {
-		case ormBool:
-			out = saType(saCore, "Boolean", "", "bool")
-		case ormInt8, ormInt16, ormInt32, ormYear:
-			out = saType(saCore, "Integer", "", "int")
-		case ormInt64:
-			out = saType(saCore, "BigInteger", "", "int")
-		case ormFloat32, ormFloat64:
-			out = saType(saCore, "Float", "", "float")
-		case ormDecimal, ormMoney:
-			out = numeric()
-		case ormChar, ormVarchar:
-			out = sized(saCore, "String", "str")
-		case ormJSON:
-			out = saType(saCore, "JSON", "", "Any")
-		case ormBytes:
-			out = saType(saCore, "LargeBinary", "", "bytes")
-		case ormDate:
-			out = saType(saCore, "Date", "", "datetime.date")
-		case ormTime:
-			out = saType(saCore, "Time", "", "datetime.time")
-		case ormDateTime, ormDateTimeTZ:
-			out = saType(saCore, "DateTime", "", "datetime.datetime")
-		default:
-			out = saType(saCore, "Text", "", "str")
-		}
-
+		out = k.sqlite()
 	case DriverMSSQL:
-		switch t.Kind {
-		case ormBool:
-			out = saType(saCore, "Boolean", "", "bool")
-		case ormInt8:
-			out = saType(saMSSQL, "TINYINT", "", "int")
-		case ormInt16:
-			out = saType(saCore, "SmallInteger", "", "int")
-		case ormInt32:
-			out = saType(saCore, "Integer", "", "int")
-		case ormInt64:
-			out = saType(saCore, "BigInteger", "", "int")
-		case ormFloat32:
-			out = saType(saCore, "REAL", "", "float")
-		case ormFloat64:
-			out = saType(saCore, "Float", "53", "float")
-		case ormDecimal:
-			out = numeric()
-		case ormMoney:
-			out = saType(saMSSQL, strings.ToUpper(t.Name), "", "decimal.Decimal")
-		case ormChar:
-			out = sized(saCore, "CHAR", "str")
-			if t.Name == "nchar" {
-				out = sized(saCore, "NCHAR", "str")
-			}
-		case ormVarchar:
-			out = sized(saCore, "String", "str")
-			if t.Name == "nvarchar" {
-				out = sized(saCore, "Unicode", "str")
-			}
-		case ormText:
-			out = saType(saCore, "Text", "", "str")
-			if t.Name == "ntext" {
-				out = saType(saMSSQL, "NTEXT", "", "str")
-			}
-		case ormUUID:
-			out = saType(saCore, "Uuid", "", "uuid.UUID")
-		case ormXML:
-			out = saType(saMSSQL, "XML", "", "str")
-		case ormBytes:
-			switch t.Name {
-			case "binary":
-				out = sized(saCore, "BINARY", "bytes")
-			case "varbinary":
-				out = sized(saCore, "VARBINARY", "bytes")
-			case "image":
-				out = saType(saMSSQL, "IMAGE", "", "bytes")
-			default:
-				out = saType(saMSSQL, "ROWVERSION", "", "bytes")
-			}
-		case ormDate:
-			out = saType(saCore, "Date", "", "datetime.date")
-		case ormTime:
-			out = saType(saCore, "Time", "", "datetime.time")
-		case ormDateTime:
-			switch t.Name {
-			case "datetime2":
-				out = saType(saMSSQL, "DATETIME2", "", "datetime.datetime")
-			case "smalldatetime":
-				out = saType(saMSSQL, "SMALLDATETIME", "", "datetime.datetime")
-			default:
-				out = saType(saCore, "DateTime", "", "datetime.datetime")
-			}
-		case ormDateTimeTZ:
-			out = saType(saMSSQL, "DATETIMEOFFSET", "", "datetime.datetime")
-		default:
-			out = unknown()
-		}
-
+		out = k.mssql()
 	case DriverOracle:
-		switch t.Kind {
-		case ormBool:
-			out = saType(saCore, "Boolean", "", "bool")
-		case ormInt32, ormInt64:
-			out = saType(saOracle, "NUMBER", fmt.Sprintf("%d, %d", t.Precision, t.Scale), "int")
-		case ormDecimal:
-			out = saType(saOracle, "NUMBER", "", "decimal.Decimal")
-			if t.HasPrecision {
-				out = saType(saOracle, "NUMBER", fmt.Sprintf("%d, %d", t.Precision, t.Scale), "decimal.Decimal")
-			}
-		case ormFloat32:
-			out = saType(saOracle, "BINARY_FLOAT", "", "float")
-			if t.Name == "float" {
-				out = saType(saOracle, "FLOAT", "", "float")
-			}
-		case ormFloat64:
-			out = saType(saOracle, "BINARY_DOUBLE", "", "float")
-			if t.Name == "float" {
-				out = saType(saOracle, "FLOAT", "", "float")
-			}
-		case ormChar:
-			out = sized(saCore, "CHAR", "str")
-			if t.Name == "nchar" {
-				out = sized(saCore, "NCHAR", "str")
-			}
-		case ormVarchar:
-			out = sized(saOracle, strings.ToUpper(t.Name), "str")
-		case ormText:
-			switch t.Name {
-			case "clob":
-				out = saType(saCore, "CLOB", "", "str")
-			case "nclob":
-				out = saType(saOracle, "NCLOB", "", "str")
-			case "long":
-				out = saType(saOracle, "LONG", "", "str")
-			default:
-				out = saType(saOracle, "ROWID", "", "str")
-			}
-		case ormBytes:
-			out = saType(saCore, "BLOB", "", "bytes")
-			if t.Name == "raw" {
-				out = sized(saOracle, "RAW", "bytes")
-			}
-		case ormDateTime:
-			out = saType(saOracle, "DATE", "", "datetime.datetime")
-			if t.Name != "date" {
-				out = saType(saOracle, "TIMESTAMP", "", "datetime.datetime")
-			}
-		case ormDateTimeTZ:
-			out = saType(saOracle, "TIMESTAMP", "timezone=True", "datetime.datetime")
-		case ormInterval:
-			out = saType(saOracle, "INTERVAL", "", "datetime.timedelta")
-		case ormJSON:
-			out = saType(saCore, "JSON", "", "Any")
-		default:
-			out = unknown()
-		}
+		out = k.oracle()
 	}
 	return s.array(out, t)
+}
+
+// saColumn is one column being mapped by columnType, split by engine so each
+// engine's table of types reads on its own.
+type saColumn struct {
+	s *sqlalchemyGen
+	m *ormTable
+	c *ormCol
+	t ormType
+}
+
+func (k saColumn) numeric() pyType {
+	if k.t.HasPrecision {
+		return saType(saCore, "Numeric", fmt.Sprintf("%d, %d", k.t.Precision, k.t.Scale), "decimal.Decimal")
+	}
+	return saType(saCore, "Numeric", "", "decimal.Decimal")
+}
+
+func (k saColumn) sized(module, name, py string) pyType {
+	if k.t.Length > 0 {
+		return saType(module, name, fmt.Sprintf("%d", k.t.Length), py)
+	}
+	return saType(module, name, "", py)
+}
+
+// unknown declares a type SQLAlchemy has no class for as Text. SQLAlchemy's
+// own stand-in for "no type", NullType, cannot be mapped: the ORM then looks
+// for a type in the annotation and finds none. Text reads and writes whatever
+// the driver hands over as a string.
+func (k saColumn) unknown() pyType {
+	k.s.warn("%s.%s has type %s, which SQLAlchemy has no type for here; it is declared as Text.", k.s.label(k.m), k.c.Name, k.c.Type)
+	return saType(saCore, "Text", "", "str")
+}
+
+func (k saColumn) postgres() pyType {
+	t := k.t
+	c := k.c
+	var out pyType
+	switch t.Kind {
+	case ormBool:
+		out = saType(saCore, "Boolean", "", "bool")
+	case ormInt16:
+		out = saType(saCore, "SmallInteger", "", "int")
+	case ormInt32:
+		out = saType(saCore, "Integer", "", "int")
+	case ormInt64:
+		out = saType(saCore, "BigInteger", "", "int")
+		if t.Name == "oid" {
+			out = saType(saPG, "OID", "", "int")
+		}
+	case ormFloat32:
+		out = saType(saCore, "REAL", "", "float")
+	case ormFloat64:
+		out = saType(saCore, "Double", "", "float")
+	case ormDecimal:
+		out = k.numeric()
+	case ormMoney:
+		out = saType(saPG, "MONEY", "", "str")
+	case ormChar:
+		out = k.sized(saCore, "CHAR", "str")
+	case ormVarchar:
+		out = k.sized(saCore, "String", "str")
+	case ormText:
+		out = saType(saCore, "Text", "", "str")
+		if t.Name == "citext" {
+			out = saType(saPG, "CITEXT", "", "str")
+		}
+	case ormUUID:
+		out = saType(saCore, "Uuid", "", "uuid.UUID")
+	case ormJSON:
+		out = saType(saCore, "JSON", "", "Any")
+		if t.Name == "jsonb" {
+			out = saType(saPG, "JSONB", "", "Any")
+		}
+	case ormBytes:
+		out = saType(saCore, "LargeBinary", "", "bytes")
+	case ormDate:
+		out = saType(saCore, "Date", "", "datetime.date")
+	case ormTime:
+		out = saType(saCore, "Time", "", "datetime.time")
+		if t.TZ {
+			out = saType(saCore, "Time", "timezone=True", "datetime.time")
+		}
+	case ormDateTime, ormDateTimeTZ:
+		var args []string
+		if t.Kind == ormDateTimeTZ {
+			args = append(args, "timezone=True")
+		}
+		if t.HasPrecision {
+			args = append(args, fmt.Sprintf("precision=%d", t.Precision))
+			out = saType(saPG, "TIMESTAMP", strings.Join(args, ", "), "datetime.datetime")
+		} else {
+			out = saType(saCore, "DateTime", strings.Join(args, ", "), "datetime.datetime")
+		}
+	case ormInterval:
+		out = saType(saCore, "Interval", "", "datetime.timedelta")
+	case ormNet:
+		out = saType(saPG, strings.ToUpper(t.Name), "", "str")
+	case ormBit:
+		args := ""
+		if t.Length > 0 {
+			args = fmt.Sprintf("%d", t.Length)
+		}
+		if t.Name == "varbit" {
+			args = strings.TrimPrefix(args+", varying=True", ", ")
+		}
+		out = saType(saPG, "BIT", args, "str")
+	case ormXML:
+		// PostgreSQL's xml has no SQLAlchemy type; it reads and writes as text.
+		out = saType(saCore, "Text", "", "str")
+	default:
+		if strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(c.Type), "[]"), "tsvector") {
+			out = saType(saPG, "TSVECTOR", "", "str")
+		} else {
+			out = k.unknown()
+		}
+	}
+	return out
+}
+
+func (k saColumn) mysql() pyType {
+	t := k.t
+	var out pyType
+	unsigned := func(name, generic string) pyType {
+		if t.Unsigned {
+			return saType(saMySQL, name, "unsigned=True", "int")
+		}
+		if generic == "" {
+			return saType(saMySQL, name, "", "int")
+		}
+		return saType(saCore, generic, "", "int")
+	}
+	fsp := func(name string) pyType {
+		return saType(saMySQL, name, fmt.Sprintf("fsp=%d", t.Precision), "datetime.datetime")
+	}
+	switch t.Kind {
+	case ormBool:
+		out = saType(saCore, "Boolean", "", "bool")
+		if t.Name == "bit" {
+			out = saType(saMySQL, "BIT", "1", "int")
+		}
+	case ormInt8:
+		out = unsigned("TINYINT", "")
+	case ormInt16:
+		out = unsigned("SMALLINT", "SmallInteger")
+	case ormInt32:
+		if t.Name == "mediumint" {
+			out = unsigned("MEDIUMINT", "")
+		} else {
+			out = unsigned("INTEGER", "Integer")
+		}
+	case ormInt64:
+		out = unsigned("BIGINT", "BigInteger")
+	case ormFloat32:
+		out = saType(saCore, "Float", "", "float")
+	case ormFloat64:
+		out = saType(saCore, "Double", "", "float")
+	case ormDecimal:
+		out = k.numeric()
+	case ormChar:
+		out = k.sized(saCore, "CHAR", "str")
+	case ormVarchar:
+		out = k.sized(saCore, "String", "str")
+	case ormText:
+		out = saType(saCore, "Text", "", "str")
+		if t.Name != "text" {
+			out = saType(saMySQL, strings.ToUpper(t.Name), "", "str")
+		}
+	case ormJSON:
+		out = saType(saCore, "JSON", "", "Any")
+	case ormBytes:
+		switch t.Name {
+		case "binary":
+			out = k.sized(saCore, "BINARY", "bytes")
+		case "varbinary":
+			out = k.sized(saCore, "VARBINARY", "bytes")
+		case "blob":
+			out = saType(saCore, "BLOB", "", "bytes")
+		default:
+			out = saType(saMySQL, strings.ToUpper(t.Name), "", "bytes")
+		}
+	case ormBit:
+		out = saType(saMySQL, "BIT", fmt.Sprintf("%d", max(t.Length, 1)), "int")
+	case ormDate:
+		out = saType(saCore, "Date", "", "datetime.date")
+	case ormTime:
+		out = saType(saCore, "Time", "", "datetime.time")
+		if t.HasPrecision && t.Precision > 0 {
+			out = saType(saMySQL, "TIME", fmt.Sprintf("fsp=%d", t.Precision), "datetime.time")
+		}
+	case ormDateTime:
+		out = saType(saCore, "DateTime", "", "datetime.datetime")
+		if t.HasPrecision && t.Precision > 0 {
+			out = fsp("DATETIME")
+		}
+	case ormDateTimeTZ:
+		out = saType(saCore, "TIMESTAMP", "", "datetime.datetime")
+		if t.HasPrecision && t.Precision > 0 {
+			out = fsp("TIMESTAMP")
+		}
+	case ormYear:
+		out = saType(saMySQL, "YEAR", "", "int")
+	case ormSet:
+		out = saType(saMySQL, "SET", strings.Join(jsStrings(t.Values), ", "), "set[str]")
+	case ormUUID:
+		out = saType(saCore, "Uuid", "", "uuid.UUID")
+	default:
+		out = k.unknown()
+	}
+	return out
+}
+
+func (k saColumn) sqlite() pyType {
+	t := k.t
+	var out pyType
+	switch t.Kind {
+	case ormBool:
+		out = saType(saCore, "Boolean", "", "bool")
+	case ormInt8, ormInt16, ormInt32, ormYear:
+		out = saType(saCore, "Integer", "", "int")
+	case ormInt64:
+		out = saType(saCore, "BigInteger", "", "int")
+	case ormFloat32, ormFloat64:
+		out = saType(saCore, "Float", "", "float")
+	case ormDecimal, ormMoney:
+		out = k.numeric()
+	case ormChar, ormVarchar:
+		out = k.sized(saCore, "String", "str")
+	case ormJSON:
+		out = saType(saCore, "JSON", "", "Any")
+	case ormBytes:
+		out = saType(saCore, "LargeBinary", "", "bytes")
+	case ormDate:
+		out = saType(saCore, "Date", "", "datetime.date")
+	case ormTime:
+		out = saType(saCore, "Time", "", "datetime.time")
+	case ormDateTime, ormDateTimeTZ:
+		out = saType(saCore, "DateTime", "", "datetime.datetime")
+	default:
+		out = saType(saCore, "Text", "", "str")
+	}
+	return out
+}
+
+func (k saColumn) mssql() pyType {
+	t := k.t
+	var out pyType
+	switch t.Kind {
+	case ormBool:
+		out = saType(saCore, "Boolean", "", "bool")
+	case ormInt8:
+		out = saType(saMSSQL, "TINYINT", "", "int")
+	case ormInt16:
+		out = saType(saCore, "SmallInteger", "", "int")
+	case ormInt32:
+		out = saType(saCore, "Integer", "", "int")
+	case ormInt64:
+		out = saType(saCore, "BigInteger", "", "int")
+	case ormFloat32:
+		out = saType(saCore, "REAL", "", "float")
+	case ormFloat64:
+		out = saType(saCore, "Float", "53", "float")
+	case ormDecimal:
+		out = k.numeric()
+	case ormMoney:
+		out = saType(saMSSQL, strings.ToUpper(t.Name), "", "decimal.Decimal")
+	case ormChar:
+		out = k.sized(saCore, "CHAR", "str")
+		if t.Name == "nchar" {
+			out = k.sized(saCore, "NCHAR", "str")
+		}
+	case ormVarchar:
+		out = k.sized(saCore, "String", "str")
+		if t.Name == "nvarchar" {
+			out = k.sized(saCore, "Unicode", "str")
+		}
+	case ormText:
+		out = saType(saCore, "Text", "", "str")
+		if t.Name == "ntext" {
+			out = saType(saMSSQL, "NTEXT", "", "str")
+		}
+	case ormUUID:
+		out = saType(saCore, "Uuid", "", "uuid.UUID")
+	case ormXML:
+		out = saType(saMSSQL, "XML", "", "str")
+	case ormBytes:
+		switch t.Name {
+		case "binary":
+			out = k.sized(saCore, "BINARY", "bytes")
+		case "varbinary":
+			out = k.sized(saCore, "VARBINARY", "bytes")
+		case "image":
+			out = saType(saMSSQL, "IMAGE", "", "bytes")
+		default:
+			out = saType(saMSSQL, "ROWVERSION", "", "bytes")
+		}
+	case ormDate:
+		out = saType(saCore, "Date", "", "datetime.date")
+	case ormTime:
+		out = saType(saCore, "Time", "", "datetime.time")
+	case ormDateTime:
+		switch t.Name {
+		case "datetime2":
+			out = saType(saMSSQL, "DATETIME2", "", "datetime.datetime")
+		case "smalldatetime":
+			out = saType(saMSSQL, "SMALLDATETIME", "", "datetime.datetime")
+		default:
+			out = saType(saCore, "DateTime", "", "datetime.datetime")
+		}
+	case ormDateTimeTZ:
+		out = saType(saMSSQL, "DATETIMEOFFSET", "", "datetime.datetime")
+	default:
+		out = k.unknown()
+	}
+	return out
+}
+
+func (k saColumn) oracle() pyType {
+	t := k.t
+	var out pyType
+	switch t.Kind {
+	case ormBool:
+		out = saType(saCore, "Boolean", "", "bool")
+	case ormInt32, ormInt64:
+		out = saType(saOracle, "NUMBER", fmt.Sprintf("%d, %d", t.Precision, t.Scale), "int")
+	case ormDecimal:
+		out = saType(saOracle, "NUMBER", "", "decimal.Decimal")
+		if t.HasPrecision {
+			out = saType(saOracle, "NUMBER", fmt.Sprintf("%d, %d", t.Precision, t.Scale), "decimal.Decimal")
+		}
+	case ormFloat32:
+		out = saType(saOracle, "BINARY_FLOAT", "", "float")
+		if t.Name == "float" {
+			out = saType(saOracle, "FLOAT", "", "float")
+		}
+	case ormFloat64:
+		out = saType(saOracle, "BINARY_DOUBLE", "", "float")
+		if t.Name == "float" {
+			out = saType(saOracle, "FLOAT", "", "float")
+		}
+	case ormChar:
+		out = k.sized(saCore, "CHAR", "str")
+		if t.Name == "nchar" {
+			out = k.sized(saCore, "NCHAR", "str")
+		}
+	case ormVarchar:
+		out = k.sized(saOracle, strings.ToUpper(t.Name), "str")
+	case ormText:
+		switch t.Name {
+		case "clob":
+			out = saType(saCore, "CLOB", "", "str")
+		case "nclob":
+			out = saType(saOracle, "NCLOB", "", "str")
+		case "long":
+			out = saType(saOracle, "LONG", "", "str")
+		default:
+			out = saType(saOracle, "ROWID", "", "str")
+		}
+	case ormBytes:
+		out = saType(saCore, "BLOB", "", "bytes")
+		if t.Name == "raw" {
+			out = k.sized(saOracle, "RAW", "bytes")
+		}
+	case ormDateTime:
+		out = saType(saOracle, "DATE", "", "datetime.datetime")
+		if t.Name != "date" {
+			out = saType(saOracle, "TIMESTAMP", "", "datetime.datetime")
+		}
+	case ormDateTimeTZ:
+		out = saType(saOracle, "TIMESTAMP", "timezone=True", "datetime.datetime")
+	case ormInterval:
+		out = saType(saOracle, "INTERVAL", "", "datetime.timedelta")
+	case ormJSON:
+		out = saType(saCore, "JSON", "", "Any")
+	default:
+		out = k.unknown()
+	}
+	return out
 }
 
 // array wraps an element type as a PostgreSQL array.

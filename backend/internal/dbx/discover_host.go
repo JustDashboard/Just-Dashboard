@@ -11,7 +11,7 @@ import (
 // The servers installed on the machine itself, as servers rather than as
 // sockets.
 //
-// DetectHost answers one socket at a time, and a server is not one socket. A
+// Reading one socket at a time is not enough, because a server is not one socket. A
 // ClickHouse holds five, a MySQL two, and anything bound to both loopback
 // families two more — so "one candidate per socket" reported the same server
 // several times over, most of them at a port its driver cannot speak. Here the
