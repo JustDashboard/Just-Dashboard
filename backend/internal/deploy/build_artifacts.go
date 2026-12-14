@@ -912,6 +912,7 @@ func selectRecipe(boundary, root string, config BuildPlanConfig) (selectedRecipe
 		framework, err := validateNodeRecipeContent(manifest, source.files, BuildPlanConfig{
 			Method: config.Method, Recipe: config.Recipe, PackageManager: manager,
 			BuildCommand: plan.build, StartCommand: plan.start, OutputDirectory: config.OutputDirectory, SPAFallback: config.SPAFallback,
+			Secrets: config.Secrets,
 		})
 		if err != nil {
 			return selectedRecipe{}, err

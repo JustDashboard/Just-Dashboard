@@ -369,6 +369,8 @@ never into `docs/audits/`.
   `COPY . .` and the image to hold only the repository's files.
   Recipe/detection/default changes also run
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveDetectedFrameworkBuildAndServing -count=1 -v`,
+  a change to what a Node server image ships (`build_node_prune.go`, `frameworks_next_standalone.go`)
+  `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run 'TestLiveNodeImagesShipNoDevelopmentTools|TestLiveNodeInstallLayerOutlivesASourceChange|TestLiveNextStandaloneShipsOnlyItsServer' -count=1 -v`,
   and changes to a recipe's base images
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveRecipeBaseCatalogueRunsOnAmd64AndArm64 -count=1 -v`,
   which resolves (without pulling) every catalogue image and requires it for amd64 and arm64.

@@ -76,7 +76,7 @@ func TestNextBuildTypeChecksBesideTheBuild(t *testing.T) {
 			"RUN --mount=type=cache,id=jd-deployment-7-next-typecheck,target=/tmp/jd-typecheck,sharing=locked " +
 			"--mount=type=secret,id=DATABASE_URL,env=DATABASE_URL,required=true mkdir -p /tmp/jd-typecheck && next typegen && node /opt/just-dashboard/typecheck.cjs && touch /tmp/jd-typecheck-passed\n" +
 			"FROM source AS build\n" +
-			"RUN mkdir -p /opt/just-dashboard && printf '%s\\n' '" + nextAdapterSource + "' > /opt/just-dashboard/next-adapter.mjs\n",
+			"RUN mkdir -p /opt/just-dashboard && printf '%s\\n' '" + nextAdapterSource(true, true) + "' > /opt/just-dashboard/next-adapter.mjs\n",
 		`NEXT_ADAPTER_PATH="${NEXT_ADAPTER_PATH:-/opt/just-dashboard/next-adapter.mjs}"`,
 		"COPY --from=typecheck /tmp/jd-typecheck-passed /tmp/jd-typecheck-passed\nCMD",
 	}, nil)
@@ -149,7 +149,7 @@ func TestNextBuildKeepsItsOwnTypeCheck(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			dockerfile := prepareTypeCheckApp(t, typeCheckApp(t, test.next, test.extra), test.host, test.config)
-			assertDockerfile(t, dockerfile, nil, []string{"typecheck", "next typegen", "next-adapter.mjs", "ignoreBuildErrors"})
+			assertDockerfile(t, dockerfile, nil, []string{"typecheck", "next typegen", "ignoreBuildErrors"})
 		})
 	}
 }
@@ -188,7 +188,7 @@ func TestABuildThatGeneratesTypesFirstKeepsNextBuildsCheck(t *testing.T) {
 				extra[name] = content
 			}
 			dockerfile := prepareTypeCheckApp(t, typeCheckApp(t, "16.4.6", extra), true, BuildPlanConfig{BuildCommand: test.command})
-			assertDockerfile(t, dockerfile, nil, []string{"typecheck", "next typegen", "next-adapter.mjs", "ignoreBuildErrors"})
+			assertDockerfile(t, dockerfile, nil, []string{"typecheck", "next typegen", "ignoreBuildErrors"})
 		})
 	}
 }
@@ -277,7 +277,8 @@ func TestTypeCheckBesideNeedsFourCoresAndSixGiB(t *testing.T) {
 // line break or a single quote in it would cut the script short.
 func TestNextTypeCheckSourceIsOnePrintfArgument(t *testing.T) {
 	t.Parallel()
-	for name, source := range map[string]string{"the check": nextTypeCheckSource, "the adapter": nextAdapterSource} {
+	for name, source := range map[string]string{"the check": nextTypeCheckSource, "the adapter": nextAdapterSource(true, true),
+		"the type check's adapter": nextAdapterSource(true, false), "the standalone adapter": nextAdapterSource(false, true)} {
 		if strings.ContainsAny(source, "'\n\r") {
 			t.Errorf("%s has a single quote or a line break:\n%s", name, source)
 		}

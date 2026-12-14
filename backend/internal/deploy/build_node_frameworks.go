@@ -25,6 +25,16 @@ type nodeServing struct {
 	// when it is not index.html.
 	page  string
 	notes []nodeFrameworkNote
+	// start is the command the image runs in place of the plan's own, and
+	// adapter says the build names the recipe's adapter to get it: a
+	// Next.js server whose start command is next start alone runs its
+	// standalone server instead (frameworks_next_standalone.go).
+	start   string
+	adapter bool
+	// startTools are what the start command runs from node_modules, kept
+	// when the image leaves out development dependencies
+	// (build_node_prune.go).
+	startTools []string
 }
 
 // planNodeServing decides nodeServing for a plan. A static output's fallback
@@ -32,7 +42,7 @@ type nodeServing struct {
 // output directory, since another directory may not hold it; a server's
 // entry is checked when the start command, or a package script it runs,
 // runs it.
-func planNodeServing(manifest nodeManifest, framework nodeRecipeFramework, config BuildPlanConfig) nodeServing {
+func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeRecipeFramework, config BuildPlanConfig) nodeServing {
 	serving := nodeServing{}
 	resolution := framework.resolution
 	if output := strings.TrimSpace(config.OutputDirectory); output != "" {
@@ -42,7 +52,20 @@ func planNodeServing(manifest nodeManifest, framework nodeRecipeFramework, confi
 		return serving
 	}
 	start := strings.TrimSpace(config.StartCommand)
-	if standalone := nodeStandaloneServer(manifest.Scripts, start); standalone != "" {
+	standalone := nodeStandaloneServer(manifest.Scripts, start)
+	// next start alone serves what a standalone server serves, so a server
+	// that can be built standalone runs that server instead; the adapter
+	// is left out when a build value of the project's own names one.
+	kind := resolution.Standalone
+	if standalone == "" && framework.name == "nextjs" && nextStartIsPlain(manifest.Scripts, start) &&
+		nextBuildReached(manifest.Scripts, config.BuildCommand) &&
+		(kind == "configured" || (kind == "adapter" && !buildValueNamed(config.Secrets, nextAdapterEnv))) {
+		standalone = nextStandaloneEntry(files.member)
+		serving.start = "node " + standalone
+		serving.adapter = kind == "adapter"
+	}
+	serving.startTools = nodeStartTools(manifest.Scripts, start, files)
+	if standalone != "" {
 		// next build writes the standalone server without the static assets
 		// and public files it serves; Next.js's own Docker example copies
 		// them in, and the server binds HOSTNAME, which in a container is
@@ -52,8 +75,11 @@ func planNodeServing(manifest nodeManifest, framework nodeRecipeFramework, confi
 		serving.afterBuild = append(serving.afterBuild,
 			"mkdir -p "+directory+"/.next && cp -r .next/static "+directory+"/.next/ && if [ -d public ]; then cp -r public "+directory+"/; fi")
 		serving.runtimeEnv = append(serving.runtimeEnv, "HOSTNAME=0.0.0.0")
-		serving.notes = append(serving.notes, nodeFrameworkNote{file: "package.json",
-			reason: "the start command runs " + standalone + "; the build copies .next/static and public beside it"})
+		reason := "the start command runs " + standalone + "; the build copies .next/static and public beside it"
+		if serving.start != "" {
+			reason = "the start command is next start alone, so the image runs " + standalone + ", the standalone server next build writes, with .next/static and public copied beside it"
+		}
+		serving.notes = append(serving.notes, nodeFrameworkNote{file: "package.json", reason: reason})
 		return serving
 	}
 	if resolution.Entry != "" && (frameworkDefaultStart(start, resolution.Start) || nodeStartRunsEntry(manifest.Scripts, start, resolution.Entry)) {
