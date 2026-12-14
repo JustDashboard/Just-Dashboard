@@ -194,8 +194,11 @@ is checked). After the question, it stops the backend, so nothing saved before t
 `00-` back, and runs the move before the checkout or any image changes; a refusal there starts the
 backend again and changes nothing else. A later step that fails leaves `99-`, which this version moves
 forward again at its next SSH change: when git refuses the checkout, the backend is started again (the
-images are still this version's), and when an image cannot be tagged back the message says the backend
-is stopped and to run `rollback` again to finish. A running image from before the command answers
+images are still this version's, and the message says the lines moved only when the step moved some),
+when an image cannot be tagged back the message says the backend is stopped and to run `rollback` again
+to finish, and when the recreate fails it says the backend may still be stopped. Every message names
+`manage.sh restart` when the backend could not be started again, and an interrupt between the stop and
+the recreate says the backend is stopped and how to finish. A running image from before the command answers
 `flag provided but not defined`, and the rollback says it could not check and goes on. With no
 `:previous` image, the rebuild it suggests names the same move to run first by hand.
 

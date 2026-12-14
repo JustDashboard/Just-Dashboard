@@ -290,6 +290,46 @@ func TestGoingBackReadsSSHDAfterMakingThePrivsepDirectory(t *testing.T) {
 	}
 }
 
+// sshd -T that cannot read the files before the move, for any reason but the
+// missing privilege-separation directory, refuses it with nothing written:
+// the after reading would have nothing to be held to.
+func TestGoingBackRefusesWhenSSHDCannotReadTheFilesFirst(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+		downgradeTo:            "X11Forwarding no\n",
+	})
+	stubSSHD(t, root, "port 22\npermitrootlogin no\n")
+	tested := false
+	sshdDump = func(context.Context, string, ...string) (string, string, bool) {
+		return "", "/etc/ssh/sshd_config line 3: Bad configuration option: Foo", false
+	}
+	sshdTest = func(context.Context) (bool, string) { tested = true; return true, "" }
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = ApplySSHDowngrade(t.Context(), plan)
+	if !errors.Is(err, ErrSSHDowngradeUnchecked) || !strings.Contains(err.Error(), "Bad configuration option") ||
+		!strings.Contains(err.Error(), "Nothing was changed") {
+		t.Fatalf("err = %v", err)
+	}
+	if tested {
+		t.Fatal("the move was written and tested")
+	}
+	if got, ok := downgradeFile(t, root, downgradeFrom); !ok || got != "PermitRootLogin no\n" {
+		t.Fatalf("00- = %q", got)
+	}
+	if got, _ := downgradeFile(t, root, downgradeTo); got != "X11Forwarding no\n" {
+		t.Fatalf("99- = %q", got)
+	}
+	for _, bak := range []string{downgradeFrom + ".bak", downgradeTo + ".bak"} {
+		if _, ok := downgradeFile(t, root, bak); ok {
+			t.Fatalf("%s was written", bak)
+		}
+	}
+}
+
 // A put-back that itself fails says so rather than "nothing was changed".
 func TestGoingBackSaysWhenTheFilesCouldNotBePutBack(t *testing.T) {
 	if os.Geteuid() == 0 {

@@ -263,7 +263,12 @@ build_stack() {
 # ssh_said and ssh_error.
 ssh_downgrade() {
 	local errors status=0
-	errors="$(mktemp)" || die "Could not make a temporary file. Nothing was changed."
+	# A failure here is returned, not died on: after the backend stops, the
+	# caller starts it again before it stops.
+	if ! errors="$(mktemp)"; then
+		ssh_error="Could not make a temporary file for the SSH step. Nothing was changed."
+		return 1
+	fi
 	ssh_said="$("${compose[@]}" run --rm --no-deps -T backend --ssh-downgrade "$@" 2>"$errors")" || status=$?
 	ssh_error="$(cat "$errors")"
 	rm -f "$errors"
@@ -466,9 +471,13 @@ case "$command" in
 		# the older version cannot settle. A refusal starts it again.
 		if [ "$ssh_step" -eq 1 ]; then
 			"${compose[@]}" stop backend || die "The backend could not be stopped to move the SSH settings. Nothing was changed."
+			# From here to the recreate the backend is down, so an interrupt
+			# says so rather than leaving it down without a word.
+			trap 'printf "\nInterrupted with the backend stopped. Run this rollback again to finish it, or start the backend again with: sudo ./scripts/manage.sh restart\n" >&2; exit 130' INT TERM HUP
 			if ! ssh_downgrade "$ssh_target"; then
-				"${compose[@]}" start backend || printf 'The backend could not be started again: sudo ./scripts/manage.sh restart\n' >&2
-				die "${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images, and the backend was started again."
+				said="${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images,"
+				"${compose[@]}" start backend || die "$said and the backend could not be started again: sudo ./scripts/manage.sh restart"
+				die "$said and the backend was started again."
 			fi
 			[ -z "$ssh_said" ] || printf '%s\n' "$ssh_said"
 		fi
@@ -477,17 +486,24 @@ case "$command" in
 				[ "$ssh_step" -eq 1 ] || die "git would not move the checkout back (the reason is above). Nothing was changed."
 				# The images and the checkout are as they were, so the backend
 				# that ran comes back; it reads 99- too and moves it forward at
-				# its next SSH change.
-				"${compose[@]}" start backend || die "git would not move the checkout back (the reason is above), and the backend stopped for the SSH move could not be started again: sudo ./scripts/manage.sh restart"
-				die "git would not move the checkout back (the reason is above). The SSH settings were moved back into 99-just-dashboard.conf, which this version reads too, and the backend was started again; nothing else was changed."
+				# its next SSH change. A step that found nothing to move said
+				# nothing, and then nothing moved.
+				moved=""
+				[ -z "$ssh_said" ] || moved=" The SSH settings were moved back into 99-just-dashboard.conf, which this version reads too."
+				"${compose[@]}" start backend || die "git would not move the checkout back (the reason is above).$moved The backend, stopped for the SSH step, could not be started again: sudo ./scripts/manage.sh restart"
+				die "git would not move the checkout back (the reason is above).$moved The backend was started again; nothing else was changed."
 			fi
 		fi
-		stopped=""
-		[ "$ssh_step" -eq 0 ] || stopped=" The backend is stopped: run this rollback again to finish it."
+		stopped="" down=""
+		if [ "$ssh_step" -eq 1 ]; then
+			stopped=" The backend is stopped: run this rollback again to finish it."
+			down=" The backend may still be stopped: once the cause is fixed, run this rollback again to finish it."
+		fi
 		for name in "${kept[@]}"; do
 			docker image tag "$name:previous" "$name:latest" || die "Could not put $name:previous back as $name:latest.$stopped"
 		done
-		"${compose[@]}" up -d --no-build --remove-orphans || die "The containers could not be recreated. See: sudo ./scripts/manage.sh status"
+		"${compose[@]}" up -d --no-build --remove-orphans || die "The containers could not be recreated.$down See: sudo ./scripts/manage.sh status"
+		trap - INT TERM HUP
 		printf '\nThe previous version is back. Check it with: sudo ./scripts/manage.sh status\n'
 		copy="$(recorded databaseCopy)"
 		if [ -n "$copy" ]; then

@@ -30,6 +30,10 @@ import (
 // change a value sshd uses.
 var ErrSSHDowngradeMoves = errors.New("moving the dashboard's SSH settings back for the older version would change what sshd does")
 
+// ErrSSHDowngradeUnchecked refuses a move whose effect sshd cannot be asked
+// about before it is made.
+var ErrSSHDowngradeUnchecked = errors.New("the SSH settings were not moved back for the older version")
+
 // SSHDowngradePlan moves the dashboard's drop-in back to where 0.9.21 and
 // earlier read it.
 type SSHDowngradePlan struct {
@@ -211,16 +215,22 @@ func ApplySSHDowngrade(ctx context.Context, p *SSHDowngradePlan) error {
 	if now, ok := h.readFile(p.To); ok != p.toExisted || now != p.toOriginal {
 		return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.To)
 	}
+	// sshd's reading before the move is what the one after it must match. One
+	// it cannot give is a refusal with nothing written: without it the move
+	// would rest on this package's own reading of the files alone, and an sshd
+	// that cannot read its files now would fail the check after the move too.
+	// A host with no sshd has no reading to keep, and sshd -t refuses there.
 	var before map[string][]string
 	bin, haveBin := sshdBinary()
 	if haveBin {
 		dump, said, ran := sshdDump(ctx, bin)
 		if !ran && ensurePrivsep(ctx, said) {
-			dump, _, ran = sshdDump(ctx, bin)
+			dump, said, ran = sshdDump(ctx, bin)
 		}
-		if ran {
-			before = parseSSHDDump(dump)
+		if !ran {
+			return fmt.Errorf("%w: sshd -T could not read the files as they are (%s), so whether the move keeps what sshd uses cannot be checked. Make sshd -T run (sudo sshd -T), then go back again. Nothing was changed", ErrSSHDowngradeUnchecked, said)
 		}
+		before = parseSSHDDump(dump)
 	}
 
 	restore := func(cause error) error {

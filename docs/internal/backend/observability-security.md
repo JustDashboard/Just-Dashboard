@@ -791,7 +791,12 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   passwords back on), so any change refuses the move, naming the line that would decide each setting,
   and nothing is written. `ApplySSHDowngrade` keeps `00-` as `.bak`, writes `99-` atomically (a new
   one takes `00-`'s mode), removes `00-`, runs `sshd -t`, and compares `sshd -T` before and after
-  (both with the privilege-separation retry); a failure of either puts both files back. sshd is not
+  (both with the privilege-separation retry); a failure of either puts both files back. An `sshd -T`
+  that cannot give the before reading, for any reason the retry does not mend, refuses the move before
+  anything is written (`ErrSSHDowngradeUnchecked`, audited as a failed `ssh.downgrade`): the after
+  reading would have nothing to be held to, and an sshd that cannot read its files now would fail
+  `sshd -t` after the move as well. A host with no sshd binary skips the comparison, and its `sshd -t`
+  cannot run, so the move is put back there and says why. sshd is not
   reloaded, because what it uses has not changed. A move that wrote `99-` and stopped before removing
   `00-` is recognised (`movedFrom`: `99-` is exactly what moving `00-` into its old content writes) and
   finished by removing `00-` alone, checked against the files as they were before it began, so no line
