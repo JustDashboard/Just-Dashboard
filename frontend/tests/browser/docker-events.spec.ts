@@ -290,3 +290,36 @@ test("the line is there while the record is read, and stays where it is when it 
   const after = await identity.boundingBox()
   expect([after!.x, after!.y, after!.height]).toEqual([before!.x, before!.y, before!.height])
 })
+
+test.describe("under a finger at 390", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  // The outcome chips wrap on a phone rather than scroll, so they have the
+  // room for a finger's 44px press box: each presses 22px above and below its
+  // centre, and the lines stand far enough apart that no chip's box takes a
+  // press meant for the chip above or below it.
+  test("the outcome chips press as 44px and never take each other's presses", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockEvents(page)
+    await page.goto("/docker/events")
+    const chips = page.getByRole("group", { name: "Outcome" }).getByRole("button")
+    await expect(chips.first()).toBeVisible()
+    await risen(page)
+    const presses = await chips.evaluateAll((all) =>
+      all.map((chip) => {
+        const box = chip.getBoundingClientRect()
+        const x = box.left + box.width / 2
+        const centre = box.top + box.height / 2
+        const at = (y: number) => document.elementFromPoint(x, y)?.closest("button") === chip
+        return {
+          name: chip.textContent,
+          top: box.top,
+          reach: [at(centre - 21), at(centre + 21)],
+        }
+      }),
+    )
+    expect(new Set(presses.map((press) => press.top)).size).toBeGreaterThan(1)
+    for (const press of presses)
+      expect(press.reach, `${press.name} presses as 44px`).toEqual([true, true])
+  })
+})

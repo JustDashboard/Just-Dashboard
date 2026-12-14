@@ -626,11 +626,14 @@ function ReadingChips({
   return (
     // Wrapped on a phone rather than scrolled sideways, as the Networks
     // page's owner chips are: four chips are two short lines, and a scrolled
-    // strip cut the last one off at the panel's edge.
+    // strip cut the last one off at the panel's edge. Not out of the gutter
+    // (the panel's head has none to reach into); the lines 16px apart, so
+    // the 44px press boxes a finger gets meet rather than overlap, and the
+    // strip's own vertical room is left to it, where its press boxes live.
     <ChipStrip
       role="group"
       aria-label="Outcome"
-      className="mr-auto max-sm:mx-0 max-sm:my-0 max-sm:flex-wrap max-sm:overflow-visible max-sm:px-0 max-sm:py-0"
+      className="mr-auto max-sm:mx-0 max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible max-sm:px-0"
     >
       {kinds.map((kind) => (
         <FilterChip

@@ -302,14 +302,24 @@ export function Networks() {
           facts={
             list.data ? (
               <>
+                {/* Short on a phone, where the line is one line and a fact
+                    it has no room for is left off whole: the counts stay and
+                    what they are counted against goes. */}
                 <Fact className="numeric">
-                  {plural(networks.length, "network")}, {networks.length - (counts.docker ?? 0)}{" "}
-                  made here
+                  {plural(networks.length, "network")}
+                  <span className="max-sm:hidden">
+                    , {networks.length - (counts.docker ?? 0)} made here
+                  </span>
                 </Fact>
                 <Fact className="numeric">
-                  {unread.length > 0
-                    ? "members unread"
-                    : `${plural(attached.size, "container")} on them`}
+                  {unread.length > 0 ? (
+                    "members unread"
+                  ) : (
+                    <>
+                      {plural(attached.size, "container")}
+                      <span className="max-sm:hidden"> on them</span>
+                    </>
+                  )}
                 </Fact>
                 {/* Left off a phone too: the verdict names the pool when it runs low. */}
                 {plan && (

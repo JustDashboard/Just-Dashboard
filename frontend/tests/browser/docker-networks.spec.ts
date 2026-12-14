@@ -100,6 +100,46 @@ test("the opening line is where it will be before the list lands, on a desk and 
   }
 })
 
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  // The line is one line, and a fact it has no room for is left off whole:
+  // "11 networks, 8 made here" pushed the containers off it. On a phone each
+  // count is said short, and every fact drawn is whole and on the line.
+  test("the opening line says Docker, the networks and the containers, each whole", async ({
+    page,
+  }) => {
+    await mockNetworks(page)
+    await page.goto("/docker/networks")
+    const identity = page.locator("[data-slot=host-identity]")
+    await expect(identity.getByRole("button", { name: "2 networks unused" })).toBeVisible()
+    await risen(page)
+    const facts = await identity.locator("[data-one-line] [data-slot=fact]").evaluateAll((all) =>
+      all
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => {
+          const line = el.closest("[data-one-line]")!.getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          return {
+            // What is drawn, less the dot before it.
+            text: (el as HTMLElement).innerText.replace(/^[\s·]+/, "").trim(),
+            inert: (el as HTMLElement).inert,
+            on: box.top < line.bottom && box.right <= line.right + 1,
+            whole: el.scrollWidth <= el.clientWidth + 1,
+          }
+        }),
+    )
+    expect(facts.filter((fact) => !fact.inert && fact.on).map((fact) => fact.text)).toEqual([
+      "Docker 29.8.0",
+      "11 networks",
+      "16 containers",
+    ])
+    for (const fact of facts.filter((each) => !each.inert)) {
+      expect(fact.whole, `${fact.text} is whole`).toBe(true)
+    }
+  })
+})
+
 test("the networks table reads who made each network, its subnet and its members", async ({
   page,
 }) => {
