@@ -100,9 +100,9 @@ one palette: the `--tag-*` rung the log console's tokens sit on and none of the 
 a string is not a success. `DOCKERFILE_HUE` maps a Dockerfile's pieces onto it
 (`dockerfileLines(source)` for a whole file, `tokenDockerfile(line)` for one line,
 `DockerfilePieces` to draw them). `Digest({ value, label })` is a digest as twelve hex characters
-with its copy. `ShellWords` and `JsonCode` colour a command and a record. `deploy/run-evidence`
-re-exports `CODE`, `CodeBlock`, `JsonCode` and `ShellWords` as deprecated names for its older
-callers.
+with its copy. `ShellWords` and `JsonCode` colour a command and a record. Import each from
+`components/code`: `deploy/run-evidence` no longer re-exports `CODE` or `ShellWords` (#727), and
+lint's `retired-name` refuses them from anywhere else.
 
 A diff is `DiffView` (`components/diff-view.tsx`), text a person wrote on a forge is `Markdown`
 (`components/markdown.tsx`), a file or folder is `FileIcon` (`components/file-icon.tsx`), and a
@@ -219,9 +219,9 @@ rather than `grouped`.
 
 The deprecated names keep their callers working until those have moved, and each is deleted with
 its last caller: `compact` and `ago` (`database/home/readings`), `compact`
-(`network/gateway/reading`), `updatedLabel` and `testedLabel` (proxy), `shortIdentity` and
-`formatDuration` (`deploy/vocabulary`), `RatePair`, `RX`, `TX` (`network/rate-pair`) and
-`CopyButton` (`account-link/link-panel`).
+(`network/gateway/reading`), `shortIdentity` and `formatDuration` (`deploy/vocabulary`) and
+`RatePair`, `RX`, `TX` (`network/rate-pair`). `updatedLabel`, `testedLabel` and the `CopyButton`
+re-export from `account-link/link-panel` are gone, and lint's `retired-name` refuses them (#727).
 
 ## Related
 

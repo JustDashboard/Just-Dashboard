@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { noAnswerLabel, oldestReading, reading, unanswered, updatedLabel } from "./freshness"
+import { noAnswerLabel, oldestReading, reading, unanswered } from "./freshness"
 
 describe("how old the overview is", () => {
   test("a reading carries the moment it answered", async () => {
@@ -24,21 +24,6 @@ describe("how old the overview is", () => {
   test("with nothing read there is no age to give", () => {
     expect(oldestReading([])).toBeUndefined()
     expect(oldestReading([undefined, undefined])).toBeUndefined()
-  })
-
-  test("the age reads in seconds, then minutes", () => {
-    const at = 1_000_000
-    expect(updatedLabel(at, at)).toBe("Updated just now")
-    expect(updatedLabel(at, at + 4_900)).toBe("Updated just now")
-    expect(updatedLabel(at, at + 14_000)).toBe("Updated 14s ago")
-    expect(updatedLabel(at, at + 150_000)).toBe("Updated 2m 30s ago")
-    expect(updatedLabel(at, at + 3_600_000)).toBe("Updated 1h ago")
-  })
-
-  // The clock ticks once a second, so a reading can land after the tick the
-  // label is drawn with.
-  test("a reading newer than the clock is just now, not a negative age", () => {
-    expect(updatedLabel(10_000, 9_000)).toBe("Updated just now")
   })
 })
 
