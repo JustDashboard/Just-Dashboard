@@ -153,7 +153,8 @@ Checkbox and ToggleGroup in a field), `components/account/one-time-code.test.js`
 their labels. WP-39 adds lint rules against the retired names.
 
 **Retired names, still exported until WP-39:** `SecretField` from `database/ops/access-parts`,
-`generatePassword` from `database/connect/rules`, `SettingsPage` from `settings/setting-card`. The
+`SettingsPage` from `settings/setting-card` (`generatePassword` left `database/connect/rules` in
+#727, and lint's `retired-name` refuses it anywhere but `lib/password`). The
 proxy's `ListField` is a deprecated wrapper over the shared one, and the code fields on Passkeys
 and the hub sign-in are `OneTimeCodeInput` now. Two local `SecretField`s remain, on the credentials
 page and a webhook's sheet.

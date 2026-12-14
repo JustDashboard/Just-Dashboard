@@ -1,6 +1,6 @@
 "use client"
 
-import { compact } from "@/components/database/home/readings"
+import { compactCount } from "@/lib/format"
 import { gauge, sqlSample } from "@/components/database/home/samples"
 import { useSamples } from "@/components/database/home/use-samples"
 import { BlockedState, SectionFrame } from "@/components/database/kit"
@@ -226,7 +226,9 @@ function Answering() {
                 className={tabClasses(view === entry.id, "h-10")}
               >
                 {entry.label}
-                {figure !== undefined && <ChipCount>{compact(figure)}</ChipCount>}
+                {figure !== undefined && (
+                  <ChipCount>{compactCount(figure, { exactBelow: 10_000 })}</ChipCount>
+                )}
               </button>
             )
           })}

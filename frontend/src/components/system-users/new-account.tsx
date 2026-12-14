@@ -13,7 +13,7 @@ import {
 } from "@/components/icons"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { SecretField } from "@/components/database/ops/access-parts"
-import { generatePassword } from "@/components/database/connect/rules"
+import { generatePassword } from "@/lib/password"
 import { Segments } from "@/components/segments"
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody } from "@/components/flow"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"

@@ -1,5 +1,4 @@
-import { bytes, plural } from "@/lib/format"
-import { compact } from "@/components/database/home/readings"
+import { bytes, compactCount, plural } from "@/lib/format"
 
 /** One schema of a SQL database, as the picture's right lane draws it. */
 export type SchemaShare = { schema: string; bytes: number; rows: number; tables: number }
@@ -30,7 +29,9 @@ export function bySchema(
 /** A schema's line under its name: its size where it is known, then how many tables. */
 export function schemaDetail(share: SchemaShare, sizesKnown: boolean, noun = "table"): string {
   const count = plural(share.tables, noun)
-  return sizesKnown ? `${bytes(share.bytes)} · ${count}` : `${compact(share.rows)} rows · ${count}`
+  return sizesKnown
+    ? `${bytes(share.bytes)} · ${count}`
+    : `${compactCount(share.rows, { exactBelow: 10_000 })} rows · ${count}`
 }
 
 const DAY = 86_400_000

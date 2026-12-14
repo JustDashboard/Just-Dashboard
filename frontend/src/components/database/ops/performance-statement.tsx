@@ -15,7 +15,7 @@ import {
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
-import { percent, plural, relativeTime } from "@/lib/format"
+import { compactCount, percent, plural, relativeTime } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -30,7 +30,6 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { statementVerb } from "@/components/database/home/kinds"
-import { compact } from "@/components/database/home/readings"
 import { CodeView, EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
 import { statementHref, unsegment } from "@/components/database/ops/performance-address"
@@ -508,7 +507,7 @@ function Figures({
           hint={
             each === undefined
               ? undefined
-              : `${each >= 10 ? compact(each) : each.toFixed(1)} rows a call`
+              : `${each >= 10 ? compactCount(each, { exactBelow: 10_000 }) : each.toFixed(1)} rows a call`
           }
           trend={
             <TileTrend

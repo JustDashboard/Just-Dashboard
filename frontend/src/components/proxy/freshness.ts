@@ -1,5 +1,3 @@
-import { ago } from "@/lib/format"
-
 /**
  * How old what the overview shows is, and whether a refresh it asked for has
  * come back.
@@ -31,15 +29,6 @@ export async function reading<T>(value: Promise<T>): Promise<Reading<T>> {
 export function oldestReading(times: (number | undefined)[]): number | undefined {
   const known = times.filter((at): at is number => at !== undefined)
   return known.length > 0 ? Math.min(...known) : undefined
-}
-
-/**
- * "Updated 14s ago", "Updated 2m 30s ago": lib/format's `ago` in two units.
- *
- * @deprecated use `<Ago at verb="Updated" units={2} />` (components/ago), or `ago` for the words.
- */
-export function updatedLabel(at: number, now: number): string {
-  return `Updated ${ago(at, now, { units: 2 })}`
 }
 
 /**
