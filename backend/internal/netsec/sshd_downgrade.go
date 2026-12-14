@@ -215,22 +215,9 @@ func ApplySSHDowngrade(ctx context.Context, p *SSHDowngradePlan) error {
 	if now, ok := h.readFile(p.To); ok != p.toExisted || now != p.toOriginal {
 		return fmt.Errorf("%w (%s changed)", ErrSSHChanged, p.To)
 	}
-	// sshd's reading before the move is what the one after it must match. One
-	// it cannot give is a refusal with nothing written: without it the move
-	// would rest on this package's own reading of the files alone, and an sshd
-	// that cannot read its files now would fail the check after the move too.
-	// A host with no sshd has no reading to keep, and sshd -t refuses there.
-	var before map[string][]string
-	bin, haveBin := sshdBinary()
-	if haveBin {
-		dump, said, ran := sshdDump(ctx, bin)
-		if !ran && ensurePrivsep(ctx, said) {
-			dump, said, ran = sshdDump(ctx, bin)
-		}
-		if !ran {
-			return fmt.Errorf("%w: sshd -T could not read the files as they are (%s), so whether the move keeps what sshd uses cannot be checked. Make sshd -T run (sudo sshd -T), then go back again. Nothing was changed", ErrSSHDowngradeUnchecked, said)
-		}
-		before = parseSSHDDump(dump)
+	bin, before, err := sshdReadingBefore(ctx)
+	if err != nil {
+		return err
 	}
 
 	restore := func(cause error) error {
@@ -279,6 +266,36 @@ func ApplySSHDowngrade(ctx context.Context, p *SSHDowngradePlan) error {
 		}
 	}
 	return nil
+}
+
+// CheckSSHDowngrade is the part of ApplySSHDowngrade that can refuse before
+// anything is written and needs sshd to tell: that sshd -T reads the files as
+// they are. The rollback asks it before it stops the backend, so a host whose
+// sshd cannot is told so without the dashboard going down and up again.
+func CheckSSHDowngrade(ctx context.Context, _ *SSHDowngradePlan) error {
+	_, _, err := sshdReadingBefore(ctx)
+	return err
+}
+
+// sshdReadingBefore is sshd's reading of the files before the move, which the
+// one after it must match. One it cannot give is a refusal with nothing
+// written: without it the move would rest on this package's own reading of
+// the files alone, and an sshd that cannot read its files now would fail the
+// check after the move too. A host with no sshd has no reading to keep (nil),
+// and sshd -t refuses there.
+func sshdReadingBefore(ctx context.Context) (string, map[string][]string, error) {
+	bin, haveBin := sshdBinary()
+	if !haveBin {
+		return "", nil, nil
+	}
+	dump, said, ran := sshdDump(ctx, bin)
+	if !ran && ensurePrivsep(ctx, said) {
+		dump, said, ran = sshdDump(ctx, bin)
+	}
+	if !ran {
+		return "", nil, fmt.Errorf("%w: sshd -T could not read the files as they are (%s), so whether the move keeps what sshd uses cannot be checked. Make sshd -T run (sudo sshd -T), then go back again. Nothing was changed", ErrSSHDowngradeUnchecked, said)
+	}
+	return bin, parseSSHDDump(dump), nil
 }
 
 // dumpChanges names the keywords two `sshd -T` readings disagree on.

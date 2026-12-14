@@ -62,7 +62,10 @@ func readsOnlyLegacyDropIn(target string) bool {
 type sshDowngradeSteps struct {
 	journal string
 	plan    func() (*netsec.SSHDowngradePlan, error)
-	apply   func(context.Context, *netsec.SSHDowngradePlan) error
+	// check is what --check asks of sshd before the backend stops; apply
+	// asks it again.
+	check func(context.Context, *netsec.SSHDowngradePlan) error
+	apply func(context.Context, *netsec.SSHDowngradePlan) error
 	// record writes the audit row of a move that was tried.
 	record func(context.Context, audit.Entry, io.Writer)
 }
@@ -70,6 +73,7 @@ type sshDowngradeSteps struct {
 var hostSSHDowngrade = sshDowngradeSteps{
 	journal: netx.DefaultPaths().Dir,
 	plan:    netsec.PlanSSHDowngrade,
+	check:   netsec.CheckSSHDowngrade,
 	apply:   netsec.ApplySSHDowngrade,
 	record:  recordInStore,
 }
@@ -129,6 +133,9 @@ func sshDowngrade(ctx context.Context, steps sshDowngradeSteps, args []string, o
 			return err
 		}
 		if check {
+			if err := steps.check(ctx, plan); err != nil {
+				return err
+			}
 			fmt.Fprintf(out, "move the dashboard's SSH settings from %s back into %s, the file %s reads (what sshd uses stays the same)\n", plan.From, plan.To, target)
 			return nil
 		}

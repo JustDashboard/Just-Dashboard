@@ -795,7 +795,8 @@ earlier line set moves as a comment (`sshd_penalties.go`).
   that cannot give the before reading, for any reason the retry does not mend, refuses the move before
   anything is written (`ErrSSHDowngradeUnchecked`, audited as a failed `ssh.downgrade`): the after
   reading would have nothing to be held to, and an sshd that cannot read its files now would fail
-  `sshd -t` after the move as well. A host with no sshd binary skips the comparison, and its `sshd -t`
+  `sshd -t` after the move as well. `--check` asks the same (`CheckSSHDowngrade`), so the rollback
+  says it before it stops the backend. A host with no sshd binary skips the comparison, and its `sshd -t`
   cannot run, so the move is put back there and says why. sshd is not
   reloaded, because what it uses has not changed. A move that wrote `99-` and stopped before removing
   `00-` is recognised (`movedFrom`: `99-` is exactly what moving `00-` into its old content writes) and

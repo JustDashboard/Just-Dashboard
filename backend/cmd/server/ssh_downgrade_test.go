@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -37,6 +38,7 @@ func fakeDowngrade(t *testing.T, plan *netsec.SSHDowngradePlan, applyErr error) 
 	return sshDowngradeSteps{
 		journal: filepath.Join(t.TempDir(), "network"),
 		plan:    func() (*netsec.SSHDowngradePlan, error) { return plan, nil },
+		check:   func(context.Context, *netsec.SSHDowngradePlan) error { return nil },
 		apply: func(context.Context, *netsec.SSHDowngradePlan) error {
 			applied++
 			return applyErr
@@ -86,6 +88,24 @@ func TestTheRollbackStepRefusesWhenTheMoveFails(t *testing.T) {
 	}
 	if len(*recorded) != 1 || (*recorded)[0].Success || (*recorded)[0].Status != 400 || !strings.Contains((*recorded)[0].Detail, "sshd rejected") {
 		t.Fatalf("audit = %+v", *recorded)
+	}
+}
+
+// sshd -T that cannot read the files refuses the check too, so the rollback
+// says so before it stops the backend, and a check is never audited.
+func TestTheRollbackCheckRefusesWhenSSHDCannotReadTheFiles(t *testing.T) {
+	plan := &netsec.SSHDowngradePlan{From: "a", To: "b"}
+	steps, applied, recorded := fakeDowngrade(t, plan, nil)
+	steps.check = func(context.Context, *netsec.SSHDowngradePlan) error {
+		return fmt.Errorf("%w: sshd -T could not read the files", netsec.ErrSSHDowngradeUnchecked)
+	}
+	var out, errOut bytes.Buffer
+	if code := sshDowngrade(t.Context(), steps, []string{"--check", "0.9.21"}, &out, &errOut); code != 1 || *applied != 0 ||
+		out.Len() != 0 || !strings.Contains(errOut.String(), "sshd -T could not read the files") {
+		t.Fatalf("code=%d applied=%d out=%q err=%q", code, *applied, out.String(), errOut.String())
+	}
+	if len(*recorded) != 0 {
+		t.Fatalf("a check was audited: %+v", *recorded)
 	}
 }
 

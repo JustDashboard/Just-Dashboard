@@ -60,6 +60,11 @@ if "--ssh-downgrade" in args:
 if args[:2] == ["compose", "build"]:
     sys.exit(int(os.environ.get("TEST_BUILD_FAIL", "0")))
 if args == ["compose", "stop", "backend"]:
+    if os.environ.get("TEST_STOP_INTERRUPTS") == "1":
+        import signal
+        os.kill(os.getppid(), signal.SIGINT)
+    if os.environ.get("TEST_STOP_TAKES_TMPDIR"):
+        os.rmdir(os.environ["TEST_STOP_TAKES_TMPDIR"])
     sys.exit(int(os.environ.get("TEST_STOP_FAIL", "0")))
 if args == ["compose", "start", "backend"]:
     sys.exit(int(os.environ.get("TEST_START_FAIL", "0")))
@@ -423,6 +428,8 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
             if exits[1] == "1":
                 self.assertLess(calls.index(["compose", "stop", "backend"]), calls.index(["compose", "start", "backend"]))
                 self.assertIn("the backend was started again", result.stderr)
+                # The command's error ends without a stop; the sentence after it is not run into it.
+                self.assertIn("put back. The rollback stopped here", result.stderr)
             else:
                 self.assertNotIn(["compose", "stop", "backend"], calls)
             self.calls.unlink(missing_ok=True)
@@ -547,9 +554,39 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         git("merge", "--quiet", "--ff-only", second)
         self.write_record(fromCommit=first, toCommit=second)
         result = self.run_tool("manage.sh", "rollback", "--yes", env={**env, "TEST_TAG_BACK_INTERRUPTS": "1"})
-        self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
-        self.assertIn("Interrupted with the backend stopped. Run this rollback again to finish it", result.stderr)
+        self.assertEqual(result.returncode, 143, result.stdout + result.stderr)
+        self.assertIn("Interrupted, and the backend may be stopped. Run this rollback again to finish it", result.stderr)
         self.assertFalse([call for call in self.docker_calls() if call[:2] == ["compose", "up"]])
+
+    # An interrupt during the stop itself says so too: docker goes on stopping
+    # the backend after compose is interrupted.
+    def test_rollback_interrupted_during_the_stop_says_the_backend_may_be_stopped(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={**env, "TEST_STOP_INTERRUPTS": "1"})
+        self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
+        self.assertIn("Interrupted, and the backend may be stopped.", result.stderr)
+        self.assertEqual(len(self.ssh_steps(self.docker_calls())), 1)
+        self.assertEqual(git("rev-parse", "HEAD"), second)
+
+    # A temporary file the move cannot make after the stop is a refusal like
+    # any other: the backend starts again and the message says so.
+    def test_rollback_that_cannot_make_a_temporary_file_after_the_stop_starts_the_backend_again(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        tmp = pathlib.Path(self.temp.name) / "tmp"
+        tmp.mkdir()
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={
+            **env, "TMPDIR": str(tmp), "TEST_STOP_TAKES_TMPDIR": str(tmp)})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Could not make a temporary file for the SSH step. Nothing was changed. The rollback stopped here,"
+                      " before the checkout or the images, and the backend was started again.", result.stderr)
+        calls = self.docker_calls()
+        self.assertEqual(len(self.ssh_steps(calls)), 1)
+        self.assertLess(calls.index(["compose", "stop", "backend"]), calls.index(["compose", "start", "backend"]))
+        self.assertEqual(git("rev-parse", "HEAD"), second)
 
     def write_record(self, **fields):
         record = {"id": "20261110T053000Z", "status": "failed", "phase": "build", "fromVersion": "0.1.0",

@@ -272,6 +272,12 @@ ssh_downgrade() {
 	ssh_said="$("${compose[@]}" run --rm --no-deps -T backend --ssh-downgrade "$@" 2>"$errors")" || status=$?
 	ssh_error="$(cat "$errors")"
 	rm -f "$errors"
+	# The command's errors end without a stop, and the rollback goes on with
+	# sentences of its own after them.
+	case "$ssh_error" in
+	'' | *.) ;;
+	*) ssh_error+="." ;;
+	esac
 	return "$status"
 }
 
@@ -470,10 +476,15 @@ case "$command" in
 		# SSH save there would move the lines into 00- again, or open a change
 		# the older version cannot settle. A refusal starts it again.
 		if [ "$ssh_step" -eq 1 ]; then
+			# From the stop to the recreate the backend may be down, so an
+			# interrupt says so rather than leaving it down without a word. Set
+			# before the stop: docker goes on stopping it after an interrupted
+			# compose stop. The exit status is the signal's, as without a trap.
+			interrupted='Interrupted, and the backend may be stopped. Run this rollback again to finish it, or start the backend again with: sudo ./scripts/manage.sh restart'
+			trap 'printf "\n%s\n" "$interrupted" >&2; exit 130' INT
+			trap 'printf "\n%s\n" "$interrupted" >&2; exit 143' TERM
+			trap 'printf "\n%s\n" "$interrupted" >&2; exit 129' HUP
 			"${compose[@]}" stop backend || die "The backend could not be stopped to move the SSH settings. Nothing was changed."
-			# From here to the recreate the backend is down, so an interrupt
-			# says so rather than leaving it down without a word.
-			trap 'printf "\nInterrupted with the backend stopped. Run this rollback again to finish it, or start the backend again with: sudo ./scripts/manage.sh restart\n" >&2; exit 130' INT TERM HUP
 			if ! ssh_downgrade "$ssh_target"; then
 				said="${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images,"
 				"${compose[@]}" start backend || die "$said and the backend could not be started again: sudo ./scripts/manage.sh restart"

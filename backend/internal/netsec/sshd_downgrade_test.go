@@ -290,6 +290,36 @@ func TestGoingBackReadsSSHDAfterMakingThePrivsepDirectory(t *testing.T) {
 	}
 }
 
+// The rollback's check refuses only when sshd is there and cannot read the
+// files: a host with no sshd, or one whose sshd reads them once the
+// privilege-separation directory is made, passes it.
+func TestTheDowngradeCheckPassesWithNoSSHDOrAfterThePrivsepDirectory(t *testing.T) {
+	root := writeHost(t, map[string]string{
+		"/etc/ssh/sshd_config": ubuntuMain,
+		downgradeFrom:          "PermitRootLogin no\n",
+	})
+	stubSSHD(t, root, "")
+	plan, err := PlanSSHDowngrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSSHDowngrade(t.Context(), plan); err != nil {
+		t.Fatalf("no sshd: err = %v", err)
+	}
+	sshdBinary = func() (string, bool) { return "/usr/sbin/sshd", true }
+	made := false
+	ensurePrivsep = func(context.Context, string) bool { made = true; return true }
+	sshdDump = func(context.Context, string, ...string) (string, string, bool) {
+		if !made {
+			return "", "Missing privilege separation directory: /run/sshd", false
+		}
+		return "port 22\n", "", true
+	}
+	if err := CheckSSHDowngrade(t.Context(), plan); err != nil || !made {
+		t.Fatalf("privsep: made=%v err=%v", made, err)
+	}
+}
+
 // sshd -T that cannot read the files before the move, for any reason but the
 // missing privilege-separation directory, refuses it with nothing written:
 // the after reading would have nothing to be held to.
@@ -308,6 +338,10 @@ func TestGoingBackRefusesWhenSSHDCannotReadTheFilesFirst(t *testing.T) {
 	plan, err := PlanSSHDowngrade()
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The rollback's --check asks the same before the backend stops.
+	if err := CheckSSHDowngrade(t.Context(), plan); !errors.Is(err, ErrSSHDowngradeUnchecked) {
+		t.Fatalf("check: err = %v", err)
 	}
 	err = ApplySSHDowngrade(t.Context(), plan)
 	if !errors.Is(err, ErrSSHDowngradeUnchecked) || !strings.Contains(err.Error(), "Bad configuration option") ||
