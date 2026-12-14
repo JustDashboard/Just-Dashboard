@@ -73,7 +73,6 @@ export function FileTree({
   onOpenInFiles,
   hidden,
   chrome = true,
-  foldersOnly = false,
   refreshTick,
   onDropPaths,
   onDropFiles,
@@ -99,8 +98,6 @@ export function FileTree({
   hidden?: boolean
   /** Draw the root strip. The Files page's sidebar has its own, so it drops this one. */
   chrome?: boolean
-  /** A navigator rather than an explorer: folders only, the listing beside it has the files. */
-  foldersOnly?: boolean
   /** Bumped by the caller when something changed the tree from elsewhere — an
    *  upload, a rename in the listing — so open folders reload without collapsing. */
   refreshTick?: number
@@ -124,8 +121,7 @@ export function FileTree({
       setLoading((s) => new Set(s).add(path))
       try {
         const listing = await get<FileListing>("/files/list", { path, hidden: showHidden })
-        const entries = foldersOnly ? listing.entries.filter((e) => e.isDir) : listing.entries
-        setChildren((c) => ({ ...c, [path]: sortEntries(entries) }))
+        setChildren((c) => ({ ...c, [path]: sortEntries(listing.entries) }))
         setFailed((f) => {
           if (!f[path]) return f
           const next = { ...f }
@@ -142,19 +138,22 @@ export function FileTree({
         })
       }
     },
-    [showHidden, foldersOnly],
+    [showHidden],
   )
 
-  // Load the root, and re-load every already-open folder, whenever the hidden
-  // toggle changes — otherwise a "show hidden" flip would take effect at the
-  // top level while the open subfolders kept their old contents. The tree is
-  // keyed on `root` by its caller, so a new root arrives as a fresh mount with
-  // only the root open; that mount lands here too and loads it.
+  // Load the root, and re-load every already-open folder, whenever what a
+  // folder is read with changes (`load` is new whenever the hidden toggle is)
+  // — otherwise a "show hidden" flip would take effect at the top level while
+  // the open subfolders kept their old contents. Keyed on `load` rather than
+  // on what it reads, so nothing `load` comes to depend on can change a read
+  // without this reading again. The tree is keyed on `root` by its caller, so
+  // a new root arrives as a fresh mount with only the root open; that mount
+  // lands here too and loads it.
   useEffect(() => {
     void load(root)
     for (const path of expanded) if (path !== root) void load(path)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new root or hidden toggle reloads; expanded is read as it stands then
-  }, [root, showHidden])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new root or a new load reads again; expanded is read as it stands then, not a reason to
+  }, [root, load])
 
   const reload = useCallback(
     (path: string) => {
@@ -330,7 +329,6 @@ export function FileTree({
       onDelete={(entry, parent) => void requestDelete(entry, parent)}
       onDropPaths={onDropPaths}
       onDropFiles={onDropFiles}
-      foldersOnly={foldersOnly}
     />
   )
 
@@ -444,7 +442,6 @@ type LevelProps = {
   onDelete: (entry: FileEntry, parent: string) => void
   onDropPaths?: (paths: string[], dir: string, mode: DropMode) => void
   onDropFiles?: (transfer: DataTransfer, dir: string) => void
-  foldersOnly?: boolean
 }
 
 /** One directory's contents, plus the create-row that belongs to it. */
@@ -480,7 +477,7 @@ function TreeLevel(props: LevelProps) {
           {error}
         </div>
       )}
-      {entries?.length === 0 && creating?.parent !== parent && !props.foldersOnly && (
+      {entries?.length === 0 && creating?.parent !== parent && (
         <div
           className="px-2 py-1 text-hint text-muted-foreground italic"
           style={{ paddingLeft: indent + 16 }}

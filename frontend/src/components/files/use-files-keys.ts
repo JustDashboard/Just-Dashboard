@@ -1,6 +1,6 @@
 "use client"
 
-import { useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react"
+import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react"
 import { notify } from "@/lib/toast"
 import type { FileEntry } from "@/lib/types"
 import { filesOwnKeyboard, isTypingTarget, keepsOwnKeys } from "@/components/files/keyboard"
@@ -61,17 +61,28 @@ export type KeysContext = {
 /**
  * The listing's keys, and the system clipboard's copy, cut and paste.
  *
- * A layout effect, so the listener that answers a key is always the one for
- * the folder on screen: as a passive effect it was swapped in after paint,
- * and an Alt+→ pressed the moment Alt+← had drawn the previous folder still
- * read the old history position and went nowhere.
+ * The listeners are bound once and read the page as it was last drawn, so a
+ * key is always answered for what is on screen: the view as well as the
+ * folder, its selection and the page's verbs. They were once swapped in
+ * whenever the listed state changed, and the first arrow after a list/grid
+ * switch, which changes none of it, still moved as in the old view.
+ *
+ * A layout effect keeps that reading current, so the listener that answers a
+ * key is always the one for the folder on screen: as a passive effect it was
+ * swapped in after paint, and an Alt+→ pressed the moment Alt+← had drawn the
+ * previous folder still read the old history position and went nowhere.
  */
-export function useFilesKeys(ctx: KeysContext) {
-  const { path, entries, activeEntry, selected, clip, canWrite, canDestruct, navigation } = ctx
-  const { up, view, nameTyping, pendingClip, pendingPaste, anchor, listingElement, ops } = ctx
-  const { reload, navigate, setSelected, clearSelection, setActive } = ctx
+export function useFilesKeys(context: KeysContext) {
+  const drawn = useRef(context)
+  useLayoutEffect(() => {
+    drawn.current = context
+  })
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const ctx = drawn.current
+      const { path, entries, activeEntry, selected, clip, canWrite, canDestruct, navigation } = ctx
+      const { up, view, nameTyping, pendingClip, pendingPaste, anchor, listingElement, ops } = ctx
+      const { reload, navigate, setSelected, clearSelection, setActive } = ctx
       const owned = filesOwnKeyboard(event)
       const typing = owned && isTypingTarget(event.target)
       const plain = !(event.metaKey || event.ctrlKey || event.altKey)
@@ -191,6 +202,7 @@ export function useFilesKeys(ctx: KeysContext) {
       }
     }
     const onClipWrite = (event: ClipboardEvent) => {
+      const { pendingClip, ops } = drawn.current
       const held = pendingClip.current
       if (!held || !event.clipboardData) return
       pendingClip.current = null
@@ -199,6 +211,7 @@ export function useFilesKeys(ctx: KeysContext) {
       ops.cutCopy(held.mode, held.paths)
     }
     const onPaste = (event: ClipboardEvent) => {
+      const { pendingPaste, path, clip, ops } = drawn.current
       if (!pendingPaste.current || !path) return
       pendingPaste.current = false
       const pasted = readPaste(event.clipboardData, clip)
@@ -245,9 +258,5 @@ export function useFilesKeys(ctx: KeysContext) {
       window.removeEventListener("cut", onClipWrite)
       window.removeEventListener("paste", onPaste)
     }
-    // The listener is swapped when the listed state changes. view, ops and ctx's callbacks are
-    // read as they were then, so a list/grid switch reaches the arrows only with the next
-    // listed change: a known gap, left for a change that means to alter when the keys rebind.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebinds on the listed state only (see above)
-  }, [activeEntry, canWrite, canDestruct, entries, path, selected, clip, up, navigation, reload])
+  }, [])
 }
