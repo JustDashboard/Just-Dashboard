@@ -4,7 +4,8 @@
 // pass `bun run lint` as happily as one that works, so both are run here on lines
 // they refuse and lines they let through, with the options eslint.config.mjs sets.
 // A directive that names no rule silences the reason rule on itself, so every
-// source file is also read here for a directive without a reason.
+// source file is also read here for a directive without a reason, through the
+// same parser and the same test of a comment as the rule.
 
 import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
@@ -78,6 +79,14 @@ describe("an eslint-disable says why", () => {
       reported(`// A reason goes after eslint-disable-next-line's rule.\nexport const x = 1`),
     ).toEqual([])
   })
+
+  test("a line comment is no whole-file disable, so it silences nothing and is not refused", () => {
+    expect(reported(`// eslint-disable no-debugger\ndebugger`)).toEqual(["no-debugger"])
+  })
+
+  test("a reason on a block comment's next line is a reason", () => {
+    expect(reported(`/* eslint-disable no-debugger\n   -- a fixture */\ndebugger`)).toEqual([])
+  })
 })
 
 describe("a disable that silences nothing", () => {
@@ -103,35 +112,65 @@ describe("the source read", () => {
     expect(reasonless(code)).toEqual([1, 2, 3, 4])
   })
 
-  // This file's fixtures are the one place a directive is written without a reason on purpose.
-  const HERE = "src/eslint-directives.test.js"
+  test("reads comments, not text that looks like one", () => {
+    const code = [
+      'const quoted = "// eslint-disable-next-line no-debugger"',
+      "const template = `/* eslint-disable */`",
+      "/* eslint-disable no-debugger",
+      "   -- a reason on the next line */",
+      "// eslint-disable no-debugger",
+      "/*eslint-disable*/",
+    ].join("\n")
+    expect(reasonless(code, "example.ts")).toEqual([6])
+  })
+
+  test("is the rule's own reading wherever the rule can report", () => {
+    const code = [
+      "// eslint-disable-next-line no-debugger",
+      "debugger",
+      "/* eslint-disable no-debugger",
+      "   -- a reason on the next line */",
+      "debugger // eslint-disable-line no-debugger -- a reason",
+      "// eslint-disable no-debugger",
+    ].join("\n")
+    const byRule = linter
+      .verify(code, [{ plugins: { directives }, rules: { "directives/reason": "error" } }], {
+        filename: "example.js",
+      })
+      .filter((m) => m.ruleId === REASON)
+      .map((m) => m.line)
+    expect(reasonless(code, "example.js")).toEqual(byRule)
+    expect(byRule).toEqual([1])
+  })
+
   const ROOT = join(import.meta.dir, "..")
-  const SKIP = new Set([
-    "node_modules",
-    ".next",
-    "out",
-    "build",
-    "public",
-    "playwright-report",
-    "test-results",
-  ])
-  const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/
+  // What the lint ignores at the frontend's root (eslint.config.mjs's globalIgnores and what is
+  // not source), skipped there only: a route folder called `build` deeper down is source.
+  const SKIP_AT_ROOT = new Set(["out", "build", "public", "playwright-report", "test-results"])
+  const SOURCE = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/
 
   function sources(dir) {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      if (entry.name.startsWith(".") || SKIP.has(entry.name)) return []
+      if (entry.name.startsWith(".") || entry.name === "node_modules") return []
+      if (dir === ROOT && SKIP_AT_ROOT.has(entry.name)) return []
       const path = join(dir, entry.name)
       if (entry.isDirectory()) return sources(path)
       return SOURCE.test(entry.name) ? [path] : []
     })
   }
 
+  test("reaches source in a folder whose name the root skips", () => {
+    const files = sources(ROOT).map((path) => relative(ROOT, path))
+    expect(files).toContain("src/app/(dashboard)/deploy/[id]/(project)/settings/build/page.tsx")
+    expect(files).toContain("eslint.config.mjs")
+    expect(files.some((file) => file.startsWith("node_modules/"))).toBe(false)
+  })
+
   test("every eslint-disable in the frontend says why", () => {
     const missing = sources(ROOT)
       .map((path) => relative(ROOT, path))
-      .filter((file) => file !== HERE)
       .flatMap((file) =>
-        reasonless(readFileSync(join(ROOT, file), "utf8")).map((line) => `${file}:${line}`),
+        reasonless(readFileSync(join(ROOT, file), "utf8"), file).map((line) => `${file}:${line}`),
       )
     expect(missing).toEqual([])
   })

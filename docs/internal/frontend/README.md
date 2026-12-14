@@ -46,7 +46,8 @@ line (`// eslint-disable-next-line react-hooks/exhaustive-deps -- key stands for
 disable that silences nothing fails the lint (`reportUnusedDisableDirectives: "error"`), so one is
 removed with the code that needed it. `directives/reason` (`eslint-rules/directives.mjs`) fails the
 lint on a directive with no reason. A directive that names no rule silences that rule on itself, so
-`src/eslint-directives.test.js` (in `bun test src`) also reads every source file for one.
+`src/eslint-directives.test.js` (in `bun test src`) also reads every source file for one, parsing
+its comments and holding each to the rule's own test, so a directive quoted in a string is not one.
 
 `docs/audits/2026-08-28-design-system-audit/report.html` predates the unification pass and describes
 primitives that no longer exist.
