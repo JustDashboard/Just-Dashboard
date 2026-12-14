@@ -7,7 +7,7 @@ Rules that span components. A pattern says what a page does; the components that
 | --- | --- |
 | [`registers.md`](registers.md) | Reading or flow: each page declares one (§16) |
 | [`identity-line.md`](identity-line.md) | A page opens on what it is about; a header is its title; the rules of 16 Nov 2026 (D1, §14) |
-| [`picture-first.md`](picture-first.md) | The first block is a picture of the thing (D2) |
+| [`facts-first.md`](facts-first.md) | A page opens on its identity and its facts (D2) |
 | [`drawn-as-itself.md`](drawn-as-itself.md) | A product, a host, a person and a file are drawn as themselves (D3, §14) |
 | [`readings-in-words.md`](readings-in-words.md) | A reading is a sentence beside a mark (D4) |
 | [`sections.md`](sections.md) | A section is a title and a hairline (D6) |

@@ -893,29 +893,22 @@ test("the busiest statements are shapes on one line, and the largest tables are 
     "/databases/1/performance?view=statements",
   )
 
-  const used = block(page, "How it is used")
-  const readers = used.getByRole("list", { name: "Read by" })
-  await expect(readers.getByRole("link", { name: "Open shop-api" })).toHaveAttribute(
+  // What reads it is a list, not a picture; what it holds is the blocks' own.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "How it is used" })).toHaveCount(0)
+  const readers = block(page, "Read by").locator("[data-slot=rank-row]")
+  await expect(block(page, "Read by").getByRole("link", { name: "Open shop-api" })).toHaveAttribute(
     "href",
     "/deploy/7",
   )
-  await expect(readers).toContainText("linked by its deployment · 8 open sessions")
   // The busiest reader first; the database itself is not one of its readers.
-  await expect(readers.getByRole("listitem")).toHaveCount(2)
-  await expect(readers.getByRole("listitem").first()).toContainText("shop-api")
-  // The machine itself is nowhere to go: it keeps its node and has no link.
-  await expect(readers.getByRole("link")).toHaveCount(1)
-  await expect(readers.getByRole("listitem").last()).toContainText("This server")
-  // What it holds, by schema, each a way into its tables; and where its copies go.
-  const holds = used.getByRole("list", { name: "Schemas" })
-  await expect(holds.getByRole("listitem")).toHaveCount(2)
-  await expect(holds.getByRole("listitem").first()).toContainText("analytics")
-  await expect(holds.getByRole("listitem").first()).toContainText("9.4 MB · 1 table")
-  await expect(holds.getByRole("link", { name: "Open public" })).toHaveAttribute(
-    "href",
-    "/databases/1/data?schema=public",
-  )
-  await expect(used.getByRole("list", { name: "Copied to" })).toContainText("2 dumps")
+  await expect(readers).toHaveCount(2)
+  await expect(readers.first()).toContainText("linked by its deployment · 8 open sessions")
+  await expect(readers.first()).toContainText("Deployment · production")
+  // The machine itself is nowhere to go: it keeps its row and has no link.
+  await expect(readers.last()).toContainText("This server")
+  await expect(readers.last().getByRole("link")).toHaveCount(0)
+  await expect(block(page, "Read by").getByRole("link", { name: "Map" })).toBeVisible()
 
   const largest = block(page, "Largest tables")
   await expect(largest).toContainText("analytics.events")
@@ -947,8 +940,8 @@ test("a deployment that reads it is drawn by its website's own icon", async ({ p
   )
   await visit(page, "/databases/1")
 
-  const readers = block(page, "How it is used").getByRole("list", { name: "Read by" })
-  const reader = readers.getByRole("listitem").filter({ hasText: "shop-api" })
+  const readers = block(page, "Read by").locator("[data-slot=rank-row]")
+  const reader = readers.filter({ hasText: "shop-api" })
   // The project's icon, where a cloud glyph or its framework's logo was drawn.
   await expect(reader.locator('img[src$="/deploy/7/favicon"]')).toBeVisible()
   await expect
@@ -959,9 +952,7 @@ test("a deployment that reads it is drawn by its website's own icon", async ({ p
     )
     .toBeGreaterThan(0)
   // The machine itself is no project, and keeps its glyph.
-  await expect(
-    readers.getByRole("listitem").filter({ hasText: "This server" }).locator("img"),
-  ).toHaveCount(0)
+  await expect(readers.filter({ hasText: "This server" }).locator("img")).toHaveCount(0)
 })
 
 test("the server's own log is followed live on its home, its failures counted and coloured", async ({
@@ -1077,7 +1068,7 @@ test("a block that could not be read says so, is tried again, and the rest stays
   await expect(largest).toContainText("statement timeout")
   await expect(largest).not.toContainText("No tables yet")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await expect(block(page, "How it is used")).toContainText("Could not read what uses it")
+  await expect(block(page, "Read by")).toContainText("Could not read what uses it")
   // Every other block read what it asked for.
   await expect(block(page, "Busiest statements")).toContainText("SELECT * FROM orders")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
@@ -2195,7 +2186,7 @@ test("the home, state by state, for the pull request @shots", async ({ page }) =
       await fresh(width)
       await mockHome(page)
       await visit(page, `/databases/${id}`)
-      await expect(block(page, "How it is used")).toBeVisible()
+      await expect(block(page, "Read by")).toBeVisible()
       await shot(name, width)
     }
   }

@@ -17,7 +17,7 @@ Dark only, three inks, colours named once in `globals.css`.
 
 Grounds, borders and hairlines instead of shadows; the frame (the rail on the window's ground, the
 page a sheet on it); a control face's one lit top pixel; which blocks are framed (tables, panes, wells);
-`WireFlow` and its loaded shape; the database workbench's one head; press feedback.
+`WireFlow` and its loaded shape where a picture is left; the database workbench's one head; press feedback.
 [`foundations/surfaces.md`](foundations/surfaces.md#2-nothing-lifts).
 
 ## 3. One blue, three jobs
@@ -130,7 +130,7 @@ press sizes, and the checks that hold them (lint, the shell and field specs, the
 | --- | --- |
 | [`foundations/`](foundations/README.md) | Tokens and scales: colour, surfaces, type, spacing, motion, words, layout and the phone |
 | [`components/`](components/README.md) | The component catalogue, one page per family |
-| [`patterns/`](patterns/README.md) | Rules that span components: identity line, picture first, readings in words, sections, the page holds still, rows never grow, settings, confirmations, live data, registers, data flow, keyboard and place, accessibility |
+| [`patterns/`](patterns/README.md) | Rules that span components: identity line, identity and facts first, readings in words, sections, the page holds still, rows never grow, settings, confirmations, live data, registers, data flow, keyboard and place, accessibility |
 | [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, detail with a rail, settings, flow, workbench |
 | [`decisions/`](decisions/README.md) | Why each page looks as it does: the dated stories, by section |
 | [`shell.md`](shell.md) | The shell: routing, the rail, sign-in, the hub link, command search, the editor |

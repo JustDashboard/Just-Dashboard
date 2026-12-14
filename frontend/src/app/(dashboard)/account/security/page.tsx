@@ -14,16 +14,12 @@ import {
 } from "@/components/account/security-panels"
 import { PasskeysSection, usePasskeys } from "@/components/account/passkeys"
 import { useSessions } from "@/components/account/sessions"
-import { SignInPath } from "@/components/account/sign-in-path"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { SettingsColumn } from "@/components/settings/settings-column"
 
 /**
- * What stands between a session and this server: first as a picture — this
- * account, its password, the second factor and the server, the wires
- * pulsing straight through while a code is asked for and an amber line
- * around a dashed ring while it is not — then as the sections that change
- * each one, in one centred column as a project's settings are (§7): a title,
+ * What stands between a session and this server, as the sections that change
+ * each guard, in one centred column as a project's settings are (§7): a title,
  * one line of facts saying what the factor is now, then its verbs. The second
  * factor comes first, because "am I protected" is the question the page is
  * opened with; passkeys follow it, since they stand in for the password and
@@ -34,8 +30,9 @@ import { SettingsColumn } from "@/components/settings/settings-column"
  * opening on a sentence or three; the column has no sentence under a title.
  *
  * It opens on the identity line its siblings open on: the second factor as
- * the state, and what else guards the account as the facts. It was the one
- * Account page that started on its picture, 30px higher than the others.
+ * the state, and what else guards the account as the facts. A page opens on
+ * its identity and its facts; the picture of a sign-in's path it drew under
+ * the line said only what the Two-factor section's facts say.
  */
 export default function AccountSecurityPage() {
   const { status } = useAuth()
@@ -80,9 +77,6 @@ export default function AccountSecurityPage() {
             )
           }
         />
-        {user && (
-          <SignInPath user={user} required={required} sessions={sessions.data ?? undefined} />
-        )}
         <SettingsColumn>
           <TwoFactorSection />
           <PasskeysSection keys={passkeys} />

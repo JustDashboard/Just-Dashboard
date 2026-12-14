@@ -133,7 +133,9 @@ are (`components/config/allowlist.tsx`); a section holding a change not yet appl
 *Edited* in `--git-modified`, the colour §3 gives a pending change. In 0.8.7 the two command
 cards became the identity line's `⋯`, each still with the command it runs, the settings one
 centred column with the floating save bar (§7), and the Version page's two framed notices one
-line each under its identity line.
+line each under its identity line. On 14 Dec 2026 (issue #721) the request path's marks and lines
+went for one row each in the same order (`request-path.tsx`), with the issuer and the ports on the
+rows.
 The account's Security page took it for the same reason — the second factor's state and how many
 sessions are signed in sit in the heads of the sections that change them — and Sessions opens on
 the session it is read through, with the count of the rest on their header.
@@ -175,6 +177,13 @@ let it in; a key's eyebrow is its role; a network's is what it is to the server 
 `components/account/marks.tsx`. On a phone the fans keep only their marks, one size up from before.
 The reads behind every wire, chip and verdict are `components/account/access.ts` (unit-tested).
 
+Every picture on these pages went on 14 Dec 2026 (issue #721), when the operator took the diagrams
+out: `AccessPicture` (removed), `KeyMap` (removed), `SessionMap` (removed) and `SignInPath`
+(removed). The profile lists what is signed in as the account as two short lists, sessions and
+keys, each a way to its page (`account/signed-in.tsx`); Sessions opens on this device over the
+rest; the keys page is its list; Security is its sections in one centred column, the second
+factor's state in its own section's facts.
+
 ## Connect and Hub (§15 pass 2)
 
 Settings → Connect (`/dashboard/link`, named after the site's domain until 0.8.2) took the exit
@@ -187,7 +196,8 @@ heartbeat reads — the distribution's logo, Readings, Docker, Backups — wired
 and out to the site's J and the account, every line pulsing while heartbeats go out, amber and
 still when the link stopped reaching the site, dashed while nothing is linked. The scope cards
 lost their *Shares* paragraphs for a mark and one line, because what a scope shares is the list
-under them, which follows the card picked; that list and the snapshot's groups are drawn with
+under them, which follows the card picked (the picture, `ConnectPicture` (removed), went on
+14 Dec 2026, issue #721: what this server reads is said in words under *What this server shares*); that list and the snapshot's groups are drawn with
 their marks, a kind no product names taking its lane hue as the Schedule band's kinds do.
 
 It took a second pass the same day, because the operator found it oversized once linked: on a
@@ -212,12 +222,12 @@ would be half in each. So the connect form is a section under a hairline, not a 
 **Connect** is its one brand face; the scopes are Connect's lit cards, none of them chosen when
 a link from the hub filled the address in; the hub's machine and owner read under the address
 before Connect; the code and this server's fingerprint sit side by side because the code is
-what the owner types into the hub and the fingerprint is what its approval screen shows. The picture is Connect's (`LinkPicture`, which both pages now draw through)
-with the hub's J and address at its end. Hub notices on the page are `Notice`s in the notice's
+what the owner types into the hub and the fingerprint is what its approval screen shows. The picture was Connect's (`LinkPicture` (removed), which both pages drew through)
+with the hub's J and address at its end, until both went on 14 Dec 2026 (issue #721). Hub notices on the page are `Notice`s in the notice's
 own tone, because each is a sentence the hub chose to say, not a reading, and each is headed
 *Just Hub (hub) says* so it never reads as the dashboard's own. A link this server has stopped
 using is the one state that is a verdict rather than a reading: *Idle* in red at the identity
-line's far end, and the reason once, as a danger `Notice` above the picture, not again as the
+line's far end, and the reason once, as a danger `Notice` above the picture (above the sections since it went), not again as the
 Activity section's failed exchange; Sync now leaves the identity line, since it would be refused,
 and the hub's address stops being a link anywhere, the title included, since it may now answer on
 the machine this server refused. The linked page's *Sign in from Just Hub* section keeps Connect

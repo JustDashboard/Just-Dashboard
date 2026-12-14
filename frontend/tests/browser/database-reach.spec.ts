@@ -15,7 +15,7 @@ import { tallShot } from "./database-settings-shots"
  * in whatever it says. Nothing runs until the page is saved, the server has
  * said what it would run (the gateway's own rules among it) and the reader
  * has confirmed that; a confirmation that is cancelled sends nothing, and a
- * change that is refused leaves the answer as it was chosen. The picture says
+ * change that is refused leaves the answer as it was chosen. The facts say
  * who may reach the port and who is refused, and carries the warning for a
  * port only a password guards. An answer that this machine cannot give is
  * drawn with the reason, not offered. And none of it is drawn for a role that
@@ -191,7 +191,7 @@ const reach = (page: Page) => page.locator("section#reachability")
 const choices = (page: Page) =>
   reach(page).getByRole("radiogroup", { name: "Where it is reachable from" })
 const choice = (page: Page, name: string) => choices(page).getByRole("radio", { name, exact: true })
-const picture = (page: Page) => reach(page).getByRole("list", { name: "Who can reach it" })
+const facts = (page: Page) => reach(page).locator("[data-slot=reach-facts]")
 const editor = (page: Page) => reach(page).locator("[data-slot=reach-allowlist]")
 const picker = (page: Page) => reach(page).locator("[data-slot=reach-address]")
 const dialog = (page: Page) => page.getByRole("dialog")
@@ -261,13 +261,14 @@ test("a list is built as a draft, reviewed with the gateway's own rules, and the
     .poll(() => server.sent.find((one) => one.request === "PUT /access")?.body)
     .toEqual({ exposure: "allowlist", allow: ["203.0.113.50", "198.51.100.0/24"] })
 
-  // The page reads it back: the list in force, and on the picture who is
-  // refused, how often, and what the firewall now lets in.
+  // The page reads it back: the list in force, and in its facts who is
+  // refused, how often, and what the firewall now lets in. No diagram draws it.
+  await expect(reach(page).locator("ol[aria-label]")).toHaveCount(0)
   await expect(choice(page, "Allowed")).toBeChecked()
-  await expect(picture(page)).toContainText("Allowed addresses")
-  await expect(picture(page)).toContainText("refused by the gateway")
-  await expect(picture(page)).toContainText("1,284 attempts so far")
-  await expect(picture(page)).toContainText(
+  await expect(facts(page)).toContainText("Allowed addresses")
+  await expect(facts(page)).toContainText("refused by the gateway")
+  await expect(facts(page)).toContainText("1,284 attempts so far")
+  await expect(facts(page)).toContainText(
     "ufw lets port 5432 in from 198.51.100.0/24 and 203.0.113.50",
   )
   await expect(save(page)).toHaveCount(0)
@@ -287,7 +288,7 @@ test("one address is picked from the ones this machine has, and confirmed with t
   })
   await visit(page, NETWORK)
   // This machine's own addresses are beside "This server" until it is published to anywhere.
-  await expect(picture(page)).toContainText("This server · 203.0.113.7")
+  await expect(facts(page)).toContainText("This server · 203.0.113.7")
   await choice(page, "One address").click()
   const addresses = picker(page).getByRole("group", { name: "This machine's addresses" })
   await expect(addresses.getByRole("button")).toHaveCount(3)
@@ -308,8 +309,8 @@ test("one address is picked from the ones this machine has, and confirmed with t
   await expect
     .poll(() => server.sent.find((one) => one.request === "PUT /access")?.body)
     .toEqual({ exposure: "private", address: "10.20.0.8" })
-  await expect(picture(page)).toContainText("10.20.0.8")
-  await expect(picture(page)).toContainText("published on wg0")
+  await expect(facts(page)).toContainText("10.20.0.8")
+  await expect(facts(page)).toContainText("published on wg0")
   await expect(choice(page, "One address")).toBeChecked()
 })
 
@@ -346,11 +347,11 @@ test("restricting a published server is asked too, and sends only the answer", a
     },
   })
   await visit(page, NETWORK)
-  // The picture carries the warning: only the password guards a port published to anywhere.
+  // The facts carry the warning: only the password guards a port published to anywhere.
   await expect(reach(page).locator("[data-slot=reach-warning]")).toHaveText(
     "only the password is in the way",
   )
-  await expect(picture(page)).toContainText("ufw lets port 5432 in from anywhere")
+  await expect(facts(page)).toContainText("ufw lets port 5432 in from anywhere")
   await choice(page, "This server").click()
   await save(page).click()
   await expect(dialog(page)).toContainText("Restrict shop")
@@ -362,7 +363,7 @@ test("restricting a published server is asked too, and sends only the answer", a
     .toEqual([["PUT /access", { exposure: "local" }]])
   await expect(choice(page, "This server")).toBeChecked()
   await expect(reach(page).locator("[data-slot=reach-warning]")).toHaveText("cannot reach it")
-  await expect(picture(page)).toContainText("ufw keeps port 5432 closed")
+  await expect(facts(page)).toContainText("ufw keeps port 5432 closed")
 })
 
 test("a confirmation that is cancelled sends nothing, and a refused change keeps the answer chosen", async ({
@@ -400,7 +401,7 @@ test("a confirmation that is cancelled sends nothing, and a refused change keeps
   await expect(choice(page, "This server")).toBeChecked()
 })
 
-test("a list not in force says so on the picture, and a refused review sends nothing further", async ({
+test("a list not in force says so in its facts, and a refused review sends nothing further", async ({
   page,
 }) => {
   const server = await mockReach(page, {
@@ -464,7 +465,7 @@ test("an administrator who may not recreate a container reads the list and chang
   await expect(editor(page)).toHaveCount(0)
 })
 
-test("the picture has its shape before the binding is read, and the read landing moves nothing", async ({
+test("the facts have their rows before the binding is read, and the read landing moves nothing", async ({
   page,
 }) => {
   const local = { ...ACCESS, exposure: "local", firewall: { ...ACCESS.firewall, open: false } }
@@ -481,7 +482,7 @@ test("the picture has its shape before the binding is read, and the read landing
     await visit(page, NETWORK)
     // The container the summary names is drawn while the binding is read, and
     // the answers' place is kept.
-    const container = picture(page).getByRole("link", { name: "shop-db" })
+    const container = facts(page).getByRole("link", { name: "shop-db" })
     await expect(container).toBeVisible()
     await expect(reach(page).locator("[data-slot=reach-loading]")).toBeVisible()
     await risen(page)
@@ -497,7 +498,7 @@ test("the picture has its shape before the binding is read, and the read landing
   }
 })
 
-test("at a phone's width the list and its picture fit without scrolling sideways", async ({
+test("at a phone's width the list and its facts fit without scrolling sideways", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -559,7 +560,7 @@ test("the reach states, for the record @shots", async ({ page }) => {
     await expect(dialog(page)).toContainText("The gateway's rules")
     await page.screenshot({ path: `${shots}/after-network-list-review-${width}.png` })
     await dialog(page).getByRole("button", { name: "Allow these addresses" }).click()
-    await expect(picture(page)).toContainText("1,284 attempts so far")
+    await expect(facts(page)).toContainText("1,284 attempts so far")
     await settle(page)
     await shot("listed", width)
 

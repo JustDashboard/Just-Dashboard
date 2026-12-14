@@ -19,7 +19,6 @@ import { bytes, duration, percent, plural, relativeTime, timestamp } from "@/lib
 import type { PM2Daemon, PM2Process, ProcessRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
-import { WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
 import { IconAction } from "@/components/icon-action"
 import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
@@ -31,22 +30,14 @@ import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/
 import { Notice } from "@/components/state"
 import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import {
-  pm2AppState,
-  pm2ModeWords,
-  pm2RestartWords,
-  type PM2Reading,
-} from "@/components/procs/pm2-facts"
+import { pm2AppState, pm2RestartWords, type PM2Reading } from "@/components/procs/pm2-facts"
 import { isCluster, pm2Failing, pm2Key, type PM2App } from "@/components/procs/pm2-shared"
 import { processHref } from "@/components/procs/process-facts"
-import { cores, cpuTone, reach } from "@/components/procs/shared"
-import { WiringPicture, type PictureNode } from "@/components/procs/wiring-picture"
+import { cpuTone, reach } from "@/components/procs/shared"
+import { Neighbours, type NeighbourNode } from "@/components/neighbours"
 
-/** Workers drawn in the picture before the rest fold into a count. */
+/** Workers listed before the rest fold into a count. */
 const WORKERS_DRAWN = 3
-
-/** Below this a worker is idle and its line is still. */
-const BUSY = 1
 
 /** A start this recent is the restart the counter just counted. */
 const RECENT_START = 5 * 60
@@ -72,7 +63,7 @@ export type PM2OverviewProps = {
  * The application's Overview, one scroll in the order it is asked about: what
  * is wrong, where it sits — the daemon that restarts it and the hook that
  * starts the daemon above, its workers, the port they answer on and the files
- * they write below, as one wired picture — what it is taking now, the command
+ * they write below, as two lists — what it is taking now, the command
  * PM2 runs, and how PM2 runs it and whether a reboot brings it back.
  *
  * The sheet this replaced opened on four tiles for one worker. The figures
@@ -84,7 +75,7 @@ export function PM2AppOverview(props: PM2OverviewProps) {
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-6">
       <AppNotices {...props} />
-      <AppPicture {...props} />
+      <AppWhere {...props} />
       <AppReadings {...props} />
       <CommandBlock {...props} />
       <div className="grid min-w-0 gap-8 xl:grid-cols-2 [&>*]:min-w-0">
@@ -178,34 +169,24 @@ function AppGlyph({ interpreter }: { interpreter?: string }) {
 }
 
 /**
- * Where the application sits, drawn the way the process and service pages
- * draw theirs (`WiringPicture`): on the left what keeps it running — the
- * account's PM2 daemon, which starts it again when it exits, and the systemd
- * unit that starts that daemon on boot; the application in the middle as what
- * runs it; on the right its workers, each a process with a page of its own,
- * the port they answer on, the log they write and the directory they run
- * from.
- *
- * A worker's line pulses while it is busy and the port's while connections
- * are open on it; every line is dashed while the application is not running.
- * A missing boot hook is drawn, in amber, because it is what is wrong.
+ * Where the application sits, in the lists the process and service pages
+ * use (`Neighbours`): above it what keeps it running — the account's PM2
+ * daemon, which starts it again when it exits, and the systemd unit that
+ * starts that daemon on boot; below it its workers, each a process with a
+ * page of its own, the port they answer on, the log they write and the
+ * directory they run from. A missing boot hook is listed, in amber, because
+ * it is what is wrong.
  */
-function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2OverviewProps) {
-  const live = app.online > 0
-  const state = pm2AppState(app)
+function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2OverviewProps) {
   const parent = rows.find((row) => row?.pid === lead.pid)?.ppid
 
   const above = useMemo(() => {
-    const nodes: PictureNode[] = [
+    const nodes: NeighbourNode[] = [
       {
         id: "daemon",
-        mark: (
-          <WireMark tone="logo" size="md">
-            <ProductGlyph id="pm2" />
-          </WireMark>
-        ),
+        icon: <ProductGlyph id="pm2" />,
         eyebrow: "PM2 daemon",
-        title: <span className="block truncate">{app.daemonId}</span>,
+        title: app.daemonId,
         hint: (
           <span className="numeric">
             {lead.autorestart ? "restarts it" : "leaves it stopped"}
@@ -214,23 +195,14 @@ function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Ove
         ),
         href: parent ? processHref(parent) : undefined,
         label: parent ? `Open the PM2 daemon, PID ${parent}` : undefined,
-        wire: { tone: "default", dashed: !live, carries: false },
       },
     ]
     if (daemon?.startupUnit) {
       nodes.push({
         id: "hook",
-        mark: (
-          <WireMark tone="logo" size="md">
-            <ProductGlyph id="systemd" />
-          </WireMark>
-        ),
+        icon: <ProductGlyph id="systemd" />,
         eyebrow: "Starts PM2 on boot",
-        title: (
-          <span className="block truncate font-mono">
-            {daemon.startupUnit.replace(/\.service$/, "")}
-          </span>
-        ),
+        title: <span className="font-mono">{daemon.startupUnit.replace(/\.service$/, "")}</span>,
         hint: !daemon.dumpSavedAt
           ? "list never saved"
           : unsaved
@@ -238,20 +210,12 @@ function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Ove
             : `list saved ${relativeTime(daemon.dumpSavedAt)}`,
         href: `/processes/services/${encodeURIComponent(daemon.startupUnit)}`,
         label: `Open ${daemon.startupUnit}`,
-        wire: {
-          tone: !daemon.dumpSavedAt || unsaved ? "warning" : "default",
-          dashed: !live || !daemon.dumpSavedAt || unsaved,
-          carries: false,
-        },
+        tone: !daemon.dumpSavedAt || unsaved ? "warning" : undefined,
       })
     } else if (daemon) {
       nodes.push({
         id: "hook",
-        mark: (
-          <WireMark tone="warning" size="md">
-            <Warning aria-hidden />
-          </WireMark>
-        ),
+        icon: <Warning aria-hidden />,
         eyebrow: "On boot",
         title: "No boot hook",
         hint: (
@@ -259,42 +223,29 @@ function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Ove
             run <span className="font-mono">pm2 startup</span> as {daemon.account}
           </>
         ),
-        wire: { tone: "warning", dashed: true, carries: false },
+        tone: "warning",
       })
     }
     return nodes
-  }, [app.daemonId, lead.autorestart, parent, daemon, unsaved, live])
+  }, [app.daemonId, lead.autorestart, parent, daemon, unsaved])
 
   const below = useMemo(() => {
     const cluster = isCluster(lead)
     const workers = [...app.instances].sort((a, b) => a.id - b.id)
     const drawn = workers.length > WORKERS_DRAWN + 1 ? workers.slice(0, WORKERS_DRAWN) : workers
-    const nodes: PictureNode[] = drawn.map((worker) => {
+    const nodes: NeighbourNode[] = drawn.map((worker) => {
       const row = rows.find((r) => r?.pid === worker.pid && worker.pid > 0)
       const online = worker.status === "online"
       const cpu = row && row.cpuReady !== false ? row.cpuPercent : worker.cpu
       return {
         id: pm2Key(worker),
-        mark: (
-          <span className="relative flex">
-            <WireMark tone="logo" size="md">
-              <AppGlyph interpreter={worker.interpreter} />
-            </WireMark>
-            <span
-              aria-hidden
-              className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background"
-            >
-              <StatusDot state={worker.status} />
-            </span>
-          </span>
-        ),
+        icon: <AppGlyph interpreter={worker.interpreter} />,
+        dot: <StatusDot state={worker.status} />,
         eyebrow: cluster
           ? `Worker ${workers.indexOf(worker) + 1} of ${workers.length}`
           : "Its process",
         title: (
-          <span className="numeric block truncate">
-            {worker.pid > 0 ? `PID ${worker.pid}` : worker.status}
-          </span>
+          <span className="numeric">{worker.pid > 0 ? `PID ${worker.pid}` : worker.status}</span>
         ),
         hint: online ? (
           <span className="numeric">
@@ -310,31 +261,22 @@ function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Ove
         ),
         href: worker.pid > 0 ? processHref(worker.pid) : undefined,
         label: worker.pid > 0 ? `Open process ${worker.pid}` : undefined,
-        wire: {
-          tone: pm2Failing(worker) ? "danger" : "default",
-          dashed: !online,
-          carries: online && cpu >= BUSY,
-        },
+        tone: pm2Failing(worker) ? "danger" : undefined,
       }
     })
     if (drawn.length < workers.length) {
       nodes.push({
         id: "more",
-        mark: (
-          <WirePlaceholder size="md">
-            <Cpu />
-          </WirePlaceholder>
-        ),
+        icon: <Cpu aria-hidden />,
         eyebrow: "Workers",
         title: `${workers.length - drawn.length} more`,
-        hint: "Listed under Instances",
+        hint: "listed under Instances",
         open: () => onTab("instances"),
         label: "Show every worker",
-        wire: { tone: "default", dashed: true, carries: false },
       })
     }
     if (reading.listening.length > 0) {
-      // One node for every socket it listens on, as the process page draws it.
+      // One row for every socket it listens on, as the process page lists it.
       const ports = [...new Set(reading.listening.map((port) => port.port))].sort((a, b) => a - b)
       const protos = [
         ...new Set(reading.listening.map((port) => port.proto.replace(/6$/, "").toUpperCase())),
@@ -343,14 +285,10 @@ function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Ove
       const local = reading.listening.every((port) => reach(port.address) === "this machine only")
       nodes.push({
         id: "ports",
-        mark: (
-          <WireMark tone={open ? "warning" : "logo"} size="md">
-            {open ? <Warning aria-hidden /> : <Globe aria-hidden />}
-          </WireMark>
-        ),
+        icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
         eyebrow: `Listens · ${protos.join(" and ")}`,
         title: (
-          <span className="block truncate font-mono">
+          <span className="font-mono">
             {ports
               .slice(0, 4)
               .map((port) => `:${port}`)
@@ -363,109 +301,40 @@ function AppPicture({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Ove
         hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(reading.connections, "open connection")}`,
         href: lead.pid > 0 ? processHref(lead.pid, "network") : undefined,
         label: "Show what it listens on and its connections",
-        wire: {
-          tone: open ? "warning" : "default",
-          dashed: !live,
-          carries: live && reading.connections > 0,
-        },
+        tone: open ? "warning" : undefined,
       })
     }
     if (lead.outLogPath || lead.errLogPath) {
       nodes.push({
         id: "log",
-        mark: (
-          <WireMark tone="logo" size="md">
-            <FileText aria-hidden />
-          </WireMark>
-        ),
+        icon: <FileText aria-hidden />,
         eyebrow: "Writes",
         title: "Its log",
         hint: (
-          <span className="block truncate font-mono">
-            {(lead.outLogPath || lead.errLogPath).split("/").pop()}
-          </span>
+          <span className="font-mono">{(lead.outLogPath || lead.errLogPath).split("/").pop()}</span>
         ),
         open: () => onTab("logs"),
         label: "Read its log",
-        wire: { tone: "default", dashed: !live, carries: false },
       })
     }
     if (lead.cwd) {
       nodes.push({
         id: "cwd",
-        mark: (
-          <WireMark tone="logo" size="md">
-            <FolderOpen aria-hidden />
-          </WireMark>
-        ),
+        icon: <FolderOpen aria-hidden />,
         eyebrow: "Runs from",
-        title: <span className="block truncate font-mono">{lead.cwd}</span>,
+        title: <span className="font-mono">{lead.cwd}</span>,
         href: `/files?path=${encodeURIComponent(lead.cwd)}`,
         label: `Open ${lead.cwd} in Files`,
-        wire: { tone: "default", dashed: !live, carries: false },
       })
     }
     return nodes
-  }, [app.instances, lead, rows, reading.listening, reading.connections, live, onTab])
+  }, [app.instances, lead, rows, reading.listening, reading.connections, onTab])
 
   return (
-    <WiringPicture
+    <Neighbours
       title="Where it runs"
-      left={{
-        title: "Above it",
-        nodes: above,
-        empty: (
-          <WireNode
-            align="end"
-            mark={
-              <WirePlaceholder size="md">
-                <ChartActivity />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">Reading its daemon…</span>}
-          />
-        ),
-      }}
-      right={{
-        title: "Below and around it",
-        nodes: below,
-        empty: (
-          <WireNode
-            mark={
-              <WirePlaceholder size="md">
-                <Cpu />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">Nothing under it</span>}
-          />
-        ),
-      }}
-      center={{
-        mark: (
-          <>
-            <WireMark tone="logo" size="lg">
-              <AppGlyph interpreter={app.interpreter} />
-            </WireMark>
-            <span
-              aria-hidden
-              className="absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-full bg-background"
-            >
-              {state.partial ? (
-                <StatusDot tone="warning" />
-              ) : (
-                <StatusDot state={state.status} live={live} />
-              )}
-            </span>
-          </>
-        ),
-        eyebrow: pm2ModeWords(app),
-        title: <span className="block truncate">{app.name}</span>,
-        hint: (
-          <span className="numeric">
-            {live ? `${cores(reading.cpu)} · ${bytes(reading.rss)}` : state.word}
-          </span>
-        ),
-      }}
+      left={{ title: "Above it", nodes: above, empty: "Reading its daemon…" }}
+      right={{ title: "Below and around it", nodes: below, empty: "Nothing under it" }}
     />
   )
 }

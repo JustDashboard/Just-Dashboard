@@ -15,7 +15,6 @@ import { plural } from "@/lib/format"
 import type { InstalledPackage, PackageDetail, PackageUsage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
-import { WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { IconAction, ROW_REVEAL } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -25,32 +24,20 @@ import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { MissingThing } from "@/components/missing-thing"
 import { Button } from "@/components/ui/button"
-import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
+import { Neighbours, type NeighbourNode } from "@/components/neighbours"
 import { dependency, samePackage, type PackageTab } from "@/components/packages/inventory"
 import { OriginFact, PackageMark, packageProduct, sectionGlyph } from "@/components/packages/marks"
 
-/** How many of what a package needs the picture names before it counts the rest. */
+/** How many of what a package needs the Overview names before it counts the rest. */
 const NEEDS_SHOWN = 3
 
-/** A package on a picture's tile: the product it is, or the glyph of its section. */
-function PackageWireMark({
-  name,
-  section,
-  size,
-}: {
-  name: string
-  section?: string
-  size: "lg" | "md" | "sm"
-}) {
+/** A package's glyph at a row's size: the product it is, or the glyph of its section. */
+function PackageGlyph({ name, section }: { name: string; section?: string }) {
   const product = packageProduct(name)
-  return (
-    <WireMark tone="logo" size={size}>
-      {hasProductLogo(product) ? (
-        <ProductGlyph id={product} />
-      ) : (
-        createElement(sectionGlyph(section), { "aria-hidden": true })
-      )}
-    </WireMark>
+  return hasProductLogo(product) ? (
+    <ProductGlyph id={product} />
+  ) : (
+    createElement(sectionGlyph(section), { "aria-hidden": true })
   )
 }
 
@@ -76,77 +63,65 @@ export function filesCount(usage: PackageUsage | null | undefined) {
 }
 
 /**
- * Where a package sits: what it needs on the left, the package in the middle,
- * what it gives the server on the right. The sheet said the two halves as two
- * lists a screen apart; the question a package is opened with (what did this
- * put here, and what did it pull in) is one picture.
- *
- * A line is still: nothing travels between packages. It is dashed to a
- * dependency that is not installed, and every line carries a pulse while the
- * manager is installing or removing this package.
+ * Where a package sits, as two lists: what it needs, and what it gives the
+ * server. The sheet said the two halves a screen apart; the question a
+ * package is opened with (what did this put here, and what did it pull in)
+ * is one section. Each list holds at most four rows — three needs and a
+ * count, or the four things a package gives — so wide they stand at that
+ * height loading and loaded, and nothing under them moves (D11).
  */
-export function PackagePicture({
+export function PackageNeighbours({
   detail,
   usage,
   usageError,
-  manager,
   installedOf,
   inventoryRead,
-  moving,
   hrefFor,
   onTab,
 }: {
-  /** Nothing until the first read lands: the picture is drawn at its height meanwhile. */
+  /** Nothing until the first read lands: the lists wait at their height meanwhile. */
   detail?: PackageDetail
   usage: PackageUsage | null
   usageError?: string
-  manager?: string
   installedOf: (name: string) => InstalledPackage | undefined
   /** Whether the inventory has landed, so "not installed" is a reading and not a guess. */
   inventoryRead: boolean
-  moving: boolean
   hrefFor: (name: string) => string
   onTab: (tab: PackageTab) => void
 }) {
   const needs = detail ? needsOf(detail) : []
-  const start: WireFlowNode[] = needs.map((dep) => {
+  const start: NeighbourNode[] = needs.slice(0, NEEDS_SHOWN).map((dep) => {
     const row = installedOf(dep.name)
     return {
       id: `needs:${dep.name}`,
-      mark: (size) => <PackageWireMark name={dep.name} section={row?.section} size={size} />,
-      title: <span className="block truncate font-mono">{dep.name}</span>,
-      hint: (
-        <span className="block truncate font-mono">
-          {row ? row.version : inventoryRead ? "not installed" : " "}
-        </span>
-      ),
-      name: dep.name,
+      icon: <PackageGlyph name={dep.name} section={row?.section} />,
+      eyebrow: row ? row.version : inventoryRead ? "not installed" : "",
+      title: <span className="font-mono">{dep.name}</span>,
       href: hrefFor(dep.name),
       label: `Open ${dep.name}`,
-      line: { state: row || !inventoryRead ? "up" : "idle", moving },
     }
   })
+  if (needs.length > NEEDS_SHOWN)
+    start.push({
+      id: "needs:more",
+      icon: <Puzzle aria-hidden />,
+      eyebrow: "listed under Depends",
+      title: `${needs.length - NEEDS_SHOWN} more`,
+      open: () => onTab("depends"),
+      label: `Show all ${needs.length} it needs`,
+    })
 
-  const gives: WireFlowNode[] = []
-  const line = { state: "up", moving } as const
-  const glyph = (Glyph: React.ComponentType<{ "aria-hidden"?: boolean }>) =>
-    function Mark(size: "lg" | "md" | "sm") {
-      return (
-        <WireMark tone="logo" size={size}>
-          <Glyph aria-hidden />
-        </WireMark>
-      )
-    }
+  const gives: NeighbourNode[] = []
   if (detail?.installed && usage) {
     const commands = usage.commands ?? []
     if (commands.length > 0)
       gives.push({
         id: "gives:commands",
-        mark: glyph(Terminal),
+        icon: <Terminal aria-hidden />,
         eyebrow: commands.length === 1 ? "Command" : "Commands",
         title:
           commands.length === 1 ? (
-            <span className="block truncate font-mono">{commands[0]}</span>
+            <span className="font-mono">{commands[0]}</span>
           ) : (
             plural(commands.length, "command")
           ),
@@ -154,27 +129,25 @@ export function PackagePicture({
           commands.length === 1 ? (
             "run it from a terminal"
           ) : (
-            <span className="block truncate font-mono">{commands.slice(0, 3).join(", ")}</span>
+            <span className="font-mono">{commands.slice(0, 3).join(", ")}</span>
           ),
-        name: plural(commands.length, "command"),
-        onPress: () => onTab("files"),
+        open: () => onTab("files"),
         label: `Show its ${plural(commands.length, "command")}`,
-        line,
       })
     const services = usage.services ?? []
     if (services.length > 0) {
       const product = unitProduct(services[0])
       gives.push({
         id: "gives:services",
-        mark: (size) => (
-          <WireMark tone="logo" size={size}>
-            {hasProductLogo(product) ? <ProductGlyph id={product} /> : <SettingsGear aria-hidden />}
-          </WireMark>
+        icon: hasProductLogo(product) ? (
+          <ProductGlyph id={product} />
+        ) : (
+          <SettingsGear aria-hidden />
         ),
         eyebrow: services.length === 1 ? "Service" : "Services",
         title:
           services.length === 1 ? (
-            <span className="block truncate font-mono">{services[0]}</span>
+            <span className="font-mono">{services[0]}</span>
           ) : (
             plural(services.length, "service")
           ),
@@ -182,9 +155,8 @@ export function PackagePicture({
           services.length === 1 ? (
             "a unit systemd runs"
           ) : (
-            <span className="block truncate font-mono">{services.slice(0, 2).join(", ")}</span>
+            <span className="font-mono">{services.slice(0, 2).join(", ")}</span>
           ),
-        name: services.length === 1 ? services[0] : plural(services.length, "service"),
         // One unit is a place to go; several are a list, which Files holds.
         ...(services.length === 1
           ? {
@@ -192,21 +164,20 @@ export function PackagePicture({
               label: `Open ${services[0]}`,
             }
           : {
-              onPress: () => onTab("files"),
+              open: () => onTab("files"),
               label: `Show its ${plural(services.length, "service")}`,
             }),
-        line,
       })
     }
     const config = usage.configFiles ?? []
     if (config.length > 0)
       gives.push({
         id: "gives:config",
-        mark: glyph(SettingsGear),
+        icon: <SettingsGear aria-hidden />,
         eyebrow: "Configuration",
         title:
           config.length === 1 ? (
-            <span className="block truncate font-mono">{config[0]}</span>
+            <span className="font-mono">{config[0]}</span>
           ) : (
             plural(config.length, "file")
           ),
@@ -214,119 +185,61 @@ export function PackagePicture({
           config.length === 1 ? (
             "the file it reads"
           ) : (
-            <span className="block truncate font-mono">{config[0]}</span>
+            <span className="font-mono">{config[0]}</span>
           ),
-        name: plural(config.length, "configuration file"),
-        onPress: () => onTab("files"),
+        open: () => onTab("files"),
         label: `Show its ${plural(config.length, "configuration file")}`,
-        line,
       })
     if (usage.manual || usage.manUnavailable || (usage.manPages?.length ?? 0) > 0)
       gives.push({
         id: "gives:manual",
-        mark: glyph(BookOpen),
+        icon: <BookOpen aria-hidden />,
         eyebrow: "Manual",
         title: (
-          <span className="block truncate font-mono">
+          <span className="font-mono">
             man {usage.manualFor ?? usage.manPages?.[0]?.name ?? detail.name}
           </span>
         ),
         hint: plural(Math.max(usage.manPages?.length ?? 0, 1), "page"),
-        name: "Manual",
-        onPress: () => onTab("manual"),
+        open: () => onTab("manual"),
         label: "Read its manual",
-        line,
       })
   }
 
   const nothing = !detail
     ? null
     : !detail.installed
-      ? { title: "Not installed", hint: "Install it to see what it gives this server" }
+      ? "Not installed: install it to see what it gives this server"
       : !usage
-        ? { title: "Not read", hint: usageError || "Its file list could not be read" }
-        : { title: "Nothing to run", hint: "A library other packages are built on" }
+        ? `Not read: ${usageError || "its file list could not be read"}`
+        : "Nothing to run: a library other packages are built on"
 
   return (
-    <WireFlow
-      // The room four nodes take, whatever the package has: what is under
-      // the picture is in one place for every package, and while one loads.
-      // Beside the rail a side has room for two across at most, so a package
-      // with one or two things a side is a level line and one with more a
-      // column (`flowForm`): the room is held for both, and the line stands
-      // on its middle. The top is room for the headings hung over the sides.
-      // 323px is four nodes of three lines (49.75 each: 14 + 19.25 + 16.5)
-      // on their three 20px gaps, under that top and in the picture's own
-      // 8px: it was 316 while a node was 47, which four of them now pass.
-      className="lg:flex lg:min-h-[20.1875rem] lg:flex-col lg:justify-center lg:pt-12"
-      phone="marks"
-      loading={!detail}
-      start={{
+    <Neighbours
+      title="Where it sits"
+      loading={detail ? undefined : { rows: 3 }}
+      // Four rows of two lines on their hairlines: the most either list holds.
+      listClassName="lg:min-h-[15.125rem]"
+      left={{
         title: "Needs",
-        heading: "always",
-        count: needs.length || undefined,
         nodes: start,
-        max: NEEDS_SHOWN,
-        more: {
-          onPress: () => onTab("depends"),
-          words: (hidden) => `${hidden} more`,
-        },
-        loadingRows: 3,
-        empty: (
-          <WireNode
-            align="end"
-            mark={
-              <WirePlaceholder size="md">
-                <Puzzle />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">Nothing else</span>}
-            hint="It depends on no other package"
-          />
-        ),
+        empty: "Nothing else: it depends on no other package",
       }}
-      hub={{
-        mark: (size) =>
-          detail ? (
-            <PackageWireMark name={detail.name} section={detail.section} size={size} />
-          ) : (
-            <WireMark tone="logo" size={size}>
-              <Puzzle aria-hidden />
-            </WireMark>
-          ),
-        eyebrow: manager ? `${manager} package` : "Package",
-        title: <span className="block truncate font-mono">{detail?.name}</span>,
-      }}
-      end={{
-        title: "Gives this server",
-        heading: "always",
-        nodes: gives,
-        loadingRows: 3,
-        empty: nothing && (
-          <WireNode
-            mark={
-              <WirePlaceholder size="md">
-                <Puzzle />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">{nothing.title}</span>}
-            hint={nothing.hint}
-          />
-        ),
-      }}
+      right={{ title: "Gives this server", nodes: gives, empty: nothing }}
     />
   )
 }
 
-/** The picture, then why it cannot be removed where it cannot, then what it is. */
+/** Where it sits, then why it cannot be removed where it cannot, then what it is. */
 export function PackageOverview({
   detail,
-  picture,
+  sits,
   came,
   essential,
 }: {
   detail: PackageDetail
-  picture: React.ReactNode
+  /** What it needs and what it gives (`PackageNeighbours`). */
+  sits: React.ReactNode
   /** How it came to be on the host, where the manager records it: "by hand", "as a dependency". */
   came?: string
   essential?: boolean
@@ -344,7 +257,7 @@ export function PackageOverview({
   )
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      {picture}
+      {sits}
       {detail.protected && (
         <Notice title="This one cannot be removed from here">{detail.protected}</Notice>
       )}

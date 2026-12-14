@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
   storeLatest,
-  storeLine,
   storeReaders,
   storeState,
   storeStateWord,
@@ -51,14 +50,6 @@ describe("storeStateWord", () => {
   test("a test that passed after a read failed is answering again", () => {
     const recovered = { ...refused, test: { at: ago(10), ok: true, message: "Signed in" } }
     expect(storeState(recovered)).toBe("answering")
-  })
-})
-
-describe("storeLine", () => {
-  test("a pulse only while it last answered", () => {
-    expect(storeLine(answering)).toMatchObject({ state: "up", moving: true })
-    expect(storeLine(refused)).toEqual({ state: "warning" })
-    expect(storeLine(untested)).toEqual({ state: "up" })
   })
 })
 

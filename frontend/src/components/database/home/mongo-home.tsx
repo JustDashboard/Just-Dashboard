@@ -7,23 +7,18 @@ import { LargestCollectionsBlock } from "@/components/database/home/largest"
 import { Pair } from "@/components/database/home/layout"
 import { read } from "@/components/database/home/read"
 import { ServerDatabases, ServerLines, useBackups } from "@/components/database/home/reference"
-import { nameHue } from "@/components/database/home/kinds"
-import { HomePicture, type Holding } from "@/components/database/home/picture"
+import { ReadBy } from "@/components/database/home/readers"
 import { gauge, mongoSample } from "@/components/database/home/samples"
 import { ServerLog } from "@/components/database/home/server-log"
 import { StateRegion } from "@/components/database/home/state-region"
 import type { MongoCollections, MongoStats } from "@/components/database/home/types"
 import { useSamples } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { Layers } from "@/components/icons"
 import { usePoll } from "@/hooks/use-poll"
-import { bytes } from "@/lib/format"
-import { useMemo } from "react"
 import { ErrorState } from "@/components/state"
-import { counted } from "@/components/database/kit/figures"
 
 export function DocumentHome() {
-  const { id, conn, engine, href } = useDatabase()
+  const { id, conn, engine } = useDatabase()
   const stats = useSamples<MongoStats>(id, mongoSample, engine.can("stats"))
   const collections = usePoll(
     (signal) =>
@@ -41,27 +36,6 @@ export function DocumentHome() {
 
   const samples = stats.samples
   const unread = stats.error && samples.length === 0 ? stats.error : undefined
-  const listed = collections.data
-  const holdings = useMemo<Holding[] | undefined>(
-    () =>
-      listed &&
-      listed.collections
-        .filter((collection) => !collection.system)
-        .sort((a, b) => b.size - a.size || b.count - a.count)
-        .map((collection) => ({
-          key: collection.name,
-          name: collection.name,
-          kind: collection.type === "view" ? "View" : "Collection",
-          detail: collection.statsKnown
-            ? `${bytes(collection.size)} · ${counted(collection.count, "document")}`
-            : undefined,
-          color: nameHue(collection.name),
-          glyph: Layers,
-          href: href("data", { db: listed.database, collection: collection.name }),
-        })),
-    [listed, href],
-  )
-  const stored = listed?.collections.reduce((sum, collection) => sum + collection.size, 0)
 
   return (
     <>
@@ -69,17 +43,11 @@ export function DocumentHome() {
       {unread && (
         <ErrorState what="the server's statistics" error={unread} onRetry={stats.refresh} />
       )}
-      <HomePicture
-        holdings={engine.can("collections") ? holdings : []}
-        holdingsWord="Collections"
-        sessions={gauge(samples, "connections")}
-        size={stored}
-        backups={engine.can("dump") ? backups : undefined}
-      />
       <ServerLines
         backups={engine.can("dump") ? backups : undefined}
         uptimeSeconds={gauge(samples, "uptimeSeconds")}
       />
+      <ReadBy />
       <ActivityLines
         hours={stats.hours}
         onHours={stats.setHours}

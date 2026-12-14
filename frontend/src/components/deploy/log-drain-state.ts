@@ -1,10 +1,9 @@
 import { plural } from "@/lib/format"
 import type { LogDrain, LogDrainKind } from "@/lib/types"
-import type { WireLine } from "@/components/wire/wire-flow-model"
 import { shortAge } from "@/components/deploy/short-age"
 
 /**
- * What a drain's row and its line in the picture say about it, kept apart
+ * What a drain's row and the section say about it, kept apart
  * from the page so it is tested in `bun test src`. The sentences a drain's
  * popover reads out are `drainHealth`'s and `drainReach`'s in `log-drains.ts`;
  * this is the one word beside the dot, the one figure after it, and the count
@@ -60,24 +59,6 @@ export function drainFigure(drain: Pick<LogDrain, "enabled" | "status">): {
   return { text: `${status.shipped.toLocaleString()} shipped`, warning: false }
 }
 
-/**
- * A drain's line in the picture (design-system §2: the line is the state):
- * a pulse while its last delivery arrived, amber and still while the
- * destination refuses, dashed while it is paused, still before anything went.
- */
-export function drainLine(drain: Pick<LogDrain, "enabled" | "status">): WireLine {
-  switch (drainState(drain)) {
-    case "paused":
-      return { state: "idle" }
-    case "failing":
-      return { state: "warning" }
-    case "waiting":
-      return { state: "up" }
-    default:
-      return { state: "up", moving: true, duration: 2.2 }
-  }
-}
-
 /** The section head's count: "2 drains · 1 failing · 1 paused". */
 export function drainsCount(drains: Pick<LogDrain, "enabled" | "status">[]): string {
   const states = drains.map(drainState)
@@ -95,6 +76,18 @@ export function drainsCount(drains: Pick<LogDrain, "enabled" | "status">[]): str
 /** Whether a drain carries a project's records: every project's, or the ones it names. */
 export function drainTakes(drain: Pick<LogDrain, "projects">, projectId: number) {
   return drain.projects.length === 0 || drain.projects.includes(projectId)
+}
+
+/**
+ * The projects no running drain copies, in the fleet's order: each row says
+ * what one drain carries, and this is the other way round.
+ */
+export function uncopiedProjects<P extends { id: number }>(
+  drains: Pick<LogDrain, "enabled" | "projects">[],
+  projects: P[],
+): P[] {
+  const copying = drains.filter((drain) => drain.enabled)
+  return projects.filter((project) => !copying.some((drain) => drainTakes(drain, project.id)))
 }
 
 /** The product each format is drawn as: the protocol's own mark for plain HTTP. */

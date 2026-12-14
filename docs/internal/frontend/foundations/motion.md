@@ -137,8 +137,7 @@ above:
   fleet's in-progress rows carry the sweeping release path and the lit stage instead); the
   in-flight card on the Overview; a channel while its test is out and a
   credential while its probe runs; a candidate service during a release, a backup job taking a
-  backup (on /backups as well as on a deployment's pages, and on the job's own page with its
-  picture's wires pulsing), a game command waiting on its reply; a webhook whose delivery's run is building, a
+  backup (on /backups as well as on a deployment's pages and the job's own page), a game command waiting on its reply; a webhook whose delivery's run is building, a
   schedule firing, a preview environment building; a variable being rotated, a linked database
   being tested, an engine being started from quick setup; and, on `/deploy/new`, a repository or
   an image being inspected. The shimmer lights the stage a release is at and the present
@@ -181,8 +180,8 @@ well, which would draw one arrival twice.
 
 The dashboard's own restarts and upgrades use the same three and nothing new: `BorderBeam` runs
 around the transcript console and around the Restart or Rebuild card while that run is in flight,
-the request path's wires pulse while this tab's own requests go down them and stand still and
-amber while a restart replaces the containers,
+the request path's two services carry an amber dot while a restart replaces the containers (its
+wires, which pulsed with this tab's own requests, went with the picture on 14 Dec 2026, issue #721),
 `TextShimmer` lights the stage it is at (`components/run-phases.tsx`, drawn with the release path's
 own `Segment`), and the transcript's new lines *arrive* — a poll's forty lines are let out over the
 next frames, all within 300 ms, each taking `animate-rise` once, so a live log reads line by line instead of jumping; scrolled

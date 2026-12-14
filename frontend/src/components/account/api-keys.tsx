@@ -29,7 +29,6 @@ import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
-import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -38,7 +37,6 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
@@ -66,7 +64,6 @@ import { RoleChoice } from "@/components/account/role-choice"
 import { ROLE_LADDER } from "@/components/account/capabilities"
 import { ROLE_HUE, ROLE_NAME, RoleTag } from "@/components/account/role"
 import { DAY, expired, expiringSoon, usableKeys } from "@/components/account/access"
-import { KeyMap } from "@/components/account/key-map"
 import {
   clientConfig,
   deploymentsWithin,
@@ -399,7 +396,6 @@ export function ApiKeysView({
 }) {
   const { status, can } = useAuth()
   const { confirm, dialog } = useConfirm()
-  const origin = useApiOrigin()
   const now = useNow(30_000)
   const [scope, setScope] = useState<KeyFilter>("all")
   const [query, setQuery] = useState("")
@@ -408,7 +404,7 @@ export function ApiKeysView({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [editor, setEditor] = useState<ApiToken | "new" | null>(null)
   const { data, error, loading, refresh } = keys
-  // The line, the picture and the list stand where they will, so the page does
+  // The line and the list stand where they will, so the page does
   // not jump when the keys land.
   // The loading line carries the command it will have, held still, so on a
   // phone it is the loaded line's height and nothing under it moves (D11).
@@ -424,7 +420,6 @@ export function ApiKeysView({
             </Button>
           }
         />
-        <Skeleton className="h-80 rounded-xl" />
         <LoadingRows rows={3} />
       </>
     )
@@ -570,11 +565,6 @@ export function ApiKeysView({
             Retry
           </button>
         </Notice>
-      )}
-      {usable.length > 0 && (
-        <Section title="Where the keys reach">
-          <KeyMap tokens={usable} origin={origin} />
-        </Section>
       )}
       {data.length === 0 ? (
         <EmptyState

@@ -188,20 +188,19 @@ export function tableLine(table: { schema: string; name: string }): string {
 }
 
 /**
- * A replication as its picture draws it: whether the subscription exists and
- * applies, whether anything is still on its way, what is written on the line
- * and beside each end.
+ * A replication as its rows say it: whether the subscription exists and
+ * applies, whether anything is still on its way, how far behind and what is in.
  */
 export function replicationPath(live: Pick<DbImportLive, "subscription" | "lag">): {
   /** The subscription is on this server. */
   subscribed: boolean
   /** Its worker applies what it receives. */
   applying: boolean
-  /** Rows or changes are still coming: the lines move. */
+  /** Rows or changes are still coming. */
   arriving: boolean
   /** Every table is in and nothing waits on the source. */
   settled: boolean
-  /** How far behind, short enough to write on the line; `note` is why that is a warning. */
+  /** How far behind, in a few words; `note` is why that is a warning. */
   lag: { words: string; tone: "default" | "warning"; note?: string }
   errors: { words?: string; tone: "default" | "danger"; title?: string }
   /** How many tables are in, beside the database they fill. */

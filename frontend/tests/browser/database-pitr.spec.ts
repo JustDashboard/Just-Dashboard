@@ -273,15 +273,13 @@ test("a server that does not archive offers it, and the setup shows what the ser
     }),
   })
   await visit(page)
-  // What is missing is drawn: the server, the log it writes, and where that
-  // log could be kept, under one sentence and the one command there is.
-  const path = panel(page).getByRole("list", { name: "Where the log of shop-db would be archived" })
-  await expect(path).toContainText("Write-ahead log")
-  for (const place of ["A directory", "S3", "Backblaze B2"]) {
-    await expect(path).toContainText(place)
-  }
+  // What is missing, and where the log could be kept, in words over the one
+  // command there is: no picture of the path it would take.
+  await expect(
+    panel(page).getByRole("list", { name: "Where the log of shop-db would be archived" }),
+  ).toHaveCount(0)
   await expect(panel(page)).toContainText(
-    "The log of shop-db is not archived: shop can be recovered only as it was at a dump.",
+    "The log of shop-db is not archived: shop can be recovered only as it was at a dump. It can be kept in a directory on this server, in S3 or in Backblaze B2.",
   )
   const setup = panel(page).getByRole("button", { name: "Set up point-in-time recovery" })
   await expect(setup).toHaveCount(1)
@@ -606,10 +604,8 @@ test("a server this dashboard cannot archive says why, and offers nothing", asyn
   })
   await visit(page)
   await expect(panel(page)).toContainText("belongs to the compose project shop")
-  // The same picture of what is missing, under the server's reason.
-  await expect(
-    panel(page).getByRole("list", { name: "Where the log of shop-db would be archived" }),
-  ).toBeVisible()
+  // The server's reason alone: where the log could be kept is no use here.
+  await expect(panel(page)).not.toContainText("It can be kept in a directory")
   await expect(
     panel(page).getByRole("button", { name: "Set up point-in-time recovery" }),
   ).toHaveCount(0)
@@ -727,7 +723,7 @@ test("point-in-time recovery screenshots @shots", async ({ page }) => {
     },
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  // Finite animations only: the dumps' picture above the panel pulses for as long as it is drawn.
+  // Finite animations only: an endless one would never settle.
   const settled = (region: ReturnType<typeof page.locator>) =>
     region.evaluate((el) =>
       Promise.all(

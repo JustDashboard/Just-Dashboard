@@ -2,6 +2,11 @@
 
 How a wiring picture reads at 390: one form, the picture shrunk to its marks, with the hub named.
 
+No new page draws a picture (the standard's *No illustrations*, settled 13 Dec 2026, issue #721):
+a page opens on its identity and its facts ([`facts-first.md`](facts-first.md)). This rule is for
+the project Overview's chain, which stays, and for the Network and Proxy pictures and the alerts kit
+until #721's remaining part takes them out.
+
 Until 0.9.0 the same idea was drawn six ways below `lg`: a vertical chain with lines, a chain
 without them, one lane with the other dropped, nothing at all, a second copy of the list under it,
 and a cluster of unlabelled icons. Each hand-laid picture carried its own rule. There is one rule
@@ -33,10 +38,8 @@ now, and one component draws it.
 | Streams and a stream, `StreamPicture` | marks (`WireFlow phone="marks"`): ports, nginx named, addresses | the stream rows name each port and address |
 | Ports, `PortsPicture` | marks, two rows and no hub: networks over programs, each row's heading shown | the socket list names every program and port; a network mark still narrows the list |
 | Tunnel, `TunnelPicture` | marks: hostnames, then the edge, the connector and this server, each named | Hostnames lists the hostnames; the three middle things are named nowhere else |
-| Notifications, Backups, the account | marks (`WireFlow phone="marks"`) | a list under each names the nodes |
 | The proxy's alerts, `AlertsPicture` | marks (its default) | the kind cards and rules name the areas |
 | Host alerts, `AlertsPicture phone="stack"` | stack | five of its eight sources are named nowhere else until a rule watches them |
-| A database's How it is used and Right now | stack, the database at the lanes' size | its readers are named nowhere else on the page |
 | Network overview, the gateway, the link picture | stack (`WireFlow`'s default) | the picture is the only list |
 
 ## How to build one
@@ -65,5 +68,5 @@ truncated, with the whole value as its `title` (the tunnel's origin, a stream's 
 ## Related
 
 [`../components/wiring.md`](../components/wiring.md) (`WireFlow`, `WireLane` and the parts),
-[`picture-first.md`](picture-first.md), [`../foundations/layout-phone.md`](../foundations/layout-phone.md),
+[`facts-first.md`](facts-first.md), [`../foundations/layout-phone.md`](../foundations/layout-phone.md),
 [`accessibility.md`](accessibility.md).

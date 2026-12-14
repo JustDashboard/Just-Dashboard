@@ -136,15 +136,15 @@ taking a frame:
   secret store, a service, a webhook, a schedule, a variable, a linked database) a lit card — a `ChoiceRow` in a
   `ChoiceList`, or on the fleet's grid a project's own `SpotlightBorder` card with the same lit
   edge (what kept a frame there was, first, a *picture*, on the argument that a picture needs an
-  edge to read as one thing — the settings pages' four were framed until 0.7.1 and now stand
-  unframed on the page's own ground, as below, each inside its section and drawn through
-  `settings/setting-picture.tsx` or, for Automation's, `settings/automation/wiring.tsx`: General's
+  edge to read as one thing — the settings pages' four were framed until 0.7.1 and then stood
+  unframed on the page's own ground, as below, each inside its section, until 14 Dec 2026 (issue
+  #721) took them out for a line of facts under each section's title: General's
   push to a deployment, Runtime's where it
   listens (the domain, this server, the container, with an amber *Anywhere* node when the port is
   open on every interface), Databases' way the application reaches its databases (each engine, the
   managed network, the application) and Automation's what deploys it (the watched branch, each
   webhook and each schedule, the project, then production and the pull-request previews). Each
-  draws its lines with `ui/animated-beam` from the marks' own positions, and the line is the state:
+  drew its lines with `ui/animated-beam` from the marks' own positions, and the line is the state:
   dashed before the thing exists or where a hop is missing, still while it is paused, manual or
   only a draft, amber where it works but should not be relied on (a branch that cannot be read, a
   port that bypasses the proxy), red where a link has broken, a brand-to-signal pulse travelling
@@ -156,32 +156,33 @@ taking a frame:
   is a location, where the reader is standing. The other marks are one tile, too: every
   `WireMark` stands on the same rounded square whatever its tone, a thing's own glyph on the
   `logo` tone, and the only circle left in a picture is the dashed ring of a thing not added yet
-  (`WirePlaceholder`). The Databases map, Configuration's request path, a site's route map and the
-  rollback dialog's picture took the page's own ground with the rest in 0.7.1, the map giving up
+  (`WirePlaceholder`). The Databases map, Configuration's request path (rows since 14 Dec 2026), a
+  site's route map and the rollback dialog's picture (words since 14 Dec 2026) took the page's own ground with the rest in 0.7.1, the map giving up
   the frame it kept as the last picture with one. Until 0.7.5 every picture stood over a dot grid
   that faded out towards its edges (`wire-grid`); the Databases pictures gave it up first and then,
   at the operator's request, every other picture did, and the class is gone: a picture stands on
-  the page's ground alone. The rollback dialog holds a
-  small one of its own — your domains wired
-  to the live release by a still line and to the release you are going back to by a dotted one,
-  which is the line that carries once Roll back is pressed. The same vocabulary
+  the page's ground alone. The rollback dialog held a
+  small one of its own until 14 Dec 2026 — your domains wired
+  to the live release by a still line and to the release you are going back to by a dotted one;
+  it says the move in words now. The same vocabulary
   (`components/wire/wire.tsx`) draws one more picture that sits *unframed* because it is inside a
   block that already has its edge: the way a request reaches a project on the overview — source,
   live release, runtime, domains, each drawn as its product — in the column beside the preview; each
-  mark paints the ground under its tint so the line never shows through it. And two that are
-  unframed because each is its page's opening rather than a block on it: where an outcome goes on
+  mark paints the ground under its tint so the line never shows through it. It is the one picture
+  issue #721 kept. And, until 14 Dec 2026, two that were
+  unframed because each was its page's opening rather than a block on it: where an outcome goes on
   Notifications — the projects on the left, this server in the middle, a mark per channel on the
   right, dashed rings for the first kinds not yet added, until the column holds five — and the
   GitHub App on Credentials — the
-  accounts that installed it, the App and this server, with its setup path under it — stand on the
-  page's own ground, as does the map a project's Runtime opens on (its domains,
+  accounts that installed it, the App and this server, with its setup path under it — stood on the
+  page's own ground, as did the map a project's Runtime opened on (its domains,
   the containers answering them, and the volumes, folders and databases those keep, in three lanes
   with `shape="s"` wires, `deploy/runtime-map.tsx`). General's automatic deployment (the
   repository, the watch with when it last looked, the deploys, and the last check's decision on
   one line under them) took the same ground in 0.7.1 at the operator's request: its frame was the
   one box on a page of hairlines, and the decision's sentence had sat in the section head's status
   slot at the page's 16px, louder than the head itself. Runtime's, Databases' and Automation's
-  followed with the rest of the settings pages, through `SettingPicture`; the firewall's inbound path
+  followed with the rest of the settings pages; all of these went on 14 Dec 2026. The firewall's inbound path
   (`network/firewall-picture.tsx`) stands on the same ground since 0.7.1.
   The overview's picture of the ways onto the machine and sshd's doors went in 0.9.3; the overview's
   layers are the framed Protection table now, and sshd's ways in are a framed table too. The
@@ -209,8 +210,8 @@ taking a frame:
   `Pane` and whose jobs and timers open sheets of their own — with a detail sheet built
   from plain panels that opens on the thing's own mark, the unit's journal, a timer's runs and a
   job's cron lines a `Pane` in their sheets, a PM2 application's logs a `Pane` on its page — and the
-  two System pages follow the same shape: on System users the identity line, what to change and the
-  ways to root as one picture over the accounts as one-line cards that open the account, each
+  two System pages follow the same shape: on System users the identity line (counting who reaches
+  root, its chip narrowing the rows to them) and what to change over the accounts as one-line cards that open the account, each
   account's page three views of plain lists of rows and one settings column, and on the audit
   log the identity line and the day as one strip over its table and filters, where a request's outcome is a
   `Status` dot and the code in its family's colour rather than a wash across the row; and
@@ -224,14 +225,14 @@ taking a frame:
   `ChoiceList`, each drawn as the products it covers, with its destination's mark and its last
   fourteen runs as a strip) and the coverage as lit cards under its filter chips and a meter of how
   much is covered — every thing on it is taken, opening the job that covers it or a new backup with
-  it picked — with a job's own page opening on an identity line and its own picture over its
-  readings, and its runs one frame around a rail of the runs and an inspector of the picked one,
+  it picked — with a job's own page opening on an identity line and what it takes, one line each, over its
+  reading, and its runs one frame around a rail of the runs and an inspector of the picked one,
   the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over everything
-  signed in as the account wired into its face and the roles as a ladder, Sessions' identity line over
-  the path each session takes and rows that carry its life on a shared axis, the keys wired through
-  their roles into the API over rows under chips, the users' identity line and band over cards in a
-  `ChoiceList` under chips, Security's picture of what a sign-in passes over `FormSection aside`s two
-  to a row, and Workspace as the first-run purposes'
+  signed in as the account as two short lists (sessions, keys) and the roles as a ladder, Sessions' identity line over
+  this device and rows that carry each session's life on a shared axis, the keys as rows under
+  chips, the users' identity line and band over cards in a
+  `ChoiceList` under chips, Security's sections in one centred column (its picture of what a
+  sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
   sidebar's ground with a switch on each row it may hide; and the four views on
   Packages — the installed and updates tables, the software search and the package Log (its `Pane`
@@ -298,11 +299,11 @@ lands. On a phone it does one of the two things the pictures did: `stack`, the c
 headings with every word and no lines, for a picture that is the only place its nodes are named (the
 Network overview, the gateway); or `marks`, a row of marks, the hub with its words under it, and a row of
 marks with the lines running down from under the words (a column with `href` keeps its heading as a
-link), for a picture a list under it names again (Notifications, a backup job's page,
-the proxy's alerts). The Network overview, the gateway and the firewall's inbound path draw through it
-since 0.8.7; a new picture of
-this shape uses it, and lays its nodes by hand only when it is not this shape (the routing decision's
-two columns, a project's Runtime lanes).
+link), for a picture a list under it names again (the proxy's alerts; Notifications and a backup
+job's page until 14 Dec 2026). The Network overview, the gateway and the firewall's inbound path draw through it
+since 0.8.7; a picture of another shape laid its nodes by hand (the routing decision's two columns;
+a project's Runtime lanes until 14 Dec 2026). No new picture of either kind is drawn since issue
+#721 (14 Dec 2026).
 
 **A picture whose nodes are not three lines says so, and still waits on `loading`.** By default
 `loading` draws rows of a grey tile beside an eyebrow, a name and a hint, each bar on its line's own
@@ -330,15 +331,17 @@ pictures are `marks` on a phone, since the lists under them name each node again
 stops a stacked column growing with every source.
 
 **A section page beside Notifications reads as Notifications does.** Log drains, Secret stores, Shared
-variables and Templates each open on a `WireFlow` picture (`marks` on a phone, since the list under it
-names every node again) and then draw one-line `ChoiceRow`s, or the picker's cards for templates. A row's
+variables and Templates each open on their list: one-line `ChoiceRow`s, or the picker's cards for
+templates. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` picture of the projects, this
+server and its items; what it said that no row does is a line under the list (the projects no drain
+copies, the projects whose next run cannot read a key) or, for Templates, the chosen card's facts
+under the grid. A row's
 state is a dot and a word in a column of fixed width, with one figure or count after it, and the count of
 the whole list, with what needs a look, is on the section's head. What used to be a second and third line
 under a row (a destination's refusal in its own words, the variables that read a store) opens from that
 word or that count in a popover, so every row is one height in every state; a press inside the popover
-stops there, because the row around it opens the editor. A project in these pictures is
-`projectNode` from `deploy/section-picture.tsx`. Before the first item there is a picture only where
-something real is already wired (a drain's projects), never two empty rings.
+stops there, because the row around it opens the editor. The projects these pages name are asked once
+a minute through `deploy/use-fleet.ts`.
 
 **And one kind of block came back to the frame: a table.** The 2026-09-21 pass found what sweeping
 tables into the second bullet had cost. A table's container is `overflow-auto`, so at any width where

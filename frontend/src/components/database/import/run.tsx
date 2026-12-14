@@ -19,7 +19,7 @@ import {
   tableStateTone,
   tableStateWords,
 } from "@/components/database/import/model"
-import { ReplicationPicture } from "@/components/database/import/picture"
+import { ReplicationFacts } from "@/components/database/import/replication-facts"
 import type { DbImportLive } from "@/components/database/import/types"
 
 /**
@@ -119,12 +119,12 @@ export function RunStep({
             </div>
           )}
 
-          {/* Drawn from the first moment of a replication, before there is a
+          {/* Said from the first moment of a replication, before there is a
               subscription to read, so the step keeps its shape when one
               appears. */}
           {imp.mode === "replication" &&
             ((running && !subscription) || (replicating && subscription)) && (
-              <ReplicationPicture live={live} />
+              <ReplicationFacts live={live} />
             )}
           {imp.mode === "replication" && running && !subscription && (
             <FormNote>

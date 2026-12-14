@@ -940,20 +940,14 @@ test.describe("Databases & backups", () => {
     await expect(orders).toHaveAttribute("href", "/databases/9")
     await expect(page.getByText("db-9.jd.internal", { exact: true })).toBeVisible()
     await expect(page.getByText("Connected", { exact: true })).toBeVisible()
-    // The engine is spelled as the picture spells it, not as the driver key —
-    // once, in the picture: the row's own small-caps tag repeated it.
-    await expect(
-      page
-        .getByRole("list", { name: "How the application reaches its databases" })
-        .getByText("PostgreSQL", { exact: true }),
-    ).toBeVisible()
+    // The engine is spelled out on its card, not as the driver key, and no
+    // picture draws how the application reaches it.
     await expect(
       page.getByRole("list", { name: "Linked databases" }).getByText("PostgreSQL", { exact: true }),
-    ).toHaveCount(0)
-    // How the application reaches it, drawn as a picture once it is bound.
+    ).toBeVisible()
     await expect(
       page.getByRole("list", { name: "How the application reaches its databases" }),
-    ).toBeVisible()
+    ).toHaveCount(0)
 
     const variableDeletes: string[] = []
     await page.route("**/api/v1/deploy/7/environments/12/variables/**", async (route) => {
@@ -1547,10 +1541,10 @@ test.describe("Automation", () => {
     await page.goto("/deploy/7/settings/automation")
 
     await expect(page.getByRole("heading", { name: "Webhooks", exact: true })).toBeVisible()
-    // With none yet, the section offers the senders themselves; the picture
-    // above already draws what deploys it, so the head does not say it again.
+    // With none yet, the section offers the senders themselves; the line
+    // above already says what deploys it, so the head does not say it again.
     await expect(page.getByText(/already deploy it — a webhook adds another sender/)).toHaveCount(0)
-    // The picture's empty mark and the section's button are one act, named alike.
+    // The section's own button opens the sheet; no picture draws a ring for it.
     await page.getByRole("button", { name: "Add webhook", exact: true }).first().click()
     const sheet = page.getByRole("dialog", { name: "Add webhook" })
     // The sender is picked by its card; GitHub is the one chosen to start.
@@ -1634,7 +1628,7 @@ test.describe("Automation", () => {
     })
     await page.goto("/deploy/7/settings/automation")
 
-    // The picture's empty mark and the section's button are one act, named alike.
+    // The section's own button opens the sheet; no picture draws a ring for it.
     await page.getByRole("button", { name: "Add schedule", exact: true }).first().click()
     const sheet = page.getByRole("dialog", { name: "Add schedule" })
     await sheet.getByRole("textbox", { name: "Name" }).fill("Nightly backup")
@@ -1908,9 +1902,7 @@ test.describe("Automation", () => {
     expect(rejectBody).toEqual({ revision: "deadbeefcafefeed0000" })
   })
 
-  test("a sender's repository wraps inside the picture instead of running past its edge", async ({
-    page,
-  }) => {
+  test("the page opens on what deploys it in words, with no picture", async ({ page }) => {
     await mockProject(page)
     await page.route("**/api/v1/deploy/7/environments/12/triggers**", (route) =>
       route.request().method() === "GET"
@@ -1932,16 +1924,15 @@ test.describe("Automation", () => {
     )
     await page.goto("/deploy/7/settings/automation")
 
-    const picture = page.getByRole("list", { name: "What deploys this project" })
-    const title = picture.getByText("JustDashboard/frontend@main", { exact: true })
-    for (const width of [1024, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
-      await expect(title).toBeVisible()
-      const frame = (await picture.boundingBox())!
-      const words = (await title.boundingBox())!
-      expect(words.x).toBeGreaterThanOrEqual(frame.x)
-      expect(words.x + words.width).toBeLessThanOrEqual(frame.x + frame.width)
-    }
+    // The branch the project watches is the one fact the sections under it do
+    // not say; the webhook is named once, by its own card.
+    const head = page.locator("[data-slot=setting]", {
+      has: page.getByRole("heading", { name: "What deploys it", exact: true }),
+    })
+    await expect(head).toContainText("Each push to main, read every 5 s")
+    await expect(page.getByRole("list", { name: "What deploys this project" })).toHaveCount(0)
+    await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+    await expect(page.getByText("JustDashboard/frontend", { exact: false }).first()).toBeVisible()
   })
 
   test("legacy compose projects show only the legacy hook", async ({ page }) => {

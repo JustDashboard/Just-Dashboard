@@ -44,8 +44,7 @@ import { SectionLink } from "@/components/section-link"
 
 /**
  * What a database runs as, where it is reachable from and what is kept of it:
- * one line each, directly under the picture that draws the same three things
- * as nodes and beams. A line is a mark, what the thing is in a word or a name,
+ * one line each, where the home opens, under its identity line. A line is a mark, what the thing is in a word or a name,
  * and one run of facts after it, with the way to the page that changes them
  * at its end. None of them dials the database, so a stopped one keeps them
  * all.
@@ -453,7 +452,7 @@ export function ReachableFrom() {
  * The dumps kept of this database, read every thirty seconds — and every two
  * while one is being taken, since a dump in flight is not in the list and the
  * list is the only place its end shows. The read dials no database, so it is
- * made for a stopped server too; the picture above and the line below share it.
+ * made for a stopped server too.
  */
 export function useBackups(enabled: boolean) {
   const { id } = useDatabase()

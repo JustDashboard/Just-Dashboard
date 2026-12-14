@@ -875,8 +875,8 @@ test("reduced motion is honoured globally", async ({ page }) => {
  * dashboard is all day. So it is the browser's own animation of `transform`,
  * which runs off the main thread, and no script's: until 0.8.6 a JavaScript
  * frame loop rewrote a gradient sixty times a second on every page with a
- * wire on it, and a page that looked still was never idle. The page here has
- * wires pulsing and asks for no animation frames at all.
+ * wire on it, and a page that looked still was never idle. The project Overview
+ * here has its chain pulsing and asks for no animation frames at all.
  */
 test("a wire pulses as the browser's animation, and its page asks for no frames", async ({
   page,
@@ -890,26 +890,10 @@ test("a wire pulses as the browser's animation, and its page asks for no frames"
       return request(callback)
     }
   })
-  await mockShell(page)
-  // A session seen this minute: its line to the account is one that pulses.
-  const seen = new Date().toISOString()
-  await page.route("**/api/v1/account/sessions", (route) =>
-    json(route, [
-      {
-        id: "session-1",
-        userId: 1,
-        authMethod: "passkey",
-        twoFactorPassed: true,
-        ip: "100.64.0.7",
-        userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/141.0 Safari/537.36",
-        createdAt: seen,
-        lastSeenAt: seen,
-        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-        current: true,
-      },
-    ]),
-  )
-  await page.goto("/account")
+  // The project Overview's chain is the one wiring picture left (§2), and a live release's
+  // line to its runtime pulses.
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7")
   const pulse = page.locator("[data-slot=beam-pulse] rect").first()
   await expect(pulse).toBeAttached()
   const moves = await pulse.evaluate((band) =>

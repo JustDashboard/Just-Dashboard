@@ -129,7 +129,7 @@ export const RESOURCE_KIND_LABEL: Record<BackupResourceKind, string> = {
   database: "Database",
 }
 
-/** A kind as a group of things is named: the protection picture's column, a filter chip. */
+/** A kind as a group of things is named: a group of coverage rows, a filter chip. */
 export const RESOURCE_KIND_GROUP: Record<BackupResourceKind, string> = {
   dashboard: "Dashboard",
   proxy: "Proxy",

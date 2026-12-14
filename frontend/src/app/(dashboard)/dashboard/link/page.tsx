@@ -11,7 +11,6 @@ import { useSessionState } from "@/lib/view-state"
 import { useAccountLink } from "@/hooks/use-account-link"
 import { useAppDomain } from "@/hooks/use-app-domain"
 import { AppDomainSection } from "@/components/account-link/app-domain-section"
-import { ConnectPicture } from "@/components/account-link/connect-picture"
 import { LinkPanel } from "@/components/account-link/link-panel"
 import { Policy } from "@/components/account-link/policy"
 import { SharedFields } from "@/components/account-link/shared-fields"
@@ -33,16 +32,15 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
  *
  * It reports and then offers one decision, so it takes the passes of design-system §15 with the
  * deploy overview as its reference: an identity line first, whose far end is the link's state and
- * the two things done to a link that exists; then the link drawn as what it is
- * (`connect-picture.tsx`) — what this server reads, wired through it to the site and the account
- * — whose lines pulse while heartbeats go out; then one section at a time under hairlines, the
- * deploy settings pages' rhythm, so each part is read on its own. The decision is the scope, a
- * choice between three things, so those are the lit cards.
+ * the two things done to a link that exists; then one section at a time under hairlines, the
+ * deploy settings pages' rhythm, so each part is read on its own. What this server reads is said
+ * in words under "What this server shares" (or "will send"); a wired picture of it said nothing
+ * more. The decision is the scope, a choice between three things, so those are the lit cards.
  *
  * §15 pass 2 is dropped here, the way `/git` drops it. The link had three tiles — linked,
  * last heartbeat, last command — and the operator asked for them to go. When it was linked and by
- * whom is the identity line's; the heartbeat is the picture's site line and the Activity row with
- * its `Status`; the last command is the Activity row beside it, drawn as what it acted on.
+ * whom is the identity line's; the heartbeat is the Activity row with its `Status`; the last
+ * command is the Activity row beside it, drawn as what it acted on.
  *
  * Three states share the page — not linked, waiting for approval, linked — and a fourth, linking
  * switched off, which explains the switch and offers nothing. The backend decides all four; the
@@ -141,7 +139,6 @@ export default function AccountLinkPage() {
           {status.state === "unlinked" && status.lastOutcome && (
             <Outcome outcome={status.lastOutcome} />
           )}
-          <ConnectPicture status={status} scope={scope} />
           <div className="flex min-w-0 flex-col divide-y divide-hairline">
             {link ? (
               <>

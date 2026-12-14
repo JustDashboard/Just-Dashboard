@@ -52,13 +52,15 @@ and the generator filling it (changed there; a choice for a column the table has
 aside, said once and left on screen until the next change), and the statement a row is inserted with — and inserts
 them behind `SqlReview` for a role that may change data on an unprotected connection; the preview is
 every role's, and what was written, refused or left out is said table by table with a link to each
-table's Data. Add a database (`/databases/new`) draws what is about to be made beside its catalogue
-until an engine is picked (`connect/picture.tsx`): the engine as a mark not added yet, wired to the
-container or the address and on to this dashboard. Home draws how the database is used (readers, what it holds, its dumps), one line each
-for what it runs as, where it is reachable from and its dumps, every activity view as a line of
+table's Data. Add a database (`/databases/new`) says what is about to be made beside its catalogue
+until an engine is picked, as three steps in words (`connect/engine-steps.tsx`), at the width that
+draws two columns only. Home opens on one line each
+for what it runs as, where it is reachable from and its dumps, what reads it (each deployment,
+container or machine linked or seen connected, worst link first, `home/readers.tsx`), every activity view as a line of
 words with the chosen window's shape (the charts are Performance's; a stopped server keeps them),
 and its server log followed live. Performance opens on who is connected
-right now (each client as its program's logo, wired to what its sessions are doing) over the
+right now (`ops/performance-now.tsx`: the four things a session can be doing, each counted and a
+way to the sessions in it, over each client as its program's logo) over the
 recorded activity charts; Redis and MongoDB charts open on the recorder's last hour. Where
 PostgreSQL never loaded pg_stat_statements, *Turn on statement statistics* (Performance →
 Statements, and Home's busiest statements) is one dialog of three asked-for steps — the library
@@ -74,8 +76,7 @@ offered a change it would be refused. Performance's Statement history view
 its time drawn across it and ordered by the column pressed, and opens that statement's page on its
 History: its time, calls, time per call (how long half, 19 in 20 and 99 in 100 took, where the
 engine keeps run times) and rows. Access
-opens on who signs in (each account wired to the server, pulsing while it holds sessions) over the
-accounts with counted filters, one card to an account and one height in every state. **An account
+opens on the accounts with counted filters, one card to an account and one height in every state. **An account
 is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.tsx` and
 `account-frame.tsx`; the sheet's `?account=` address redirects there), on the shared `DetailPage`
 (`components/detail-page.tsx`): the way back, the previous and next arrows and the shortcuts' help
@@ -92,8 +93,8 @@ rewrites it); a document user has its roles, with no strip. The name is one segm
 written once and read back from the path (`ops/account-address.ts`), and a MySQL host or a document
 user's database is `?host=`. The page asks before it is left over unsaved work, and a reader who
 may not change an account is shown its attributes as words rather than as switches. Backups opens
-on where the dumps go (the database and its schedule, this
-server's dump tool, the directory) over the dumps table, then, for a PostgreSQL server the dashboard
+on two lines (`ops/backups-lines.tsx`: the schedule with the way to change it, and the directory
+with what it holds and how recent the newest dump is) over the dumps table, then, for a PostgreSQL server the dashboard
 runs, its point-in-time recovery: the moments it can be recovered to, how archiving is going, its
 base backups and restore points, setup with the command line the server restarts with, a recovery
 into a new server planned before it starts, and the recovered copies kept beside the server or
@@ -103,9 +104,9 @@ tab and never drawn back), says what stands in the way of a replication before i
 follows the import by the state the server keeps — each table's copy, how far behind the target is,
 the cutover behind a statement that the writes have stopped, or a streamed copy's progress — with
 the earlier imports as `ChoiceRow`s beside it. Backups' Copy dialog can send a copy to another saved
-connection of the same engine. Alerts opens on who is told (the database, this server reading it
-every thirty seconds, the notification channels its rules tell, red while one fires) over the rules
-as cards of one height (`ops/alerts-rows.tsx`: the kind's tile, the rule's name over its condition, and
+connection of the same engine. Alerts opens on the rules
+as cards of one height, with when this server last read the database and the channels they tell on
+the head's line (`ops/alerts-rows.tsx`: the kind's tile, the rule's name over its condition, and
 where it stands in a column of its own with the reading against its line as a small mark; the status
 opens what the server read, the card opens the rule's form) and what was
 told lately; an administrator adds a rule for this database or every database from a sheet of the
@@ -116,23 +117,26 @@ sends a test from the rule's menu. Settings is a group of pages in the rail, as 
 strip of what the server has stored and not yet read (a parameter or a library waiting for a
 restart, each named as the way to where it is changed, with Restart beside them for the role that
 may interrupt the server; `ops/settings-pending.tsx`; unsaved edits join the strip while it is drawn
-and never make it arrive): General (the address as the way the dashboard reaches it, then its
+and never make it arrive): General (the address as facts — the account it signs in as, the server that answers and whether it
+does, the database it opens — then its
 fields in place — host, port, account, password, database, or the whole string — the sealed string
 read only once a field changes, every option it carries kept, and Save dialling the new string
 before it writes it, `ops/settings-address.tsx`; the labels and protection), Network (who can reach
-the port, through its container, drawn with what the firewall and the gateway do about it and amber
+the port, as facts read down the way in — this machine's programs, the outside, everyone a list
+refuses, what the firewall does, the container that publishes it, where the server listens — amber
 for a port only a password guards, and the four answers a container the dashboard owns takes — this
 server, one of this machine's tailnet, VPN or local-network addresses, a list of allowed addresses
 the gateway table keeps it to, anywhere — as segments with the chosen one's value under them, saved
 by the bar and asked for first, the two that take a value with what the server says it will run,
 the gateway's rules among it; whether the server speaks TLS with a certificate from the dashboard's
-own authority, drawn as the connection with its lock, plain text allowed or refused as a field of
+own authority, said in three facts (whether this dashboard checks the certificate, how long it has
+left, what the port accepts), plain text allowed or refused as a field of
 the same bar, with the CA download, a client connection string and the renewal;
 `tests/browser/database-reach.spec.ts`, `database-tls.spec.ts`), Resources (its container's memory
 and processor limits beside their peaks, the machine and the engine's own buffer, changed in place
 or — to lift one — by replacing the container after asking), Pooling (PostgreSQL's PgBouncer: its
-settings, its figures on the picture of the way a connection goes — clients and the ones waiting on
-the line in, server connections on the line out, the wait for one at the pooler — where it is
+settings, its figures as four facts — the pooler and where it listens, its clients and the work
+they send, the server connections it holds, how long a client waits for one — where it is
 reached, and its pools one a line; Connect shows the pooled string beside the direct one),
 Parameters (every one under the engine's headings, changed in its row — a yes/no and a closed set
 as their words, the rest a field — several at once by the one Save, one request each, with what ran
@@ -143,8 +147,8 @@ PostgreSQL enabled with a version, a schema and CASCADE, updated along a shipped
 after listing what depends on it, and — for one whose library has to be loaded at start — load,
 restart and create in one dialog, `ops/extension-preload.tsx`), Version (an administrator's, for a
 PostgreSQL server Databases started: the release it runs with its image, container and volume as
-its captions, the four steps of an upgrade as marks on the way to the newer release with the line
-moving through the one being taken, a check of the newer one listed line by line, the upgrade
+facts, the newer release and its image, the four steps of an upgrade in a few words each, ticked
+once behind and marked while taken, a check of the newer one listed line by line, the upgrade
 followed as a job, and the old server kept until it is finished or reverted) and Danger zone; what
 else the server holds is Home's *Databases on this server* block, not a Settings page. A page the
 engine lacks is not listed, and an address from the one-page Settings (`#danger`, `?q=`) is sent on
@@ -218,13 +222,14 @@ Backups' dumps are one line each in a framed table (a card of two lines on a pho
 file's name with its tag and note, what it holds, its size, and Download, Restore and Delete. The
 name opens who took it, the tool that wrote it and how long that took. *Back up now* is the one
 command on the title line; *Upload a dump* and *Copy database* are in the menu beside it. Where a
-server's log is not archived, point-in-time recovery draws the path it would take
-(`ops/pitr-picture.tsx`: the server, its write-ahead log, a directory, S3 or Backblaze B2) over one
-sentence and *Set up point-in-time recovery*, or over the server's reason where it cannot be set
-up. Import's plan names the source beside its logo with what it holds as one line, and its copy
-draws the replication (`import/picture.tsx`, words in the unit-tested `import/model.ts`): the
-source, the subscription and the database here, a line that moves while rows or changes are on
-their way with how far behind the target is written on it. Generate draws each generator as the
+server's log is not archived, point-in-time recovery says so in one sentence, with where the log
+could be kept (a directory on this server, S3 or Backblaze B2), and *Set up point-in-time
+recovery*, or the server's reason where it cannot be set up. Import's plan names the source beside
+its logo with what it holds as one line, and its copy says the replication in three rows
+(`import/replication-facts.tsx`, words in the unit-tested `import/model.ts`): the source with how
+far behind the target is, the subscription and whether it applies what it receives, and the
+database here with how many tables are in. Every row stands from the first moment, so the step
+keeps its height when a subscription appears. Generate draws each generator as the
 project it writes for (`generate/options.ts` `logoKeys`; its language's mark where the project has
 none), with its language as a tag only where the language is not the name; before anything is
 written its place is that mark, "Nothing written yet" and the one Generate.

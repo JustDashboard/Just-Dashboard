@@ -173,8 +173,9 @@ copy kept here; an imported job's card and page say where it came from rather th
 runs, offer only Test destination and Remove imported job, and its runs restore through the same
 dialogs, the in-place one saying per source what it overwrites and what it makes first (a volume
 through Docker, a directory) (`tests/browser/backup-import.spec.ts`). A job opens on its own page
-(`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line, its picture narrowed to
-the one job (its middle the schedule over the next run), one reading as a sentence (what it holds
+(`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line (where it writes and
+when it runs among its facts), what it takes one line each (`job-takes.tsx`: each path as the thing
+it is, each dump as its engine, named from the resources report once it lands), one reading as a sentence (what it holds
 over how much is kept, with the archive sizes as its trend), the other jobs as a rail from `xl`
 (the shared detail frame), and its runs as a list beside the run
 they show, each run one height with its archive's size as a figure, with each run's log, archive
@@ -601,11 +602,11 @@ one command and Remove and Remove and purge behind the menu and their confirmati
 with both `system.admin` and `destructive`, and never for a protected package). The job console
 opens under the line, a run started elsewhere for the same package is attached rather than offered
 again, and the package is read again when the run ends. Views in the address (`?tab=`), carried to
-the next package (`package-views.tsx`): **Overview**, the picture of what it needs, the package and
-what it gives the server (`WireFlow`: dependencies as links to their pages, dashed where one is not
-installed; its commands, its service or services, its configuration and its manual as ways into the
-views or the unit's page; every line pulsing while a run is in flight; held to one height for every
-package and while loading), why it cannot be removed where it cannot, and About (description,
+the next package (`package-views.tsx`): **Overview**, what it needs and what it gives the server
+as two lists side by side (`Neighbours`: dependencies as links to their pages, one not installed
+said so; its commands, its service or services, its configuration and its manual as ways into the
+views or the unit's page; at most four rows each, held to that height for every package and while
+loading), why it cannot be removed where it cannot, and About (description,
 installed by hand or as a dependency, essential, repository, section, architecture, licence,
 maintainer, homepage); **Files**, what its file list put
 on the server (commands that copy, services opening the unit with `systemctl start` to copy,
@@ -701,9 +702,9 @@ trend the windows that measured it), once the server has measured the process (`
 each hint one figure to a line (`HintLines`: read and write, in and out, virtual and swapped) so a
 fifth of the row beside the rail holds every figure whole; memory a process holds on a GPU is the
 Memory tile's first line ("23.9 GB on the GPU", only where it holds some) rather than a sixth tile,
-which the five chart hues could not key apart; *Where it runs*, a wired picture of what
-supervises it and its parent on the left and what it started — copies of one program as one node —
-its listening sockets and its open files on the right, each node opening what it is; the command;
+which the five chart hues could not key apart; *Where it runs*, two lists side by side (`Neighbours`): what
+supervises it and its parent, then what it started — copies of one program as one row —
+its listening sockets and its open files, each row opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
 **Threads**, **Files** (descriptors by kind and the libraries it loaded), **Network**,
 **Environment** (the container page's rows, `EnvironmentSection`, credentials hidden), **Limits and privileges** (its cgroup's
@@ -742,8 +743,8 @@ or cluster of n, restarts and unstable restarts, uptime ticking) with one comman
 worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
 `?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
 some workers are down and where a reboot would not bring it back; *Where it runs*, the process
-page's wired picture with the account's daemon and its boot hook on the left and each worker as a
-process, the port they answer on, the log and the working directory on the right; *What it
+page's two lists (`Neighbours`): the account's daemon and its boot hook (a missing one in amber),
+then each worker as a process, the port they answer on, the log and the working directory; *What it
 takes*, four reading lines — CPU and memory summed over its workers from the process table's read of
 each PID, memory against the limit PM2 restarts a worker at, disk rates and restarts — that hold
 their place while it is not running; the command; how PM2 runs it; and whether it comes back
@@ -784,10 +785,10 @@ main process, its unit file and copy; then the views as the view strip, `?tab=` 
 — **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
 Notices; four live readings over the unit's recent windows, or its last run's counters; *Where it
-runs*, the wired picture the process page draws (`wiring-picture.tsx`, shared): what starts it — a
-timer or socket, the units it needs with a down one in red, the targets that want it — on the left,
-and its main process, its other processes by program, what it listens on and where it writes on the
-right, every node opening what it is; every command systemd runs for it, from ExecCondition to
+runs*, the process page's two lists (`Neighbours`, `components/neighbours.tsx`): what starts it — a
+timer or socket, the units it needs with a down one first and in red, the targets that want it —
+then its main process, its other processes by program, what it listens on and where it writes,
+every row opening what it is; every command systemd runs for it, from ExecCondition to
 ExecStopPost; how it runs — runs as, startup, type, restart policy and start limit, timeouts, how it
 is stopped, watchdog, working and root directory, cgroup, unit file and overrides; and what it has
 used since it started from its cgroup's counters), **Processes** (every process in its cgroup,
@@ -860,7 +861,7 @@ above it are drawn as usual
 
 **Implementation:** processes layout and pages, `components/procs/` (`process-page.tsx`,
 `process-rail.tsx`, `process-overview.tsx`, `process-views.tsx`, `process-detail.tsx`,
-`process-facts.ts`, `wiring-picture.tsx`, `services.tsx`, `service-page.tsx`, `service-rail.tsx`,
+`process-facts.ts`, `services.tsx`, `service-page.tsx`, `service-rail.tsx`,
 `service-overview.tsx`, `service-views.tsx`, `service-facts.ts`, `service-band.tsx`, `pm2-band.tsx`,
 `pm2-shared.ts`, `pm2-facts.ts`, `pm2-app-page.tsx`, `pm2-app-rail.tsx`, `pm2-app-overview.tsx`,
 `pm2-app-views.tsx`, `pm2-app-actions.tsx`, `pm2-scale-dialog.tsx`, `pm2-start-dialog.tsx`,
@@ -876,24 +877,23 @@ above it are drawn as usual
 
 Host accounts, under the host's identity line (how many can sign in as its state, New account as its
 command, Groups and Account defaults in its menu) and, only when there is something to change, a list
-of findings each with where to change it. Then the ways to root as one picture (`RootPicture`, a
-`WireFlow`): the accounts that become root on the left, by sudo or by a group that is root by another
-name (`docker`, `lxd`, `libvirt`, `disk`), each line in the tone of how strong it is; root in the
-middle; and on the right whether root itself signs in by password and by key. Under it every account
-is a one-line card (`ChoiceRow`) that opens the account: who can sign in and how (password, keys, or
+of findings each with where to change it. The line counts who reaches root — by sudo or by a group
+that is root by another name (`docker`, `lxd`, `libvirt`, `disk`) — and its chip narrows the rows
+to them (a picture of the ways to root stood here until 14 Dec 2026, issue #721). Under it every
+account is a one-line card (`ChoiceRow`) that opens the account: who can sign in and how (password, keys, or
 the one thing closing them), how far each reaches root (read from the sudoers files), and when each
 last signed in, in columns from `xl` and on two lines of their own under the name below it, so no
 account is taller than another. Root is in the list however the system-accounts chip is set, and
 daemons are a shelf of their own drawn as their products. A row's checkbox selects it for lock,
 disable, enable, end sessions and delete (one request at a time); its menu goes to that account's
-terminal, files, settings and history. The page has its shape while it waits: the line, the picture
+terminal, files, settings and history. The page has its shape while it waits: the line, the findings
 and the rows are drawn at the height the last read gave them.
 
 The whole section is `system.admin`, reads included. An account without the role is shown a closed
 door on every page of it (`read-state.tsx`) rather than controls that fail.
 
 **Implementation:** `app/(dashboard)/system-users/page.tsx`, `components/system-users/access.ts`,
-`marks.tsx`, `root-picture.tsx`, `wire-marks.tsx` and `read-state.tsx`
+`marks.tsx` and `read-state.tsx`
 
 ## `/system-users/user/[name]`
 
@@ -922,11 +922,13 @@ until `Allow changes` is pressed.
 
 A flow page: what the account is for, as templates (the operator's own beside the built-in ones),
 then its name, how it signs in, its root access, groups and shell in the one focused surface, ending
-in Create with Save as template beside it. The column beside the form (`NewAccountPicture`; under it
-below `xl`) draws what the answers add up to: the way in, the account, how far it will reach. An
+in Create with Save as template beside it. The column beside the form (`NewAccountSummary`; under it
+below `xl`) says what the answers add up to as a record: the way in, the account, how far it will
+reach, so an account that could become root with nothing asked, or one nobody can sign in to, is
+seen before Create. An
 account nobody can sign in to has to be asked for by name.
 
-**Implementation:** `components/system-users/new-account.tsx`, `new-account-picture.tsx`
+**Implementation:** `components/system-users/new-account.tsx`, `new-account-summary.tsx`
 
 ## `/system-users/groups`
 
@@ -944,7 +946,8 @@ behind a chip. A row opens the group's page; `?group=<name>` lands there too.
 One group, on the same shape as an account: its identity line (what it hands over as its state, its
 number, how many are in it, whether a package made it), three views in the address and from `xl` the
 groups in a column beside it (`GroupRail`) with the list's search and switch, walked by Alt+↑ and
-Alt+↓. **Overview**: who is in it, the group, and what being in it reaches as a picture, then the
+Alt+↓. **Overview**: what the group is for, in words — what being in it reaches and by which way (sudo,
+or a group that is root without it) — and who is in it, then the
 sudo rules that say so, each with its file and line. **Members**: a switch per account (those already
 in it that the people's list does not hold as well); an account it is the main group of is said, not
 offered. **Settings**: name and number, held for a package's group until `Allow changes` and never
@@ -1623,8 +1626,8 @@ bar readings (design-system §10), drawn before the inventory lands. Missing siz
 a failed update read is an error, never an empty all-clear.
 A package's detail is its own page, `/packages/[name]` (`package-page.tsx`), on the shape a service's
 page has: the identity line with its state, one command (Install or Update) and Remove and Remove and
-purge behind the menu and their ordinary confirmations, then views in the address. Overview is the
-picture of what it needs and what it gives (`WireFlow`) over About; Files holds the copyable commands
+purge behind the menu and their ordinary confirmations, then views in the address. Overview is what
+it needs and what it gives as two lists (`Neighbours`) over About; Files holds the copyable commands
 coloured as shell words, registered services with links to their systemd page, and configuration and
 documentation links into Files; Manual the man page in a well; Depends every dependency one line each,
 opening that package on the same view; Log the manager's logs searched for the package's name. A usage

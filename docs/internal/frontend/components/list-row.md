@@ -89,6 +89,21 @@ carries a chevron. It was an accordion, and Traffic's errors grew a log sample u
 - An action with `reveal: true` opens the evidence popover.
 - `emphasize` gives the first remedy the command face, for an attention list.
 
+## Neighbours
+
+`Neighbours` (`components/neighbours.tsx`) is what stands on either side of a thing, as two
+`RowList`s side by side under one `Section` title (stacked below `lg`): a process's supervisor and
+parent, then what it started, listens on and holds; a unit's starters and needs, then its
+processes; a PM2 application's daemon and boot hook, then its workers; a package's needs, then what
+it gives. Each lane (`NeighbourLane`) has a title with its count, its rows and the words it says
+when it has none. A row (`NeighbourNode`) is a glyph or product logo, an optional `StatusDot`
+before the name, and a second line that starts with what the thing is to the subject (*Started by
+it*, *Main process*, *Needs*) before a fact; `tone` colours that word and the glyph when the row
+is what is wrong. A row with `href` or `open` is a link or a button, and every row keeps two lines.
+`loading` holds both lanes as that many waiting rows, and `listClassName` holds the lists at one
+height loading and loaded (D11). It replaced the wired pictures those four pages opened on until
+14 Dec 2026 (issue #721).
+
 ## The phone
 
 Rows keep one line of title and one of subtitle at every width; a narrow face truncates rather than

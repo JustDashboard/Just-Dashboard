@@ -22,7 +22,7 @@ import {
   transferPrefix,
   transferWord,
 } from "@/components/database/ops/backups-model"
-import { DumpsPicture } from "@/components/database/ops/backups-picture"
+import { DumpsLines } from "@/components/database/ops/backups-lines"
 import { DumpFacts, RestoreDump } from "@/components/database/ops/backups-restore"
 import { PointInTimeRecovery } from "@/components/database/ops/pitr"
 import { TakeDump } from "@/components/database/ops/backups-take"
@@ -355,7 +355,7 @@ export function Backups() {
   const schedule = scheduledDump(scheduled.data ?? [], id)
   return (
     <SectionFrame section="backups">
-      <DumpsPicture data={data} schedule={schedule} scheduleRead={Boolean(scheduled.data)} />
+      <DumpsLines data={data} schedule={schedule} scheduleRead={Boolean(scheduled.data)} />
 
       {transfer.current && (
         <TransferProgress

@@ -60,6 +60,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FindingList`, `FindingAction` (type), `Finding` (type) | [List row](list-row.md) | `components/finding-list.tsx` | Results of a diagnostic tool: the problem, its consequence and the next step, the evidence in a popover off the title (rows never grow). | keep |
 | `RowLink` | [List row](list-row.md) | `components/row-link.tsx` | A table cell's primary column as the row's way into its detail page. | keep |
 | `RowList`, `Row` | [List row](list-row.md) | `components/row-list.tsx` | The list of rows you read: a mark, a title, a second line and the right edge, one height in every state. | keep |
+| `Neighbours`, `NeighbourNode` (type), `NeighbourLane` (type) | [List row](list-row.md) | `components/neighbours.tsx` | What stands on either side of a thing, as two `RowList`s side by side under one `Section`: a process's supervisor and what it started, a package's needs and what it gives. Each row says what it is to the subject. | new (0.9.3) |
 | `ROW_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a row takes inside a plain panel, for a list laid out by hand. | keep |
 | `RowsSkeleton` | [List row](list-row.md) | `components/row-list.tsx` | Rows that have not arrived, at a `Row`'s own pitch, so a list is as tall loading as loaded. | keep |
 | `TABLE_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a table takes inside a plain panel, so its first column starts on the panel title's edge. | keep |
@@ -95,8 +96,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Spinner` | [States](states.md) | `components/loading.tsx` | A small turning mark for a wait too short for a skeleton. | keep |
 | `LoadingRows`, `LoadingPanel` | [States](states.md) | `components/loading.tsx` | Skeleton rows for a list whose shape is not known yet, and a panel's skeleton at the panel's height. | keep |
 | `Hold`, `HOLD_AT_MOST_MS` | [States](states.md) | `components/loading.tsx` | Keeps what is under a block off the page until the read above it answers, so nothing moves. | keep |
-| `nearestPage`, `addressTail`, `NearestPage` (type) | [States](states.md) | `components/missing-page-model.ts` | The not-found page's nearest page and the address as its picture says it. | keep |
-| `MissingPage` | [States](states.md) | `components/missing-page.tsx` | An address no page claims, as a picture of the address and the pages that are there. | keep |
+| `nearestPage`, `NearestPage` (type) | [States](states.md) | `components/missing-page-model.ts` | The not-found page's nearest page: the section's own page the address starts with, where the role reaches it. | keep |
+| `MissingPage` | [States](states.md) | `components/missing-page.tsx` | An address no page claims: what happened, the whole address in a sentence, and the way on as buttons. | keep |
 | `noSystemd`, `moduleOff`, `missingFromError`, `absentFromError`, `unreadLine`, `saysDockerUnreachable`, `logKindMissing`, `SYSTEMD_RUN_DIR`, `SYSTEMD_MOUNT`, `MissingStep` (type), `Missing` (type), `MissingReason` (type), `SystemdReader` (type), `Refusal` (type), `MissingLineWords` (type) | [States](states.md) | `components/missing-thing-model.ts` | The words of every absence, so a missing systemd or a module switched off reads the same everywhere. | keep |
 | `MissingThing`, `MissingScreen`, `MissingOrError`, `MissingLine`, `MissingGain` (type) | [States](states.md) | `components/missing-thing.tsx` | A thing that is not there, drawn as itself with the next step; whole, from a model, from an error, or as one line. | keep |
 | `PageState` | [States](states.md) | `components/page.tsx` | A page that has not got its data yet, or cannot get it, in the shell's frame. | keep |
@@ -254,7 +255,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `TileBand` | [Readings](readings.md) | `components/stat-tile.tsx` | A tile's picture on the one line every tile of a row keeps for it. | keep |
 | `StatLink` | [Readings](readings.md) | `components/stat-tile.tsx` | A tile that was a link; a `Link` around a `StatTile` is. | retired (0.9.0) |
 | `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`, `ChartConfig` (type) | [Readings](readings.md) | `components/ui/chart.tsx` | shadcn's recharts frame; a page's chart is a `MetricChart` or `ChartPanel`. | keep |
-| `SettingPicture` | [Wiring pictures](wiring.md) | `components/settings/setting-picture.tsx` | A settings section's picture of what its fields decide: two or three marks in a row. | keep |
+| `SettingPicture` | [Wiring pictures](wiring.md) | `components/settings/setting-picture.tsx` | A settings section's picture of what its fields decide; a section opens on its facts line instead (issue #721). | retired (0.9.3) |
 | `AnimatedBeam` | [Wiring pictures](wiring.md) | `components/ui/animated-beam.tsx` | A line between two marks with a pulse along it; still, dashed or toned by what it carries. | keep |
 | `levelPath`, `Point` (type) | [Wiring pictures](wiring.md) | `components/ui/beam-path.ts` | The beam's arithmetic: a line that runs level from each end and bends only across a gap between them. | keep |
 | `useMotionHeld` | [Wiring pictures](wiring.md) | `components/wire/use-motion-held.ts` | Whether the wires hold still: the tab is hidden, the system asks for less motion, or this browser paused the animations. | keep |
@@ -450,6 +451,11 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   always drawn and a border that lights under the pointer. Which one a list gets is decided by
   whether its rows are destinations, not by which register the page is in: see §15 pass 3 and the
   last subsection of §16 in `design-system.md`.
+- `components/neighbours.tsx` — `Neighbours`: what stands on either side of a thing, as two
+  `RowList`s side by side under one `Section` title, each row saying what it is to the subject in
+  its eyebrow ("Started by it", "Needs"). The process, service, PM2 and package pages share it, in
+  place of the wired pictures they opened on until 14 Dec 2026 (issue #721). `loading` holds both
+  lists as waiting rows; a lane with nothing says its `empty` words.
 - `components/modal.tsx` — `Modal` (the centred task surface) and `PaletteModal` (a search overlay whose
   input is its own header, hung near the top of the window rather than centred). `components/side-panel.tsx` — `SidePanel`, the right-hand detail surface.
 

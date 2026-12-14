@@ -230,7 +230,7 @@ errors never carry the hub's words unattributed; the account link's messages are
 and `owner.label` are structured fields and stay raw in the API; the pages render them as text under the hub's
 name: every notice, in the rail's card and on Settings → Hub, is headed "Just Hub (<name>) says" before its words,
 and its link names the host it opens (`hubSays`, `hub-notice.tsx`, `HubNotices`); the hub's name is said as
-"Just Hub (<name>)" (`hubLabel`) on the Settings page, in its picture, in the palette and in the toast that
+"Just Hub (<name>)" (`hubLabel`) on the Settings page, in the palette and in the toast that
 announces a link; the switcher's menu is headed "Servers" over the hub's list, with Just Hub as its last row (its
 "Listed by" line was cut on 28 Nov 2026), and each palette server says who listed it. Another server's endpoint, and the hub, open from the switcher as plain links with
 `noopener noreferrer` (this tab, or a new one on a modified click), and from the palette in a new tab. The Settings page calls `check` as an address is

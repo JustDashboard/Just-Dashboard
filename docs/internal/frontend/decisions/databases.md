@@ -137,8 +137,8 @@ state with the step that fixes it (`DockerMissing`), the daemon's sentence folde
 claim that everything found is connected. A Docker that answers its ping while its listing failed
 is that collector's own failure instead, with what it answered and *Try again*, until the inventory
 reports it read. A database home starts with its
-header, then a picture of how it is used with one line each for what it runs as, where it is reachable
-from and its dumps, its recorded activity as lines, its server log, its rankings and the server's
+header, then one line each for what it runs as, where it is reachable
+from and its dumps, what reads it (a picture of how it is used stood over them until 14 Dec 2026), its recorded activity as lines, its server log, its rankings and the server's
 other databases (below). Activity is recorded by the backend every 30 seconds
 while the dashboard runs, including when no database page is open. Performance opens on its view
 strip, Advisor on its findings with severity and category filters, Access on its accounts and list
@@ -196,7 +196,11 @@ identity line and no tiles (the Databases rule above); what changed, block by bl
   reach the database, amber and red for a stale or broken link; a holding's wire is still, because
   the record says how large a schema is, not which one a session reads; the dumps' wire is green
   while the newest is under a day old, amber past a week, dashed when there is none, and pulses while
-  one is taken. Below `lg` the lanes stack and each node says in words how it is wired.
+  one is taken. Below `lg` the lanes stack and each node says in words how it is wired. The picture
+  went on 14 Dec 2026 (issue #721): what reads the database is a list (`ReadBy`, `home/readers.tsx`),
+  worst link first; the lines the home opens on (`home/reference.tsx`) already said its server,
+  where it is reached and its dumps, and the schemas, keyspaces and collections are Data's.
+  `ConsumerMark` (removed) went with it.
 - **Activity** draws every view the engine fills as a chart of its own, two to a row, each headed
   by its newest reading through `ChartReading` (`metrics/chart-reading.tsx`) with a meter where the server states a ceiling — open sessions against the most it
   accepts. Each line takes its measurement's hue (§10): sessions blue, transactions violet, rows read
@@ -226,7 +230,8 @@ axes, Min/Mean/Max/Now and the marks on the time axis are; the range stays on th
 how long the record is kept beside it and how it is collected on the pointer. A line is one height
 with a reading and without. A server that is not answering keeps its recorded activity as charts
 (`Activity`): a line says what a measure reads now, and a stopped server has no now. *Runs as*,
-*Reachable from* and *Backups* are one line each directly under the picture (`ServerLines` in
+*Reachable from* and *Backups* are one line each directly under the picture (under the identity line
+since the picture went on 14 Dec 2026; `ServerLines` in
 `home/reference.tsx`): a mark, the thing in a name or a word, one run of facts with no labels, and
 the way to the page that changes them at the line's end. What a reach word means in full is behind
 an ⓘ, not a sentence in the line; how long the server has been up is a fact of *Runs as* rather than
@@ -252,7 +257,9 @@ Databases rule above); what changed, view by view:
   figures said — wired to the server and on to the four things a session can be doing, each counted
   and a way into Sessions narrowed to it. A client's wire pulses while one of its sessions runs, red
   while one waits on a lock, amber while one holds a transaction or runs too long; a state's wire is
-  dashed while nothing is in it. It moves with the five-second session poll.
+  dashed while nothing is in it. It moves with the five-second session poll. Since 14 Dec 2026
+  (issue #721) it is words (`NowBlock`, `ops/performance-now.tsx`): the four states counted, each a
+  way into Sessions, over the programs connected, what is wrong first and the dashboard's pool last.
 - **Activity** is the home's: each chart through `ViewChart` with its newest reading in the head
   (sessions against the server's ceiling), every line in its measurement's hue, the cache a line,
   and the range presses (`HistoryRange`) over all of them — the Overview had no range before.
@@ -268,3 +275,5 @@ Databases rule above); what changed, view by view:
 - **Replication** (`ops/replication-picture.tsx`) replaced its three figures with the picture of
   where the data goes: the server it follows, this one by its role, the replicas streaming from it,
   and the slots holding its log — a slot with no reader dashed amber, the one reading to act on.
+  Since 14 Dec 2026 (issue #721) that is one line (its role, how many replicas follow it, how many
+  slots hold its log, those nothing reads called out) over the tables that say the rest.

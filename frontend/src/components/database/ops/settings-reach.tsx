@@ -1,8 +1,8 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { Cross, Globe, Router, Shield, Warning } from "@/components/icons"
+import { Cross, Router, Warning } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type {
@@ -20,21 +20,19 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { CidrText, cidrKind } from "@/components/config/allowlist"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import { SettingPicture } from "@/components/settings/setting-picture"
-import { WireHost, WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
+import { Detail, DetailList } from "@/components/detail-list"
 import { Field, FormFact, FormNote, Statement } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
-import { ProductGlyph, ProductLogo } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { read, record } from "@/components/database/home/read"
-import { EngineGlyph, EngineMark } from "@/components/database/kit"
+import { EngineMark } from "@/components/database/kit"
 import {
   EXPOSURE,
   REACH_CHOICES,
@@ -58,7 +56,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
  * give it for a container the dashboard owns: this machine only, one of its
  * own addresses, a list of addresses, or anywhere.
  *
- * The answer is a field of the page: four segments under the picture, the
+ * The answer is a field of the page: four segments under its facts, the
  * chosen one's value under them (the address, picked from the ones this
  * machine has, or the list), held as a draft and saved by the page's bar.
  * They were four cards with a paragraph each, and a press on one began the
@@ -73,7 +71,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
  * Firewall page alone. Nothing is sent until that is confirmed, and a change
  * that is cancelled or refused leaves the draft as it was chosen.
  *
- * The picture carries what a list of facts and three notices said: the
+ * The facts carry what a longer list and three notices said: the
  * machine's own addresses, the container and its binding, where the server
  * listens, what the firewall does about the port, what the gateway has
  * refused, and in amber the port that only a password guards.
@@ -387,12 +385,7 @@ export function ReachabilitySection() {
         )
       }
     >
-      <ReachPicture
-        access={data}
-        exposure={exposure}
-        changing={Boolean(changing)}
-        loading={admin && !data && !access.error}
-      />
+      <ReachFacts access={data} exposure={exposure} loading={admin && !data && !access.error} />
 
       {mayChange && data && draft && (
         <>
@@ -711,56 +704,32 @@ function AllowedAddresses({
 }
 
 /**
- * Who can reach the server's port, drawn as the way in: this machine's own
- * programs and the outside on the left, the container that publishes the
- * port in the middle (Docker's whale, its name, the binding) and the server
- * itself, as its product, at the end.
+ * Who can reach the server's port, as facts read down the way in: this
+ * machine's own programs, the outside (the answer to the page's question:
+ * nothing, one network, a list, or anywhere, in amber), everyone a list
+ * refuses, what the firewall does about the port, the container that
+ * publishes it, and where the server listens. A server on another machine is
+ * the dashboard dialling it, since where it listens is that machine's to say.
  *
- * The outside's line is the answer to the page's question. Dashed, with the
- * globe a ring not yet there, while the port is on loopback: nothing outside
- * gets in. Amber while it is published to anywhere, because it works and
- * should not be relied on (§3's amber, as a project's Runtime draws a port
- * that bypasses the proxy). Solid and plain for one network or a list, which
- * is the arrangement the page recommends, and a list draws everyone else
- * too, dashed, refused by the gateway, so the picture says both halves; amber
- * there when the gateway's table is not loaded and the list refuses nobody.
- * A server on another machine is one line from here to it, since where it
- * listens is that machine's to say.
- *
- * Its captions are the facts the section used to list under it: this
- * machine's addresses beside "This server", the firewall's word under
- * whoever it lets in or keeps out, what the gateway has refused, the
- * container as the way to its page, and where the server listens.
- *
- * It has its shape from the first paint: the container the summary names is
- * drawn while the binding is read, so the read landing fills in captions and
- * moves nothing.
+ * Its rows stand from the first paint: the container the summary names is
+ * said while the binding is read, and the firewall's row is kept grey, so the
+ * read landing fills in words and moves nothing.
  */
-function ReachPicture({
+function ReachFacts({
   access,
   exposure,
-  changing,
   loading,
 }: {
   access?: DbAccess
   exposure: string
-  changing: boolean
-  /** The binding is being read: the line the firewall's word will take is kept for it. */
+  /** The binding is being read: the row the firewall's word will take is kept for it. */
   loading: boolean
 }) {
-  const { conn, engine, summary, status } = useDatabase()
-  const container = useRef<HTMLDivElement>(null)
-  const localMark = useRef<HTMLDivElement>(null)
-  const outsideMark = useRef<HTMLDivElement>(null)
-  const refusedMark = useRef<HTMLDivElement>(null)
-  const boxMark = useRef<HTMLDivElement>(null)
-  const serverMark = useRef<HTMLDivElement>(null)
+  const { conn, engine, summary } = useDatabase()
   const remote = exposure === "remote"
   const listed = exposure === "allowlist"
   const one = exposure === "private"
   const anywhere = exposure === "public"
-  const open = anywhere || listed || one
-  const running = status.state === "running"
   const port = access?.port ?? (Number(conn.port) || undefined)
   const name = access ? access.container : summary?.container?.name
   const boxed = Boolean(name) && !remote
@@ -772,260 +741,114 @@ function ReachPicture({
   const allow = access?.allow ?? []
   const unguarded = listed && access !== undefined && !access.gateway.enforced
   const machine = access && !remote && !anywhere ? access.publicAddresses : []
-  const wallLine = wall ? (
-    <span className="block">{wall}</span>
-  ) : (
-    loading && !remote && <span className="block">{"\u00a0"}</span>
-  )
+  const quiet = (words: React.ReactNode) => <span className="text-muted-foreground">{words}</span>
 
-  const local = (
-    <WireNode
-      key="local"
-      nodeRef={localMark}
-      align="end"
-      mark={<WireHost size="md" />}
-      eyebrow={
-        <>
-          This server
-          {machine.length > 0 && (
-            <span className="font-mono leading-none tracking-normal"> · {machine.join(", ")}</span>
-          )}
-        </>
-      }
-      title="Programs and linked deployments"
-      hint={remote ? "the dashboard dials it" : "over loopback"}
-    />
-  )
-  const outside = remote ? undefined : listed ? (
-    <WireNode
-      key="outside"
-      nodeRef={outsideMark}
-      align="end"
-      mark={
-        <WireMark size="md" className="animate-rise">
-          <Shield />
-        </WireMark>
-      }
-      eyebrow="Allowed addresses"
-      title={
-        <span className="font-mono text-xs wrap-anywhere">
-          {allow.slice(0, 2).join(", ")}
-          {allow.length > 2 ? ` +${allow.length - 2}` : ""}
-        </span>
-      }
-      hint={
-        <>
-          {allow.length} on the list
-          {wallLine}
-        </>
-      }
-    />
-  ) : one ? (
-    <WireNode
-      key="outside"
-      nodeRef={outsideMark}
-      align="end"
-      mark={
-        network?.network === "tailnet" ? (
-          <WireMark size="md" tone="logo" className="animate-rise">
-            <ProductGlyph id="tailscale" />
-          </WireMark>
-        ) : (
-          <WireMark size="md" className="animate-rise">
-            <Router />
-          </WireMark>
-        )
-      }
-      eyebrow={network ? addressWords(network).label : "One network"}
-      title={<span className="font-mono text-xs wrap-anywhere">{access?.address}</span>}
-      hint={
-        <>
-          {network?.interface ? `published on ${network.interface}` : "one address of this machine"}
-          {wallLine}
-        </>
-      }
-    />
-  ) : (
-    <WireNode
-      key="outside"
-      nodeRef={outsideMark}
-      align="end"
-      mark={
-        anywhere ? (
-          <WireMark size="md" tone="warning" className="animate-rise">
-            <Globe />
-          </WireMark>
-        ) : (
-          <WirePlaceholder size="md" className="animate-rise">
-            <Globe />
-          </WirePlaceholder>
-        )
-      }
-      eyebrow="Anywhere"
-      title={
-        anywhere ? (
-          <span className="font-mono text-xs">
-            {access?.publicAddresses.length ? access.publicAddresses.join(", ") : "every interface"}
-          </span>
-        ) : (
-          "Other machines"
-        )
-      }
-      hint={
-        <>
-          <span className={cn(anywhere && "text-warning")} data-slot="reach-warning">
-            {!anywhere
-              ? "cannot reach it"
-              : firewall?.active && !firewall.open
-                ? "only this machine's networks get through, for now"
-                : "only the password is in the way"}
-          </span>
-          {wallLine}
-        </>
-      }
-    />
-  )
-  const refused = listed && (
-    <WireNode
-      key="refused"
-      nodeRef={refusedMark}
-      align="end"
-      mark={
-        unguarded ? (
-          <WireMark size="md" tone="warning" className="animate-rise">
-            <Globe />
-          </WireMark>
-        ) : (
-          <WirePlaceholder size="md" className="animate-rise">
-            <Globe />
-          </WirePlaceholder>
-        )
-      }
-      eyebrow="Everyone else"
-      title="Other addresses"
-      hint={
-        unguarded ? (
-          <span className="text-warning" data-slot="reach-warning">
-            not refused: the gateway&rsquo;s table is not loaded.{" "}
-            <Link href="/network/protection" className="rounded-sm underline focus-ring">
-              Protection
-            </Link>{" "}
-            says why
-          </span>
-        ) : (
+  return (
+    <DetailList aria-label="Who can reach it" data-slot="reach-facts" className="gap-y-2.5">
+      <Detail
+        label={
           <>
-            refused by the gateway
-            {access && access.gateway.refused > 0 && (
-              <span className="numeric block">
-                {access.gateway.refused.toLocaleString()} attempts so far
+            This server
+            {machine.length > 0 && <span className="font-mono"> · {machine.join(", ")}</span>}
+          </>
+        }
+      >
+        Programs and linked deployments
+        {quiet(remote ? " · the dashboard dials it" : " · over loopback")}
+      </Detail>
+      {!remote &&
+        (listed ? (
+          <Detail label="Allowed addresses" className="wrap-anywhere">
+            <span className="font-mono">
+              {allow.slice(0, 2).join(", ")}
+              {allow.length > 2 ? ` +${allow.length - 2}` : ""}
+            </span>
+            {quiet(` · ${allow.length} on the list`)}
+          </Detail>
+        ) : one ? (
+          <Detail label={network ? addressWords(network).label : "One network"}>
+            <span className="font-mono wrap-anywhere">{access?.address}</span>
+            {quiet(
+              ` · ${network?.interface ? `published on ${network.interface}` : "one address of this machine"}`,
+            )}
+          </Detail>
+        ) : (
+          <Detail label="Anywhere" className="wrap-anywhere">
+            {anywhere && (
+              <span className="font-mono">
+                {access?.publicAddresses.length
+                  ? access.publicAddresses.join(", ")
+                  : "every interface"}{" "}
+                ·{" "}
               </span>
             )}
-          </>
-        )
-      }
-    />
-  )
-  const box = (
-    <WireNode
-      nodeRef={boxMark}
-      align="center"
-      mark={
-        <WireMark size="md" tone="logo">
-          <ProductGlyph id="docker" />
-        </WireMark>
-      }
-      eyebrow="Container"
-      title={
-        name ? (
+            <span
+              className={cn(anywhere ? "text-warning" : "text-muted-foreground")}
+              data-slot="reach-warning"
+            >
+              {!anywhere
+                ? "cannot reach it"
+                : firewall?.active && !firewall.open
+                  ? "only this machine's networks get through, for now"
+                  : "only the password is in the way"}
+            </span>
+          </Detail>
+        ))}
+      {listed && (
+        <Detail label="Everyone else">
+          {unguarded ? (
+            <span className="text-warning" data-slot="reach-warning">
+              not refused: the gateway&rsquo;s table is not loaded.{" "}
+              <Link href="/network/protection" className="rounded-sm underline focus-ring">
+                Protection
+              </Link>{" "}
+              says why
+            </span>
+          ) : (
+            <>
+              refused by the gateway
+              {access &&
+                access.gateway.refused > 0 &&
+                quiet(
+                  <span className="numeric">
+                    {" "}
+                    · {access.gateway.refused.toLocaleString()} attempts so far
+                  </span>,
+                )}
+            </>
+          )}
+        </Detail>
+      )}
+      {(wall || (loading && !remote)) && (
+        <Detail label="Firewall">
+          {wall ?? <Skeleton className="inline-block h-3 w-48 align-middle" />}
+        </Detail>
+      )}
+      {boxed && (
+        <Detail label="Container" className="wrap-anywhere">
           <Link
-            href={`/docker/containers/${encodeURIComponent(name)}`}
-            className="rounded-sm font-mono text-xs wrap-anywhere underline focus-ring"
+            href={`/docker/containers/${encodeURIComponent(name ?? "")}`}
+            className="rounded-sm font-mono underline focus-ring"
           >
             {name}
           </Link>
-        ) : undefined
-      }
-      hint={
-        <>
-          <span className="font-mono">
-            {bind}:{port ?? "?"}
-          </span>
-          {access?.composeProject && (
-            <span className="block">compose project {access.composeProject}</span>
+          {quiet(
+            <>
+              {" · "}
+              <span className="font-mono">
+                {bind}:{port ?? "?"}
+              </span>
+              {access?.composeProject && ` · compose project ${access.composeProject}`}
+            </>,
           )}
-        </>
-      }
-    />
-  )
-  const server = (
-    <WireNode
-      nodeRef={serverMark}
-      align="start"
-      mark={
-        <WireMark size="md" tone="logo">
-          <EngineGlyph engine={engine} />
-        </WireMark>
-      }
-      eyebrow={`${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`}
-      title={
-        <span className="font-mono text-xs wrap-anywhere">
+        </Detail>
+      )}
+      <Detail label={`${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`}>
+        <span className="font-mono wrap-anywhere">
           {conn.port ? `${conn.host}:${conn.port}` : `:${port ?? "?"}`}
         </span>
-      }
-      hint={remote ? "on its own machine" : "listens"}
-    />
-  )
-  const inner = boxed ? boxMark : serverMark
-  const start = [local, outside, refused].filter((node): node is React.JSX.Element => Boolean(node))
-  return (
-    <SettingPicture
-      label="Who can reach it"
-      containerRef={container}
-      className="py-4"
-      lines={
-        <>
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={localMark}
-            toRef={inner}
-            still={!running || changing}
-          />
-          {!remote && (
-            <AnimatedBeam
-              key={exposure}
-              containerRef={container}
-              fromRef={outsideMark}
-              toRef={inner}
-              still
-              dashed={!open}
-              tone={anywhere ? "warning" : "default"}
-            />
-          )}
-          {listed && (
-            <AnimatedBeam
-              key={unguarded ? "open" : "refused"}
-              containerRef={container}
-              fromRef={refusedMark}
-              toRef={inner}
-              still
-              dashed={!unguarded}
-              tone={unguarded ? "warning" : "default"}
-            />
-          )}
-          {boxed && (
-            <AnimatedBeam
-              containerRef={container}
-              fromRef={boxMark}
-              toRef={serverMark}
-              still={!running || changing}
-              delay={0.6}
-            />
-          )}
-        </>
-      }
-      start={start}
-      middle={boxed ? box : undefined}
-      end={server}
-    />
+        {quiet(remote ? " · on its own machine" : " · listens")}
+      </Detail>
+    </DetailList>
   )
 }

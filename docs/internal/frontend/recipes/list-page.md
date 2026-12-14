@@ -33,8 +33,8 @@ card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
    ("9 running, 2 stopped"), and one command, the verb that adds one (New site). A section that is
    about one thing (ufw, nginx) names that thing; otherwise it names the section.
 2. **What needs a look**, only when something does.
-3. **A picture**, where the list is of things wired together (routes, ports). Not for a plain
-   inventory.
+3. **No picture.** What the things are wired to is said on their rows (the standard's *No
+   illustrations*); the Network and Proxy lists still drawing one are issue #721's remaining part.
 4. **The toolbar** (`ListToolbar`): the search opens the first line, and the sort and the list's
    own small actions close it; the chips with their counts take the line under it. One order, and
    one layout on a phone (the search, then the sort and actions, then the chips as a strip).

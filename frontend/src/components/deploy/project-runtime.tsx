@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -89,7 +89,6 @@ import {
   runtimeContainer,
   wantsFailureReading,
 } from "@/components/deploy/runtime-model"
-import { RuntimeMap, type MapService, type MapStore } from "@/components/deploy/runtime-map"
 import { RuntimePorts } from "@/components/deploy/runtime-ports"
 import { serviceProduct, volumeProduct } from "@/components/deploy/service-product"
 import { RuntimeUsage } from "@/components/deploy/runtime-usage"
@@ -312,7 +311,7 @@ export function ProjectRuntime() {
   )
 
   // Each mount once, with the container that keeps it and the product it is
-  // drawn as — read by the storage list and the map alike.
+  // drawn as.
   const mounts = (storage?.mounts ?? []).map((mount) => {
     const volume =
       mount.kind === "volume" ? volumes.data?.find((one) => one.name === mount.source) : undefined
@@ -336,87 +335,19 @@ export function ProjectRuntime() {
     return { mount, size: volume?.size, keeper, product: keeperProduct }
   })
 
-  // The map's three lanes. The live release's services, or every service
-  // while none of them is live; the data the release declares, once the
-  // owners have answered.
+  // The services a domain's requests land on: the live release's, or every
+  // service while none of them is live.
   const mapped = services.some((service) => service.liveRelease)
     ? services.filter((service) => service.liveRelease)
     : services
-  const reached = new Set(
-    publicServices(
-      mapped.map((service) => ({ ...service, liveRelease: true })),
-      (service) => publishedPorts(containerFor(service.containerId)?.exposure).length > 0,
-      (service) => Object.hasOwn(DATABASE_ENGINE_LABELS, productOf(service)),
-    ).map((service) => service.containerId),
+  const reached = publicServices(
+    mapped.map((service) => ({ ...service, liveRelease: true })),
+    (service) => publishedPorts(containerFor(service.containerId)?.exposure).length > 0,
+    (service) => Object.hasOwn(DATABASE_ENGINE_LABELS, productOf(service)),
   )
-  const mapServices: MapService[] = mapped.map((service) => {
-    return {
-      id: service.containerId,
-      service,
-      product: productOf(service),
-      stat: statFor(service.containerId),
-      release: releaseById.get(service.releaseId)?.number,
-      reached: reached.has(service.containerId),
-    }
-  })
-  const storageRead = storage?.status === "available"
-  const dependenciesRead = dependencies?.status === "available"
-  const mapStores: MapStore[] | undefined =
-    loading || (!storageRead && !dependenciesRead)
-      ? undefined
-      : [
-          ...(storageRead ? mounts : []).map(
-            ({ mount, size, keeper, product: keeperProduct }): MapStore => ({
-              key: `${mount.source}:${mount.target}`,
-              kind: mount.kind === "bind" ? "bind" : "volume",
-              eyebrow: mount.kind === "bind" ? "Folder on this server" : "Volume",
-              title: mount.source,
-              detail: `at ${mount.target}${size ? ` · ${bytes(size)}` : ""}`,
-              product: mount.kind === "bind" ? undefined : keeperProduct,
-              ownerId: keeper?.containerId,
-              status: MOUNT_STATUS[mount.status],
-            }),
-          ),
-          ...(dependenciesRead ? databaseItems : []).map((item): MapStore => {
-            const link = links.data?.find((one) => String(one.connectionId) === item.resourceId)
-            const connection = connections.data?.find((one) => String(one.id) === item.resourceId)
-            const driver = link?.driver ?? connection?.driver
-            return {
-              key: `db:${item.resourceId}`,
-              kind: "database",
-              eyebrow: (driver && DATABASE_ENGINE_LABELS[driver]) ?? "Database",
-              title: link?.name ?? connection?.name ?? item.status ?? `Database ${item.resourceId}`,
-              detail: link?.hostname,
-              product: driver,
-              status: link
-                ? LINK_STATUS[link.status]
-                : item.available
-                  ? { label: "Available", tone: "running" }
-                  : { label: "Unavailable", tone: "warning" },
-            }
-          }),
-        ]
 
   return (
     <div className="space-y-6">
-      {available && services.length > 0 && (
-        <RuntimeMap
-          services={mapServices}
-          domains={loading || domains?.status !== "available" ? undefined : domains.domains}
-          domainsReason={
-            loading
-              ? undefined
-              : domains?.status !== "available"
-                ? (domains?.reason ?? "Proxy evidence could not be read.")
-                : undefined
-          }
-          stores={mapStores}
-          composeStack={deployment.buildMethod === "compose"}
-          storesReason={
-            loading || mapStores ? undefined : "The storage and database owners could not be read."
-          }
-        />
-      )}
       <Panel plain>
         <PanelHeader
           title="Services"
@@ -535,6 +466,26 @@ export function ProjectRuntime() {
                 />
               ))}
             </ChoiceList>
+            {/* Which container answers is not on a domain's card: every
+                domain of the release lands on the same ones. */}
+            {domains?.status === "available" &&
+              domains.domains.length > 0 &&
+              reached.length > 0 && (
+                <p
+                  data-testid="domains-reach"
+                  className="mt-3 text-hint break-words text-muted-foreground"
+                >
+                  Requests reach{" "}
+                  {reached.map((service, index) => (
+                    <Fragment key={service.containerId}>
+                      {index > 0 && ", "}
+                      <span className="font-mono text-foreground">
+                        {service.name || service.containerId.slice(0, 12)}
+                      </span>
+                    </Fragment>
+                  ))}
+                </p>
+              )}
           </EvidenceBody>
         </PanelBody>
       </Panel>
@@ -562,12 +513,13 @@ export function ProjectRuntime() {
               empty={storage?.mounts.length === 0 && "This release declares no persistent storage."}
             >
               <ChoiceList aria-label="Persistent storage">
-                {mounts.map(({ mount, size, product: keeperProduct }) => (
+                {mounts.map(({ mount, size, keeper, product: keeperProduct }) => (
                   <MountCard
                     key={`${mount.source}:${mount.target}`}
                     mount={mount}
                     product={keeperProduct}
                     size={size}
+                    keeper={keeper?.name}
                     wide={roomy}
                   />
                 ))}
@@ -1284,11 +1236,14 @@ function MountCard({
   mount,
   product,
   size,
+  keeper,
   wide,
 }: {
   mount: DeploymentStorageMount
   product?: string
   size?: number
+  /** The container that keeps its data there, where Docker says which. */
+  keeper?: string
   wide: boolean
 }) {
   const status = MOUNT_STATUS[mount.status]
@@ -1305,6 +1260,12 @@ function MountCard({
       description={
         <>
           mounted at <span className="font-mono">{mount.target}</span>
+          {keeper && (
+            <>
+              {" in "}
+              <span className="font-mono">{keeper}</span>
+            </>
+          )}
           {mount.readOnly && " · read-only"}
           {" · "}
           <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>

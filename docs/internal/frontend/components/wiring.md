@@ -1,37 +1,45 @@
 # Wiring pictures
 
-A picture of what is connected to what, drawn first (D2).
+A picture of what is connected to what.
+
+Since 14 Dec 2026 (issue #721) the operator wants no diagrams. Outside the pages another change has
+not reached yet, the only pictures left are a project's Overview chain (`deploy/project-wiring.tsx`,
+drawn on `WireNode`, `WireMark` and `AnimatedBeam`) and the sign-in art
+(`onboarding/product-orbit.tsx`). No new picture is added, and no page draws a `WireFlow` it did not
+draw then. What a picture said is said in words, rows and facts; what stands on either side of a
+thing is two lists (`Neighbours`, [List row](list-row.md)). `WireMark`, `WireHost` and `WireNode`
+stay as marks and tiles in lines and rows, and `MonoValue` wherever a mono value wraps.
 
 **Members:** `WireFlow` (`wire/wire-flow.tsx`, its arithmetic in `wire/wire-flow-model.ts`),
 `WireLane`, `WireLaneTitle` (`wire/wire-lane.tsx`), `WireMarks`, `MoreTile`
 (`wire/wire-marks.tsx`), `WireNode`, `WireMark`, `WireHost`, `WirePlaceholder`, `WireLink`,
 `WireLabel` (`wire/wire.tsx`), `MonoValue` (`wire/mono-value.tsx`), `useMotionHeld`
-(`wire/use-motion-held.ts`), `AnimatedBeam` (`ui/animated-beam.tsx`), and `SettingPicture`
-(`settings/setting-picture.tsx`), a settings section's row of two or three marks.
+(`wire/use-motion-held.ts`) and `AnimatedBeam` (`ui/animated-beam.tsx`). `SettingPicture`, a
+settings section's row of two or three marks, went on 14 Dec 2026: a section opens on its facts line.
 
 ## Which one
 
 | The picture is | Use |
 | --- | --- |
 | Things on the left, one hub, things on the right, a line from each to the hub | `WireFlow` |
-| One node a side, in a settings section, the lines the caller's | `SettingPicture` |
 | Tiers, a chain, two lanes a side, many to many, faces on a node | laid by hand on `WireNode`, `WireMark` and `AnimatedBeam`, each column a `WireLane`; below `lg` it draws `WireMarks` |
 
 A picture that is the hub shape uses `WireFlow` and lays its nodes by hand only when it is not that
 shape. In 0.9.0 the account's access picture and the link picture (Settings → Connect, Settings →
-Hub) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
+Hub; both removed on 14 Dec 2026) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
 pictures (`alerts/kit.tsx`), the proxy's route picture, `proxy/route-picture.tsx` (removed with
 the overview's overhaul in 0.9.3), the stream
 picture (`proxy/stream-picture.tsx`) and Remote Desktop's, `remote-desktop/picture.tsx` (removed
 with the page's picture on 11 Dec 2026 under *No illustrations*). The
-others the 0.9.0 pass looked at stay laid by hand on purpose: the procs wiring picture, the stack
-map (many to many), a project's runtime lanes, the routing decision's two columns, the ports
+others the 0.9.0 pass looked at stayed laid by hand on purpose: the procs wiring picture and a
+project's runtime lanes (both removed on 14 Dec 2026), the stack map (many to many, removed in
+0.9.3), the routing decision's two columns, the ports
 picture (networks to programs). Porting those would either lose what they show or grow `WireFlow`
 into a layout engine.
 
 ## WireFlow
 
-**Purpose.** The picture several sections open on, from data: what reaches a thing and what it
+**Purpose.** The picture the pages that still have one open on, from data: what reaches a thing and what it
 reaches, with each line saying its state.
 
 **Anatomy.** Wide, five columns: the start side, a gap the lines bend across, the hub, the gap,
@@ -113,10 +121,11 @@ still under reduced motion, while the tab is hidden and while the reader has pau
 
 - `stack` (the default): the columns stack under their headings with every word kept and no lines,
   the hub one row among them at the lanes' size, for a picture that is the only place its nodes
-  are named (the Network overview, the link picture).
+  are named (the Network overview).
 - `marks`: `WireMarks` (below), a row of the start column's marks, the hub with its words under it, and a row of the end
   column's marks, the lines running down between them, for a picture whose nodes a list under it
-  names again (Notifications, a backup job's page, the proxy's alerts and streams, the account). The lines to the end row
+  names again (the proxy's alerts and streams; Notifications, a backup job's page and the account
+  until 14 Dec 2026). The lines to the end row
   leave from under the hub's words, so none runs through them. Until 0.9.0 the words were printed
   over the first row, which named that row (the not-found page's "?" read "This server"), and the
   account picture's own phone layout ran its lines through the account's name. A column with
@@ -126,7 +135,8 @@ still under reduced motion, while the tab is hidden and while the reader has pau
 button is named by `label`, else `name`, else a string `title`; on a phone the marks carry their
 `name` as screen-reader text. The lines are `aria-hidden`.
 
-**Example.** `components/account/access-picture.tsx`:
+**Example.** The account's access picture, `components/account/access-picture.tsx` until it went
+on 14 Dec 2026 (the page lists the sessions and keys since, `account/signed-in.tsx`):
 
 ```tsx
 <WireFlow
@@ -148,10 +158,10 @@ button is named by `label`, else `name`, else a string `title`; on a phone the m
 
 **Enforced by** `wire-flow-model.test.js` (line states, the form, rows and level, columns,
 stagger, loading rows), `ui/beam-path.test.js` (the level line) and the
-specs of the pages that draw one (`[data-slot=wire-flow]`), among them `missing-page.spec.ts`,
-`account-ui.spec.ts`, `account-link.spec.ts`, `proxy-ui.spec.ts` and `proxy-streams.spec.ts` (a
-column is a `region` named by its title); `remote-desktop.spec.ts` now holds that its page draws
-none. A picture that waits as
+specs of the pages that draw one (`[data-slot=wire-flow]`), among them `proxy-ui.spec.ts` and
+`proxy-streams.spec.ts` (a column is a `region` named by its title); `remote-desktop.spec.ts`,
+`missing-page.spec.ts`, `account-ui.spec.ts`, `account-link.spec.ts` and the specs of the other
+pages that lost theirs on 14 Dec 2026 now hold that the page draws none. A picture that waits as
 itself is held to its place by `design-system.spec.ts` ("stands where it lands").
 
 ## WireLane
@@ -175,9 +185,9 @@ columns draw their headings with it.
 </WireLane>
 ```
 
-Its users: `procs/wiring-picture.tsx` and `proxy/ports-picture.tsx` (the container page's
+Its users: `proxy/ports-picture.tsx` (`procs/wiring-picture.tsx` went on 14 Dec 2026; the container page's
 `container-picture.tsx` (removed) and the stack's `stack-map.tsx` (removed) went in 0.9.3: the operator wants no illustrations, and no
-new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map still carries its own copy. Until 0.9.1 the
+new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map carried its own copy until it went on 14 Dec 2026. Until 0.9.1 the
 proxy's route and stream pictures were two more, which are `WireFlow`s now.
 
 ## WireMarks
@@ -206,7 +216,7 @@ drawn, because a list under the picture says them.
 **Use.** `WireFlow phone="marks"` draws it for a hub-shaped picture. A hand-laid picture keeps its
 wide layout and draws `WireMarks` below `lg`, choosing between the two with `useBreakpoint("lg")`,
 not with `max-lg:hidden` on a second copy: the specs and a screen reader would find every node
-twice. Its users: the ports and tunnel pictures and a project's databases; the route and stream
+twice. Its users: the ports and tunnel pictures (a project's databases until 14 Dec 2026); the route and stream
 pictures drew it themselves until 0.9.1 and reach it through `WireFlow` now (Remote Desktop's did
 too, until the page lost its picture on 11 Dec 2026).
 
@@ -234,13 +244,13 @@ too, until the page lost its picture on 11 Dec 2026).
 
 ## What enforces it
 
-Lint has no rule for pictures yet. A new hub-shaped picture drawn by hand is a review finding
-against [`../foundations/surfaces.md`](../foundations/surfaces.md#2-nothing-lifts), and the page
-specs read `[data-slot=wire-flow]`.
+Lint has no rule for pictures yet. A new picture of any shape is a review finding (issue #721,
+*No illustrations* in [`../standard.md`](../standard.md)), and the page specs read
+`[data-slot=wire-flow]`.
 
 ## Related
 
-[`../patterns/picture-first.md`](../patterns/picture-first.md),
+[`../patterns/facts-first.md`](../patterns/facts-first.md),
 [`../patterns/pictures-on-a-phone.md`](../patterns/pictures-on-a-phone.md),
 [`../foundations/motion.md`](../foundations/motion.md) (the beam is one of motion's four meanings),
 [Readings](readings.md) (a node's detail is a reading in words), [Status and tags](status-tag.md).

@@ -696,8 +696,9 @@ test("backups show their schedule action and every dump without metric cards", a
   await expect(dumpRow(page, "shop_main-tables.dump")).toContainText("2 tables")
   // An uploaded file says what it is, not that it holds everything.
   await expect(dumpRow(page, "categories.sql")).not.toContainText("Everything")
-  // Where they are kept is said once, on the picture.
-  await expect(page.getByRole("list", { name: "Where the dumps of shop go" })).toContainText(
+  // Where they are kept is said once, on a line over the list: no picture of the way they go.
+  await expect(page.getByRole("list", { name: "Where the dumps of shop go" })).toHaveCount(0)
+  await expect(page.locator("[data-slot=dumps-lines]")).toContainText(
     "/var/backups/jd/databases/shop",
   )
   await expect(dumps(page)).not.toContainText("/var/backups/jd/databases/shop")
@@ -1734,10 +1735,8 @@ test("publishing a server is an answer saved by the bar, confirmed with the rule
   })
   await visit(page, "/databases/1/settings/network")
   const reach = section(page, "reachability")
-  // What the firewall does about the port is the caption of whoever it keeps out.
-  await expect(reach.getByRole("list", { name: "Who can reach it" })).toContainText(
-    "ufw keeps port 5432 closed",
-  )
+  // What the firewall does about the port is one of the reach's facts.
+  await expect(reach.locator("[data-slot=reach-facts]")).toContainText("ufw keeps port 5432 closed")
   const group = reach.getByRole("radiogroup", { name: "Where it is reachable from" })
   await expect(group.getByRole("radio", { name: "This server" })).toBeChecked()
   await group.getByRole("radio", { name: "Anywhere" }).click()
@@ -1779,13 +1778,11 @@ test("a binding that is not the dashboard's to change says whose it is, and offe
     "belongs to the compose project stack",
   )
   await expect(reach.getByRole("radiogroup", { name: "Where it is reachable from" })).toHaveCount(0)
-  // A published port is a reading of state, said on the picture in amber.
+  // A published port is a reading of state, said in the reach's facts in amber.
   await expect(reach.locator("[data-slot=reach-warning]")).toContainText(
     "only this machine's networks get through, for now",
   )
-  await expect(reach.getByRole("list", { name: "Who can reach it" })).toContainText(
-    "compose project stack",
-  )
+  await expect(reach.locator("[data-slot=reach-facts]")).toContainText("compose project stack")
 })
 
 /** The strip at the head of a settings column: what the server has stored and not yet read. */
@@ -2299,7 +2296,7 @@ test("a role that may not administer reads the settings and changes none of them
   await visit(page, "/databases/1/settings")
   await expect(section(page, "connection")).toContainText("shop")
   await expect(page.getByRole("form", { name: "Connection labels" })).toHaveCount(0)
-  // The address is read as its picture and tested; its fields are not drawn.
+  // The address is read as its facts and tested; its fields are not drawn.
   await expect(page.getByRole("form", { name: "Address" })).toHaveCount(0)
   await expect(section(page, "address").getByRole("textbox")).toHaveCount(0)
   await expect(section(page, "address").getByRole("button", { name: "Test" })).toBeVisible()
@@ -3777,7 +3774,7 @@ test("the settings pages, for the record @shots", async ({ page }) => {
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
 
-    // General, with nothing waiting: the address as fields under its picture.
+    // General, with nothing waiting: the address as fields under its facts.
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockOperate(page, {
       answers: {

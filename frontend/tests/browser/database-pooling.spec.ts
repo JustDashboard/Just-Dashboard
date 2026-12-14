@@ -238,11 +238,10 @@ test("numbers out of range hold Turn on and say what is allowed", async ({ page 
   expect(server.sent).toEqual([])
 })
 
-/** The way a connection goes, which carries the pooler's figures. */
-const picture = (page: Page) =>
-  section(page, "pooler").getByRole("list", { name: "How a connection goes through the pooler" })
+/** The pooler's figures, said as facts in its section. */
+const facts = (page: Page) => section(page, "pooler").locator("[data-slot=pooler-facts]")
 
-test("a running pooler lists where it is reached and carries its figures on the picture", async ({
+test("a running pooler lists where it is reached and says its figures as facts", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 1000 })
@@ -252,22 +251,23 @@ test("a running pooler lists where it is reached and carries its figures on the 
   const pooler = section(page, "pooler")
   await expect(pooler).toContainText("Running")
   await expect(pooler).toContainText("edoburu/pgbouncer:v1.25.2-p0")
-  await expect(picture(page)).toContainText("shop-db-pgbouncer")
+  await expect(facts(page)).toContainText("shop-db-pgbouncer")
 
-  // Who is connected and who waits are on the line in; the server's
-  // connections on the line out; the wait for one, in words, at the pooler.
+  // Who is connected and who waits, the server's connections and the wait
+  // for one, each a fact; no diagram of the way a connection goes.
+  await expect(pooler.locator("ol[aria-label]")).toHaveCount(0)
   await expect(pooler).toContainText("15 clients")
   await expect(pooler).toContainText("2 waiting")
   await expect(pooler).toContainText("7 active")
   await expect(pooler).toContainText("6 idle")
-  await expect(picture(page)).toContainText("PgBouncer 1.25.2")
-  const wait = picture(page).locator("[data-slot=pooler-wait]")
+  await expect(facts(page)).toContainText("PgBouncer 1.25.2")
+  const wait = facts(page).locator("[data-slot=pooler-wait]")
   await expect(wait).toContainText("waits 0.4 ms for a connection")
   await expect(wait).toContainText("the longest now 1 s")
-  await expect(picture(page).locator("[data-slot=pooler-work]")).toContainText(
+  await expect(facts(page).locator("[data-slot=pooler-work]")).toContainText(
     "96 queries · 38 transactions a second",
   )
-  await expect(picture(page).locator("[data-slot=pooler-cost]")).toContainText(
+  await expect(facts(page).locator("[data-slot=pooler-cost]")).toContainText(
     "1.5 ms a query · 1,204,551 queries so far",
   )
   // No heading of figures, and no table in a settings page.
@@ -302,7 +302,7 @@ test("a running pooler lists where it is reached and carries its figures on the 
   expect(new Set(heights).size, `pool rows: ${heights.join(", ")}`).toBe(1)
 })
 
-test("the figures landing move nothing: the picture has its room from the first paint", async ({
+test("the figures landing move nothing: the facts have their rows from the first paint", async ({
   page,
 }) => {
   const read = hold()
@@ -313,26 +313,24 @@ test("the figures landing move nothing: the picture has its room from the first 
     return route.fallback()
   })
   await visit(page, PAGE)
-  await expect(picture(page)).toContainText("shop-db-pgbouncer")
+  await expect(facts(page)).toContainText("shop-db-pgbouncer")
   await risen(page)
   const field = section(page, "pooler").getByRole("radiogroup", { name: "Pool mode" })
   const before = await field.boundingBox()
   read.release()
-  await expect(picture(page).locator("[data-slot=pooler-wait]")).toBeVisible()
+  await expect(facts(page).locator("[data-slot=pooler-wait]")).toBeVisible()
   await risen(page)
   expect((await field.boundingBox())?.y).toBe(before?.y)
 })
 
-test("on a phone the lines have no room for words, so the figures join the captions", async ({
-  page,
-}) => {
+test("on a phone the figures stay whole on their rows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockPooling(page, { pooler: ON })
   await visit(page, PAGE)
-  await expect(picture(page).locator("[data-slot=pooler-work]")).toContainText(
+  await expect(facts(page).locator("[data-slot=pooler-work]")).toContainText(
     "15 clients, 2 waiting · 96 queries",
   )
-  await expect(picture(page).locator("[data-slot=pooler-cost]")).toContainText(
+  await expect(facts(page).locator("[data-slot=pooler-cost]")).toContainText(
     "7 active, 6 idle · 1.5 ms a query",
   )
   // A pool says its three readings in words under its name: none is lost off the edge.
@@ -344,11 +342,11 @@ test("on a phone the lines have no room for words, so the figures join the capti
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true)
 })
 
-test("a pooler nothing has used says so on the picture and lists no pool", async ({ page }) => {
+test("a pooler nothing has used says so in its facts and lists no pool", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await mockPooling(page, { pooler: ON, stats: IDLE })
   await visit(page, PAGE)
-  await expect(picture(page)).toContainText("nothing has gone through it yet")
+  await expect(facts(page)).toContainText("nothing has gone through it yet")
   await expect(section(page, "pooler")).toContainText("no client yet")
   await expect(section(page, "pools")).toHaveCount(0)
 })
@@ -493,7 +491,7 @@ test("a protected connection shows its pooler and offers no way to change it", a
   await expect(pooler.getByRole("button")).toHaveCount(0)
   await expect(pooler.getByRole("radio")).toHaveCount(0)
   await expect(pooler.getByRole("textbox")).toHaveCount(0)
-  await expect(picture(page).locator("[data-slot=pooler-work]")).toContainText("96 queries")
+  await expect(facts(page).locator("[data-slot=pooler-work]")).toContainText("96 queries")
   expect(server.sent).toEqual([])
 })
 
@@ -537,7 +535,7 @@ test("a role that may only read sees the figures and no control", async ({ page 
   await expect(pooler.getByRole("button")).toHaveCount(0)
   await expect(pooler.getByRole("radio")).toHaveCount(0)
   await expect(pooler.getByRole("textbox")).toHaveCount(0)
-  await expect(picture(page).locator("[data-slot=pooler-work]")).toContainText("96 queries")
+  await expect(facts(page).locator("[data-slot=pooler-work]")).toContainText("96 queries")
   await expect(section(page, "pools").getByRole("listitem")).toHaveCount(2)
 })
 
@@ -727,7 +725,7 @@ test("every state of the Pooling page, for the pull request @shots", async ({ pa
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockPooling(page, { pooler: ON, stats: IDLE })
     await visit(page, PAGE)
-    await expect(picture(page)).toContainText("nothing has gone through it yet")
+    await expect(facts(page)).toContainText("nothing has gone through it yet")
     await shot("empty", width)
 
     await page.unrouteAll({ behavior: "ignoreErrors" })

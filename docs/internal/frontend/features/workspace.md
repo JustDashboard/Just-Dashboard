@@ -47,14 +47,14 @@ answers. Two screens: what the server is for, as big `ChoiceCard`s drawn as the 
 the five stable ones chosen in advance (Ship apps, Run databases, Work on the server, Manage
 containers, Secure the server) and Route the network last, marked *Experimental — working, still
 being tested*, every section belonging to one purpose only, with a count on the cards of what the
-server already runs, and *Continue* and *Show me everything*; then the answer — this server's rack
-in the middle of the screen, each chosen purpose a card around it with a beam to it — and a centred
-*Go to dashboard*. *Continue* saves the sidebar the purposes keep (`PUT /account/workspace`); *Show
+server already runs, and *Continue* and *Show me everything*; then the answer — this server by name
+and distribution, and each chosen purpose with the marks of the products it means, in words
+(`server-ready.tsx`) — and a centred *Go to dashboard*. *Continue* saves the sidebar the purposes keep (`PUT /account/workspace`); *Show
 me everything* hides nothing. Every answer keeps Packages, System users and the audit log. Either
 ends the question for good; Account → Workspace changes the sections afterwards
 
 **Implementation:** `src/app/welcome/page.tsx`, `components/onboarding/welcome-flow.tsx`,
-`server-picture.tsx`, `lib/sidebar-sections.ts`; [shell](../shell.md#the-first-run-question);
+`server-ready.tsx`, `lib/sidebar-sections.ts`; [shell](../shell.md#the-first-run-question);
 checked by `tests/browser/onboarding.spec.ts`
 
 ## `/excalidraw`
@@ -171,9 +171,9 @@ The panel's own settings. An identity line first, laid out as a project's header
 answers at (scheme, host and port each in their hue) with Running or the restart's phase beside it,
 the checkout with Compose's mark, its compose and `.env` files and the last restart as the facts,
 and Restart and Rebuild behind its `⋯`, each with the `docker compose` command it runs and what it
-costs. Then the stack as the path a request takes — this browser, the tailnet (or loopback, or the
-network), Caddy on its port with the certificate's issuer, and Next.js and Go on their loopback
-ports with a state dot — wired with pulsing beams that go still and amber during a restart, and the
+costs. Then the stack as the path a request takes, one row each in order — this browser, the tailnet (or
+loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
+their loopback ports with a state dot, amber during a restart — and the
 run record under it with its stages and whole transcript, followed across the restart it describes.
 Then the settings as one centred column of sections, the shape a project's settings have
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
@@ -213,14 +213,9 @@ the link's state beside the name (said once, not again among the facts), who the
 to, at which scope and when and by whom (or its own key fingerprint while it is not), and once
 linked Sync now and Unlink at its far end. The two Activity sections share their marks
 (`account-link/marks.tsx`: `commandMark`, `COMMAND_STATUS`, `ACTIVITY_ROW`); the keys, the policy
-and the shared fields are `DetailList`s. Under it the link drawn as what it is (`connect-picture.tsx`, a `WireFlow`, its kinds stacked
-under their heading on a phone; the deploy overview's wiring turned to face out): System (the distribution's logo), Readings, Containers
-(Docker) and Backups wired into this server and out to the site's J with the account under it, each
-kind's line saying what the last heartbeat read (*Ubuntu 24.04*, *CPU 23% · memory 61%*, *12
-running*) or, before one, what the chosen scope would send (*Counts only* / *Counts and names*).
-Every line pulses while heartbeats go out, the site's line holds still in amber when the link
-stopped reaching the site, only the server's line pulses while a request waits, and every line is
-dashed while nothing is linked. Then one section at a time under hairlines with 64px between heads,
+and the shared fields are `DetailList`s. What this server reads is said in words under *What this
+server shares* (or *will send*); a picture of it wired to the site stood under the line until
+14 Dec 2026 (issue #721). Then one section at a time under hairlines with 64px between heads,
 the deploy settings rhythm. Not linked: **Choose what the site can do**, three `ChoiceCard` scopes
 each with a mark of what it touches (an eye in its lane hue, Docker, the J) and the one line of what
 the site may then do, Observe chosen, then **Link this server** at `size="lg"` with `sudo
@@ -240,7 +235,7 @@ rest truncated, folded after five behind **Show all**; the automatic-update poli
 mirror of what the site set beside this server's key and the pinned site keys. No stat tile anywhere
 (§15 pass 2 dropped as `/git` drops it; the page's doc comment names where each figure went). Unlink
 asks first. A link request that ended without a link is said once, and dismissing it is remembered
-for the tab. With `JD_ACCOUNT_LINK=false` the page says so and offers nothing, picture included.
+for the tab. With `JD_ACCOUNT_LINK=false` the page says so and offers nothing.
 The last section is **just-dashboard.com address** (named after the zone `GET
 /dashboard/link/domain` reports; [app domains](../../backend/app-domains.md)), one state at a time:
 not linked, a sentence on what it is and that the link above comes first; linked but not offered,
@@ -268,7 +263,7 @@ site, you can give this server an address for its apps there.
 Configuration carries one line pointing here
 
 **Implementation:** `app/(dashboard)/dashboard/link/page.tsx`, `components/account-link/`
-(`connect-picture.tsx`, whose `LinkPicture` Settings → Hub draws too, `link-panel.tsx`,
+(`link-panel.tsx`,
 `status-panel.tsx`, `scope-cards.tsx`, `shared-fields.tsx`, `marks.tsx`, `policy.tsx`,
 `app-domain-section.tsx`), `hooks/use-account-link.ts`, `hooks/use-app-domain.ts`,
 `lib/app-domain.ts` (unit-tested), `tests/browser/app-domain-link.spec.ts`, `hooks/use-now.ts`, `lib/account-link.ts` (unit-tested; the scope
@@ -287,8 +282,8 @@ scope, how many servers it holds once the hub has answered a report, when and by
 connected — or this server's fingerprint while it is not — the link's state beside the name, said
 there and nowhere else on the line, and at its far end, once connected, **Sync now** and
 **Disconnect**);
-Connect's picture with the hub at its end (`hub-picture.tsx` over `LinkPicture`, "Reports every 15s"
-in the hub's own interval, the status's `heartbeatSeconds`); then one section at a time. Not
+then one section at a time (Connect's picture with the hub at its end stood between them until
+14 Dec 2026, issue #721). Not
 connected: **Connect this server to Just Hub at <host>** — the address field filled from `?connect=`
 (kept through a sign-in when the hub's new tab is signed out) only when it is a bare host or, with
 `JD_HUB_LINK_TEST_ORIGIN` set, that exact origin or its host (`connectTarget`; anything else fills
@@ -316,7 +311,7 @@ seconds, so approving in the hub flips it and refreshes the session, which turns
 hub-aware. Approved, before the first report has gone, the backend answers `reachable: false` with
 no `lastHeartbeatAt`; for an administrator with no `admin.link.lastError` that is the report being
 due, not the hub out of reach (`firstReportDue`), so the line reads *Connected, first report due*,
-the picture *First report within <interval>*, the report *Not yet*, the server count is left out and
+the report *Not yet*, the server count is left out and
 the switcher shows no amber dot, and the page and the shell keep asking every three seconds until
 the report has gone; without `admin` nothing tells the two apart and the link reads as unreachable.
 Connected: **Activity** (the report and the last command the hub ran here, asked by whom, with a
@@ -335,8 +330,7 @@ removed there. An idle link — one this server stopped using because the hub's 
 rule now or another machine answers at its name, `idle` on the status (`isIdle`), its reason read
 back from `admin.link.lastError` by `idleReason` — reads *Idle* in red at the identity line's far
 end, says why in a danger notice at the top (*The link is idle*, the reason, and that nothing is
-sent or run until a disconnect and a new connect), shows the report as *Not sent* and the picture's
-hub as *Idle, nothing is sent*, offers no **Sync now**, and its Disconnect says the hub is not told;
+sent or run until a disconnect and a new connect), shows the report as *Not sent*, offers no **Sync now**, and its Disconnect says the hub is not told;
 without `system.admin` it reads *Idle* with no reason. While it is idle nothing on the page or in
 the shell links to the hub's address, which may now answer on a machine this server refused: notices
 keep their words and lose their links. A request that ended without a link, or a link the hub
@@ -359,7 +353,7 @@ every account's choice as rows with **Remove**, which asks first. A `403 hub_ses
 anywhere reads *Sign in on this server itself to do this* (`HUB_SESSION_REFUSED`, `lib/api.ts`)
 
 **Implementation:** `app/(dashboard)/dashboard/hub/page.tsx`, `components/hub-link/`
-(`connect-panel.tsx`, `hub-picture.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
+(`connect-panel.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
 `scope-cards.tsx`, `shared-fields.tsx`, `policy.tsx` and `Keys`, `hooks/use-hub-link.tsx`
 (`useHubLink`), `lib/hub-link.ts` (unit-tested); checked by `tests/browser/hub-link.spec.ts` and,
 for sign-in, `tests/browser/hub-signin.spec.ts`
@@ -373,21 +367,17 @@ The signed-in account as six pages under one strip. Workspace: the first-run ans
 one line that says where it stands (*15 of 15 shown · 6 purposes*) with *Ask me again* back to
 `/welcome` at its end, then one centred column: the question's purposes, Route the network marked
 experimental, as a grid of lit cards that throw their sections, over the rail's entries in their
-groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles: each
-figure the old readings rows gave is said by a picture, a chip or a verdict, and every picture
-speaks the deployment pages' and Configuration's wiring vocabulary (`components/wire/wire`, `AnimatedBeam`) —
-a wire pulses while what it joins is in use, goes amber where something should be looked at, and is
-dashed where it has never carried anything. The reads behind every wire, chip and verdict are
-`components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
+groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles or a
+picture: each figure the old readings rows gave is said by a list, a chip or a verdict (the wired
+pictures these pages drew went on 14 Dec 2026, issue #721). The reads behind every list, chip and
+verdict are `components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
 line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
 sign-in, the browser and network this session came in through drawn as themselves, for
 `system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
-name); *Signed in as you* (`access-picture.tsx`): every session on the left as its browser or program with its system
-in the corner, what it is doing over its name and its network and address under it, the account in
-the middle as its face in the brand's ring with a green or amber shield for what guards it, and the
-account's own usable keys on the right as the products that hold them with their role over their
-name, drawn through `WireFlow` (marks on a phone, with no line crossing the account's name), each
-side's heading counting it and linking to its page; then one
+name); everything signed in as the account as two short lists side by side (`signed-in.tsx`):
+*Sessions*, each as its browser or program with what it is doing and where it is from, and *API
+keys*, the account's own usable keys with their role and when each was used, each list showing
+four and counting the rest as the way to its page; then one
 centred column of two sections: the profile (picture cropped and shrunk in the browser before
 upload, display name and sign-in name as a draft on the floating Save bar with *Edited* in the
 section head, whose line of facts is the rail's own account card drawn from the draft, and what each
@@ -397,12 +387,9 @@ powers it adds as a glyph on the rung's tint, a name and the products it reaches
 and PM2 for Start and stop), powers past the role dimmed, and the sentence each rung and power had
 as its name's tooltip. Security: an identity line as its siblings open on (a shield, the second
 factor as its state, then *required on this install* while it is off and required, the passkeys and
-the sessions as facts), then what a sign-in passes as
-a picture (`sign-in-path.tsx`: the account, its password, the second factor and the server with the
-sessions' browsers; without a second factor the factor is a dashed ring; an optional factor has an
-amber bypass from password to server (dashed wires carry the amber on a phone), while a required
-factor says enrollment is needed before completing sign-in and has no bypass), then one centred
-column of four sections, each a title, one line of facts and its verbs — two-factor (*on · asked at
+the sessions as facts), then one centred
+column of four sections (a picture of what a sign-in passes stood over them until 14 Dec 2026;
+what it said is the two-factor section's facts), each a title, one line of facts and its verbs — two-factor (*on · asked at
 every sign-in · optional on this install*; enrol with the grouped secret, copy and
 open-in-authenticator, recovery codes shown once with copy-all, regenerate after the current
 password, turn off, why behind the ⓘ beside the verbs), then passkeys (`passkeys.tsx`: each a row
@@ -414,18 +401,11 @@ button), then password (three empty fields, the server's rule lit as it is met, 
 typing a new one raises the floating bar, whose command is *Change password* and whose line says
 what is still missing; the current password alone does not raise it), then where the account is
 signed in, each session a row drawn as its client with its network and what let it in, with the
-way to Sessions on its title line. Sessions: this device as an identity line; every session as the path it
-takes (`session-map.tsx`: the browsers, the networks they came in on — Tailscale by its mark, a
-local network, this server, the internet — and the server, a network's wire as busy as its busiest
-session, a session owing its code dashed and one on a password alone amber; every node drawn at
-Configuration's scale, a session with what it is doing over its name and its address and what let it
-in under it, a network with what it is to the server); every other session as a row drawn as its
+way to Sessions on its title line. Sessions: this device as an identity line; every other session as a row drawn as its
 browser with its system in the tile's corner, the network its address is on (`lib/clients.ts`),
 whether it passed a code and when it was last seen; sign out one or every other. API keys: one
 identity line that counts the usable keys, by role in the role's hue and by how soon the first
-stops, with New key at its end; *Where the keys reach* (`key-map.tsx`: every usable key as the product its name names — `keyProduct` — with
-its role over its name, wired through the role it carries into this server's API, a role with no key
-dashed, every node at Configuration's scale), then the usable keys as cards of one height, as Users
+stops, with New key at its end; then the usable keys as cards of one height, as Users
 draws an account (a key opens nothing, so a card carries no arrow and its verbs are behind its `⋯`),
 under chips that count and narrow (All, Used this week, Never used and Expiring soon in amber, each
 while it has a match or is selected) and the revoked or expired ones as the same cards behind a
@@ -445,8 +425,7 @@ secret is copied into the tool. An administrator's create dialog also offers the
 two short lists what it can and can never do, and after minting shows the `jd login` line, the jd
 download and a link to the deployment API's OpenAPI description (`/api/v1/deploy/openapi.json`, for
 generating a client, opened in a new tab so the secret stays on screen); its row says which
-deployments it reaches, and the key picture draws it through a *Deploy only* door
-(`components/account/deploy-keys.ts`, unit-tested). Seven-day expiry joins the existing presets with
+deployments it reaches (`components/account/deploy-keys.ts`, unit-tested). Seven-day expiry joins the existing presets with
 a concrete expiry-date preview; the secret dialog stays mounted through the first-key refresh and
 cannot close while creation is pending. With no keys the empty state says what one is for. Users:
 the accounts as an identity line (their faces overlapping on the tile, how many, enabled accounts,
@@ -461,7 +440,7 @@ deletion in the card's menu; a new account's role is picked from cards
 **Implementation:** `components/account/` (`access.ts` and its test; `role.tsx`, a role's name, mark
 and hue and `RoleTag`, the one way a role is shown — the picker, a key's card, the profile's header
 and the ladder all say *Read-only*, *Limited*, *Administrator*, and the key stays in the API and the
-address; `marks.tsx`, the session, key and account marks the pictures share; `user-avatar.tsx` is also the rail's picture and holds
+address; `marks.tsx`, the session, key and account marks the lists and rows share; `user-avatar.tsx` is also the rail's picture and holds
 `InitialsMark`, the face of anyone drawn from a bare name, and `AvatarRun`; `totp-secret.tsx` is
 also the sign-in page's enrolment; `role-choice.tsx`), `components/client-mark.tsx` (a session's
 client drawn as itself, shared with a deployment's requests), `lib/clients.ts`, `lib/password.ts`,
