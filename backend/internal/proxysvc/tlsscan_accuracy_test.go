@@ -210,7 +210,8 @@ func TestClassifyDialError(t *testing.T) {
 		c.Close()
 	})
 	closing := listen(t, func(c net.Conn) { c.Close() })
-	silent := listen(t, func(c net.Conn) { time.Sleep(2 * time.Second); c.Close() })
+	held := t.Context()
+	silent := listen(t, func(c net.Conn) { <-held.Done(); c.Close() })
 
 	dial := func(addr string, timeout time.Duration) error {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)

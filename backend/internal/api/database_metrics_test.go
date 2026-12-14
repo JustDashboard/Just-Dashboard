@@ -28,6 +28,7 @@ func metricRedis(t *testing.T, delay ...time.Duration) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { listener.Close() })
+	held := t.Context()
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -58,7 +59,13 @@ func metricRedis(t *testing.T, delay ...time.Duration) string {
 						return
 					}
 					if len(delay) > 0 {
-						time.Sleep(delay[0])
+						// Late, but never past the test: a reply nobody waits
+						// for any more is not worth holding the goroutine.
+						select {
+						case <-time.After(delay[0]):
+						case <-held.Done():
+							return
+						}
 					}
 					switch strings.ToLower(args[0]) {
 					case "hello":
