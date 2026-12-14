@@ -127,7 +127,7 @@ describe("RankList", () => {
     expect(html).toMatch(/<button type="button"[^>]*>(?:(?!<\/button>).)*\/health/)
     expect(html.match(/data-slot="rank-press"/g)).toHaveLength(1)
   })
-  test("a title that leaves the row's words out keeps them readable, and a tip is the press's tip", () => {
+  test("a title that leaves the row's words out keeps them readable, and a tip is shown over the press, not read", () => {
     const html = renderToStaticMarkup(
       createElement(RankList, {
         items: [
@@ -144,7 +144,10 @@ describe("RankList", () => {
     )
     expect(html).toMatch(/<span class="[^"]*font-mono[^"]*">postgres<\/span>/)
     expect(html).not.toContain('aria-hidden="true" class="max-w-full')
-    expect(html).toMatch(/data-slot="rank-press"[^>]*title="Open Processes\npostgres · 3301"/)
-    expect(html).toMatch(/data-slot="rank-press"[^>]*aria-label="Open Processes"/)
+    // The tip is on the box round the press, so it is not read as the press's
+    // description (the name and the hint again); the press has no title then.
+    expect(html).toMatch(/<div title="Open Processes\npostgres · 3301" class="[^"]*relative/)
+    expect(html).toMatch(/<a data-slot="rank-press" aria-label="Open Processes"/)
+    expect(html).not.toMatch(/data-slot="rank-press"[^>]*title=/)
   })
 })

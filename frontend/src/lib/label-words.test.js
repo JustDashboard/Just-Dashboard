@@ -37,4 +37,42 @@ describe("nameSays", () => {
     expect(nameSays(undefined, "caddy")).toBe(false)
     expect(nameSays("Show every 404", createElement(Drawn))).toBe(false)
   })
+
+  test("keeps the signs and separators that change what a figure says", () => {
+    expect(nameSays("45 MB on Metrics", "45%")).toBe(false)
+    expect(nameSays("CPU at 45%", "45%")).toBe(true)
+    expect(nameSays("Show 3 lines", "×3")).toBe(false)
+    expect(nameSays("Port 3 of web", "×3")).toBe(false)
+    expect(nameSays("Down 12 since noon", "-12")).toBe(false)
+    expect(nameSays("Open the 1 5 build", "1.5")).toBe(false)
+    expect(nameSays("Allow 198.51.100.4", "198.51.100.4")).toBe(true)
+    expect(nameSays("Allow 198.51.100.40", "198.51.100.4")).toBe(false)
+    expect(nameSays("At 10 30", "10:30")).toBe(false)
+    expect(nameSays("Show every request to /api/users", "/api/users")).toBe(true)
+    expect(nameSays("Show every request to api users", "/api/users")).toBe(false)
+    expect(nameSays("Only lines of 2s or more", "≥ 2s")).toBe(false)
+  })
+
+  test("reads hyphens, case and letters beyond ASCII as words", () => {
+    expect(nameSays("Re-run the build", "re-run")).toBe(true)
+    expect(nameSays("Open CAFÉ", "café")).toBe(true)
+    // A decomposed accent is the same word as a composed one.
+    expect(nameSays("Open cafe\u0301", "café")).toBe(true)
+    expect(nameSays("Open cafe", "café")).toBe(false)
+    expect(nameSays("Open 日本語のログ", "日本語")).toBe(false)
+    expect(nameSays("Open 日本語", "日本語")).toBe(true)
+    expect(nameSays("Open µs readings", "μs")).toBe(true)
+  })
+
+  test("asks for the words in the order shown", () => {
+    expect(nameSays("Open web on api", "api web")).toBe(false)
+    expect(nameSays("Open api web", "api web")).toBe(true)
+  })
+
+  test("keeps symbols alone readable, and hides only what shows nothing", () => {
+    expect(nameSays("Open caddy", "—")).toBe(false)
+    expect(nameSays("Open caddy", "✓")).toBe(false)
+    expect(nameSays("Open caddy", "")).toBe(true)
+    expect(nameSays("Open caddy", null)).toBe(true)
+  })
 })

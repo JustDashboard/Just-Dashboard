@@ -1,5 +1,6 @@
 import type { LogFields, LogFilterState } from "@/components/logs/types"
-import type { LogBucket, LogSearchResult } from "@/lib/types"
+import type { LogBucket, LogFacetValue, LogSearchResult } from "@/lib/types"
+import { fieldOf } from "@/lib/log/fields"
 import { fieldPredicates, fieldsOf, parsePredicate, type LogLevel } from "@/lib/log/filter"
 import { STACK_LENS, type LensGroup, type LensReading, type LogLens } from "@/lib/log/lenses"
 
@@ -280,4 +281,24 @@ export const READINGS_MINUTES: Record<NonNullable<LogLens["readingsWindow"]>, nu
   "1h": 60,
   "24h": 1440,
   "7d": 10080,
+}
+
+/**
+ * What pressing a group's row does, in both of its forms (a ranked line and a
+ * table row). A row grouped by fingerprint shows a statement of the group, not
+ * the fingerprint, so it is named by that statement (WCAG 2.5.3).
+ */
+export function groupPress(by: string, v: LogFacetValue, byQuery: boolean) {
+  return byQuery && v.samples?.query
+    ? `Only lines of ${v.samples.query}`
+    : `Only lines where ${fieldOf(by).label} is ${v.value}`
+}
+
+/**
+ * What pressing a pattern's row does, in both of its forms. Named by the
+ * pattern the row shows (WCAG 2.5.3): one name for every row said none of
+ * their words, and the whole pattern is the tip where the row cuts it short.
+ */
+export function patternPress(pattern: string) {
+  return `${pattern}: show its lines in History`
 }

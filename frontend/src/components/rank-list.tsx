@@ -41,6 +41,7 @@ export type RankItem = {
    * The press's tip where it is not the title: a row whose words carry a tip
    * of their own (a command line, a full pattern) is pressed through a box
    * laid over them, which takes the pointer from them and their tip with it.
+   * It is shown on the pointer only, never read as the press's description.
    */
   tip?: string
   onClick?: () => void
@@ -87,7 +88,12 @@ export function RankList({
               href={overlaid ? undefined : item.href}
               type={pressable && !item.href && !overlaid ? "button" : undefined}
               onClick={overlaid ? undefined : item.onClick}
-              title={overlaid ? undefined : item.title}
+              // A tip that says more than the press's name stands on the box
+              // round the press, not on the press: on the press it differs from
+              // the name and is read as its description, the name and the
+              // hint a second time. The press has no title of its own then, so
+              // the pointer over it shows the box's.
+              title={overlaid ? item.tip : item.title}
               className={cn(
                 "flex h-full min-w-0 flex-1 items-center gap-2 text-left",
                 overlaid ? "relative" : pressable && "focus-ring-inset",
@@ -136,7 +142,7 @@ export function RankList({
                     data-slot="rank-press"
                     href={item.href}
                     onClick={item.onClick}
-                    title={item.tip ?? item.title}
+                    title={item.tip === undefined ? item.title : undefined}
                     aria-label={item.title}
                     className="absolute inset-0 focus-ring-inset"
                   />
@@ -145,7 +151,7 @@ export function RankList({
                     data-slot="rank-press"
                     type="button"
                     onClick={item.onClick}
-                    title={item.tip ?? item.title}
+                    title={item.tip === undefined ? item.title : undefined}
                     aria-label={item.title}
                     className="absolute inset-0 focus-ring-inset"
                   />

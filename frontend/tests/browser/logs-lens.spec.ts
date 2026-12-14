@@ -321,6 +321,26 @@ test("a filter changes Insights' figures in place, and its tiles keep their line
   )
 })
 
+test("each pattern row in the table is titled by its own pattern, as the ranked lines are", async ({
+  page,
+}) => {
+  await mockLensLogs(page)
+  await page.goto(`${pgLog}&mode=insights`)
+  const patterns = page
+    .getByRole("heading", { name: "Patterns", exact: true })
+    .locator("xpath=ancestor::section[1]")
+  // Four patterns are a table; one title for every row said none of their words.
+  const rows = patterns.locator("tbody tr")
+  await expect(rows).toHaveCount(4)
+  await expect(rows.first()).toHaveAttribute(
+    "title",
+    "checkpoint starting: time: show its lines in History",
+  )
+  const titles = await rows.evaluateAll((all) => all.map((row) => row.getAttribute("title")))
+  expect(new Set(titles).size).toBe(4)
+  expect(titles).toContain("deadlock detected: show its lines in History")
+})
+
 test("a log whose lines carry no time or level says so rather than nothing", async ({ page }) => {
   await mockLensLogs(page)
   await page.route("**/api/v1/logs/search?**", (route) => {
