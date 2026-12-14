@@ -777,7 +777,7 @@ how many sites need attention, said by the worst thing about each (a broken link
 application refusing connections red, plain HTTP, a parked site or a change not live amber), a
 press of which narrows the cards to exactly them through a *Needs attention* chip — beside
 Export all, Import and New site. From 0.7.1 to 0.9.3 three bar readings (§10) stood under the
-line in `components/proxy/site-band.tsx`: **Traffic**, the hour's requests as one bar in each
+line in `components/proxy/site-band.tsx` (removed): **Traffic**, the hour's requests as one bar in each
 site's hue with the busiest five named; **Certificates**, the TLS sites' certificates counted
 expired, due and valid; and **Applications**, what the sites stand in front of with whether each
 answers. They went with `BarReading` (#722, 14 Dec 2026), and nothing took their place, since
