@@ -223,16 +223,16 @@ the proxy's last pictures in 0.9.3; the stories below that describe them are his
 
 - **A certificate**: `certificate-picture.tsx` (removed). Its facts list names who uses it and the
   identity line its issuer.
-- **Configuration**: `config-picture.tsx` is `config-reach.tsx`, what nginx reads as rows by folder,
+- **Configuration**: `config-picture.tsx` (removed) is `config-reach.tsx`, what nginx reads as rows by folder,
   a row's press narrowing the files to it.
-- **Ports and a port**: `ports-picture.tsx` and `port-path.tsx` (removed). The socket list's reach
+- **Ports and a port**: `ports-picture.tsx` (removed) and `port-path.tsx` (removed). The socket list's reach
   column and chips say who reaches what, a database the internet reaches in red; a port's Reach view
   says where it answers, its interface, the firewall and the proxy.
-- **A site**: `site-route-map.tsx` is `site-route.tsx`, the visitors, the names, the engine and what
+- **A site**: `site-route-map.tsx` (removed) is `site-route.tsx`, the visitors, the names, the engine and what
   answers behind it as reading lines in that order.
 - **Streams and a stream**: `stream-picture.tsx` (removed); each row, and a stream's identity line,
   says its port, who may connect and where it goes.
-- **TLS**: `tls-chain-picture.tsx` is `tls-chain.tsx`, the steps the scan met as reading lines, each
+- **TLS**: `tls-chain-picture.tsx` (removed) is `tls-chain.tsx`, the steps the scan met as reading lines, each
   in its verdict's colour, the leaf's term as the line's meter.
 - **Tunnel**: the way a visitor arrives is three reading lines — Cloudflare's edge, the connector,
   this server's proxy — over the Hostnames list.

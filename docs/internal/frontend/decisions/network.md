@@ -33,15 +33,15 @@ table where it is read:
 - **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines
   (`flows-kept.tsx`), the collector's start a fact on the line.
 - **Gateway**: `gateway/picture.tsx` (removed); the forwards table says where traffic goes.
-- **An interface**: `device-picture.tsx` is `device-ends.tsx`, what the device leads to and what is
+- **An interface**: `device-picture.tsx` (removed) is `device-ends.tsx`, what the device leads to and what is
   on this server as two panels of reading lines.
 - **Protection**: `protection/picture.tsx` (removed); the connection table's fill is one reading line
   (`table-reading.tsx`), the lists and limits their views' rows.
-- **Routing**: `decision-map.tsx` is `decision.tsx`, the policy rules as rows in the order they are
+- **Routing**: `decision-map.tsx` (removed) is `decision.tsx`, the policy rules as rows in the order they are
   asked, each naming the table it looks in and the one answering at its end; Forwarding says what
   needs it in a sentence and each family's reading on its switch row.
-- **VPN and a tunnel**: `tunnel-picture.tsx` is `tunnel-peers.tsx`, devices and sites as rows.
-- **A capture**: `capture-picture.tsx` is `capture-readings.tsx`, the interface, filter and file as
+- **VPN and a tunnel**: `tunnel-picture.tsx` (removed) is `tunnel-peers.tsx`, devices and sites as rows.
+- **A capture**: `capture-picture.tsx` (removed) is `capture-readings.tsx`, the interface, filter and file as
   three reading lines.
 
 ## A network device (§15 pass 2)

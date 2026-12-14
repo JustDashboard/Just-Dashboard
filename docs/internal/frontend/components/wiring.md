@@ -57,7 +57,7 @@ read once from a ref object kept the three-across guess.
   needs a look is painted last (`paintOrder`); every line is drawn from the hub's end out, which
   puts their dashes in the same places. What is dropped takes `transition-none`: under reduced
   motion and Pause animations every element has a near-instant transition, and the lines would be
-  measured before the drop had moved. `wire-level-lines.spec.ts` checked it on the Network
+  measured before the drop had moved. `wire-level-lines.spec.ts` (removed) checked it on the Network
   overview's topology until that went in 0.9.3 (#721).
 - **Column**, where a side has no room for three across (beside a rail, on a page with a narrow
   measure). Each side is one column, the start side's words before their marks and the end's after,
@@ -176,7 +176,7 @@ columns draw their headings with it.
 </WireLane>
 ```
 
-Its users: `procs/wiring-picture.tsx` (`proxy/ports-picture.tsx` went in 0.9.3 under #721, and the container page's
+Its users: `procs/wiring-picture.tsx` (`proxy/ports-picture.tsx` (removed), the container page's
 `container-picture.tsx` (removed) and the stack's `stack-map.tsx` (removed) went in 0.9.3: the operator wants no illustrations, and no
 new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map still carries its own copy. Until 0.9.1 the
 proxy's route and stream pictures were two more, which became `WireFlow`s and went in 0.9.3.
