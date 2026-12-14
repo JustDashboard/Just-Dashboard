@@ -44,21 +44,6 @@ func nodeProgramWords(segment string) []string {
 	return words
 }
 
-// nodeDevServer names the development server or file watcher a script body
-// starts first, or "" when it starts neither.
-func nodeDevServer(body string) string {
-	segments := nodeCommandSegments(body)
-	if len(segments) == 0 {
-		return ""
-	}
-	for _, segment := range segments {
-		if label := nodeDevServerSegment(segment); label != "" {
-			return label
-		}
-	}
-	return ""
-}
-
 func nodeDevServerSegment(segment string) string {
 	words := nodeProgramWords(segment)
 	if len(words) == 0 {
