@@ -634,7 +634,7 @@ export function ApiKeysView({
               </div>
               {usable.length > 0 && (
                 // The space is the box's: the strip's own padding is the room
-                // its chips' press boxes take on a phone (`ChipStrip`).
+                // its chips' press boxes take under a finger (`ChipStrip`).
                 <div className="pt-3 pb-1">
                   <ChipStrip role="group" aria-label="Show">
                     {SCOPES.map(({ key, label, warn }) => {

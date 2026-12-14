@@ -204,9 +204,13 @@ further off pads itself (`box-content px-1 bg-clip-content`, Backups' coverage a
 rather than taking a margin nothing covers. A caller that bleeds by another amount sets
 `--strip-edge` rather than its own margin and padding (a webhook's deliveries in a sheet, 16px; the
 lifecycle feed, 8px), a strip in a bar that pads its own ends names that padding (the log lens and a
-database's statements, 8px), and a strip that wraps on a phone sets it to nothing. All of it is the
-`[data-chip-strip]` rules under `@media (pointer: coarse)` in `globals.css`, unlayered so a caller's
-own `py-*` does not undo the room. `pointer: coarse` is the primary pointer, as `hit-area` reads it:
+database's statements, 8px), and a strip that wraps on a phone sets it to nothing. The press boxes
+lie under every face (`z-index: -1` inside the strip's `isolation`), and a group of chips presses
+nothing itself: a box drawn later used to lie over its neighbour's face, so in a strip wrapped from
+`sm` (6px between its lines) the foot of every chip on a line pressed the chip below it. All of it is
+the `[data-chip-strip]` rules under `@media (pointer: coarse)` in `globals.css`, unlayered so a
+caller's own `py-*` does not undo the room; the strip's position and top margin and its children's
+`pointer-events` are the rules' too, so a strip that should stick or hide stands in a box that does. `pointer: coarse` is the primary pointer, as `hit-area` reads it:
 a mouse's press box is the chip's face, so under one (a touch laptop driven by its touchpad too) the
 strip is the plain 28px scroller it always was, and a wheel anywhere over it scrolls it. A
 `scroll-affordance` strip draws its edges the chips' height. A strip that wants space around it
@@ -223,7 +227,8 @@ line in the layout with nothing more inside it and every chip in it to a 44px pr
 from a chip, a gap or the bleed to moving the strip, every point along the line of the Ports,
 Backups and Audit strips (a wider gap, a rule, a group at either end) to landing in the strip, a
 wheel over a gap on a narrow window under a mouse to scrolling it, and at 820 under a finger the
-lens's one-line strip to 44px press boxes and Audit's wrapped strip to its lines' footprint.
+lens's one-line strip to 44px press boxes and Audit's wrapped strip to its lines' footprint and
+every point of every face to pressing its own chip.
 
 | Prop | What it does |
 | --- | --- |

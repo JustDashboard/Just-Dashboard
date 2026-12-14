@@ -1525,13 +1525,22 @@
    fell through to the page and the strip stayed where it was. So the line is
    pressable end to end: each chip's press box reaches a pixel past half the
    gap to the next (`--strip-gap`, 6px unless the caller spaces its chips
-   wider) and short of the next one's face (two meeting at a pixel's edge left
-   a line that fell through), and 4px inside a group of them; the first's and
-   the last's reach into the bleed (`--strip-edge`), also when they open or
-   close a group; and an empty `aria-hidden` span, a rule between two runs of
-   chips, takes the line's 44px and the gap on each side of it (so a rule that
-   stands further off pads itself, `box-content px-1 bg-clip-content`, rather
-   than taking a margin no press box covers).
+   wider; two meeting at a pixel's edge left a line that fell through), and
+   4px inside a group of them; the first's and the last's reach into the bleed
+   (`--strip-edge`), also when they open or close a group; and an empty
+   `aria-hidden` span, a rule between two runs of chips, takes the line's 44px
+   and the gap on each side of it (so a rule that stands further off pads
+   itself, `box-content px-1 bg-clip-content`, rather than taking a margin no
+   press box covers).
+
+   A press box drawn later lies over an earlier one, and over its face too
+   where they meet: a chip narrower than 32px reaches past a 6px gap, and in a
+   strip that wraps from `sm` the next line's boxes reach 8px up across a 6px
+   gap, so the foot of every chip on the line above pressed the chip below it.
+   So the boxes lie under every face (`z-index: -1`, kept inside the strip by
+   `isolation`): a face presses its own chip wherever it is drawn, and a box
+   presses only where no face is. A group of chips would lie over its chips'
+   boxes then, so it presses nothing itself and only its chips do.
 
    Only under a finger: under a mouse a press box is the face, so the strip is
    the plain scroller it always was and a wheel anywhere over it scrolls it.
@@ -1539,7 +1548,9 @@
    laptop driven by its touchpad keeps the mouse's strip, whose chips press as
    their faces, rather than a strip that a wheel over a gap would pass
    through. Unlayered, so a caller's own `py-*` (the room under a mouse) does
-   not undo it. */
+   not undo it; nor can its position, its top margin or a child's
+   `pointer-events`, so a strip is never `sticky`, `absolute` or `sr-only`
+   itself but stands in a box that is. */
 @media (pointer: coarse) {
   [data-chip-strip] {
     position: relative;
@@ -1547,9 +1558,16 @@
     margin-top: -1rem;
     padding-block: 0.5rem;
     pointer-events: none;
+    isolation: isolate;
     --strip-reach: calc(var(--strip-gap) / 2 + 1px);
   }
   [data-chip-strip] > * {
+    pointer-events: auto;
+  }
+  [data-chip-strip] > :not(.hit-area):has(> .hit-area) {
+    pointer-events: none;
+  }
+  [data-chip-strip] > * > .hit-area {
     pointer-events: auto;
   }
   [data-chip-strip].scroll-affordance {
@@ -1558,6 +1576,10 @@
       28px calc(100% - 1rem),
       24px calc(100% - 1rem),
       24px calc(100% - 1rem);
+  }
+  [data-chip-strip] .hit-area::after,
+  [data-chip-strip] > span[aria-hidden]:empty::after {
+    z-index: -1;
   }
   [data-chip-strip] .hit-area::after {
     left: min(calc((100% - 44px) / 2), -4px);

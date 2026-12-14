@@ -94,9 +94,10 @@ const BLEED =
  * chip scrolled into view could lift its row by 8px, and a chip pressed only
  * as its face. Under a finger the strip makes the room itself, and lets a
  * swipe start anywhere on its line (`[data-chip-strip]` in globals.css): the
- * same 28px in the layout, 44px for every press box. It sets its own vertical
- * padding and margin there, so a strip that wants space around it stands in
- * a box that has it.
+ * same 28px in the layout, 44px for every press box, and a chip's face over
+ * every neighbour's press box. It sets its own position, vertical padding and
+ * top margin there, so a strip that wants space around it, or to stick or
+ * hide, stands in a box that does.
  *
  * Its chips stand 6px apart; a caller that spaces them wider sets
  * `--strip-gap`, which is what a finger's press boxes reach across, rather

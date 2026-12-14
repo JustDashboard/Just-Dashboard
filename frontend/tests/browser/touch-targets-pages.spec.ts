@@ -686,7 +686,9 @@ test.describe("under a finger at 820", () => {
 
   // A strip that wraps from `sm` takes the same room under a finger, which is
   // drawn over its neighbours and moves nothing: its lines are where they
-  // were and its footprint is theirs.
+  // were and its footprint is theirs. Its lines stand 6px apart, so the next
+  // line's press boxes reach 2px up into the faces above them; those faces
+  // still press their own chips, as every face in a strip does.
   test("a wrapped strip keeps its lines' footprint, and its chips press as 44px", async ({
     page,
   }) => {
@@ -707,12 +709,26 @@ test.describe("under a finger at 820", () => {
         footprint: box.height + parseFloat(style.marginTop),
         // Where its first line would stand with no room: the room moves nothing.
         offset: top - box.top + parseFloat(style.top) + parseFloat(style.marginTop),
+        // Every point of every face, its foot too, presses it (clear of the
+        // rounded corners, which are not the face).
+        stolen: [...el.querySelectorAll(".hit-area")].flatMap((chip) => {
+          const face = chip.getBoundingClientRect()
+          const out: string[] = []
+          for (let y = face.top + 0.5; y < face.bottom; y += 1) {
+            for (let x = face.left + 6.5; x < face.right - 6; x += 2) {
+              const hit = document.elementFromPoint(x, y)
+              if (!hit || !chip.contains(hit)) out.push(`${chip.textContent} ${x},${y}`)
+            }
+          }
+          return out
+        }),
       }
     })
     expect(read.wraps).toBe(true)
     expect(read.lines).toBeGreaterThan(28)
     expect(read.footprint).toBeCloseTo(read.lines, 1)
     expect(read.offset).toBeCloseTo(0, 1)
+    expect(read.stolen).toEqual([])
     expect(await smallTargets(strip, 44), "audit chips under 44px").toEqual([])
   })
 })
