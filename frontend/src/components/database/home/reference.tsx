@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
-import { bytes, duration, plural, relativeTime, timestamp } from "@/lib/format"
+import { bytes, compactCount, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { Container, DbAccess, DbConnection } from "@/lib/types"
@@ -29,7 +29,6 @@ import { Block } from "@/components/database/home/blocks"
 import { EmptyNote } from "@/components/state"
 import { nameHue } from "@/components/database/home/kinds"
 import { read, record } from "@/components/database/home/read"
-import { compact } from "@/components/database/home/readings"
 import type {
   DbBackups,
   DbServerDatabase,
@@ -1022,7 +1021,7 @@ export function Keyspaces({ server }: { server: PollState<RedisServer> }) {
                     href={href("data", { db: String(space.db) })}
                     verb={`Browse the keys of database ${space.db}`}
                     title={<span className="font-mono text-xs">db {space.db}</span>}
-                    description={`${plural(space.keys, "key")} · ${compact(space.expires)} with an expiry`}
+                    description={`${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} with an expiry`}
                     trailing={space.db === data.db ? <Tag>this one</Tag> : undefined}
                   />
                 ))}

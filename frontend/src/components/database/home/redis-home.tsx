@@ -9,7 +9,6 @@ import { read, record } from "@/components/database/home/read"
 import { Keyspaces, ServerLines, useBackups } from "@/components/database/home/reference"
 import { nameHue } from "@/components/database/home/kinds"
 import { HomePicture, type Holding } from "@/components/database/home/picture"
-import { compact } from "@/components/database/home/readings"
 import { gauge, redisSample } from "@/components/database/home/samples"
 import { ServerLog } from "@/components/database/home/server-log"
 import { StateRegion } from "@/components/database/home/state-region"
@@ -18,7 +17,7 @@ import { useSamples } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { Key } from "@/components/icons"
 import { usePoll } from "@/hooks/use-poll"
-import { plural } from "@/lib/format"
+import { compactCount, plural } from "@/lib/format"
 import { useMemo } from "react"
 import { ErrorState } from "@/components/state"
 
@@ -74,7 +73,7 @@ export function KeyValueHome() {
           key: String(space.db),
           name: `db ${space.db}`,
           kind: "Database",
-          detail: `${plural(space.keys, "key")} · ${compact(space.expires)} expiring`,
+          detail: `${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} expiring`,
           color: nameHue(`db${space.db}`),
           glyph: Key,
           href: href("data", { db: String(space.db) }),

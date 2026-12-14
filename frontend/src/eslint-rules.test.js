@@ -357,6 +357,70 @@ describe("retired APIs", () => {
     expect(retiredName(`import { a } from "constructor"\nexport * from "toString"`)).toBe(0)
   })
 
+  test("retired-name: a module's retired names are refused, its other names are not", () => {
+    const readings = "@/components/database/home/readings"
+    const gateway = "@/components/network/gateway/reading"
+    expect(retiredName(`import { compact, ago } from "${readings}"`)).toBe(2)
+    expect(retiredName(`import { compact } from "${gateway}"`)).toBe(1)
+    expect(retiredName(`import { perSecond, type Part } from "${readings}"`)).toBe(0)
+    expect(retiredName(`import { totalWord, grown, splitList } from "${gateway}"`)).toBe(0)
+    // `ago` left the readings only: lib/format is its home, and the gateway never had one.
+    expect(retiredName(`import { ago, compactCount } from "@/lib/format"`)).toBe(0)
+    // Beside them, by a relative path.
+    expect(
+      retiredName(`import { compact } from "./readings"`, "src/components/database/home/x.tsx"),
+    ).toBe(1)
+    expect(
+      retiredName(`import { compact } from "./reading"`, "src/components/network/gateway/x.tsx"),
+    ).toBe(1)
+    expect(
+      retiredName(
+        `import { compact } from "../gateway/reading"`,
+        "src/components/network/protection/x.tsx",
+      ),
+    ).toBe(1)
+    // Handed on from them, or given by them again.
+    expect(retiredName(`export { compact } from "${readings}"`)).toBe(1)
+    expect(
+      retiredName(`export { ago } from "@/lib/format"`, "src/components/database/home/readings.ts"),
+    ).toBe(1)
+    expect(
+      retiredName(
+        `export function compact(n) { return n }`,
+        "src/components/network/gateway/reading.ts",
+      ),
+    ).toBe(1)
+    expect(
+      retiredName(
+        `export function compact(n) { return n }`,
+        "src/components/database/mongo/schema/fields.ts",
+      ),
+    ).toBe(0)
+    // By another spelling of the module, or with the module as a folder.
+    expect(retiredName(`import { compact } from "${readings}.ts"`)).toBe(1)
+    expect(retiredName(`import { compact } from "${gateway}/index"`)).toBe(1)
+    expect(retiredName(`import { compact } from "${readings}/"`)).toBe(1)
+    expect(
+      retiredName(
+        `export function compact(n) { return n }`,
+        "src/components/database/home/readings/index.ts",
+      ),
+    ).toBe(1)
+    // An `export *` in either module could give a name back; elsewhere it is not theirs to say.
+    const readingsFile = "src/components/database/home/readings.ts"
+    expect(retiredName(`export * from "@/lib/format"`, readingsFile)).toBe(1)
+    expect(
+      retiredName(`export * as compact from "./x"`, "src/components/network/gateway/reading.ts"),
+    ).toBe(1)
+    expect(retiredName(`export * from "@/lib/format"`)).toBe(0)
+    // A name on Object's prototype is not a retired one.
+    expect(retiredName(`import { toString } from "${readings}"`)).toBe(0)
+    expect(retiredName(`export function toString() {}`, readingsFile)).toBe(0)
+    expect(retiredName(`import { name } from "constructor"`)).toBe(0)
+    // A module may keep a `compact` of its own that it does not give.
+    expect(retiredName(`function compact(n) { return n }`, readingsFile)).toBe(0)
+  })
+
   test("retired-name: a retired name declared again is refused", () => {
     for (const name of ["updatedLabel", "testedLabel", "CODE", "ShellWords", "generatePassword"]) {
       expect(retiredName(`export const ${name} = (at) => at`)).toBe(1)

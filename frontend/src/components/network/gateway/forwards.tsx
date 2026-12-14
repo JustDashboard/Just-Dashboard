@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
-import { bytes, calendarDate } from "@/lib/format"
+import { bytes, calendarDate, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayForward, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -35,7 +35,6 @@ import {
 } from "@/components/network/gateway/notices"
 import { ForwardReadiness } from "@/components/network/gateway/readiness"
 import {
-  compact,
   forwardFacts,
   forwardRequest,
   forwardTitle,
@@ -167,7 +166,7 @@ export function ForwardList({
                     className="numeric hidden w-24 text-right font-mono text-micro leading-tight text-muted-foreground sm:grid"
                     title={totalWord(f.total, calendarDate)}
                   >
-                    <span>{compact(f.packets)} packets</span>
+                    <span>{compactCount(f.packets)} packets</span>
                     <span>{bytes(f.bytes)}</span>
                   </span>
                   {movable ? (
@@ -194,7 +193,7 @@ export function ForwardList({
                     {f.decision?.drift && <Tag tone="warning">drifted</Tag>}
                   </span>
                   <span className="numeric shrink-0 font-mono text-micro text-muted-foreground">
-                    {compact(f.packets)} packets · {bytes(f.bytes)}
+                    {compactCount(f.packets)} packets · {bytes(f.bytes)}
                   </span>
                 </span>
               )}

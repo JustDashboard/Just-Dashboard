@@ -218,10 +218,12 @@ rather than `grouped`.
 ## Still to move
 
 The deprecated names keep their callers working until those have moved, and each is deleted with
-its last caller: `compact` and `ago` (`database/home/readings`), `compact`
-(`network/gateway/reading`), `shortIdentity` and `formatDuration` (`deploy/vocabulary`) and
-`RatePair`, `RX`, `TX` (`network/rate-pair`). `updatedLabel`, `testedLabel` and the `CopyButton`
-re-export from `account-link/link-panel` are gone, and lint's `retired-name` refuses them (#727).
+its last caller: `shortIdentity` and `formatDuration` (`deploy/vocabulary`) and `RatePair`, `RX`,
+`TX` (`network/rate-pair`). `updatedLabel`, `testedLabel`, the `CopyButton` re-export from
+`account-link/link-panel`, `compact` and `ago` from `database/home/readings` and `compact` from
+`network/gateway/reading` are gone, and lint's `retired-name` refuses them (#727), by a relative
+path too, while those two modules' other exports import as before. A count is `compactCount` from
+`lib/format`; a database tile passes `{ exactBelow: 10_000 }`.
 
 ## Related
 
