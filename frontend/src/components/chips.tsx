@@ -65,6 +65,11 @@ export function FilterChip({
 // gutter; until the page names it, the 20px Page draws below `md`.
 const BLEED = "max-sm:-mx-[var(--page-inset,1.25rem)] max-sm:px-[var(--page-inset,1.25rem)]"
 
+// How far past its face a press box in a scrolling strip reaches up and down:
+// what `hit-area` asks for, held to the room the strip has (`--chip-room`).
+const REACH =
+  "max-sm:[&_.hit-area]:after:inset-y-[max(min(0px,calc((100%_-_44px)/2)),calc(-1*var(--chip-room,0px)))]"
+
 /**
  * A run of `FilterChip`s.
  *
@@ -85,8 +90,14 @@ const BLEED = "max-sm:-mx-[var(--page-inset,1.25rem)] max-sm:px-[var(--page-inse
  * too unless told not to, and under a finger a chip's 44px press box
  * (`hit-area`) reaches 8px past its 28px face: the strip moved up and down
  * under a thumb that swiped it along. The press box past the strip was
- * clipped either way; a strip that wants all of it makes room for it, as the
- * Images toolbar's does.
+ * clipped either way, and the part below it still counted as the strip's
+ * content, so the scroller held 36px where it showed 28 and a focused chip
+ * scrolled into view could lift its row by those 8px. So on a phone a press
+ * box in the strip reaches only as far past its face as the strip has room
+ * for: `--chip-room`, none unless the strip says so. A strip that makes room
+ * (padding the margin takes back, as the Images toolbar's does, or padding
+ * of its own inside a pane) names it, and its chips press as all of 44px;
+ * the rest press as their 28px faces, which is what the clip left them.
  *
  * `bleed={false}` keeps the strip in its box, for a strip inside a form, a
  * dialog or a pane, which has no page gutter to reach into.
@@ -98,9 +109,11 @@ export function ChipStrip({
 }: React.ComponentProps<"div"> & { bleed?: boolean }) {
   return (
     <div
+      data-chip-strip=""
       className={cn(
         "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",
+        REACH,
         bleed && BLEED,
         "sm:flex-wrap sm:overflow-visible",
         className,

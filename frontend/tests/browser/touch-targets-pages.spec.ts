@@ -3,7 +3,7 @@ import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
-import { mockOverview } from "./proxy-fixtures"
+import { mockOverview, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
 
 /**
@@ -271,6 +271,45 @@ test.describe("under a finger at 390", () => {
     await page.waitForTimeout(300)
     expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
   })
+
+  // A chip's press box reached 8px under its face, which the strip clipped
+  // but still held as content: 36px of scroller showing 28. The strip now
+  // holds a press box to the room it has, so each one is its line's height
+  // in the layout and holds nothing more, whether it makes room (Images) or
+  // not (Sites, Containers).
+  for (const [path, mock] of [
+    ["/proxy/sites", mockShowcase],
+    ["/docker/containers", mockContainers],
+    ["/docker/images", mockImages],
+  ] as const) {
+    test(`a strip of chips on ${path} is one 28px line and holds only that`, async ({ page }) => {
+      await mock(page)
+      await page.goto(path)
+      await risen(page)
+      const strips = page.locator("[data-chip-strip]:visible")
+      await expect(strips.first()).toBeVisible()
+      const read = await strips.evaluateAll((all) =>
+        all.map((el) => {
+          const style = getComputedStyle(el)
+          return {
+            label: el.getAttribute("aria-label"),
+            scrolls: style.overflowX === "auto",
+            footprint:
+              el.getBoundingClientRect().height +
+              parseFloat(style.marginTop) +
+              parseFloat(style.marginBottom),
+            grown: el.scrollHeight - el.clientHeight,
+          }
+        }),
+      )
+      for (const strip of read) {
+        expect(strip.scrolls, `${strip.label} scrolls sideways`).toBe(true)
+        expect(strip.footprint, `${strip.label}'s height in the layout`).toBe(28)
+        expect(strip.grown, `${strip.label} holds more than it shows`).toBe(0)
+      }
+      await expectTargets(strips, `${path} chips`)
+    })
+  }
 
   test("the tool panel's earlier runs are buttons of the shared height", async ({ page }) => {
     await mockNetwork(page, [], { session: admin })

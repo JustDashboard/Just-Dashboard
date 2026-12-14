@@ -133,7 +133,11 @@ export function RedisAccess() {
             </>
           }
         />
-        <ChipStrip role="group" aria-label="Filter accounts" className="px-1 py-2">
+        <ChipStrip
+          role="group"
+          aria-label="Filter accounts"
+          className="px-1 py-2 [--chip-room:0.5rem]"
+        >
           {(
             [
               ["", "All users"],

@@ -633,7 +633,11 @@ export function ApiKeysView({
                 )}
               </div>
               {usable.length > 0 && (
-                <ChipStrip role="group" aria-label="Show" className="pt-3 pb-1">
+                <ChipStrip
+                  role="group"
+                  aria-label="Show"
+                  className="pt-3 pb-1 [--chip-room:0.25rem]"
+                >
                   {SCOPES.map(({ key, label, warn }) => {
                     const count = candidates.filter((token) => inKeyFilter(token, key, now)).length
                     if (key !== "all" && count === 0 && scope !== key) return null
