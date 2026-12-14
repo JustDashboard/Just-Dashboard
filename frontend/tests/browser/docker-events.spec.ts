@@ -321,5 +321,14 @@ test.describe("under a finger at 390", () => {
     expect(new Set(presses.map((press) => press.top)).size).toBeGreaterThan(1)
     for (const press of presses)
       expect(press.reach, `${press.name} presses as 44px`).toEqual([true, true])
+    // The strip stands in the panel's head with no gutter beside it, so no
+    // chip's press box reaches past its edges into the head.
+    const outside = await page.getByRole("group", { name: "Outcome" }).evaluate((strip) => {
+      const box = strip.getBoundingClientRect()
+      const first = strip.querySelector("button")!.getBoundingClientRect()
+      const y = first.top + first.height / 2
+      return document.elementFromPoint(box.left - 4, y)?.closest("[role=group]") === strip
+    })
+    expect(outside, "a press left of the strip lands in it").toBe(false)
   })
 })
