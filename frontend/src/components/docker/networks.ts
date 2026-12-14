@@ -2,7 +2,6 @@ import { membersKnown } from "@/lib/docker-networks"
 import { hueFor, LANES } from "@/lib/hue"
 import type {
   Container,
-  DockerEvent,
   DockerNetwork,
   DockerNetworkingInfo,
   NetworkEndpoint,
@@ -340,60 +339,6 @@ export function endpointsByContainer(networks: DockerNetwork[]) {
 /** An address without its prefix, for a cell that already says which network it is on. */
 export function bareAddress(cidr: string | undefined) {
   return cidr ? cidr.replace(/\/\d+$/, "") : undefined
-}
-
-// ---------------------------------------------------------------- recent ---
-
-export type NetworkChange = {
-  key: string
-  at: number
-  action: "joined" | "left" | "created" | "deleted"
-  network: string
-  networkId?: string
-  /** The container's name, or undefined for one that no longer exists. */
-  container?: string
-  containerId?: string
-}
-
-const ACTIONS: Record<string, NetworkChange["action"]> = {
-  connect: "joined",
-  disconnect: "left",
-  create: "created",
-  destroy: "deleted",
-}
-
-/**
- * Docker's network events as what happened, newest first: who joined or left
- * which network, and which networks were made or removed. The event names a
- * container only by id; it is named from the listing, and one that is gone
- * since is "a container". A recreate leaves and rejoins within seconds; both
- * are kept, because both happened and the second is the state now.
- */
-export function networkChanges(
-  events: DockerEvent[],
-  containers: Pick<Container, "id" | "name">[],
-  limit = 6,
-): NetworkChange[] {
-  const names = new Map(containers.map((c) => [c.id, c.name]))
-  const seen = new Set<string>()
-  const out: NetworkChange[] = []
-  for (const ev of events) {
-    const action = ACTIONS[ev.action]
-    if (ev.type !== "network" || !action) continue
-    const key = `${ev.time}|${ev.action}|${ev.id ?? ev.name}|${ev.container ?? ""}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push({
-      key,
-      at: Date.parse(ev.time),
-      action,
-      network: ev.name,
-      networkId: ev.id,
-      container: ev.container ? names.get(ev.container) : undefined,
-      containerId: ev.container,
-    })
-  }
-  return out.sort((a, b) => b.at - a.at).slice(0, limit)
 }
 
 // ---------------------------------------------------------------- a page ---

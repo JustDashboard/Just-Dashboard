@@ -72,7 +72,11 @@ test("a reading narrows the table and the feed to what it counts", async ({ page
   await mockEvents(page)
   await page.goto("/docker/events")
 
-  await page.getByRole("button", { name: "Show only failures" }).click()
+  // The readings are chips in the containers' head, each counting what it narrows to.
+  const containers = page.getByRole("region", { name: "Containers", exact: true })
+  const failures = containers.getByRole("button", { name: /^Failures\s*\d+$/ })
+  await failures.click()
+  await expect(failures).toHaveAttribute("aria-pressed", "true")
   const feed = page.getByRole("region", { name: "Event feed" })
   await expect(feed.getByText("worker ran out of memory")).toBeVisible()
   await expect(feed.getByText("redis started")).toHaveCount(0)
@@ -84,8 +88,8 @@ test("a reading narrows the table and the feed to what it counts", async ({ page
 
 // The Failures reading counts what its filter shows. A health check that
 // turned unhealthy is one of those, so a record whose only failure is one
-// still offers the reading rather than leaving the event in Recent alone.
-test("an unhealthy check alone is a failure the band counts and narrows to", async ({ page }) => {
+// still offers the reading rather than leaving the event in the feed alone.
+test("an unhealthy check alone is a failure the chip counts and narrows to", async ({ page }) => {
   const start = EVENTS.find((e) => e.name === "redis" && e.action === "start")!
   const sick = {
     ...start,
@@ -98,10 +102,12 @@ test("an unhealthy check alone is a failure the band counts and narrows to", asy
   await mockEvents(page, { events: [sick, start] })
   await page.goto("/docker/events")
 
-  const band = page.locator("[data-slot=event-band]")
-  await expect(band.getByRole("button", { name: "Show only failures" })).toBeVisible()
-  await expect(band).toContainText("redis unhealthy")
-  await band.getByRole("button", { name: "Show only failures" }).click()
+  const containers = page.getByRole("region", { name: "Containers", exact: true })
+  const failures = containers.getByRole("button", { name: /^Failures\s*1$/ })
+  await expect(failures).toBeVisible()
+  // Only what has data: nothing restarted, was made or came from outside.
+  await expect(containers.getByRole("button", { name: /^Restarts/ })).toHaveCount(0)
+  await failures.click()
   const feed = page.getByRole("region", { name: "Event feed" })
   await expect(feed.getByText("redis is failing its health check")).toBeVisible()
   await expect(feed.getByText("redis started")).toHaveCount(0)
@@ -149,7 +155,7 @@ test("the window narrows everything, and an arriving event is drawn", async ({ p
   await expect(feed.getByText("worker started")).toBeVisible()
 })
 
-test("the page opens on its own name with Docker's line, and the window on the band", async ({
+test("the page opens on its own name with Docker's line, and the window on the containers' head", async ({
   page,
 }) => {
   await mockEvents(page)
@@ -164,10 +170,12 @@ test("the page opens on its own name with Docker's line, and the window on the b
   ).toBeVisible()
   await expect(identity.getByText("Events", { exact: true })).toBeVisible()
   await expect(identity.getByText("Live", { exact: true })).toBeVisible()
-  // The window is the band's, on the first reading's line (PGH-27).
+  // The window is the first head's under the line (PGH-27), and no band sits between them.
   await expect(identity.getByLabel("Window")).toHaveCount(0)
-  await expect(page.getByLabel("Window")).toBeVisible()
-  await expect(page.locator("[data-slot=event-band]")).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "Containers", exact: true }).getByLabel("Window"),
+  ).toBeVisible()
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
   await expect(identity.getByText(/^\d+ events kept$/)).toBeVisible()
 })
 

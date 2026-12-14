@@ -73,7 +73,7 @@ and beside the table's title; running, sleeping, blocked and zombie are counted 
 table's head — the two that mean trouble in their tone, drawn only while there is one — which
 narrow the table as well as count; unmanaged was already an owner chip, and the supervised
 breakdown the owner chips' counts. What took their place is the question they never answered:
-`components/procs/workloads.tsx`, the five heaviest workloads by processor and by memory as
+`components/procs/workloads.tsx` (removed), the five heaviest workloads by processor and by memory as
 spans of one bar the size of the machine, each rank a step of its measurement's hue (§10), the
 rest of what the host reports in use one muted span, every span easing to the next poll and
 every figure gliding to it. A workload is a supervisor's processes or the copies of one program
@@ -537,7 +537,7 @@ chips (all, user-created, Docker system) became owner chips that count and narro
 network — a compose project, this dashboard, standalone or Docker — with Unused in amber beside
 them. It opens on Docker's identity line, the overview's, whose verdict is the address pool nearly
 or wholly spent, else the unused networks (a press narrows the table to them), else every network
-in use. Under it `components/docker/network-band.tsx` answers what the cards never did, in three bar
+in use. Under it `components/docker/network-band.tsx` (removed) answered what the cards never did, in three bar
 readings (§10): which networks carry the traffic, read off their bridges every two seconds and
 drawn as spans of one bar in each network's colour; how much of the address pool Docker carves
 networks from is taken, one span per network sized by the blocks it holds and the first free block
@@ -546,7 +546,10 @@ the built-in pools; and who joined or left which network, from Docker's events, 
 last day. A network's colour is a lane hue (`networkHue`, slate for Docker's own) and is the
 same on its row's edge, its spans, its ticks and its chips in the containers table, which lists
 every container with each network it is on, its address there and the names it answers to, so
-"can the API reach the database" is whether two rows share a colour. The sheet became a live
+"can the API reach the database" is whether two rows share a colour. The band went in December 2026, when
+`BarReading` was retired (#722): a network's traffic is its row's, the pool is a fact on the
+identity line (*9 of 31 address blocks taken*, the pools and the next free block in its tooltip),
+and who joined or left is the Events page's and each network's own Overview's. The sheet became a live
 readout: four readings over the bridge's two minutes, the bridge wired to each member in the
 wiring vocabulary with a pulse while that member moves bytes, the members as a table, the settings.
 In 0.8.7 the sheet became a page (`components/docker/network-page.tsx`), on the process page's
@@ -1053,9 +1056,11 @@ still going is named, then the containers that failed, then *Nothing failed* —
 the Logs page's way until 0.9.0: four `StatButton` tiles (failures, restarts, created or removed, external),
 each counting up as it lands with its shape across the window as its `TileTrend`, keyed by its
 line's colour, and each narrowing the table and the feed to what it counts. Since 0.9.0 they are
-the band every Docker page opens on (`event-band.tsx`): what happened as one bar of four kinds,
+the band every Docker page opens on (`event-band.tsx` (removed)): what happened as one bar of four kinds,
 each a press that narrows the page, and Recent, the newest of those on the window's axis, with the
-window on the band's line. The containers the
+window on the band's line. Since December 2026, when `BarReading` was retired (#722), the four kinds are
+counted chips in the containers table's head, shown only for a kind the window has, with the window
+beside them; Recent went, since the feed's first rows are the newest of the same events. The containers the
 record names are a framed table, one row each and worst first (`event-activity.tsx`): the
 container as its product with its last outcome in the corner, its state now from Docker's own
 listing (a loop shimmering, *out of memory · 25m ago*, *Removed*), its window as a lane of marks —
@@ -1095,7 +1100,7 @@ notice, its evidence a column of facts, and nothing at all for a healthy contain
 already says it); what it is using (`container-readings.tsx`: the Overview's four readings, each a
 `LiveFigure` gliding to Docker's frame every second with its last hour as a `TileTrend` keyed by its
 series colour, memory as a `Meter` against a limit where it has one); what is wrong with it; a
-picture of how it is reached and what it keeps (`container-picture.tsx`, the runtime map's three
+picture of how it is reached and what it keeps (`container-picture.tsx` (removed), the runtime map's three
 lanes: each published port as where it is reached from and each network as the
 name it is reached by, the container as its product, each volume, folder and tmpfs it mounts — the
 line amber where a port answers around the firewall, red where Docker's socket is mounted, dashed
@@ -1153,7 +1158,7 @@ the other containers ("no need for it"), no illustrations ("remove this … don'
 anywhere", pointing at the picture of how it is reached and what it keeps), every view with a
 clearer order and fewer words. The page is `Page fill="workspace"`: the back line, the identity
 line, the views under a hairline, and the open view the full width. The rail went with its
-Alt+↑/↓ walk, `container-rail.tsx` and the rail's columns; `container-picture.tsx` went too, and
+Alt+↑/↓ walk, `container-rail.tsx` (removed) and the rail's columns; `container-picture.tsx` (removed) went too, and
 "how it runs" (the command, the entrypoint, the restart policy) moved to Configuration, which is
 where they are changed. The identity line lost what it said that the reader did not need: the
 registry in front of an image, the image itself when the project built it (the project already

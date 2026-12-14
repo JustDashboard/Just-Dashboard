@@ -14,7 +14,6 @@ import {
   memberCount,
   memberNames,
   memberReadings,
-  networkChanges,
   networkHref,
   networkHue,
   networkOrder,
@@ -220,37 +219,6 @@ test("each container's networks come from the listing's endpoints, in the page's
     }),
   ])
   expect(byContainer.get("w")?.map((e) => e.network.name)).toEqual(["alpha", "zeta"])
-})
-
-describe("networkChanges", () => {
-  const ev = (time, action, name, container) => ({
-    time,
-    type: "network",
-    action,
-    name,
-    id: `${name}-id`,
-    container,
-    message: "",
-    level: "info",
-  })
-
-  test("names who joined and left from the listing, newest first, once each", () => {
-    const changes = networkChanges(
-      [
-        ev("2026-10-08T10:00:00Z", "create", "proxy"),
-        ev("2026-10-08T10:05:00Z", "connect", "proxy", "c1"),
-        ev("2026-10-08T10:05:00Z", "connect", "proxy", "c1"),
-        ev("2026-10-08T10:09:00Z", "disconnect", "proxy", "gone"),
-        { ...ev("2026-10-08T10:10:00Z", "start", "web"), type: "container" },
-      ],
-      [{ id: "c1", name: "caddy" }],
-    )
-    expect(changes.map((c) => [c.action, c.network, c.container])).toEqual([
-      ["left", "proxy", undefined],
-      ["joined", "proxy", "caddy"],
-      ["created", "proxy", undefined],
-    ])
-  })
 })
 
 test("a subnet wider than a block holds every block it covers, across configured pools", () => {

@@ -1,13 +1,11 @@
 "use client"
 
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, Cross, NetworkDevice, Plus, Trash } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
-import { useSocket, type Envelope } from "@/hooks/use-socket"
-import { useNow } from "@/hooks/use-now"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
@@ -22,13 +20,12 @@ import { NetworkReadWarning } from "@/components/network/read-warning"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
-import type { DockerEvent, DockerNetwork, DockerNetworkingInfo } from "@/lib/types"
+import type { DockerNetwork, DockerNetworkingInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { membersKnown } from "@/lib/docker-networks"
 import { useSessionState } from "@/lib/view-state"
 import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
-import { NetworkBand, type NetworkRate } from "@/components/docker/network-band"
-import { NetworkRows } from "@/components/docker/network-table"
+import { NetworkRows, type NetworkRate } from "@/components/docker/network-table"
 import { ContainerNetworkRows, type Placement } from "@/components/docker/network-members"
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
 import { AttachDialog, PruneDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
@@ -40,8 +37,6 @@ import {
   endpointsByContainer,
   filterNetworks,
   isUnused,
-  networkChanges,
-  networkHref,
   networkOrder,
   networkOwner,
   shelfLabel,
@@ -74,7 +69,8 @@ const LENSES: { value: Exclude<Lens, "">; label: string; title: string; tone?: "
  *
  * The engine first, as the identity line the Docker overview and Services
  * open on — Docker drawn as itself, its version, the host, how many networks
- * and how many containers on them — with the verdict at its right end: the
+ * and how many containers on them, how much of the address pool is taken —
+ * with the verdict at its right end: the
  * address pool nearly or wholly spent, which is what makes the next
  * `compose up` fail; the networks nothing is attached to, which hold a block
  * of that pool each and narrow the table to them when pressed; or that every
@@ -85,22 +81,25 @@ const LENSES: { value: Exclude<Lens, "">; label: string; title: string; tone?: "
  * detaching a container do, and where the container listing failed no network
  * is called unused or offered for removal.
  *
- * Then `NetworkBand`: which networks are carrying the traffic, read off their
- * bridges every two seconds; the address space as blocks in each network's
- * colour; and who joined or left which network, from Docker's own events.
- *
- * Then the networks as a table, each keeping its colour down its edge, and
- * every container as a second table of where it sits — each network it is on
+ * Then the networks as a table, each row with its subnet and what its bridge
+ * is carrying, read every two seconds, and every container as a second table of where it sits — each network it is on
  * with its address, the names the others reach it by and its traffic — so
- * "can these two see each other" is answered by whether their rows share a
- * colour. A network opens its own page (`network-page.tsx`), which was a
+ * "can these two see each other" is answered by whether their rows name the
+ * same network, each in its own colour. A network opens its own page (`network-page.tsx`), which was a
  * sheet over this table and its `?network=` until 0.8.7; a container its own.
  *
  * The page was a column of grey cards, each a name, a subnet and a count,
  * with the members one press away and nothing on it that moved. Its three
  * chips are the owner chips now, which count and narrow by who made each
  * network; the count of containers is each row's products and its running
- * share; the subnet is a column, and the pool it came from is the band's.
+ * share; the subnet is a column, and the pool it came from is a fact on the
+ * opening line.
+ *
+ * Between the line and the tables there was a band of three bar readings
+ * (Traffic, Addresses, Recent) until December 2026, when `BarReading` was
+ * retired (#722): each network's traffic is its row's, the pool is the
+ * line's fact, and who joined or left a network is Docker's Events page and
+ * the network's own.
  */
 export function Networks() {
   const router = useRouter()
@@ -132,7 +131,6 @@ export function Networks() {
   const [lens, setLens] = useSessionState<Lens>("docker.networks.lens", "")
   const [onNetwork, setOnNetwork] = useSessionState<string>("docker.networks.on", "")
   const containersPanel = useRef<HTMLElement>(null)
-  const now = useNow(15_000)
 
   const list = usePoll(
     (signal) => get<DockerNetwork[]>("/docker/networks/", undefined, signal),
@@ -147,13 +145,6 @@ export function Networks() {
   useMemberCounts(list.data)
 
   const { listed, containers, byId: byContainer, traffic: containerTraffic } = useContainersLive()
-
-  const [events, setEvents] = useState<DockerEvent[]>([])
-  const onEvents = useCallback((envelope: Envelope) => {
-    if (envelope.type !== "events") return
-    setEvents((before) => [...(envelope.data as DockerEvent[]), ...before].slice(0, 400))
-  }, [])
-  useSocket("/docker/events/stream", { onMessage: onEvents, query: { kinds: "network" } })
 
   const networks = useMemo(() => [...(list.data ?? [])].sort(networkOrder), [list.data])
   const rates = useMemo(() => {
@@ -173,7 +164,6 @@ export function Networks() {
     () => (info.data && list.data ? addressPlan(info.data, networks) : undefined),
     [info.data, list.data, networks],
   )
-  const changes = useMemo(() => networkChanges(events, containers), [events, containers])
 
   const placements = useMemo(() => {
     const listed = endpointsByContainer(networks)
@@ -253,7 +243,6 @@ export function Networks() {
   // A failed container listing leaves members unread, which is not none.
   const unread = networks.filter((n) => !membersKnown(n))
   const version = info.data?.ServerVersion
-  const openNetwork = (network: DockerNetwork) => router.push(networkHref(network.name))
 
   return (
     <Workspace
@@ -322,8 +311,14 @@ export function Networks() {
                     ? "members unread"
                     : `${plural(attached.size, "container")} on them`}
                 </Fact>
+                {/* Left off a phone too: the verdict names the pool when it runs low. */}
+                {plan && (
+                  <Fact className="numeric max-sm:hidden" title={poolWords(plan)}>
+                    {plan.used} of {plural(plan.total, "address block")} taken
+                  </Fact>
+                )}
                 {/* The joiners are left off a phone, where the line would run
-                    to a second one once the list landed and push the band down. */}
+                    to a second one once the list landed and push the tables down. */}
                 {lensCounts.several > 0 && (
                   <Fact className="numeric max-sm:hidden">
                     {lensCounts.several} joining two or more
@@ -353,27 +348,6 @@ export function Networks() {
               </Button>
             )
           }
-        />
-
-        <NetworkBand
-          rates={[...rates.values()]}
-          // A bridge's rate is found through its network, so none is read before the list is.
-          trafficReady={traffic.now > 0 && list.data !== undefined}
-          trafficFailed={traffic.error !== undefined && traffic.now === 0}
-          plan={plan}
-          poolsFailed={info.error !== undefined && !info.data}
-          failed={list.error !== undefined && !list.data}
-          changes={changes}
-          networkIds={new Set(networks.map((n) => n.id))}
-          containersReady={listed !== undefined}
-          containers={byContainer}
-          now={now}
-          onOpen={(network) => {
-            // A change names its network by id; one removed since opens nothing.
-            const found =
-              typeof network === "string" ? networks.find((n) => n.id === network) : network
-            if (found) openNetwork(found)
-          }}
         />
 
         {list.loading && !list.data ? (
@@ -649,4 +623,17 @@ function Verdict({
     )
   }
   return <Status tone="running" label="Every network in use" />
+}
+
+/**
+ * Where the pool's blocks come from, and the subnets held outside it, for the
+ * address fact's title, with the block the next network would be given.
+ */
+function poolWords(plan: NonNullable<ReturnType<typeof addressPlan>>) {
+  const pools = plan.builtin
+    ? "Docker's built-in pools: 172.17–172.31 /16s · 192.168 /20s"
+    : `default-address-pools: ${plan.pools.map((p) => `${p.base} in /${p.size}s`).join(" · ")}`
+  const outside = plan.outside.map((o) => `${o.network} ${o.cidr}`).join(", ")
+  const free = plan.firstFree ? `. The next network gets ${plan.firstFree}` : ""
+  return `${pools}${outside ? `. Outside the pools: ${outside}` : ""}${free}`
 }

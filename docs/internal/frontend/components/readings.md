@@ -103,8 +103,8 @@ A figure whose press narrows what is under it is a `StatButton` (the Logs insigh
 audience, the Security day counts). Where the page draws the press's state, the pressed tile pressed
 again lets the narrowing go: sshd passes `DayCounts` the count its Log's own filter is narrowed to,
 so a tile is drawn pressed only where the Log took it, and fail2ban's tiles are plain presses. A log
-pane's own lens readings are `LensReadingLine`s (above), and Docker's Events draws a band
-(`EventBand`), not tiles.
+pane's own lens readings are `LensReadingLine`s (above), and Docker's Events counts its four
+outcomes as chips in its containers table's head, not tiles.
 
 **Not** on a project's Overview or the host's (the operator's rule: a logo, a sentence, one
 picture), and not as the row of bare grey tiles that opens a page (D4). Every other tile row is a

@@ -80,9 +80,6 @@
     "src/components/deploy/settings/variables.tsx": {
       "VariablesBody": 874
     },
-    "src/components/docker/networks-page.tsx": {
-      "Networks": 501
-    },
     "src/components/files/file-editor.tsx": {
       "FileEditorPanel": 520
     },
