@@ -285,18 +285,6 @@ func run(t *testing.T, name string, args ...string) {
 	}
 }
 
-func waitFor(t *testing.T, what string, done func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
-	for time.Now().Before(deadline) {
-		if done() {
-			return
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
-}
-
 func hasAction(events []dockerx.Event, action string) bool {
 	for _, event := range events {
 		if event.Action == action {
