@@ -120,9 +120,31 @@ describe("RankList", () => {
     expect(html).toMatch(
       /<a [^>]*data-slot="rank-press"[^>]*aria-label="Open caddy, process 3301"[^>]*><\/a>/,
     )
-    expect(html).toMatch(/<span aria-hidden="true"[^>]*><span[^>]*>caddy<\/span>/)
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*>caddy<\/span>/)
+    // The hint is not in the title, so it is read after the press rather than lost.
+    expect(html).toMatch(/<span class="[^"]*text-micro[^"]*">3301<\/span>/)
     // Without a title the words are the button's name, inside it.
     expect(html).toMatch(/<button type="button"[^>]*>(?:(?!<\/button>).)*\/health/)
     expect(html.match(/data-slot="rank-press"/g)).toHaveLength(1)
+  })
+  test("a title that leaves the row's words out keeps them readable, and a tip is the press's tip", () => {
+    const html = renderToStaticMarkup(
+      createElement(RankList, {
+        items: [
+          {
+            key: "a",
+            label: "postgres",
+            href: "/processes",
+            title: "Open Processes",
+            tip: "Open Processes\npostgres · 3301",
+            value: "4%",
+          },
+        ],
+      }),
+    )
+    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*">postgres<\/span>/)
+    expect(html).not.toContain('aria-hidden="true" class="max-w-full')
+    expect(html).toMatch(/data-slot="rank-press"[^>]*title="Open Processes\npostgres · 3301"/)
+    expect(html).toMatch(/data-slot="rank-press"[^>]*aria-label="Open Processes"/)
   })
 })

@@ -237,6 +237,9 @@ function item(p: ProcessRow, sort: Sort): RankItem {
     key: String(p.pid),
     href: `/processes/${p.pid}`,
     title: `Open ${p.name}, process ${p.pid}`,
+    // The facts are cut short on the row; under the press that covers them,
+    // its tip is where the whole command line is read.
+    tip: `Open ${p.name}, process ${p.pid}\n${facts}`,
     mark: hasProductLogo(product) ? (
       <ProductGlyph id={product} />
     ) : (

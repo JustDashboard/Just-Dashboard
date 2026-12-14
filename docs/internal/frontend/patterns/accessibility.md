@@ -63,8 +63,10 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
   the row (`absolute inset-0`), not a wrapper round its words. Axe reads the visible words and
   ignores `aria-hidden`, so hiding the rest inside a wrapper does not pass. `RailRow`, `ReadingLine`,
   `RankList` (a row with a `title`) and the backup job's run rail do this. The words under the
-  press are `aria-hidden` where its name already says them, so a screen reader does not read the
-  name twice. An empty press is a name axe no longer compares with anything, so the gate cannot
+  press are `aria-hidden` only where its name already says every one of them (`nameSays` in
+  `lib/label-words.ts`), so a screen reader does not read the name twice and never loses words
+  the screen shows. The press takes the pointer from the words, and with it any tip of theirs:
+  the press's own tip says what they did. An empty press is a name axe no longer compares with anything, so the gate cannot
   catch a label that leaves the row's words out: the label must still start with the words the
   row is known by ("Traffic on Logs" over "Traffic", "Build failed, show the failed deployments"
   over "Build failed"), never a name that is the same on every row.

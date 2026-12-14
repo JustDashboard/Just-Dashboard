@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { sharePercent } from "@/lib/format"
+import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -34,7 +35,14 @@ export type RankItem = {
   share?: number
   /** One short reading beside the name; gives way before the name does. */
   hint?: React.ReactNode
+  /** What a press does, as its accessible name: it starts with or holds the row's name. */
   title?: string
+  /**
+   * The press's tip where it is not the title: a row whose words carry a tip
+   * of their own (a command line, a full pattern) is pressed through a box
+   * laid over them, which takes the pointer from them and their tip with it.
+   */
+  tip?: string
   onClick?: () => void
   /** The page the name opens, for a row that is a way to one rather than a filter. */
   href?: string
@@ -102,13 +110,13 @@ export function RankList({
                   address to "198.51.100…" for two pixels of caption on a phone.
                   A hint with too little room wraps onto a line the row does not
                   show, rather than standing as a one-letter stub. */}
-              {/* A titled row's press says its name, so the words beside it
-                  are hidden rather than read a second time after it. */}
-              <span
-                aria-hidden={overlaid || undefined}
-                className="flex h-4 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden"
-              >
+              <span className="flex h-4 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
+                {/* A titled row's press says its name, so the name beside it
+                    is hidden rather than read a second time after it, where
+                    the title says every word of it. The hint is read after
+                    the press: no title says it, and hidden it was lost. */}
                 <span
+                  aria-hidden={(overlaid && nameSays(item.title, item.label)) || undefined}
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs leading-4",
                     item.mono === false ? "font-medium" : "font-mono",
@@ -128,7 +136,7 @@ export function RankList({
                     data-slot="rank-press"
                     href={item.href}
                     onClick={item.onClick}
-                    title={item.title}
+                    title={item.tip ?? item.title}
                     aria-label={item.title}
                     className="absolute inset-0 focus-ring-inset"
                   />
@@ -137,7 +145,7 @@ export function RankList({
                     data-slot="rank-press"
                     type="button"
                     onClick={item.onClick}
-                    title={item.title}
+                    title={item.tip ?? item.title}
                     aria-label={item.title}
                     className="absolute inset-0 focus-ring-inset"
                   />

@@ -127,7 +127,8 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   detail page with a rail: axe reads the visible words and ignores `aria-hidden`. The row keeps
   its wash, its fill and its 48px box, and is `data-slot="rail-row"`: a spec reads the row's words
   there, and its name, `aria-current` and address on the link. The words under the link are
-  `aria-hidden`, since the label says the name they show: read after the link, they said it twice.
+  `aria-hidden` where the label says the row's `name` (`nameSays` in `lib/label-words.ts`): read
+  after the link, they said it twice. A label that leaves the name out keeps them readable.
   The label starts with the row's name, which the gate no longer checks, as the link is empty.
 - The ghosts are `aria-hidden`. The failure is the `ErrorState`'s `role="alert"`.
 

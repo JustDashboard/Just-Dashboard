@@ -918,7 +918,12 @@ function GroupTable({
           ]
             .filter(Boolean)
             .join(" · "),
-          title: `Only lines where ${fieldOf(group.by).label} is ${v.value}`,
+          // A row grouped by fingerprint shows a statement of the group, not
+          // the fingerprint, so it is named by that statement (WCAG 2.5.3).
+          title:
+            byQuery && v.samples?.query
+              ? `Only lines of ${v.samples.query}`
+              : `Only lines where ${fieldOf(group.by).label} is ${v.value}`,
           onClick: () => onPick(v.value),
         }))}
       />
@@ -1072,7 +1077,9 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
           ]
             .filter(Boolean)
             .join(" · "),
-          title: "Show the lines of this pattern in History",
+          // Named by the pattern the row shows (WCAG 2.5.3): one name for
+          // every row said none of their words. The whole pattern is the tip.
+          title: `${v.value}: show its lines in History`,
           onClick: () => onPick(v.value),
         }))}
       />

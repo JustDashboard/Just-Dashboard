@@ -7,7 +7,7 @@ import { bytes, clock, percent as formatPercent, plural, sharePercent } from "@/
 import type { RequestEntry, RequestFacet, RequestSummary } from "@/lib/types"
 import { agentProduct, networkOf, refererProduct } from "@/lib/clients"
 import { latencyWords } from "@/lib/latency-words"
-import { latency, latencyTone, statusClass, type StatusClass } from "@/lib/requests"
+import { latency, latencyTone, statusClass, statusWord, type StatusClass } from "@/lib/requests"
 import { NETWORK_GLYPH } from "@/components/client-mark"
 import { DimActions } from "@/components/icon-action"
 import { ProductGlyph } from "@/components/product-logo"
@@ -385,7 +385,9 @@ export function TrafficFacets({
                   label: <StatusCode status={code} word />,
                   value: s.count.toLocaleString(),
                   share: ofTotal(s.count),
-                  title: `Show every ${code}`,
+                  // Named by the code and its word the row shows ("404 Not
+                  // found"), so a voice user says what they see (WCAG 2.5.3).
+                  title: `Show every ${code} ${statusWord(code)}`,
                   onClick: () => onFilterStatus(code),
                   trailing: <span aria-hidden className={cn(slot, "shrink-0")} />,
                 }

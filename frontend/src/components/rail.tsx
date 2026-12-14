@@ -2,6 +2,7 @@
 
 import { Fragment, createContext, useContext, useEffect, useRef } from "react"
 import Link from "next/link"
+import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import { SearchInput } from "@/components/search-input"
 import { ErrorState } from "@/components/state"
@@ -320,7 +321,9 @@ export function RailRow({
   const className = railRowClass(current, quiet ? "text-muted-foreground" : undefined)
   // The link beside the words is named by the label, which says the row's
   // name, so the words themselves are hidden: read as text after the link, a
-  // screen reader said the name twice.
+  // screen reader said the name twice. A label that leaves the name out keeps
+  // the words readable rather than lose them.
+  const said = nameSays(label, name)
   const content = (
     <>
       {dot === undefined ? (
@@ -340,7 +343,7 @@ export function RailRow({
           )}
         </span>
       )}
-      <span aria-hidden className="min-w-0 flex-1">
+      <span aria-hidden={said || undefined} className="min-w-0 flex-1">
         {children}
       </span>
       {label !== undefined && end ? (
