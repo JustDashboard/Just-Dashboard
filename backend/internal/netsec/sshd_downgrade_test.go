@@ -290,10 +290,11 @@ func TestGoingBackReadsSSHDAfterMakingThePrivsepDirectory(t *testing.T) {
 	}
 }
 
-// The rollback's check refuses only when sshd is there and cannot read the
-// files: a host with no sshd, or one whose sshd reads them once the
-// privilege-separation directory is made, passes it.
-func TestTheDowngradeCheckPassesWithNoSSHDOrAfterThePrivsepDirectory(t *testing.T) {
+// The rollback's check refuses what the move would: sshd there and unable to
+// read the files, or no sshd binary, whose sshd -t cannot run to check the
+// moved files. One whose sshd reads them once the privilege-separation
+// directory is made passes it.
+func TestTheDowngradeCheckRefusesWhatTheMoveWouldAndPassesAfterThePrivsepDirectory(t *testing.T) {
 	root := writeHost(t, map[string]string{
 		"/etc/ssh/sshd_config": ubuntuMain,
 		downgradeFrom:          "PermitRootLogin no\n",
@@ -304,7 +305,22 @@ func TestTheDowngradeCheckPassesWithNoSSHDOrAfterThePrivsepDirectory(t *testing.
 		t.Fatal(err)
 	}
 	if err := CheckSSHDowngrade(t.Context(), plan); err != nil {
-		t.Fatalf("no sshd: err = %v", err)
+		t.Fatalf("no sshd binary, sshd -t passing: err = %v", err)
+	}
+	sshdTest = func(context.Context) (bool, string) {
+		return false, "sshd binary not found, so the configuration could not be tested"
+	}
+	if err := CheckSSHDowngrade(t.Context(), plan); !errors.Is(err, ErrSSHDowngradeUnchecked) ||
+		!strings.Contains(err.Error(), "sshd binary not found") || !strings.Contains(err.Error(), "Nothing was changed") {
+		t.Fatalf("no sshd binary: err = %v", err)
+	}
+	// The move refuses there too, after writing and putting both files back.
+	if err := ApplySSHDowngrade(t.Context(), plan); !errors.Is(err, ErrSSHInvalid) {
+		t.Fatalf("no sshd binary, apply: err = %v", err)
+	}
+	sshdTest = func(context.Context) (bool, string) {
+		t.Error("sshd -t asked when sshd -T could read")
+		return true, ""
 	}
 	sshdBinary = func() (string, bool) { return "/usr/sbin/sshd", true }
 	made := false

@@ -188,7 +188,8 @@ When a `:previous` backend image is kept, `rollback` first asks it whether it kn
 (one that does reads `00-` itself, and nothing below happens), then what it calls itself (`jd version`),
 and runs `--ssh-downgrade --check VERSION` with the running image (`compose run backend`). For 0.9.21 or
 earlier, which read only `sshd_config.d/99-just-dashboard.conf`, it refuses while an SSH change is
-unsettled or `sshd -T` cannot read the files, and otherwise says, in the plan, that it stops the backend and moves the dashboard's sshd
+unsettled, when `sshd -T` cannot read the files, or when there is no sshd whose `sshd -t` could check
+the move, and otherwise says, in the plan, that it stops the backend and moves the dashboard's sshd
 lines from `00-` back into `99-` ([sshd](../backend/observability-security.md#sshd) says how the move
 is checked). After the question, it stops the backend, so nothing saved before the recreate can put
 `00-` back, and runs the move before the checkout or any image changes; a refusal there starts the

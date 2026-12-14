@@ -60,9 +60,9 @@ if "--ssh-downgrade" in args:
 if args[:2] == ["compose", "build"]:
     sys.exit(int(os.environ.get("TEST_BUILD_FAIL", "0")))
 if args == ["compose", "stop", "backend"]:
-    if os.environ.get("TEST_STOP_INTERRUPTS") == "1":
+    if os.environ.get("TEST_STOP_INTERRUPTS"):
         import signal
-        os.kill(os.getppid(), signal.SIGINT)
+        os.kill(os.getppid(), getattr(signal, "SIG" + os.environ["TEST_STOP_INTERRUPTS"]))
     if os.environ.get("TEST_STOP_TAKES_TMPDIR"):
         os.rmdir(os.environ["TEST_STOP_TAKES_TMPDIR"])
     sys.exit(int(os.environ.get("TEST_STOP_FAIL", "0")))
@@ -564,10 +564,23 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         git, env, (first, second, _head) = self.update_fixture()
         git("merge", "--quiet", "--ff-only", second)
         self.write_record(fromCommit=first, toCommit=second)
-        result = self.run_tool("manage.sh", "rollback", "--yes", env={**env, "TEST_STOP_INTERRUPTS": "1"})
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={**env, "TEST_STOP_INTERRUPTS": "INT"})
         self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
         self.assertIn("Interrupted, and the backend may be stopped.", result.stderr)
         self.assertEqual(len(self.ssh_steps(self.docker_calls())), 1)
+        self.assertEqual(git("rev-parse", "HEAD"), second)
+
+    # A hangup that took the terminal with it still exits with the hangup's
+    # status: the message that cannot be written does not turn it into 1.
+    def test_rollback_hung_up_with_no_terminal_left_exits_with_the_hangups_status(self):
+        git, env, (first, second, _head) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second)
+        with open("/dev/full", "w") as full:
+            result = subprocess.run([str(self.scripts / "manage.sh"), "rollback", "--yes"], stdout=subprocess.PIPE,
+                                    stderr=full, text=True, cwd=self.temp.name,
+                                    env={**self.env, **env, "TEST_STOP_INTERRUPTS": "HUP"})
+        self.assertEqual(result.returncode, 129, result.stdout)
         self.assertEqual(git("rev-parse", "HEAD"), second)
 
     # A temporary file the move cannot make after the stop is a refusal like

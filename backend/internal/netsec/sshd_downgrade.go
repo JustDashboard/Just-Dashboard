@@ -268,13 +268,21 @@ func ApplySSHDowngrade(ctx context.Context, p *SSHDowngradePlan) error {
 	return nil
 }
 
-// CheckSSHDowngrade is the part of ApplySSHDowngrade that can refuse before
-// anything is written and needs sshd to tell: that sshd -T reads the files as
-// they are. The rollback asks it before it stops the backend, so a host whose
-// sshd cannot is told so without the dashboard going down and up again.
+// CheckSSHDowngrade is what of ApplySSHDowngrade needs sshd to tell and can
+// be known before anything is written: that sshd -T reads the files as they
+// are, or, with no sshd binary to read them, that sshd -t can run at all,
+// which the move ends with. The rollback asks it before it stops the backend,
+// so a host where the move would refuse is told so without the dashboard
+// going down and up again.
 func CheckSSHDowngrade(ctx context.Context, _ *SSHDowngradePlan) error {
-	_, _, err := sshdReadingBefore(ctx)
-	return err
+	bin, _, err := sshdReadingBefore(ctx)
+	if err != nil || bin != "" {
+		return err
+	}
+	if valid, output := sshdTest(ctx); !valid {
+		return fmt.Errorf("%w: sshd -t, which checks the moved files, cannot run here (%s), so the move would be put back. Nothing was changed", ErrSSHDowngradeUnchecked, output)
+	}
+	return nil
 }
 
 // sshdReadingBefore is sshd's reading of the files before the move, which the

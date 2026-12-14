@@ -479,11 +479,13 @@ case "$command" in
 			# From the stop to the recreate the backend may be down, so an
 			# interrupt says so rather than leaving it down without a word. Set
 			# before the stop: docker goes on stopping it after an interrupted
-			# compose stop. The exit status is the signal's, as without a trap.
+			# compose stop. The exit status is the signal's, as without a trap,
+			# also when the message cannot be written (a hangup that closed the
+			# terminal): under set -e a failed printf would exit 1 first.
 			interrupted='Interrupted, and the backend may be stopped. Run this rollback again to finish it, or start the backend again with: sudo ./scripts/manage.sh restart'
-			trap 'printf "\n%s\n" "$interrupted" >&2; exit 130' INT
-			trap 'printf "\n%s\n" "$interrupted" >&2; exit 143' TERM
-			trap 'printf "\n%s\n" "$interrupted" >&2; exit 129' HUP
+			trap 'printf "\n%s\n" "$interrupted" >&2 || :; exit 130' INT
+			trap 'printf "\n%s\n" "$interrupted" >&2 || :; exit 143' TERM
+			trap 'printf "\n%s\n" "$interrupted" >&2 || :; exit 129' HUP
 			"${compose[@]}" stop backend || die "The backend could not be stopped to move the SSH settings. Nothing was changed."
 			if ! ssh_downgrade "$ssh_target"; then
 				said="${ssh_error:-The SSH settings could not be moved back for the older version.} The rollback stopped here, before the checkout or the images,"

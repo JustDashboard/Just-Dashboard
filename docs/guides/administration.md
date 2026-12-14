@@ -177,7 +177,8 @@ versions read, and checks with sshd that nothing it uses changes (the move is in
 `ssh.downgrade`). It refuses, changing nothing, while an
 SSH change is still waiting to be kept or put back (keep it or restore it in the dashboard first), or
 when another drop-in such as `50-cloud-init.conf` would decide a setting once the lines move (it names
-the line), or when `sshd -T` cannot read the files as they are, so the check has nothing to compare. Name the
+the line), or when `sshd -T` cannot read the files as they are (or there is no sshd at all), so the check has
+nothing to compare. Name the
 commit, `rollback 98c9349`, when it cannot tell which one: `manage.sh version` and the transcript both
 show it. By hand, the same thing is:
 
