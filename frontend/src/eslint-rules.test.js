@@ -275,6 +275,7 @@ describe("retired APIs", () => {
       expect(retiredName(`import { X } from "@/components/${shim}.tsx"`)).toBe(1)
       expect(retiredName(`import { X } from "@/components/${shim}/index"`)).toBe(1)
       expect(retiredName(`import { X } from "@/components/ui/../${shim}"`)).toBe(1)
+      expect(retiredName(`import { X } from "@/components/${shim}/"`)).toBe(1)
     }
     // A relative path is the module it names.
     const beside = "src/components/deploy/insights.tsx"
@@ -297,6 +298,7 @@ describe("retired APIs", () => {
     }
     for (const [name, home] of Object.entries(homes)) {
       expect(retiredName(`import { ${name} } from "${home}"`)).toBe(0)
+      expect(retiredName(`import { ${name} } from "${home}/"`)).toBe(0)
       expect(retiredName(`import { ${name} as Y } from "@/components/somewhere"`)).toBe(1)
       // Imported from its home and handed on: the hand-on is the shim coming back.
       expect(retiredName(`import { ${name} } from "${home}"\nexport { ${name} }`)).toBe(1)

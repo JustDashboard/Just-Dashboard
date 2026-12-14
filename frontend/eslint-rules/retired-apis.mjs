@@ -192,7 +192,8 @@ function moduleOf(from, filename) {
     if (root < 0) return from
     at = full.slice(root + "/src/".length)
   } else if (from.startsWith("@/")) {
-    at = path.posix.normalize(from.slice("@/".length))
+    // normalize keeps a trailing slash, which names the same module.
+    at = path.posix.normalize(from.slice("@/".length)).replace(/\/$/, "")
   } else return from
   return `@/${at.replace(/\.(?:tsx?|jsx?|mjs)$/, "").replace(/\/index$/, "")}`
 }
