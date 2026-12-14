@@ -216,7 +216,9 @@ every row. The press covers the words, so a tip of their own (a command line, a 
 is out of the pointer's reach: the row's `tip` is shown where it must say more than the title. It
 stands on the box round the press, and the press then has no title, so the pointer over the press
 shows it while a screen reader does not hear it as the press's description (the name and the hint
-a second time). `nameSays` compares whole words in the order shown and keeps the signs that change
+a second time). `nameSays` compares whole words in the order shown, the words of each element
+together (a name and its PID in two spans are two runs, each found in the title, in order), and
+keeps the signs that change
 a figure ("45%", "×3", "-12", "1.5", "/api"), so "45%" under a title saying "45 MB" stays readable;
 a node of symbols alone ("—") is never hidden. Without a `title` the press wraps them and they are its name.
 

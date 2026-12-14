@@ -127,8 +127,14 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   detail page with a rail: axe reads the visible words and ignores `aria-hidden`. The row keeps
   its wash, its fill and its 48px box, and is `data-slot="rail-row"`: a spec reads the row's words
   there, and its name, `aria-current` and address on the link. The words under the link are
-  `aria-hidden` where the label says the row's `name` (`nameSays` in `lib/label-words.ts`): read
-  after the link, they said it twice. A label that leaves the name out keeps them readable.
+  `aria-hidden` where the label says what the row draws (`nameSays` in `lib/label-words.ts`): read
+  after the link, they said it twice. What the row draws is read from its children, not from
+  `name`: a `RailName`'s words, each element's words apart ("caddy" and its PID in a span of its
+  own, "443", "TCP" and "caddy"), and a `RailLine` as nothing, since it is hidden under the label.
+  A session row named "Session 12" that shows its user keeps "alice" readable. A first line drawn
+  by another component, or cut short for the column, says what it shows with `shows`
+  (`AccountName` as "app@%", an IPv6 address whole); without it the words stay readable. A label
+  that leaves a shown word out keeps them readable.
   The label starts with the row's name, which the gate no longer checks, as the link is empty.
 - The ghosts are `aria-hidden`. The failure is the `ErrorState`'s `role="alert"`.
 

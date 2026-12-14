@@ -64,7 +64,9 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
   ignores `aria-hidden`, so hiding the rest inside a wrapper does not pass. `RailRow`, `ReadingLine`,
   `RankList` (a row with a `title`) and the backup job's run rail do this. The words under the
   press are `aria-hidden` only where its name already says every one of them (`nameSays` in
-  `lib/label-words.ts`: whole words in the order shown, with the signs that change a figure kept),
+  `lib/label-words.ts`: whole words in the order shown, each element's words together and apart
+  from the next element's, with the signs that change a figure kept; a rail row by what it draws,
+  not by its `name`),
   so a screen reader does not read the name twice and never loses words the screen shows. The
   press takes the pointer from the words, and with it any tip of theirs: a row's `tip` stands on
   the box round the press, so the pointer still finds it and a screen reader does not hear it again

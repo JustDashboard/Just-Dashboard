@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createElement, Fragment } from "react"
-import { nameSays, shownWords } from "./label-words"
+import { nameSays, shownRuns, shownWords } from "./label-words"
 
 function Drawn() {
   return "words the caller cannot see"
@@ -19,6 +19,21 @@ describe("shownWords", () => {
   test("does not know what a component draws", () => {
     expect(shownWords(createElement(Drawn))).toBeUndefined()
     expect(shownWords(["CPU", createElement(Drawn)])).toBeUndefined()
+  })
+})
+
+describe("shownRuns", () => {
+  test("parts runs where an element starts or ends, never inside text", () => {
+    const span = (text) => createElement("span", null, text)
+    expect(shownRuns(["443", span("tcp"), " caddy"])).toEqual(["443", "tcp", " caddy"])
+    expect(shownRuns(["45", "%"])).toEqual(["45%"])
+    expect(shownRuns(createElement(Fragment, null, "a", "b"))).toEqual(["ab"])
+  })
+
+  test("reads a component only through what its caller says it shows", () => {
+    expect(shownRuns(createElement(Drawn))).toBeUndefined()
+    expect(shownRuns(createElement(Drawn), () => "said")).toEqual(["said"])
+    expect(shownRuns(["a", createElement(Drawn)], () => null)).toEqual(["a"])
   })
 })
 
@@ -67,6 +82,34 @@ describe("nameSays", () => {
   test("asks for the words in the order shown", () => {
     expect(nameSays("Open web on api", "api web")).toBe(false)
     expect(nameSays("Open api web", "api web")).toBe(true)
+    expect(nameSays("Open web on Processes", "web")).toBe(true)
+  })
+
+  test("is not led astray by a name that repeats a word", () => {
+    expect(nameSays("Open web, web 2", "web 2")).toBe(true)
+    expect(nameSays("Open web web", "web")).toBe(true)
+    expect(nameSays("web 1 then web 2", "web 3")).toBe(false)
+    const span = (text) => createElement("span", null, text)
+    // Each run once, in order: a word said once is not two runs' word.
+    expect(nameSays("caddy 3301", [span("caddy"), span("caddy")])).toBe(false)
+    expect(nameSays("caddy, PID 3301", [span("caddy"), span("3301")])).toBe(true)
+    expect(nameSays("3301, caddy", [span("caddy"), span("3301")])).toBe(false)
+  })
+
+  test("compares the words an element sets apart apart, and text run together together", () => {
+    const span = (text) => createElement("span", null, text)
+    expect(nameSays("443/tcp, caddy", [span("443"), " ", span("tcp"), " caddy"])).toBe(true)
+    // "{share}%" in JSX is two strings, one run.
+    expect(nameSays("45 MB of %", ["45", "%"])).toBe(false)
+    // Punctuation between runs is set aside; symbols alone are not.
+    expect(nameSays("caddy 3301", [span("caddy"), ", ", span("3301")])).toBe(true)
+    expect(nameSays("caddy", [span("—"), " ", span("✓")])).toBe(false)
+  })
+
+  test("reads a long pattern under a name that repeats it", () => {
+    const pattern = "GET /api/<id> ".repeat(150)
+    expect(nameSays(`${pattern}: show its lines in History`, pattern)).toBe(true)
+    expect(nameSays("a ".repeat(1000), `${"a ".repeat(999)}b`)).toBe(false)
   })
 
   test("keeps symbols alone readable, and hides only what shows nothing", () => {

@@ -288,6 +288,7 @@ export function RailRow({
   item,
   name,
   label = name,
+  shows,
   title,
   current,
   href,
@@ -303,6 +304,13 @@ export function RailRow({
   name: string
   /** The row's accessible name, where it is not the item's name. */
   label?: string
+  /**
+   * What the row's words say, where its children do not spell it out: a first
+   * line drawn by a component of its own (`AccountName`) or cut short for the
+   * column (an IPv6 address). Without it the row reads its words from its
+   * children, through `RailName`, and does not hide words it cannot read.
+   */
+  shows?: string
   title?: string
   current: boolean
   /** Where the row goes. Without one the row is a button (deprecated: every rail has an address). */
@@ -319,11 +327,13 @@ export function RailRow({
   children: React.ReactNode
 }) {
   const className = railRowClass(current, quiet ? "text-muted-foreground" : undefined)
-  // The link beside the words is named by the label, which says the row's
-  // name, so the words themselves are hidden: read as text after the link, a
-  // screen reader said the name twice. A label that leaves the name out keeps
-  // the words readable rather than lose them.
-  const said = nameSays(label, name)
+  // The link beside the words is named by the label, so the words it says
+  // are hidden: read as text after the link, a screen reader said the name
+  // twice. They are the words the row draws, not the item's `name`: a row
+  // showing "443 TCP caddy" for the name "443 caddy", or a short name for a
+  // long one, is decided by what it shows. A label that leaves a shown word
+  // out keeps the words readable rather than lose them.
+  const said = nameSays(label, shows ?? children, railWords)
   const content = (
     <>
       {dot === undefined ? (
@@ -398,6 +408,18 @@ export function RailRow({
       </div>
     </li>
   )
+}
+
+/**
+ * What a rail row's own parts show, for `nameSays`: a `RailName` its
+ * children, and a `RailLine` nothing, as the row's label always stands and
+ * the line is hidden under it (`Labelled`). Any other component's words are
+ * not known, and keep the row's words readable.
+ */
+function railWords(element: React.ReactElement): React.ReactNode | undefined {
+  if (element.type === RailName) return (element.props as { children?: React.ReactNode }).children
+  if (element.type === RailLine) return null
+  return undefined
 }
 
 /**

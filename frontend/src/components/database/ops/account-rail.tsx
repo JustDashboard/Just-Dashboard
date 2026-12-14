@@ -106,6 +106,8 @@ function AccountRow({
     <RailRow
       item={account.key}
       name={label}
+      // AccountName draws the name and its host as "name@host".
+      shows={label}
       current={current}
       href={account.href}
       // The page asks first while it holds unsaved work; otherwise the link follows.
