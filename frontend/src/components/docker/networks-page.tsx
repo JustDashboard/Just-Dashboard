@@ -389,7 +389,7 @@ export function Networks() {
               framed
             >
               <PanelHeader title="Networks" count={networks.length}>
-                <ChipStrip aria-label="Made by" bleed={false} className={cn("mr-auto", CHIPS_WRAP)}>
+                <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
                   {OWNER_KINDS.map(({ kind, label, title }) => {
                     const count = counts[kind] ?? 0
                     if (count === 0 && shelf !== kind) return null
@@ -503,11 +503,7 @@ export function Networks() {
               className="scroll-mt-4"
             >
               <PanelHeader title="Containers" count={containers.length}>
-                <ChipStrip
-                  aria-label="Which containers"
-                  bleed={false}
-                  className={cn("mr-auto", CHIPS_WRAP)}
-                >
+                <ChipStrip aria-label="Which containers" bleed={false} className={CHIPS_WRAP}>
                   {LENSES.map(({ value, label, title, tone }) => {
                     const count = lensCounts[value]
                     if (count === 0 && lens !== value) return null
@@ -616,7 +612,7 @@ export function Networks() {
  * room above and below is left to it: that is where those boxes are. It
  * stays in its box (`bleed={false}`), so no press box reaches past it.
  */
-const CHIPS_WRAP = "max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+const CHIPS_WRAP = "mr-auto max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
 
 /**
  * The line's verdict: the pool spent or nearly, which is what fails the next
