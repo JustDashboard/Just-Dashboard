@@ -142,7 +142,7 @@ test("the registry menu and the verdict narrow the list to an answer", async ({ 
 
   // The verdict narrows to the same answer, whatever chip was on.
   await filters.getByRole("button", { name: /^Not in use/ }).click()
-  await page.getByRole("button", { name: "Only the 2 images with an update" }).click()
+  await page.getByRole("button", { name: "2 updates available, only those images" }).click()
   await expect(rows(page)).toHaveCount(2)
   await expect(filters.getByRole("button", { name: /^Not in use/ })).toHaveAttribute(
     "aria-pressed",
@@ -557,7 +557,7 @@ test("every image with an update is pulled from the bar, one after another", asy
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/docker/images")
 
-  await page.getByRole("button", { name: "Only the 2 images with an update" }).click()
+  await page.getByRole("button", { name: "2 updates available, only those images" }).click()
   await expect(rows(page)).toHaveCount(2)
   await page.getByRole("checkbox", { name: "Choose every image shown" }).check()
   await bar(page).getByRole("button", { name: "Pull 2 images" }).click()

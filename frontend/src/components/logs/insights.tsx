@@ -436,6 +436,21 @@ function Readings({
     filter.levels.length > 0 && !levels.some((level) => filter.levels.includes(level))
   const errorsOut = leftOut(ERROR_LEVELS)
   const warningsOut = leftOut(WARN_LEVELS)
+  const errorHint = errorsOut
+    ? "left out by the level chips"
+    : errors > 0
+      ? share(errors)
+      : "nothing failed in this window"
+  const warningHint = warningsOut
+    ? "left out by the level chips"
+    : warnings > 0
+      ? share(warnings)
+      : "nothing to look at"
+  // A press is named by the words its tile shows, in their order, then what
+  // it does (WCAG 2.5.3): "Show only the errors" over "Errors 12" was not
+  // found by a person who says what they see.
+  const said = (label: string, out: boolean, count: number, hint: string) =>
+    [label, out ? "—" : count > 0 ? count.toLocaleString("en-US") : "None", hint].join(" ")
 
   return (
     <StatGrid columns={whoFacet ? 5 : 4} dense className="shrink-0 border-b border-hairline">
@@ -456,7 +471,7 @@ function Readings({
         }
       />
       <StatButton
-        label="Show only the errors"
+        label={`${said("Errors", errorsOut, errors, errorHint)}, show only the errors`}
         pressed={sameLevels(filter.levels, ERROR_LEVELS)}
         onClick={() => press(ERROR_LEVELS)}
       >
@@ -481,18 +496,12 @@ function Readings({
               </TileBand>
             )
           }
-          hint={
-            errorsOut
-              ? "left out by the level chips"
-              : errors > 0
-                ? share(errors)
-                : "nothing failed in this window"
-          }
+          hint={errorHint}
           className="h-full group-hover:bg-row-hover"
         />
       </StatButton>
       <StatButton
-        label="Show only the warnings"
+        label={`${said("Warnings", warningsOut, warnings, warningHint)}, show only the warnings`}
         pressed={sameLevels(filter.levels, WARN_LEVELS)}
         onClick={() => press(WARN_LEVELS)}
       >
@@ -517,13 +526,7 @@ function Readings({
               </TileBand>
             )
           }
-          hint={
-            warningsOut
-              ? "left out by the level chips"
-              : warnings > 0
-                ? share(warnings)
-                : "nothing to look at"
-          }
+          hint={warningHint}
           className="h-full group-hover:bg-row-hover"
         />
       </StatButton>

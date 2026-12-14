@@ -516,10 +516,11 @@ async function settle(page: Page) {
  * A11Y-05, label in name (WCAG 2.5.3): a control whose `aria-label` does not
  * begin with the words it shows, so a person who speaks the words they see
  * is not understood. The shell's were fixed in 0.9.0 (the account card, the
- * search); the pages' own are most of them from three shared rows: a rail's
- * row (`components/rail.tsx`, named by `label` over its title), a
- * `ChoiceRow`'s link (named by its `verb`, "Open ens3", over a title with
- * more words in it) and the process and service tables' row links.
+ * search); the pages' own, most of them from three shared rows — a rail's row
+ * (`components/rail.tsx`), a `ChoiceRow`'s link (named by its `verb`, "Open
+ * ens3", over a title with more words in it) and the process and service
+ * tables' row links — were fixed by 14 Dec 2026 (#738, #728): each press is
+ * laid over its words, or named by them first. `KNOWN` lists none today.
  */
 const FINDING: Record<string, string> = {
   "label-content-name-mismatch": "A11Y-05",

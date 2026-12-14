@@ -127,7 +127,7 @@ export function Adblock({
                             href={`http://${window.location.hostname}:${blocker.webPort}`}
                             target="_blank"
                             rel="noreferrer"
-                            aria-label={`Open ${blocker.name}'s web page on port ${blocker.webPort}`}
+                            aria-label={`Open :${blocker.webPort}, ${blocker.name}'s web page`}
                           >
                             <span className="max-sm:hidden">Open </span>:{blocker.webPort}
                             <External aria-hidden />

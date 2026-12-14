@@ -127,7 +127,7 @@ function SystemGroups() {
               <button
                 type="button"
                 onClick={() => setScope(scope === "root" ? "all" : "root")}
-                aria-label="Only the groups that reach root"
+                aria-label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
                 aria-pressed={scope === "root"}
                 // A flex box, so the line is the height of the words in it
                 // and not of a button's own line box around them.

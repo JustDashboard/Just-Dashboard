@@ -119,7 +119,7 @@ export function ConnectionsPicture({
                   is who arrived, that one is what was open for them. */}
               <Link
                 href={portsHref({})}
-                aria-label="Listening ports"
+                aria-label={`${data.listening} listening ports`}
                 className="rounded-sm underline-offset-4 focus-ring hover:text-foreground hover:underline"
               >
                 {data.listening} listening

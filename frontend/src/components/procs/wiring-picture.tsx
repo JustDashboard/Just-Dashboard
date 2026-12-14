@@ -1,6 +1,6 @@
 "use client"
 
-import { createRef, useId, useMemo, useRef, useState, type RefObject } from "react"
+import { createRef, useMemo, useRef, useState, type RefObject } from "react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { WireNode } from "@/components/wire/wire"
@@ -185,11 +185,11 @@ function PictureItem({
   onPointerEnter: () => void
   onPointerLeave: () => void
 }) {
-  // A node named by its `label` ("Open the PM2 daemon, PID 900") says what
-  // it shows as its description instead, kept out of the name's check, so
-  // the name holds no words the reader cannot see and the words they see
-  // are still heard (WCAG 2.5.3, axe `label-content-name-mismatch`).
-  const shown = useId()
+  // A node named by its `label` ("Open the PM2 daemon, PID 900") lays its
+  // link or button over its words rather than wrapping them: round them it
+  // held words its name did not, and a voice user who says what they see
+  // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`). The
+  // words stay readable after the press, as they are drawn.
   const labelled = Boolean(node.label && (node.href || node.open))
   const drawn = (
     <WireNode
@@ -204,42 +204,48 @@ function PictureItem({
       hint={node.hint}
     />
   )
-  const body = labelled ? (
-    <span id={shown} aria-hidden className="block">
-      {drawn}
-    </span>
-  ) : (
-    drawn
+  const box = cn(
+    "-m-1.5 block w-[calc(100%+0.75rem)] rounded-lg p-1.5 text-left transition-colors",
+    align === "end" && "lg:text-right",
   )
-  const face =
-    "-m-1.5 block w-[calc(100%+0.75rem)] rounded-lg p-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+  const face = cn(box, "focus-ring-inset hover:bg-row-hover")
+  const over = "absolute inset-0 rounded-lg focus-ring-inset"
   return (
     <li
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       className={cn("min-w-0 transition-opacity", dimmed && "opacity-40")}
     >
-      {node.href ? (
-        <Link
-          href={node.href}
-          aria-label={node.label}
-          aria-describedby={labelled ? shown : undefined}
-          className={cn(face, align === "end" && "lg:text-right")}
-        >
-          {body}
+      {labelled ? (
+        <div className={cn(box, "relative has-[>[data-slot=node-press]:hover]:bg-row-hover")}>
+          {drawn}
+          {node.href ? (
+            <Link
+              data-slot="node-press"
+              href={node.href}
+              aria-label={node.label}
+              className={over}
+            />
+          ) : (
+            <button
+              data-slot="node-press"
+              type="button"
+              onClick={node.open}
+              aria-label={node.label}
+              className={over}
+            />
+          )}
+        </div>
+      ) : node.href ? (
+        <Link href={node.href} className={face}>
+          {drawn}
         </Link>
       ) : node.open ? (
-        <button
-          type="button"
-          onClick={node.open}
-          aria-label={node.label}
-          aria-describedby={labelled ? shown : undefined}
-          className={cn(face, align === "end" && "lg:text-right")}
-        >
-          {body}
+        <button type="button" onClick={node.open} className={face}>
+          {drawn}
         </button>
       ) : (
-        body
+        drawn
       )}
     </li>
   )

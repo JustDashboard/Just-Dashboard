@@ -218,7 +218,7 @@ test("a read-only account sees every reading and no control it cannot use", asyn
   await expect(sheet.getByRole("button", { name: "Apply" })).toHaveCount(0)
   await sheet.getByRole("button", { name: "Close", exact: true }).first().click()
   await page.getByRole("tab", { name: "eBPF programs" }).click()
-  await expect(page.getByRole("link", { name: "Open program 9101" })).toBeVisible()
+  await expect(page.getByRole("link", { name: /, program 9101$/ })).toBeVisible()
   expect(mutations).toEqual([])
 })
 
@@ -302,7 +302,7 @@ test("the eBPF figures are one line, the type is in the address, and a program i
   await page.getByRole("button", { name: /cgroup_skb/ }).click()
   await expect(page).toHaveURL(/tab=ebpf&type=cgroup_skb$/)
   await expect(table.getByRole("row")).toHaveCount(3)
-  await page.getByRole("link", { name: "Open program 9101" }).click()
+  await page.getByRole("link", { name: /, program 9101$/ }).click()
   await expect(page).toHaveURL(/\/network\/traffic\/ebpf\/9101\?type=cgroup_skb$/)
   const identity = page.getByRole("region", { name: "About program 9101" })
   await expect(identity).toContainText("jd_flow_egress")

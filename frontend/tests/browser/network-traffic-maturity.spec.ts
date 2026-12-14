@@ -284,7 +284,7 @@ test("a loaded program opens its page: maps, attachments and cost, and the obser
   await expect(page.getByLabel("eBPF inventory")).toContainText("41 cgroup attachments")
   const row = page.getByRole("row").filter({ hasText: "jd_flow_egress" })
   await expect(row).toContainText("this dashboard’s observer")
-  await row.getByRole("link", { name: "Open program 9101" }).click()
+  await row.getByRole("link", { name: /, program 9101$/ }).click()
   await expect(page).toHaveURL(/\/network\/traffic\/ebpf\/9101$/)
   await expect(page.getByLabel("Where program 9101 is attached")).toContainText(
     "/sys/fs/cgroup/system.slice",
