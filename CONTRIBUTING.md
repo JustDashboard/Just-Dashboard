@@ -103,6 +103,11 @@ never into `docs/audits/`.
   record in the same pull request with `cd frontend && bun scripts/function-sizes.ts --write`. A
   rename or a move of a recorded function also needs the rewrite, and the pull request says why
   the record changed.
+- Go is formatted by `gofmt`, and `staticcheck ./...` run from `backend/` reads
+  `backend/staticcheck.conf`, which turns off one check, ST1005: capitalised error strings are house
+  style, because the dashboard shows error text to the reader as sentences. The operator decided
+  this on 14 December 2026; an error string the reader sees may start with a capital as a sentence
+  does, and is not lower-cased to please the linter.
 - A change to a deployment route, to a type a deployment handler decodes or encodes, or to the
   tables in `api/deploy_openapi.go` also regenerates the committed OpenAPI description, which a test
   holds to the build: `cd backend && JD_UPDATE_OPENAPI=1 go test ./internal/api -run TestTheCommittedDeployOpenAPIDescriptionIsCurrent`,

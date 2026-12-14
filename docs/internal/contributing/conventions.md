@@ -5,7 +5,8 @@
 - **Commit messages are imperative sentences describing intent**, not conventional-commit prefixes:
   "Report on the server, not on the container it runs in".
 - Prettier for TS/TSX: no semicolons, double quotes, `printWidth: 100`, trailing commas. Go: standard
-  formatting, no extra linter config.
+  formatting; `backend/staticcheck.conf` turns off only ST1005, because capitalised error strings are
+  house style (CONTRIBUTING.md says why).
 - AGPL-3.0 with an additional grant to the owner — read CONTRIBUTING.md before touching licence headers or
   adding dependencies.
 
