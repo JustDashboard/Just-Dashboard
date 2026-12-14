@@ -2588,7 +2588,7 @@ test("an account is a page of its own: its line, its views in the address, the l
   await expect(page.getByRole("form", { name: "Account attributes" })).toBeVisible()
 
   // The list is beside it, the one on screen filled; the view goes with the reader.
-  await expect(accountRail(page).getByRole("link")).toHaveText([
+  await expect(accountRail(page).locator("[data-slot=rail-row]")).toHaveText([
     /app/,
     /reporting/,
     /readers/,
@@ -2637,11 +2637,15 @@ test("the list beside an account is the list as it was filtered, and the way bac
 
   // The filter is taken off from the rail too, and an account outside it stays on its own list.
   await visit(page, "/databases/1/access/app")
-  await expect(accountRail(page).getByRole("link")).toHaveText([/app/, /readers/, /pg_monitor/])
+  await expect(accountRail(page).locator("[data-slot=rail-row]")).toHaveText([
+    /app/,
+    /readers/,
+    /pg_monitor/,
+  ])
   await accountRail(page).getByRole("button", { name: "Clear filters" }).click()
   await expect(accountRail(page).getByRole("link")).toHaveCount(4)
   await accountRail(page).getByLabel("Search the accounts").fill("report")
-  await expect(accountRail(page).getByRole("link")).toHaveText([/app/, /reporting/])
+  await expect(accountRail(page).locator("[data-slot=rail-row]")).toHaveText([/app/, /reporting/])
 })
 
 test("an address that opened an account's sheet lands on the account's page", async ({ page }) => {

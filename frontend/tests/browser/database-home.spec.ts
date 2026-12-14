@@ -546,7 +546,7 @@ const reading = (page: Page, name: string) =>
 
 const names = (scope: ReturnType<typeof block>) =>
   scope
-    .locator("[data-slot=rank-row] > :is(a, button)")
+    .locator("[data-slot=rank-row] > :is(a, button), [data-slot=rank-press]")
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label")))
 const where = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).search
 const menu = (page: Page, name = "shop") =>
@@ -677,8 +677,13 @@ test("every view of saved activity is a line of words with its window, and the r
     "href",
     "/databases/1/performance",
   )
-  await expect(reading(page, "Sessions")).toHaveAttribute("href", "/databases/1/performance")
-  await expect(reading(page, "Sessions")).toHaveAccessibleName("Sessions on Performance")
+  await expect(reading(page, "Sessions").getByRole("link")).toHaveAttribute(
+    "href",
+    "/databases/1/performance",
+  )
+  await expect(reading(page, "Sessions").getByRole("link")).toHaveAccessibleName(
+    "Sessions on Performance",
+  )
 
   // Each line says its newest reading in words, and the view's other measures after it.
   await expect(reading(page, "Sessions")).toContainText("12 open of 100")

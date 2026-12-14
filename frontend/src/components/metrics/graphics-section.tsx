@@ -325,7 +325,7 @@ function GraphicsProcesses({ graphics }: { graphics: Graphics }) {
             label: p.name || `PID ${p.pid}`,
             hint: p.card ? `${p.pid} · ${p.card}` : String(p.pid),
             href: `/processes/${p.pid}`,
-            title: `Open ${p.name || `process ${p.pid}`}`,
+            title: `Open ${p.name || `PID ${p.pid}`}`,
             value: bytes(p.memory),
           }))}
         />

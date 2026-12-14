@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { sharePercent } from "@/lib/format"
+import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -34,7 +35,22 @@ export type RankItem = {
   share?: number
   /** One short reading beside the name; gives way before the name does. */
   hint?: React.ReactNode
+  /** What a press does, as its accessible name: it starts with or holds the row's name. */
   title?: string
+  /**
+   * What `label` says, where a component draws it (`<PatternText>`,
+   * `<RequestPath>`): its words are not known until it runs, so without this
+   * they stay readable after a press whose title says them, and are heard
+   * twice. Give it only where the component draws exactly these words.
+   */
+  shows?: string
+  /**
+   * The press's tip where it is not the title: a row whose words carry a tip
+   * of their own (a command line, a full pattern) is pressed through a box
+   * laid over them, which takes the pointer from them and their tip with it.
+   * It is shown on the pointer only, never read as the press's description.
+   */
+  tip?: string
   onClick?: () => void
   /** The page the name opens, for a row that is a way to one rather than a filter. */
   href?: string
@@ -60,22 +76,34 @@ export function RankList({
     <ul className={cn("-mx-2 flex min-w-0 flex-col", className)} data-slot="rank-list">
       {items.map((item) => {
         const pressable = Boolean(item.href ?? item.onClick)
-        const Name: React.ElementType = item.href ? Link : item.onClick ? "button" : "div"
+        // A row named by its `title` ("Open caddy, process 3301") lays its
+        // link or button over its words rather than around them: around the
+        // name and the hint it held words its name did not, and a voice user
+        // who says what they see could not press it (WCAG 2.5.3, axe
+        // `label-content-name-mismatch`). Without a title the words are the
+        // name, and the press is wrapped around them as before.
+        const overlaid = pressable && Boolean(item.title)
+        const Name: React.ElementType =
+          item.href && !overlaid ? Link : item.onClick && !overlaid ? "button" : "div"
         return (
           <li
             key={item.key}
             data-slot="rank-row"
-            className="flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover"
+            className="flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover"
           >
             <Name
-              href={item.href}
-              type={pressable && !item.href ? "button" : undefined}
-              onClick={item.onClick}
-              title={item.title}
-              aria-label={pressable ? item.title : undefined}
+              href={overlaid ? undefined : item.href}
+              type={pressable && !item.href && !overlaid ? "button" : undefined}
+              onClick={overlaid ? undefined : item.onClick}
+              // A tip that says more than the press's name stands on the box
+              // round the press, not on the press: on the press it differs from
+              // the name and is read as its description, the name and the
+              // hint a second time. The press has no title of its own then, so
+              // the pointer over it shows the box's.
+              title={overlaid ? item.tip : item.title}
               className={cn(
                 "flex h-full min-w-0 flex-1 items-center gap-2 text-left",
-                pressable && "focus-ring-inset",
+                overlaid ? "relative" : pressable && "focus-ring-inset",
               )}
             >
               {item.swatch && (
@@ -96,7 +124,14 @@ export function RankList({
                   A hint with too little room wraps onto a line the row does not
                   show, rather than standing as a one-letter stub. */}
               <span className="flex h-4 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
+                {/* A titled row's press says its name, so the name beside it
+                    is hidden rather than read a second time after it, where
+                    the title says every word of it. The hint is read after
+                    the press: no title says it, and hidden it was lost. */}
                 <span
+                  aria-hidden={
+                    (overlaid && nameSays(item.title, item.shows ?? item.label)) || undefined
+                  }
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs leading-4",
                     item.mono === false ? "font-medium" : "font-mono",
@@ -110,6 +145,26 @@ export function RankList({
                   </span>
                 )}
               </span>
+              {overlaid &&
+                (item.href ? (
+                  <Link
+                    data-slot="rank-press"
+                    href={item.href}
+                    onClick={item.onClick}
+                    title={item.tip === undefined ? item.title : undefined}
+                    aria-label={item.title}
+                    className="absolute inset-0 focus-ring-inset"
+                  />
+                ) : (
+                  <button
+                    data-slot="rank-press"
+                    type="button"
+                    onClick={item.onClick}
+                    title={item.tip === undefined ? item.title : undefined}
+                    aria-label={item.title}
+                    className="absolute inset-0 focus-ring-inset"
+                  />
+                ))}
             </Name>
             {item.trailing && <span className="flex shrink-0 items-center">{item.trailing}</span>}
             <span

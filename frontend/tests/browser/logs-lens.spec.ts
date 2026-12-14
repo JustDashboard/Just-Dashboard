@@ -321,6 +321,54 @@ test("a filter changes Insights' figures in place, and its tiles keep their line
   )
 })
 
+test("each pattern row in the table is titled by its own pattern, as the ranked lines are", async ({
+  page,
+}) => {
+  await mockLensLogs(page)
+  await page.goto(`${pgLog}&mode=insights`)
+  const patterns = page
+    .getByRole("heading", { name: "Patterns", exact: true })
+    .locator("xpath=ancestor::section[1]")
+  // Four patterns are a table; one title for every row said none of their words.
+  const rows = patterns.locator("tbody tr")
+  await expect(rows).toHaveCount(4)
+  await expect(rows.first()).toHaveAttribute(
+    "title",
+    "checkpoint starting: time: show its lines in History",
+  )
+  const titles = await rows.evaluateAll((all) => all.map((row) => row.getAttribute("title")))
+  expect(new Set(titles).size).toBe(4)
+  expect(titles).toContain("deadlock detected: show its lines in History")
+  // What a screen reader is given is Chrome's tree, not Playwright's reckoning
+  // (which names a row by its cells): there the title is the focusable row's
+  // name, read once, with no description to repeat it, and the tip on the
+  // pattern's own words is not read at all.
+  await rows.first().evaluate((row) => row.setAttribute("data-probe", "row"))
+  await rows
+    .first()
+    .locator("td span[title]")
+    .first()
+    .evaluate((tip) => tip.setAttribute("data-probe", "tip"))
+  const cdp = await page.context().newCDPSession(page)
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1 })
+  const read = async (probe: string) => {
+    const { nodeId } = await cdp.send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: `[data-probe=${probe}]`,
+    })
+    const { nodes } = await cdp.send("Accessibility.getPartialAXTree", {
+      nodeId,
+      fetchRelatives: false,
+    })
+    return { name: nodes[0].name?.value, description: nodes[0].description?.value }
+  }
+  expect(await read("row")).toEqual({
+    name: "checkpoint starting: time: show its lines in History",
+    description: undefined,
+  })
+  expect(await read("tip")).toEqual({ name: "", description: undefined })
+})
+
 test("a log whose lines carry no time or level says so rather than nothing", async ({ page }) => {
   await mockLensLogs(page)
   await page.route("**/api/v1/logs/search?**", (route) => {

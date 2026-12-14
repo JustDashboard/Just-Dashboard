@@ -57,6 +57,23 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
 - **Visible words are the name.** A control that shows words is named by them, or by a name that
   starts with them: "Operator, admin, account menu". An `aria-label` that says something else
   breaks speech input, which presses what it reads (2.5.3).
+- **A row named by fewer words than it shows lays its press over them.** A rail row named "curl"
+  over its version and size, a reading line named "CPU on Metrics" over its figure, a backup run
+  named "Run 101, success, …" over its date and size: the link or button is an empty box laid over
+  the row (`absolute inset-0`), not a wrapper round its words. Axe reads the visible words and
+  ignores `aria-hidden`, so hiding the rest inside a wrapper does not pass. `RailRow`, `ReadingLine`,
+  `RankList` (a row with a `title`) and the backup job's run rail do this. The words under the
+  press are `aria-hidden` only where its name already says every one of them (`nameSays` in
+  `lib/label-words.ts`: whole words in the order shown, each element's words together and apart
+  from the next element's, with the signs that change a figure kept; a rail row by what it draws,
+  not by its `name`),
+  so a screen reader does not read the name twice and never loses words the screen shows. The
+  press takes the pointer from the words, and with it any tip of theirs: a row's `tip` stands on
+  the box round the press, so the pointer still finds it and a screen reader does not hear it again
+  as the press's description. An empty press is a name axe no longer compares with anything, so
+  the gate cannot catch a label that leaves the row's words out: the label must still start with
+  the words the row is known by ("Traffic on Logs" over "Traffic", "Build failed, show the failed deployments"
+  over "Build failed"), never a name that is the same on every row.
 - **A shortened word keeps the long one.** An identity line's command drawn with its `short` word
   ("Logs") keeps "Open logs" as its accessible name, and on a phone, where it is its icon alone,
   the tip says that name.

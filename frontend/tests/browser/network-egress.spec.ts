@@ -938,7 +938,7 @@ test.describe("a group's page", () => {
       "aria-current",
       "page",
     )
-    await expect(rail.getByRole("link", { name: "vpn clients" })).toContainText(
+    await expect(rail.getByRole("link", { name: "vpn clients" }).locator("..")).toContainText(
       "Not carrying traffic",
     )
     await expect(page.getByRole("button", { name: "Previous group" })).toBeDisabled()
@@ -967,7 +967,11 @@ test.describe("a group's page", () => {
     await expect(header(page)).toContainText(lab.name)
     const rail = page.locator('[data-slot="egress-rail"]')
     await expect(rail).toContainText("3 groups")
-    await expect(rail.getByRole("link")).toHaveText([/^providers/, /^vpn clients/, /^lab uplinks/])
+    await expect(rail.locator("[data-slot=rail-row]")).toHaveText([
+      /^providers/,
+      /^vpn clients/,
+      /^lab uplinks/,
+    ])
     await expect(rail.getByRole("link", { name: lab.name })).toHaveAttribute("aria-current", "page")
   })
 
