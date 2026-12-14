@@ -207,9 +207,28 @@ func TestActivityFollowsTheForegroundJob(t *testing.T) {
 	if busy.Process != "sleep" || busy.Title != "" || busy.Working {
 		t.Errorf("sleep = %+v, want busy sleep, no title, not working", busy)
 	}
-	time.Sleep(1200 * time.Millisecond)
-	if a := sess.Activity(); a.Working {
-		t.Errorf("sleep was marked working: %+v", a)
+	// Silent CPU counts only when two readings running cross cpuWorking, so
+	// the job is held to two whole readings after a first one, not to a
+	// guessed time that a loaded machine can cut short of them.
+	sampledAt := func() time.Time {
+		sess.mu.Lock()
+		defer sess.mu.Unlock()
+		return sess.cpu.at
+	}
+	for seen, readings, deadline := sampledAt(), 0, time.Now().Add(5*time.Second); readings < 2; {
+		if a := sess.Activity(); a.Working {
+			t.Fatalf("sleep was marked working: %+v", a)
+		}
+		if at := sampledAt(); !at.Equal(seen) {
+			if !seen.IsZero() {
+				readings++
+			}
+			seen = at
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d CPU readings of sleep were taken, want 2", readings)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	type_("\x03")
 	idle := until("prompt back after Ctrl+C", 5*time.Second, func(a Activity) bool { return !a.Busy })
