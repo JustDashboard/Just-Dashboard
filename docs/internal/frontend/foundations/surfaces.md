@@ -177,7 +177,7 @@ taking a frame:
   accounts that installed it, the App and this server, with its setup path under it — stood on the
   page's own ground, as did the map a project's Runtime opened on (its domains,
   the containers answering them, and the volumes, folders and databases those keep, in three lanes
-  with `shape="s"` wires, `deploy/runtime-map.tsx`). General's automatic deployment (the
+  with `shape="s"` wires, `deploy/runtime-map.tsx` (removed)). General's automatic deployment (the
   repository, the watch with when it last looked, the deploys, and the last check's decision on
   one line under them) took the same ground in 0.7.1 at the operator's request: its frame was the
   one box on a page of hairlines, and the decision's sentence had sat in the section head's status

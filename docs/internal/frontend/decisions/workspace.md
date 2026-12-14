@@ -147,11 +147,11 @@ make them feel alive, real logos and colouring" — with the deploy pages and Co
 reference: every figure the tiles gave became a wire, a chip or a verdict, and each page gained a
 picture in the wiring vocabulary. The profile's four (two-factor, sessions, keys, users) are the
 identity line's verdict and the shield on the account's face, the two sides of *Signed in as you*
-(`components/account/access-picture.tsx`: the sessions as their browsers wired into the face, the
+(`components/account/access-picture.tsx` (removed): the sessions as their browsers wired into the face, the
 account's own keys as the products holding them wired out of it, each side counted and a way to
 its page) and, for an administrator, the accounts' faces among the line's facts. The keys page's
 four (in use, used this week, never used, expiring soon) are the list's count and three chips that
-count and narrow, and wires in `key-map.tsx`, where each key reaches the API through the role it
+count and narrow, and wires in `key-map.tsx` (removed), where each key reaches the API through the role it
 carries: called today pulses, never called is dashed, about to stop is amber. The users page's four
 (accounts, administrators, two-factor, signed in this week) are an identity line whose verdict is
 how many accounts a password alone opens — a press narrowing the cards to exactly those — the
@@ -159,10 +159,10 @@ chips over the cards, and each card's own readings: its role, what guards it, wh
 in. A band of three blocks stood between the line and the cards for a while — last sign-ins as dots
 on an axis ending now, two-factor and roles as share bars — and went at the operator's request ("I
 don't need the metrics"): every figure in it was already on the cards under it. Sessions had no
-tiles, and gained the path each session takes (`session-map.tsx`: browser, network, server). Its
+tiles, and gained the path each session takes (`session-map.tsx` (removed): browser, network, server). Its
 rows carried each session's life as a bar on an axis every row shared, and that went too, at the
 operator's request: a dot on a dashed line said less than the *seen 5h ago* beside it. Security gained
-what a sign-in passes (`sign-in-path.tsx`), where an account with no second factor is a dashed ring
+what a sign-in passes (`sign-in-path.tsx` (removed)), where an account with no second factor is a dashed ring
 with an amber line bowed past it from the password to the server, and its sections went two to a
 row as Configuration's are. The capability rows became a ladder of the three roles
 (`role-ladder.tsx`), lit in each rung's hue up to the account's own, so the powers past it say why
@@ -178,8 +178,8 @@ let it in; a key's eyebrow is its role; a network's is what it is to the server 
 The reads behind every wire, chip and verdict are `components/account/access.ts` (unit-tested).
 
 Every picture on these pages went on 14 Dec 2026 (issue #721), when the operator took the diagrams
-out: `AccessPicture` (removed), `KeyMap` (removed), `SessionMap` (removed) and `SignInPath`
-(removed). The profile lists what is signed in as the account as two short lists, sessions and
+out: `AccessPicture` (removed), `KeyMap` (removed), `SessionMap` (removed) and `SignInPath` (removed).
+The profile lists what is signed in as the account as two short lists, sessions and
 keys, each a way to its page (`account/signed-in.tsx`); Sessions opens on this device over the
 rest; the keys page is its list; Security is its sections in one centred column, the second
 factor's state in its own section's facts.
@@ -191,7 +191,7 @@ on 2026-10-26, at the operator's request, because it read as a form with no life
 tiles over three cards each holding two paragraphs. When the link was made and by whom is the
 identity line's; the heartbeat and the last command are an Activity block of two rows, each with
 its `Status`, the command in words and drawn as what it acted on. What took the tiles' place is
-the deploy overview's wiring turned to face out (`account-link/connect-picture.tsx`): what the
+the deploy overview's wiring turned to face out (`account-link/connect-picture.tsx` (removed)): what the
 heartbeat reads — the distribution's logo, Readings, Docker, Backups — wired into this server
 and out to the site's J and the account, every line pulsing while heartbeats go out, amber and
 still when the link stopped reaching the site, dashed while nothing is linked. The scope cards

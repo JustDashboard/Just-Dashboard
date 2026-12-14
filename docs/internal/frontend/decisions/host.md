@@ -13,7 +13,7 @@ worst first under an attention list of the jobs that failed or went quiet.
 
 It took a second pass in 0.7.1, because the operator found it dead: three grey cards over a
 long list of grey rows, nothing on it a reader could find without reading. It opens now on a
-picture of where the data goes (`components/backups/protection-map.tsx`), the Notifications
+picture of where the data goes (`components/backups/protection-map.tsx` (removed)), the Notifications
 picture's shape: what the server has, one node per kind drawn as the products it holds, wired
 into this server and out to each directory and bucket a job writes to, drawn as its service.
 The wires are the readings the tiles were: a kind's is green when an enabled job covers all of
@@ -28,7 +28,7 @@ picture (each path as the thing it is, each dump as its engine), four readings w
 size over the runs as the Holding figure's trend, and its runs as a rail beside an inspector —
 the newest until one is picked, its failing log line washed red, what the archive holds by its
 manifest — where a table of runs had the chosen one's log two screens below it. Both pictures are
-gone: the page's in 0.9.3, and the job's (`JobMap`, the last thing in `protection-map.tsx`) on
+gone: the page's in 0.9.3, and the job's (`JobMap` (removed), the last thing in `protection-map.tsx` (removed)) on
 14 Dec 2026 (issue #721), when what a job takes became one line each (`backups/job-takes.tsx`).
 
 **The picture left the list page on 11 Dec 2026**, at the operator's request ("remove the
@@ -175,7 +175,7 @@ and the view carried to the next unit. Its Overview keeps the sheet's readout �
 (CPU over the unit's recent windows, memory against its limit or over its windows, tasks against
 theirs, automatic restarts with the policy), or the last run's counters when it is not running;
 a failure or a restart loop said first as a Notice with the way to its journal — and draws where
-the unit sits with the process page's wiring picture (`procs/wiring-picture.tsx`, one component
+the unit sits with the process page's wiring picture (`procs/wiring-picture.tsx` (removed), one component
 for both, until 14 Dec 2026, issue #721; two lists since, `Neighbours`): what starts it and what it needs on the left, a down requirement in the danger hue
 because that is usually why a unit will not start, and its main process, its other processes by
 program, its sockets and where it writes on the right. What a drawer had no room for became views:
@@ -191,7 +191,7 @@ one-line card under Instances that opens its process's page and keeps its own ve
 identity line is laid out as a project's header (`HostIdentity` with a state and a command) —
 one command, Start or Reload, and the rest in the menu — and its four readings are
 `ReadingLine`s where the sheet opened on a dense `StatGrid`; its picture was the same
-`wiring-picture.tsx` until 14 Dec 2026 (two lists since, `Neighbours`), the account's daemon and its boot hook on the left and the workers, the
+`wiring-picture.tsx` (removed) until 14 Dec 2026 (two lists since, `Neighbours`), the account's daemon and its boot hook on the left and the workers, the
 port, the log and the working directory on the right.
 
 ## Docker containers (§15 pass 2)

@@ -188,7 +188,7 @@ identity line and no tiles (the Databases rule above); what changed, block by bl
 
 - **How it is used** (`picture.tsx`) is the Runtime map's three lanes on the page's own ground:
   what reads the database on the left (the consumers route the cards listed, drawn with
-  the fleet map's `ConsumerMark`), the database in the middle as its engine with its sessions and
+  the fleet map's `ConsumerMark` (removed)), the database in the middle as its engine with its sessions and
   size, and on the right what it holds — a SQL engine's schemas summed from its table sizes
   (`holdings.ts`, unit-tested), a key–value store's numbered databases, a document store's
   collections, each in its name's hue and a way into Data — over where its copies go, the dumps. A
@@ -249,7 +249,7 @@ opened on empty plots that said a rate would appear in six seconds, though the r
 last week; sessions, clients and operations were names in a column. It keeps its view strip (the
 Databases rule above); what changed, view by view:
 
-- **Right now** (`ops/performance-picture.tsx`) heads the SQL Overview: the session list grouped
+- **Right now** (`ops/performance-picture.tsx` (removed)) heads the SQL Overview: the session list grouped
   by the name each client gave the server (`clientGroups`, unit-tested), each drawn as its program
   (`database/clients.ts`, `DbClientMark`) — a deployment or container the consumers route found as
   the product it runs, otherwise what the name says (`psql`, `pg_dump`, Grafana, Metabase, a JDBC or
@@ -272,7 +272,7 @@ Databases rule above); what changed, view by view:
   client reported) and MongoDB operations each lead with `DbClientMark`; the lock queue sets the
   bare logo beside each session's application.
 - **Statements** take their verb's hue, as the home's ranking does.
-- **Replication** (`ops/replication-picture.tsx`) replaced its three figures with the picture of
+- **Replication** (`ops/replication-picture.tsx` (removed)) replaced its three figures with the picture of
   where the data goes: the server it follows, this one by its role, the replicas streaming from it,
   and the slots holding its log — a slot with no reader dashed amber, the one reading to act on.
   Since 14 Dec 2026 (issue #721) that is one line (its role, how many replicas follow it, how many

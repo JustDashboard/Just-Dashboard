@@ -14,7 +14,7 @@ stay as marks and tiles in lines and rows, and `MonoValue` wherever a mono value
 `WireLane`, `WireLaneTitle` (`wire/wire-lane.tsx`), `WireMarks`, `MoreTile`
 (`wire/wire-marks.tsx`), `WireNode`, `WireMark`, `WireHost`, `WirePlaceholder`, `WireLink`,
 `WireLabel` (`wire/wire.tsx`), `MonoValue` (`wire/mono-value.tsx`), `useMotionHeld`
-(`wire/use-motion-held.ts`) and `AnimatedBeam` (`ui/animated-beam.tsx`). `SettingPicture`, a
+(`wire/use-motion-held.ts`) and `AnimatedBeam` (`ui/animated-beam.tsx`). `SettingPicture` (removed), a
 settings section's row of two or three marks, went on 14 Dec 2026: a section opens on its facts line.
 
 ## Which one
@@ -135,7 +135,7 @@ still under reduced motion, while the tab is hidden and while the reader has pau
 button is named by `label`, else `name`, else a string `title`; on a phone the marks carry their
 `name` as screen-reader text. The lines are `aria-hidden`.
 
-**Example.** The account's access picture, `components/account/access-picture.tsx` until it went
+**Example.** The account's access picture, `components/account/access-picture.tsx` (removed) until it went
 on 14 Dec 2026 (the page lists the sessions and keys since, `account/signed-in.tsx`):
 
 ```tsx
@@ -185,7 +185,7 @@ columns draw their headings with it.
 </WireLane>
 ```
 
-Its users: `proxy/ports-picture.tsx` (`procs/wiring-picture.tsx` went on 14 Dec 2026; the container page's
+Its users: `proxy/ports-picture.tsx` (`procs/wiring-picture.tsx` (removed) went on 14 Dec 2026; the container page's
 `container-picture.tsx` (removed) and the stack's `stack-map.tsx` (removed) went in 0.9.3: the operator wants no illustrations, and no
 new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map carried its own copy until it went on 14 Dec 2026. Until 0.9.1 the
 proxy's route and stream pictures were two more, which are `WireFlow`s now.
