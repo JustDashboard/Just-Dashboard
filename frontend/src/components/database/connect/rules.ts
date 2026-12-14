@@ -1,5 +1,3 @@
-import { generatePassword as makePassword } from "@/lib/password"
-
 /**
  * The server's rules for the names Add a database sends, read as the reader
  * types. The server is still the one that decides; these only mean the form
@@ -77,9 +75,3 @@ export function suggestedName(
           : host.split(".")[0]
   return freeName(base, taken)
 }
-
-/**
- * @deprecated use `generatePassword` from `@/lib/password`. A password is not a
- * database rule: system users and the proxy make them too.
- */
-export const generatePassword: (length?: number) => string = makePassword

@@ -1,4 +1,4 @@
-import { ago, plural } from "@/lib/format"
+import { plural } from "@/lib/format"
 import type { ProxyValidation } from "@/lib/types"
 import type { ProxyStatus } from "@/components/proxy/proxy-context"
 
@@ -48,15 +48,6 @@ export function testMeaning(
   return warningCount(validation) > 0
     ? `${lead} ${engine} accepts this configuration, but a warning can mean part of it is ignored.`
     : lead
-}
-
-/**
- * "tested 14s ago": lib/format's `ago`, in its largest unit.
- *
- * @deprecated use `<Ago at verb="tested" />` (components/ago), or `ago` for the words.
- */
-export function testedLabel(checkedAt: number, now: number): string {
-  return `tested ${ago(checkedAt, now)}`
 }
 
 /**

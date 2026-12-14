@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Wrench } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { bytes, percent, relativeTime, timestamp } from "@/lib/format"
+import { bytes, compactCount, percent, relativeTime, timestamp } from "@/lib/format"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -28,7 +28,6 @@ import {
 } from "@/components/ui/table"
 import { VerbMenu } from "@/components/verbs"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
-import { compact } from "@/components/database/home/readings"
 import { tableHref } from "@/components/database/ops/performance-address"
 import { STORAGE_LIMIT, readTableStats } from "@/components/database/ops/performance-api"
 import {
@@ -370,7 +369,11 @@ export function TablesView() {
                             </span>
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
-                            {table.rows < 0 ? <NoFigure /> : compact(table.rows)}
+                            {table.rows < 0 ? (
+                              <NoFigure />
+                            ) : (
+                              compactCount(table.rows, { exactBelow: 10_000 })
+                            )}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
                             {bytes(table.totalBytes)}
@@ -397,7 +400,11 @@ export function TablesView() {
                           )}
                           {columns.has("parts") && (
                             <TableCell className="numeric px-2 py-2 text-right">
-                              {table.parts === undefined ? <NoFigure /> : compact(table.parts)}
+                              {table.parts === undefined ? (
+                                <NoFigure />
+                              ) : (
+                                compactCount(table.parts, { exactBelow: 10_000 })
+                              )}
                             </TableCell>
                           )}
                           {columns.has("compression") && (
@@ -447,11 +454,13 @@ export function TablesView() {
                             not fit is cut, and is whole on the table's page. */}
                         <p className="flex min-w-0 gap-x-3 truncate text-hint whitespace-nowrap text-muted-foreground">
                           <span>
-                            {table.rows >= 0 ? `${compact(table.rows)} rows` : "rows not counted"}
+                            {table.rows >= 0
+                              ? `${compactCount(table.rows, { exactBelow: 10_000 })} rows`
+                              : "rows not counted"}
                           </span>
                           {needsVacuum(table) && (
                             <span className="text-warning">
-                              {compact(table.deadRows)} dead rows
+                              {compactCount(table.deadRows, { exactBelow: 10_000 })} dead rows
                             </span>
                           )}
                           {neverAnalysed(table, every) && (
@@ -482,7 +491,7 @@ function DeadRows({ table }: { table: DbTableStat }) {
       className={cn("numeric", due ? "font-medium text-warning" : "text-muted-foreground")}
       title={due ? "More than a fifth of this table is dead rows: a vacuum is due" : undefined}
     >
-      {compact(dead)}
+      {compactCount(dead, { exactBelow: 10_000 })}
       {dead > 0 && (
         <span className="text-hint"> · {percent(share * 100, share < 0.1 ? 1 : 0)}</span>
       )}
@@ -497,7 +506,7 @@ function Scans({ table }: { table: DbTableStat }) {
   const share = seqShare(table)
   return (
     <span className="numeric text-muted-foreground">
-      {compact(seq)}
+      {compactCount(seq, { exactBelow: 10_000 })}
       {share !== undefined && <span className="text-hint"> · {percent(share * 100, 0)}</span>}
     </span>
   )

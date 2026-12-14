@@ -1,6 +1,5 @@
-import { bytes, plural } from "@/lib/format"
+import { ago, bytes, plural } from "@/lib/format"
 import type { Job, JobLine } from "@/lib/types"
-import { ago } from "@/components/database/home/readings"
 import { transferResult } from "@/components/database/ops/backups-model"
 
 /**

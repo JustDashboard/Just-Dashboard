@@ -56,7 +56,8 @@ its evidence for any account and the form for an administrator: what the next ch
 place, CAKE shows its measured per-class delay and takes
 an upload profile, congestion control is compared on live sockets before and after a switch, eBPF
 programs open into maps, attachments and cost with the dashboard's observer marked, and an install
-is followed by configured/active/verified phases (`components/network/traffic/`, `install.tsx`);
+is followed by configured/active/verified phases (`components/network/traffic/`,
+`components/install-handoff.tsx`);
 Connections opens on its identity line and picture, lists each address as a one-line card, gives an
 address a page of its own (`/network/connections/[address]`: its sockets, closes and layers, a past
 hour from socket history), and blocks with a reason, an end and an incident

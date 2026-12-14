@@ -1,13 +1,13 @@
 "use client"
 
 import { useMemo } from "react"
-import { bytes } from "@/lib/format"
+import { bytes, compactCount } from "@/lib/format"
 import type { PollState } from "@/hooks/use-poll"
 import { RankList, RankSkeleton, SplitBar, type RankItem } from "@/components/rank-list"
 import { Block } from "@/components/database/home/blocks"
 import { EmptyNote } from "@/components/state"
 import { byKeyType, keyType, nameHue } from "@/components/database/home/kinds"
-import { compact, type Part } from "@/components/database/home/readings"
+import { type Part } from "@/components/database/home/readings"
 import type { MongoCollections, RedisTree } from "@/components/database/home/types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { Read, staleOf } from "@/components/database/kit/read"
@@ -78,7 +78,10 @@ export function LargestTablesBlock({
     const list = data.tables.slice(0, TOP)
     const several = new Set(list.map((entry) => entry.schema)).size > 1
     return list.map((entry) => {
-      const counted = entry.rows >= 0 ? `${compact(entry.rows)} ${nouns.rows}` : undefined
+      const counted =
+        entry.rows >= 0
+          ? `${compactCount(entry.rows, { exactBelow: 10_000 })} ${nouns.rows}`
+          : undefined
       const named = several && entry.schema ? tableKey(entry) : entry.table
       return {
         key: tableKey(entry),
@@ -95,7 +98,11 @@ export function LargestTablesBlock({
         // The name a screen reader hears carries the schema whenever the row
         // shows it: two schemas can hold a table of one name.
         title: `Open ${named} in ${place}`,
-        value: data.sizesKnown ? bytes(entry.bytes) : entry.rows >= 0 ? compact(entry.rows) : "—",
+        value: data.sizesKnown
+          ? bytes(entry.bytes)
+          : entry.rows >= 0
+            ? compactCount(entry.rows, { exactBelow: 10_000 })
+            : "—",
         hint: data.sizesKnown ? counted : undefined,
         onClick: () => goto("data", { schema: entry.schema, table: entry.table }),
       }
@@ -167,7 +174,7 @@ export function LargestCollectionsBlock({
       value: collection.statsKnown ? bytes(collection.size) : "—",
       share: collection.statsKnown && whole > 0 ? collection.size / whole : undefined,
       hint: collection.statsKnown
-        ? `${compact(collection.count)} ${collection.count === 1 ? nouns.row : nouns.rows}`
+        ? `${compactCount(collection.count, { exactBelow: 10_000 })} ${collection.count === 1 ? nouns.row : nouns.rows}`
         : collection.type === "view"
           ? "a view"
           : undefined,
@@ -221,7 +228,7 @@ export function LargestNamespacesBlock({ poll }: { poll: PollState<RedisTree> })
       key: folder.prefix,
       label: `${folder.prefix}*`,
       title: `Browse the keys under ${folder.prefix}`,
-      value: compact(folder.count),
+      value: compactCount(folder.count, { exactBelow: 10_000 }),
       share: of(folder.count),
       hint: <TypeWords types={folder.types} />,
       onClick: () => goto("data", { db: String(data.db), pattern: folder.pattern }),
@@ -231,7 +238,7 @@ export function LargestNamespacesBlock({ poll }: { poll: PollState<RedisTree> })
         key: "",
         label: "no namespace",
         mono: false,
-        value: compact(data.keyCount),
+        value: compactCount(data.keyCount, { exactBelow: 10_000 }),
         share: of(data.keyCount),
         hint: `keys with no ${data.delimiter} in their name`,
       })
@@ -252,12 +259,12 @@ export function LargestNamespacesBlock({ poll }: { poll: PollState<RedisTree> })
             title={
               poll.data.complete
                 ? `Keys in database ${poll.data.db}, by the name before the first “${poll.data.delimiter}”.`
-                : `From the first ${compact(poll.data.scanned)} of ${compact(poll.data.total)} keys in database ${poll.data.db}; the rest are not counted here.`
+                : `From the first ${compactCount(poll.data.scanned, { exactBelow: 10_000 })} of ${compactCount(poll.data.total, { exactBelow: 10_000 })} keys in database ${poll.data.db}; the rest are not counted here.`
             }
           >
             {poll.data.complete
               ? `db ${poll.data.db} · by the name before “${poll.data.delimiter}”`
-              : `the first ${compact(poll.data.scanned)} of ${compact(poll.data.total)} keys`}
+              : `the first ${compactCount(poll.data.scanned, { exactBelow: 10_000 })} of ${compactCount(poll.data.total, { exactBelow: 10_000 })} keys`}
           </span>
         )
       }
@@ -313,7 +320,7 @@ function TypeBar({ types }: { types: Record<string, number> }) {
         count: entry.count,
         color: entry.color,
         label: entry.label,
-        note: compact(entry.count),
+        note: compactCount(entry.count, { exactBelow: 10_000 }),
       }))}
     />
   )

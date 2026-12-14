@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { post, put } from "@/lib/api"
-import { bytes, percent, plural, relativeTime, timestamp } from "@/lib/format"
+import { bytes, compactCount, percent, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button"
 import { Block, FactsSkeleton } from "@/components/database/home/blocks"
 import { housekeeping } from "@/components/database/home/housekeeping"
 import { read, record } from "@/components/database/home/read"
-import { compact } from "@/components/database/home/readings"
 import type { MongoProfiler, RedisCommandStats, SqliteFile } from "@/components/database/home/types"
 import { useStatementsSetup } from "@/components/database/ops/statements-setup"
 import { setupStart } from "@/components/database/ops/statements-setup-model"
@@ -267,7 +266,10 @@ export function SlowOperations() {
       label: `${entry.op} ${entry.ns}`,
       title: `${entry.op} ${entry.ns} — ${millis(entry.millis)}. Open Performance`,
       value: millis(entry.millis),
-      hint: [entry.planSummary, `${compact(entry.docsExamined)} examined`]
+      hint: [
+        entry.planSummary,
+        `${compactCount(entry.docsExamined, { exactBelow: 10_000 })} examined`,
+      ]
         .filter(Boolean)
         .join(" · "),
       href: href("performance", { view: "slow" }),

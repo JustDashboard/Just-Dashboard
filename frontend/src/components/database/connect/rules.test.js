@@ -7,9 +7,9 @@ import {
   ENVIRONMENT,
   PROVISION_PASSWORD,
   freeName,
-  generatePassword,
   suggestedName,
 } from "./rules"
+import { generatePassword } from "../../../lib/password"
 
 describe("the server's rules for names", () => {
   test("a connection's name may hold spaces; a container's may not", () => {

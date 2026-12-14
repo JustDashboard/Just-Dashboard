@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Copy } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { bytes, plural } from "@/lib/format"
+import { bytes, compactCount, plural } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { RowLink } from "@/components/row-link"
@@ -23,7 +23,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { compact } from "@/components/database/home/readings"
 import { tableHref } from "@/components/database/ops/performance-address"
 import { STORAGE_LIMIT, readIndexStats } from "@/components/database/ops/performance-api"
 import {
@@ -293,7 +292,8 @@ export function IndexesView() {
                           <span className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden whitespace-nowrap">
                             {counted && index.scans >= 0 && (
                               <span className="numeric text-hint text-muted-foreground">
-                                {compact(index.scans)} {agree(index.scans, "scan", "scans")}
+                                {compactCount(index.scans, { exactBelow: 10_000 })}{" "}
+                                {agree(index.scans, "scan", "scans")}
                               </span>
                             )}
                             <IndexTags index={index} />
@@ -367,7 +367,11 @@ export function IndexesView() {
                             <ShareCell part={index.bytes} whole={whole} />
                             {counted && (
                               <TableCell className="numeric px-2 py-2 text-right">
-                                {index.scans < 0 ? <NoFigure /> : compact(index.scans)}
+                                {index.scans < 0 ? (
+                                  <NoFigure />
+                                ) : (
+                                  compactCount(index.scans, { exactBelow: 10_000 })
+                                )}
                               </TableCell>
                             )}
                             <TableCell className="px-2 py-1.5 whitespace-normal">

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
-import { calendarDate, relativeTime } from "@/lib/format"
+import { calendarDate, compactCount, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
 import { notify } from "@/lib/toast"
 import type {
@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select"
 import { useAuth } from "@/hooks/use-auth"
 import { CountryPicker } from "@/components/network/protection/country-picker"
-import { compact, splitList, totalWord } from "@/components/network/gateway/reading"
+import { splitList, totalWord } from "@/components/network/gateway/reading"
 import {
   BlocklistPreviewView,
   Geography,
@@ -204,7 +204,7 @@ export function BlocklistList({
         {lists.map((list, index) => {
           const state = listState(list)
           const fetch = fetchWords(list, relativeTime)
-          const figures = `${list.count.toLocaleString()} networks · ${compact(list.packets)} dropped`
+          const figures = `${list.count.toLocaleString()} networks · ${compactCount(list.packets)} dropped`
           return (
             <ChoiceRow
               key={list.id}
@@ -260,7 +260,7 @@ export function BlocklistList({
                   >
                     <span className="text-body font-medium">{list.count.toLocaleString()}</span>
                     <span className="font-mono text-micro text-muted-foreground">
-                      {compact(list.packets)} dropped
+                      {compactCount(list.packets)} dropped
                     </span>
                   </span>
                   <span className="hidden w-36 md:flex" title={list.error || undefined}>
