@@ -262,11 +262,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "5432/tcp, postgres"': 1,
     },
   },
-  proxy__sites: {
-    "label-content-name-mismatch": {
-      'a "Open app.example.com"': 1,
-    },
-  },
   proxy__sites__name: {
     "label-content-name-mismatch": {
       'a "app.example.com"': 1,
