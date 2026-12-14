@@ -300,6 +300,7 @@ test("on a phone Files and Git are stops on the bar, with the changed files coun
     "page",
   )
   await expect(page.locator(".xterm-screen:visible")).toHaveCount(1)
+  // Fixed wait for a non-event: nothing is asked of git before Git is chosen.
   await page.waitForTimeout(500)
   expect(asked).toEqual([])
   await expect(git).not.toHaveAttribute("aria-description")

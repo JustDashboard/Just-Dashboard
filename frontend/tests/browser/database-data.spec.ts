@@ -2,7 +2,7 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { heldResponse, recordProgress } from "./progress-recording"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The SQL table editor (`/databases/<id>/data`): a rail of what holds rows,
@@ -1127,6 +1127,7 @@ test("Cancel pressed while the export's ending is still being asked saves no fil
   status.release()
 
   // The record landing after Cancel hands nothing to the browser.
+  // Fixed wait for a non-event: the record landing after Cancel downloads nothing.
   await page.waitForTimeout(600)
   expect(downloads).toEqual([])
   await expect(page.getByText(/^Exported .*items/)).toHaveCount(0)
@@ -1390,6 +1391,7 @@ test("of two writes made before the first has landed, the second stands", async 
   // still shows, and used to be lost to the first landing after it.
   await page.getByRole("tab", { name: "Structure" }).click()
   await page.getByRole("tab", { name: "Data" }).click()
+  // Fixed wait for a non-event: the first tab's late landing does not take the page back.
   await page.waitForTimeout(2500)
   await expect(page.getByRole("tab", { name: "Data" })).toHaveAttribute("aria-selected", "true")
   await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=items")
@@ -1402,6 +1404,7 @@ test("of two writes made before the first has landed, the second stands", async 
   await page.getByRole("option", { name: "is NULL", exact: true }).click()
   await page.getByRole("button", { name: "Apply", exact: true }).click()
   await page.getByRole("button", { name: /^Remove the filter/ }).click()
+  // Fixed wait for a non-event: the removed filter does not come back.
   await page.waitForTimeout(2500)
   await expect(page.getByRole("group", { name: /^Filter:/ })).toHaveCount(0)
   await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=items")
@@ -2213,8 +2216,7 @@ test("the table editor, state by state @shots", async ({ page }) => {
       details: { items: { size: 3355443, dataSize: 2411725, indexSize: 1015808, owner: "app" } },
     })
     const shot = async (name: string) => {
-      await risen(page)
-      await page.waitForTimeout(300)
+      await stillFrame(page)
       await page.screenshot({ path: `${shots}/after-data-${name}-${width}.png` })
     }
     await page.goto(`${DATA}?schema=public`)
@@ -2260,9 +2262,12 @@ test("the table editor, state by state @shots", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     const never = hold()
     await mockEditor(page, { browseHeld: { table: "items", until: never.until } })
+    const browsing = page.waitForRequest((request) =>
+      new URL(request.url()).pathname.startsWith("/api/v1/databases/1/browse"),
+    )
     await page.goto(ITEMS)
     await expect(head(page)).toBeVisible()
-    await page.waitForTimeout(800)
+    await browsing
     await shot("loading")
     never.release()
     await page.unrouteAll({ behavior: "ignoreErrors" })

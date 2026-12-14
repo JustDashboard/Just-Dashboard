@@ -27,3 +27,42 @@ export const risen = (page: Page) =>
       await new Promise((landed) => requestAnimationFrame(landed))
     }
   })
+
+/**
+ * A frame worth a picture: the fonts are in, the page has risen, and nothing
+ * has changed for six frames in a row (no node or text written, no finite
+ * animation or transition running). A figure counting up writes its text on
+ * frames, and a pointer moved away fades its wash out, so both are waited out.
+ * A looping animation (a beam, a breathing dot) never ends and is not waited
+ * for. Bounded at ten seconds of frames: a page that polls may never be still
+ * for long, and a capture of it is still worth taking.
+ */
+export async function stillFrame(page: Page) {
+  await page.evaluate(() => document.fonts.ready)
+  await risen(page)
+  await page.evaluate(async () => {
+    let quiet = 0
+    const observer = new MutationObserver(() => {
+      quiet = 0
+    })
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    })
+    const moving = () =>
+      document
+        .getAnimations()
+        .some(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.effect?.getTiming().iterations !== Infinity,
+        )
+    for (let frame = 0; frame < 600 && quiet < 6; frame++) {
+      await new Promise((drawn) => requestAnimationFrame(drawn))
+      quiet = moving() ? 0 : quiet + 1
+    }
+    observer.disconnect()
+  })
+}

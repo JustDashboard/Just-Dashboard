@@ -1137,6 +1137,7 @@ test("the age is the oldest reading's, which is the five-minute certificate list
   // second apart, so the moment before the answers render cannot pass it.
   const age = header.getByText(/^Updated 1m [1-5]\ds ago$/)
   await expect(age).toBeVisible()
+  // Fixed wait for a non-event: the age does not fall back to "just now" a second later.
   await page.waitForTimeout(1_000)
   await expect(age).toBeVisible()
 })

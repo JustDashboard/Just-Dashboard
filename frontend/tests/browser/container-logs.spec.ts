@@ -523,6 +523,7 @@ test("a loop's last lines stay on the exit they were opened on as it restarts", 
     name: /^Last lines, the minute before its exit at \d{1,2}:\d{2}/,
   })
   await expect(held).toBeVisible()
+  // Fixed wait for a non-event: the popover is not read again for the next attempt.
   await page.waitForTimeout(500)
   expect(lastLines().map((one) => one.get("until"))).toEqual([opened])
 })

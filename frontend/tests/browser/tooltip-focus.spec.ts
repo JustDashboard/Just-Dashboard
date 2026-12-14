@@ -47,6 +47,7 @@ test("tabbing to an info mark below the fold shows its tooltip, and it stays", a
   const tooltip = page.getByRole("tooltip")
   await expect(tooltip).toBeVisible()
   // And it is still there once the scroll has long settled.
+  // Fixed wait for a non-event: the tooltip stays once the scroll has settled.
   await page.waitForTimeout(600)
   await expect(tooltip).toBeVisible()
   await expect(mark).toHaveAttribute("data-state", /open/)
