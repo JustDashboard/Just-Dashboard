@@ -242,8 +242,6 @@ function SiteCard({
     <ChoiceRow
       href={target.href}
       verb={target.verb}
-      // No arrow, at the operator's word: a card is plainly a press.
-      arrow={false}
       // Below the width the readings are drawn from, nothing stands in
       // `trailing`, and its gap would end the name short of the card's edge.
       className="@max-xl:pr-0"

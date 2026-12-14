@@ -763,7 +763,7 @@ function Identity({
  * port, protocol and who it answers for, where it is bound and how the owner
  * runs under them, and at the end where it answers, what the firewall does
  * and, where any socket has them, how many are connected. The row's verbs are
- * behind its `⋯`, after the arrow, as on every list of things you open.
+ * behind its `⋯`, last, as on every list of things you open.
  */
 function SocketRow({
   socket,

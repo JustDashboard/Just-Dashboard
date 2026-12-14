@@ -116,9 +116,11 @@ const CHOICE_ROW_EDGE = "relative isolate rounded-xl border bg-choice-surface"
  * The shape §12 settled on — the title is a real `<button>` carrying the verb
  * in its accessible name, and the press on the surrounding row is a
  * convenience for the pointer — with the one thing the reading register's row
- * does not have: an edge that answers the pointer, and an arrow that is always
- * drawn. A row that is a click target and looks exactly like a row that is a
- * reading is the other half of why the chooser read as a listing.
+ * does not have: an edge that answers the pointer. A row that is a click
+ * target and looks exactly like a row that is a reading is the other half of
+ * why the chooser read as a listing. The card's edge and its hover say it is
+ * a press; it draws no arrow (the standard's *No arrow on a card*, 14 Dec
+ * 2026: "it's self explanatory that you can click it").
  */
 export function ChoiceRow({
   workspaceItem,
@@ -134,7 +136,7 @@ export function ChoiceRow({
   disabled,
   busy,
   index,
-  arrow = true,
+  arrow = false,
   children,
   className,
 }: {
@@ -170,8 +172,8 @@ export function ChoiceRow({
   href?: string
   /**
    * A row that names something with nowhere to go yet — a service compose has
-   * not created. It keeps its card and its actions, and loses the arrow, the
-   * pointer and the control, because a card that looks pressable and does
+   * not created. It keeps its card and its actions, and loses the pointer and
+   * the control (and the arrow, where one is asked for), because a card that looks pressable and does
    * nothing is the defect `ChoiceCard`'s own `disabled` exists to prevent.
    */
   disabled?: boolean
@@ -190,10 +192,9 @@ export function ChoiceRow({
    */
   index?: number
   /**
-   * Draw the arrow at the row's end. Off where the row's verb is drawn as a
-   * button's face in `trailing` instead, which says more than an arrow: the
-   * operator asked for the Databases control center's found rows without
-   * one (24 Nov 2026).
+   * Draw an arrow at the row's end. Off by default: the operator decided a
+   * card or a row draws none (the standard's *No arrow on a card*). Kept for a
+   * row whose press goes somewhere a reader would not expect from its card.
    */
   arrow?: boolean
   /**

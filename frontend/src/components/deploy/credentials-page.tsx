@@ -736,7 +736,7 @@ export function CredentialsPage() {
  * keeps the second one.
  *
  * An App credential gets the card without its control: there is nothing on it
- * to edit. Its kind still lines up with the others', in the arrow's place.
+ * to edit. Its kind still lines up with the others'.
  */
 function CredentialCard({
   credential,

@@ -660,7 +660,7 @@ function CardGrid({ children }: { children: React.ReactNode }) {
  * the same credentials, the other name — and a new one can be made.
  *
  * It runs the page's width as cards (§16): each is a database, drawn as its
- * engine, and the ones that are places to go have the lit edge and the arrow.
+ * engine, and the ones that are places to go have the lit edge.
  * One with no connection yet keeps its card, quieter, with the verb that
  * gives it one; every card carries the mark, so the names start on one line.
  */

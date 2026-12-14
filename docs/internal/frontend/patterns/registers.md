@@ -143,8 +143,9 @@ Each of these is bought against a specific failure, and each is the smallest thi
   grid of twenty-two 13px names is a wall, and a flat row is the listing this register exists to stop
   a decision from looking like. Both keep §12's shape — the title is a real `<button>` carrying the
   verb in its accessible name, the surrounding press is a convenience for the pointer — and add the
-  two things a reading row does not have: an arrow that is always drawn, and an edge that answers the
-  pointer.
+  the thing a reading row does not have: an edge that answers the pointer. They drew an arrow at the
+  end too until the operator took it off every card and row (the standard's *No arrow on a card*,
+  14 Dec 2026).
 - **The lit edge.** `ui/spotlight-border.tsx` turns a card's whole one-pixel border from its own
   `--border` to `--flow-lit` while the pointer is on the card, with `transition-colors` and nothing
   else; a selected card keeps its full `--brand` edge. It began as Magic UI's `magic-card` with the

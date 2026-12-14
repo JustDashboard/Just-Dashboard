@@ -364,7 +364,6 @@ function CurrentSources({
               <ChoiceRow
                 key={source.id}
                 disabled
-                arrow={false}
                 verb={source.name}
                 leading={<ProductLogo size="sm" fallback={Rss} />}
                 title={source.name}

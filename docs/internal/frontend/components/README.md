@@ -64,7 +64,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `RowsSkeleton` | [List row](list-row.md) | `components/row-list.tsx` | Rows that have not arrived, at a `Row`'s own pitch, so a list is as tall loading as loaded. | keep |
 | `TABLE_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a table takes inside a plain panel, so its first column starts on the panel title's edge. | keep |
 | `useColumnWidth` | [List row](list-row.md) | `hooks/use-column-width.ts` | The width a list is drawn in, for a row that sets its readings beside its name or under it. | keep |
-| `ChoiceList`, `ChoiceRow` | [Card row](card-row.md) | `components/choice-row.tsx` | The card row you take: a project to enter, a site to open; the arrow always drawn. | keep |
+| `ChoiceList`, `ChoiceRow` | [Card row](card-row.md) | `components/choice-row.tsx` | The card row you take: a project to enter, a site to open; no arrow (the standard's *No arrow on a card*). | keep |
 | `GroupRule` | [Card row](card-row.md) | `components/choice-row.tsx` | What the next run of cards is and how many, as a rule over them. | keep |
 | `CONTROL` | [Card row](card-row.md) | `components/choice-row.tsx` | The selector for anything inside a card that owns its own press. | keep |
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
@@ -444,10 +444,10 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   and shows in how the two are composed and in their header heights.
 - `components/row-list.tsx` — `RowList` and `Row`: the list-of-rows you *read*. A leading mark, a
   title, an optional second line and whatever sits at the right edge; a row with `href` is a link
-  with a revealed arrow, with `onClick` a button, with neither inert.
+  (an arrow only where a caller asks for one), with `onClick` a button, with neither inert.
   Its counterpart is `ChoiceList`/`ChoiceRow` in `components/choice-row.tsx`, for a row you *take* — a
-  project to enter, a site to open, a stack to look inside. Same anatomy, plus an arrow that is
-  always drawn and a border that lights under the pointer. Which one a list gets is decided by
+  project to enter, a site to open, a stack to look inside. Same anatomy, plus a border that
+  lights under the pointer. Which one a list gets is decided by
   whether its rows are destinations, not by which register the page is in: see §15 pass 3 and the
   last subsection of §16 in `design-system.md`.
 - `components/modal.tsx` — `Modal` (the centred task surface) and `PaletteModal` (a search overlay whose

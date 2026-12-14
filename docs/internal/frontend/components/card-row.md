@@ -1,7 +1,7 @@
 # Card row
 
-A thing you open: a bordered, rounded row with a logo tile, a name over a mono line, state columns
-and an arrow (D5).
+A thing you open: a bordered, rounded row with a logo tile, a name over a mono line and state
+columns, and no arrow (D5).
 
 **Members:** `ChoiceList`, `ChoiceRow`, `ChoiceListSkeleton`, `GroupRule`, `useChoicePress`,
 `choicePress`, `CONTROL`, `CHOICE_ROW_BOX` (`components/choice-row.tsx`); `OpenCard`
@@ -36,9 +36,9 @@ pull requests, a drawing with its preview.
   `description` or `trailing`, outside the control, or into the verb as well.
 - `description`: one line under the title; `columns` sets them side by side for a list read down its
   columns.
-- `trailing`: readings and inline controls (a `Status`, a meter, a `Switch`), then the arrow, then
-  `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). **Verbs end → then ⋯**: an inline
-  control stands before the arrow, the menu is last. `OpenCard` draws the same order.
+- `trailing`: readings and inline controls (a `Status`, a meter, a `Switch`), then the arrow where
+  a caller asks for one, then `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). **Verbs end
+  → then ⋯**: an inline control stands before the arrow, the menu is last. `OpenCard` draws the same order.
 - `children`: a second band at the card's full width. Avoid it: a row with children is taller than
   its neighbours.
 
@@ -50,10 +50,10 @@ The box is `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) inside its 1px edge,
 | Prop | Does |
 | --- | --- |
 | `onSelect` / `href` | Chooses in place, or navigates |
-| `disabled` | Something with nowhere to go yet: keeps its card and actions, loses the arrow, the pointer and the control. Never fade a row with an opacity |
+| `disabled` | Something with nowhere to go yet: keeps its card and actions, loses the pointer and the control. Never fade a row with an opacity |
 | `busy` | A light runs round its edge while the thing works (§11 *live*) |
 | `index` | The arrival stagger; leave it out for a list under a poll |
-| `arrow` | `false` leaves the arrow out, where the row's verb is drawn as a button's face in `trailing` instead (the Databases control center's found rows), or where the operator asked for none (the Docker overview's container and project cards, `StackChoiceRow arrow`): *No arrow on a card* in the [standard](../standard.md) |
+| `arrow` | Draws an arrow at the row's end. Off by default and passed by no caller: a card's edge and hover say it opens (*No arrow on a card* in the [standard](../standard.md), product-wide since 14 Dec 2026) |
 | `workspaceItem` | The workspace's item id and name on the title control |
 
 ## The press
@@ -73,18 +73,18 @@ tab stop: the title is the keyboard's way in.
 ## OpenCard
 
 `OpenCard({ index, onOpen, href, title, titleHint, mark, aside, subtitle, media, menu, foot, arrow, children })`:
-`BlurFade`, the lit edge, the surface press, the title button, the arrow and the menu, in that order.
+`BlurFade`, the lit edge, the surface press, the title button and the menu, in that order.
 
 - `media`: a preview across the card's top (a drawing).
 - `aside`: a reading at the end of the name's line (how far a branch has drifted).
 - `subtitle`: the lines under the name.
 - `children`: the body; `foot`: the card's floor, pushed down so a run of cards lines its feet up.
 - `href` is what a modified press opens in a new tab; `onOpen` is the plain press.
-- `arrow={false}` drops the arrow (*No arrow on a card* in the standard); the menu, when there is
-  one, still ends the line.
+- `arrow` draws an arrow after the name. Off by default and passed by no caller (*No arrow on a
+  card* in the standard); the menu, when there is one, ends the line.
 
 `RepoCard` (Git), `DrawingCard` (Excalidraw), the Overview's workspace card and Intrusion's engine
-cards (`security/intrusion-overview.tsx`, no arrow; a reader's Suricata card, which opens nothing,
+cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing,
 is a plain card on the same ground instead) use it. The deploy
 and database fleet cards still carry the shell by hand.
 
@@ -111,7 +111,7 @@ a long one. A description may wrap on a phone where the sentence *is* the thing 
 
 ## Accessibility
 
-The title control carries the verb; the arrow is `aria-hidden`; the actions are their own controls
+The title control carries the verb; an arrow, where one is drawn, is `aria-hidden`; the actions are their own controls
 and their presses never reach the card. A `ChoiceList` takes an `aria-label` when the page has more
 than one.
 

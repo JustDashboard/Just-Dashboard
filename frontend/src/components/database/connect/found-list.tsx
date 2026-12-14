@@ -433,7 +433,6 @@ function Reported({ waiting, found }: { waiting: WaitingServer[]; found: Found }
               disabled={!host}
               onSelect={() => host && found.askHost(host)}
               verb={`Connect ${server.name}`}
-              arrow={false}
               leading={<EngineMark engine={engine} size="sm" />}
               title={
                 <>
@@ -515,7 +514,6 @@ function FoundRow({
       // the form.
       onSelect={() => (wantsPassword ? found.ask(instance) : found.act(instance))}
       verb={words.verb}
-      arrow={false}
       leading={<EngineMark engine={engine} size="sm" />}
       title={
         <span title={instance.name}>

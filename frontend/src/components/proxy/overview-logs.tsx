@@ -117,7 +117,6 @@ export function OverviewLogs({
           <ChoiceList aria-label="Logs">
             {views.includes("requests") && (
               <ChoiceRow
-                arrow={false}
                 leading={<ProductLogo size="sm" fallback={ChartActivity} />}
                 title="Requests"
                 verb="Open Traffic"
@@ -127,7 +126,6 @@ export function OverviewLogs({
             )}
             {views.includes("errors") && (
               <ChoiceRow
-                arrow={false}
                 leading={<ProductLogo size="sm" fallback={Warning} />}
                 title="Errors"
                 verb="Open the error logs"
@@ -142,7 +140,7 @@ export function OverviewLogs({
               />
             )}
             {sources.map((source) => (
-              <SourceCard key={source.id} source={source} fallback="Log" arrow={false} />
+              <SourceCard key={source.id} source={source} fallback="Log" />
             ))}
           </ChoiceList>
         ) : (

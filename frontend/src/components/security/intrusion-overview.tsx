@@ -202,7 +202,6 @@ function EngineCard({
       index={index}
       onOpen={onOpen}
       title={engine.name}
-      arrow={false}
       mark={mark}
       aside={<Status truncate tone={engine.tone} label={engine.word} className="text-xs" />}
       subtitle={reads}

@@ -53,10 +53,10 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
  * One row: a leading mark, a title with an optional second line, and whatever
  * sits at the right edge — a `Status`, a `Tag`, a figure, a menu.
  *
- * A row with an `href` is a link and the whole row is the target; the arrow
- * appears through `rowReveal` so it is permanently visible on touch, unless
- * `arrow` is off where the operator asked for none (the Docker overview). A row
- * with `onClick` is a button. A row with neither is inert, and takes no hover.
+ * A row with an `href` is a link and the whole row is the target. It draws no
+ * arrow unless `arrow` asks for one (the standard's *No arrow on a card*); the
+ * arrow then appears through `rowReveal`, so it is permanently visible on
+ * touch. A row with `onClick` is a button. A row with neither is inert, and takes no hover.
  *
  * Inside a plain `Panel` the row's wash extends a step past the text on both
  * sides, so the hover reads as a highlight behind the words rather than a bar
@@ -76,7 +76,7 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
 export function Row({
   href,
   onClick,
-  arrow = true,
+  arrow = false,
   current,
   leading,
   title,
@@ -89,7 +89,7 @@ export function Row({
 }: Omit<React.ComponentProps<"li">, "title" | "onClick" | "children"> & {
   href?: string
   onClick?: () => void
-  /** The revealed arrow of a link row; off where the rows are plainly presses. */
+  /** The revealed arrow of a link row. Off by default: a row is plainly a press. */
   arrow?: boolean
   /** This row is the one open beside the list: `aria-current` and the selection ground. */
   current?: boolean
