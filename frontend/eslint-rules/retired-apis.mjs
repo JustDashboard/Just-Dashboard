@@ -47,13 +47,20 @@ const RETIRED_MODULES = {
   "@/components/deploy/fact-line": "Import FactLine and Fact from components/fact-line.",
   "@/components/network/install": "Import the install hand-off from components/install-handoff.",
 }
-/** Names a module no longer gives, though the module stays for its other exports. */
+/**
+ * Names a module no longer gives, though the module stays for its other
+ * exports: refused when imported or re-exported from it, and when the module
+ * gives one again.
+ */
 const RETIRED_FROM = {
+  __proto__: null,
   "@/components/database/home/readings": {
+    __proto__: null,
     compact: "Use `compactCount(value, { exactBelow: 10_000 })` from lib/format.",
     ago: "Import `ago` from lib/format.",
   },
   "@/components/network/gateway/reading": {
+    __proto__: null,
     compact: "Use `compactCount` from lib/format.",
   },
 }
@@ -239,6 +246,8 @@ const rule = {
         context.report({ node, message: `[${id}] ${RULES[id].message}${says ? ` ${says}` : ""}` })
     }
     const page = /\.tsx$/.test(filename) || src("app[\\\\/]").test(filename)
+    // The names this file may no longer give, when it is a module that gave them.
+    const given = RETIRED_FROM[moduleOf(`./${path.basename(filename)}`, filename)]
 
     const classList = (node, text) => {
       if (typeof text !== "string" || text.length === 0) return
@@ -297,6 +306,10 @@ const rule = {
         const from = node.source && moduleOf(node.source.value, filename)
         if (from && RETIRED_MODULES[from])
           report("retired-name", node.source, RETIRED_MODULES[from])
+        for (const specifier of (from && node.specifiers) || []) {
+          const gone = RETIRED_FROM[from]?.[specifier.local.name ?? specifier.local.value]
+          if (gone) report("retired-name", specifier, gone)
+        }
       },
       ImportExpression(node) {
         const from = node.source.type === "Literal" && moduleOf(node.source.value, filename)
@@ -308,6 +321,7 @@ const rule = {
         const exported = node.exported.name ?? node.exported.value
         const name = RETIRED_NAMES[local] ? local : exported
         if (RETIRED_NAMES[name]) report("retired-name", node, RETIRED_NAMES[name].says)
+        if (given?.[exported]) report("retired-name", node, given[exported])
       },
       // A retired name declared again is the copy coming back.
       "FunctionDeclaration, VariableDeclarator"(node) {
@@ -322,6 +336,7 @@ const rule = {
           "ExportNamedDeclaration"
         if (retired && !COPY_CONTROL.test(name) && (exported || !retired.home))
           report("retired-name", node.id, retired.says)
+        if (exported && given?.[name]) report("retired-name", node.id, given[name])
         if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
           report("list-skeleton", node.id)
         if (COPY_CONTROL.test(name)) report("copy-control", node.id)

@@ -130,7 +130,8 @@ copy control declared beside its caller), `list-skeleton` (a list of cards imita
 `sweep` (a sweep bar by hand), `status-dot` (a status dot by hand), `stat-grid` (a row of tiles
 outside Metrics, a container's page, a log lens and the Security day counts), `icon-button` (an icon-only button),
 `back-link` (a back link built as a constant), `route-params` (a route segment decoded by hand) and
-`retired-name` (a shim, re-export or label helper retired once its callers moved).
+`retired-name` (a shim, a re-export, a label helper or a module's old name, retired once its
+callers moved).
 Each message names the replacement and its page under `components/`. A file not yet held to an id is
 listed in `eslint.config.mjs` with its reason, and the list only shrinks.
 
