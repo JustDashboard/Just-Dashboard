@@ -389,7 +389,7 @@ export function Networks() {
               framed
             >
               <PanelHeader title="Networks" count={networks.length}>
-                <ChipStrip aria-label="Made by" className={cn("mr-auto", CHIPS_WRAP)}>
+                <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
                   {OWNER_KINDS.map(({ kind, label, title }) => {
                     const count = counts[kind] ?? 0
                     if (count === 0 && shelf !== kind) return null
@@ -503,7 +503,7 @@ export function Networks() {
               className="scroll-mt-4"
             >
               <PanelHeader title="Containers" count={containers.length}>
-                <ChipStrip aria-label="Which containers" className={cn("mr-auto", CHIPS_WRAP)}>
+                <ChipStrip aria-label="Which containers" bleed={false} className={CHIPS_WRAP}>
                   {LENSES.map(({ value, label, title, tone }) => {
                     const count = lensCounts[value]
                     if (count === 0 && lens !== value) return null
@@ -607,10 +607,12 @@ export function Networks() {
 /**
  * A run of chips that wraps on a phone. `ChipStrip` scrolls sideways there,
  * which on this page cut the last owner off at the edge of a panel that has
- * the height to spare: five chips are two short lines.
+ * the height to spare: five chips are two short lines, 16px apart so the
+ * 44px press boxes a finger gets meet rather than overlap. The strip's own
+ * room above and below is left to it: that is where those boxes are. It
+ * stays in its box (`bleed={false}`), so no press box reaches past it.
  */
-const CHIPS_WRAP =
-  "max-sm:mx-0 max-sm:my-0 max-sm:flex-wrap max-sm:overflow-visible max-sm:px-0 max-sm:py-0"
+const CHIPS_WRAP = "mr-auto max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
 
 /**
  * The line's verdict: the pool spent or nearly, which is what fails the next

@@ -1013,10 +1013,7 @@ function RequestFilterBar({
             the field it takes two shares to the field's one — the field is
             usable at its floor, and the chips are what the reader is reading. */}
         {chips.length + methodChips.length > 0 && (
-          <ChipStrip
-            bleed={false}
-            className="scroll-affordance flex-2 max-sm:flex-1 sm:flex-nowrap sm:overflow-x-auto"
-          >
+          <ChipStrip bleed={false} oneLine className="scroll-affordance flex-2 max-sm:flex-1">
             {chips}
             {methodChips}
           </ChipStrip>

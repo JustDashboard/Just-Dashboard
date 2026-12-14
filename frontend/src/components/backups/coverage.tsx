@@ -112,7 +112,10 @@ export function CoveragePanel({
             </FilterChip>
             {kinds.length > 1 && (
               <>
-                <span className="mx-1 h-4 shrink-0 border-l border-hairline" aria-hidden />
+                <span
+                  className="box-content h-4 w-px shrink-0 bg-hairline bg-clip-content px-1"
+                  aria-hidden
+                />
                 <FilterChip selected={kind === "all"} onClick={() => onKind("all")}>
                   All kinds
                 </FilterChip>

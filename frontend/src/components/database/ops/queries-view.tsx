@@ -231,7 +231,8 @@ export function DatabaseQueries({
         <ChipStrip
           aria-label="Which statements"
           bleed={false}
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1 sm:flex-nowrap sm:overflow-x-auto"
+          oneLine
+          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem]"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest

@@ -633,24 +633,30 @@ export function ApiKeysView({
                 )}
               </div>
               {usable.length > 0 && (
-                <ChipStrip role="group" aria-label="Show" className="pt-3 pb-1">
-                  {SCOPES.map(({ key, label, warn }) => {
-                    const count = candidates.filter((token) => inKeyFilter(token, key, now)).length
-                    if (key !== "all" && count === 0 && scope !== key) return null
-                    return (
-                      <FilterChip
-                        key={key}
-                        selected={scope === key}
-                        onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-                      >
-                        {label}
-                        <ChipCount className={cn(warn && count > 0 && "text-warning opacity-100")}>
-                          {count}
-                        </ChipCount>
-                      </FilterChip>
-                    )
-                  })}
-                </ChipStrip>
+                // The space is the box's: the strip's own padding is the room
+                // its chips' press boxes take under a finger (`ChipStrip`).
+                <div className="pt-3 pb-1">
+                  <ChipStrip role="group" aria-label="Show">
+                    {SCOPES.map(({ key, label, warn }) => {
+                      const count = candidates.filter((token) =>
+                        inKeyFilter(token, key, now),
+                      ).length
+                      if (key !== "all" && count === 0 && scope !== key) return null
+                      return (
+                        <FilterChip
+                          key={key}
+                          selected={scope === key}
+                          onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
+                        >
+                          {label}
+                          <ChipCount className={cn(warn && count > 0 && "text-warning")}>
+                            {count}
+                          </ChipCount>
+                        </FilterChip>
+                      )
+                    })}
+                  </ChipStrip>
+                </div>
               )}
               {usable.length === 0 ? (
                 <EmptyState

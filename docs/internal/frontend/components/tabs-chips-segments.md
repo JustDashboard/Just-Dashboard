@@ -169,7 +169,7 @@ is in its name ("Project: shop").
 **Anatomy.** 28px, squared (`rounded-md`), the hint size (12px), an edge at rest
 (`--input`) and, chosen, the chosen fill (`bg-chosen`) in place of the edge, the face a chosen segment
 has. It presses as 44px under a finger
-(`hit-area`) without growing the row. Pill shapes are reserved for nothing.
+(`hit-area`) without growing the row, in a phone's scrolling strip too (below). Pill shapes are reserved for nothing.
 
 `ChipCount` is the count after a chip's or a tab's label: tabular, the micro size, in `--faint`
 (4.5:1 on every ground a chip sits on) and in the label's own ink inside a chosen chip, tab or
@@ -185,12 +185,55 @@ for the focus ring, and inside a `space-y` stack that negative margin replaced t
 certificate sources sat flush on the first certificate (PGP-06). On a phone the ring is drawn inside
 the chip instead. It scrolls sideways only (`overflow-y: hidden`): under a finger a chip's 44px press
 box reaches 8px past its 28px face, and a strip that scrolled both ways moved up and down under a
-thumb swiping it along. The strip clips that reach; one that wants all of it makes room with padding
-its own margin takes back, as the Images toolbar's does, where its parent is not a `space-y` stack.
+thumb swiping it along. The strip clipped that reach but still held the part below as content (36px
+of scroller showing 28, until 0.9.3), so a chip pressed only as its face. Under a finger the strip
+now makes the room itself, at every width: 8px of padding above and below, 16px taken back by its top
+margin only (so a `space-y` stack's gap below it stays its own, PGP-06), and drawn 8px lower
+(`top`). It is its line in the layout, where it was (a strip that wraps from `sm` too), and every
+press box is all of 44px inside the scroller, as the touch standard asks
+([`layout-phone.md`](../foundations/layout-phone.md)). Its padding is drawn over its neighbours, so
+the strip presses nothing itself (`pointer-events: none`, its children `auto`), and a neighbour's
+press box under it keeps its presses. A swipe lands on what is under the thumb, so one that started
+between two chips, or in the bleed before the first, fell through to the page and the strip did not
+move: each chip's press box reaches a pixel past half the gap to the next (`--strip-gap`, 6px; Ports
+spaces its runs 12px apart and says so there rather than with a `gap-x-*` of its own), 4px inside a
+`role="group"` of chips, and the first's and the last's reach into the strip's bleed or its own
+padding, which it names as `--strip-edge`, also where a group opens or closes the strip. An empty
+`aria-hidden` rule between two runs takes the line's 44px and the gap on each side; one that stands
+further off pads itself (`box-content px-1 bg-clip-content`, Backups' coverage and the log lens)
+rather than taking a margin nothing covers. A caller that bleeds by another amount sets
+`--strip-edge` rather than its own margin and padding (a webhook's deliveries in a sheet, 16px; the
+lifecycle feed, 8px), a strip in a bar that pads its own ends names that padding (the log lens and a
+database's statements, 8px), and a strip that wraps on a phone sets it to nothing. The press boxes
+lie under every face (`z-index: -1` inside the strip's `isolation`), and a group of chips presses
+nothing itself: a box drawn later used to lie over its neighbour's face, so in a strip wrapped from
+`sm` (6px between its lines) the foot of every chip on a line pressed the chip below it. All of it is
+the `[data-chip-strip]` rules under `@media (pointer: coarse)` in `globals.css`, unlayered so a
+caller's own `py-*` does not undo the room; the strip's position and top margin and its children's
+`pointer-events` are the rules' too, so a strip that should stick or hide stands in a box that does. `pointer: coarse` is the primary pointer, as `hit-area` reads it:
+a mouse's press box is the chip's face, so under one (a touch laptop driven by its touchpad too) the
+strip is the plain 28px scroller it always was, and a wheel anywhere over it scrolls it. A
+`scroll-affordance` strip draws its edges the chips' height. A strip that wants space around it
+stands in a box that has it (API keys, the database access lists, CrowdSec), and a bar that took its
+height from the strip's padding holds it with a `min-h` (the log lens bar). A strip that wraps on a
+phone (Docker Networks' owner and container chips) puts its lines 16px apart (`max-sm:gap-y-4`), so
+the boxes meet rather than overlap.
+
+A strip in a bar beside other controls (the log lens, a database's statements, a project's request
+log) stays one scrolling line from `sm` up too: `oneLine`.
+
+`touch-targets-pages.spec.ts` holds each strip on the Sites, Containers and Images lists to one 28px
+line in the layout with nothing more inside it and every chip in it to a 44px press box, a swipe
+from a chip, a gap or the bleed to moving the strip, every point along the line of the Ports,
+Backups and Audit strips (a wider gap, a rule, a group at either end) to landing in the strip, a
+wheel over a gap on a narrow window under a mouse to scrolling it, and at 820 under a finger the
+lens's one-line strip to 44px press boxes and Audit's wrapped strip to its lines' footprint and
+every point of every face to pressing its own chip.
 
 | Prop | What it does |
 | --- | --- |
 | `bleed` | `true` (the default) reaches the page's gutter on a phone; `false` keeps the strip in its box, for a strip inside a form, a dialog, a pane or a rail. |
+| `oneLine` | One line that scrolls sideways at every width, for a strip in a bar beside other controls. |
 | `role="group"` and `aria-label` | Name the run when the chips are a question of their own ("Which extensions are listed"). |
 
 ```tsx

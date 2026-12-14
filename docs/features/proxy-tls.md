@@ -21,7 +21,7 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="../readme/proxy-sites.png"><img src="../readme/proxy-sites.png" alt="The sites page with traffic, certificates and applications over every site as one row"></a>
+<a href="../readme/proxy-sites.png"><img src="../readme/proxy-sites.png" alt="The sites page: every site one row with its hour, TLS, certificate and state, the chips counting what needs looking at"></a>
 <p align="center"><b>Sites</b><br><sub>Ordinary config, with a builder beside it</sub></p>
 </td>
 <td width="50%" valign="top">

@@ -109,11 +109,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "Open tcp 127.0.0.1:3000"': 1,
     },
   },
-  proxy__sites: {
-    "label-content-name-mismatch": {
-      'a "Open app.example.com"': 1,
-    },
-  },
   "system-users__groups": {
     "label-content-name-mismatch": {
       'button "Only the groups that reach root"': 1,

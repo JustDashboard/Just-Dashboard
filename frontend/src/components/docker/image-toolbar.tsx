@@ -131,12 +131,7 @@ export function ImageToolbar({
         </div>
       }
       chips={
-        // On a phone the strip scrolls sideways, and a chip's 44px press box
-        // reaches 8px past its 28px face, which the strip clips (`ChipStrip`).
-        // Here it has room for all of it: padding the margin takes back, so
-        // nothing moves. It is not `ChipStrip`'s own, because a negative
-        // margin there would replace the gap of a stack the strip stands in.
-        <ChipStrip role="group" aria-label="Filters" className="max-sm:-my-2 max-sm:py-2">
+        <ChipStrip role="group" aria-label="Filters">
           {USES.map(({ value, label, dot }) => {
             const count = counts[value]
             if (value !== "running" && count === 0 && use !== value) return null
