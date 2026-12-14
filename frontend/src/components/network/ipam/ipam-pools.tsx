@@ -154,7 +154,11 @@ function PoolCard({
   const blocks = (value: string) =>
     `${exact(value)} ${BigInt(value) === BigInt(1) ? "block" : "blocks"}`
   return (
-    <div data-slot="pool" className="min-w-0 space-y-1">
+    <section
+      data-slot="pool"
+      aria-label={`${pool.name}, ${pool.prefix}`}
+      className="min-w-0 space-y-1"
+    >
       <div className="flex h-7 min-w-0 items-center gap-3">
         <h3 className="flex min-w-0 flex-1 items-baseline gap-2 text-body font-medium">
           <span className="truncate">{pool.name}</span>
@@ -216,7 +220,7 @@ function PoolCard({
           </span>
         )}
       </p>
-    </div>
+    </section>
   )
 }
 

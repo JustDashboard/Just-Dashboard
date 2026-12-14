@@ -458,14 +458,13 @@ test("Control says what each verb and signal does, and sends them through system
   await expect.poll(() => mocks.actions).toContain("nginx.service/freeze")
 })
 
-test("before a second read, the band says it is measuring", async ({ page }) => {
+test("before a second read, the table's foot says the shares are coming", async ({ page }) => {
   await mockServices(page, {
     ...SYSTEMD_LIST,
     ratesReady: false,
     units: UNITS.map((u) => ({ ...u, cpuReady: false })),
   })
   await page.goto("/processes/services")
-  await expect(page.getByText("Measuring the first interval…")).toBeVisible()
   await expect(page.locator("[data-slot='panel-footer']")).toContainText(
     "processor shares arrive with the second read",
   )
