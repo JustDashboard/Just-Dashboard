@@ -270,12 +270,22 @@ describe("retired APIs", () => {
       expect(retiredName(`export { X } from "@/components/${shim}"`)).toBe(1)
       expect(retiredName(`export * from "@/components/${shim}"`)).toBe(1)
       expect(retiredName(`const m = import("@/components/${shim}")`)).toBe(1)
+      expect(retiredName(`type M = typeof import("@/components/${shim}")`)).toBe(1)
+      // The same module, spelled with its extension, its index or a detour.
+      expect(retiredName(`import { X } from "@/components/${shim}.tsx"`)).toBe(1)
+      expect(retiredName(`import { X } from "@/components/${shim}/index"`)).toBe(1)
+      expect(retiredName(`import { X } from "@/components/ui/../${shim}"`)).toBe(1)
     }
     // A relative path is the module it names.
     const beside = "src/components/deploy/insights.tsx"
     expect(retiredName(`import { Fact } from "./fact-line"`, beside)).toBe(1)
     expect(retiredName(`import { Fact } from "../fact-line"`, beside)).toBe(0)
     expect(retiredName(`import { Fact } from "@/components/fact-line"`, beside)).toBe(0)
+    expect(retiredName(`import { Fact } from "./fact-line/index.tsx"`, beside)).toBe(1)
+    // From outside src/, by the path into it.
+    expect(
+      retiredName(`import { X } from "../src/components/network/install"`, "scripts/x.ts"),
+    ).toBe(1)
   })
 
   test("retired-name: each retired name is refused but from its home", () => {
@@ -291,8 +301,29 @@ describe("retired APIs", () => {
       // Imported from its home and handed on: the hand-on is the shim coming back.
       expect(retiredName(`import { ${name} } from "${home}"\nexport { ${name} }`)).toBe(1)
       expect(retiredName(`export { ${name} } from "${home}"`)).toBe(1)
+      expect(retiredName(`export { ${name} as Y } from "${home}"`)).toBe(1)
       expect(retiredName(`export { Y as ${name} } from "./y"`)).toBe(1)
+      expect(retiredName(`export * as ${name} from "./y"`)).toBe(1)
+      // The home by another spelling is the home.
+      expect(retiredName(`import { ${name} } from "${home}.tsx"`)).toBe(0)
+      expect(retiredName(`import { ${name} } from "${home}/index"`)).toBe(0)
     }
+    // Every name of a home handed on at once.
+    expect(retiredName(`export * from "@/components/code"`)).toBe(1)
+    expect(retiredName(`export * from "../lib/password"`, "src/components/x.tsx")).toBe(1)
+    expect(retiredName(`export * from "@/components/fact-line"`)).toBe(0)
+    // A home is the home of its own names, not of the others.
+    expect(retiredName(`export const CODE = /x/`, "src/components/copy.tsx")).toBe(1)
+    expect(retiredName(`const X = 1\nexport { X as CopyButton }`, "src/lib/password.ts")).toBe(1)
+    expect(
+      retiredName(
+        `import { Fact } from "@/components/deploy/fact-line"`,
+        "src/components/code.tsx",
+      ),
+    ).toBe(1)
+    expect(
+      retiredName(`import { CODE } from "@/components/somewhere"`, "src/components/copy.tsx"),
+    ).toBe(1)
     // The old homes, by name.
     expect(retiredName(`import { CopyButton } from "@/components/account-link/link-panel"`)).toBe(1)
     expect(retiredName(`import { CODE, ShellWords } from "@/components/deploy/run-evidence"`)).toBe(
@@ -319,14 +350,18 @@ describe("retired APIs", () => {
       ),
     ).toBe(0)
     expect(retiredName(`export function generatePassword() {}`, "src/lib/password.ts")).toBe(0)
-    // A name on Object's prototype is not a retired one.
+    // A name on Object's prototype is not a retired one, nor a module named so.
     expect(retiredName(`import { toString, constructor } from "@/lib/x"`)).toBe(0)
+    expect(retiredName(`import { a } from "constructor"\nexport * from "toString"`)).toBe(0)
   })
 
   test("retired-name: a retired name declared again is refused", () => {
     for (const name of ["updatedLabel", "testedLabel", "CODE", "ShellWords", "generatePassword"]) {
       expect(retiredName(`export const ${name} = (at) => at`)).toBe(1)
       expect(retiredName(`export function ${name}(at) { return at }`)).toBe(1)
+      expect(retiredName(`export default function ${name}(at) { return at }`)).toBe(1)
+      expect(retiredName(`export class ${name} {}`)).toBe(1)
+      expect(retiredName(`export declare function ${name}(at: number): number`)).toBe(1)
     }
     // A name with a home is someone else's when it is only local.
     expect(retiredName(`const CODE = /\\.ts$/`, "scripts/move-files.ts")).toBe(0)
