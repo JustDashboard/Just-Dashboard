@@ -270,13 +270,29 @@ test.describe("under a finger at 390", () => {
     await page.mouse.wheel(0, 60)
     await page.waitForTimeout(300)
     expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
+
+    // The strip presses nothing itself on a phone (its padding is drawn over
+    // its neighbours), so a thumb dragged along a chip must still move it.
+    const chip = (await strip.getByRole("button").nth(1).boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+    const at = { x: Math.round(chip.x + chip.width / 2), y: Math.round(chip.y + chip.height / 2) }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] })
+    for (let step = 1; step <= 12; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: at.x - step * 10, y: at.y }],
+      })
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+    expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
   })
 
   // A chip's press box reached 8px under its face, which the strip clipped
-  // but still held as content: 36px of scroller showing 28. The strip now
-  // holds a press box to the room it has, so each one is its line's height
-  // in the layout and holds nothing more, whether it makes room (Images) or
-  // not (Sites, Containers).
+  // but still held as content: 36px of scroller showing 28, and the chip
+  // pressed as its face. The strip makes the room itself now, so each one is
+  // its line's height in the layout, holds nothing more, and every chip in it
+  // presses as 44px under a finger.
   for (const [path, mock] of [
     ["/proxy/sites", mockShowcase],
     ["/docker/containers", mockContainers],
@@ -304,10 +320,11 @@ test.describe("under a finger at 390", () => {
       )
       for (const strip of read) {
         expect(strip.scrolls, `${strip.label} scrolls sideways`).toBe(true)
-        expect(strip.footprint, `${strip.label}'s height in the layout`).toBe(28)
+        expect(strip.footprint, `${strip.label}'s height in the layout`).toBeCloseTo(28, 1)
         expect(strip.grown, `${strip.label} holds more than it shows`).toBe(0)
       }
       await expectTargets(strips, `${path} chips`)
+      expect(await smallTargets(strips, 44), `${path}: chips under 44px`).toEqual([])
     })
   }
 

@@ -1505,6 +1505,20 @@
   background-attachment: local, local, scroll, scroll;
 }
 
+/* A chip strip on a phone pads 8px above and below its chips for their press
+   boxes, over its neighbours (`ChipStrip`'s ROOM in components/chips.tsx), so
+   its edges are drawn the height of the chips' line, not over the rule or the
+   row beside it. */
+@media (width < 40rem) {
+  [data-chip-strip].scroll-affordance {
+    background-size:
+      28px calc(100% - 1rem),
+      28px calc(100% - 1rem),
+      24px calc(100% - 1rem),
+      24px calc(100% - 1rem);
+  }
+}
+
 /* A table is a region, and a region takes an edge.
  *
  * §2 says a block on a page is plain unless it can say why it needs one. A

@@ -607,10 +607,11 @@ export function Networks() {
 /**
  * A run of chips that wraps on a phone. `ChipStrip` scrolls sideways there,
  * which on this page cut the last owner off at the edge of a panel that has
- * the height to spare: five chips are two short lines.
+ * the height to spare: five chips are two short lines, 16px apart so the
+ * 44px press boxes a finger gets meet rather than overlap. The strip's own
+ * room above and below is left to it: that is where those boxes are.
  */
-const CHIPS_WRAP =
-  "max-sm:mx-0 max-sm:my-0 max-sm:flex-wrap max-sm:overflow-visible max-sm:px-0 max-sm:py-0"
+const CHIPS_WRAP = "max-sm:mx-0 max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible max-sm:px-0"
 
 /**
  * The line's verdict: the pool spent or nearly, which is what fails the next

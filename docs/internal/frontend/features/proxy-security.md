@@ -97,7 +97,9 @@ requests go, then its hour in words (`HourWords`: requests an hour and the 5xx s
 nginx or the ingress container is, since `/proxy/traffic` covers both), ports, TLS, certificate and
 state in aligned columns, every verb in its menu. Where a column is off the row (the hour below `xl`,
 the expiry below `lg`), the line under the title says it instead: the hour always, the expiry only
-for a certificate due or past renewal; the row keeps its one height. New site is the line's command, Import and Export all
+for a certificate due or past renewal, in place of a kind the tile already says (its engine and the
+application whose logo it draws; an owner or a leftover keeps its words), and the route takes what is
+left; on a phone with both, the route gives way. The row keeps its one height. New site is the line's command, Import and Export all
 are behind its menu, and under the list a line saying what an unknown host gets
 (`UnknownHostsFact`, leading to Configuration → Settings, where the catch-all is a section saved
 by the page's bar), then Password files (`auth-files-panel.tsx`), Access lists (`access-lists-panel.tsx`), the URL resolver

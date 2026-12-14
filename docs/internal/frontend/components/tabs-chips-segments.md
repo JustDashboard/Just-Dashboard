@@ -169,8 +169,7 @@ is in its name ("Project: shop").
 **Anatomy.** 28px, squared (`rounded-md`), the hint size (12px), an edge at rest
 (`--input`) and, chosen, the chosen fill (`bg-chosen`) in place of the edge, the face a chosen segment
 has. It presses as 44px under a finger
-(`hit-area`) without growing the row, except in a phone's scrolling strip that has no room for it
-(below). Pill shapes are reserved for nothing.
+(`hit-area`) without growing the row, in a phone's scrolling strip too (below). Pill shapes are reserved for nothing.
 
 `ChipCount` is the count after a chip's or a tab's label: tabular, the micro size, in `--faint`
 (4.5:1 on every ground a chip sits on) and in the label's own ink inside a chosen chip, tab or
@@ -186,14 +185,21 @@ for the focus ring, and inside a `space-y` stack that negative margin replaced t
 certificate sources sat flush on the first certificate (PGP-06). On a phone the ring is drawn inside
 the chip instead. It scrolls sideways only (`overflow-y: hidden`): under a finger a chip's 44px press
 box reaches 8px past its 28px face, and a strip that scrolled both ways moved up and down under a
-thumb swiping it along. The strip clipped that reach but still held it as content (36px of scroller
-showing 28, until 0.9.3), so on a phone a press box in the strip reaches only as far past its face as
-the strip has room for, `--chip-room`, which is none unless the strip names it: its chips press as
-their 28px faces. One that wants all of the 44px makes room with padding (its own margin takes it
-back, as the Images toolbar's does, where its parent is not a `space-y` stack; or padding of its own
-inside a pane) and names it, `max-sm:[--chip-room:0.5rem]`. `touch-targets-pages.spec.ts` holds
-each strip on the Sites, Containers and Images lists to one 28px line in the layout with nothing
-more inside it.
+thumb swiping it along. The strip clipped that reach but still held the part below as content (36px
+of scroller showing 28, until 0.9.3), so a chip pressed only as its face. On a phone the strip now
+makes the room itself: 8px of padding above and below, 16px taken back by its top margin only (so a
+`space-y` stack's gap below it stays its own, PGP-06), and drawn 8px lower (`top`). It is its 28px
+line in the layout, where it was, and every press box is all of 44px inside the scroller, as the
+touch standard asks ([`layout-phone.md`](../foundations/layout-phone.md)). Its padding is drawn over
+its neighbours, so the strip presses nothing itself (`pointer-events: none`, its children `auto`);
+a `scroll-affordance` strip draws its edges the chips' height (`globals.css`). A caller's own
+vertical padding or margin on a phone would undo the room, so a strip that wants space around it
+stands in a box that has it (API keys, the database access lists, CrowdSec), and a bar that took its
+height from the strip's padding holds it with a `min-h` (the log lens bar). A strip that wraps on a
+phone (Docker Networks' owner and container chips) puts its lines 16px apart (`max-sm:gap-y-4`), so the
+boxes meet rather than overlap. `touch-targets-pages.spec.ts` holds each strip on the Sites,
+Containers and Images lists to one 28px line in the layout with nothing more inside it, and every
+chip in it to a 44px press box.
 
 | Prop | What it does |
 | --- | --- |

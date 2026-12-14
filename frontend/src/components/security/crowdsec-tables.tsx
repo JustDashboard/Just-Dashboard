@@ -161,18 +161,22 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
         }
       />
       {(counts.manual > 0 || counts.lists > 0) && (
-        <ChipStrip role="group" className="px-5 pb-3 [--chip-room:0.5rem]" aria-label="Who decided">
-          {ORIGIN_CHIPS.filter((chip) => chip.id === "all" || counts[chip.id] > 0).map((chip) => (
-            <FilterChip
-              key={chip.id}
-              selected={origin === chip.id}
-              onClick={() => setOrigin(chip.id)}
-            >
-              {chip.label}
-              <ChipCount>{counts[chip.id]}</ChipCount>
-            </FilterChip>
-          ))}
-        </ChipStrip>
+        // The space below is the box's: the strip's own padding is the room
+        // its chips' press boxes take on a phone (`ChipStrip`).
+        <div className="pb-3">
+          <ChipStrip role="group" className="px-5" aria-label="Who decided">
+            {ORIGIN_CHIPS.filter((chip) => chip.id === "all" || counts[chip.id] > 0).map((chip) => (
+              <FilterChip
+                key={chip.id}
+                selected={origin === chip.id}
+                onClick={() => setOrigin(chip.id)}
+              >
+                {chip.label}
+                <ChipCount>{counts[chip.id]}</ChipCount>
+              </FilterChip>
+            ))}
+          </ChipStrip>
+        </div>
       )}
       {lists && (
         <p data-slot="blocklist-line" className="px-5 pb-3 text-hint text-muted-foreground">

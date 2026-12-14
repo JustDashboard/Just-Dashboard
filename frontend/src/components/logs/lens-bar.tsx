@@ -262,7 +262,10 @@ export function LensBar({
     presentLevels(filter, levelCounts).length > 0
 
   return (
-    <div className="flex shrink-0 items-center gap-1 border-b border-hairline pr-2">
+    // On a phone the strip is its chips' 28px line in the layout (`ChipStrip`
+    // makes its press boxes' room itself), so the bar holds the height its
+    // padding gave it.
+    <div className="flex shrink-0 items-center gap-1 border-b border-hairline pr-2 max-sm:min-h-[calc(2.5rem+1px)]">
       <ChipStrip
         bleed={false}
         className="scroll-affordance flex-1 px-2 py-1.5 sm:flex-nowrap sm:overflow-x-auto"

@@ -65,10 +65,16 @@ export function FilterChip({
 // gutter; until the page names it, the 20px Page draws below `md`.
 const BLEED = "max-sm:-mx-[var(--page-inset,1.25rem)] max-sm:px-[var(--page-inset,1.25rem)]"
 
-// How far past its face a press box in a scrolling strip reaches up and down:
-// what `hit-area` asks for, held to the room the strip has (`--chip-room`).
-const REACH =
-  "max-sm:[&_.hit-area]:after:inset-y-[max(min(0px,calc((100%_-_44px)/2)),calc(-1*var(--chip-room,0px)))]"
+// The room a chip's press box needs in the strip on a phone. Under a finger
+// `hit-area` reaches 8px past a 28px face, and a scroller clips what is
+// outside its padding box and holds what is below it as content. So the strip
+// pads 8px above and below, takes 16px back above with its margin and is drawn
+// 8px lower: in the layout it is still its 28px line, where it was, and every
+// press box is all of 44px inside the scroller. Only the margin above, so a
+// `space-y` stack's gap below the strip stays its own (PGP-06). The padding is
+// drawn over its neighbours, so it presses nothing itself: only what is in it.
+const ROOM =
+  "max-sm:relative max-sm:top-2 max-sm:-mt-4 max-sm:py-2 max-sm:pointer-events-none max-sm:[&>*]:pointer-events-auto"
 
 /**
  * A run of `FilterChip`s.
@@ -89,15 +95,13 @@ const REACH =
  * It scrolls sideways only. A scroller that scrolls one way scrolls the other
  * too unless told not to, and under a finger a chip's 44px press box
  * (`hit-area`) reaches 8px past its 28px face: the strip moved up and down
- * under a thumb that swiped it along. The press box past the strip was
- * clipped either way, and the part below it still counted as the strip's
- * content, so the scroller held 36px where it showed 28 and a focused chip
- * scrolled into view could lift its row by those 8px. So on a phone a press
- * box in the strip reaches only as far past its face as the strip has room
- * for: `--chip-room`, none unless the strip says so. A strip that makes room
- * (padding the margin takes back, as the Images toolbar's does, or padding
- * of its own inside a pane) names it, and its chips press as all of 44px;
- * the rest press as their 28px faces, which is what the clip left them.
+ * under a thumb that swiped it along. The strip clipped that reach and still
+ * held the part below as content, 36px of scroller showing 28, so a focused
+ * chip scrolled into view could lift its row by 8px, and a chip pressed only
+ * as its face. On a phone the strip makes the room itself (`ROOM`): the same
+ * 28px in the layout, 44px for every press box. A caller's own vertical
+ * padding or margin on a phone would undo that, so a strip that wants space
+ * around it stands in a box that has it.
  *
  * `bleed={false}` keeps the strip in its box, for a strip inside a form, a
  * dialog or a pane, which has no page gutter to reach into.
@@ -113,7 +117,7 @@ export function ChipStrip({
       className={cn(
         "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",
-        REACH,
+        ROOM,
         bleed && BLEED,
         "sm:flex-wrap sm:overflow-visible",
         className,

@@ -244,6 +244,15 @@ for (const { width, hourColumn, expiryColumn } of [
     await expect(app.getByText(/\d+[dh] left/).locator("visible=true")).toHaveCount(1)
     if (expiryColumn) await expect(description.getByText(/\d+[dh] left/)).toBeHidden()
     else await expect(description.getByText(/\d+[dh] left/)).toBeVisible()
+    // The two take the place of a kind the tile already says ("node · nginx
+    // site": its logo and engine); on a phone, where the line has room for
+    // the two or for one and the route, the route gives way to both.
+    const kind = description.getByText(/ (site|route)$/)
+    if (hourColumn) await expect(kind).toBeVisible()
+    else await expect(kind).toBeHidden()
+    const route = app.locator("[data-slot=site-route]")
+    if (width < 640) await expect(route).toBeHidden()
+    else expect((await route.boundingBox())?.width ?? 0).toBeGreaterThan(24)
     await risen(page)
     const heights = await rows.evaluateAll((all) =>
       all.map((row) => row.getBoundingClientRect().height),

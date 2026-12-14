@@ -1478,7 +1478,9 @@ test("the certificates' Source strip stands clear of the first card on a phone",
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
   await page.goto("/proxy/certificates")
-  const strip = page.locator("[aria-label=Source]").first()
+  // The chips, not the strip: on a phone the strip pads 8px past their line
+  // for their press boxes, drawn over what is beside it (`ChipStrip`).
+  const strip = page.locator("[aria-label=Source]").first().getByRole("button").first()
   const card = page.locator("[data-slot=cert-list] > li").first()
   await expect(card).toBeVisible()
   await risen(page)

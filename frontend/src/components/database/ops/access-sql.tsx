@@ -215,29 +215,29 @@ export function SqlAccess() {
             </>
           }
         />
-        <ChipStrip
-          role="group"
-          aria-label="Filter accounts"
-          className="px-1 py-2 [--chip-room:0.5rem]"
-        >
-          {(
-            [
-              ["", "All accounts", counts.all],
-              ["admins", "Administrators", counts.admins],
-              ["sessions", "Signed in now", counts.sessions],
-              ["blocked", "Cannot sign in", counts.blocked],
-            ] as const
-          ).map(([key, label, count]) => (
-            <FilterChip
-              key={key}
-              selected={show === key}
-              onClick={() => select({ show: key || null })}
-            >
-              {label}
-              {data?.supported && <ChipCount>{count}</ChipCount>}
-            </FilterChip>
-          ))}
-        </ChipStrip>
+        {/* The space is the box's: the strip's own padding is the room its
+            chips' press boxes take on a phone (`ChipStrip`). */}
+        <div className="py-2">
+          <ChipStrip role="group" aria-label="Filter accounts" className="px-1">
+            {(
+              [
+                ["", "All accounts", counts.all],
+                ["admins", "Administrators", counts.admins],
+                ["sessions", "Signed in now", counts.sessions],
+                ["blocked", "Cannot sign in", counts.blocked],
+              ] as const
+            ).map(([key, label, count]) => (
+              <FilterChip
+                key={key}
+                selected={show === key}
+                onClick={() => select({ show: key || null })}
+              >
+                {label}
+                {data?.supported && <ChipCount>{count}</ChipCount>}
+              </FilterChip>
+            ))}
+          </ChipStrip>
+        </div>
         <PanelBody>
           {!data ? (
             roles.error ? (

@@ -133,29 +133,29 @@ export function RedisAccess() {
             </>
           }
         />
-        <ChipStrip
-          role="group"
-          aria-label="Filter accounts"
-          className="px-1 py-2 [--chip-room:0.5rem]"
-        >
-          {(
-            [
-              ["", "All users"],
-              ["enabled", "Switched on"],
-              ["unrestricted", "Unrestricted"],
-              ["open", "Any password"],
-            ] as const
-          ).map(([key, label]) => (
-            <FilterChip
-              key={key}
-              selected={show === key}
-              onClick={() => select({ show: key || null })}
-            >
-              {label}
-              {data?.supported && <ChipCount>{counted[key]}</ChipCount>}
-            </FilterChip>
-          ))}
-        </ChipStrip>
+        {/* The space is the box's: the strip's own padding is the room its
+            chips' press boxes take on a phone (`ChipStrip`). */}
+        <div className="py-2">
+          <ChipStrip role="group" aria-label="Filter accounts" className="px-1">
+            {(
+              [
+                ["", "All users"],
+                ["enabled", "Switched on"],
+                ["unrestricted", "Unrestricted"],
+                ["open", "Any password"],
+              ] as const
+            ).map(([key, label]) => (
+              <FilterChip
+                key={key}
+                selected={show === key}
+                onClick={() => select({ show: key || null })}
+              >
+                {label}
+                {data?.supported && <ChipCount>{counted[key]}</ChipCount>}
+              </FilterChip>
+            ))}
+          </ChipStrip>
+        </div>
         <PanelBody>
           {!data ? (
             acl.error ? (

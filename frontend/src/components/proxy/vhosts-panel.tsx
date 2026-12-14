@@ -1512,6 +1512,16 @@ function SiteRow({
   const narrowHour = handlers.traffic && !linkOnly ? hour : undefined
   // Only a certificate that wants something: a valid one is the expected answer.
   const narrowCert = cert && !linkOnly && certificateTone(cert) !== "ok" ? cert : undefined
+  // Where they are on the line, a kind the tile already says (its engine, the
+  // application whose logo it draws) gives them its place; one that names an
+  // owner or a leftover keeps it.
+  const tileSaysKind = !activeOwner(vhost) && !leftover
+  const kindHidden =
+    tileSaysKind && narrowHour
+      ? "max-xl:hidden"
+      : tileSaysKind && narrowCert
+        ? "max-lg:hidden"
+        : "max-sm:hidden"
   return (
     <ChoiceRow
       href={sitePath(vhost.name)}
@@ -1548,30 +1558,47 @@ function SiteRow({
       description={
         <span className="flex min-w-0 items-center gap-1.5">
           {/* Where the hour's and the expiry's columns are off the row, the
-              line under the name says them first, short, and the route takes
+              line under the name says them first, short, in place of a kind
+              the tile already says, and the route takes
               what is left: a narrow screen still reads each site's traffic
               and a certificate that wants renewing, which the band over the
-              list said at every width until #722. */}
+              list said at every width until #722. A phone has room for the
+              two or for one and the route: with both, the route gives way. */}
           {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
+          {narrowHour && narrowCert && (
+            <span aria-hidden className="shrink-0 lg:hidden">
+              ·
+            </span>
+          )}
           {narrowCert && (
             <span className="flex shrink-0 items-center lg:hidden">
               <ExpiryStatus cert={narrowCert} />
             </span>
           )}
           {(narrowHour || narrowCert) && (
-            <span aria-hidden className={cn("shrink-0", narrowHour ? "xl:hidden" : "lg:hidden")}>
+            <span
+              aria-hidden
+              className={cn(
+                "shrink-0",
+                narrowHour ? "xl:hidden" : "lg:hidden",
+                narrowHour && narrowCert && "max-sm:hidden",
+              )}
+            >
               ·
             </span>
           )}
-          <span className="shrink-0 max-sm:hidden">{kind}</span>
+          <span className={cn("shrink-0", kindHidden)}>{kind}</span>
           {!linkOnly && (
             <>
-              <span aria-hidden className="shrink-0 max-sm:hidden">
+              <span aria-hidden className={cn("shrink-0", kindHidden)}>
                 ·
               </span>
               <span
                 data-slot="site-route"
-                className="flex min-w-0 items-center gap-1.5 font-mono"
+                className={cn(
+                  "flex min-w-0 items-center gap-1.5 font-mono",
+                  narrowHour && narrowCert && "max-sm:hidden",
+                )}
                 title={`${names || "Default host"} → ${destination}`}
               >
                 {beside && (
