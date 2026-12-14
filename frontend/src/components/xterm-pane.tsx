@@ -1178,7 +1178,7 @@ export function XtermPane({
       disposed = true
       cleanup()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a socket per path, generation and query; terminalSessionId follows path, onExit is the opener's
   }, [path, generation, JSON.stringify(query ?? {})])
 
   useEffect(() => {
@@ -1420,7 +1420,7 @@ export function XtermPane({
   // stale "12 matches" after switching on case sensitivity is worse than none.
   useEffect(() => {
     if (searching && needle) runSearch("next")
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- an option change re-runs the search; a new needle waits for Enter
   }, [findOptions])
 
   const send = useCallback((data: string) => {

@@ -906,6 +906,10 @@ never into `docs/audits/`.
   `scripts/release.sh` runs again with the version the branch already carries,
   which rewrites nothing else.
 - Match the surrounding code. Comments explain *why*, not *what*.
+- An `eslint-disable` comment says why the rule is wrong there, after ` -- `
+  on the directive (`// eslint-disable-next-line rule -- reason`), and a
+  disable that silences nothing fails the lint, so it goes with the code that
+  needed it ([docs/internal/frontend/README.md](docs/internal/frontend/README.md)).
 
 ## Security issues
 

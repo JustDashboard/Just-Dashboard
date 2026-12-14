@@ -17,8 +17,7 @@ export function useDebounced<T>(value: T, delay: number): T {
   useEffect(() => {
     const timer = window.setTimeout(() => setSettled(value), delay)
     return () => window.clearTimeout(timer)
-    // `key` stands for `value`: its content, which is what changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key stands for value: its content, which is what changed
   }, [key, delay])
   return settled
 }

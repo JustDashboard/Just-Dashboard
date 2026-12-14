@@ -56,7 +56,7 @@ export function ProgramMark({ process }: { process?: string }) {
   const product = programProduct(process)
   if (product) return <ProductGlyph id={product} />
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // eslint-disable-next-line @next/next/no-img-element -- a same-origin SVG at the line's own height: nothing for next/image to optimise
     <img src="/logos/terminal.svg" alt="" aria-hidden="true" className="size-3.5 shrink-0" />
   )
 }

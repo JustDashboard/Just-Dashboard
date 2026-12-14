@@ -203,7 +203,7 @@ export function useStreamDraft({
       clearTimeout(timer)
       controller.abort()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- body and timed follow from the listed fields; stream is the one the form opened on
   }, [open, readOnly, spec, access, idle, connect])
 
   const incomplete =

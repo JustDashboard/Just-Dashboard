@@ -1223,7 +1223,7 @@ export function ProductLogo({
         // `ProjectMark`'s favicon is. Not lazy: the page scrolls an inner
         // column, which lazy loading does not see into, so a tile below the
         // fold stayed empty until it was scrolled to — for a 3 KB file.
-        // eslint-disable-next-line @next/next/no-img-element
+        // eslint-disable-next-line @next/next/no-img-element -- same-origin and already sized for the tile
         <img
           src={src}
           alt=""
@@ -1250,7 +1250,7 @@ export function ProductGlyph({ id, className }: { id: string; className?: string
   const file = own(LOGOS, id)
   if (!file) return null
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // eslint-disable-next-line @next/next/no-img-element -- a same-origin SVG at the line's own height: nothing for next/image to optimise
     <img
       src={`/logos/${file}`}
       alt=""

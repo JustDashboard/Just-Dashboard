@@ -256,7 +256,7 @@ function SSHBody({
   const jobStatus = console_.job?.status
   useEffect(() => {
     if (jobStatus === "succeeded") refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the job's edge into success reads again; refresh is the poll's
   }, [jobStatus])
 
   // A link to a directive (`?setting=`) opens Settings on it, noticed as it

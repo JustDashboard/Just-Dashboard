@@ -132,8 +132,7 @@ export function FileManagerStrip(props: StripProps) {
             current={path ?? "/"}
             onPick={props.navigate}
           >
-            {/* PlacesMenu hands this to its DropdownMenuTrigger asChild. */}
-            {/* eslint-disable-next-line retired-apis/retired */}
+            {/* eslint-disable-next-line retired-apis/retired -- a trigger's child: PlacesMenu hands it to DropdownMenuTrigger asChild */}
             <Button size="icon-sm" variant="outline" aria-label="Places">
               <Location className="size-3.5" />
             </Button>

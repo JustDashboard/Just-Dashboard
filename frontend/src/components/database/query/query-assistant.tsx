@@ -68,8 +68,7 @@ export function QueryAssistant({
   const { statement, result, failed, plan } = context
   const attachable = useMemo(
     () => queryAttachables({ statement, result, failed, plan }),
-    // The failure and the plan are rebuilt by the editor each render; their words are what count.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the failure and plan are rebuilt each render; their words are what count
     [statement, result, failed?.sql, failed?.error, plan?.sql, plan?.text],
   )
 

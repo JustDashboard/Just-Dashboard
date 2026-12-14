@@ -537,6 +537,59 @@ test.describe("native Files interactions", () => {
     await expect(item(page, "photos")).toBeFocused()
   })
 
+  // A switch between the details view and tiles changes nothing the listing lists, so the keys
+  // read the view as it is drawn rather than as it was when the folder last changed: → steps to
+  // the next tile in tiles and opens the active folder in the details view.
+  test("the first arrow after a switch between details and tiles moves as the new view does", async ({
+    page,
+  }) => {
+    await mockFiles(page)
+    await openFiles(page)
+    await item(page, "photos").locator("[data-file-name]").focus()
+    await page.getByRole("radio", { name: "Tiles", exact: true }).click()
+    await expect(page.locator("[data-file-grid]")).toBeVisible()
+    // The listing's own focus, which changes nothing it lists: photos is still the active entry.
+    await page.getByRole("region", { name: "Folder contents" }).focus()
+    await page.keyboard.press("ArrowRight")
+    await expect(item(page, "site")).toBeFocused()
+    expect(folderPath(page)).toBe(home)
+    await page.getByRole("radio", { name: "Details", exact: true }).click()
+    await expect(page.locator("tr[data-entry-path]").first()).toBeVisible()
+    await page.getByRole("region", { name: "Folder contents" }).focus()
+    await page.keyboard.press("ArrowRight")
+    await expect.poll(() => folderPath(page)).toBe(`${home}/site`)
+  })
+
+  // The editor's tree reads every open folder again when the hidden toggle changes how folders
+  // are read, not only its root: an open folder kept its old contents otherwise.
+  test("showing hidden files in the editor's tree reads its open folders again", async ({
+    page,
+  }) => {
+    await mockFiles(page)
+    await page.route("**/api/v1/files/list**", (route) => {
+      const url = new URL(route.request().url())
+      const dir = url.searchParams.get("path") ?? home
+      const hidden = url.searchParams.get("hidden") === "true"
+      const inside = (name: string) => entry(name, { path: `${home}/photos/${name}` })
+      const listed =
+        dir === home
+          ? [...entries, ...(hidden ? [entry(".profile")] : [])]
+          : dir === `${home}/photos`
+            ? [inside("beach.png"), ...(hidden ? [inside(".album")] : [])]
+            : []
+      return json(route, { path: dir, parent: home, entries: listed, roots: ["/"] })
+    })
+    await page.goto(`/files/editor?path=${encodeURIComponent(`${home}/notes.md`)}`)
+    const tree = page.getByRole("complementary", { name: "File explorer" })
+    await tree.getByRole("button", { name: "photos", exact: true }).click()
+    await expect(tree.getByText("beach.png", { exact: true })).toBeVisible()
+    await expect(tree.getByText(".album", { exact: true })).toHaveCount(0)
+    await tree.getByRole("button", { name: "More for this folder" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Show hidden files" }).click()
+    await expect(tree.getByText(".profile", { exact: true })).toBeVisible()
+    await expect(tree.getByText(".album", { exact: true })).toBeVisible()
+  })
+
   test("restricted roots disable parent navigation and readonly shortcuts never write", async ({
     page,
   }) => {

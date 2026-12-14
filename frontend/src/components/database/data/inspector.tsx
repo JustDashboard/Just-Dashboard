@@ -481,8 +481,7 @@ function References({
       clearTimeout(timer)
       controller.abort()
     }
-    // `listed` is read through its signature: the same row asks once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- listed is read through its signature: the same row asks once
   }, [id, schema, signature])
 
   if (listed.length === 0) return null

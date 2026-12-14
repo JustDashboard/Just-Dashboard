@@ -1221,8 +1221,7 @@ export function ScheduleSheet({
       clearTimeout(timer)
       controller.abort()
     }
-    // The name rides along for the audit line only; it is not a reason to ask again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- testKey holds the expression and zone; the name is for the audit line only
   }, [testKey, testable, base])
   const test = tested?.key === testKey ? tested : undefined
   const firstRun =

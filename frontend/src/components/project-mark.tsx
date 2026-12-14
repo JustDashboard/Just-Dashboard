@@ -73,8 +73,7 @@ export function ProjectMark({
   if (size === "xs") {
     if (favicon)
       return (
-        // Same-origin and not a Next-optimised asset: a plain element, as the avatar is.
-        // eslint-disable-next-line @next/next/no-img-element
+        // eslint-disable-next-line @next/next/no-img-element -- same-origin and not a Next-optimised asset, as the avatar is
         <img
           src={favicon}
           alt=""
@@ -113,7 +112,7 @@ export function ProjectMark({
         !badge && className,
       )}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a favicon from the dashboard's own route: nothing for next/image to optimise */}
       <img
         src={favicon}
         alt=""
@@ -169,7 +168,7 @@ export function ProjectFavicon({
   const [failed, setFailed] = useState<string>()
   if (!icon || icon === failed) return fallback
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // eslint-disable-next-line @next/next/no-img-element -- a favicon from the dashboard's own route: nothing for next/image to optimise
     <img
       src={icon}
       alt=""

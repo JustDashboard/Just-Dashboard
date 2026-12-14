@@ -74,8 +74,7 @@ export function MediaImage({
       onClick={() => lightbox?.open(src)}
       className={cn(
         "inline-block max-w-full cursor-zoom-in overflow-hidden rounded-lg border border-hairline align-top focus-ring",
-        // The image's own frame is its placeholder until it loads.
-        // eslint-disable-next-line design-system/tokens
+        // eslint-disable-next-line design-system/tokens -- the image's own frame is its placeholder until it loads
         !loaded && "min-h-32 w-full animate-pulse bg-surface-sunken",
         fill && "w-full",
       )}

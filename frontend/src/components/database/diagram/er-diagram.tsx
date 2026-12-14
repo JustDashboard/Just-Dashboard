@@ -434,7 +434,7 @@ function Canvas({
       hidden,
       notes: doc.notes,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- notesKey stands for the notes' contents
     [doc.direction, doc.detail, doc.spacing, hidden, notesKey],
   )
   const laid = useMemo(() => layoutGraph(graph, layoutOpts), [graph, layoutOpts])
@@ -515,7 +515,7 @@ function Canvas({
       if (doc.viewport) void flow.setViewport(doc.viewport)
       else fitPicture(0)
     }, 0)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- laid follows graph and layoutOpts; the viewport is read on the first paint only
   }, [laid, epoch, setNodes, flow])
 
   // The window changed size under the canvas: the picture is fitted again.
