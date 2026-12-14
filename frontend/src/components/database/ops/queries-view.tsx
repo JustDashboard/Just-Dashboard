@@ -232,7 +232,7 @@ export function DatabaseQueries({
           aria-label="Which statements"
           bleed={false}
           oneLine
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1"
+          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem]"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest

@@ -266,7 +266,11 @@ export function LensBar({
     // (`ChipStrip` makes its press boxes' room itself), so the bar holds the
     // height its padding gives it under a mouse.
     <div className="flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2">
-      <ChipStrip bleed={false} oneLine className="scroll-affordance flex-1 px-2 py-1.5">
+      <ChipStrip
+        bleed={false}
+        oneLine
+        className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
+      >
         {onDefaults && (
           <FilterChip
             selected
@@ -320,7 +324,12 @@ export function LensBar({
 
         <LevelChips filter={filter} onFilterChange={onFilterChange} counts={levelCounts} />
 
-        {asks && leads && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
+        {asks && leads && (
+          <span
+            aria-hidden
+            className="box-content h-4 w-px shrink-0 bg-border bg-clip-content px-1"
+          />
+        )}
 
         {lens && lens.facets.length > 0 && (
           <FieldsPopover

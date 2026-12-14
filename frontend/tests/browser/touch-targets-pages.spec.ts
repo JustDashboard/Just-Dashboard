@@ -1,11 +1,13 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { mockAudit } from "./audit-fixture"
 import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { mockLensLogs, PG } from "./logs-lens-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
-import { mockOverview, mockShowcase } from "./proxy-fixtures"
+import { mockOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
+import { mockWorkbench } from "./workbench-fixture"
 
 /**
  * The small things a thumb presses, on the pages the probes measured them on
@@ -305,6 +307,43 @@ test.describe("under a finger at 390", () => {
       expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
     }
   })
+
+  // A swipe lands on what is under the thumb, and the strip presses nothing
+  // itself here: a point on its line that no press box covered fell through
+  // to the page. Ports spaces its groups 12px apart (`--strip-gap`), where 4px
+  // of each gap fell through; Backups and Audit put a rule between two runs,
+  // Backups' standing off with a margin that nothing covered; and Ports opens
+  // and Audit closes on a group, whose outer chip reaches into the bleed.
+  for (const [path, mock] of [
+    ["/proxy/ports", (page: Page) => mockProxy(page, { included: true })],
+    ["/backups", mockWorkbench],
+    ["/audit", mockAudit],
+  ] as const) {
+    test(`every point along the line of a strip on ${path} lands in it`, async ({ page }) => {
+      await mock(page)
+      await page.goto(path)
+      await risen(page)
+      const strip = page.locator("main [data-chip-strip]:visible").first()
+      await expect(strip.getByRole("button").first()).toBeVisible()
+      const misses = await strip.evaluate((el) => {
+        const chips = [...el.querySelectorAll(".hit-area")].map((c) => c.getBoundingClientRect())
+        const top = Math.min(...chips.map((c) => c.top))
+        const bottom = Math.max(...chips.map((c) => c.bottom))
+        // From the strip's edge to the last chip's press box, or the screen's.
+        const right = Math.min(innerWidth - 1, Math.max(...chips.map((c) => c.right)) + 4)
+        const out: string[] = []
+        for (const y of [top - 7.5, (top + bottom) / 2, bottom + 7.5]) {
+          for (let x = Math.max(0, el.getBoundingClientRect().left) + 0.5; x < right; x += 0.5) {
+            const hit = document.elementFromPoint(x, y)
+            if (!hit || !el.contains(hit))
+              out.push(`${x},${y - top}: ${hit?.outerHTML.slice(0, 60)}`)
+          }
+        }
+        return out
+      })
+      expect(misses).toEqual([])
+    })
+  }
 
   // A chip's press box reached 8px under its face, which the strip clipped
   // but still held as content: 36px of scroller showing 28, and the chip
@@ -625,7 +664,8 @@ test.describe("under a finger at 820", () => {
     await mockLensLogs(page)
     await page.goto(`/logs?source=${encodeURIComponent(PG)}`)
     await risen(page)
-    const strip = page.locator("[data-chip-strip][data-one-line]:visible").first()
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
+    const strip = page.locator("main [data-chip-strip]:visible").first()
     await expect(strip.getByRole("button").first()).toBeVisible()
     const read = await strip.evaluate((el) => {
       const style = getComputedStyle(el)
@@ -642,5 +682,37 @@ test.describe("under a finger at 820", () => {
     expect(read.bar).toBeCloseTo(41, 0)
     await expectTargets(strip, "lens chips")
     expect(await smallTargets(strip, 44), "lens chips under 44px").toEqual([])
+  })
+
+  // A strip that wraps from `sm` takes the same room under a finger, which is
+  // drawn over its neighbours and moves nothing: its lines are where they
+  // were and its footprint is theirs.
+  test("a wrapped strip keeps its lines' footprint, and its chips press as 44px", async ({
+    page,
+  }) => {
+    await mockAudit(page)
+    await page.goto("/audit")
+    await risen(page)
+    const strip = page.locator("main [data-chip-strip]:visible").first()
+    await expect(strip.getByRole("button").first()).toBeVisible()
+    const read = await strip.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const box = el.getBoundingClientRect()
+      const chips = [...el.querySelectorAll(".hit-area")].map((c) => c.getBoundingClientRect())
+      const top = Math.min(...chips.map((c) => c.top))
+      const bottom = Math.max(...chips.map((c) => c.bottom))
+      return {
+        wraps: style.flexWrap === "wrap" && style.overflowX === "visible",
+        lines: bottom - top,
+        footprint: box.height + parseFloat(style.marginTop),
+        // Where its first line would stand with no room: the room moves nothing.
+        offset: top - box.top + parseFloat(style.top) + parseFloat(style.marginTop),
+      }
+    })
+    expect(read.wraps).toBe(true)
+    expect(read.lines).toBeGreaterThan(28)
+    expect(read.footprint).toBeCloseTo(read.lines, 1)
+    expect(read.offset).toBeCloseTo(0, 1)
+    expect(await smallTargets(strip, 44), "audit chips under 44px").toEqual([])
   })
 })

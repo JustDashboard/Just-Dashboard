@@ -621,7 +621,7 @@ function PortsView() {
             }
             chips={
               // One strip on a phone, which scrolls (`ChipGroup`).
-              <ChipStrip className="gap-x-3 sm:gap-y-2">
+              <ChipStrip className="[--strip-gap:0.75rem] sm:gap-y-2">
                 <ChipGroup label="Reach">
                   {(Object.keys(REACH_LABEL) as ReachFilter[])
                     .filter((key) => key === "all" || key === reach || facets.reach[key] > 0)
