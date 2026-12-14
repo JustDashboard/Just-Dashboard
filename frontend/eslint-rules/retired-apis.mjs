@@ -37,9 +37,11 @@ const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
  * re-exported another, a name re-exported beside its caller, and a label
  * helper that was `ago` with a word in front. A name is refused when it is
  * imported from anywhere but its home, re-exported, or declared again, and a
- * retired module when anything imports or re-exports from it. A relative
- * specifier is read as the `@/` path it names, so `./fact-line` beside the old
- * shim is the shim.
+ * retired module when anything imports or re-exports from it. A specifier is
+ * read as the `@/` path it names, so `./fact-line` beside the old shim is the
+ * shim, and so is `@/components/deploy/fact-line.tsx`. A home is a module, not
+ * a file that may say anything: `components/code` may give `CODE`, and is
+ * refused `CopyButton` as any other file is.
  */
 const RETIRED_MODULES = {
   // No prototype, so a name such as `toString` is not found in it.
@@ -80,6 +82,11 @@ const RETIRED_NAMES = {
     says: 'Use `<Ago at verb="tested" />` (components/ago), or `ago` from lib/format for the words.',
   },
 }
+/** Each home, with the retired names an `export *` from it would hand on. */
+const HOMED = Object.entries(RETIRED_NAMES).reduce((homed, [name, { home }]) => {
+  if (home) homed[home] = [...(homed[home] ?? []), name]
+  return homed
+}, Object.create(null))
 
 const RULES = {
   "fact-dot": {
@@ -176,11 +183,8 @@ const RULES = {
       "A back link built as a constant. Pass `back={{ href, label }}` to PageContext, IdentityHeader or DetailPage (components/page.tsx), which draw the one BackLink (components/page-header.md).",
   },
   "retired-name": {
-    homes: [
-      src("components[\\\\/]copy\\.tsx$"),
-      src("components[\\\\/]code\\.tsx$"),
-      src("lib[\\\\/]password\\.ts$"),
-    ],
+    // A name's home is checked name by name (RETIRED_NAMES), not file by file.
+    homes: [],
     message: "A name retired once its callers moved (#727).",
   },
   "route-params": {
@@ -192,18 +196,30 @@ const RULES = {
 
 /**
  * A module specifier as the `@/` path it names: `../code` from
- * `src/components/deploy/` is `@/components/code`. A package name, or a path
- * that leaves `src/`, is returned as written.
+ * `src/components/deploy/` is `@/components/code`, and so are
+ * `@/components/code.tsx` and `@/components/code/index`. A package name, or a
+ * path that leaves `src/`, is returned as written.
  */
 function moduleOf(from, filename) {
-  if (typeof from !== "string" || !from.startsWith(".")) return from
-  const full = path.resolve(path.dirname(filename), from).replaceAll("\\", "/")
-  const at = full.lastIndexOf("/src/")
-  if (at < 0) return from
-  return `@/${full
-    .slice(at + "/src/".length)
-    .replace(/\.(?:tsx?|jsx?|mjs)$/, "")
-    .replace(/\/index$/, "")}`
+  if (typeof from !== "string") return from
+  let at
+  if (from.startsWith(".")) {
+    const full = path.resolve(path.dirname(filename), from).replaceAll("\\", "/")
+    const root = full.lastIndexOf("/src/")
+    if (root < 0) return from
+    at = full.slice(root + "/src/".length)
+  } else if (from.startsWith("@/")) {
+    at = path.posix.normalize(from.slice("@/".length))
+  } else return from
+  return `@/${at.replace(/\.(?:tsx?|jsx?|mjs)$/, "").replace(/\/index$/, "")}`
+}
+
+/** A string specifier's value, from a literal or a type's `import("…")`. */
+function specifierOf(node) {
+  const literal = node?.type === "TSLiteralType" ? node.literal : node
+  return literal?.type === "Literal" && typeof literal.value === "string"
+    ? literal.value
+    : undefined
 }
 
 /** Whether a JSX subtree draws an element of one of these names. */
@@ -246,8 +262,12 @@ const rule = {
         context.report({ node, message: `[${id}] ${RULES[id].message}${says ? ` ${says}` : ""}` })
     }
     const page = /\.tsx$/.test(filename) || src("app[\\\\/]").test(filename)
+    // The module this file is, so a home may give its own retired names.
+    const self = moduleOf(`./${path.basename(filename)}`, filename)
+    // A retired name this file may not give: any but the ones it is the home of.
+    const foreign = (name) => RETIRED_NAMES[name] && RETIRED_NAMES[name].home !== self
     // The names this file may no longer give, when it is a module that gave them.
-    const given = RETIRED_FROM[moduleOf(`./${path.basename(filename)}`, filename)]
+    const given = RETIRED_FROM[self]
 
     const classList = (node, text) => {
       if (typeof text !== "string" || text.length === 0) return
@@ -310,31 +330,50 @@ const rule = {
           const gone = RETIRED_FROM[from]?.[specifier.local.name ?? specifier.local.value]
           if (gone) report("retired-name", specifier, gone)
         }
+        if (node.type !== "ExportAllDeclaration") return
+        // `export * as CODE` gives the name; a bare `export *` from a home
+        // hands on every retired name the home gives, and one in a module that
+        // gave `compact` may give it again.
+        const as = node.exported && (node.exported.name ?? node.exported.value)
+        if (as && foreign(as)) report("retired-name", node, RETIRED_NAMES[as].says)
+        else if (!as && from && HOMED[from] && from !== self)
+          report(
+            "retired-name",
+            node,
+            `\`export *\` from ${from.slice("@/".length)} hands on ${HOMED[from].join(" and ")}: name the exports this file gives.`,
+          )
+        if (as && given?.[as]) report("retired-name", node, given[as])
+        else if (!as && given)
+          report(
+            "retired-name",
+            node,
+            `This module no longer gives ${Object.keys(given).join(" or ")}, and \`export *\` could give one again: name the exports.`,
+          )
       },
-      ImportExpression(node) {
-        const from = node.source.type === "Literal" && moduleOf(node.source.value, filename)
+      "ImportExpression, TSImportType"(node) {
+        const from = moduleOf(specifierOf(node.source ?? node.argument), filename)
         if (from && RETIRED_MODULES[from])
-          report("retired-name", node.source, RETIRED_MODULES[from])
+          report("retired-name", node.source ?? node.argument, RETIRED_MODULES[from])
       },
       ExportSpecifier(node) {
         const local = node.local.name ?? node.local.value
         const exported = node.exported.name ?? node.exported.value
-        const name = RETIRED_NAMES[local] ? local : exported
-        if (RETIRED_NAMES[name]) report("retired-name", node, RETIRED_NAMES[name].says)
+        const name = [local, exported].find(foreign)
+        if (name) report("retired-name", node, RETIRED_NAMES[name].says)
         if (given?.[exported]) report("retired-name", node, given[exported])
       },
       // A retired name declared again is the copy coming back.
-      "FunctionDeclaration, VariableDeclarator"(node) {
+      "FunctionDeclaration, TSDeclareFunction, ClassDeclaration, VariableDeclarator"(node) {
         const name = node.id?.type === "Identifier" ? node.id.name : undefined
         if (!name) return
         // A label helper declared at all is the copy coming back; a name with a
         // home only when it is exported again, since a local `CODE` in a
         // script is some other code. A copy control is copy-control's to say.
         const retired = RETIRED_NAMES[name]
-        const exported =
-          (node.type === "FunctionDeclaration" ? node.parent : node.parent?.parent)?.type ===
-          "ExportNamedDeclaration"
-        if (retired && !COPY_CONTROL.test(name) && (exported || !retired.home))
+        const exported = /^Export(?:Named|Default)Declaration$/.test(
+          (node.type === "VariableDeclarator" ? node.parent?.parent : node.parent)?.type ?? "",
+        )
+        if (retired && !COPY_CONTROL.test(name) && foreign(name) && (exported || !retired.home))
           report("retired-name", node.id, retired.says)
         if (exported && given?.[name]) report("retired-name", node.id, given[name])
         if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
