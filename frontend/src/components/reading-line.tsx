@@ -86,11 +86,16 @@ export function ReadingLine({
   // The reading and its detail are the link's description, so a screen
   // reader still hears them, and are hidden as words of the line itself.
   const described = Boolean(href && label)
+  // A line pressed by a named link or button laid over it has its measure's
+  // name said by that name, so the eyebrow is not read a second time after it.
+  const overlaid = Boolean(label && !action && (href || onPress))
   const body = (
     <>
       {mark}
       <span className="block min-w-0 flex-1">
-        <span className="eyebrow flex items-center gap-1.5">{name}</span>
+        <span aria-hidden={overlaid || undefined} className="eyebrow flex items-center gap-1.5">
+          {name}
+        </span>
         <span id={reading} aria-hidden={described || undefined} className="block min-w-0">
           <span className="block truncate text-body leading-snug font-medium">{children}</span>
           {/* The line's third row holds its place when there is no detail, so

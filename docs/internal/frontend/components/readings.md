@@ -56,8 +56,11 @@ that has not landed is `NoReading` ("No reading yet", "Not running") in the read
 (the trend carries its own `label` as an image). A named link is laid over the line as the button
 is, never wrapped round it: round the reading and its detail it held words "CPU on Metrics" does
 not, which fails label in name (WCAG 2.5.3) however they are hidden, since axe reads the visible
-words and ignores `aria-hidden`. The reading and its detail are the link's description. A link with
-no `label` wraps the line, and its words are its name.
+words and ignores `aria-hidden`. The reading and its detail are the link's description, and the
+eyebrow is `aria-hidden` under a named link or button, which says it. The `label` starts with the
+eyebrow's words ("Traffic on Logs" over "Traffic"): the press is empty, so axe no longer checks it.
+A link with no `label` wraps the line, and its words are its name. **Enforced by**
+`reading-line.test.js`.
 
 **Example.** `components/procs/pm2-app-overview.tsx` (`AppReadings`), the database home's
 activity lines (`database/home/activity-lines.tsx`), and with `action` the control center's lines of
@@ -202,9 +205,11 @@ the `percent` this file used to export is a deprecated name for it.
 A row with `href` or `onClick` is pressed by its name. With a `title` ("Open caddy, process
 3301") the title is the press's name, and the link or button is laid over the name and the hint
 (`data-slot="rank-press"`) rather than wrapped round them, so the name holds no words it does not
-say (WCAG 2.5.3, label in name). Without a `title` the press wraps them and they are its name.
+say (WCAG 2.5.3, label in name). The words under the press are `aria-hidden`, and the title
+starts with or holds the row's name ("Build failed, show the failed deployments"), never one name
+for every row. Without a `title` the press wraps them and they are its name.
 
-**Enforced by** `rank-list.test.js` (the share column) and `format.test.js` (`sharePercent`).
+**Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
 
 ## BarReading
 

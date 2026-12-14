@@ -126,7 +126,9 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   name did not, and failed label in name (WCAG 2.5.3, axe `label-content-name-mismatch`) on every
   detail page with a rail: axe reads the visible words and ignores `aria-hidden`. The row keeps
   its wash, its fill and its 48px box, and is `data-slot="rail-row"`: a spec reads the row's words
-  there, and its name, `aria-current` and address on the link.
+  there, and its name, `aria-current` and address on the link. The words under the link are
+  `aria-hidden`, since the label says the name they show: read after the link, they said it twice.
+  The label starts with the row's name, which the gate no longer checks, as the link is empty.
 - The ghosts are `aria-hidden`. The failure is the `ErrorState`'s `role="alert"`.
 
 ## Example

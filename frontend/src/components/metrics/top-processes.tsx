@@ -200,7 +200,8 @@ function workloadItem(
   return {
     key: w.key,
     href,
-    title: `Open Processes${href.includes("?at=") ? " at this moment" : ""}`,
+    // Named by the workload it shows, then where it goes (WCAG 2.5.3).
+    title: `Open ${name} on Processes${href.includes("?at=") ? " at this moment" : ""}`,
     mark:
       product && hasProductLogo(product) ? (
         <ProductGlyph id={product} />

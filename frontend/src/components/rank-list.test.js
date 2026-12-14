@@ -98,4 +98,31 @@ describe("RankList", () => {
     const shares = [...html.matchAll(/data-slot="rank-share"[^>]*>([^<]*)</g)].map((m) => m[1])
     expect(shares).toEqual(["&gt;99%", "&lt;1%", ""])
   })
+
+  test("a titled row lays an empty press over its words; an untitled one wraps them", () => {
+    const html = renderToStaticMarkup(
+      createElement(RankList, {
+        items: [
+          {
+            key: "a",
+            label: "caddy",
+            hint: "3301",
+            value: "4%",
+            href: "/processes/3301",
+            title: "Open caddy, process 3301",
+          },
+          { key: "b", label: "/health", value: "4", onClick: () => {} },
+        ],
+      }),
+    )
+    // Named by its title alone, the press holds none of the words it shows
+    // (WCAG 2.5.3), and the words are not read a second time after it.
+    expect(html).toMatch(
+      /<a [^>]*data-slot="rank-press"[^>]*aria-label="Open caddy, process 3301"[^>]*><\/a>/,
+    )
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*><span[^>]*>caddy<\/span>/)
+    // Without a title the words are the button's name, inside it.
+    expect(html).toMatch(/<button type="button"[^>]*>(?:(?!<\/button>).)*\/health/)
+    expect(html.match(/data-slot="rank-press"/g)).toHaveLength(1)
+  })
 })

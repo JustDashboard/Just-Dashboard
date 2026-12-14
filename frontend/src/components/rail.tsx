@@ -318,12 +318,17 @@ export function RailRow({
   children: React.ReactNode
 }) {
   const className = railRowClass(current, quiet ? "text-muted-foreground" : undefined)
+  // The link beside the words is named by the label, which says the row's
+  // name, so the words themselves are hidden: read as text after the link, a
+  // screen reader said the name twice.
   const content = (
     <>
       {dot === undefined ? (
-        <span className="flex shrink-0">{mark}</span>
+        <span aria-hidden className="flex shrink-0">
+          {mark}
+        </span>
       ) : (
-        <span className="relative flex shrink-0">
+        <span aria-hidden className="relative flex shrink-0">
           {mark}
           {dot && (
             <span
@@ -335,7 +340,9 @@ export function RailRow({
           )}
         </span>
       )}
-      <span className="min-w-0 flex-1">{children}</span>
+      <span aria-hidden className="min-w-0 flex-1">
+        {children}
+      </span>
       {label !== undefined && end ? (
         // A flex item of the row's own, so what it holds stays on the row's
         // centre line as it did unwrapped.

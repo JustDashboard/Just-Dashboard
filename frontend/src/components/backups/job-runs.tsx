@@ -51,7 +51,9 @@ export function RunRail({
             >
               <StatusDot state={run.status} tone={run.status === "failed" ? "danger" : undefined} />
               <span className="block min-w-0 flex-1">
-                <span className="block truncate text-body">
+                {/* The button's name says when it started; the trigger, the
+                    time it took and the size are read after it. */}
+                <span aria-hidden className="block truncate text-body">
                   {calendarDate(run.startedAt)}{" "}
                   <span className="numeric text-muted-foreground">
                     {clockMinute(run.startedAt)}

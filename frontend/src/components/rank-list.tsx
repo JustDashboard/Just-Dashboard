@@ -102,7 +102,12 @@ export function RankList({
                   address to "198.51.100…" for two pixels of caption on a phone.
                   A hint with too little room wraps onto a line the row does not
                   show, rather than standing as a one-letter stub. */}
-              <span className="flex h-4 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
+              {/* A titled row's press says its name, so the words beside it
+                  are hidden rather than read a second time after it. */}
+              <span
+                aria-hidden={overlaid || undefined}
+                className="flex h-4 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden"
+              >
                 <span
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs leading-4",
