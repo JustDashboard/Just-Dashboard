@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Linked, Trash } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
-import { ProductLogos } from "@/components/product-logo"
+import { ProductLogos, containerProduct } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
@@ -22,9 +22,8 @@ import { Cidr } from "@/components/address"
 import { RX, RatePair, TX } from "@/components/network/rate-pair"
 import { membersKnown } from "@/lib/docker-networks"
 import { plural, rate as formatRate } from "@/lib/format"
-import type { Container, DockerNetwork } from "@/lib/types"
+import type { Container, DockerNetwork, NetworkLivePoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { memberProducts, type NetworkRate } from "@/components/docker/network-band"
 import {
   attachRefusal,
   isUnused,
@@ -33,6 +32,25 @@ import {
   removeRefusal,
 } from "@/components/docker/networks"
 import { useBreakpoint } from "@/lib/breakpoints"
+
+/** A network's bridge as it is read every two seconds, with its last two minutes. */
+export type NetworkRate = {
+  network: DockerNetwork
+  rx: number
+  tx: number
+  points: NetworkLivePoint[]
+}
+
+/** The products a network's containers run, most first, for the line after its name. */
+function memberProducts(network: DockerNetwork, containers: Map<string, Container>) {
+  const ids = (network.endpoints ?? [])
+    .map((e) => containers.get(e.container))
+    .filter((c): c is Container => c !== undefined)
+    .map(containerProduct)
+  const counts = new Map<string, number>()
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!)
+}
 
 type RowsProps = {
   rates: Map<string, NetworkRate>
@@ -47,10 +65,8 @@ type RowsProps = {
  * Wide, from `xl`, a table with fixed columns, the network taking what is
  * left: where it is in the address space, who is on it drawn as the products
  * they run, and what its bridge is carrying now with its last two minutes.
- * Each network keeps its colour down the row's edge, the one its span of the
- * traffic bar, its blocks of the address pool and its chips in the containers
- * table carry. The name is the link to the network's own page; the row is the
- * pointer's larger target for it.
+ * The name is the link to the network's own page; the row is the pointer's
+ * larger target for it.
  *
  * It was a column of cards since 2026-09-23, every one the same grey with the
  * same three facts in one line. Eleven networks are compared down their

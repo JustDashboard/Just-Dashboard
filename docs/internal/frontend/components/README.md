@@ -374,7 +374,6 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `COMMAND_CLASS`, `CommandClassTag` | [Databases](../features/databases.md) | `components/database/kit/command-class.tsx` | What a console command does: reads, writes, removes or is refused. | keep |
 | `streamExport`, `settledExport`, `exportBlob`, `exportName`, `saveExport` | [Databases](../features/databases.md) | `lib/stream-export.ts` | The database exports' stream, record and save. | keep |
 | `exitWords`, `changeWords`, `crashed` | [Docker](../features/host.md) | `components/docker/words.ts` | What an exit code and a file change read as, and whether an exit was a crash. | keep |
-| `EventBand` | [Docker](../features/host.md) | `components/docker/event-band.tsx` | The band a Docker page opens on: what happened as one bar of four kinds, and the newest of them on the window's axis. | keep |
 | `Definition`, `GLOSSARY` | [Docker](../features/host.md) | `components/docker/explain.tsx` | A Docker term as a dotted word or a `?` on the shared `Explain` toggletip, and the terms it knows. | keep |
 | `cpuModes` | [Metrics](../features/host.md) | `components/metrics/cpu-modes.ts` | Where the processor's time went, as the one line said under CPU: "12% user · 4% sys · 1% wait". | keep |
 | `ScaledPair` | [Readings](readings.md) | `components/metrics/hardware-panels.tsx` | Two sides of one quantity as one bar against the largest beside it, for a table cell: the shared `SplitBar` with `total`. | keep |

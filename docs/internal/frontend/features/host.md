@@ -378,13 +378,15 @@ is told the page is one's, and the server is not asked
 
 What the Docker daemon did and who did it, over a 1h / 6h / 24h / All window: Docker's identity line
 (the one every Docker section page opens on) with the verdict beside its name (a restart loop named,
-the containers that failed, or nothing) and the socket's state; then the band every Docker page
-opens on (`event-band.tsx`): what happened as one bar of four kinds (failures, restarts, created or
-removed, external), each a press that narrows the page (Failures counts what its filter shows:
-failed exits, OOM kills and health checks that turned unhealthy, an OOM kill and its exit once,
-`isFailure` and `failureCount` in `lib/docker-events.ts`), and Recent, the newest of those on the
-window's axis, with the 1h / 6h / 24h / All window on the band's line; the containers the record
-names as a table, worst first, each with its state now from Docker's listing, its window as a lane
+the containers that failed, or nothing) and the socket's state; then the containers the record
+names as a table, under a head carrying the 1h / 6h / 24h / All window and what happened as up to
+four counted chips (failures, restarts, created or removed, external; a kind with nothing in the
+window has no chip), each narrowing the page (Failures counts what its filter shows: failed exits,
+OOM kills and health checks that turned unhealthy, an OOM kill and its exit once, `isFailure` and
+`failureCount` in `lib/docker-events.ts`). On a phone the chips wrap rather than scroll, their lines
+16px apart so a finger's 44px press boxes meet rather than overlap, and with no gutter to bleed into
+(`bleed={false}`) no press box reaches past the strip into the head. The chips and the window were a band of two bar readings
+(Outcomes, Recent; `event-band.tsx` (removed)) until `BarReading` was retired (#722). The table is worst first, each with its state now from Docker's listing, its window as a lane
 of outcome-coloured marks (a loop a red band), its failures, comebacks and who last acted on it, a
 row narrowing the feed and its name opening the container; and the feed, a plain section (a title,
 a hairline, rows on hairlines, scrolling with the page; framed with a scroll of its own until 0.8.7),
@@ -394,25 +396,25 @@ events, as the All chip does. The buffer
 is read whole once and its newest hundred every fifteen seconds, so the polled copy's audit-log
 match replaces the socket's; an exit right after a kill is read as the stop it was
 
-**Implementation:** `components/docker/events-page.tsx`, `event-band.tsx`, `event-activity.tsx`,
+**Implementation:** `components/docker/events-page.tsx`, `event-activity.tsx`,
 `event-feed.tsx`, `event-marks.tsx`, `words.ts` (what an exit code and a change read as); `lib/docker-events.ts` (unit-tested)
 
 ## `/docker/networks`
 
 Docker's networks, who is on each and what they carry. The engine's identity line, laid out as a
 project's header (Docker as its mark and version, how many networks and how many were made here, the
-containers on them; from `sm` the host and how many join two or more) with the verdict beside the
+containers on them, said short on a phone, "11 networks · 16 containers", so the one line holds each
+whole; from `sm` the host, how many of the address pool's blocks are taken and how many
+join two or more) with the verdict beside the
 name: the address pool nearly or wholly spent, else — where the container listing failed — that who
 is on them is unread, since then no network is called unused or in use; else the unused networks — a
 press narrows the table to them — else every network in use. Create network is the line's one
-command. A band of bar readings (`network-band.tsx`, design system §10): **Traffic**, the
-five busiest networks by their bridge's two-second counters (`useLiveTraffic`) as spans of one bar
-in each network's colour, with in and out gliding on its line; **Addresses**, Docker's address pools
-(`default-address-pools` from `/docker/info`, else the built-in thirty-one) as a span per network in
-its colour sized by the blocks it holds, the first free block at the strip's end and any subnet
-outside the pools in the figure's tooltip; **Recent**, Docker's network events followed live as
-ticks on the last day, each naming the container that joined or left. A press in Traffic or Recent
-opens that network's page. Then the networks as a framed
+command. The pool fact counts Docker's address pools (`default-address-pools` from `/docker/info`,
+else the built-in thirty-one) and its tooltip names the pools, any subnet outside them and the block
+the next network would get. A band of three bar readings (Traffic, Addresses, Recent;
+`network-band.tsx` (removed)) sat under the line until `BarReading` was retired (#722): each network's
+traffic, read off its bridge every two seconds (`useLiveTraffic`), is its row's, and who joined or
+left a network is the Events page's and the network's own Overview's. Then the networks as a framed
 table — who made it as counted chips that narrow (compose
 project, this dashboard, standalone, Docker's own; the backend's reading of the labels where it has
 one, so a deployment's network and a database link are the dashboard's and name the deployment,
@@ -445,7 +447,7 @@ catalogue (a missing or refused driver and option keys Docker would ignore are n
 `?ipamReservation=` opens it on a shared address plan's reservation; see [network
 creation](../../backend/docker-files-logs.md#network-creation)
 
-**Implementation:** `components/docker/networks-page.tsx`, `network-band.tsx`, `network-table.tsx`,
+**Implementation:** `components/docker/networks-page.tsx`, `network-table.tsx`,
 `network-members.tsx`, `network-live.ts`, `network-dialogs.tsx`, `network-conflicts.tsx`,
 `network-create.tsx`, `networks.ts` (unit-tested), `lib/docker-networks.ts` (unit-tested); checked
 by `tests/browser/docker-networks.spec.ts`, `docker-network-maturity.spec.ts` and

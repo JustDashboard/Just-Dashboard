@@ -38,110 +38,106 @@ test("opens on the engine, with the unused networks as its verdict", async ({ pa
   await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
 })
 
-test("the band says which networks are busy, how much of the pool is taken and who moved", async ({
+test("no band: the pool is a fact on the line, and each network's traffic its row's", async ({
   page,
 }) => {
   await mockNetworks(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks")
-
-  const band = page.locator("[data-slot=network-band]")
-  // Busiest first: proxy and shop's two carry megabytes, the rest kilobytes.
-  const traffic = band.getByRole("region", { name: "Traffic by network" })
-  const lines = traffic.getByRole("button", { name: /^Open / })
-  await expect(lines.first()).toBeVisible()
-  const names = await lines.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")))
-  expect(names.slice(0, 3).sort()).toEqual(["Open proxy", "Open shop_backend", "Open shop_default"])
-  expect(names).not.toContain("Open old-staging")
 
   // Docker's built-in pools hold thirty-one networks; nine blocks are taken
-  // (the macvlan's LAN subnet holds a 192.168 block of its own).
-  const addresses = band.getByRole("region", { name: "Address space" })
-  await expect(addresses.getByText("of 31 blocks taken")).toBeVisible()
-  // At rest it says the block the next network would get.
-  await expect(addresses.getByText("First free")).toContainText("172.25.0.0/16")
-  await expect(addresses.getByRole("img", { name: /^Addresses: / })).toHaveAttribute(
-    "aria-label",
-    /shop_backend 1 block/,
+  // (the macvlan's LAN subnet holds a 192.168 block of its own). The fact's
+  // title names the pools and the block the next network would get.
+  const identity = page.locator("[data-slot=host-identity]")
+  const pool = identity.getByText("9 of 31 address blocks taken")
+  await expect(pool).toBeVisible()
+  await expect(pool).toHaveAttribute(
+    "title",
+    /built-in pools.*The next network gets 172\.25\.0\.0\/16/,
   )
 
-  // Docker names the container by id; the page names it. Newest first.
-  const recent = band.getByRole("region", { name: "Recent network changes" })
-  const line = recent.locator("[data-slot=bar-reading-line]")
-  await expect(line).toContainText("shop-web-1")
-  await expect(line).toContainText("joined")
-  await recent.getByRole("button", { name: "Open monitoring_default" }).hover()
-  await expect(line).toContainText("monitoring-alertmanager-1 left monitoring_default")
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Traffic by network" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Recent network changes" })).toHaveCount(0)
 
-  // A press opens its network's own page.
-  await traffic.getByRole("button", { name: "Open shop_backend" }).click()
-  await expect(page).toHaveURL(/\/docker\/networks\/shop_backend$/)
+  // What a bridge carries is its row's, beside its subnet.
+  const table = page.getByRole("table").first()
+  const proxy = table
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: "proxy", exact: true }) })
+  await expect(proxy.getByText(/↓/)).toBeVisible()
 })
 
-test("the band is there before anything lands, and does not move when it does", async ({
+test("the opening line is where it will be before the list lands, on a desk and a phone", async ({
   page,
 }) => {
-  await mockNetworks(page)
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route("**/api/v1/docker/networks/", async (route) => {
-    await held
-    return route.fallback()
-  })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/docker/networks")
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await mockNetworks(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/docker/networks/", async (route) => {
+      await held
+      return route.fallback()
+    })
+    await page.setViewportSize(size)
+    await page.goto("/docker/networks")
 
-  const band = page.locator("[data-slot=network-band]")
-  const blocks = band.locator("[data-slot=bar-reading]")
-  await expect(blocks).toHaveCount(3)
-  await expect(band.getByRole("region", { name: "Traffic by network" })).toContainText(
-    "Reading the bridges…",
-  )
-  // Without the list no block is known to be free, so none is called free yet.
-  await expect(band.getByText("First free")).toHaveCount(0)
-  const heights = await blocks.evaluateAll((all) =>
-    all.map((block) => block.getBoundingClientRect().height),
-  )
-  expect(new Set(heights).size).toBe(1)
-  await risen(page)
-  const before = await band.boundingBox()
-  const identity = page.locator("[data-slot=host-identity]")
-  const line = await identity.boundingBox()
+    const identity = page.locator("[data-slot=host-identity]")
+    await expect(identity).toBeVisible()
+    await risen(page)
+    const line = await identity.boundingBox()
 
-  release()
-  await expect(page.getByRole("table").first()).toBeVisible()
-  await expect(band.getByText("First free")).toBeVisible()
-  await risen(page)
-  expect(await identity.boundingBox()).toEqual(line)
-  expect(await band.boundingBox()).toEqual(before)
+    release()
+    await expect(identity.getByRole("button", { name: "2 networks unused" })).toBeVisible()
+    // A table from `xl`, the same rows drawn down below it.
+    await expect(page.getByRole("link", { name: "proxy", exact: true }).first()).toBeVisible()
+    await risen(page)
+    expect(await identity.boundingBox()).toEqual(line)
+  }
 })
 
-test("on a phone the opening line and the band are where they will be before the list lands", async ({
-  page,
-}) => {
-  await mockNetworks(page)
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route("**/api/v1/docker/networks/", async (route) => {
-    await held
-    return route.fallback()
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  // The line is one line, and a fact it has no room for is left off whole:
+  // "11 networks, 8 made here" pushed the containers off it. On a phone each
+  // count is said short, and every fact drawn is whole and on the line.
+  test("the opening line says Docker, the networks and the containers, each whole", async ({
+    page,
+  }) => {
+    await mockNetworks(page)
+    await page.goto("/docker/networks")
+    const identity = page.locator("[data-slot=host-identity]")
+    await expect(identity.getByRole("button", { name: "2 networks unused" })).toBeVisible()
+    await risen(page)
+    const facts = await identity.locator("[data-one-line] [data-slot=fact]").evaluateAll((all) =>
+      all
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => {
+          const line = el.closest("[data-one-line]")!.getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          return {
+            // What is drawn, less the dot before it.
+            text: (el as HTMLElement).innerText.replace(/^[\s·]+/, "").trim(),
+            inert: (el as HTMLElement).inert,
+            on: box.top < line.bottom && box.right <= line.right + 1,
+            whole: el.scrollWidth <= el.clientWidth + 1,
+          }
+        }),
+    )
+    expect(facts.filter((fact) => !fact.inert && fact.on).map((fact) => fact.text)).toEqual([
+      "Docker 29.8.0",
+      "11 networks",
+      "16 containers",
+    ])
+    for (const fact of facts.filter((each) => !each.inert)) {
+      expect(fact.whole, `${fact.text} is whole`).toBe(true)
+    }
   })
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/docker/networks")
-
-  const identity = page.locator("[data-slot=host-identity]")
-  const band = page.locator("[data-slot=network-band]")
-  await expect(band.locator("[data-slot=bar-reading]")).toHaveCount(3)
-  await risen(page)
-  const line = await identity.boundingBox()
-  const top = (await band.boundingBox())!.y
-
-  release()
-  await expect(identity.getByRole("button", { name: "2 networks unused" })).toBeVisible()
-  await expect(band.getByText("First free")).toBeVisible()
-  await risen(page)
-  expect(await identity.boundingBox()).toEqual(line)
-  expect((await band.boundingBox())!.y).toBe(top)
 })
 
 test("the networks table reads who made each network, its subnet and its members", async ({
