@@ -109,7 +109,10 @@ test("a domain's menu opens its DNS record, which is created in its zone and the
   await page.getByRole("button", { name: "Actions for api.example.test" }).click()
   await page.getByRole("menuitem", { name: "Open the DNS record" }).click()
 
-  const sheet = page.getByRole("dialog", { name: "api.example.test" })
+  // The record is a page of its own, the project's other names its rail from xl.
+  await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains\/record\/api\.example\.test$/)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  const sheet = page.getByRole("region", { name: "DNS record for api.example.test" })
   await expect(sheet.getByText("Missing", { exact: true })).toBeVisible()
   const records = sheet.getByRole("list", { name: "Records" })
   await expect(records.getByText("A  api.example.test  →  203.0.113.7")).toBeVisible()
@@ -131,9 +134,15 @@ test("a domain's menu opens its DNS record, which is created in its zone and the
   // Nothing was this dashboard's to replace, so nothing said it may.
   expect(posts).toEqual([null])
   await page.screenshot({ path: test.info().outputPath("dns-record-written.png") })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const rail = page.getByRole("navigation", { name: "Domains" })
+  await expect(rail.getByRole("link", { name: "api.example.test" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
 })
 
-test("a record not written here is replaced only by saying so, and a finding's link opens the sheet", async ({
+test("a record not written here is replaced only by saying so, and a finding's old link lands on the page", async ({
   page,
 }) => {
   await mockProject(page)
@@ -159,14 +168,14 @@ test("a record not written here is replaced only by saying so, and a finding's l
     }),
     posts,
   )
-  // Where a preflight finding's Create the record leads; the address is
-  // dropped once the sheet is open.
+  // Where a preflight finding's Create the record led before the record was
+  // a page: the address lands on the page.
   await page.goto("/deploy/7/settings/domains?record=api.example.test")
-  const sheet = page.getByRole("dialog", { name: "api.example.test" })
+  await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains\/record\/api\.example\.test$/)
+  const sheet = page.getByRole("region", { name: "DNS record for api.example.test" })
   await expect(sheet.getByText("Names another server", { exact: true })).toBeVisible()
   await expect(sheet.getByText("Now 198.51.100.9")).toBeVisible()
   await expect(sheet.getByText("To replace")).toBeVisible()
-  await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains$/)
   await page.screenshot({ path: test.info().outputPath("dns-record-replace.png") })
   await sheet.getByRole("button", { name: "Replace the record" }).click()
   await expect(sheet.getByText("Points here", { exact: true })).toBeVisible()
@@ -191,8 +200,10 @@ test("a record no saved credential reaches says so and leads to Certificates", a
     }),
   )
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/deploy/7/settings/domains?record=api.example.test")
-  const sheet = page.getByRole("dialog", { name: "api.example.test" })
+  await page.goto("/deploy/7/settings/domains/record/api.example.test")
+  const sheet = page.getByRole("region", { name: "DNS record for api.example.test" })
+  // One pane on a phone: no rail of the other names.
+  await expect(page.getByRole("navigation", { name: "Domains" })).toBeHidden()
   await expect(sheet.getByText("Cannot be written from here", { exact: true })).toBeVisible()
   await expect(sheet.getByText("No DNS credentials are saved", { exact: true })).toBeVisible()
   // What the press cannot write is drawn to copy where the zone is kept.

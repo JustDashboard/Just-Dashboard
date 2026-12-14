@@ -1788,6 +1788,65 @@ test.describe("Automation", () => {
     )
   })
 
+  test("a preview is a page of its own, the others its rail from xl, one pane on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockProject(page)
+    await page.route("**/api/v1/deploy/7/previews", (route) =>
+      json(route, [
+        {
+          id: 51,
+          triggerId: 31,
+          providerRef: "42",
+          environmentId: 52,
+          environmentSlug: "pr-42",
+          state: "open",
+          title: "Add the invoice export",
+          author: "octocat",
+          revision: "deadbeefcafefeed0000",
+          updatedAt: now,
+        },
+        {
+          id: 52,
+          triggerId: 31,
+          providerRef: "40",
+          environmentId: 54,
+          environmentSlug: "pr-40",
+          state: "open",
+          updatedAt: now,
+          isolationStatus: "pending",
+        },
+      ]),
+    )
+    await page.goto("/deploy/7/settings/automation")
+    // The card is a link to the preview's page, where it was a sheet's opener.
+    await page.getByRole("link", { name: "Open pr-42" }).click()
+    await expect(page).toHaveURL(/\/deploy\/7\/settings\/automation\/previews\/51$/)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    const about = page.getByRole("region", { name: "About pr-42" })
+    await expect(about).toContainText("Pull request #42 · Add the invoice export")
+    await expect(about).toContainText("deadbeefcafe")
+    await expect(page.locator('a[href="/deploy/7/settings/automation#previews"]')).toBeVisible()
+
+    const rail = page.getByRole("navigation", { name: "Preview environments" })
+    await expect(rail.getByRole("link", { name: /^pr-42/ })).toHaveAttribute("aria-current", "page")
+    await rail.getByRole("link", { name: /^pr-40/ }).click()
+    await expect(page).toHaveURL(/\/previews\/52$/)
+    await expect(page.getByText("Deployments are blocked", { exact: true })).toBeVisible()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/deploy/7/settings/automation/previews/51")
+    await expect(page.getByRole("region", { name: "About pr-42" })).toBeVisible()
+    await expect(rail).toBeHidden()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
+
+    await page.goto("/deploy/7/settings/automation/previews/999")
+    await expect(page.getByText("No such preview")).toBeVisible()
+  })
+
   test("a webhook's deliveries can be reviewed and its secret rotated", async ({ page }) => {
     await mockProject(page)
     const trigger = {

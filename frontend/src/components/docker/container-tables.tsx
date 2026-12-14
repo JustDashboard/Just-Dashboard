@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
@@ -20,11 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Definition } from "@/components/docker/explain"
-import {
-  bindingFamily,
-  PublishedPathSheet,
-  type PublishedBinding,
-} from "@/components/docker/published-path"
+import { bindingFamily, publishedPathHref } from "@/components/docker/published-binding"
 import { portRows, reachWords } from "@/components/docker/container"
 
 /**
@@ -77,7 +72,6 @@ export function PortsTable({
   routes?: PortRoute[]
 }) {
   const { can } = useAuth()
-  const [tracing, setTracing] = useState<PublishedBinding | null>(null)
   // The path reads the host's iptables and firewall, as the connection
   // investigator does, so it is an administrator's.
   const trace = can("system.admin")
@@ -178,20 +172,18 @@ export function PortsTable({
                       {/* The verdict is the binding, proxy and firewall read together;
                           the path is every layer between the outside and the container,
                           with the ones nothing here can see said as unknown. */}
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        aria-label={`Trace the path to port ${row.hostPort}/${row.protocol}`}
-                        onClick={() =>
-                          setTracing({
+                      <Button size="xs" variant="outline" asChild>
+                        <Link
+                          href={publishedPathHref(detail.id, {
                             hostPort: row.hostPort!,
                             protocol: row.protocol,
                             family: bindingFamily(row.hostIp, row.ipv6),
-                          })
-                        }
-                      >
-                        <Route className="size-3" />
-                        <span className="sr-only @lg/ports:not-sr-only">Trace</span>
+                          })}
+                          aria-label={`Trace the path to port ${row.hostPort}/${row.protocol}`}
+                        >
+                          <Route className="size-3" />
+                          <span className="sr-only @lg/ports:not-sr-only">Trace</span>
+                        </Link>
                       </Button>
                     </TableCell>
                   )}
@@ -201,11 +193,6 @@ export function PortsTable({
           </TableBody>
         </Table>
       </Panel>
-      <PublishedPathSheet
-        container={detail.id}
-        binding={tracing}
-        onClose={() => setTracing(null)}
-      />
       {/* The two facts that change what an operator does, one line each,
           with the reasoning on hover: a paragraph under the table was read
           once and skipped every visit after. */}

@@ -2,17 +2,22 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Warning } from "@/components/icons"
+import { useParams } from "next/navigation"
+import { Globe, Warning } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
+import { decodeSegment } from "@/lib/route-params"
+import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDNSRecordPlan } from "@/lib/types"
+import { BackLink } from "@/components/page"
 import { Well } from "@/components/panel"
-import { SidePanel } from "@/components/side-panel"
-import { ErrorState, Notice } from "@/components/state"
+import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
+import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { useProject } from "@/components/deploy/project-context"
 import {
   byHand,
   changeTone,
@@ -21,6 +26,7 @@ import {
   managedLine,
   opensCertificates,
   recordButton,
+  recordHref,
   recordState,
   refusalTitle,
   setLine,
@@ -29,53 +35,96 @@ import {
 } from "@/components/deploy/settings/dns-record-model"
 
 /**
- * A domain's DNS record — what the name should hold, what its zone holds, and
- * the press that writes it with the DNS credentials saved under
- * Certificates.
+ * A domain's DNS record, `/deploy/[id]/settings/domains/record/[hostname]` —
+ * what the name should hold, what its zone holds, and the press that writes
+ * it with the DNS credentials saved under Certificates.
  *
- * Opening the sheet asks the server for the dry run: A and AAAA to this
- * server's public addresses, or for a name served through Cloudflare Tunnel a
- * proxied CNAME to the tunnel, each beside what the zone holds now, then the
- * zone and provider they would be written through and, when this dashboard
- * wrote them before, who did and when. The one button says what it does in
- * the dry run's words — create, correct, or replace a record not written
- * here — and nothing is written until it is pressed. What cannot be written
- * from here is a notice with the server's sentence, leading to Certificates
- * when saving a provider's token is the answer.
+ * It was a sheet over the Domains settings until 0.9.3, opened by
+ * `?record=`, which now lands here. It is a page in the project's frame, with
+ * the way back to Domains and from `xl` the project's other saved names beside
+ * it as a rail; on a phone it is the one pane.
+ *
+ * Opening it asks the server for the dry run: A and AAAA to this server's
+ * public addresses, or for a name served through Cloudflare Tunnel a proxied
+ * CNAME to the tunnel, each beside what the zone holds now, then the zone and
+ * provider they would be written through and, when this dashboard wrote them
+ * before, who did and when. The one button says what it does in the dry run's
+ * words — create, correct, or replace a record not written here — and nothing
+ * is written until it is pressed. What cannot be written from here is a
+ * notice with the server's sentence, leading to Certificates when saving a
+ * provider's token is the answer.
  */
-export function DNSRecordPanel({
-  projectId,
-  hostname,
-  onOpenChange,
-}: {
-  projectId: number
-  /** The name whose record the sheet is open on; none closes it. */
-  hostname: string | undefined
-  onOpenChange: (open: boolean) => void
-}) {
-  const path = hostname
-    ? `/deploy/${projectId}/domains/${encodeURIComponent(hostname)}/dns-record`
-    : undefined
-  // Asked once as the sheet opens on a name, never polled: each read asks
-  // the provider's API with the saved credentials.
-  const dryRun = usePoll(
-    (signal) => get<DeploymentDNSRecordPlan>(path!, undefined, signal),
-    0,
-    [path],
-    { enabled: Boolean(path) },
+export function DNSRecordPage() {
+  const project = useProject()
+  const { can } = useAuth()
+  const params = useParams<{ hostname: string }>()
+  const hostname = decodeSegment(params.hostname)
+  const projectId = project.projectId
+  const back = `/deploy/${projectId}/settings/domains`
+  const names = (project.configuration?.domains ?? []).map((domain) => domain.hostname)
+
+  return (
+    <div className="grid min-w-0 items-start gap-x-6 gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)]">
+      {/* The item before the rail in the document, the rail first on screen. */}
+      <div className="min-w-0 space-y-5 xl:col-start-2 xl:row-start-1">
+        <p className="text-hint text-muted-foreground">
+          <BackLink href={back}>Domains</BackLink>
+        </p>
+        {can("system.admin") ? (
+          <DNSRecord key={hostname} projectId={projectId} hostname={hostname} />
+        ) : (
+          <NeedsAdmin
+            what="DNS records"
+            why="A record is read and written with the DNS credentials saved under Certificates."
+          />
+        )}
+      </div>
+      <Rail
+        slot="dns-record-rail"
+        label="Domains"
+        className="xl:sticky xl:top-4 xl:col-start-1 xl:row-start-1 xl:max-h-[calc(100dvh-12rem)] xl:self-start"
+        caption={`${names.length} ${names.length === 1 ? "name" : "names"}`}
+        rows={names}
+        keyOf={(name) => name}
+        current={(name) => name.toLowerCase() === hostname.toLowerCase()}
+        loading={!project.configuration}
+        row={(name, on) => (
+          <RailRow
+            item={name}
+            name={name}
+            current={on}
+            href={recordHref(projectId, name)}
+            mark={
+              <span className="flex size-7 items-center justify-center rounded-md border bg-card text-muted-foreground">
+                <Globe aria-hidden className="size-4" />
+              </span>
+            }
+          >
+            <RailName current={on} mono>
+              {name}
+            </RailName>{" "}
+            <RailLine>DNS record</RailLine>
+          </RailRow>
+        )}
+      />
+    </div>
   )
-  // What the write answered, which is the sheet's until it is asked again.
+}
+
+function DNSRecord({ projectId, hostname }: { projectId: number; hostname: string }) {
+  const path = `/deploy/${projectId}/domains/${encodeURIComponent(hostname)}/dns-record`
+  // Asked once as the page opens on a name, never polled: each read asks
+  // the provider's API with the saved credentials.
+  const dryRun = usePoll((signal) => get<DeploymentDNSRecordPlan>(path, undefined, signal), 0, [
+    path,
+  ])
+  // What the write answered, which is the page's until it is asked again.
   const [written, setWritten] = useState<DeploymentDNSRecordPlan>()
   const [writing, setWriting] = useState(false)
   const plan = written?.hostname === hostname ? written : dryRun.data
-  // Closing forgets the write's answer: the sheet opened again asks afresh.
-  const close = (open: boolean) => {
-    if (!open) setWritten(undefined)
-    onOpenChange(open)
-  }
 
   const write = async () => {
-    if (!path || !plan) return
+    if (!plan) return
     setWriting(true)
     try {
       const answer = await post<DeploymentDNSRecordPlan>(
@@ -99,26 +148,20 @@ export function DNSRecordPanel({
   const where = shown ? whereLine(shown) : null
 
   return (
-    <SidePanel
-      open={Boolean(hostname)}
-      onOpenChange={close}
-      title={hostname ?? "DNS record"}
-      description="The DNS record this domain needs, what its zone holds, and the press that writes it."
-      size="md"
-      initialFocus="body"
-      footer={
-        <>
-          <Button variant="outline" onClick={() => close(false)} disabled={writing}>
-            Close
-          </Button>
-          {shown?.writable && (
-            <Button onClick={() => void write()} pending={writing}>
-              {recordButton(shown)}
-            </Button>
-          )}
-        </>
-      }
+    <section
+      aria-label={`DNS record for ${hostname}`}
+      className="flex max-w-3xl min-w-0 flex-col gap-5"
     >
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <h2 className="min-w-0 truncate font-mono text-lg/6 font-semibold tracking-tight">
+          {hostname}
+        </h2>
+        {shown?.writable && (
+          <Button size="sm" onClick={() => void write()} pending={writing}>
+            {recordButton(shown)}
+          </Button>
+        )}
+      </div>
       {dryRun.error && !shown ? (
         <ErrorState error={dryRun.error} onRetry={dryRun.refresh} retryable />
       ) : !shown || !state ? (
@@ -219,6 +262,6 @@ export function DNSRecordPanel({
           )}
         </div>
       )}
-    </SidePanel>
+    </section>
   )
 }

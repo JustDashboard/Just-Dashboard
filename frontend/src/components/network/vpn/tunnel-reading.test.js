@@ -3,6 +3,7 @@ import {
   drawnPeers,
   familyReading,
   filterMachines,
+  findPeer,
   findingWords,
   findingsWord,
   machineReach,
@@ -10,6 +11,7 @@ import {
   offerChanges,
   offerRequest,
   peerFindings,
+  peerHref,
   peerLine,
   peerSeen,
   peerTone,
@@ -38,6 +40,21 @@ test("a tunnel's page is addressed by its name, with the view only when it is no
   expect(tunnelHref("wg0", "overview")).toBe("/network/vpn/wg0")
   expect(tunnelHref("wg0", "history")).toBe("/network/vpn/wg0?tab=history")
   expect(tunnelHref("wg office")).toBe("/network/vpn/wg%20office")
+})
+
+test("a peer's page is named by its number, or by its key where it was written by hand", () => {
+  const made = { id: 4, publicKey: "aB+c/d=" }
+  const byHand = { id: 0, publicKey: "x/Y+z1=" }
+  expect(peerHref("wg0", made)).toBe("/network/vpn/wg0/peers/4")
+  expect(peerHref("wg0", made, "traffic")).toBe("/network/vpn/wg0/peers/4?tab=traffic")
+  expect(peerHref("wg0", byHand)).toBe("/network/vpn/wg0/peers/x%2FY%2Bz1%3D")
+  const peers = [made, byHand]
+  expect(findPeer(peers, "4")).toBe(made)
+  expect(findPeer(peers, "x/Y+z1=")).toBe(byHand)
+  // A peer with no number is never found by a zero, nor a number by a key.
+  expect(findPeer(peers, "0")).toBeUndefined()
+  expect(findPeer(peers, "9")).toBeUndefined()
+  expect(findPeer(peers, "aB+c/d=")).toBe(made)
 })
 
 test("a tunnel says who is online, that it is down, or that nobody is on it yet", () => {

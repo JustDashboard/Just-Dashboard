@@ -326,7 +326,7 @@ only renderer/executor/validation authority for their feature.
   stays with administrators for the reason `resolves` does. Both are reported so the screen can say what the run
   will do, not so the operator has to do it. Asked about a hostname the operator typed (`?hostname=`), it also
   answers `address`, this server's public IPv4, which is the A record the name needs (once the name is
-  saved, the Domains settings' DNS record sheet can write it: [DNS records](dns-records.md)), and — for
+  saved, a domain's DNS record page can write it: [DNS records](dns-records.md)), and — for
   `system.admin` only — `resolves`, whether the name already points here, taken from the reverse
   proxy's own DNS check so the Domains sheet and the proxy page never disagree about one name. It is
   a pointer for the reason `nameTaken` is: a host with no public address cannot make the comparison,

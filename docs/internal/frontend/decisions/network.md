@@ -12,7 +12,22 @@ held a chart, eight blocks of facts and five forms. It is `/network/interfaces/[
 Interfaces list as the rail, its relations (what it rides on, its ports, the namespace it leads
 into, where it answers) drawn as one `WireFlow` picture rather than listed as facts, and its
 forms as settings sections under one save bar. The namespace cards beside the list gave up the
-devices listed under each row for a count on the line; the devices are the namespace's sheet's.
+devices listed under each row for a count on the line; the devices are the namespace's page's.
+
+## A peer and a namespace (§15 pass 2, 0.9.3)
+
+A VPN peer and a network namespace were the last two network items still opened in a side sheet
+(#724): the peer's held findings, configuration, a trend, a budget, edit and remove, the
+namespace's held devices, a resolver, listeners and a routing table. Both are pages beside their
+list as a rail, as a device's is. A peer is `/network/vpn/<tunnel>/peers/<id>` with the tunnel's
+peers as the rail, in the order the tunnel's picture draws them (findings first); its line carries
+**Edit** as the command and **Remove** behind ⋯, still confirmed and still `s.destructive` on the
+server; its views are Overview, Traffic and History. A namespace is
+`/network/interfaces/namespaces/<named|container>/<name>`: the `namespaces/` segment cannot be a
+device's name at `/network/interfaces/[name]`, and the kind is in the address because a named
+namespace and a container's may share a name. Its rail divides named from container namespaces;
+its views are Overview (devices, resolver, listeners) and Routes. Editing a peer stays a dialog,
+since it is a short form over the same line.
 
 ## Interfaces (§15)
 
@@ -249,7 +264,7 @@ family facts and a paragraph. Where each went (`components/network/vpn/`):
 - **The picture is straight under the line, on `WireFlow`** (`tunnel-picture.tsx`, 250 hand-laid
   lines before): devices, the tunnel with where its clients dial, sites. What the alert box listed is
   a mark on the peer it is about (an amber corner on its tile and the finding in a few words,
-  `findingWords`), with the sentence in that peer's sheet. The VPN page draws six peers a side and
+  `findingWords`), with the sentence on that peer's page. The VPN page draws six peers a side and
   sends the rest to the tunnel's page, the ones that need a look first (`drawnPeers`).
 - **Internet exit is a row per address family** (`tunnel-exit.tsx`): the family's network, where
   its exit leaves, the connections it translated, whether its rules were verified, and the switch

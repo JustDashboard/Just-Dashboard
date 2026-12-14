@@ -76,7 +76,7 @@ const shapeKey = (whole: boolean) => `network.vpn.picture.${whole ? "tunnel" : "
  *
  * What needs a look is said on the peer it is about: an amber mark in the
  * corner of its tile and the finding in a few words under it, where a box
- * over the picture once listed them. The sentence is in the peer's sheet.
+ * over the picture once listed them. The sentence is on the peer's page.
  *
  * The nodes each side drew and the lines each said are kept for the next
  * visit (`TunnelPictureWaiting`). On a wide page a side is rows of nodes, so

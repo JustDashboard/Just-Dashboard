@@ -5,7 +5,7 @@ import { Copy, External, Key, Play, Warning } from "@/components/icons"
 import { SourceBranch, SourcePull } from "@/components/git/glyphs"
 import { get, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
-import { duration, relativeTime } from "@/lib/format"
+import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
@@ -29,19 +29,12 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { VariablesPanel } from "@/components/deploy/settings/variables"
 import { RunStrip } from "@/components/deploy/run-marks"
-import {
-  RunStatus,
-  hostOf,
-  humanize,
-  isActiveRun,
-  runDurationSeconds,
-  runTitle,
-} from "@/components/deploy/vocabulary"
+import { RunStatus, hostOf, humanize, isActiveRun } from "@/components/deploy/vocabulary"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import type { SourceHint } from "@/components/deploy/settings/automation/webhooks"
 import { PROVIDERS } from "@/components/deploy/settings/automation/marks"
@@ -53,12 +46,12 @@ import { PROVIDERS } from "@/components/deploy/settings/automation/marks"
  * Revisions waiting for that look come first, drawn as the person who opened
  * the pull request, with a fork said out loud: code from outside the
  * repository is the one fact to weigh before approving. Then the previews
- * themselves, as cards that open their own sheet, each with its runs as a
+ * themselves, as cards that open their own page (`preview-page`), each with its runs as a
  * strip and a light round the card while one is building. A preview stopped
  * for isolation says why in the server's own sentence.
  */
 
-function isolationOf(preview: DeploymentPreview): {
+export function isolationOf(preview: DeploymentPreview): {
   tone: DotTone
   label: string
   note?: string
@@ -97,7 +90,11 @@ function isolationOf(preview: DeploymentPreview): {
  * on the project's own host when the webhook is for the forge the project is
  * cloned from — a self-hosted GitLab is not gitlab.com — else the public one.
  */
-function pullRequestUrl(trigger: DeploymentTrigger | undefined, ref: string, source: SourceHint) {
+export function pullRequestUrl(
+  trigger: DeploymentTrigger | undefined,
+  ref: string,
+  source: SourceHint,
+) {
   const repository = trigger?.config.repository
   if (!trigger || !repository) return undefined
   const provider = trigger.provider || trigger.kind
@@ -125,7 +122,7 @@ function pullRequestUrl(trigger: DeploymentTrigger | undefined, ref: string, sou
  * webhook's pattern with its number in, which is what the engine will
  * publish once the preview is built.
  */
-function previewAddress(
+export function previewAddress(
   trigger: DeploymentTrigger | undefined,
   ref: string,
   preview?: DeploymentPreview,
@@ -139,7 +136,7 @@ function previewAddress(
  * Where a preview lives, as the marks a row carries: on the tailnet rather
  * than the internet, and running production's variables rather than its own.
  */
-function PreviewTags({ preview }: { preview: DeploymentPreview }) {
+export function PreviewTags({ preview }: { preview: DeploymentPreview }) {
   return (
     <>
       {preview.address?.kind === "tailnet" && <Tag>tailnet</Tag>}
@@ -149,7 +146,7 @@ function PreviewTags({ preview }: { preview: DeploymentPreview }) {
 }
 
 /** The address as a line: a link once it answers, the bare words before then. */
-function AddressLine({ url, published }: { url: string; published: boolean }) {
+export function AddressLine({ url, published }: { url: string; published: boolean }) {
   const host = hostOf(url) ?? url
   if (!published)
     return (
@@ -174,7 +171,7 @@ function AddressLine({ url, published }: { url: string; published: boolean }) {
 }
 
 /** Who opened the pull request, as their forge draws them; the pull request's glyph when nobody is named. */
-function AuthorFace({
+export function AuthorFace({
   login,
   trigger,
   className,
@@ -214,9 +211,6 @@ export function Previews({
   const { confirm, dialog } = useConfirm()
   const { approvals, previews, triggers } = automation
   const [reviewing, setReviewing] = useState<DeploymentPreviewApproval>()
-  const [openId, setOpenId] = useState<number>()
-  const [variablesFor, setVariablesFor] = useState<DeploymentPreview>()
-  const [deploying, setDeploying] = useState<number>()
   // A card's facts and readings share one line where the lists' own column
   // has room for both, and the readings take a second line where it has not.
   const [column, columnWidth] = useColumnWidth()
@@ -227,21 +221,6 @@ export function Previews({
       (approval) =>
         approval.triggerId === preview.triggerId && approval.providerRef === preview.providerRef,
     )
-
-  const deploy = async (preview: DeploymentPreview) => {
-    setDeploying(preview.id)
-    try {
-      await post(`/deploy/${projectId}/environments/${preview.environmentId}/runs`, {
-        operation: "deploy",
-      })
-      notify.success("Preview deployment queued")
-      previews.refresh()
-    } catch (error) {
-      notify.error("Could not deploy preview", error)
-    } finally {
-      setDeploying(undefined)
-    }
-  }
 
   const reject = (approval: DeploymentPreviewApproval) =>
     confirm({
@@ -265,46 +244,11 @@ export function Previews({
       },
     })
 
-  const verbsFor = (preview: DeploymentPreview): Verb[] => {
-    const isolation = isolationOf(preview)
-    const url = pullRequestUrl(triggerOf(preview.triggerId), preview.providerRef, source)
-    const open = preview.state === "open"
-    return [
-      ...(open && can("service.control")
-        ? [
-            {
-              key: "deploy",
-              label: "Deploy preview",
-              icon: Play,
-              inline: true,
-              disabled: deploying !== undefined || isolation.blocked,
-              run: () => void deploy(preview),
-            },
-          ]
-        : []),
-      ...(open && canAdmin
-        ? [
-            {
-              key: "variables",
-              label: "Variables",
-              icon: Key,
-              inline: true,
-              run: () => setVariablesFor(preview),
-            },
-          ]
-        : []),
-      ...(url
-        ? [
-            {
-              key: "pull-request",
-              label: "Open pull request",
-              icon: External,
-              run: () => void window.open(url, "_blank", "noopener"),
-            },
-          ]
-        : []),
-    ]
-  }
+  const { verbsFor, deploying, setVariablesFor, variables } = usePreviewVerbs(
+    projectId,
+    automation,
+    source,
+  )
 
   // Awaiting a decision, or approved but never set up — the two a reader has
   // to act on. A rejected one stays until a later revision replaces it.
@@ -312,7 +256,6 @@ export function Previews({
     (approval) => approval.state === "pending" || !approval.configured,
   )
   const list = previews.data ?? []
-  const opened = list.find((preview) => preview.id === openId)
   const previewTriggers = (triggers.data ?? []).filter((trigger) => trigger.config.preview)
   const patterns = [
     ...new Set(previewTriggers.map((trigger) => trigger.config.previewDomain).filter(Boolean)),
@@ -404,7 +347,6 @@ export function Previews({
                   wide={wide}
                   deploying={deploying === preview.id}
                   verbs={verbsFor(preview)}
-                  onOpen={() => setOpenId(preview.id)}
                 />
               ))}
             </ChoiceList>
@@ -425,29 +367,7 @@ export function Previews({
           setVariablesFor(preview)
         }}
       />
-      <PreviewSheet
-        projectId={projectId}
-        preview={opened}
-        approval={opened ? approvalOf(opened) : undefined}
-        trigger={opened ? triggerOf(opened.triggerId) : undefined}
-        verbs={opened ? verbsFor(opened) : []}
-        onClose={() => setOpenId(undefined)}
-      />
-      <SidePanel
-        open={variablesFor !== undefined}
-        onOpenChange={(open) => !open && setVariablesFor(undefined)}
-        title={`Preview ${variablesFor?.providerRef ?? ""} variables`}
-        description="Configure values used only by this preview before deploying."
-        size="lg"
-      >
-        {variablesFor && (
-          <VariablesPanel
-            projectId={projectId}
-            environmentId={variablesFor.environmentId}
-            compact
-          />
-        )}
-      </SidePanel>
+      {variables}
       {dialog}
     </SettingSection>
   )
@@ -680,7 +600,11 @@ function ReviewModal({
 }
 
 /** A preview environment's last runs, polled like a backup job's. */
-function usePreviewRuns(projectId: number, environmentId: number | undefined, intervalMs: number) {
+export function usePreviewRuns(
+  projectId: number,
+  environmentId: number | undefined,
+  intervalMs: number,
+) {
   return usePoll(
     (signal) =>
       get<DeploymentRunsPage>(
@@ -723,7 +647,6 @@ function PreviewCard({
   wide,
   deploying,
   verbs,
-  onOpen,
 }: {
   index: number
   projectId: number
@@ -734,7 +657,6 @@ function PreviewCard({
   wide: boolean
   deploying: boolean
   verbs: Verb[]
-  onOpen: () => void
 }) {
   const runs = usePreviewRuns(projectId, preview.environmentId, 15_000)
   const recent = runs.data?.runs ?? []
@@ -779,7 +701,7 @@ function PreviewCard({
     <ChoiceRow
       verb={`Open ${preview.environmentSlug}`}
       index={index}
-      onSelect={onOpen}
+      href={previewHref(projectId, preview.id)}
       busy={deploying || Boolean(active)}
       // A closed preview is said by its state and the name's muted ink (FND-07).
       leading={<AuthorFace login={author} trigger={trigger} />}
@@ -843,129 +765,92 @@ function PreviewCard({
   )
 }
 
+/** A preview's own page, under the project's Automation settings. */
+export function previewHref(projectId: number, previewId: number) {
+  return `/deploy/${projectId}/settings/automation/previews/${previewId}`
+}
+
 /**
- * A preview's own sheet: the pull request, its author and commit, the
- * environment and its isolation as facts, the address it answers at, and its
- * runs, each opening its run page. A preview stopped for isolation says why
- * as the thing to act on.
+ * What can be done to a preview, held once for the list and for the
+ * preview's own page: deploy it, set its own variables (a small form, in a
+ * sheet over either), and open its pull request on its forge.
  */
-function PreviewSheet({
-  projectId,
-  preview,
-  approval,
-  trigger,
-  verbs,
-  onClose,
-}: {
-  projectId: number
-  preview?: DeploymentPreview
-  approval?: DeploymentPreviewApproval
-  trigger?: DeploymentTrigger
-  verbs: Verb[]
-  onClose: () => void
-}) {
-  const runs = usePreviewRuns(projectId, preview?.environmentId, 5_000)
-  const isolation = preview ? isolationOf(preview) : undefined
-  const address =
-    preview?.state === "open" ? previewAddress(trigger, preview.providerRef, preview) : undefined
-  const author = preview?.author ?? approval?.author
-  const revision = preview?.revision ?? approval?.revision
-  const list = runs.data?.runs ?? []
-  return (
+export function usePreviewVerbs(projectId: number, automation: Automation, source: SourceHint) {
+  const { can } = useAuth()
+  const canAdmin = can("system.admin")
+  const { previews, triggers } = automation
+  const [variablesFor, setVariablesFor] = useState<DeploymentPreview>()
+  const [deploying, setDeploying] = useState<number>()
+  const triggerOf = (id: number) => triggers.data?.find((trigger) => trigger.id === id)
+
+  const deploy = async (preview: DeploymentPreview) => {
+    setDeploying(preview.id)
+    try {
+      await post(`/deploy/${projectId}/environments/${preview.environmentId}/runs`, {
+        operation: "deploy",
+      })
+      notify.success("Preview deployment queued")
+      previews.refresh()
+    } catch (error) {
+      notify.error("Could not deploy preview", error)
+    } finally {
+      setDeploying(undefined)
+    }
+  }
+
+  const verbsFor = (preview: DeploymentPreview): Verb[] => {
+    const isolation = isolationOf(preview)
+    const url = pullRequestUrl(triggerOf(preview.triggerId), preview.providerRef, source)
+    const open = preview.state === "open"
+    return [
+      ...(open && can("service.control")
+        ? [
+            {
+              key: "deploy",
+              label: "Deploy preview",
+              icon: Play,
+              inline: true,
+              disabled: deploying !== undefined || isolation.blocked,
+              run: () => void deploy(preview),
+            },
+          ]
+        : []),
+      ...(open && canAdmin
+        ? [
+            {
+              key: "variables",
+              label: "Variables",
+              icon: Key,
+              inline: true,
+              run: () => setVariablesFor(preview),
+            },
+          ]
+        : []),
+      ...(url
+        ? [
+            {
+              key: "pull-request",
+              label: "Open pull request",
+              icon: External,
+              run: () => void window.open(url, "_blank", "noopener"),
+            },
+          ]
+        : []),
+    ]
+  }
+
+  const variables = (
     <SidePanel
-      open={preview !== undefined}
-      onOpenChange={(open) => !open && onClose()}
-      title={<span className="font-mono">{preview?.environmentSlug ?? "Preview"}</span>}
-      description="A pull request's own environment, its revision and its runs."
-      size="md"
-      actions={
-        preview &&
-        verbs.length > 0 && (
-          <VerbBar
-            verbs={verbs}
-            menuLabel={`Actions for ${preview.environmentSlug} in its sheet`}
-          />
-        )
-      }
+      open={variablesFor !== undefined}
+      onOpenChange={(open) => !open && setVariablesFor(undefined)}
+      title={`Preview ${variablesFor?.providerRef ?? ""} variables`}
+      description="Configure values used only by this preview before deploying."
+      size="lg"
     >
-      {preview && isolation && (
-        <div className="space-y-6">
-          <div className="flex min-w-0 items-start gap-3">
-            <AuthorFace login={author} trigger={trigger} />
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">
-                Pull request #{preview.providerRef}
-                {preview.title && (
-                  <span className="font-normal text-muted-foreground"> · {preview.title}</span>
-                )}
-              </p>
-              <FormFacts>
-                {author && <FormFact label="By">{author}</FormFact>}
-                {revision && (
-                  <FormFact label="Revision" mono>
-                    {revision.slice(0, 12)}
-                  </FormFact>
-                )}
-                <FormFact label="Environment">#{preview.environmentId}</FormFact>
-                <FormFact label="Updated">{relativeTime(preview.updatedAt)}</FormFact>
-              </FormFacts>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint">
-                {address && (
-                  <AddressLine url={address} published={preview.address?.published ?? true} />
-                )}
-                <PreviewTags preview={preview} />
-              </div>
-            </div>
-            <Status tone={isolation.tone} label={isolation.label} className="shrink-0" />
-          </div>
-          {isolation.note && (
-            <Notice
-              tone={isolation.tone === "danger" ? "danger" : "warning"}
-              icon={Warning}
-              title={
-                isolation.tone === "danger"
-                  ? "Deployments are blocked"
-                  : "Approve its revision again before deploying"
-              }
-            >
-              {isolation.note}
-            </Notice>
-          )}
-          {runs.error && !runs.data ? (
-            <ErrorState error={runs.error} onRetry={runs.refresh} />
-          ) : runs.loading && !runs.data ? (
-            <ChoiceListSkeleton rows={3} />
-          ) : list.length === 0 ? (
-            <FormNote>
-              Nothing has run here yet — deploy the preview to build its revision.
-            </FormNote>
-          ) : (
-            <section className="space-y-2">
-              <GroupRule label="Runs" count={list.length} />
-              <ChoiceList aria-label={`Runs of ${preview.environmentSlug}`}>
-                {list.map((run) => (
-                  <ChoiceRow
-                    key={run.id}
-                    href={`/deploy/${projectId}/runs/${run.id}`}
-                    verb={`Open ${runTitle(run)}`}
-                    busy={isActiveRun(run.state)}
-                    title={runTitle(run)}
-                    description={relativeTime(run.requestedAt)}
-                    trailing={
-                      <>
-                        <RunStatus state={run.state} />
-                        <span className="numeric w-16 text-right text-hint whitespace-nowrap text-muted-foreground">
-                          {duration(runDurationSeconds(run))}
-                        </span>
-                      </>
-                    }
-                  />
-                ))}
-              </ChoiceList>
-            </section>
-          )}
-        </div>
+      {variablesFor && (
+        <VariablesPanel projectId={projectId} environmentId={variablesFor.environmentId} compact />
       )}
     </SidePanel>
   )
+  return { verbsFor, deploying, setVariablesFor, variables }
 }

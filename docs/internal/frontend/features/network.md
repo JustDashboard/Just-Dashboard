@@ -70,9 +70,12 @@ family's exit; each tunnel's picture marks stale always-on handshakes, captured 
 passed budgets on the peer they are about and waits, before its read, on the nodes and lines the
 last one drew (`TunnelPictureWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
 endpoint evidence, trend and what each peer moved, lifecycle with outcomes, kept for a removed
-tunnel beside its restore), and each peer's sheet adds its trend, endpoint history, alert-only
-budget, editing (a device's regenerated configuration), site verification and a Linux kill-switch
-download, with archived tunnels restorable, tailnet machines and Headscale nodes as one-line cards,
+tunnel beside its restore), and each peer has a page of its own since 0.9.3
+(`/network/vpn/<tunnel>/peers/<id>`, `peer-page.tsx` with the tunnel's peers as its rail in
+`peer-rail.tsx`; a peer the store has not numbered is addressed by its public key) whose
+**Overview**, **Traffic** and **History** views hold its findings, configuration, trend, endpoint
+history, alert-only budget, site verification and a Linux kill-switch download, with **Edit** (a
+device's regenerated configuration) the line's command and **Remove** behind its menu, with archived tunnels restorable, tailnet machines and Headscale nodes as one-line cards,
 the exit-node offer and subnet routes as settings on one save bar, a Tailscale that waits for
 sign-in offering the address it waits at, and Headscale approval and key expiry read-only
 (`components/network/vpn/`: `tunnel-page.tsx`, `tunnel-reading.ts`, `tailscale-offers.tsx`,
@@ -274,7 +277,10 @@ Broader P17 acceptance remains open.
 **Interfaces** (`app/(dashboard)/network/interfaces/`, `components/network/interfaces/`) opens on one
 line (how many devices, which is the uplink, how many were made here, **New device**), lists the
 devices by what they are for as one-line cards, then the namespaces as cards with their device count
-(a namespace's routes, resolver and listeners stay its sheet) and the link log. A device is a page,
+(a namespace is a page since 0.9.3, `/network/interfaces/namespaces/<named|container>/<name>`,
+`namespace-page.tsx`, with the namespaces as its rail: its devices, resolver and listeners on
+**Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
+clear of a device's page) and the link log. A device is a page,
 `/network/interfaces/[name]` (`device-page.tsx`; the old `?device=` address redirects there), on the
 process page's shape: its line with its state and guard, **Set up** as the command of a device that
 is down, **Set down** and **Delete** in the menu; the views **Traffic** (a `WireFlow` picture of what

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { NetworkReadWarning } from "@/components/network/read-warning"
 import { archivedLine, useArchive, useRestore } from "./archive"
-import { usePeerSheets } from "./peers"
+import { usePeers } from "./peers"
 import { useHistory } from "./record"
 import type { HistoryWindow } from "./record-logic"
 import { TunnelExit } from "./tunnel-exit"
@@ -199,7 +199,7 @@ function LiveTunnel({
 }) {
   const control = useTunnelControl(tunnel, onChanged)
   const tunnels = useMemo(() => [tunnel], [tunnel])
-  const { add: addPeer, open: openSheet, sheets } = usePeerSheets(tunnels, onChanged)
+  const { add: addPeer, open: openPeerPage, sheets } = usePeers(tunnels, onChanged)
   const [span, setSpan] = useState<HistoryWindow>("24h")
   const history = useHistory(tunnel.name, undefined, span)
   const addTo = useCallback(
@@ -209,8 +209,8 @@ function LiveTunnel({
   // Undefined for a session that may not add a peer: nothing then offers to.
   const add = addPeer ? addTo : undefined
   const openPeer = useCallback(
-    (peer: WGInterface["peers"][number]) => openSheet(tunnel.name, peer),
-    [openSheet, tunnel.name],
+    (peer: WGInterface["peers"][number]) => openPeerPage(tunnel.name, peer),
+    [openPeerPage, tunnel.name],
   )
   const views: View[] = [
     { key: "overview", label: "Overview" },

@@ -27,7 +27,7 @@ import { IdentityFacts, IdentityStateLoading } from "@/components/network/identi
 import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
 import { NetworkReadWarning } from "@/components/network/read-warning"
 import { ArchivedTunnels } from "@/components/network/vpn/archive"
-import { usePeerSheets } from "@/components/network/vpn/peers"
+import { usePeers } from "@/components/network/vpn/peers"
 import { WireGuardSetup } from "@/components/network/vpn/setup"
 import { Headscale, TailscaleBlock, TailscaleMissing } from "@/components/network/vpn/tailscale"
 import { TunnelExit } from "@/components/network/vpn/tunnel-exit"
@@ -360,7 +360,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
     closeCreation()
     onChanged()
   }
-  const peers = usePeerSheets(wireguard.interfaces, onChanged)
+  const peers = usePeers(wireguard.interfaces, onChanged)
   const create = useCallback(() => setCreating(true), [])
 
   return (

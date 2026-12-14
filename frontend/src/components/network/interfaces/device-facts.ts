@@ -18,6 +18,21 @@ export function deviceHref(name: string, tab?: string) {
   return tab && tab !== "traffic" ? `${path}?tab=${encodeURIComponent(tab)}` : path
 }
 
+/** A namespace's views, in the order its tab strip draws them. */
+export const NAMESPACE_TABS = ["overview", "routes"] as const
+export type NamespaceTab = (typeof NAMESPACE_TABS)[number]
+
+/**
+ * A namespace's page, on a view. Its kind is a segment of its own: a named
+ * namespace and a container may carry the same name, and the page reads the
+ * one asked for. Under `namespaces/` it is two segments deeper than a
+ * device's page, so no device's name can be read as one.
+ */
+export function namespaceHref(kind: "named" | "container", name: string, tab?: string) {
+  const path = `/network/interfaces/namespaces/${kind}/${encodeURIComponent(name)}`
+  return tab && tab !== "overview" ? `${path}?tab=${encodeURIComponent(tab)}` : path
+}
+
 type Stateful = Pick<NetworkLink, "adminUp" | "carrier" | "state">
 
 /**

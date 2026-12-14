@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
@@ -18,6 +18,7 @@ import {
   behindEverything,
   deviceHref,
   deviceViews,
+  namespaceHref,
   groupDevices,
   type DeviceTab,
 } from "./device-facts"
@@ -27,7 +28,6 @@ import { DevicePorts } from "./device-ports"
 import { DeviceRail } from "./device-rail"
 import { DeviceSettings } from "./device-settings"
 import { DeviceTraffic } from "./device-traffic"
-import { NamespaceSheet, type NamespaceTarget } from "./namespace-sheet"
 import { useDeviceFilter, useDevices } from "./use-devices"
 import { decodeSegment } from "@/lib/route-params"
 
@@ -76,7 +76,11 @@ export function DevicePage() {
     name,
     open,
   )
-  const [inspecting, setInspecting] = useState<NamespaceTarget>()
+  // A namespace a device leads into is a page of its own (`namespace-page`).
+  const openNamespace = useCallback(
+    (kind: "named" | "container", target: string) => router.push(namespaceHref(kind, target)),
+    [router],
+  )
 
   return (
     <DetailPage
@@ -111,7 +115,7 @@ export function DevicePage() {
               links.refresh()
               router.push("/network/interfaces")
             }}
-            onOpenNamespace={(kind, target) => setInspecting({ kind, name: target })}
+            onOpenNamespace={openNamespace}
           />
         ) : (
           !devices && !links.error && <DeviceIdentityLoading name={name} />
@@ -156,18 +160,9 @@ export function DevicePage() {
           tab={tab}
           setTab={setTab}
           onChanged={links.refresh}
-          onOpenNamespace={(kind, target) => setInspecting({ kind, name: target })}
+          onOpenNamespace={openNamespace}
         />
       )}
-      <NamespaceSheet
-        target={inspecting}
-        links={all}
-        onOpenChange={(still) => !still && setInspecting(undefined)}
-        onOpenDevice={(device) => {
-          setInspecting(undefined)
-          if (device !== name) router.push(deviceHref(device))
-        }}
-      />
     </DetailPage>
   )
 }
