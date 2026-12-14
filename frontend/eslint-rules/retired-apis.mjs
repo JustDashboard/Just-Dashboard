@@ -300,9 +300,15 @@ const rule = {
       "FunctionDeclaration, VariableDeclarator"(node) {
         const name = node.id?.type === "Identifier" ? node.id.name : undefined
         if (!name) return
-        // A copy control declared again is copy-control's to say.
-        if (Object.hasOwn(RETIRED_NAMES, name) && !COPY_CONTROL.test(name))
-          report("retired-name", node.id, RETIRED_NAMES[name].says)
+        // A label helper declared at all is the copy coming back; a name with a
+        // home only when it is exported again, since a local `CODE` in a
+        // script is some other code. A copy control is copy-control's to say.
+        const retired = RETIRED_NAMES[name]
+        const exported =
+          (node.type === "FunctionDeclaration" ? node.parent : node.parent?.parent)?.type ===
+          "ExportNamedDeclaration"
+        if (retired && !COPY_CONTROL.test(name) && (exported || !retired.home))
+          report("retired-name", node.id, retired.says)
         if (name === "GhostRows" || name === "CardRowsSkeleton" || name === "CardsSkeleton")
           report("list-skeleton", node.id)
         if (COPY_CONTROL.test(name)) report("copy-control", node.id)

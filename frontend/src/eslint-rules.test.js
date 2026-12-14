@@ -328,6 +328,10 @@ describe("retired APIs", () => {
       expect(retiredName(`export const ${name} = (at) => at`)).toBe(1)
       expect(retiredName(`export function ${name}(at) { return at }`)).toBe(1)
     }
+    // A name with a home is someone else's when it is only local.
+    expect(retiredName(`const CODE = /\\.ts$/`, "scripts/move-files.ts")).toBe(0)
+    expect(retiredName(`function generatePassword() {}`)).toBe(0)
+    expect(retiredName(`const testedLabel = (at) => at`)).toBe(1)
     // A copy control declared again is copy-control's, said once.
     expect(reported(`export function CopyButton() { return null }`)).toEqual(["copy-control"])
     // The two label helpers have no home: from anywhere they are refused.
