@@ -305,7 +305,7 @@ test("the table opens a unit's page, and the rail beside it walks the list", asy
   const rows = rail.getByRole("list", { name: "Services to open" }).getByRole("link")
   await expect(rows.first()).toHaveAccessibleName("postgresql.service")
   await expect(rows.first()).toHaveAttribute("aria-current", "page")
-  await expect(rows.nth(1)).toContainText("exit 1")
+  await expect(rows.nth(1).locator("..")).toContainText("exit 1")
 
   // The view on screen goes with you to the next unit.
   await page.getByRole("tab", { name: "Unit file" }).click()
@@ -318,7 +318,7 @@ test("the table opens a unit's page, and the rail beside it walks the list", asy
   // The rail searches as the table does.
   await rail.getByLabel("Search the services").fill("nginx")
   await expect(rows).toHaveCount(2)
-  await rows.filter({ hasText: "nginx" }).click()
+  await rows.and(page.getByRole("link", { name: /nginx/ })).click()
   await expect(page).toHaveURL(/\/processes\/services\/nginx\.service\?tab=file$/)
 })
 

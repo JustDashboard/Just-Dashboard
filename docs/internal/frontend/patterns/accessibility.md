@@ -57,6 +57,12 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
 - **Visible words are the name.** A control that shows words is named by them, or by a name that
   starts with them: "Operator, admin, account menu". An `aria-label` that says something else
   breaks speech input, which presses what it reads (2.5.3).
+- **A row named by fewer words than it shows lays its press over them.** A rail row named "curl"
+  over its version and size, a reading line named "CPU on Metrics" over its figure, a backup run
+  named "Run 101, success, …" over its date and size: the link or button is an empty box laid over
+  the row (`absolute inset-0`), not a wrapper round its words. Axe reads the visible words and
+  ignores `aria-hidden`, so hiding the rest inside a wrapper does not pass. `RailRow`, `ReadingLine`,
+  `RankList` (a row with a `title`) and the backup job's run rail do this.
 - **A shortened word keeps the long one.** An identity line's command drawn with its `short` word
   ("Logs") keeps "Open logs" as its accessible name, and on a phone, where it is its icon alone,
   the tip says that name.

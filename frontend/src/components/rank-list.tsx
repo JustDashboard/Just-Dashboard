@@ -60,22 +60,29 @@ export function RankList({
     <ul className={cn("-mx-2 flex min-w-0 flex-col", className)} data-slot="rank-list">
       {items.map((item) => {
         const pressable = Boolean(item.href ?? item.onClick)
-        const Name: React.ElementType = item.href ? Link : item.onClick ? "button" : "div"
+        // A row named by its `title` ("Open caddy, process 3301") lays its
+        // link or button over its words rather than around them: around the
+        // name and the hint it held words its name did not, and a voice user
+        // who says what they see could not press it (WCAG 2.5.3, axe
+        // `label-content-name-mismatch`). Without a title the words are the
+        // name, and the press is wrapped around them as before.
+        const overlaid = pressable && Boolean(item.title)
+        const Name: React.ElementType =
+          item.href && !overlaid ? Link : item.onClick && !overlaid ? "button" : "div"
         return (
           <li
             key={item.key}
             data-slot="rank-row"
-            className="flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover"
+            className="flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover"
           >
             <Name
-              href={item.href}
-              type={pressable && !item.href ? "button" : undefined}
-              onClick={item.onClick}
-              title={item.title}
-              aria-label={pressable ? item.title : undefined}
+              href={overlaid ? undefined : item.href}
+              type={pressable && !item.href && !overlaid ? "button" : undefined}
+              onClick={overlaid ? undefined : item.onClick}
+              title={overlaid ? undefined : item.title}
               className={cn(
                 "flex h-full min-w-0 flex-1 items-center gap-2 text-left",
-                pressable && "focus-ring-inset",
+                overlaid ? "relative" : pressable && "focus-ring-inset",
               )}
             >
               {item.swatch && (
@@ -110,6 +117,26 @@ export function RankList({
                   </span>
                 )}
               </span>
+              {overlaid &&
+                (item.href ? (
+                  <Link
+                    data-slot="rank-press"
+                    href={item.href}
+                    onClick={item.onClick}
+                    title={item.title}
+                    aria-label={item.title}
+                    className="absolute inset-0 focus-ring-inset"
+                  />
+                ) : (
+                  <button
+                    data-slot="rank-press"
+                    type="button"
+                    onClick={item.onClick}
+                    title={item.title}
+                    aria-label={item.title}
+                    className="absolute inset-0 focus-ring-inset"
+                  />
+                ))}
             </Name>
             {item.trailing && <span className="flex shrink-0 items-center">{item.trailing}</span>}
             <span

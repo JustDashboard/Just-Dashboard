@@ -79,10 +79,12 @@ export function ReadingLine({
   className?: string
 }) {
   const reading = useId()
-  // A link named by `label` ("CPU on Metrics") holds the words it shows in
-  // its name: the measure's name does, and the reading and its detail are
-  // the link's description instead, outside the name's check (WCAG 2.5.3,
-  // axe `label-content-name-mismatch`). A screen reader still hears them.
+  // A link named by `label` ("CPU on Metrics") is laid over the line, as the
+  // button is, rather than wrapped around it: around the reading and its
+  // detail it held words its name did not, and a voice user who says what
+  // they see could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
+  // The reading and its detail are the link's description, so a screen
+  // reader still hears them, and are hidden as words of the line itself.
   const described = Boolean(href && label)
   const body = (
     <>
@@ -135,16 +137,31 @@ export function ReadingLine({
         {body}
       </div>
     )
+  // Without a label the line's own words are the link's name, and they are
+  // all in it.
+  if (!label)
+    return (
+      <Link
+        href={href}
+        data-slot="reading-line"
+        className={cn(shape, "focus-ring transition-colors hover:bg-row-hover", className)}
+      >
+        {body}
+      </Link>
+    )
   return (
-    <Link
-      href={href}
-      aria-label={label}
-      aria-describedby={described ? reading : undefined}
+    <div
       data-slot="reading-line"
-      className={cn(shape, "focus-ring transition-colors hover:bg-row-hover", className)}
+      className={cn(shape, "relative transition-colors hover:bg-row-hover", className)}
     >
       {body}
-    </Link>
+      <Link
+        href={href}
+        aria-label={label}
+        aria-describedby={described ? reading : undefined}
+        className="absolute inset-0 rounded-lg focus-ring"
+      />
+    </div>
   )
 }
 

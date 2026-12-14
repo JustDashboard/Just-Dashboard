@@ -121,6 +121,12 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   `aria-busy` while it is read.
 - The row on screen carries `aria-current="page"`.
 - Rows are links, so a screen reader announces them as links and a middle click opens a new tab.
+- The link (or button) is laid over the row's words, not wrapped around them, so its name is the
+  `label` alone ("curl", "ens3, up"). Wrapped round a second line and a reading it held words its
+  name did not, and failed label in name (WCAG 2.5.3, axe `label-content-name-mismatch`) on every
+  detail page with a rail: axe reads the visible words and ignores `aria-hidden`. The row keeps
+  its wash, its fill and its 48px box, and is `data-slot="rail-row"`: a spec reads the row's words
+  there, and its name, `aria-current` and address on the link.
 - The ghosts are `aria-hidden`. The failure is the `ErrorState`'s `role="alert"`.
 
 ## Example

@@ -2947,7 +2947,7 @@ test("the queries are named in the engine's words, from the registry and from wh
   await expect(page.getByText("1 statement", { exact: true })).toBeVisible()
   // The engine keeps statement statistics: the third reading is offered.
   await page.getByRole("button", { name: "Top statements" }).click()
-  await expect(region(page, "Top statements").locator("[data-slot=rank-row] > a")).toHaveCount(3)
+  await expect(region(page, "Top statements").locator("[data-slot=rank-row] a")).toHaveCount(3)
 
   // A list read from the server's own query table is a list of queries.
   await mockOps(page, {
@@ -3416,7 +3416,9 @@ test("a statement's page walks its list: the rail, the arrows, Alt and the arrow
   await expect(list.getByLabel("Filter the statements")).toHaveValue("SELECT")
   await expect(list.getByRole("link")).toHaveCount(2)
   await expect(list).toContainText("2 of 3 statements · by total time")
-  await expect(list.locator("[aria-current=page]")).toContainText("SELECT * FROM orders")
+  await expect(list.locator("[aria-current=page]").locator("..")).toContainText(
+    "SELECT * FROM orders",
+  )
 
   // The view on screen goes with the reader to the next statement.
   await tab(page, "Text").click()
@@ -3469,7 +3471,9 @@ test("a session that ends while its page is open is said to have ended, and offe
   // It is a state of the page, not a failure of it.
   await expect(page.getByText(/could not/i)).toHaveCount(0)
   // It is still on its own rail, apart from the sessions that are there.
-  await expect(rail(page, "Sessions").locator("[aria-current=page]")).toContainText("ended")
+  await expect(rail(page, "Sessions").locator("[aria-current=page]").locator("..")).toContainText(
+    "ended",
+  )
 })
 
 test("terminating is in the page's menu, never its command, and asks first", async ({ page }) => {
@@ -3689,7 +3693,7 @@ test("a top statement on Logs opens the statement's page, not a dialog of its ow
   })
   await visit(page, "/databases/1/logs")
   await page.getByRole("button", { name: "Top statements" }).click()
-  const top = region(page, "Top statements").locator("[data-slot=rank-row] > a")
+  const top = region(page, "Top statements").locator("[data-slot=rank-row] a")
   await expect(top).toHaveCount(3)
   await top.nth(1).click()
   await expect(dialog(page)).toHaveCount(0)

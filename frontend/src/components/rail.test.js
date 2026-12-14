@@ -43,6 +43,9 @@ describe("Rail", () => {
     expect(current).not.toBeNull()
     expect(current[0]).toContain('href="/things/bravo"')
     expect(current[0]).toContain('data-workspace-item="bravo"')
+    // Laid over the row's words, the link holds none of them: its name is its label
+    // alone, and a voice user who says the name they see can press it (WCAG 2.5.3).
+    expect(html).toMatch(/aria-current="page"[^>]*><\/a>/)
     // Every row is a link, so it opens in a new tab and is announced as one.
     expect(html.match(/<a /g)).toHaveLength(2)
     expect(html).not.toContain('<button type="button" data-workspace-item')
@@ -55,8 +58,8 @@ describe("Rail", () => {
     const ghosts = html.match(/<li [^>]*data-slot="rail-ghost"[^>]*>/g)
     expect(ghosts).toHaveLength(4)
     for (const ghost of ghosts) expect(ghost).toContain("h-12")
-    // The rows the list comes with are the same height.
-    expect(draw()).toMatch(/<a [^>]*class="[^"]*\bh-12\b/)
+    // The rows the list comes with are the same height, their link laid over the row.
+    expect(draw()).toMatch(/<div data-slot="rail-row" class="[^"]*\bh-12\b/)
     expect(html).not.toContain("h-9")
     expect(html).not.toContain("No thing matches.")
     expect(html).toContain('aria-busy="true"')

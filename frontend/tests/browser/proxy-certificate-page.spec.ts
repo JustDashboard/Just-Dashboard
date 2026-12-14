@@ -276,7 +276,9 @@ test("a row opens the certificate's page, with the sheet's contents as views", a
   // The rail is the list, the one on screen filled, and Alt+↓ walks it
   // carrying the view.
   const rail = page.getByRole("navigation", { name: "Certificates" })
-  await expect(rail.locator("[aria-current='page']")).toContainText("wide.example.com")
+  await expect(rail.locator("[aria-current='page']").locator("..")).toContainText(
+    "wide.example.com",
+  )
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).not.toHaveURL(/wide\.example\.com/)
   await expect(page).toHaveURL(/tab=files/)

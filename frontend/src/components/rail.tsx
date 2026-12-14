@@ -347,40 +347,45 @@ export function RailRow({
       )}
     </>
   )
+  // The row's link is laid over its words rather than wrapped around them.
+  // Named by its `label` ("curl", "ens3, up") while it shows a second line and
+  // a reading too, a link around them held words its name did not, and a
+  // voice user who says what they see could not press it (WCAG 2.5.3, axe
+  // `label-content-name-mismatch`). Over the words it holds none of them, so
+  // the name is the label alone; the row keeps its wash and its box.
   const shared = {
     "data-workspace-item": item,
     "data-workspace-name": name,
     "aria-current": current ? ("page" as const) : undefined,
     "aria-label": label,
     title,
-    className,
+    className: "absolute inset-0 rounded-lg focus-ring-inset",
   }
   return (
     <li className="min-w-0">
-      {href !== undefined ? (
-        <Link
-          href={href}
-          // A rail of a hundred items is not a hundred pages to fetch ahead,
-          // and the column keeps its place while the page beside it changes.
-          prefetch={false}
-          scroll={false}
-          onClick={
-            onOpen &&
-            ((event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-              if (event.button !== 0) return
-              if (onOpen() !== false) event.preventDefault()
-            })
-          }
-          {...shared}
-        >
-          <Labelled.Provider value={label !== undefined}>{content}</Labelled.Provider>
-        </Link>
-      ) : (
-        <button type="button" onClick={() => onOpen?.()} {...shared}>
-          <Labelled.Provider value={label !== undefined}>{content}</Labelled.Provider>
-        </button>
-      )}
+      <div data-slot="rail-row" className={cn(className, "relative")}>
+        <Labelled.Provider value={label !== undefined}>{content}</Labelled.Provider>
+        {href !== undefined ? (
+          <Link
+            href={href}
+            // A rail of a hundred items is not a hundred pages to fetch ahead,
+            // and the column keeps its place while the page beside it changes.
+            prefetch={false}
+            scroll={false}
+            onClick={
+              onOpen &&
+              ((event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                if (event.button !== 0) return
+                if (onOpen() !== false) event.preventDefault()
+              })
+            }
+            {...shared}
+          />
+        ) : (
+          <button type="button" onClick={() => onOpen?.()} {...shared} />
+        )}
+      </div>
     </li>
   )
 }
@@ -388,11 +393,9 @@ export function RailRow({
 /**
  * Whether the row is named by its `label` rather than by what it shows. Its
  * name is then the label, which starts with the item's name, and the row's
- * second line and its end are said by the label or not at all: a voice user
- * says the name they see, and the name a screen reader hears holds the words
- * on screen (WCAG 2.5.3, axe `label-content-name-mismatch`). The second
- * line's words are hidden from the name's check, as they were already left
- * out of the name.
+ * second line and its end are said by the label or not at all, so a screen
+ * reader that reads the row's words after its link does not hear the second
+ * line as more than the name.
  */
 const Labelled = createContext(false)
 

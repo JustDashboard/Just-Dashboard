@@ -38,15 +38,14 @@ export function RunRail({
         const encrypted = Boolean(run.manifest?.encryption)
         return (
           <li key={run.id} className="min-w-0">
-            <button
-              type="button"
-              data-workspace-item={`run:${run.id}`}
-              data-workspace-name={`Run ${run.id}`}
-              aria-current={selected || undefined}
-              aria-label={`Run ${run.id}, ${run.status}, ${calendarDate(run.startedAt)} ${clockMinute(run.startedAt)}${encrypted ? ", encrypted" : ""}`}
-              onClick={() => onSelect(run)}
+            {/* The button is laid over the run's words rather than wrapped
+                around them: named "Run 101, success, …" while it showed the
+                date, the trigger and the size, it held words its name did
+                not, and a voice user who says what they see could not press
+                it (WCAG 2.5.3, axe `label-content-name-mismatch`). */}
+            <div
               className={cn(
-                "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left focus-ring-inset transition-colors",
+                "relative flex w-full min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors",
                 selected ? "bg-accent" : "hover:bg-row-hover",
               )}
             >
@@ -80,7 +79,16 @@ export function RunRail({
               >
                 {run.sizeBytes ? bytes(run.sizeBytes) : "—"}
               </span>
-            </button>
+              <button
+                type="button"
+                data-workspace-item={`run:${run.id}`}
+                data-workspace-name={`Run ${run.id}`}
+                aria-current={selected || undefined}
+                aria-label={`Run ${run.id}, ${run.status}, ${calendarDate(run.startedAt)} ${clockMinute(run.startedAt)}${encrypted ? ", encrypted" : ""}`}
+                onClick={() => onSelect(run)}
+                className="absolute inset-0 rounded-lg focus-ring-inset"
+              />
+            </div>
           </li>
         )
       })}

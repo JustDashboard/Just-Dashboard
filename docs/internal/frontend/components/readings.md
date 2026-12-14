@@ -53,7 +53,11 @@ that has not landed is `NoReading` ("No reading yet", "Not running") in the read
 **Phone.** The trend hides below `sm`; the words wrap no further than the line's three rows.
 
 **Accessibility.** The link's or button's name is `label`; the mark and the trend are decoration
-(the trend carries its own `label` as an image).
+(the trend carries its own `label` as an image). A named link is laid over the line as the button
+is, never wrapped round it: round the reading and its detail it held words "CPU on Metrics" does
+not, which fails label in name (WCAG 2.5.3) however they are hidden, since axe reads the visible
+words and ignores `aria-hidden`. The reading and its detail are the link's description. A link with
+no `label` wraps the line, and its words are its name.
 
 **Example.** `components/procs/pm2-app-overview.tsx` (`AppReadings`), the database home's
 activity lines (`database/home/activity-lines.tsx`), and with `action` the control center's lines of
@@ -194,6 +198,11 @@ A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch
 `RankSkeleton` waits at the list's own height. A row's `share` (0 to 1) is printed by
 `sharePercent` from `lib/format.ts` ("<1%", "42%", ">99%"), the one way the product says a share;
 the `percent` this file used to export is a deprecated name for it.
+
+A row with `href` or `onClick` is pressed by its name. With a `title` ("Open caddy, process
+3301") the title is the press's name, and the link or button is laid over the name and the hint
+(`data-slot="rank-press"`) rather than wrapped round them, so the name holds no words it does not
+say (WCAG 2.5.3, label in name). Without a `title` the press wraps them and they are its name.
 
 **Enforced by** `rank-list.test.js` (the share column) and `format.test.js` (`sharePercent`).
 
