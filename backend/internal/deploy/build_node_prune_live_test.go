@@ -79,30 +79,9 @@ func TestLiveNodeImagesShipNoDevelopmentTools(t *testing.T) {
 
 		// A network with no route out: the start finds drizzle-kit in the
 		// image or fails, it cannot download it.
-		network := "jd-live-prune-" + stamp
-		database := "jd-live-prune-db-" + stamp
+		network := liveInternalPostgres(t, "jd-live-prune-"+stamp)
 		app := "jd-live-prune-app-" + stamp
-		t.Cleanup(func() {
-			_, _ = liveDockerOutput(context.Background(), "rm", "--force", app, database)
-			_, _ = liveDockerOutput(context.Background(), "network", "rm", network)
-		})
-		if _, err := liveDockerOutput(context.Background(), "network", "create", "--internal", network); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := liveDockerOutput(context.Background(), "run", "--detach", "--name", database, "--network", network, "--network-alias", "db",
-			"--env", "POSTGRES_PASSWORD=jd-live", "--env", "POSTGRES_DB=app", "postgres:18-alpine"); err != nil {
-			t.Fatal(err)
-		}
-		deadline := time.Now().Add(90 * time.Second)
-		for {
-			if _, err := liveDockerOutput(context.Background(), "exec", database, "pg_isready", "-U", "postgres", "-d", "app", "-h", "127.0.0.1"); err == nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("the throwaway PostgreSQL did not start")
-			}
-			time.Sleep(time.Second)
-		}
+		t.Cleanup(func() { _, _ = liveDockerOutput(context.Background(), "rm", "--force", app) })
 		if _, err := liveDockerOutput(context.Background(), "run", "--detach", "--name", app, "--network", network,
 			"--env", "DATABASE_URL=postgres://postgres:jd-live@db:5432/app", "--env", "PORT=3000", tag); err != nil {
 			t.Fatal(err)
@@ -113,6 +92,65 @@ func TestLiveNodeImagesShipNoDevelopmentTools(t *testing.T) {
 		}
 		liveAssertNothingDevelopment(t, tag)
 	})
+
+	// A release task runs in a throwaway container of the release's own
+	// image, so its tool stays as a start command's would: the task
+	// migrates with no route out, then the server reads the table.
+	t.Run("drizzle migrate as a release task", func(t *testing.T) {
+		root := t.TempDir()
+		copyFrameworkFixture(t, "drizzle-start", root)
+		tag := prefix + "/drizzle-release-" + stamp + ":1"
+		t.Cleanup(func() { _, _ = liveDockerOutput(context.Background(), "image", "rm", "--force", tag) })
+		livePrepareAndBuild(t, builder, root, tag, BuildPlanConfig{
+			Method: BuildRecipe, Recipe: "node", PackageManager: "bun", StartCommand: "bun run start",
+			ReleaseTasks: []ReleaseTaskConfig{{Name: "migrate", Command: "bunx drizzle-kit migrate", Runner: ReleaseTaskRunnerImage, TimeoutSeconds: 120}},
+		}, nil, nil, nil)
+		liveAssertNoTools(t, tag, "typescript")
+		network := liveInternalPostgres(t, "jd-live-release-"+stamp)
+		if output, err := liveDockerOutput(context.Background(), "run", "--rm", "--network", network,
+			"--env", "DATABASE_URL=postgres://postgres:jd-live@db:5432/app", "--entrypoint", "sh", tag, "-c", "bunx drizzle-kit migrate"); err != nil {
+			t.Fatalf("the release task did not migrate from the image: %v %s", err, output)
+		}
+		app := "jd-live-release-app-" + stamp
+		t.Cleanup(func() { _, _ = liveDockerOutput(context.Background(), "rm", "--force", app) })
+		if _, err := liveDockerOutput(context.Background(), "run", "--detach", "--name", app, "--network", network,
+			"--env", "DATABASE_URL=postgres://postgres:jd-live@db:5432/app", "--env", "PORT=3000", tag); err != nil {
+			t.Fatal(err)
+		}
+		served := liveNodeExecUntil(t, app, `fetch("http://127.0.0.1:3000/").then(async (r) => { const text = await r.text(); if (!r.ok) { throw new Error(text) } console.log(text) })`)
+		if !strings.Contains(served, "notes: 0") {
+			t.Fatalf("the server did not read the migrated table: %s", served)
+		}
+		liveAssertNothingDevelopment(t, tag)
+	})
+}
+
+// liveInternalPostgres starts a throwaway PostgreSQL, reachable as db, on
+// a new network with no route out, and returns the network.
+func liveInternalPostgres(t *testing.T, network string) string {
+	t.Helper()
+	database := network + "-db"
+	t.Cleanup(func() {
+		_, _ = liveDockerOutput(context.Background(), "rm", "--force", database)
+		_, _ = liveDockerOutput(context.Background(), "network", "rm", network)
+	})
+	if _, err := liveDockerOutput(context.Background(), "network", "create", "--internal", network); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := liveDockerOutput(context.Background(), "run", "--detach", "--name", database, "--network", network, "--network-alias", "db",
+		"--env", "POSTGRES_PASSWORD=jd-live", "--env", "POSTGRES_DB=app", "postgres:18-alpine"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		if _, err := liveDockerOutput(context.Background(), "exec", database, "pg_isready", "-U", "postgres", "-d", "app", "-h", "127.0.0.1"); err == nil {
+			return network
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the throwaway PostgreSQL did not start")
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // liveAssertNoTools fails when a package of one of the names is installed
