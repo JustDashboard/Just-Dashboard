@@ -101,7 +101,7 @@ A changed value rebuilds what read it. BuildKit leaves a secret mount's value ou
 key, which on its own would let a redeploy of the same commit with a new `NEXT_PUBLIC_` or `VITE_` value
 reuse the build step and ship the bundle compiled with the old one. So one pass over every rendered
 recipe, whatever its language (`withBuildValueGuards` in `deploy/build_value_guard.go`, run by
-`renderRecipeDockerfile`), declares a guard build argument just before each RUN that mounts a value:
+`renderGuardedRecipe`), declares a guard build argument just before each RUN that mounts a value:
 `ARG JD_BUILD_VALUES_<n>`, one per distinct set of mounted values, declared once per stage. The build
 passes it as `--build-arg JD_BUILD_VALUES_<n>` with its value in buildx's environment, never in argv:
 an HMAC-SHA256 of exactly the values that RUN mounts, under a key the server derives from its master
@@ -881,7 +881,7 @@ except where the framework has a build command of its own (KeystoneJS, RedwoodJS
 | KeystoneJS 6 | `@keystone-6/core` | server, 3000 | `<runner> keystone start --with-migrations`; `<runner> keystone build` without a build script |
 | AdonisJS 6 (5) | `@adonisjs/core` | server, 3333 | `node build/bin/server.js` (5: `build/server.js`), after `node build/ace.js migration:run --force` (5: `build/ace`) with `@adonisjs/lucid` and `database/migrations`; the template's `start` runs inside `build/` and is not used |
 | RedwoodJS | `@redwoodjs/core` | server, 8910 | `<runner> rw serve` (after `rw prisma migrate deploy` with `api/db/migrations`); `<runner> rw build` |
-| Next.js | `next` | server, 3000 / site `out` | `<manager> run start` (`<runner> next start` without a script); `output: 'export'` is a static site in `out` (or its `distDir`) under its `basePath`; `output: 'standalone'` starts `node .next/standalone/server.js` (`.next/standalone/<member>/server.js` for a workspace member), unless a start script does more than `next start` or a `distDir`/`outputFileTracingRoot` moves it; Payload is Next.js |
+| Next.js | `next` | server, 3000 / site `out` | `<manager> run start` (`<runner> next start` without a script); `output: 'export'` is a static site in `out` (or its `distDir`) under its `basePath`; `output: 'standalone'` starts `node .next/standalone/server.js` (`.next/standalone/<member>/server.js` for a workspace member), unless a start script does more than `next start` or a `distDir`/`outputFileTracingRoot` moves it; a start command that is `next start` alone runs the standalone server in the image, through the build adapter on 16.4 and later when `output` is not set; Payload is Next.js |
 | SvelteKit | `@sveltejs/kit` | server, 3000 / site `build` | the adapter `svelte.config.js` imports: `node build` (Bun: `bun ./build/index.js`), or adapter-node's `out`, for adapter-node, and for adapter-auto or a provider adapter, built with a pinned adapter-node; adapter-static's `pages` and `fallback` |
 | Astro | `astro` (+ `@astrojs/node`) | site `dist` / server, 4321 | `node ./dist/server/entry.mjs` (every Node server's runtime stage sets `HOST=0.0.0.0`); a provider adapter, middleware mode, or `output: 'server'` without an adapter is a decision |
 | Nuxt 3/4 | `nuxt` | server, 3000 / site `.output/public` for `nuxt generate` or the `static` preset | `node .output/server/index.mjs`; a provider preset builds with `NITRO_PRESET=node-server`; Nuxt 2 runs `nuxt start` |
@@ -997,12 +997,49 @@ output directory the plan serves.
   the runtime stage sets `HOSTNAME=0.0.0.0`, which the server binds (it listens on the `PORT` the runtime
   sets), and the server file is the entry checked. When the start command is that server alone
   (`node .next/standalone/…/server.js`), the runtime stage copies only `.next/standalone` — the server,
-  the traced `node_modules` it needs and the assets beside it — not `/app` (`nodeStandaloneCopy`), an
-  image several times smaller; a start command that runs anything else, or plan-added runtime steps,
-  keep the whole application. A new detection of an app whose `next.config` sets `output: 'standalone'`
-  proposes that command (`frameworks_next_standalone.go`); a stored `next start` is never rewritten, and
-  Next.js has no switch to make an app standalone that does not set it (16.4 has no
-  `NEXT_PRIVATE_STANDALONE`), so the recipe never wraps a repository's `next.config`.
+  the traced `node_modules` it needs (a layer of their own, reused while no package they hold changes)
+  and the assets beside it — not `/app` (`nodeStandaloneCopy`), an image several times smaller; a start
+  command that runs anything else, or plan-added runtime steps, keep the whole application. A new
+  detection of an app whose `next.config` sets `output: 'standalone'` proposes that command
+  (`frameworks_next_standalone.go`); a stored `next start` is never rewritten.
+- **Next.js standalone through the adapter.** A start command that is `next start` and nothing else
+  (`nextStartIsPlain`: `next start` through its bin or a runner, with only `-p`/`-H`, or a package script
+  that is, followed a few scripts deep, with no `pre`/`post` script) runs the standalone server in the
+  image instead, under the saved command's name: the image's command is `node .next/standalone/…/server.js`,
+  with everything the previous item says. An app whose `next.config` sets `output: 'standalone'` already
+  has the server; one that sets no `output` gets it from the recipe's build adapter
+  (`nodeFrameworkDefaults.Standalone`, `"configured"` or `"adapter"`): the build stage writes the adapter
+  to `/opt/just-dashboard/next-adapter.mjs` and the build command's RUN names it in `NEXT_ADAPTER_PATH`,
+  which Next.js 16.4 reads as `adapterPath`; its `modifyConfig` sets `output: "standalone"` (and
+  `typescript.ignoreBuildErrors` when the type check runs beside the build). The repository's
+  `next.config` is never wrapped or changed. It applies to Next.js 16.4 or later by its declared range, a
+  `next.config` that names no `adapterPath`, `distDir` or `outputFileTracingRoot`, no build value named
+  `NEXT_ADAPTER_PATH`, a build command that runs `next build` in its own shell (`nextBuildReached`:
+  directly or through package scripts, not through a task runner such as Turborepo, which filters the
+  environment), and an install that is not Plug'n'Play, which Next.js cannot trace. On a Next.js 16
+  application the app's part of the image went from 814 MB to 108 MB. Only the files `next build` traces
+  ship, as on Vercel: a file the server reads at run time that the trace cannot see is named in
+  `outputFileTracingIncludes`. `next_standalone_start` is not raised for a start command the image
+  already runs standalone.
+  `next start` keeps the whole application, with a note in the plan, in these cases (`planNodeServing`):
+  - **A release task runs in the image** (`runner: image`), its own or one of an environment the image
+    can be promoted into (`BuildPlanConfig.promotedTasks`). It needs the migration tool, the schema
+    and the files the standalone folder does not have.
+  - **The runtime mounts a volume at or under `/app`**. The executor passes the first such target to
+    the build (`BuildPlanConfig.appMount`, never stored). The standalone `server.js` changes its working
+    directory to `.next/standalone`, so a relative path into that volume (`./data/app.db`, uploads under
+    `public/`) would read and write beside it, and what it wrote would be lost with the container. A
+    staging or preview build also counts the volumes of the environments its image can be promoted
+    into (`appMountPromoted` words the note "where the image is promoted"), and a promotion into a
+    target that mounted one after the image was built is refused
+    ([staging and promotion](staging-promotion.md#promotion)).
+  - **The plan adds runtime steps** (Playwright's `install-deps`), as for Plug'n'Play.
+
+  What the standalone copy does not carry:
+  - A file `NODE_OPTIONS` preloads (`--require ./tracing.js`).
+  - `.env.local` and `.env.production.local`. Next.js copies only `.env` and `.env.production`.
+  To keep the whole application, set the start command to more than `next start` (for example
+  `next start --keepAliveTimeout 5000`); an app whose `next.config` does not set `output: 'standalone'` can instead name `NEXT_ADAPTER_PATH` in a build value.
 - The entry check: a server framework's entry (`.output/server/index.mjs`, `build/index.js`,
   `dist/src/main.js`, `build/bin/server.js`, …) is checked after the build when the start command is the
   framework's own or runs the entry, directly or through a package script (`npm run serve:ssr:app`), so a
@@ -1070,8 +1107,9 @@ migrations instead (`prisma migrate dev`, `drizzle-kit generate`). When a push d
 readiness gate names it — `runtime_schema_push_refused`, from Prisma's `--accept-data-loss` message or Drizzle's
 rename and data-loss prompts — rather than a bare timeout. `drizzle-kit migrate` prints its spinner and
 exits 1 without the database's error whatever stopped it; the gate names that `runtime_migration_silent`
-and points at the linked database, the usual cause. The tool must be installed by the lockfile; the
-runtime stage copies the build's `node_modules`, so a devDependency is available to the start command.
+and points at the linked database, the usual cause. The tool must be installed by the lockfile; a
+devDependency the start command runs stays in the image ([development dependencies left
+out](#development-dependencies-left-out)), so the start never downloads it.
 
 ## Static sites and site generators
 
@@ -1335,8 +1373,9 @@ and every workspace member's `package.json`, the lockfile, `.npmrc`, `.yarnrc.ym
 `bunfig.toml`, `pnpm-workspace.yaml`, `patches/` and `.yarn/{releases,patches,plugins}/`) with
 `COPY --parents`, installs, and only then copies the source (`COPY . /app/`), so a commit that changes no
 input reuses the install's layer instead of reinstalling. The server image copies the build stage's
-`node_modules` — the root's and the built member's — first, each as a layer of its own
-(`COPY --from=build /app/node_module[s] /app/node_modules/`, a glob so a package without dependencies
+`node_modules` — the root's and the built member's, less what the server does not run ([development
+dependencies left out](#development-dependencies-left-out)) — first, each as a layer of its own
+(`COPY --from=modules /app/node_module[s] /app/node_modules/`, a glob so a package without dependencies
 creates none), then the rest with `COPY --exclude=node_modules`; BuildKit keys a copy on its content, so a
 source-only commit reuses the `node_modules` layer and does not compress or unpack it again. The image's
 files are the same either way. Measured on a Next.js app on Bun (the deploy-speed report of
@@ -1413,7 +1452,8 @@ incrementally with its state in the environment's `next-typecheck` cache mount. 
 own values, guards and defaults, since `next typegen` loads `next.config` as `next build` does, but not
 the adapter. The build stage writes a one-line build adapter to `/opt/just-dashboard/next-adapter.mjs`,
 and the build command's RUN names it in `NEXT_ADAPTER_PATH`, which Next.js 16.4 reads as `adapterPath`;
-its `modifyConfig` sets `typescript.ignoreBuildErrors` and nothing else. The server image copies the
+its `modifyConfig` sets `typescript.ignoreBuildErrors`, and `output: "standalone"` when the image runs the
+standalone server (see [JavaScript and static output](#javascript-and-static-output)). The server image copies the
 empty file `/tmp/jd-typecheck-passed` from the `typecheck` stage, so the image waits for the check, and a
 type error still fails the build as `error TSnnnn` (`build_type_error`). It applies only where it is the
 check `next build` would make: a build command that is `next build` and nothing before it
@@ -1435,6 +1475,71 @@ What the plan adds after the install (system packages' runs, Prisma's `generate`
 (`JD_DEPLOY_LIVE=1`) builds a Next.js app on Bun and on npm twice across a one-line page change and
 checks the install and the `node_modules` copy stay `CACHED`, and that the same app with a `postinstall`
 reinstalls.
+
+### Development dependencies left out
+
+A server's image used to carry the build stage's whole `node_modules`: eslint, TypeScript, Tailwind,
+drizzle-kit and the esbuild binaries they bring. On one Next.js application that was 755 MB, and
+esbuild's Go standard library was 148 of the image scan's 183 findings. Now a server that is not a
+standalone Next.js server (see [JavaScript and static output](#javascript-and-static-output)) copies
+`node_modules` from a stage of its own, `modules`, which starts from the build stage and runs
+`/opt/just-dashboard/prune-modules.cjs` (`nodePruneSource`, `build_node_prune.go`) in `/app`. The runtime
+stage copies `node_modules` (the root's and the member's, as layers of their own) and the rest of `/app`
+from it, so a workspace member's own `node_modules` are pruned too.
+
+- **What is kept** is what the image scan counts as the application's: from every `package.json` outside
+  `node_modules` and hidden folders (eight folders deep), its `dependencies`, `optionalDependencies`
+  and the peers that are not optional, followed the way Node resolves them from each folder's real path,
+  nearest `node_modules` first. A platform binary npm's install added without saving it is reached
+  through its parent's `optionalDependencies`, so it stays.
+- **What is removed**: every package folder, under any `node_modules` — nested ones, and the stores of
+  pnpm (`.pnpm`) and Bun's isolated linker (`.bun`) — that nothing reached; a store entry whose package
+  is gone goes with it, then links left pointing nowhere. Hidden entries such as Prisma's generated
+  `.prisma` are left as they are. A `package.json` that cannot be parsed keeps everything, since what it
+  needs cannot be known. The build log says how many packages were left out.
+- **The start command's tools stay.** `nodeStartTools` reads, through package scripts, the programs the
+  start command runs (directly, through `npx`, `bunx`, `bun x`, `pnpm exec`, a bare `pnpm`/`yarn`/`bun`
+  bin, or a file under `node_modules`), what `node -r`, `--require`, `--import` and `--loader` preload, and
+  the packages a configuration the start loads imports (`next start` reads `next.config`, `vite
+  preview` `vite.config` and `svelte.config`, `astro preview` `astro.config`, `nuxt preview`
+  `nuxt.config`, and a schema tool its own: `drizzle-kit` `drizzle.config`, `prisma` `prisma.config`,
+  `knex` the `knexfile`, which often import `dotenv/config` from `devDependencies`; a type-only import
+  loads nothing). The commands of the release tasks that run in the release's image (`runner: image`,
+  `imageReleaseTasks`) are read the same way, since the task starts this image: `npx prisma migrate
+  deploy` as a release task keeps `prisma`. A host task's tools are the host's. The tools of the image tasks of the
+  environments a staging or preview image can be promoted into are kept too, since a promotion runs the
+  target's tasks in this image; the build records which tasks it kept every tool of under the cap (`PreparedBuild.nodeImage`), and
+  a promotion into a target with another image task is refused ([staging and
+  promotion](staging-promotion.md#promotion)). A redeploy or rollback runs the tasks of the plan revision
+  its image was built from. They are the prune's arguments, and a package any root
+  declares under one of those names, or whose `bin` has it, is kept with what it needs: `bunx drizzle-kit
+  migrate && bun run start` keeps drizzle-kit and the esbuild it loads `drizzle.config.ts` with, and
+  migrates without downloading anything. The runtime image names them in the `io.just-dashboard.start-tools`
+  label, which the image scan reads to file what they reach under *Tools the start command runs*
+  ([image vulnerabilities](image-vulnerabilities.md)) rather than development tools shipped with it.
+- **When**: a server (not static output) whose plan installs a `node_modules` (not Yarn's Plug'n'Play,
+  which keeps packages in its cache) and whose package, install root or workspace declares
+  `devDependencies`. A package that declares none ships as before, with no extra stage.
+- **Why not the managers' own commands**: `npm prune --omit=dev` drops the platform binaries the
+  install added without saving them, `pnpm prune --prod` does not prune a workspace, Bun has none, and a
+  second production install needs the network. **Why not migrations as a release step** (#582's first
+  option): a release that reaches traffic without a build — a promotion, a restart onto a new database,
+  a scale-from-zero wake — would never migrate, and the release task runner starts the release's own
+  image, which would not have the tool either.
+- **What it cannot see**: a package the application loads at run time that no `dependencies` reaches — a
+  phantom import of something only a devDependency brought, or a module named by `NODE_OPTIONS` —
+  is left out, and the server fails at start naming it. Declare it in `dependencies`, which is what a
+  production install would need anyway.
+
+`TestLiveNodeImagesShipNoDevelopmentTools` (`JD_DEPLOY_LIVE=1`) builds a Next.js 16.4 application with
+eslint, TypeScript and esbuild in its `devDependencies`, checks none of them is anywhere in its image and
+that the standalone server serves the page, and builds an application whose start command is `bunx
+drizzle-kit migrate && bun run start`: TypeScript is left out, drizzle-kit and esbuild are kept, and the
+image migrates a throwaway PostgreSQL on an `--internal` network with no route out before its server reads
+the table. It builds the same application again with `bun run start` as the start command and `bunx
+drizzle-kit migrate` as a release task that runs in the image, and runs that task from the image on such a
+network before the server reads the table. For each image it reads the saved image as the scan does
+(`imagescan.ReadNodeGraph`) and fails on any package it would file under development tools.
 
 **Lockfiles are compared, not only named.** Every committed lockfile — `bun.lock`, `bun.lockb`,
 `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock` — is read under a budget of its

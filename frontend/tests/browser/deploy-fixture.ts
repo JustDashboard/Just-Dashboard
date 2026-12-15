@@ -2264,6 +2264,7 @@ export function vulnerableScanReading(
       rebuildable: true,
       origins: {
         app: { critical: 0, high: 0, medium: 2, low: 5, unknown: 0 },
+        start: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         development: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         base: { critical: 1, high: 2, medium: 2, low: 4, unknown: 0 },
       },
@@ -2368,6 +2369,7 @@ export function toolingScanReading(): ImageScanReading {
       ],
       origins: {
         app: counts({}),
+        start: counts({}),
         development: counts({ critical: 3, high: 54, medium: 84, low: 8 }),
         base: counts({ high: 10, medium: 20, low: 4 }),
       },
@@ -2407,6 +2409,7 @@ export function cleanScanReading(
       },
       origins: {
         app: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+        start: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         development: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         base: { critical: 0, high: 0, medium: 1, low: 3, unknown: 0 },
       },

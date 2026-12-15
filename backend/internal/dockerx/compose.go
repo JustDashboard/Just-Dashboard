@@ -104,7 +104,7 @@ type ComposeStack struct {
 	Summary string     `json:"summary"`
 
 	// Own says the stack is the dashboard's own, as the server decides it
-	// (api's dashboardsOwnStack), which refuses its compose verbs and its
+	// (api's dashboardsOwnProjects), which refuses its compose verbs and its
 	// file's save: the pages withhold them on this word too, which also
 	// knows a dashboard found only by the data directory it mounts. Only the
 	// list and detail reads set it.

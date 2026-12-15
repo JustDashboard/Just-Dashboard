@@ -369,3 +369,12 @@ func TestLiveDockerCaddyIngressPreservesExistingSiteAndRestoresRoute(t *testing.
 		t.Fatal("rollback disrupted existing application")
 	}
 }
+
+func dockerCaddyCertificatePaths(path string) (string, string, error) {
+	hash, err := dockerCaddyCertificateCopy(path)
+	if err != nil {
+		return "", "", err
+	}
+	certPath, keyPath := certificateCopyPaths(hash)
+	return certPath, keyPath, nil
+}

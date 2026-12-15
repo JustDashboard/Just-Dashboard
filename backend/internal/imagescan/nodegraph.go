@@ -33,8 +33,11 @@ import (
 // nothing in the image is run. From every application folder (a package.json
 // outside node_modules), dependencies, optional dependencies and required
 // peers are followed the way Node resolves them, nearest node_modules first.
-// What that reaches is what the application runs. devDependencies are
-// followed afterwards, to name what brought in a package it does not run.
+// What that reaches is what the application runs. Then the tools the image's
+// start command runs, which the recipe names in its start-tools label
+// (`bunx drizzle-kit migrate` before the server): a declared package whose
+// name or bin the label names, and what it needs. devDependencies are
+// followed last, to name what brought in a package nothing runs.
 
 // A finding's Dependency, for a package installed in an image's
 // node_modules.
@@ -45,10 +48,17 @@ const (
 	DependencyDirect = "direct"
 	// DependencyIndirect is one a direct dependency needs to run.
 	DependencyIndirect = "indirect"
+	// DependencyStart is one a tool the start command runs needs, a
+	// development dependency the image keeps because the start runs it.
+	DependencyStart = "start"
 	// DependencyDevelopment is one nothing the application runs needs:
 	// reached only through devDependencies, or not reached at all.
 	DependencyDevelopment = "development"
 )
+
+// StartToolsLabel is the image label that names, space-separated, the tools
+// the start command runs (deploy/build_node_prune.go).
+const StartToolsLabel = "io.just-dashboard.start-tools"
 
 const (
 	// nodeManifestMaxBytes bounds one package.json. A larger one still
@@ -70,10 +80,12 @@ const (
 // findings are kept as Trivy reported them, without a dependency.
 var ErrNodeGraph = errors.New("the image's Node packages could not be read")
 
-// nodeManifest is the part of a package.json this reading follows.
+// nodeManifest is the part of a package.json this reading follows: what it
+// depends on, and the names of its bins, which a start command runs it by.
 type nodeManifest struct {
 	runtime []string
 	dev     []string
+	bins    []string
 }
 
 // NodeGraph is an image's Node packages: each package folder with the names
@@ -82,6 +94,8 @@ type NodeGraph struct {
 	manifests map[string]*nodeManifest
 	links     map[string]string
 	removals  int
+	// startTools are the names the image's start-tools label gives.
+	startTools map[string]bool
 
 	reached map[string]nodeReach
 	walked  bool
@@ -120,12 +134,16 @@ func ReadNodeGraph(ctx context.Context, archive string) (*NodeGraph, error) {
 		return nil, fmt.Errorf("%w: %v", ErrNodeGraph, err)
 	}
 	var images []struct {
+		Config string   `json:"Config"`
 		Layers []string `json:"Layers"`
 	}
 	if err := json.Unmarshal(manifest, &images); err != nil || len(images) != 1 {
 		return nil, fmt.Errorf("%w: the archive does not hold exactly one image", ErrNodeGraph)
 	}
 	graph := newNodeGraph()
+	if entry, ok := entries[cleanEntry(images[0].Config)]; ok && entry.size <= 4<<20 {
+		graph.startTools = readStartTools(io.NewSectionReader(file, entry.offset, entry.size))
+	}
 	budget := int64(nodeMaxReadBytes)
 	for _, layer := range images[0].Layers {
 		entry, ok := entries[cleanEntry(layer)]
@@ -137,6 +155,26 @@ func ReadNodeGraph(ctx context.Context, archive string) (*NodeGraph, error) {
 		}
 	}
 	return graph, nil
+}
+
+// readStartTools reads the start-tools label of an image's configuration;
+// a configuration that cannot be read names none.
+func readStartTools(config io.Reader) map[string]bool {
+	var image struct {
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"config"`
+	}
+	if json.NewDecoder(config).Decode(&image) != nil {
+		return nil
+	}
+	tools := map[string]bool{}
+	for _, name := range strings.Fields(image.Config.Labels[StartToolsLabel]) {
+		if validNodeName(name) && len(tools) < 64 {
+			tools[name] = true
+		}
+	}
+	return tools
 }
 
 type archiveEntry struct{ offset, size int64 }
@@ -303,6 +341,8 @@ func parseNodeManifest(raw []byte) *nodeManifest {
 		PeerDependencies     map[string]any `json:"peerDependencies"`
 		PeerDependenciesMeta map[string]any `json:"peerDependenciesMeta"`
 		DevDependencies      map[string]any `json:"devDependencies"`
+		Name                 string         `json:"name"`
+		Bin                  any            `json:"bin"`
 	}
 	var loose map[string]json.RawMessage
 	if json.Unmarshal(raw, &loose) != nil {
@@ -318,6 +358,26 @@ func parseNodeManifest(raw []byte) *nodeManifest {
 	read("peerDependencies", &fields.PeerDependencies)
 	read("peerDependenciesMeta", &fields.PeerDependenciesMeta)
 	read("devDependencies", &fields.DevDependencies)
+	if value, ok := loose["name"]; ok {
+		_ = json.Unmarshal(value, &fields.Name)
+	}
+	if value, ok := loose["bin"]; ok {
+		_ = json.Unmarshal(value, &fields.Bin)
+	}
+	switch bin := fields.Bin.(type) {
+	case string:
+		// A single bin is named after the package, less its scope.
+		if name := path.Base(fields.Name); bin != "" && validNodeName(name) {
+			manifest.bins = append(manifest.bins, name)
+		}
+	case map[string]any:
+		for name := range bin {
+			if validNodeName(name) {
+				manifest.bins = append(manifest.bins, name)
+			}
+		}
+		sort.Strings(manifest.bins)
+	}
 	runtime := map[string]bool{}
 	for name := range fields.Dependencies {
 		runtime[name] = true
@@ -484,6 +544,37 @@ func (g *NodeGraph) walk() {
 		visit(dir, DependencyDirect, packageNameOf(dir))
 	}
 	drain(DependencyIndirect)
+	// Next.js's standalone output holds the files its server was traced
+	// loading and nothing else, so a package there that no manifest
+	// declares is one the server loads by itself: sharp's WebAssembly
+	// fallback, installed only as a skipped platform package's dependency.
+	var traced []string
+	for dir := range g.manifests {
+		full := "/" + dir
+		if _, ok := g.reached[dir]; ok || !strings.Contains(full, "/.next/standalone/node_modules/") {
+			continue
+		}
+		if topLevelPackage(full[strings.LastIndex(full, "/node_modules/")+len("/node_modules/"):]) {
+			traced = append(traced, dir)
+		}
+	}
+	sort.Strings(traced)
+	for _, dir := range traced {
+		visit(dir, DependencyIndirect, "next")
+	}
+	drain(DependencyIndirect)
+	if len(g.startTools) > 0 {
+		for _, root := range roots {
+			manifest := g.manifests[root]
+			for _, name := range append(append([]string(nil), manifest.dev...), manifest.runtime...) {
+				dir, ok := g.resolve(root, name)
+				if ok && g.startsWith(name, dir) {
+					visit(dir, DependencyStart, name)
+				}
+			}
+		}
+		drain(DependencyStart)
+	}
 	for _, root := range roots {
 		for _, name := range g.manifests[root].dev {
 			if dir, ok := g.resolve(root, name); ok {
@@ -492,6 +583,22 @@ func (g *NodeGraph) walk() {
 		}
 	}
 	drain(DependencyDevelopment)
+}
+
+// startsWith reports whether the start-tools label names a declared
+// package, by the name it is declared under or one of its bins.
+func (g *NodeGraph) startsWith(name, dir string) bool {
+	if g.startTools[name] {
+		return true
+	}
+	if manifest := g.manifests[dir]; manifest != nil {
+		for _, bin := range manifest.bins {
+			if g.startTools[bin] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // resolve finds the package a folder's require(name) loads: the nearest

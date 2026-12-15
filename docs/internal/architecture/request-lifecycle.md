@@ -281,10 +281,10 @@ the mount site is only the conversion.
   field names itself in `error.field`, a missing body is `a JSON body is required`, and a body past
   the limit is `413 body_too_large` naming the limit rather than a `400`. No Go type or struct name
   reaches the client.
-- Read a query parameter that is a flag, a number or a time with `httpx.QueryBool`/`QueryBoolOr`,
-  `QueryInt` and `QueryTime`, or with a `httpx.Query(r)` reader when a handler fills a struct of
-  options (ask its `Err()` before using what it read). A flag is `1`, `0`, `true` or `false` in any
-  case on every route; a value that is there and cannot be read (`?preview=yes`, `?limit=abc`,
+- Read a query parameter that is a flag or a number with `httpx.QueryBool`/`QueryBoolOr` and
+  `QueryInt`, a time with the reader's `Time` (or `QueryTimeOf` over values a helper was handed), or
+  with a `httpx.Query(r)` reader when a handler fills a struct of options (ask its `Err()` before
+  using what it read). A flag is `1`, `0`, `true` or `false` in any case on every route; a value that is there and cannot be read (`?preview=yes`, `?limit=abc`,
   `?since=tomorrow`, a flag given twice) is `400 bad_request` with `error.field` naming the
   parameter, never the default. The rule exists because the default was the change: a preview spelled
   the way a handler did not expect ran what it was meant to show. `requirePreviewFlag` applies it to

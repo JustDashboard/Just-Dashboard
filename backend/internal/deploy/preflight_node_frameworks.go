@@ -48,8 +48,9 @@ func nodeFrameworkFindings(candidate *DetectedCandidate, configuration PlanConfi
 				}
 			case "next_standalone_start":
 				// Said only while the start command does not run the
-				// standalone server itself, which is what slims the image.
-				if static || nodeStandaloneCopy(start, "/app") != nil {
+				// standalone server itself, which is what slims the image;
+				// next start alone runs it in the image anyway.
+				if static || nodeStandaloneCopy(start, "/app") != nil || nextStartIsPlain(nil, start) {
 					continue
 				}
 			}

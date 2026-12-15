@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { exposure } from "./network-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 import {
   PENDING,
@@ -889,7 +889,7 @@ test.describe("captures", () => {
         await page.goto("/security")
         if (state.waiting) await page.waitForSelector("[data-slot=page]")
         else await settledPage(page)
-        await page.waitForTimeout(600)
+        await stillFrame(page)
         await page.screenshot({ path: `${SHOTS}/overview-${state.name}-${width}.png` })
         const full = await page.evaluate(() => {
           const scroller = document.querySelector("[data-workspace-shell-scroll]")
@@ -897,7 +897,7 @@ test.describe("captures", () => {
         })
         if (full > height) {
           await page.setViewportSize({ width, height: Math.min(full, 6000) })
-          await page.waitForTimeout(300)
+          await stillFrame(page)
           await page.screenshot({ path: `${SHOTS}/overview-${state.name}-${width}-full.png` })
         }
       })

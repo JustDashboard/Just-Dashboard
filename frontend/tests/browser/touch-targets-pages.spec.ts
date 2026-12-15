@@ -271,6 +271,7 @@ test.describe("under a finger at 390", () => {
     const box = (await strip.boundingBox())!
     await page.mouse.move(box.x + 40, box.y + box.height / 2)
     await page.mouse.wheel(0, 60)
+    // Fixed wait for a non-event: the wheel does not scroll the strip.
     await page.waitForTimeout(300)
     expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
 

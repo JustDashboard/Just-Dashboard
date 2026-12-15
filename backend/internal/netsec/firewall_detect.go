@@ -30,8 +30,12 @@ type activity interface {
 	Activity(ctx context.Context) (state, detail string)
 }
 
-// candidates are the backends in preference order, the owned nftables table
-// before raw iptables where the network module offers it.
+// candidates are the tool firewalls in preference order, the owned nftables
+// table before raw iptables where the network module offers it. ufw first
+// because a host with both installed is almost always a Debian machine where
+// ufw is the one in charge; iptables last because it is present everywhere and
+// would otherwise mask the others. Which one runs the host is decided by
+// activity as well as presence (selectBackend).
 func (s *Service) candidates() []fwBackend {
 	list := []fwBackend{ufwBackend{}, firewalldBackend{}}
 	if s.owned != nil {

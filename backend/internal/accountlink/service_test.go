@@ -647,3 +647,14 @@ func TestStopRightAfterStartIsSafe(t *testing.T) {
 		e.svc.Stop()
 	}
 }
+
+// newClient talks to the configured site.
+func (s *Service) newClient(id *Identity) *Client { return s.newClientAt(s.siteURL, id) }
+
+// describeError is the service's describeError for the account profile.
+func describeError(err error) string { return describeErrorFor(AccountProfile, err) }
+
+// mergeSiteKeys is mergeSiteKeysMatching with no rule for a key id.
+func mergeSiteKeys(pinned []SiteKey, announced []wireSiteKey, now time.Time) ([]SiteKey, bool) {
+	return mergeSiteKeysMatching(pinned, announced, now, nil)
+}

@@ -373,13 +373,16 @@ func nodeInstallLines(plan nodeInstallPlan, dir, install string) []string {
 // nodeModulesCopy is the runtime stage's copy of the build stage's /app:
 // node_modules first, the root's and the member's, as layers of their own a
 // source-only commit leaves unchanged, then the rest without them. A
-// node_modules the install did not create is not created either.
-func nodeModulesCopy(member string) []string {
-	lines := []string{"COPY --from=build /app/node_module[s] /app/node_modules/"}
+// node_modules the install did not create is not created either. modules is
+// the stage it all comes from: the build's own, or the stage that left out
+// of every node_modules what the server does not run (build_node_prune.go),
+// a workspace member's among them.
+func nodeModulesCopy(member, modules string) []string {
+	lines := []string{"COPY --from=" + modules + " /app/node_module[s] /app/node_modules/"}
 	exclude := "--exclude=node_modules"
 	if member != "" {
-		lines = append(lines, "COPY --from=build /app/"+member+"/node_module[s] /app/"+member+"/node_modules/")
+		lines = append(lines, "COPY --from="+modules+" /app/"+member+"/node_module[s] /app/"+member+"/node_modules/")
 		exclude += " --exclude=" + member + "/node_modules"
 	}
-	return append(lines, "COPY --from=build "+exclude+" /app /app")
+	return append(lines, "COPY --from="+modules+" "+exclude+" /app /app")
 }

@@ -441,3 +441,11 @@ func TestLocalCAStateAndTheInventoryMarkItsCertificates(t *testing.T) {
 		t.Fatal("issued without the local CA's key")
 	}
 }
+
+func (n certNames) all() []string {
+	out := slices.Clone(n.dns)
+	for _, ip := range n.ips {
+		out = append(out, ip.String())
+	}
+	return out
+}

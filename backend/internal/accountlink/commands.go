@@ -267,10 +267,6 @@ func (s *Service) remember(ctx context.Context, serverID string, cmd Command, no
 	return n == 1, nil
 }
 
-func (s *Service) finishRecord(ctx context.Context, id, status, errText string, at time.Time) {
-	s.finishWithResult(ctx, id, CommandResult{Status: status, StartedAt: at.Unix(), FinishedAt: at.Unix(), Error: clip(errText, maxResultError)})
-}
-
 // finishWithResult closes a command's record and stores the result the peer
 // is to be told, in the one write: the outbox sends it from there, so a
 // process that ends between the two never loses it (7.3.3). False means the

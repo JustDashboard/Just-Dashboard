@@ -699,7 +699,8 @@ func TestMongoReadOnlyChecksReadWhatTheHandlerRuns(t *testing.T) {
 		}
 		var decoded mongoAggregateRequest
 		decode(raw, &decoded)
-		if dbx.MongoWritesInPipeline(decoded.Pipeline) == reads {
+		info, err := dbx.MongoClassifyPipeline(decoded.Pipeline)
+		if (err != nil || info.Destructive()) == reads {
 			t.Errorf("pipeline body %s: the handler would run a pipeline that writes=%v", raw, reads)
 		}
 	}

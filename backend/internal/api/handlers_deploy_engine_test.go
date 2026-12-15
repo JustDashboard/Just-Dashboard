@@ -477,6 +477,13 @@ func convertToNormalizedDeploymentFixture(t *testing.T, s *Server, project *depl
 
 func activateSyntheticNormalizedRelease(t *testing.T, s *Server, run deploy.EngineRun, identity string) *deploy.ReleaseWithArtifacts {
 	t.Helper()
+	return activateSyntheticReleaseRecording(t, s, run, identity, nil)
+}
+
+// activateSyntheticReleaseRecording is activateSyntheticNormalizedRelease
+// for a build that recorded what its Node image leaves out.
+func activateSyntheticReleaseRecording(t *testing.T, s *Server, run deploy.EngineRun, identity string, nodeImage *deploy.NodeImageFacts) *deploy.ReleaseWithArtifacts {
+	t.Helper()
 	lease, err := s.modules.deployRuns.ClaimNext(t.Context(), "api-action-worker", deploy.QueueBudget{}, time.Minute)
 	if err != nil || lease == nil || lease.RunID != run.ID {
 		t.Fatalf("release claim = %#v, error=%v", lease, err)
@@ -490,7 +497,7 @@ func activateSyntheticNormalizedRelease(t *testing.T, s *Server, run deploy.Engi
 	snapshot := json.RawMessage(fmt.Sprintf(`{"version":1,"plan":{"internalPort":3000,"bindAddress":"127.0.0.1","strategy":"blue_green","command":[],"capabilities":[],"devices":[],"mounts":[]},"image":{"reference":"example.test/api:current","digest":"%s","configDigest":"%s","platforms":["linux/amd64"]},"variables":[],"dependencies":[],"checks":[],"domains":[],"planInputsDigest":"","sourceIdentity":{"kind":"local","localPath":"%s","revision":"%s"}}`, imageDigest, configDigest, projectPathForRun(t, s, run.ProjectID), strings.Repeat("a", 40)))
 	release, err := s.modules.deployRuns.CreateCandidateRelease(t.Context(), *claimed, lease.Token, deploy.CandidateReleaseInput{
 		Artifacts:       []deploy.ReleaseArtifactInput{{Kind: deploy.ArtifactImage, Reference: "example.test/api:current", Digest: imageDigest, Metadata: json.RawMessage(`{"os":"linux","architecture":"amd64"}`), SizeBytes: 1024}},
-		Prepared:        deploy.PreparedBuild{Method: deploy.BuildDockerfile, Dockerfile: "Dockerfile", DockerfileDigest: configDigest, BuildArgv: []string{"docker", "buildx", "build", "."}, BaseImages: []deploy.ResolvedImage{}, CachePolicy: "reuse", SecretIDs: []string{}},
+		Prepared:        deploy.PreparedBuild{Method: deploy.BuildDockerfile, Dockerfile: "Dockerfile", DockerfileDigest: configDigest, BuildArgv: []string{"docker", "buildx", "build", "."}, BaseImages: []deploy.ResolvedImage{}, CachePolicy: "reuse", SecretIDs: []string{}, NodeImage: nodeImage},
 		RuntimeSnapshot: snapshot,
 	})
 	if err != nil {

@@ -2,6 +2,7 @@ package backups
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -84,4 +85,9 @@ func TestArtifactPublicationRefusesExistingFilesAndSymlinks(t *testing.T) {
 			t.Fatalf("failed publication removed its source: %v", err)
 		}
 	}
+}
+
+func (r *Runner) perform(ctx context.Context, job *Job, runID int64, logBuf *bytes.Buffer) (string, int64, error) {
+	artifact, size, _, err := r.performWithManifest(ctx, job, runID, logBuf)
+	return artifact, size, err
 }

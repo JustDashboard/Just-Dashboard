@@ -84,19 +84,6 @@ func VerdictRank(v Verdict) int {
 	}
 }
 
-// Percentile is the nearest-rank percentile of values: the smallest value at
-// or under which p percent of them fall. Nearest-rank rather than an
-// interpolation because it is always a value that was observed, and the
-// histogram form below can be exact about it.
-func Percentile(values []float64, p float64) float64 {
-	if len(values) == 0 {
-		return 0
-	}
-	sorted := slices.Clone(values)
-	slices.Sort(sorted)
-	return sorted[percentileRank(len(sorted), p)-1]
-}
-
 // Bin is one bucket of a histogram: Count samples at or under Value and above
 // the bucket below.
 type Bin struct {
@@ -104,8 +91,11 @@ type Bin struct {
 	Count int
 }
 
-// HistogramPercentile is Percentile over bucketed samples, answering with the
-// upper edge of the bucket the rank falls in — never under the true value.
+// HistogramPercentile is the nearest-rank percentile over bucketed samples:
+// the smallest value at or under which p percent of them fall, answered with
+// the upper edge of the bucket the rank falls in — never under the true value.
+// Nearest-rank rather than an interpolation because it is always a value that
+// was observed, so the histogram form can be exact about it.
 func HistogramPercentile(bins []Bin, p float64) float64 {
 	total := 0
 	for _, b := range bins {

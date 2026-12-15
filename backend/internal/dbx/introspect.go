@@ -530,12 +530,8 @@ const (
 	MaxOutlineTables     = 20000
 )
 
-func Outline(ctx context.Context, db *sql.DB, driver Driver, schema string) (*SchemaOutline, error) {
-	return OutlineWithLimit(ctx, db, driver, schema, DefaultOutlineTables)
-}
-
-// OutlineWithLimit is Outline with the caller's bound on how many relations
-// it will describe.
+// OutlineWithLimit outlines a schema up to the caller's bound on how many
+// relations it will describe.
 func OutlineWithLimit(ctx context.Context, db *sql.DB, driver Driver, schema string, limit int) (*SchemaOutline, error) {
 	d, err := DialectFor(driver)
 	if err != nil {
@@ -659,11 +655,7 @@ const (
 	MaxGraphTables     = 1000
 )
 
-func BuildSchemaGraph(ctx context.Context, db *sql.DB, driver Driver, schema string) (*SchemaGraph, error) {
-	return BuildSchemaGraphWithLimit(ctx, db, driver, schema, DefaultGraphTables)
-}
-
-// BuildSchemaGraphWithLimit is BuildSchemaGraph with the caller's bound.
+// BuildSchemaGraphWithLimit builds a schema's graph up to the caller's bound.
 func BuildSchemaGraphWithLimit(ctx context.Context, db *sql.DB, driver Driver, schema string, limit int) (*SchemaGraph, error) {
 	d, err := DialectFor(driver)
 	if err != nil {

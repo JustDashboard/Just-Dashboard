@@ -9,6 +9,7 @@ import {
   run,
   user,
 } from "./deploy-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The dashboard's assistant: a deployment's own page, the way a change waits or runs
@@ -1077,6 +1078,7 @@ test("Stop sends nothing more: what waited goes back into the box", async ({ pag
   await expect(chat(page)).toContainText("Stopped.")
   await expect(chat(page).locator("[data-slot='agent-queued']")).toHaveCount(0)
   await expect(box).toHaveValue("And then the logs")
+  // Fixed wait for a non-event: the queued message is not sent once the turn is stopped.
   await page.waitForTimeout(300)
   expect(sent).toHaveLength(1)
 })
@@ -1736,6 +1738,7 @@ test("the page leaves the draft alone while the assistant saves it", async ({ pa
   await expect(panel.locator("[data-slot='agent-change']")).toHaveCount(2)
   await reread
   // Still answering: what it saved is read back, and nothing of the page's is sent.
+  // Fixed wait for a non-event: nothing of the page's is sent while it is still answering.
   await page.waitForTimeout(600)
   expect(since()).toEqual([])
   await expect(page.getByRole("button", { name: "Save only" })).toBeDisabled()
@@ -1897,6 +1900,7 @@ test("an answer waiting on the person's Allow holds Review's check as well", asy
   await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
   // Review has checked the plan it chose, and nothing more is on its way.
   await expect.poll(() => state.log).toContain("preflight")
+  // Fixed wait for a non-event: Review's checks have stopped before the count is taken.
   await page.waitForTimeout(600)
   const before = state.log.length
 
@@ -1912,6 +1916,7 @@ test("an answer waiting on the person's Allow holds Review's check as well", asy
   await reread
   // What it saved is read back while its next save waits for the person: Review
   // checks nothing, or its save would take the revision the waiting call holds.
+  // Fixed wait for a non-event: Review checks nothing while the save waits for the person.
   await page.waitForTimeout(600)
   expect(state.log.slice(before)).toEqual(["assistant save"])
 
@@ -1937,6 +1942,7 @@ async function onReviewWithHeldTurns(page: Page, routes?: () => Promise<unknown>
   await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
   // Review has checked the plan it chose, and nothing more is on its way.
   await expect.poll(() => server.state.log).toContain("preflight")
+  // Fixed wait for a non-event: Review's checks have stopped before the count is taken.
   await page.waitForTimeout(600)
   return { ...server, ...held, panel, before: server.state.log.length }
 }
@@ -1958,7 +1964,7 @@ test("the turn's last save is read back before Review checks, and kept", async (
   const first = readBack(page)
   await send(1, [start, { type: "call", call: saveDraft }, savedDraft("s")])
   await first
-  await page.waitForTimeout(300)
+  await stillFrame(page)
   // Its second, answered in the same breath as the end of the answer: the page has
   // not read it back yet when the answer ends.
   assistantSaves(9090)
@@ -1974,6 +1980,7 @@ test("the turn's last save is read back before Review checks, and kept", async (
   )
   await expect(panel).toContainText("On 9090.")
   await expect.poll(() => state.log.slice(before)).toContain("preflight")
+  // Fixed wait for a non-event: no save is refused once Review has checked.
   await page.waitForTimeout(600)
   expect(state.log.slice(before)).not.toContain("save 409")
   expect(state.configuration.runtime.internalPort).toBe(9090)
@@ -2006,6 +2013,7 @@ test("what it saves with its panel closed is read back, and Deploy keeps it", as
     .first()
     .click()
   await expect.poll(() => state.log.slice(before).length).toBeGreaterThan(3)
+  // Fixed wait for a non-event: no save is refused once the deploy has started.
   await page.waitForTimeout(600)
   expect(state.log.slice(before)).not.toContain("save 409")
   expect(state.configuration.runtime.internalPort).toBe(9090)
@@ -2032,6 +2040,7 @@ test("what the person types while it saves is kept over its read-back, and saved
   const read = readBack(page)
   await send(1, [start, { type: "call", call: saveDraft }, savedDraft("s")])
   await read
+  // Fixed wait for a non-event: the read-back does not write over the name being typed.
   await page.waitForTimeout(300)
   // The read-back took its port and left the person's name as they typed it.
   await expect(name).toHaveValue("shop-two")
@@ -2042,6 +2051,7 @@ test("what the person types while it saves is kept over its read-back, and saved
   await expect(panel).toContainText("Now on 8080.")
   // Once it is done the person's edit is saved, once, over its save.
   await expect.poll(() => state.name).toBe("shop-two")
+  // Fixed wait for a non-event: the person's edit is saved once, not twice.
   await page.waitForTimeout(600)
   expect(state.log.slice(before)).toEqual(["assistant save", "save name", "save"])
   expect(state.configuration.runtime.internalPort).toBe(8080)
@@ -2072,6 +2082,7 @@ test("a branch changed while it works is read once it is done, at the draft's re
   await page.getByRole("option", { name: "next" }).click()
   // The new branch waits for it: saving the source now would take its revision.
   await expect(page.getByText("Your change is read once it has finished.")).toBeVisible()
+  // Fixed wait for a non-event: the branch is not saved while the assistant works.
   await page.waitForTimeout(400)
   expect(state.log.slice(before)).toEqual([])
   await expect(branch).toBeEnabled()
@@ -2092,6 +2103,7 @@ test("a branch changed while it works is read once it is done, at the draft's re
   await read
   // Then the branch is saved and read at the revision its save left.
   await expect.poll(() => state.ref).toBe("next")
+  // Fixed wait for a non-event: nothing more is saved after the branch.
   await page.waitForTimeout(600)
   expect(state.log.slice(before)).toEqual(["assistant save", "save source", "detect"])
   expect(state.configuration.runtime.internalPort).toBe(8080)
@@ -2135,6 +2147,7 @@ test("a branch changed and changed back while it works ends on the one chosen la
     true,
   )
   await expect(page.getByText("Your change is read once it has finished.")).toHaveCount(0)
+  // Fixed wait for a non-event: the draft does not move to the branch passed through.
   await page.waitForTimeout(600)
   // The draft is on the branch the form shows, not the one passed through.
   expect(state.ref).toBe("main")
@@ -2182,6 +2195,7 @@ test("a question waiting in the queue goes only once the person's edits are save
   // The answer has ended: the person's edits are being saved, and the waiting
   // question is not asked over that save.
   await expect.poll(() => state.log.slice(before)).toEqual(["assistant save"])
+  // Fixed wait for a non-event: the waiting question is not asked over the save.
   await page.waitForTimeout(600)
   expect(await turns()).toBe(2)
   await expect(panel.locator("[data-slot='agent-queued']")).toHaveCount(1)
@@ -2209,6 +2223,7 @@ test("a question sent while the panel's first save is out goes after the job's o
   })
   await page.goto("/deploy/new?draft=setup-draft")
   await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
+  // Fixed wait for a non-event: the page's first saves have stopped before the gate is shut.
   await page.waitForTimeout(600)
   saving = true
   await page.locator("[data-slot='setup-assistant-offer']").click()
@@ -2217,6 +2232,7 @@ test("a question sent while the panel's first save is out goes after the job's o
   await box.fill("Use port 9090")
   await box.press("Enter")
   await expect(panel.locator("[data-slot='agent-queued']")).toHaveCount(1)
+  // Fixed wait for a non-event: no question is asked while the save is held.
   await page.waitForTimeout(300)
   expect(await turns()).toBe(0)
   release()
@@ -2248,6 +2264,7 @@ test("what is typed while the panel's first save is out is kept over the first r
   await page.goto("/deploy/new?draft=setup-draft")
   await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
   await expect.poll(() => state.log).toContain("preflight")
+  // Fixed wait for a non-event: the page's first saves have stopped before the gate is shut.
   await page.waitForTimeout(600)
   saving = true
   await page.locator("[data-slot='setup-assistant-offer']").click()
@@ -2269,6 +2286,7 @@ test("what is typed while the panel's first save is out is kept over the first r
   await send(0, configured, true)
   await read
   await expect(panel).toContainText("Press Deploy when you are ready.")
+  // Fixed wait for a non-event: the read-back does not write over the name.
   await page.waitForTimeout(300)
   await expect(name).toHaveValue("shop-two")
 })
@@ -2287,6 +2305,7 @@ test("the panel closed and opened again while its first save is out asks its que
   })
   await page.goto("/deploy/new?draft=setup-draft")
   await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
+  // Fixed wait for a non-event: the page's first saves have stopped before the gate is shut.
   await page.waitForTimeout(600)
   saving = true
   const offer = page.locator("[data-slot='setup-assistant-offer']")
@@ -2301,6 +2320,7 @@ test("the panel closed and opened again while its first save is out asks its que
   await send(0, configured, true)
   await expect(panel).toContainText("Press Deploy when you are ready.")
   // The job is asked once: opening the panel again is not a second job.
+  // Fixed wait for a non-event: the job is not asked a second time.
   await page.waitForTimeout(600)
   expect(await questions()).toHaveLength(1)
   await expect(panel.locator("[data-slot='agent-queued']")).toHaveCount(0)
@@ -2326,6 +2346,7 @@ test("Take over pressed while the page saves says it waits, and goes once the sa
   await page.getByRole("button", { name: "Save only" }).click()
   await bar.getByRole("button", { name: "Take over" }).click()
   await expect(bar).toContainText("Taking it over once the page has saved your changes.")
+  // Fixed wait for a non-event: the held question is not asked while the save is out.
   await page.waitForTimeout(300)
   expect(await turns()).toBe(1)
   release()
@@ -2369,6 +2390,7 @@ test("a question sent while Deploy is out is carried off the deployed draft, uns
   release()
   await expect(page).toHaveURL(/\/deploy\/7\/runs\/5$/)
   // Nothing goes to the draft that was deployed.
+  // Fixed wait for a non-event: nothing goes to the draft that was deployed.
   await page.waitForTimeout(600)
   expect(await turns()).toBe(1)
 })

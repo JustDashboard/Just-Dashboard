@@ -523,3 +523,9 @@ func TestMarkingTheDashboardsContainersLeavesTheListingAsItWas(t *testing.T) {
 		t.Fatal("no listing became one")
 	}
 }
+
+// dashboardsOwnStack asks dashboardsOwnProjects of one stack, as the Stacks
+// routes do.
+func dashboardsOwnStack(stack *dockerx.ComposeStack, containers []dockerx.Container, self string) bool {
+	return dashboardsOwnProjects(containers, self).own(stack)
+}

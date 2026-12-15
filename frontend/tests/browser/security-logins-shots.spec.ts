@@ -11,6 +11,7 @@ import {
   mockLogins,
   viewer,
 } from "./security-logins-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * Full-height captures of every state of the Logins page and the Security
@@ -188,7 +189,7 @@ async function settle(page: Page, waiting: boolean | undefined) {
         ),
     )
   // The page's rise and a picture's first lines.
-  await page.waitForTimeout(900)
+  await stillFrame(page)
 }
 
 test.describe("captures", () => {
@@ -230,7 +231,7 @@ test.describe("captures", () => {
         })
         if (height > 0) {
           await page.setViewportSize({ width, height: Math.min(height, 6000) })
-          await page.waitForTimeout(300)
+          await stillFrame(page)
         }
         await page.screenshot({
           path: `${SHOTS}/${PREFIX}-${state.name}-${width}.png`,

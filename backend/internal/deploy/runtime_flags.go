@@ -163,12 +163,6 @@ func (c RuntimePlanConfig) EffectiveTmpfs() []RuntimeTmpfs {
 	return out
 }
 
-// hasProcessFlags says the plan sets any of the five.
-func (c RuntimePlanConfig) hasProcessFlags() bool {
-	return c.User != "" || c.ReadOnlyRootfs || len(c.Tmpfs) > 0 || len(c.Ulimits) > 0 ||
-		len(c.Sysctls) > 0 || c.GPUs != nil
-}
-
 // canonicalRuntimeFlags spells the flags one way, as copies so the caller's
 // plan is not written through: the user trimmed, tmpfs paths cleaned and in
 // path order, limits and parameters in name order, a GPU request with no

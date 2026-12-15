@@ -444,8 +444,12 @@ func TestWorkspaceMemberBuildsFromItsWorkspaceRoot(t *testing.T) {
 		"ENV PATH=/app/apps/web/node_modules/.bin:/app/node_modules/.bin:$PATH",
 		nodeBuildRun("pnpm exec turbo run build --filter=web...\n"),
 		"FROM toolchain\nWORKDIR /app/apps/web\n",
-		"COPY --from=build /app/node_module[s] /app/node_modules/\nCOPY --from=build /app/apps/web/node_module[s] /app/apps/web/node_modules/\n" +
-			"COPY --from=build --exclude=node_modules --exclude=apps/web/node_modules /app /app\n",
+		// A workspace may declare development dependencies in any member,
+		// so what the server does not run is left out of every node_modules.
+		"FROM build AS modules\n",
+		"RUN cd /app && node /opt/just-dashboard/prune-modules.cjs next\n",
+		"COPY --from=modules /app/node_module[s] /app/node_modules/\nCOPY --from=modules /app/apps/web/node_module[s] /app/apps/web/node_modules/\n" +
+			"COPY --from=modules --exclude=node_modules --exclude=apps/web/node_modules /app /app\n",
 	}, nil)
 }
 

@@ -182,9 +182,8 @@ func TestLiveSchemaContextIsTheStructureAndNoValues(t *testing.T) {
 				t.Fatal(err)
 			}
 			text, stats := SchemaText(snapshot, question)
-			prompt := SystemPrompt(shop.name, text, true)
-			if strings.Contains(prompt, liveSentinel) {
-				t.Fatalf("a value from inside the database reached the prompt:\n%s", prompt)
+			if strings.Contains(text, liveSentinel) {
+				t.Fatalf("a value from inside the database reached the schema text:\n%s", text)
 			}
 			if stats.Described < 2 {
 				t.Errorf("stats %+v\n%s", stats, text)
@@ -201,14 +200,6 @@ func TestLiveSchemaContextIsTheStructureAndNoValues(t *testing.T) {
 			}
 			if strings.Index(read, orders+"\n") > strings.Index(read, customers+"\n") {
 				t.Errorf("the table the question named is not first:\n%s", text)
-			}
-
-			tables, missing := Describe(ctx, db, shop.driver, snapshot.Schema, []string{strings.ToUpper(orders), "no_such_table"}, snapshot.Names)
-			if len(tables) != 1 || len(tables[0].Columns) != 4 || len(missing) != 1 {
-				t.Fatalf("described %+v, missing %v", tables, missing)
-			}
-			if described := DescribedText(tables, missing, snapshot.Schema); strings.Contains(described, liveSentinel) {
-				t.Errorf("describing a table sent a value:\n%s", described)
 			}
 		})
 	}

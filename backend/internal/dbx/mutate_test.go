@@ -1,6 +1,7 @@
 package dbx
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -16,40 +17,22 @@ func mustDialect(t *testing.T, d Driver) Dialect {
 	return dl
 }
 
-func TestBuildInsert(t *testing.T) {
-	cases := []struct {
-		driver    Driver
-		cols      []string
-		returning bool
-		want      string
-	}{
-		{DriverPostgres, []string{"name", "email"}, true,
-			`INSERT INTO "public"."users" ("name", "email") VALUES ($1, $2) RETURNING *`},
-		{DriverMySQL, []string{"name", "email"}, true,
-			"INSERT INTO `public`.`users` (`name`, `email`) VALUES (?, ?)"},
-		{DriverSQLite, []string{"name"}, true,
-			`INSERT INTO "users" ("name") VALUES (?) RETURNING *`},
-	}
-	for _, c := range cases {
-		schema := "public"
-		if c.driver == DriverSQLite {
-			schema = ""
-		}
-		got, err := buildInsert(mustDialect(t, c.driver), schema, "users", c.cols, c.returning)
-		if err != nil {
-			t.Fatalf("buildInsert(%s): %v", c.driver, err)
-		}
-		if got != c.want {
-			t.Errorf("buildInsert(%s) = %q, want %q", c.driver, got, c.want)
-		}
-	}
-}
-
 func TestBuildersRejectBadIdentifiers(t *testing.T) {
 	// A column name that is not a plain identifier must be rejected rather than
 	// interpolated — this is the injection guard for the form-driven edit path.
-	if _, err := buildInsert(mustDialect(t, DriverPostgres), "public", "users", []string{"name\x00drop"}, false); err == nil {
-		t.Error("buildInsert accepted a non-identifier column name")
+	if _, err := mustDialect(t, DriverPostgres).QuoteIdent("name\x00drop"); err == nil {
+		t.Error("QuoteIdent accepted a non-identifier column name")
+	}
+	// And the form's own insert refuses it before anything runs.
+	db, _ := openTestDB(t)
+	ctx := context.Background()
+	if _, err := InsertRow(ctx, db, DriverSQLite, "main", "users",
+		map[string]any{"id": 9, "email\x00drop": "x"}); err == nil {
+		t.Error("InsertRow accepted a non-identifier column name")
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = 9`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("the refused insert wrote %d rows (%v)", n, err)
 	}
 }
 
@@ -68,7 +51,7 @@ func TestQuotingEscapesAndAllowsRealNames(t *testing.T) {
 	// A hyphenated or spaced table name is legal in every engine here and used
 	// to be refused outright, which made such a table visible in the list and
 	// impossible to open.
-	got, err := buildInsert(mustDialect(t, DriverPostgres), "", "user-profiles", []string{"id"}, false)
+	got, err := qualify(mustDialect(t, DriverPostgres), "", "user-profiles")
 	if err != nil {
 		t.Fatalf("hyphenated table name rejected: %v", err)
 	}

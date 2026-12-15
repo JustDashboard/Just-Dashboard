@@ -12,7 +12,7 @@ import (
 // safe and keep it out of the query classifier's hands entirely.
 //
 //  1. Column and table names are validated identifiers, quoted, never bound —
-//     the same choke point BrowseTable uses. Values are always bound.
+//     the same choke point Browse uses. Values are always bound.
 //  2. Every UPDATE and DELETE names one row and is held to it. The key is the
 //     table's primary key as the catalogue reports it, not whatever columns the
 //     request chose, and the statement runs in a transaction that is rolled
@@ -23,32 +23,6 @@ import (
 // could not supply key columns for. The handler turns it into advice to use the
 // Query tab, where an explicit WHERE clause is the operator's responsibility.
 var ErrNoPrimaryKey = fmt.Errorf("table has no primary key, so a single row cannot be identified for editing")
-
-// buildInsert renders an INSERT for the given (sorted) columns. returning asks
-// for the inserted row back, which only some engines can do — the dialect
-// decides, so a caller never has to know which.
-func buildInsert(d Dialect, schema, table string, cols []string, returning bool) (string, error) {
-	rel, err := qualify(d, schema, table)
-	if err != nil {
-		return "", err
-	}
-	qCols := make([]string, len(cols))
-	marks := make([]string, len(cols))
-	for i, c := range cols {
-		q, err := d.QuoteIdent(c)
-		if err != nil {
-			return "", err
-		}
-		qCols[i] = q
-		marks[i] = d.Placeholder(i + 1)
-	}
-	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", rel,
-		joinComma(qCols), joinComma(marks))
-	if returning && d.SupportsReturning() {
-		q += " RETURNING *"
-	}
-	return q, nil
-}
 
 // sortedKeys gives the columns a stable order so the generated SQL and the
 // argument slice cannot drift apart, and so a builder is deterministic to test.
@@ -110,17 +84,4 @@ func applyOneChange(ctx context.Context, db *sql.DB, driver Driver, schema, tabl
 		res.Rows, res.RowCount = [][]any{row}, 1
 	}
 	return res, nil
-}
-
-func joinComma(parts []string) string { return joinWith(parts, ", ") }
-
-func joinWith(parts []string, sep string) string {
-	out := ""
-	for i, p := range parts {
-		if i > 0 {
-			out += sep
-		}
-		out += p
-	}
-	return out
 }

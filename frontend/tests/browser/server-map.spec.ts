@@ -47,6 +47,7 @@ async function still(page: Page) {
   await expect
     .poll(async () => {
       const a = await view(page)
+      // Fixed wait: stillness is the absence of movement over a span, which no event marks.
       await page.waitForTimeout(120)
       return JSON.stringify(a) === JSON.stringify(await view(page))
     })
@@ -1162,6 +1163,7 @@ test("a frame grown and shrunk again before it is let go gives back the room it 
     expect(Math.abs(now.width - f.width) + Math.abs(now.height - f.height), f.id).toBeLessThan(1)
   }
   // A size that ends where it began is no size, and nothing is written.
+  // Fixed wait for a non-event: a size that ends where it began writes nothing.
   await page.waitForTimeout(1500)
   expect(mock.saved.puts).toBe(1)
 })
@@ -1372,6 +1374,7 @@ test("a single pointer sizes a system's frame from the inspector", async ({ page
 test("a box or a system brought back to where it stood saves nothing", async ({ page }) => {
   const mock = await open(page, "/map?system=system:stack:monitoring")
   await still(page)
+  // Fixed wait for a non-event: the opening saves have stopped before the count is taken.
   await page.waitForTimeout(1200)
   const puts = mock.saved.puts
   // Away from the canvas's edges, where a drag would slide the canvas with it.
@@ -1396,14 +1399,17 @@ test("a box or a system brought back to where it stood saves nothing", async ({ 
   const was = await at(page, box)
   await there(was, { x: -60, y: 30 }, 3)
   // Read once, not waited for: a wrong save says "Saving" at once, and goes again.
+  // Fixed wait for a non-event: no "Saving" is said for a box put back.
   await page.waitForTimeout(300)
   expect(await word.count()).toBe(0)
   // Pressed on its logo, which the browser took for a drag of the image: the
   // pointer was cancelled and the system put down a few pixels into its carry.
   const logo = frame(page, "system:stack:monitoring").locator(".map-frame-grip img").first()
   await there((await logo.boundingBox())!, { x: 90, y: 40 })
+  // Fixed wait for a non-event: no "Saving" is said for a system put back.
   await page.waitForTimeout(300)
   expect(await word.count()).toBe(0)
+  // Fixed wait for a non-event: nothing is saved for a box put back.
   await page.waitForTimeout(1500)
   const now = await at(page, box)
   expect(Math.abs(now.x - was.x) + Math.abs(now.y - was.y)).toBeLessThan(1)
@@ -1474,6 +1480,7 @@ test.describe("the save sent as the page goes", () => {
     // Answered or not, nothing more is sent while the page is away: its own
     // save was put off by the page going.
     answer(0, true)
+    // Fixed wait for a non-event: nothing more is sent while the page is away.
     await page.waitForTimeout(1500)
     expect(sent).toHaveLength(1)
     // Shown again, it is sent once more: what became of the other is not known.
@@ -1496,12 +1503,14 @@ test.describe("the save sent as the page goes", () => {
     await expect.poll(() => sent.length).toBe(1)
     await show(page)
     await drag(page, 40)
+    // Fixed wait for a non-event: nothing more is sent while the first save is out.
     await page.waitForTimeout(1500)
     expect(sent).toHaveLength(1)
     // Let through late: the newer arrangement is sent after it, and is what is kept.
     answer(0, false)
     await expect.poll(() => sent.length).toBe(2)
     expect(sent[1]).not.toBe(sent[0])
+    // Fixed wait for a non-event: nothing is sent after the newer arrangement.
     await page.waitForTimeout(1500)
     expect(sent).toHaveLength(2)
     expect(
@@ -1527,6 +1536,7 @@ test.describe("the save sent as the page goes", () => {
     // The one on its way fails, cut off by the page going: no failure is said, and nothing is
     // sent again while the page is away.
     answer(0, true)
+    // Fixed wait for a non-event: no failure is said and nothing is sent while the page is away.
     await page.waitForTimeout(1500)
     await expect(word(page)).toHaveText("Saving")
     await expect(page.getByText("The map's layout could not be saved")).toHaveCount(0)
@@ -1550,6 +1560,7 @@ test.describe("the save sent as the page goes", () => {
     answer(0, false)
     await expect(word(page)).toHaveText("Saved")
     await show(page)
+    // Fixed wait for a non-event: nothing is sent again once the page is shown.
     await page.waitForTimeout(1500)
     expect(sent).toHaveLength(2)
   })
@@ -1616,6 +1627,7 @@ test.describe("the save sent as the page goes", () => {
     await expect.poll(() => sent.length).toBe(1)
     // A second change, whose save waits behind the first.
     await drag(page, 40)
+    // Fixed wait for a non-event: the second save waits behind the first.
     await page.waitForTimeout(1200)
     expect(sent).toHaveLength(1)
     await page.evaluate(() =>
@@ -1625,6 +1637,7 @@ test.describe("the save sent as the page goes", () => {
     // The first lands; the second starts while the page is away, and is refused.
     answer(0, false)
     await expect.poll(() => sent.length).toBe(3)
+    // Fixed wait for a non-event: no failure is said for a save refused while the page is away.
     await page.waitForTimeout(500)
     await expect(word(page)).toHaveText("Saving")
     await expect(page.getByText("The map's layout could not be saved")).toHaveCount(0)
@@ -1828,6 +1841,7 @@ test("ArrowDown on a frame's menu button opens the menu and leaves the canvas", 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
   expect(await view(page)).toEqual(before)
+  // Fixed wait for a non-event: a menu opened and closed saves nothing.
   await page.waitForTimeout(1200)
   expect(mock.saved.puts).toBe(0)
 })
@@ -1930,6 +1944,7 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
   const word = page.locator("[data-slot=map-saved]")
   // A slide of the canvas is kept too, but is not something the reader made.
   await slide(page)
+  // Fixed wait for a non-event: a slide of the canvas says nothing.
   await page.waitForTimeout(1200)
   await expect(word).toHaveCount(0)
 
@@ -1951,6 +1966,7 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
     ).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
   await slide(page)
+  // Fixed wait for a non-event: a slide never says "Saving".
   await page.waitForTimeout(1500)
   const said = await page.evaluate(() => (window as unknown as { said: string[] }).said)
   expect(said).not.toContain("Saving")
@@ -1967,6 +1983,7 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
   await page.mouse.move(again.x + again.width / 2 + 40, again.y + again.height / 2, { steps: 5 })
   await page.mouse.up()
   await expect(word).toHaveText("Saving")
+  // Fixed wait for a non-event: "Saving" stays until the slow save lands.
   await page.waitForTimeout(3000)
   await expect(word).toHaveText("Saving")
   await expect(word).toHaveText("Saved", { timeout: 8000 })
