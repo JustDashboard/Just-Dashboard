@@ -1117,13 +1117,17 @@ test.describe("screenshots", () => {
         await open(page, "/network/traffic")
         await page.getByRole("button", { name: "Who caddy talks to" }).click()
         const peers = page.getByRole("region", { name: "Who caddy talks to" })
-        await expect(peers).toBeVisible()
+        await expect(peers.getByText("203.0.113.77")).toBeVisible()
         await peers.scrollIntoViewIfNeeded()
         await stillFrame(page)
         await page.screenshot({ path: `${dir}/traffic-peers-${width}.png` })
       })
       test(`/network/traffic charts at ${width}`, async ({ page }) => {
         await open(page, "/network/traffic", { charts: true })
+        // The page's reads have landed, the live ring among them, before the
+        // picture: stillFrame alone does not wait for a read still out.
+        await loaded(page)
+        await expect(page.getByRole("region", { name: "Bandwidth by device" })).toBeVisible()
         await stillFrame(page)
         await page.screenshot({ path: `${dir}/traffic-charts-${width}.png` })
       })
