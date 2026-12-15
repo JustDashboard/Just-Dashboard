@@ -1,6 +1,7 @@
 package dbx
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,17 @@ func TestBuildersRejectBadIdentifiers(t *testing.T) {
 	// interpolated — this is the injection guard for the form-driven edit path.
 	if _, err := mustDialect(t, DriverPostgres).QuoteIdent("name\x00drop"); err == nil {
 		t.Error("QuoteIdent accepted a non-identifier column name")
+	}
+	// And the form's own insert refuses it before anything runs.
+	db, _ := openTestDB(t)
+	ctx := context.Background()
+	if _, err := InsertRow(ctx, db, DriverSQLite, "main", "users",
+		map[string]any{"id": 9, "email\x00drop": "x"}); err == nil {
+		t.Error("InsertRow accepted a non-identifier column name")
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = 9`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("the refused insert wrote %d rows (%v)", n, err)
 	}
 }
 
