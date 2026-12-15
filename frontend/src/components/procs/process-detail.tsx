@@ -261,9 +261,12 @@ export function ProcessReadings({
             hint={
               row.fdReady === false
                 ? "this account cannot read them"
-                : row.connections
-                  ? plural(row.connections, "connection")
-                  : "no connections"
+                : row.fileDescriptors === undefined
+                  ? // Its connections are counted with its files: none yet is not none.
+                    undefined
+                  : row.connections
+                    ? plural(row.connections, "connection")
+                    : "no connections"
             }
           >
             {row.fdReady === false ? (

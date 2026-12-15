@@ -114,7 +114,7 @@ export function ContainerReadings({
   // stopped line says what it lacks and, where its hour had one, its peak.
   const idle = (line: number[], format: (value: number) => string) => {
     const top = peak(line)
-    return top === undefined ? undefined : `peaked at ${format(top)} in the last hour`
+    return top === undefined ? undefined : `Peaked at ${format(top)} in the last hour`
   }
   const waiting = <NoReading>{running ? "Waiting for Docker" : "Nothing now"}</NoReading>
   const cpuTone =
@@ -157,7 +157,8 @@ export function ContainerReadings({
                 ? `${shown.pids} ${shown.pids === 1 ? "process" : "processes"}${
                     shown.hostCpus ? ` · ${shown.hostCpus} cores on the host` : ""
                   }`
-                : "Waiting for Docker"
+                : // The body says it is waiting; the line says it once.
+                  undefined
           }
         >
           {cpu === undefined ? (
@@ -184,7 +185,8 @@ export function ContainerReadings({
                 ? `${percent(shown.memHostPercent)} of the host${
                     shown.memCache ? ` · ${bytes(shown.memCache)} cache` : ""
                   }`
-                : "Waiting for Docker"
+                : // The body says it is waiting; the line says it once.
+                  undefined
           }
         >
           {shown ? (
