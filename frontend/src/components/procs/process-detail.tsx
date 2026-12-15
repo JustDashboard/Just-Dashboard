@@ -138,8 +138,10 @@ export function ProcessReadings({
   const gpu = (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
   const measuring = <NoReading>Measuring</NoReading>
   const joined = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ")
+  // One line to a row: beside the rail, two columns left the Memory line too
+  // narrow to say both what is on the GPU and what is swapped.
   return (
-    <ReadingLines data-testid="process-readings">
+    <ReadingLines data-testid="process-readings" className="xl:grid-cols-1">
       <ReadingLine
         mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
         name="CPU"
