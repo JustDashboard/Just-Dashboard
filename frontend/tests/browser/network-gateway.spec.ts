@@ -234,14 +234,14 @@ test("a firewall that will not let the gateway write says why and turns the comm
 
 test("a NAT entry the VPN page made is read-only here and leads there", async ({ page }) => {
   await open(page, "/network/gateway")
-  const owned = page.getByRole("link", { name: "Open WireGuard on the VPN page" })
+  const owned = page.getByRole("link", { name: "Open 10.8.0.0/24 → ens3 on the VPN page" })
   await expect(owned).toHaveAttribute("href", "/network/vpn")
   await expect(page.getByText("made by WireGuard wg0")).toBeVisible()
   // No switch to change it and no editor to remove it from.
   await expect(page.getByRole("switch", { name: /10\.8\.0\.0\/24/ })).toHaveCount(0)
   await expect(page.getByRole("switch", { name: /10\.20\.0\.0\/24/ })).toBeVisible()
   // The one made by hand opens an editor that can remove it.
-  await page.getByRole("button", { name: "Edit 10.20.0.0/24 out through ens3" }).click()
+  await page.getByRole("button", { name: "Edit 10.20.0.0/24 → ens3" }).click()
   await expect(page.getByRole("dialog").getByRole("button", { name: "Remove" })).toBeVisible()
 })
 
@@ -465,7 +465,7 @@ test.describe("every control in every dialog has a name", () => {
     [
       "an existing NAT entry",
       "/network/gateway",
-      (page) => page.getByRole("button", { name: "Edit 10.20.0.0/24 out through ens3" }).click(),
+      (page) => page.getByRole("button", { name: "Edit 10.20.0.0/24 → ens3" }).click(),
     ],
     [
       "a new blocklist",
