@@ -108,7 +108,7 @@
       "MapCanvas": 822
     },
     "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 547
+      "HostAlertsPage": 542
     },
     "src/components/network/firewall-panel.tsx": {
       "FirewallWorkspace": 669

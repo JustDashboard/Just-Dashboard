@@ -84,7 +84,12 @@ import {
   RuleSheet,
   isFiring,
 } from "@/components/alerts/kit"
-import type { AlertArea, AlertKindSpec, AlertKinds } from "@/components/alerts/kinds"
+import {
+  reaches,
+  type AlertArea,
+  type AlertKindSpec,
+  type AlertKinds,
+} from "@/components/alerts/kinds"
 
 /**
  * The host's alerts: rules over the machine's own readings — its CPU and
@@ -333,15 +338,9 @@ export function HostAlertsPage() {
   const paused = rules.filter((rule) => !rule.enabled).length
   const on = rules.length - paused
   const waiting = alerts.loading && !data
-  // A rule with no channels named tells every enabled one.
-  const told = channelList.filter(
-    (channel) =>
-      channel.enabled &&
-      rules.some(
-        (rule) =>
-          rule.enabled && (rule.channels.length === 0 || rule.channels.includes(channel.id)),
-      ),
-  ).length
+  // A rule with no channels named tells every enabled one: the rule the
+  // channels' list marks each untold one by.
+  const told = channelList.filter((channel) => reaches(rules, channel)).length
   const history = data?.history ?? []
 
   // No way back above the line: the rail names Alerts under Monitoring, as
