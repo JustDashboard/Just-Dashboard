@@ -55,7 +55,10 @@ type NodeImageFacts struct {
 // nodeImageFactsOf records a Node server image's layout, or nil when it
 // leaves nothing out that a promotion target could need.
 func nodeImageFactsOf(layout nodeImageLayout) *NodeImageFacts {
-	standalone := layout.serving.start != "" && layout.standalone != nil
+	// serving.start is set only where the image runs the standalone server
+	// in place of next start, which changes its working directory whether
+	// the runtime stage copies the standalone folder alone or not.
+	standalone := layout.serving.start != ""
 	if !standalone && !layout.prune {
 		return nil
 	}
