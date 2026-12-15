@@ -23,11 +23,12 @@ const ISO_INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/
 
 /**
  * A body with every instant moved on by the time since this module loaded,
- * so "in 3h 12m" is that when it is served, not when the worker started: a
- * worker lives for a whole run, and a decision that ages from "in 20m" to
- * "in 9m 58s" changes the width the table is drawn at.
+ * so a decision that ends "in 3h" does so when it is served, not when the
+ * worker started: a worker lives for a whole run, and an end that aged from
+ * "in 20m" to "in 9m" or past it changed the widths a table is drawn at.
  */
 export function fresh<T>(body: T): T {
+  if (body === undefined) return body
   const moved = Date.now() - now.getTime()
   return JSON.parse(
     JSON.stringify(body, (_key, value: unknown) =>
