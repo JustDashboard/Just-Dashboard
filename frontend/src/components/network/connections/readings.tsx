@@ -80,7 +80,12 @@ export function ConnectionsReadings({
               <span className="numeric text-hint text-muted-foreground">
                 {/* Listening goes to the page that names each socket: this
                     page is who arrived, that one is what was open for them. */}
-                <Link href={portsHref({})} aria-label="Listening ports" className={INLINE_LINK}>
+                <Link
+                  href={portsHref({})}
+                  // Its words first, then where it leads (WCAG 2.5.3).
+                  aria-label={`${data.listening} listening ports`}
+                  className={INLINE_LINK}
+                >
                   {data.listening} listening
                 </Link>{" "}
                 · {data.loopback} on loopback
