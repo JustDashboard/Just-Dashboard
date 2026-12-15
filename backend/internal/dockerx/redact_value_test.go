@@ -92,3 +92,9 @@ func TestReadingAValueIsLinear(t *testing.T) {
 		}
 	}
 }
+
+// HasURLPassword reports whether a value carries a URL with a password in it,
+// or user:password@host without a scheme (urlPasswords).
+func HasURLPassword(value string) bool {
+	return len(urlPasswords(value, RedactedEnvValue)) > 0
+}

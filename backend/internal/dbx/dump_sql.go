@@ -1371,8 +1371,8 @@ func mysqlDSNWithDatabase(dsn, database string) string {
 
 // --- splitting ------------------------------------------------------------
 
-// splitSQLStatements cuts a dump into statements at the semicolons that are
-// actually statement terminators.
+// A dump is cut into statements at the semicolons that are actually statement
+// terminators.
 //
 // A naive split on ";" is wrong the moment a row contains one, which for any
 // table holding text is immediately. So this tracks the three places a
@@ -1380,19 +1380,8 @@ func mysqlDSNWithDatabase(dsn, database string) string {
 // and inside a comment. The escape rules are the engine's own — the same
 // backslash question dumpLiteral answers — because a splitter that disagrees
 // with the writer about where a string ends is worse than no splitter.
-func splitSQLStatements(driver Driver, text string) []string {
-	r := newStatementReader(driver, strings.NewReader(text))
-	var out []string
-	for {
-		s, err := r.next()
-		if err != nil {
-			return out
-		}
-		out = append(out, s)
-	}
-}
-
-// statementReader is splitSQLStatements over a stream. A dump is replayed a
+//
+// statementReader does that over a stream. A dump is replayed a
 // statement at a time, and reading the whole file to find where they end meant
 // a restore needed the dump's size in memory before it had run a line of it.
 type statementReader struct {

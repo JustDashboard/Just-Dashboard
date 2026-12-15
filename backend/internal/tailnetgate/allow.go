@@ -47,26 +47,6 @@ func Canonical(raw string) (entry string, tag bool, err error) {
 	}
 }
 
-// CanonicalList checks a whole allow-list: every entry well formed, none
-// twice, no more than MaxAllow. It returns the list as the plan keeps it.
-func CanonicalList(raw []string) ([]string, error) {
-	if len(raw) > MaxAllow {
-		return nil, fmt.Errorf("at most %d logins and tags", MaxAllow)
-	}
-	out := make([]string, 0, len(raw))
-	for _, value := range raw {
-		entry, _, err := Canonical(value)
-		if err != nil {
-			return nil, err
-		}
-		if slices.Contains(out, entry) {
-			return nil, fmt.Errorf("%s is listed twice", entry)
-		}
-		out = append(out, entry)
-	}
-	return out, nil
-}
-
 // Admits says whether the list lets the peer in, and which entry did: the
 // peer's login, compared without case, or one of its machine's tags,
 // compared exactly. A tagged machine is never admitted by a login, and a

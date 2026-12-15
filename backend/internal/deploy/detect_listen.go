@@ -1520,17 +1520,43 @@ func parseCommandListenDepth(command string, scripts map[string]string, depth in
 		}
 	}
 	facts := commandListen{segment: segment}
-	fields := strings.Fields(segment)
-	// The environment prefix and the launchers in front of the server.
+	fields := facts.skipLaunchers(strings.Fields(segment))
+	if len(fields) == 0 {
+		return facts
+	}
+	tool := path.Base(fields[0])
+	args := fields[1:]
+	if (tool == "python" || tool == "python3") && len(args) > 1 && args[0] == "-m" {
+		tool, args = args[1], args[2:]
+	} else if (tool == "python" || tool == "python3") && len(args) > 0 {
+		tool, args = path.Base(args[0]), args[1:]
+	}
+	sub := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub = args[0]
+	}
+	facts.tool = tool
+	if sub != "" && (tool == "vite" || tool == "astro" || tool == "next" || tool == "nuxt" || tool == "nuxi" ||
+		tool == "flask" || tool == "fastapi" || tool == "manage.py" || tool == "ng") {
+		facts.tool = tool + " " + sub
+	}
+	facts.readArgs(tool, sub, args)
+	facts.applyServerDefaults()
+	return facts
+}
+
+// skipLaunchers reads the environment prefix in front of the server, and
+// steps over it and the launchers there, returning the server's own words.
+func (c *commandListen) skipLaunchers(fields []string) []string {
 	for len(fields) > 0 {
 		head := fields[0]
 		if match := envAssignmentRE.FindStringSubmatch(head); match != nil {
 			value := strings.Trim(match[2], `'"`)
 			switch match[1] {
 			case "PORT":
-				facts.setPort(value)
+				c.setPort(value)
 			case "HOST", "HOSTNAME":
-				facts.host = value
+				c.host = value
 			}
 			fields = fields[1:]
 			continue
@@ -1555,25 +1581,11 @@ func parseCommandListenDepth(command string, scripts map[string]string, depth in
 		}
 		break
 	}
-	if len(fields) == 0 {
-		return facts
-	}
-	tool := path.Base(fields[0])
-	args := fields[1:]
-	if (tool == "python" || tool == "python3") && len(args) > 1 && args[0] == "-m" {
-		tool, args = args[1], args[2:]
-	} else if (tool == "python" || tool == "python3") && len(args) > 0 {
-		tool, args = path.Base(args[0]), args[1:]
-	}
-	sub := ""
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		sub = args[0]
-	}
-	facts.tool = tool
-	if sub != "" && (tool == "vite" || tool == "astro" || tool == "next" || tool == "nuxt" || tool == "nuxi" ||
-		tool == "flask" || tool == "fastapi" || tool == "manage.py" || tool == "ng") {
-		facts.tool = tool + " " + sub
-	}
+	return fields
+}
+
+// readArgs reads the listener the server's arguments choose.
+func (c *commandListen) readArgs(tool, sub string, args []string) {
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		name, value, inline := strings.Cut(arg, "=")
@@ -1587,99 +1599,108 @@ func parseCommandListenDepth(command string, scripts map[string]string, depth in
 			}
 			return ""
 		}
-		switch {
-		case name == "--port" || name == "--server.port" || name == "--listen-port":
-			facts.setPort(next())
-		case name == "-p" && portFlagTools[tool]:
-			facts.setPort(next())
-		case (name == "-l" || name == "--listen") && (tool == "serve" || tool == "sirv"):
-			listen := next()
-			if host, port, ok := splitHostPort(strings.TrimPrefix(listen, "tcp://")); ok {
-				facts.port, facts.host = port, host
-			} else {
-				facts.setPort(listen)
+		c.readArg(tool, sub, arg, name, next)
+	}
+}
+
+// readArg reads one argument; next takes its value, inline or the word
+// after it.
+func (c *commandListen) readArg(tool, sub, arg, name string, next func() string) {
+	switch {
+	case name == "--port" || name == "--server.port" || name == "--listen-port":
+		c.setPort(next())
+	case name == "-p" && portFlagTools[tool]:
+		c.setPort(next())
+	case (name == "-l" || name == "--listen") && (tool == "serve" || tool == "sirv"):
+		listen := next()
+		if host, port, ok := splitHostPort(strings.TrimPrefix(listen, "tcp://")); ok {
+			c.port, c.host = port, host
+		} else {
+			c.setPort(listen)
+		}
+	case strings.HasPrefix(arg, "-Dserver.port="):
+		c.setPort(strings.TrimPrefix(arg, "-Dserver.port="))
+	case strings.HasPrefix(arg, "-Dhttp.port="):
+		// Play's start script takes its port as a system property.
+		c.setPort(strings.TrimPrefix(arg, "-Dhttp.port="))
+	case name == "--bind" || name == "-b":
+		bind := next()
+		// `0.0.0.0:${PORT:-8000}` splits at the colon before the
+		// expansion, not the one inside it.
+		head := bind
+		if dollar := strings.Index(bind, "$"); dollar >= 0 {
+			head = bind[:dollar]
+		}
+		if colon := strings.LastIndex(head, ":"); colon >= 0 {
+			c.host = bind[:colon]
+			c.setPort(bind[colon+1:])
+		} else if tool != "gunicorn" && tool != "hypercorn" {
+			c.host = bind
+		}
+	case name == "--host" || name == "--hostname" || name == "--server.address" || name == "--binding" ||
+		(name == "-H" && (tool == "next" || tool == "nuxt")) || (name == "-a" && (tool == "http-server" || tool == "fastify")):
+		c.host = next()
+		if c.host == "" {
+			// A bare `--host` (vite) means every interface.
+			c.host = "0.0.0.0"
+		}
+	case name == "--urls":
+		if found, ok := dotnetURLListener("", 0, next(), ""); ok {
+			c.host, c.port = found.host, found.port
+		}
+	case name == "-c" || name == "--config":
+		if tool == "gunicorn" {
+			c.configFile = strings.TrimPrefix(next(), "python:")
+		}
+	case name == "--reload" && (tool == "uvicorn" || tool == "gunicorn" || tool == "hypercorn"):
+		c.devServer = tool + " --reload"
+	case tool == "manage.py" && sub == "runserver" && arg != "runserver" && !strings.HasPrefix(arg, "-"):
+		if host, port, ok := splitHostPort(arg); ok {
+			c.host, c.port = host, port
+			if host == "" {
+				c.host = "127.0.0.1"
 			}
-		case strings.HasPrefix(arg, "-Dserver.port="):
-			facts.setPort(strings.TrimPrefix(arg, "-Dserver.port="))
-		case strings.HasPrefix(arg, "-Dhttp.port="):
-			// Play's start script takes its port as a system property.
-			facts.setPort(strings.TrimPrefix(arg, "-Dhttp.port="))
-		case name == "--bind" || name == "-b":
-			bind := next()
-			// `0.0.0.0:${PORT:-8000}` splits at the colon before the
-			// expansion, not the one inside it.
-			head := bind
-			if dollar := strings.Index(bind, "$"); dollar >= 0 {
-				head = bind[:dollar]
-			}
-			if colon := strings.LastIndex(head, ":"); colon >= 0 {
-				facts.host = bind[:colon]
-				facts.setPort(bind[colon+1:])
-			} else if tool != "gunicorn" && tool != "hypercorn" {
-				facts.host = bind
-			}
-		case name == "--host" || name == "--hostname" || name == "--server.address" || name == "--binding" ||
-			(name == "-H" && (tool == "next" || tool == "nuxt")) || (name == "-a" && (tool == "http-server" || tool == "fastify")):
-			facts.host = next()
-			if facts.host == "" {
-				// A bare `--host` (vite) means every interface.
-				facts.host = "0.0.0.0"
-			}
-		case name == "--urls":
-			if found, ok := dotnetURLListener("", 0, next(), ""); ok {
-				facts.host, facts.port = found.host, found.port
-			}
-		case name == "-c" || name == "--config":
-			if tool == "gunicorn" {
-				facts.configFile = strings.TrimPrefix(next(), "python:")
-			}
-		case name == "--reload" && (tool == "uvicorn" || tool == "gunicorn" || tool == "hypercorn"):
-			facts.devServer = tool + " --reload"
-		case tool == "manage.py" && sub == "runserver" && arg != "runserver" && !strings.HasPrefix(arg, "-"):
-			if host, port, ok := splitHostPort(arg); ok {
-				facts.host, facts.port = host, port
-				if host == "" {
-					facts.host = "127.0.0.1"
-				}
-			} else {
-				facts.setPort(arg)
-			}
-		case tool == "php" && name == "-S":
-			if host, port, ok := splitHostPort(next()); ok {
-				facts.host, facts.port = host, port
-			}
+		} else {
+			c.setPort(arg)
+		}
+	case tool == "php" && name == "-S":
+		if host, port, ok := splitHostPort(next()); ok {
+			c.host, c.port = host, port
 		}
 	}
-	// What each server does when the command leaves the choice to it.
-	switch facts.tool {
+}
+
+// applyServerDefaults is what each server does when the command leaves the
+// choice to it.
+func (c *commandListen) applyServerDefaults() {
+	switch c.tool {
 	case "vite", "vite dev", "vite serve":
-		facts.defaultHost, facts.defaultPort, facts.devServer = "localhost", 5173, "vite"
+		c.defaultHost, c.defaultPort, c.devServer = "localhost", 5173, "vite"
 	case "vite preview":
-		facts.defaultHost, facts.defaultPort = "localhost", 4173
+		c.defaultHost, c.defaultPort = "localhost", 4173
 	case "astro preview":
-		facts.defaultHost, facts.defaultPort = "localhost", 4321
+		c.defaultHost, c.defaultPort = "localhost", 4321
 	case "astro dev":
-		facts.defaultHost, facts.defaultPort, facts.devServer = "localhost", 4321, "astro dev"
+		c.defaultHost, c.defaultPort, c.devServer = "localhost", 4321, "astro dev"
 	case "ng serve":
-		facts.defaultHost, facts.defaultPort, facts.devServer = "localhost", 4200, "ng serve"
+		c.defaultHost, c.defaultPort, c.devServer = "localhost", 4200, "ng serve"
 	case "nuxt start", "nuxt":
-		facts.defaultHost, facts.hostEnv = "localhost", "HOST"
+		c.defaultHost, c.hostEnv = "localhost", "HOST"
 	case "flask run":
-		facts.defaultHost, facts.defaultPort, facts.hostEnv, facts.devServer = "127.0.0.1", 5000, "FLASK_RUN_HOST", "flask run"
+		c.defaultHost, c.defaultPort, c.hostEnv, c.devServer = "127.0.0.1", 5000, "FLASK_RUN_HOST", "flask run"
 	case "fastapi dev":
-		facts.defaultHost, facts.defaultPort, facts.devServer = "127.0.0.1", 8000, "fastapi dev"
+		c.defaultHost, c.defaultPort, c.devServer = "127.0.0.1", 8000, "fastapi dev"
 	case "fastapi run":
-		facts.defaultPort = 8000
+		c.defaultPort = 8000
 	case "manage.py runserver":
-		facts.defaultHost, facts.defaultPort, facts.devServer = "127.0.0.1", 8000, "manage.py runserver"
+		c.defaultHost, c.defaultPort, c.devServer = "127.0.0.1", 8000, "manage.py runserver"
 	case "uvicorn":
-		facts.defaultHost, facts.defaultPort, facts.hostEnv = "127.0.0.1", 8000, "UVICORN_HOST"
+		c.defaultHost, c.defaultPort, c.hostEnv = "127.0.0.1", 8000, "UVICORN_HOST"
 	case "hypercorn", "daphne":
-		facts.defaultHost, facts.defaultPort = "127.0.0.1", 8000
+		c.defaultHost, c.defaultPort = "127.0.0.1", 8000
 	case "streamlit":
-		facts.defaultPort = 8501
+		c.defaultPort = 8501
 	}
-	return facts
 }
 
 func (c *commandListen) setPort(value string) {

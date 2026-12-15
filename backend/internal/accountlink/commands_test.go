@@ -1,6 +1,7 @@
 package accountlink
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -587,4 +588,8 @@ func TestAResultIsToldWhenItsRecordCannotBeFinished(t *testing.T) {
 	if res, ok := e.site.result(cmd.ID); !ok || res.Status != resultSucceeded {
 		t.Fatalf("site was told %+v (reported %v)", res, ok)
 	}
+}
+
+func (s *Service) finishRecord(ctx context.Context, id, status, errText string, at time.Time) {
+	s.finishWithResult(ctx, id, CommandResult{Status: status, StartedAt: at.Unix(), FinishedAt: at.Unix(), Error: clip(errText, maxResultError)})
 }

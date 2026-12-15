@@ -62,24 +62,6 @@ func (t *typeormGen) enumName(m *ormTable, c *ormCol, e *ormEnum) string {
 // type. known is false for a type the driver has no name for.
 func (t *typeormGen) column(m *ormTable, c *ormCol) (typ string, opts []string, ts string, known bool) {
 	ct := c.t
-	precision := func() {
-		if ct.HasPrecision {
-			opts = append(opts, fmt.Sprintf("precision: %d", ct.Precision))
-		}
-	}
-	decimal := func() {
-		if ct.HasPrecision {
-			opts = append(opts, fmt.Sprintf("precision: %d", ct.Precision), fmt.Sprintf("scale: %d", ct.Scale))
-		}
-	}
-	length := func() {
-		switch {
-		case ct.Length < 0:
-			opts = append(opts, `length: "max"`)
-		case ct.Length > 0:
-			opts = append(opts, fmt.Sprintf("length: %d", ct.Length))
-		}
-	}
 	if ct.Kind == ormEnumKind && ct.Enum != nil {
 		name := t.names.enum[ct.Enum]
 		opts = append(opts, "enum: "+name)
@@ -89,246 +71,304 @@ func (t *typeormGen) column(m *ormTable, c *ormCol) (typ string, opts []string, 
 		return "enum", opts, name, true
 	}
 
+	k := &typeormColumn{c: c, ct: ct}
 	switch t.driver {
 	case DriverPostgres:
-		switch ct.Kind {
-		case ormBool:
-			return "boolean", nil, "boolean", true
-		case ormInt16:
-			return "smallint", nil, "number", true
-		case ormInt32:
-			return "integer", nil, "number", true
-		case ormInt64:
-			if ct.Name == "oid" {
-				return "", nil, "", false
-			}
-			return "bigint", nil, "string", true
-		case ormFloat32:
-			return "real", nil, "number", true
-		case ormFloat64:
-			return "double precision", nil, "number", true
-		case ormDecimal:
-			decimal()
-			return "numeric", opts, "string", true
-		case ormMoney:
-			return "money", nil, "string", true
-		case ormChar:
-			length()
-			return "char", opts, "string", true
-		case ormVarchar:
-			length()
-			return "varchar", opts, "string", true
-		case ormText:
-			if ct.Name == "name" {
-				return "", nil, "", false
-			}
-			return ct.Name, nil, "string", true
-		case ormUUID:
-			return "uuid", nil, "string", true
-		case ormJSON:
-			return ct.Name, nil, "unknown", true
-		case ormXML:
-			return "xml", nil, "string", true
-		case ormBytes:
-			return "bytea", nil, "Buffer", true
-		case ormDate:
-			return "date", nil, "string", true
-		case ormTime:
-			precision()
-			if ct.TZ {
-				return "time with time zone", opts, "string", true
-			}
-			return "time", opts, "string", true
-		case ormDateTime:
-			precision()
-			return "timestamp", opts, "Date", true
-		case ormDateTimeTZ:
-			precision()
-			return "timestamp with time zone", opts, "Date", true
-		case ormInterval:
-			// The driver hands back its own interval object, not a string.
-			return "interval", nil, "unknown", true
-		case ormNet:
-			return ct.Name, nil, "string", true
-		case ormBit:
-			length()
-			if ct.Name == "varbit" {
-				return "bit varying", opts, "string", true
-			}
-			return "bit", opts, "string", true
-		case ormGeo:
-			switch ct.Name {
-			case "point", "line", "lseg", "box", "circle", "path", "polygon":
-				return ct.Name, nil, "unknown", true
-			}
-		case ormUnknown:
-			if strings.EqualFold(strings.TrimSpace(c.Type), "tsvector") {
-				return "tsvector", nil, "string", true
-			}
-		}
-
+		return k.postgres()
 	case DriverMySQL:
-		unsigned := func() {
-			if ct.Unsigned {
-				opts = append(opts, "unsigned: true")
-			}
-		}
-		switch ct.Kind {
-		case ormBool:
-			if ct.Name == "bit" {
-				return "bit", nil, "Buffer", true
-			}
-			return "boolean", nil, "boolean", true
-		case ormInt8, ormInt16:
-			unsigned()
-			return ct.Name, opts, "number", true
-		case ormInt32:
-			unsigned()
-			return ct.Name, opts, "number", true
-		case ormInt64:
-			unsigned()
-			return "bigint", opts, "string", true
-		case ormFloat32:
-			return "float", nil, "number", true
-		case ormFloat64:
-			return "double", nil, "number", true
-		case ormDecimal:
-			decimal()
-			return "decimal", opts, "string", true
-		case ormChar, ormVarchar:
-			length()
-			return ct.Name, opts, "string", true
-		case ormText:
-			return ct.Name, nil, "string", true
-		case ormJSON:
-			return "json", nil, "unknown", true
-		case ormBytes:
-			if ct.Name == "binary" || ct.Name == "varbinary" {
-				length()
-			}
-			return ct.Name, opts, "Buffer", true
-		case ormBit:
-			return "bit", nil, "Buffer", true
-		case ormDate:
-			return "date", nil, "string", true
-		case ormTime:
-			precision()
-			return "time", opts, "string", true
-		case ormDateTime:
-			precision()
-			return "datetime", opts, "Date", true
-		case ormDateTimeTZ:
-			precision()
-			return "timestamp", opts, "Date", true
-		case ormYear:
-			return "year", nil, "number", true
-		case ormSet:
-			opts = append(opts, "enum: ["+strings.Join(jsStrings(ct.Values), ", ")+"]")
-			return "set", opts, "string[]", true
-		case ormGeo:
-			return ct.Name, nil, "unknown", true
-		}
-
+		return k.mysql()
 	case DriverSQLite:
-		switch ct.Kind {
-		case ormBool:
-			return "boolean", nil, "boolean", true
-		case ormInt8, ormInt16, ormInt32, ormYear:
-			return "integer", nil, "number", true
-		case ormInt64:
-			return "bigint", nil, "number", true
-		case ormFloat32, ormFloat64:
-			return "real", nil, "number", true
-		case ormDecimal, ormMoney:
-			return "numeric", nil, "number", true
-		case ormChar, ormVarchar:
-			length()
-			return "varchar", opts, "string", true
-		case ormText, ormUUID:
-			return "text", nil, "string", true
-		case ormJSON:
-			return "simple-json", nil, "unknown", true
-		case ormBytes:
-			return "blob", nil, "Buffer", true
-		case ormDate:
-			return "date", nil, "string", true
-		case ormTime:
-			return "time", nil, "string", true
-		case ormDateTime, ormDateTimeTZ:
-			return "datetime", nil, "Date", true
-		}
-
+		return k.sqlite()
 	case DriverMSSQL:
-		switch ct.Kind {
-		case ormBool:
-			return "bit", nil, "boolean", true
-		case ormInt8, ormInt16, ormInt32:
-			return ct.Name, nil, "number", true
-		case ormInt64:
-			return "bigint", nil, "string", true
-		case ormFloat32:
-			return "real", nil, "number", true
-		case ormFloat64:
-			return "float", nil, "number", true
-		case ormDecimal:
-			decimal()
-			return ct.Name, opts, "number", true
-		case ormMoney:
-			return ct.Name, nil, "number", true
-		case ormChar, ormVarchar:
-			length()
-			return ct.Name, opts, "string", true
-		case ormText:
-			return ct.Name, nil, "string", true
-		case ormUUID:
-			return "uniqueidentifier", nil, "string", true
-		case ormXML:
-			return "xml", nil, "string", true
-		case ormBytes:
-			if ct.Name == "binary" || ct.Name == "varbinary" {
-				length()
-			}
-			return ct.Name, opts, "Buffer", true
-		case ormDate, ormTime, ormDateTime, ormDateTimeTZ:
-			return ct.Name, nil, "Date", true
-		case ormGeo:
+		return k.mssql()
+	case DriverOracle:
+		return k.oracle()
+	}
+	return "", nil, "", false
+}
+
+// typeormColumn is one column being mapped by column, split by engine so each
+// engine's table of types reads on its own. opts gathers the options the
+// type's helpers add.
+type typeormColumn struct {
+	c    *ormCol
+	ct   ormType
+	opts []string
+}
+
+func (k *typeormColumn) precision() {
+	if k.ct.HasPrecision {
+		k.opts = append(k.opts, fmt.Sprintf("precision: %d", k.ct.Precision))
+	}
+}
+
+func (k *typeormColumn) decimal() {
+	if k.ct.HasPrecision {
+		k.opts = append(k.opts, fmt.Sprintf("precision: %d", k.ct.Precision), fmt.Sprintf("scale: %d", k.ct.Scale))
+	}
+}
+
+func (k *typeormColumn) length() {
+	switch {
+	case k.ct.Length < 0:
+		k.opts = append(k.opts, `length: "max"`)
+	case k.ct.Length > 0:
+		k.opts = append(k.opts, fmt.Sprintf("length: %d", k.ct.Length))
+	}
+}
+
+func (k *typeormColumn) postgres() (typ string, opts []string, ts string, known bool) {
+	ct := k.ct
+	c := k.c
+	switch ct.Kind {
+	case ormBool:
+		return "boolean", nil, "boolean", true
+	case ormInt16:
+		return "smallint", nil, "number", true
+	case ormInt32:
+		return "integer", nil, "number", true
+	case ormInt64:
+		if ct.Name == "oid" {
+			return "", nil, "", false
+		}
+		return "bigint", nil, "string", true
+	case ormFloat32:
+		return "real", nil, "number", true
+	case ormFloat64:
+		return "double precision", nil, "number", true
+	case ormDecimal:
+		k.decimal()
+		return "numeric", k.opts, "string", true
+	case ormMoney:
+		return "money", nil, "string", true
+	case ormChar:
+		k.length()
+		return "char", k.opts, "string", true
+	case ormVarchar:
+		k.length()
+		return "varchar", k.opts, "string", true
+	case ormText:
+		if ct.Name == "name" {
+			return "", nil, "", false
+		}
+		return ct.Name, nil, "string", true
+	case ormUUID:
+		return "uuid", nil, "string", true
+	case ormJSON:
+		return ct.Name, nil, "unknown", true
+	case ormXML:
+		return "xml", nil, "string", true
+	case ormBytes:
+		return "bytea", nil, "Buffer", true
+	case ormDate:
+		return "date", nil, "string", true
+	case ormTime:
+		k.precision()
+		if ct.TZ {
+			return "time with time zone", k.opts, "string", true
+		}
+		return "time", k.opts, "string", true
+	case ormDateTime:
+		k.precision()
+		return "timestamp", k.opts, "Date", true
+	case ormDateTimeTZ:
+		k.precision()
+		return "timestamp with time zone", k.opts, "Date", true
+	case ormInterval:
+		// The driver hands back its own interval object, not a string.
+		return "interval", nil, "unknown", true
+	case ormNet:
+		return ct.Name, nil, "string", true
+	case ormBit:
+		k.length()
+		if ct.Name == "varbit" {
+			return "bit varying", k.opts, "string", true
+		}
+		return "bit", k.opts, "string", true
+	case ormGeo:
+		switch ct.Name {
+		case "point", "line", "lseg", "box", "circle", "path", "polygon":
 			return ct.Name, nil, "unknown", true
 		}
-
-	case DriverOracle:
-		switch ct.Kind {
-		case ormBool:
-			return "number", []string{"precision: 1", "scale: 0"}, "boolean", true
-		case ormInt32, ormInt64, ormDecimal:
-			decimal()
-			return "number", opts, "number", true
-		case ormFloat32, ormFloat64:
-			return "float", nil, "number", true
-		case ormChar, ormVarchar:
-			length()
-			return ct.Name, opts, "string", true
-		case ormText:
-			return ct.Name, nil, "string", true
-		case ormBytes:
-			if ct.Name == "raw" {
-				length()
-				return "raw", opts, "Buffer", true
-			}
-			if ct.Name == "bfile" || ct.Name == "long raw" || ct.Name == "blob" {
-				return ct.Name, nil, "Buffer", true
-			}
-		case ormDateTime:
-			if ct.Name == "date" {
-				return "date", nil, "Date", true
-			}
-			precision()
-			return "timestamp", opts, "Date", true
-		case ormDateTimeTZ:
-			precision()
-			return ct.Name, opts, "Date", true
-		case ormInterval:
-			return ct.Name, nil, "string", true
+	case ormUnknown:
+		if strings.EqualFold(strings.TrimSpace(c.Type), "tsvector") {
+			return "tsvector", nil, "string", true
 		}
+	}
+	return "", nil, "", false
+}
+
+func (k *typeormColumn) mysql() (typ string, opts []string, ts string, known bool) {
+	ct := k.ct
+	unsigned := func() {
+		if ct.Unsigned {
+			k.opts = append(k.opts, "unsigned: true")
+		}
+	}
+	switch ct.Kind {
+	case ormBool:
+		if ct.Name == "bit" {
+			return "bit", nil, "Buffer", true
+		}
+		return "boolean", nil, "boolean", true
+	case ormInt8, ormInt16:
+		unsigned()
+		return ct.Name, k.opts, "number", true
+	case ormInt32:
+		unsigned()
+		return ct.Name, k.opts, "number", true
+	case ormInt64:
+		unsigned()
+		return "bigint", k.opts, "string", true
+	case ormFloat32:
+		return "float", nil, "number", true
+	case ormFloat64:
+		return "double", nil, "number", true
+	case ormDecimal:
+		k.decimal()
+		return "decimal", k.opts, "string", true
+	case ormChar, ormVarchar:
+		k.length()
+		return ct.Name, k.opts, "string", true
+	case ormText:
+		return ct.Name, nil, "string", true
+	case ormJSON:
+		return "json", nil, "unknown", true
+	case ormBytes:
+		if ct.Name == "binary" || ct.Name == "varbinary" {
+			k.length()
+		}
+		return ct.Name, k.opts, "Buffer", true
+	case ormBit:
+		return "bit", nil, "Buffer", true
+	case ormDate:
+		return "date", nil, "string", true
+	case ormTime:
+		k.precision()
+		return "time", k.opts, "string", true
+	case ormDateTime:
+		k.precision()
+		return "datetime", k.opts, "Date", true
+	case ormDateTimeTZ:
+		k.precision()
+		return "timestamp", k.opts, "Date", true
+	case ormYear:
+		return "year", nil, "number", true
+	case ormSet:
+		k.opts = append(k.opts, "enum: ["+strings.Join(jsStrings(ct.Values), ", ")+"]")
+		return "set", k.opts, "string[]", true
+	case ormGeo:
+		return ct.Name, nil, "unknown", true
+	}
+	return "", nil, "", false
+}
+
+func (k *typeormColumn) sqlite() (typ string, opts []string, ts string, known bool) {
+	ct := k.ct
+	switch ct.Kind {
+	case ormBool:
+		return "boolean", nil, "boolean", true
+	case ormInt8, ormInt16, ormInt32, ormYear:
+		return "integer", nil, "number", true
+	case ormInt64:
+		return "bigint", nil, "number", true
+	case ormFloat32, ormFloat64:
+		return "real", nil, "number", true
+	case ormDecimal, ormMoney:
+		return "numeric", nil, "number", true
+	case ormChar, ormVarchar:
+		k.length()
+		return "varchar", k.opts, "string", true
+	case ormText, ormUUID:
+		return "text", nil, "string", true
+	case ormJSON:
+		return "simple-json", nil, "unknown", true
+	case ormBytes:
+		return "blob", nil, "Buffer", true
+	case ormDate:
+		return "date", nil, "string", true
+	case ormTime:
+		return "time", nil, "string", true
+	case ormDateTime, ormDateTimeTZ:
+		return "datetime", nil, "Date", true
+	}
+	return "", nil, "", false
+}
+
+func (k *typeormColumn) mssql() (typ string, opts []string, ts string, known bool) {
+	ct := k.ct
+	switch ct.Kind {
+	case ormBool:
+		return "bit", nil, "boolean", true
+	case ormInt8, ormInt16, ormInt32:
+		return ct.Name, nil, "number", true
+	case ormInt64:
+		return "bigint", nil, "string", true
+	case ormFloat32:
+		return "real", nil, "number", true
+	case ormFloat64:
+		return "float", nil, "number", true
+	case ormDecimal:
+		k.decimal()
+		return ct.Name, k.opts, "number", true
+	case ormMoney:
+		return ct.Name, nil, "number", true
+	case ormChar, ormVarchar:
+		k.length()
+		return ct.Name, k.opts, "string", true
+	case ormText:
+		return ct.Name, nil, "string", true
+	case ormUUID:
+		return "uniqueidentifier", nil, "string", true
+	case ormXML:
+		return "xml", nil, "string", true
+	case ormBytes:
+		if ct.Name == "binary" || ct.Name == "varbinary" {
+			k.length()
+		}
+		return ct.Name, k.opts, "Buffer", true
+	case ormDate, ormTime, ormDateTime, ormDateTimeTZ:
+		return ct.Name, nil, "Date", true
+	case ormGeo:
+		return ct.Name, nil, "unknown", true
+	}
+	return "", nil, "", false
+}
+
+func (k *typeormColumn) oracle() (typ string, opts []string, ts string, known bool) {
+	ct := k.ct
+	switch ct.Kind {
+	case ormBool:
+		return "number", []string{"precision: 1", "scale: 0"}, "boolean", true
+	case ormInt32, ormInt64, ormDecimal:
+		k.decimal()
+		return "number", k.opts, "number", true
+	case ormFloat32, ormFloat64:
+		return "float", nil, "number", true
+	case ormChar, ormVarchar:
+		k.length()
+		return ct.Name, k.opts, "string", true
+	case ormText:
+		return ct.Name, nil, "string", true
+	case ormBytes:
+		if ct.Name == "raw" {
+			k.length()
+			return "raw", k.opts, "Buffer", true
+		}
+		if ct.Name == "bfile" || ct.Name == "long raw" || ct.Name == "blob" {
+			return ct.Name, nil, "Buffer", true
+		}
+	case ormDateTime:
+		if ct.Name == "date" {
+			return "date", nil, "Date", true
+		}
+		k.precision()
+		return "timestamp", k.opts, "Date", true
+	case ormDateTimeTZ:
+		k.precision()
+		return ct.Name, k.opts, "Date", true
+	case ormInterval:
+		return ct.Name, nil, "string", true
 	}
 	return "", nil, "", false
 }

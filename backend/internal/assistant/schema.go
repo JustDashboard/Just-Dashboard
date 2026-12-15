@@ -113,52 +113,8 @@ func ReadSchema(ctx context.Context, db *sql.DB, driver dbx.Driver, schema, ques
 	return out, nil
 }
 
-// Describe reads the tables a tool call named, each resolved against the
-// schema's own list first so a name in the wrong case still finds its table.
-// The names it could not find come back as missing.
-func Describe(ctx context.Context, db *sql.DB, driver dbx.Driver, schema string, names []string, known []TableName) (tables []Table, missing []string) {
-	for _, raw := range names {
-		name, ok := Resolve(raw, schema, known)
-		if !ok {
-			missing = append(missing, raw)
-			continue
-		}
-		t, ok := describeOne(ctx, db, driver, name)
-		if !ok {
-			missing = append(missing, raw)
-			continue
-		}
-		tables = append(tables, t)
-	}
-	return tables, missing
-}
-
-// Resolve finds a name the model wrote among the schema's tables: exactly,
-// then ignoring case where only one table answers to it. A name with a schema
-// in front of it is read as schema.table.
-func Resolve(raw, schema string, known []TableName) (TableName, bool) {
-	raw = strings.TrimSpace(raw)
-	inSchema, table := schema, raw
-	if s, t, qualified := strings.Cut(raw, "."); qualified && s != "" && t != "" {
-		inSchema, table = s, t
-	}
-	for _, k := range known {
-		if k.Name == table && (k.Schema == inSchema || inSchema == "") {
-			return k, true
-		}
-	}
-	var found []TableName
-	for _, k := range known {
-		if strings.EqualFold(k.Name, table) && (strings.EqualFold(k.Schema, inSchema) || inSchema == "") {
-			found = append(found, k)
-		}
-	}
-	if len(found) == 1 {
-		return found[0], true
-	}
-	return TableName{}, false
-}
-
+// describeOne reads a table the schema graph left out, for a question that
+// names it in a schema too large to read whole.
 func describeOne(ctx context.Context, db *sql.DB, driver dbx.Driver, name TableName) (Table, bool) {
 	detail, err := dbx.DescribeTable(ctx, db, driver, name.Schema, name.Name)
 	if err != nil || len(detail.Columns) == 0 {

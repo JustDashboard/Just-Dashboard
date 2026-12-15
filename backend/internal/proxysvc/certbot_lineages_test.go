@@ -488,3 +488,14 @@ func TestCertbotStateCarriesTheRenewalRecord(t *testing.T) {
 		}
 	}
 }
+
+// readCertbotLineages is what `certbot certificates` printed, without asking
+// certbot. A lineage whose certificate cannot be read is listed with the
+// reason, since it is still one certbot will try to renew.
+func readCertbotLineages(dir string) ([]CertbotCert, error) {
+	confs, err := readRenewalConfs(dir)
+	if err != nil {
+		return []CertbotCert{}, err
+	}
+	return lineagesFrom(confs), nil
+}

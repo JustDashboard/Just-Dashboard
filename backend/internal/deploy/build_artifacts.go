@@ -1091,11 +1091,6 @@ func listContainedFiles(root, suffix string) []string {
 	return names
 }
 
-func renderRecipeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases []ResolvedImage) (string, error) {
-	content, _, err := renderGuardedRecipe(recipe, config, bases)
-	return content, err
-}
-
 // renderGuardedRecipe renders a recipe's Dockerfile with its build-value
 // guards (build_value_guard.go): whatever a language's renderer wrote, each
 // RUN that mounts a build value is keyed on that value.

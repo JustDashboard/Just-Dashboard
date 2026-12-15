@@ -513,7 +513,7 @@ func readEnvFile(path string) (string, error) {
 	return string(b), nil
 }
 
-// parseEnvFile reads an environment file as systemd does (env-file.c's
+// parseEnvFileChecked reads an environment file as systemd does (env-file.c's
 // parse_env_file_internal), in one pass: a line starting with # or ; is a
 // comment; a value is unquoted, '…' or "…", and the forms may follow one
 // another; a quoted value may span lines; unquoted, a backslash keeps the
@@ -526,12 +526,8 @@ func readEnvFile(path string) (string, error) {
 // passed over as systemd passes it over: `export NAME=…` is the name
 // "export NAME" there, and sets nothing. Checked against systemd 252 and 259
 // running a unit with EnvironmentFile=.
-func parseEnvFile(body string) map[string]string {
-	vars, _ := parseEnvFileChecked(body)
-	return vars
-}
-
-// parseEnvFileChecked is parseEnvFile and whether systemd takes the file at
+//
+// It also says whether systemd takes the file at
 // all: a name or a value that is not valid UTF-8 makes systemd refuse the
 // whole file (load_env_file_push), the valid lines with it. With
 // EnvironmentFile= the unit then does not start; with EnvironmentFile=- it

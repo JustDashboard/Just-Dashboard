@@ -20,7 +20,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -153,14 +152,6 @@ type certNames struct {
 	ips []net.IP
 	// first is the name given first, which becomes the common name.
 	first string
-}
-
-func (n certNames) all() []string {
-	out := slices.Clone(n.dns)
-	for _, ip := range n.ips {
-		out = append(out, ip.String())
-	}
-	return out
 }
 
 // parseCertNames reads the names a certificate is asked to cover: host names,
@@ -852,7 +843,8 @@ func renewLeaf(leaf localLeaf, root *x509.Certificate, rootKey crypto.Signer, no
 }
 
 // UsePrivateDirForTest points the local CA and the waiting requests at a
-// test's own directory. Production never calls this.
+// test's own directory. Production never calls this; it is not in a
+// _test.go file because internal/api's tests call it too.
 func UsePrivateDirForTest(dir string) (restore func()) {
 	previous := privateDir
 	privateDir = dir

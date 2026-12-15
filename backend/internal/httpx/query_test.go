@@ -124,3 +124,8 @@ func TestAReaderKeepsTheFirstRefusal(t *testing.T) {
 		t.Errorf("the refusal names %q, want the first unreadable parameter", field)
 	}
 }
+
+// QueryTime is QueryTimeOf over a request's address.
+func QueryTime(r *http.Request, name string) (at time.Time, ok bool, err error) {
+	return queryTime(r.URL.Query(), name)
+}
