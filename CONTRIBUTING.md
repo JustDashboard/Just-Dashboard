@@ -357,7 +357,11 @@ never into `docs/audits/`.
   ends (`r.Context()`, a channel closed in a `defer`, `t.Context()`), not for a guessed time:
   `httptest.Server.Close` waits for its handlers, so a three-second hold was three seconds of the
   test. Where the code measures over a clock window and keeps the window's start across an early
-  read, as the process and unit rates do, the test polls until the reading is measured.
+  read, as the process and unit rates do, the test polls until the reading is measured. A window in
+  which nothing may happen is counted in what the code reads, where the test can see it (the
+  terminal's CPU readings), rather than in a time that usually covers them; a helper process the
+  test starts holds until its stdin ends, which the test closes or its own death does, not for a
+  guessed time.
 - A test that reaches an update, restart or uninstall puts the recording `docker` of
   `selfupdatetest.Docker` (`internal/selfupdate/selfupdatetest`) on `PATH` first. Those operations run
   the docker CLI, and without it the test would ask the daemon of the machine running it to remove and
