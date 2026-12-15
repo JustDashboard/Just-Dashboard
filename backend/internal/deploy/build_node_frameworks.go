@@ -57,14 +57,40 @@ func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeR
 	// that can be built standalone runs that server instead; the adapter
 	// is left out when a build value of the project's own names one.
 	kind := resolution.Standalone
+	imageTasks := imageReleaseTasks(config.ReleaseTasks)
 	if standalone == "" && framework.name == "nextjs" && nextStartIsPlain(manifest.Scripts, start) &&
 		nextBuildReached(manifest.Scripts, config.BuildCommand) &&
 		(kind == "configured" || (kind == "adapter" && !buildValueNamed(config.Secrets, nextAdapterEnv))) {
-		standalone = nextStandaloneEntry(files.member)
-		serving.start = "node " + standalone
-		serving.adapter = kind == "adapter"
+		switch {
+		case len(imageTasks) > 0:
+			// A release task runs in this image with the whole
+			// application: its migration tool, schema and files. The
+			// standalone folder has none of them.
+			serving.notes = append(serving.notes, nodeFrameworkNote{file: "package.json",
+				reason: "next start serves the whole application, since a release task runs in its image"})
+		case config.appMount != "":
+			// The standalone server changes its working directory to
+			// .next/standalone, so a relative path into a volume mounted
+			// inside the application would read and write beside it, and
+			// what it wrote would go with the container.
+			serving.notes = append(serving.notes, nodeFrameworkNote{file: "package.json",
+				reason: "next start serves the whole application, since a volume is mounted at " + config.appMount + " inside it"})
+		default:
+			standalone = nextStandaloneEntry(files.member)
+			serving.start = "node " + standalone
+			serving.adapter = kind == "adapter"
+		}
 	}
+	// The tools the start command and the release tasks run in the image
+	// stay in it when its development dependencies are left out.
 	serving.startTools = nodeStartTools(manifest.Scripts, start, files)
+	for _, task := range imageTasks {
+		for _, tool := range nodeStartTools(manifest.Scripts, task, files) {
+			if !slices.Contains(serving.startTools, tool) && len(serving.startTools) < nodeStartToolsKept {
+				serving.startTools = append(serving.startTools, tool)
+			}
+		}
+	}
 	if standalone != "" {
 		// next build writes the standalone server without the static assets
 		// and public files it serves; Next.js's own Docker example copies
@@ -86,6 +112,29 @@ func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeR
 		serving.entry = resolution.Entry
 	}
 	return serving
+}
+
+// imageReleaseTasks are the commands of the release tasks that run in a
+// throwaway container of the release's own image (release_task_image.go).
+func imageReleaseTasks(tasks []ReleaseTaskConfig) []string {
+	commands := []string{}
+	for _, task := range tasks {
+		if task.Runner == ReleaseTaskRunnerImage && strings.TrimSpace(task.Command) != "" {
+			commands = append(commands, task.Command)
+		}
+	}
+	return commands
+}
+
+// runtimeAppMount is the first volume target at or under /app, where the
+// recipe's application lives, or "".
+func runtimeAppMount(mounts []RuntimeMount) string {
+	for _, mount := range mounts {
+		if target := path.Clean("/" + mount.Target); target == "/app" || strings.HasPrefix(target, "/app/") {
+			return target
+		}
+	}
+	return ""
 }
 
 // nodeStandaloneServer is the Next.js standalone server a start command, or

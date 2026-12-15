@@ -110,6 +110,8 @@ func TestNextServerKeepsNextStartWhenItDoesMore(t *testing.T) {
 		extra map[string]string
 		start string
 		value bool
+		tasks []ReleaseTaskConfig
+		mount string
 	}{
 		{name: "a migration first", next: "16.4.6", start: "bunx drizzle-kit migrate && bun run start"},
 		{name: "Next.js before 16.4", next: "16.3.2", start: "bun run start"},
@@ -120,10 +122,15 @@ func TestNextServerKeepsNextStartWhenItDoesMore(t *testing.T) {
 		{name: "a build value naming an adapter", next: "16.4.6", start: "bun run start", value: true},
 		{name: "a build through a task runner", next: "16.4.6", start: "bun run start", extra: map[string]string{
 			"package.json": typeCheckScripts(`{"build":"turbo run build","start":"next start"}`)}},
+		{name: "a release task in the image", next: "16.4.6", start: "bun run start",
+			tasks: []ReleaseTaskConfig{{Name: "migrate", Command: "bunx prisma migrate deploy", Runner: ReleaseTaskRunnerImage}}},
+		{name: "a volume inside the application", next: "16.4.6", start: "bun run start", mount: "/app/data"},
+		{name: "runtime steps of the plan", next: "16.4.6", start: "bun run start", extra: map[string]string{
+			"package.json": `{"name":"web","version":"0.1.0","scripts":{"build":"next build","start":"next start"},"dependencies":{"next":"16.4.6","playwright":"1.56.0"},"devDependencies":{"typescript":"^5"}}`}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			config := BuildPlanConfig{StartCommand: test.start}
+			config := BuildPlanConfig{StartCommand: test.start, ReleaseTasks: test.tasks, appMount: test.mount}
 			if test.value {
 				config.Secrets = []BuildSecretConfig{{Variable: "NEXT_ADAPTER_PATH", Step: "build"}}
 			}
@@ -159,6 +166,42 @@ func TestNodeServerLeavesOutDevelopmentDependencies(t *testing.T) {
 	assertDockerfile(t, prepared.DockerfilePreview, []string{
 		"COPY --from=build /app/node_module[s] /app/node_modules/\nCOPY --from=build --exclude=node_modules /app /app\n",
 	}, []string{"AS modules", "LABEL"})
+}
+
+// A release task runs in the release's own image, so its tools stay in it
+// with the start command's, and a configuration a schema tool loads keeps
+// what it imports; a host task's tools are the host's.
+func TestNodePruneKeepsTheReleaseTasksTools(t *testing.T) {
+	t.Parallel()
+	manifest := `{"name":"api","scripts":{"start":"node server.mjs"},"dependencies":{"@prisma/client":"6.19.0"},"devDependencies":{"prisma":"6.19.0","dotenv":"17.2.3","knex":"3.1.0","typescript":"5.9.3"}}`
+	lock := `{"lockfileVersion":3,"packages":{"":{"dependencies":{"@prisma/client":"6.19.0"},"devDependencies":{"prisma":"6.19.0","dotenv":"17.2.3","knex":"3.1.0","typescript":"5.9.3"}},` +
+		`"node_modules/@prisma/client":{"version":"6.19.0"},"node_modules/prisma":{"version":"6.19.0","dev":true},"node_modules/dotenv":{"version":"17.2.3","dev":true},"node_modules/knex":{"version":"3.1.0","dev":true},"node_modules/typescript":{"version":"5.9.3","dev":true}}}`
+	prepared := prepareNode(t, map[string]string{"package.json": manifest, "package-lock.json": lock, "server.mjs": "export {}\n",
+		"prisma.config.ts": "import \"dotenv/config\"\nimport { defineConfig, env } from \"prisma/config\"\nexport default defineConfig({ schema: \"prisma/schema.prisma\" })\n"},
+		BuildPlanConfig{StartCommand: "npm start", ReleaseTasks: []ReleaseTaskConfig{
+			{Name: "migrate", Command: "npx prisma migrate deploy", Runner: ReleaseTaskRunnerImage},
+			{Name: "on the host", Command: "npx knex migrate:latest"},
+		}})
+	assertDockerfile(t, prepared.DockerfilePreview, []string{
+		"RUN cd /app && node /opt/just-dashboard/prune-modules.cjs prisma dotenv\n",
+		"LABEL io.just-dashboard.start-tools=\"prisma dotenv\"\n",
+	}, []string{"knex"})
+}
+
+func TestNodeStartToolsFollowASchemaToolsConfiguration(t *testing.T) {
+	t.Parallel()
+	files := nodeRootFiles{config: map[string]nodeConfigText{
+		"drizzle": {name: "drizzle.config.ts", text: "import 'dotenv/config'\nimport { defineConfig } from 'drizzle-kit'\nexport default defineConfig({})\n"},
+		"knex":    {name: "knexfile.ts", text: "import type { Knex } from 'knex'\nrequire('dotenv-flow').config()\nexport default {}\n"},
+	}}
+	for start, want := range map[string][]string{
+		"bunx drizzle-kit migrate && bun run start": {"drizzle-kit", "dotenv"},
+		"npx knex migrate:latest && node index.js":  {"knex", "dotenv-flow"},
+	} {
+		if got := nodeStartTools(map[string]string{"start": "node server.mjs"}, start, files); !slices.Equal(got, want) {
+			t.Errorf("nodeStartTools(%q) = %q, want %q", start, got, want)
+		}
+	}
 }
 
 // The source the modules stage writes with printf is one argument.
@@ -300,5 +343,18 @@ func TestNodePruneKeepsEverythingItCannotRead(t *testing.T) {
 	assertTreePaths(t, root, []string{"node_modules/eslint"}, nil)
 	if !strings.Contains(output, "packages/broken/package.json could not be read") {
 		t.Fatalf("output = %q", output)
+	}
+}
+
+func TestRuntimeAppMountIsInsideTheApplication(t *testing.T) {
+	t.Parallel()
+	for want, mounts := range map[string][]RuntimeMount{
+		"":                 {{Target: "/data"}, {Target: "/application"}},
+		"/app":             {{Target: "/app/"}},
+		"/app/public/data": {{Target: "/var/lib/x"}, {Target: "/app/public/data"}},
+	} {
+		if got := runtimeAppMount(mounts); got != want {
+			t.Errorf("runtimeAppMount(%v) = %q, want %q", mounts, got, want)
+		}
 	}
 }

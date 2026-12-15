@@ -399,9 +399,11 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 	serving := recipe.node.serving
 	command := strings.TrimSpace(config.BuildCommand)
 	output := strings.TrimSpace(config.OutputDirectory)
-	if serving.start != "" && plan.yarnPnP {
+	if serving.start != "" && (plan.yarnPnP || len(plan.image.runtimeRuns) > 0) {
 		// Next.js cannot trace a Plug'n'Play install into a standalone
-		// server, so the plan's own next start serves.
+		// server, and the plan's runtime steps run over the whole
+		// application, so the plan's own next start serves and the build
+		// writes no standalone server.
 		serving = nodeServing{startTools: serving.startTools}
 	}
 	// The image runs the standalone server in place of a start command that

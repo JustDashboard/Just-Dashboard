@@ -611,6 +611,11 @@ type BuildPlanConfig struct {
 	// the build (build_node_typecheck.go), set by PrepareWithin; it is never
 	// stored with the plan.
 	typeCheckBeside bool
+	// appMount is a volume target the runtime mounts at or under /app, set
+	// by the executor from the runtime plan; it is never stored with the
+	// plan. A Next.js standalone server runs from .next/standalone, where
+	// a relative path into that volume would miss it (planNodeServing).
+	appMount string
 }
 
 // BuildSecretConfig names a variable and the reviewed recipe stages in which

@@ -1021,6 +1021,23 @@ output directory the plan serves.
   ship, as on Vercel: a file the server reads at run time that the trace cannot see is named in
   `outputFileTracingIncludes`. `next_standalone_start` is not raised for a start command the image
   already runs standalone.
+  `next start` keeps the whole application, with a note in the plan, in these cases (`planNodeServing`):
+  - **A release task runs in the image** (`runner: image`). It needs the migration tool, the schema
+    and the files the standalone folder does not have.
+  - **The runtime mounts a volume at or under `/app`**. The executor passes the first such target to
+    the build (`BuildPlanConfig.appMount`, never stored). The standalone `server.js` changes its working
+    directory to `.next/standalone`, so a relative path into that volume (`./data/app.db`, uploads under
+    `public/`) would read and write beside it, and what it wrote would be lost with the container. A
+    promotion reuses the image it promotes, so a target environment that mounts a volume inside `/app`
+    where the source did not gets the standalone image. Mount it outside `/app`, or give the start
+    command anything beyond `next start`.
+  - **The plan adds runtime steps** (Playwright's `install-deps`), as for Plug'n'Play.
+
+  What the standalone copy does not carry:
+  - A file `NODE_OPTIONS` preloads (`--require ./tracing.js`).
+  - `.env.local` and `.env.production.local`. Next.js copies only `.env` and `.env.production`.
+  To keep the whole application, set the start command to more than `next start` (for example
+  `next start --keepAliveTimeout 5000`); an app whose `next.config` does not set `output: 'standalone'` can instead name `NEXT_ADAPTER_PATH` in a build value.
 - The entry check: a server framework's entry (`.output/server/index.mjs`, `build/index.js`,
   `dist/src/main.js`, `build/bin/server.js`, …) is checked after the build when the start command is the
   framework's own or runs the entry, directly or through a package script (`npm run serve:ssr:app`), so a
@@ -1483,7 +1500,12 @@ from it, so a workspace member's own `node_modules` are pruned too.
   bin, or a file under `node_modules`), what `node -r`, `--require`, `--import` and `--loader` preload, and
   the packages a configuration the start loads imports (`next start` reads `next.config`, `vite
   preview` `vite.config` and `svelte.config`, `astro preview` `astro.config`, `nuxt preview`
-  `nuxt.config`; a type-only import loads nothing). They are the prune's arguments, and a package any root
+  `nuxt.config`, and a schema tool its own: `drizzle-kit` `drizzle.config`, `prisma` `prisma.config`,
+  `knex` the `knexfile`, which often import `dotenv/config` from `devDependencies`; a type-only import
+  loads nothing). The commands of the release tasks that run in the release's image (`runner: image`,
+  `imageReleaseTasks`) are read the same way, since the task starts this image: `npx prisma migrate
+  deploy` as a release task keeps `prisma`. A host task's tools are the host's, and a task added after a release was built
+  finds its tool in that release's image only once it is built again. They are the prune's arguments, and a package any root
   declares under one of those names, or whose `bin` has it, is kept with what it needs: `bunx drizzle-kit
   migrate && bun run start` keeps drizzle-kit and the esbuild it loads `drizzle.config.ts` with, and
   migrates without downloading anything. The runtime image names them in the `io.just-dashboard.start-tools`

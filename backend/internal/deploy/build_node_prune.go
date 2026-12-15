@@ -34,7 +34,10 @@ import (
 // out, bunx would download it at every start, which needs the network and
 // is slow. So the tools the start command runs (nodeStartTools), and the
 // packages a configuration the start loads imports (`next start` loads
-// next.config, `vite preview` vite.config), are kept with what they need.
+// next.config, `vite preview` vite.config, drizzle-kit drizzle.config),
+// are kept with what they need. So are those of a release task that runs
+// in the release's own image (planNodeServing): `npx prisma migrate
+// deploy` there needs prisma as much as a start command would.
 // The runtime image names them in the io.just-dashboard.start-tools label,
 // which the image scan reads to file their findings under the tools the
 // start command runs rather than development tools shipped by mistake.
@@ -152,10 +155,17 @@ var nodeBunCommands = map[string]bool{
 // whose configuration it loads when it starts, so what that configuration
 // imports is kept: next start reads next.config, vite preview vite.config
 // (and SvelteKit's plugin svelte.config), astro preview astro.config, and
-// nuxt preview nuxt.config.
+// nuxt preview nuxt.config. A schema tool reads its own: drizzle-kit
+// drizzle.config, Prisma 6 and later prisma.config, knex its knexfile, and
+// these often import dotenv/config from devDependencies.
 var nodeConfigLoadedBy = map[string][]string{
 	"next": {"next"}, "vite": {"vite", "svelte"}, "astro": {"astro"}, "nuxt": {"nuxt"}, "nuxi": {"nuxt"},
+	"drizzle-kit": {"drizzle"}, "prisma": {"prisma"}, "knex": {"knex"},
 }
+
+// nodeStartToolsKept bounds the tools the prune keeps and the image's
+// label names.
+const nodeStartToolsKept = 32
 
 // nodeStartTools are the tools the start command runs from node_modules,
 // as package or bin names: the programs its simple commands run, following
@@ -175,7 +185,7 @@ func nodeStartTools(scripts map[string]string, start string, files nodeRootFiles
 				word = nodePackageOfSpecifier(rest)
 			}
 		}
-		if word != "" && !nodeStartToolSkipped[word] && nodeStartToolRE.MatchString(word) && !slices.Contains(found, word) && len(found) < 32 {
+		if word != "" && !nodeStartToolSkipped[word] && nodeStartToolRE.MatchString(word) && !slices.Contains(found, word) && len(found) < nodeStartToolsKept {
 			found = append(found, word)
 		}
 	}

@@ -579,7 +579,9 @@ func (e *NormalizedStepExecutor) prepareContext(
 		// variables, as it is on Railway; every other value it gets by name.
 		builder = builder.withRailpackValues(railpackPlanValues(buildVariables, secret))
 	}
-	prepared, err := builder.PrepareWithin(ctx, source.Root, buildRoot, plan.Build, execution.Run.Operation == OperationForceBuild, tag, names...)
+	build := plan.Build
+	build.appMount = runtimeAppMount(plan.Runtime.Mounts)
+	prepared, err := builder.PrepareWithin(ctx, source.Root, buildRoot, build, execution.Run.Operation == OperationForceBuild, tag, names...)
 	if err != nil {
 		cleaned, cleanupErr := source.Cleanup()
 		var railpack *RailpackPrepareError

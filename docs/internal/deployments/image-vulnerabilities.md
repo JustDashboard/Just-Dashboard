@@ -66,7 +66,7 @@ pnpm's and Bun's stores need), the nearest `node_modules/<name>` first. What tha
 in a Next.js standalone output (`.next/standalone/node_modules`) that nothing declares is `indirect`
 via `next` too: that folder holds only what the server was traced loading, such as sharp's
 WebAssembly fallback, which npm installs as a skipped platform package's dependency. Then the
-tools the image's start command runs: the Node recipe names them in the image's
+tools the image's start command and its image-run release tasks run: the Node recipe names them in the image's
 `io.just-dashboard.start-tools` label (`imagescan.StartToolsLabel`, read from the image's
 configuration in the archive), and a package an application folder declares under that name, or whose
 `bin` has it, is `start` with what it needs, `Via` the tool. The `devDependencies` are followed last,
