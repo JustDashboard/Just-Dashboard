@@ -485,11 +485,15 @@ strip:
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
   and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
   last two minutes at the end (`StatTile`s until 14 Dec 2026, #724; Live / Connecting… in the head),
-  and an **Addresses** line beside them, its meter at the end, only where the count is
-  worth reading — a /24 or smaller, or four-fifths taken; a compose default's /16 leaves it to
-  Configuration. Then the facts that are not the expected answer, one line each: **No names on the
-  default bridge** (amber, the reason behind an `Explain`), and the addresses line for a network with
-  no bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
+  and the subnet's addresses as a count at the head's far end beside Live (*12 of 253 addresses
+  taken*, amber with its mark once four-fifths are), only where the count is worth reading — a /24
+  or smaller, or four-fifths taken; a compose default's /16 leaves it to Configuration. It was a
+  third line under in and out until 15 Dec 2026, which the waiting Overview could not reserve (the
+  subnet is unknown until the network is read), so the page grew by a line as it landed. Then the
+  facts that are not the expected answer, one line each: **No names on the default bridge** (amber,
+  the reason behind an `Explain`; drawn as itself while the network is read, since the address
+  `bridge` names Docker's default bridge alone), and the addresses line for a network with no
+  bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
   its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
   named from the live listing or the inspect (a link to its page while it exists, its short id once
   gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and

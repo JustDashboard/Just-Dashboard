@@ -292,6 +292,61 @@ for (const width of [1440, 390]) {
   })
 }
 
+// A small subnet's addresses and the default bridge's note are known only
+// once the network is read (the note from its name in the address): the count
+// stands at the Traffic head's end, and the note is drawn as itself while the
+// rest is read, so neither moves Recent as the network lands.
+for (const width of [1440, 390]) {
+  for (const which of ["a /24's addresses", "the default bridge's note"] as const) {
+    test(`the Overview holds still for ${which} at ${width}px`, async ({ page }) => {
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const small = which === "a /24's addresses"
+      const name = small ? "shop_backend" : "bridge"
+      await mockNetworkPage(page, {
+        events: small ? SHOP_BACKEND_EVENTS : [],
+        eventsHeld: held,
+        networks: small
+          ? NETWORKS.map((net) =>
+              net.name === "shop_backend" ? { ...net, subnets: ["172.19.0.0/24"] } : net,
+            )
+          : undefined,
+      })
+      await page.route(/\/api\/v1\/docker\/networks\/[^/?]*$/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback()
+        await held
+        return route.fallback()
+      })
+      await page.route("**/api/v1/docker/networks/", async (route) => {
+        await held
+        return route.fallback()
+      })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/docker/networks/${name}`)
+
+      const recent = page.getByRole("heading", { name: "Recent", exact: true })
+      await expect(overview(page)).toHaveAttribute("aria-busy", "true")
+      await expect(recent).toBeVisible()
+      await risen(page)
+      const before = await recent.boundingBox()
+
+      release()
+      await expect(overview(page)).not.toHaveAttribute("aria-busy", "true")
+      if (small) {
+        await expect(section(page, "Traffic")).toContainText(/\d+ of 253 addresses taken/)
+        await expect(section(page, "Recent").getByRole("listitem")).toHaveCount(4)
+      } else {
+        await expect(page.getByRole("list", { name: "Notes" })).toContainText(
+          "No names on the default bridge",
+        )
+        await expect(section(page, "Recent").getByText(/^Nothing has happened to it/)).toBeVisible()
+      }
+      await risen(page)
+      expect(await recent.boundingBox()).toEqual(before)
+    })
+  }
+}
+
 test("on a phone nothing scrolls sideways and every block is kept", async ({ page }) => {
   await mockNetworkPage(page, { events: SHOP_BACKEND_EVENTS })
   await page.setViewportSize({ width: 390, height: 844 })
