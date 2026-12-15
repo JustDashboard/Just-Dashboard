@@ -31,16 +31,19 @@ for (const width of [1280, 390]) {
     await expect(identity).toContainText("13 files in 8 folders")
     await expect(page.locator("[data-slot='stat-grid'], [data-slot='stat-tile']")).toHaveCount(0)
 
-    const picture = page.getByRole("list", { name: "What nginx reads" })
-    await expect(picture).toContainText("nginx.conf")
-    await expect(picture).toContainText("sites-enabled")
-    await expect(picture).toContainText("snippets")
-    await expect(picture).toContainText("2 of 3 files read")
-    await expect(picture).toContainText("stream.d")
-    // The picture comes before the list.
-    const pictureTop = (await picture.boundingBox())!.y
+    // What nginx reads is a list in words, not a wiring picture (#721).
+    await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
+    const reads = page.getByRole("list", { name: "What nginx reads" })
+    await expect(reads).toContainText("nginx.conf")
+    await expect(reads).toContainText("sites-enabled")
+    await expect(reads).toContainText("snippets")
+    await expect(reads).toContainText("2 of 3 files read")
+    await expect(reads).toContainText("stream.d")
+    await expect(reads).toContainText("not read")
+    // It comes before the files.
+    const readsTop = (await reads.boundingBox())!.y
     const listTop = (await page.getByLabel("Search files").boundingBox())!.y
-    expect(pictureTop).toBeLessThan(listTop)
+    expect(readsTop).toBeLessThan(listTop)
   })
 
   test(`file rows are one height with and without a tag, at ${width}`, async ({ page }) => {
@@ -83,12 +86,16 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("a folder in the picture narrows the list, and the main file opens", async ({ page }) => {
+test("a folder nginx reads narrows the list, and the main file opens", async ({ page }) => {
   await openPage(page)
-  await page.getByRole("button", { name: "Show the files in snippets" }).first().click()
+  const reads = page.getByRole("list", { name: "What nginx reads" })
+  await reads
+    .getByRole("button", { name: /^snippets/ })
+    .first()
+    .click()
   await expect(page.getByLabel("Search files")).toHaveValue("snippets/")
   await expect(page.locator("[data-slot='choice-row']")).toHaveCount(2)
-  await page.getByRole("button", { name: "Open nginx.conf" }).first().click()
+  await reads.getByRole("button", { name: /^nginx\.conf/ }).click()
   await expect(page.getByRole("dialog", { name: "nginx.conf" })).toBeVisible()
 })
 

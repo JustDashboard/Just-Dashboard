@@ -1,5 +1,4 @@
 import type { DotTone } from "@/components/status-dot"
-import type { WireLine } from "@/components/wire/wire-flow-model"
 import type {
   TailscalePeer,
   TailscaleView,
@@ -62,15 +61,15 @@ export function peerFindings(tunnel: Pick<WGInterface, "alerts">, peer: Pick<WGP
   return (tunnel.alerts ?? []).filter((a) => a.peer === peer.publicKey)
 }
 
-/** The findings no drawn peer carries: about the tunnel itself, or a peer that has since gone. */
+/** The findings no listed peer carries: about the tunnel itself, or a peer that has since gone. */
 export function tunnelFindings(tunnel: Pick<WGInterface, "alerts" | "peers">) {
   const keys = new Set(tunnel.peers.map((p) => p.publicKey))
   return (tunnel.alerts ?? []).filter((a) => !a.peer || !keys.has(a.peer))
 }
 
 /**
- * The order a column draws its peers in: the ones with a finding first, so a
- * column cut to what fits never hides the peer that needs a look, and the
+ * The order a list says its peers in: the ones with a finding first, so a
+ * list cut to what fits never hides the peer that needs a look, and the
  * rest as the tunnel's file lists them.
  */
 export function drawnPeers<T extends Pick<WGPeer, "publicKey">>(
@@ -84,7 +83,7 @@ export function drawnPeers<T extends Pick<WGPeer, "publicKey">>(
   ]
 }
 
-/** When a peer was last heard, as its node's eyebrow. */
+/** When a peer was last heard, at its row's end. */
 export function peerSeen(
   peer: Pick<WGPeer, "online" | "latestHandshake" | "handshakeState">,
 ): string {
@@ -102,32 +101,6 @@ export function peerTone(
   if (findings > 0 || peer.handshakeState === "stale" || peer.transport?.state === "captured")
     return "warning"
   return peer.online ? "success" : "neutral"
-}
-
-/**
- * The wire between a peer and its tunnel: it carries a pulse while the peer
- * handshook in the last three minutes, is still while it is quiet, dashed
- * where it never connected or the tunnel is down, and amber where its
- * session or its transport needs a look.
- */
-export function peerLine(
-  tunnel: Pick<WGInterface, "up">,
-  peer: Pick<
-    WGPeer,
-    "online" | "latestHandshake" | "handshakeState" | "transport" | "kind" | "rxBytes" | "txBytes"
-  >,
-): WireLine {
-  if (!tunnel.up) return { state: "down" }
-  if (!peer.latestHandshake) return { state: "idle" }
-  const amber = peer.handshakeState === "stale" || peer.transport?.state === "captured"
-  return {
-    state: amber ? "warning" : "up",
-    moving: peer.online,
-    // Towards whichever end received more: a phone that mostly downloads
-    // draws its pulse out to the phone.
-    reverse: peer.kind !== "site" && peer.txBytes > peer.rxBytes,
-    duration: peer.online ? 2.2 : 3,
-  }
 }
 
 const RUNTIME: Record<WGFamilyState["runtime"], string> = {

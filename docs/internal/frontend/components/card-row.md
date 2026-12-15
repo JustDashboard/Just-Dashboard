@@ -117,8 +117,7 @@ The title control carries the verb. It is an empty link or button laid over the 
 (a `Tag`, a port) does not break label in name; the title's words are hidden from a screen reader
 only where the verb says every one of them (`nameSays`). An arrow, where one is drawn, is
 `aria-hidden`; the actions are their own controls and their presses never reach the card. A
-`ChoiceList` takes an `aria-label` when the page has more
-than one.
+`ChoiceList` takes an `aria-label` when the page has more than one.
 
 ## Example
 

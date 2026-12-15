@@ -188,8 +188,11 @@ test("a new VLAN sends exactly what the create route takes", async ({ page }) =>
 test("the routing page lights the rule that answers this browser", async ({ page }) => {
   await mockNetwork(page)
   await page.goto("/network/routing")
-  await expect(page.getByText("5270 · your replies (inferred)")).toBeVisible()
-  await expect(page.getByText("table 52 · answers you (inferred)")).toBeVisible()
+  // The answering rule is the lit row of the rules (a wiring picture until 0.9.3, #721).
+  const answering = page.locator("[data-answers]")
+  await expect(answering).toHaveCount(1)
+  await expect(answering).toContainText("5270")
+  await expect(answering).toContainText("your replies (inferred)")
   // Forwarding needed by something cannot be switched off from here.
   await page.getByRole("tab", { name: "Forwarding" }).click()
   await expect(page.getByRole("switch", { name: "IPv4 forwarding" })).toBeDisabled()

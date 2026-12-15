@@ -129,7 +129,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `CODE`, `ShellWords`, `shellWordHue`, `JsonCode` | [Values](values.md) | `components/code.tsx` | The one code palette (the `--tag-*` rung, none of the status hues), a command and a record coloured in it, and the hue of one word of a command. | keep |
 | `DOCKERFILE_HUE`, `dockerfileLines`, `tokenDockerfile`, `DockerfilePieces` | [Values](values.md) | `components/code.tsx` | A Dockerfile as lines of pieces (the one tokeniser, which keeps a continued line in its instruction), and a line's pieces drawn in the code palette. | keep |
 | `Digest` | [Values](values.md) | `components/code.tsx` | An image or content digest as twelve hex characters in mono, the whole of it on hover and a press away. | keep |
-| `Cidr`, `AddressLine` | [Values](values.md) | `components/address.tsx` | An address in CIDR form with its prefix in the port hue (a host route's prefix left off: /32 for IPv4, /128 for IPv6; an IPv6 /32 is a network and keeps it), and a device's addresses on one line, global ones first. | keep |
+| `Cidr`, `cidrText`, `AddressLine` | [Values](values.md) | `components/address.tsx` | An address in CIDR form with its prefix in the port hue (a host route's prefix left off: /32 for IPv4, /128 for IPv6; an IPv6 /32 is a network and keeps it), the same words as text for a control's name (WCAG 2.5.3), and a device's addresses on one line, global ones first. | keep |
 | `Cidr`, `AddressLine` | [Values](values.md) | `components/network/address.tsx` | The re-export from where they were written; they live in `components/address.tsx`. | retired (0.9.0) |
 | `DiffView`, `DIFF_WASH` | [Values](values.md) | `components/diff-view.tsx` | A unified diff in git's colours, the one renderer for the git page, the terminal's companion and the editor's review; `lineNumbers` adds the two gutters, `selection` ticks lines to stage. `DIFF_WASH` is the faint wash behind an added or a removed line, for anything else that shows a change as a diff does (a release's changed settings). | keep |
 | `FileIcon`, `FolderIcon`, `fileKind`, `folderKind`, `kindOfEntry`, `FileKind` (type) | [Values](values.md) | `components/file-icon.tsx` | A file or a folder drawn as what it is: the icon for one entry, a folder alone, and the kind a name reads as (the whole name, then the extension, then the extension under a backup suffix). | keep |
@@ -353,9 +353,9 @@ where they are used); a page in that area takes them instead of drawing a copy.
 
 | Export | Family or area | File | One line | Status |
 | --- | --- | --- | --- | --- |
-| `KindTile`, `KindCard`, `KindCards`, `AlertsPicture`, `RuleSheet`, `RuleForm`, `PAIRED_HEAD` | [Alerts](../features/host.md) | `components/alerts/kit.tsx` | The alerts pages' kit: a kind as a tile and as a card, the picture of what is watched and who is told (a `WireFlow`; `phone` picks marks or stack), and a rule's sheet and form. | keep |
+| `KindTile`, `KindCard`, `KindCards`, `AlertsWatched`, `RuleSheet`, `RuleForm`, `PAIRED_HEAD` | [Alerts](../features/host.md) | `components/alerts/kit.tsx` | The alerts pages' kit: a kind as a tile and as a card, what the rules watch as a reading line an area, and a rule's sheet and form. | keep |
 | `AlertKinds` (type), `AlertKindSpec` (type), `AlertArea` (type), `areaOf`, `kindProduct`, `reaches`, `alertCounts`, `isAlertKind` | [Alerts](../features/host.md) | `components/alerts/kinds.ts` | What a page's alert kinds are, the area and product each belongs to, which channels a rule reaches, and the counts the line says. | keep |
-| `AllClear`, `SubjectCard`, `HistoryRow`, `NothingTold`, `ChannelTests`, `channelNode` | [Alerts](../features/host.md) | `components/alerts/alert-parts.tsx` | The parts that do not know a page's kinds: the all-clear, a subject's card, a line of history, nobody told, the channels with their tests, a channel as the picture's node. | keep |
+| `AllClear`, `SubjectCard`, `HistoryRow`, `NothingTold`, `ChannelTests` | [Alerts](../features/host.md) | `components/alerts/alert-parts.tsx` | The parts that do not know a page's kinds: the all-clear, a subject's card, a line of history, nobody told, the channels with their tests. | keep |
 | `ConnectionString` | [Databases](../features/databases.md) | `components/database/kit/connection-string.tsx` | A connection string in its shapes, with Copy and the password's eye: the Connect popover and an account's snippet. | keep |
 | `EnvironmentTag`, `ProtectedTag` | [Databases](../features/databases.md) | `components/database/kit/environment-tag.tsx` | What the operator said a database is for, as a tag in its one hue, and that a connection is protected (`compact` is the lock alone). | keep |
 | `DatabaseMissingPage` | [States](states.md) | `components/database/shell/missing-page.tsx` | An address under a database that no page claims, its rail the nearest pages. | keep |
@@ -447,8 +447,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   (an arrow only where a caller asks for one), with `onClick` a button, with neither inert.
   Its counterpart is `ChoiceList`/`ChoiceRow` in `components/choice-row.tsx`, for a row you *take* — a
   project to enter, a site to open, a stack to look inside. Same anatomy, plus a border that lights
-  under the pointer. Which one a list gets is decided by whether its rows are destinations, not by which register the page is in: see §15 pass 3 and the
-  last subsection of §16 in `design-system.md`.
+  under the pointer. Which one a list gets is decided by whether its rows are destinations, not by
+  which register the page is in: see §15 pass 3 and the last subsection of §16 in
+  `design-system.md`.
 - `components/modal.tsx` — `Modal` (the centred task surface) and `PaletteModal` (a search overlay whose
   input is its own header, hung near the top of the window rather than centred). `components/side-panel.tsx` — `SidePanel`, the right-hand detail surface.
 

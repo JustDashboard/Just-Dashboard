@@ -81,7 +81,6 @@ import { isNew } from "@/components/proxy/ports-history"
 import { NewMark, PortChanges } from "@/components/proxy/port-changes"
 import { addressLine, NAT_WORDS, ProcessMark, ReachWord } from "@/components/proxy/port-marks"
 import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
-import { PortsPicture, PortsPictureWaiting } from "@/components/proxy/ports-picture"
 import { useProxy } from "@/components/proxy/proxy-context"
 import type { Reading } from "@/components/proxy/freshness"
 import { Button } from "@/components/ui/button"
@@ -128,9 +127,7 @@ const header = <PageContext title="Listening ports" />
  * Every listening socket on the host, and who can reach it.
  *
  * It opens on what it is about — the line of what listens and what faces the
- * internet — then the picture of who reaches what: each network a socket
- * answers on, wired to the programs listening there, a database the
- * internet reaches in red. Under it the list, read down its columns (who
+ * internet — then the list, read down its columns (who
  * owns each socket, who can reach it, what the firewall does, who is
  * connected), one line per socket with the port as the way to its page
  * (`port-page.tsx`), which holds the rest: the reach in full, the owner, the
@@ -139,6 +136,9 @@ const header = <PageContext title="Listening ports" />
  * It opened on four tiles — listening, internet-facing, private networks,
  * dangerous services exposed — that the reach chips repeated one row down.
  * Their figures are the identity line's facts now, and the chips keep theirs.
+ * Until 0.9.3 a picture stood between the line and the list, each network
+ * wired to the programs on it (#721); the reach column and its chips say the
+ * same, a database the internet reaches in red there too.
  *
  * The view — search, reach, protocol and sort — is in the address bar, so the
  * overview, Connections and the TLS report link into it already narrowed. The
@@ -154,10 +154,10 @@ export function PortsPage() {
 }
 
 /**
- * The page's shape while the list is read: the identity line, the picture,
- * the list's head and its toolbar where they will stand, and grey rows under
- * them. It was the line and the rows alone, and the picture and the toolbar
- * landed over the first row and moved it 350px down at a desk, 440 on a phone.
+ * The page's shape while the list is read: the identity line, the list's head
+ * and its toolbar where they will stand, and grey rows under them. It was the
+ * line and the rows alone, and the toolbar landed over the first row and
+ * moved it down.
  */
 function PortsLoading() {
   return (
@@ -167,7 +167,6 @@ function PortsLoading() {
         state={<Status tone="unknown" label="Reading" />}
         facts={<TextShimmer>Reading the sockets…</TextShimmer>}
       />
-      <PortsPictureWaiting />
       <Panel plain>
         <PanelHeader title="Listening sockets" />
         <ListToolbar
@@ -563,18 +562,6 @@ function PortsView() {
             Try again
           </Button>
         </Notice>
-      )}
-
-      {all.length > 0 && (
-        <PortsPicture
-          sockets={all}
-          all={all}
-          reach={reach}
-          onReach={(next) => {
-            setReach(next)
-            setOnlyNew(false)
-          }}
-        />
       )}
 
       <Panel plain>

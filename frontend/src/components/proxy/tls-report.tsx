@@ -84,7 +84,7 @@ import { useNow } from "@/hooks/use-now"
 import { CertLife } from "@/components/proxy/expiry-status"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
-import { TLSChainPicture } from "@/components/proxy/tls-chain-picture"
+import { TLSChain } from "@/components/proxy/tls-chain"
 import { TLSDNSPanel } from "@/components/proxy/tls-dns"
 import { TLSServedBy } from "@/components/proxy/tls-served-by"
 import { useTLSFixes } from "@/components/proxy/tls-fix-sheet"
@@ -123,8 +123,8 @@ import { saveText } from "@/lib/download"
  *
  * It opens on the target as the section's other destinations open on theirs:
  * an identity line with the host and port, the grade as a word in its
- * verdict's colour and what answered, then a picture of the way the scan got
- * there (`tls-chain-picture.tsx`), each step in its verdict's colour. The four
+ * verdict's colour and what answered, then the way the scan got there as a
+ * run of lines (`tls-chain.tsx`), each step in its verdict's colour. The four
  * readings were tiles over the form, "—" before a scan; each now stands on the
  * step it belongs to — the certificate's days on the leaf, the protocol on what
  * answered, the trust on the root.
@@ -491,10 +491,8 @@ function TLSReport() {
         )}
       </form>
 
-      <TLSChainPicture
+      <TLSChain
         nodes={nodes}
-        moving={busy}
-        arrived={scan ? `${scan.domain}:${scan.port}@${scan.checkedAt}` : undefined}
         products={chainProducts(scan, nodes)}
         extra={
           // The leaf's term as a meter, its place held while there is none.

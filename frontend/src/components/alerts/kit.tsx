@@ -11,17 +11,12 @@ import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
 import { ChannelGlyph } from "@/components/deploy/vocabulary"
 import { Bone } from "@/components/bone"
-import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
-import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
+import { WireMark, WirePlaceholder } from "@/components/wire/wire"
+import { Panel, PanelHeader } from "@/components/panel"
+import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
 import { Button } from "@/components/ui/button"
-import {
-  channelNode,
-  isFiring,
-  pictureTargets,
-  type AlertSubjectView,
-  type AlertTone,
-} from "@/components/alerts/alert-parts"
+import { isFiring, type AlertSubjectView, type AlertTone } from "@/components/alerts/alert-parts"
 import {
   NOT_HERE,
   alertCounts,
@@ -29,7 +24,6 @@ import {
   judging,
   kindProduct,
   presentKinds,
-  reaches,
   type AlertArea,
   type AlertKinds,
   type AlertRuleView,
@@ -38,10 +32,10 @@ import {
 /**
  * The parts of an alerts page that know there are kinds of rule, generic over
  * the page's own union of kinds: the tile a rule is drawn as, the card that
- * adds one, the picture of what the rules watch and the sheet a rule is edited
+ * adds one, the lines of what the rules watch and the sheet a rule is edited
  * in. The proxy's and the host's Alerts pages each carried a copy of all five,
  * which differed only in the kind type and how a kind found its product, and
- * had drifted (only the host's picture kept its shape while the rules loaded).
+ * had drifted (only the host's page kept its shape while the rules loaded).
  * Each page now keeps its table (`AlertKinds`) and its API.
  */
 
@@ -159,8 +153,8 @@ export function KindCard<K extends string>({
 
 /**
  * The cards with nothing added yet, each a press away from its rule. A
- * paragraph stood over them saying what a rule is; the picture and the line
- * above say it.
+ * paragraph stood over them saying what a rule is; the lines of what the
+ * rules watch and the identity line above say it.
  */
 export function KindCards<K extends string>({
   kinds,
@@ -196,52 +190,33 @@ export function KindCards<K extends string>({
 }
 
 /**
- * What the rules watch, wired through this server to who is told: the
- * Notifications picture's shape, read left to right, and since 0.9.1 the same
- * `WireFlow` that draws it. A watched area is drawn as its product; its wire
- * is red while something there fires, amber while one holds, moving where a
- * rule watches it and dashed where none does, and pressing an unwatched one
- * opens a rule for it. A channel's wire moves while an enabled rule reaches
- * it; a paused one is still and grey.
+ * What the rules watch, one reading line an area: the area as its product,
+ * and whether a rule watches it — red while something there fires, amber
+ * while one holds, how many rules where all is quiet, and "not watched" where
+ * none does, which a press answers by opening a rule for it.
  *
- * It was laid by hand as one column a side, every area a row with its words
- * beside it: the host's eight sources stood 480px tall in the middle third of
- * the page. As a `WireFlow` of small marks they are rows on level lines, two
- * rows of four on a wide page.
+ * Until 0.9.3 this was a wiring picture (#721): the areas wired through this
+ * server to the channels told. The server's half is the identity line's facts
+ * (how often it checks, how many channels it tells) and the channels are
+ * their own list on the page, so what is left to say is the areas, which on
+ * the host's page are named nowhere else until a rule watches them.
  *
- * While `waiting` (the rules not read yet) every area keeps its place without
- * its words, so nothing under the picture moves when they land.
- *
- * On a phone it takes the phone form of `pictures-on-a-phone.md` its page
- * calls for. `marks` (the default): the areas' and the channels' marks with
- * the server named between them, for a page whose kind cards and rules name
- * the areas again. `stack`: the areas, the server and the channels stacked
- * with their words and no lines, for a page where the picture is the only
- * place an area that is not watched is named — the host's eight sources,
- * whose marks ran off as a row of seven with no captions.
+ * While `waiting` (the rules not read yet) every area keeps its place and its
+ * name with its reading a bone, so nothing under it moves when they land.
  */
-export function AlertsPicture<K extends string>({
+export function AlertsWatched<K extends string>({
   kinds,
   rules,
   subjects,
-  channels,
   engine,
-  title,
-  reach,
   waiting,
   absent,
   onAdd,
-  phone = "marks",
 }: {
   kinds: AlertKinds<K>
   rules: AlertRuleView<K>[]
   subjects: (AlertSubjectView & { kind: K })[]
-  channels: NotificationChannel[]
   engine?: string
-  /** What the server in the middle says: how often it checks, or how many rules are on. */
-  title: React.ReactNode
-  /** Its second line: what it does with a change, or who it tells. */
-  reach: React.ReactNode
   waiting?: boolean
   /**
    * The kinds that judge nothing on this server. An area with no other kind
@@ -250,46 +225,31 @@ export function AlertsPicture<K extends string>({
    */
   absent?: ReadonlySet<string>
   onAdd?: (kind: K) => void
-  /** The phone's form: the marks alone, or every word stacked. */
-  phone?: "marks" | "stack"
 }) {
   const enabled = judging(rules, absent)
   return (
-    <WireFlow
-      phone={phone}
-      size="sm"
-      start={{
-        title: "What the rules watch",
-        nodes: kinds.areas.map((area) =>
-          areaNode({
-            area,
-            engine,
-            rules: enabled.filter((rule) => area.kinds.includes(rule.kind)),
-            subjects: subjects.filter((subject) => area.kinds.includes(subject.kind)),
-            waiting,
-            present: presentKinds(area, absent),
-            onAdd,
-          }),
-        ),
-      }}
-      hub={{
-        mark: (size) => <WireHost size={size} />,
-        eyebrow: "This server",
-        title: waiting ? <Bone className="w-16" /> : title,
-        hint: waiting ? <Bone className="w-24" /> : reach,
-      }}
-      end={{
-        title: "Who is told",
-        nodes: pictureTargets(channels).map((target) =>
-          channelNode(target, target.channel ? reaches(rules, target.channel) : false),
-        ),
-      }}
-    />
+    <Panel plain aria-label="What the rules watch">
+      <PanelHeader title="What the rules watch" />
+      <ReadingLines data-slot="alerts-watched">
+        {kinds.areas.map((area) => (
+          <AreaLine
+            key={area.key}
+            area={area}
+            engine={engine}
+            rules={enabled.filter((rule) => area.kinds.includes(rule.kind))}
+            subjects={subjects.filter((subject) => area.kinds.includes(subject.kind))}
+            waiting={waiting}
+            present={presentKinds(area, absent)}
+            onAdd={onAdd}
+          />
+        ))}
+      </ReadingLines>
+    </Panel>
   )
 }
 
-/** One watched area as the picture's node, with the wire its state draws. */
-function areaNode<K extends string>({
+/** One watched area as a reading: its product, and what its rules say. */
+function AreaLine<K extends string>({
   area,
   engine,
   rules,
@@ -307,7 +267,7 @@ function areaNode<K extends string>({
   /** Its kinds with something to read on this server; none, and the area is not here. */
   present: K[]
   onAdd?: (kind: K) => void
-}): WireFlowNode {
+}) {
   const product = areaProduct(area, engine)
   const Glyph = area.fallback
   const { firing, holding } = alertCounts(subjects)
@@ -323,39 +283,39 @@ function areaNode<K extends string>({
         : holding > 0
           ? `${holding} holding`
           : `${plural(rules.length, "rule")}, all quiet`
-  return {
-    id: `area-${area.key}`,
-    name: `${area.title}: ${words}`,
-    label: watched || !here ? undefined : `Watch ${area.title.toLowerCase()}`,
-    placeholder: !watched,
-    onPress: here && !watched && !waiting && onAdd ? () => onAdd(present[0]) : undefined,
-    mark: (size) =>
-      watched ? (
-        <WireMark tone={tone ?? "logo"} size={size}>
-          {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />}
-        </WireMark>
+  const press =
+    here && !watched && !waiting && onAdd
+      ? { onPress: () => onAdd(present[0]), label: `Watch ${area.title.toLowerCase()}` }
+      : {}
+  return (
+    <ReadingLine
+      {...press}
+      mark={
+        watched ? (
+          <WireMark tone={tone ?? "logo"} size="md">
+            {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />}
+          </WireMark>
+        ) : (
+          <WirePlaceholder size="md" product={product} fallback={Glyph} />
+        )
+      }
+      name={area.title}
+    >
+      {waiting ? (
+        <Bone className="w-24" />
       ) : (
-        <WirePlaceholder size={size} product={product} fallback={Glyph} />
-      ),
-    title: watched ? area.title : <span className="text-muted-foreground">{area.title}</span>,
-    hint: waiting ? (
-      <Bone className="w-16" />
-    ) : (
-      <span
-        className={cn(
-          tone === "danger" && "font-medium text-destructive",
-          tone === "warning" && "font-medium text-warning",
-        )}
-      >
-        {words}
-      </span>
-    ),
-    line: !watched
-      ? { state: "idle" }
-      : tone
-        ? { state: tone }
-        : { state: "up", moving: true, duration: 2.4 },
-  }
+        <span
+          className={cn(
+            !watched && "font-normal text-muted-foreground",
+            tone === "danger" && "text-destructive",
+            tone === "warning" && "text-warning",
+          )}
+        >
+          {words}
+        </span>
+      )}
+    </ReadingLine>
+  )
 }
 
 /**

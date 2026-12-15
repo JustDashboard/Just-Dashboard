@@ -25,7 +25,7 @@ import { useHistory } from "./record"
 import type { HistoryWindow } from "./record-logic"
 import { TunnelExit } from "./tunnel-exit"
 import { IdentitySkeleton, TunnelIdentity, useTunnelControl } from "./tunnel-identity"
-import { TunnelPicture, TunnelPictureWaiting } from "./tunnel-picture"
+import { TunnelPeers, TunnelPeersWaiting } from "./tunnel-peers"
 import { TunnelRail } from "./tunnel-rail"
 import { railTunnels, tunnelHref, type TunnelTab } from "./tunnel-reading"
 import { TunnelEndpoint, TunnelHistory, TunnelTraffic } from "./tunnel-views"
@@ -46,7 +46,7 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
  * the line it opens on with its verbs, its views as the view strip
  * (`?tab=`), and from `xl` the other tunnels beside it.
  *
- * - **Overview**: the picture with every peer, whether its clients' internet
+ * - **Overview**: every peer, as devices and sites, whether its clients' internet
  *   leaves through here, and the endpoint check.
  * - **Traffic**: the tunnel's traffic over six hours, a day or a week, and
  *   what each peer has moved.
@@ -134,7 +134,7 @@ export function TunnelPage() {
         {vpn.error ? (
           <ErrorState error={vpn.error} onRetry={vpn.refresh} retryable />
         ) : (
-          <TunnelPictureWaiting whole />
+          <TunnelPeersWaiting whole />
         )}
       </DetailPage>
     )
@@ -239,7 +239,7 @@ function LiveTunnel({
         <ViewStrip name={tunnel.name} views={views} shown={shown} />
         <TabsContent value="overview" className={VIEW}>
           <div className="flex min-w-0 flex-col gap-8">
-            <TunnelPicture tunnel={tunnel} onPeer={openPeer} onAdd={add} />
+            <TunnelPeers tunnel={tunnel} onPeer={openPeer} />
             <TunnelExit tunnel={tunnel} control={control} />
             <TunnelEndpoint tunnel={tunnel} />
           </div>

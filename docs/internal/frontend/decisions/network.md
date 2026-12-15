@@ -5,6 +5,49 @@ and are moved here verbatim, under a heading per page. They are history: a rule 
 [`../standard.md`](../standard.md) or the page it links to, and where a story and the standard
 disagree, the standard wins.
 
+
+## No wiring pictures (0.9.3, #721)
+
+On 13 Dec 2026 the operator settled that no page draws boxes joined by lines to say what connects to
+what ([`../standard.md`](../standard.md), *No illustrations*). Every picture the stories below
+describe went from the Network section in 0.9.3; each page opens on its identity line and its facts,
+and what a picture said that the page did not already say is a sentence, a run of reading lines or a
+table where it is read:
+
+- **The overview**: `topology.tsx` is a run of `ReadingLine`s — the firewall, the connections (the
+  internet's share and how many listen), then each link, tunnel and Docker network, each a way to
+  its page. The dashed rings that offered to set a thing up went: Interfaces and VPN have the verbs.
+- **Firewall**: `firewall-picture.tsx` (removed). The ports the rules admit are the rules table's own
+  rows; what the log counted is two reading lines, refused and rate-limited
+  (`firewall-log-readings.tsx`), each still a press that narrows the log.
+- **Connections and an address**: `connections/picture.tsx` (removed) is two panels of reading lines,
+  where the callers are and what they reached (`connections/readings.tsx`); an address's live view
+  opens on three lines (`AddressSummary`).
+- **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
+  address and encryption (`resolver-chain.tsx`).
+- **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.
+- **An egress group**: `egress-picture.tsx` (removed); the policy it selects is an identity fact,
+  when its route was last decided and by whom the sentence the Decisions view opens on (on the
+  line it wrapped the facts beside the rail and on a tablet), the members' table the rest. The
+  record's newest entry is not that time: it can be a hold, a verify or a simulation.
+- **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
+  each the last check's outcome (`external-services.tsx`).
+- **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines
+  (`flows-kept.tsx`), the collector's start a fact on the line.
+- **Gateway**: `gateway/picture.tsx` (removed); the forwards table says where traffic goes.
+- **An interface**: `device-picture.tsx` (removed) is `device-ends.tsx`, what the device leads to and what is
+  on this server as two panels of reading lines.
+- **Protection**: `protection/picture.tsx` (removed); the connection table's fill is one reading line
+  (`table-reading.tsx`), the lists and limits their views' rows.
+- **Routing**: `decision-map.tsx` (removed) is `decision.tsx`, the policy rules as rows in the order they are
+  asked, each naming the table it looks in and the one answering at its end; a row's mark is whose
+  rule it is (the dashboard's, Tailscale's, or a route's glyph for the system's) and its priority is
+  said once, in the title, in the brand's blue for a rule made here; Forwarding says what
+  needs it in a sentence and each family's reading on its switch row.
+- **VPN and a tunnel**: `tunnel-picture.tsx` (removed) is `tunnel-peers.tsx`, devices and sites as rows.
+- **A capture**: `capture-picture.tsx` (removed) is `capture-readings.tsx`, the interface, filter and file as
+  three reading lines.
+
 ## A network device (§15 pass 2)
 
 A network device took the same exit in 0.8.7 (`network/interfaces/device-page.tsx`): its sheet

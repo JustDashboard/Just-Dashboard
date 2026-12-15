@@ -33,7 +33,7 @@ import { portsHref } from "@/components/proxy/ports-list"
 import { recentHours, type AddressBlock } from "@/lib/network/traffic"
 import { BlockDialog } from "@/components/network/connections/block-dialog"
 import { BlocksPanel } from "@/components/network/connections/blocks-panel"
-import { ConnectionsPicture } from "@/components/network/connections/picture"
+import { ConnectionsReadings } from "@/components/network/connections/readings"
 import { PeerRow } from "@/components/network/connections/rows"
 import { RecordedConnections } from "@/components/network/connections/recorded"
 import {
@@ -56,10 +56,11 @@ import {
  * two hundred connections underneath four hundred rows of noise.
  *
  * It opens on the server's line — its sockets, how many addresses hold them
- * and how many of those are from the internet — and the picture of where the
- * callers are and what they reached (`connections/picture.tsx`). Four tiles
- * stood there until 0.8.7, every one a figure the page already said: the
- * list's count, the "From the internet" chip, the picture's centre.
+ * and how many of those are from the internet — and where the callers are
+ * and what they reached, as lines (`connections/readings.tsx`; a wiring
+ * picture until 0.9.3, #721). Four tiles stood there until 0.8.7, every one
+ * a figure the page already said: the list's count, the "From the internet"
+ * chip.
  *
  * Under them each address is one card of one height: the network it is on,
  * the program it reached as that product with the ports it reached it on,
@@ -136,8 +137,8 @@ export function ConnectionsPanel() {
     />
   )
 
-  const picture = (data || !error) && (
-    <ConnectionsPicture
+  const readings = (data || !error) && (
+    <ConnectionsReadings
       data={data}
       loading={loading}
       internetOnly={scope === "public"}
@@ -154,7 +155,7 @@ export function ConnectionsPanel() {
       <ErrorState error={error} onRetry={refresh} retryable />
     ) : (
       <>
-        {picture}
+        {readings}
         <section aria-label="Remote addresses" className="flex min-w-0 flex-col gap-4">
           <Toolbar>
             {/* One choice, so it is named as one; `contents` keeps the two

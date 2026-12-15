@@ -1,6 +1,5 @@
 "use client"
 
-import { useRef, type RefObject } from "react"
 import { ArrowRight, FolderClosed, Globe, Servers, Users, type Icon } from "@/components/icons"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -15,16 +14,15 @@ import type {
 } from "@/lib/types"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { StatusDot, type DotTone } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { NumberTicker } from "@/components/ui/number-ticker"
-import { WireMark, WireNode } from "@/components/wire/wire"
+import { WireMark } from "@/components/wire/wire"
+import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { ProjectFavicon } from "@/components/project-mark"
 import { EndpointText } from "@/components/config/request-path"
-import { CertLife, expiryTone } from "@/components/proxy/expiry-status"
+import { expiryTone } from "@/components/proxy/expiry-status"
 import { certificateProduct, certPathProduct } from "@/components/proxy/marks"
 import { failuresText, memberCheck, memberRole } from "@/components/proxy/upstream-pools"
 import {
-  beamDuration,
   probeCount,
   siteFeatures,
   upstreamOwner,
@@ -32,25 +30,23 @@ import {
   visitorShares,
 } from "@/components/proxy/site-overview"
 
-/** The most servers of a pool drawn at the route's end; the Balancing table holds every one. */
+/** The most servers of a pool read at the route's end; the Balancing table holds every one. */
 const SHOWN_MEMBERS = 4
 
 /**
- * The way a request reaches the site, drawn in the wiring vocabulary the
- * dashboard's own request path and a deployment's map already speak
- * (`components/wire/wire`): who asked in the last hour, drawn as the browsers and bots
- * they were; the names they asked for and whose certificate answers them; the
- * engine and what the site's file switches on; and what answers at the far
- * end — each server of a pool with the check's reading of it, or the program
- * holding the socket the site points at, drawn as the product it is.
+ * The way a request reaches the site, read in order down a run of lines: who
+ * asked in the last hour, marked as the browser or bot that asked most; the
+ * names they asked for and whose certificate answers them; the engine and
+ * what the site's file switches on; and what answers at the far end — each
+ * server of a pool with the check's reading of it, or the program holding the
+ * socket the site points at, marked as the product it is.
  *
- * It took the place of the readings over the logs and the two-column route
- * line. The hour's figures are its first node's words, and the wires carry
- * them: a pulse runs quicker down a busy site's, a server that refuses has a
- * red one, a certificate in its last weeks an amber one, and a site that is
- * off — or an engine that is stopped — has still ones.
+ * Until 0.9.3 it was drawn as a wiring picture (#721), the same steps as
+ * nodes with pulses down the wires between them. What the wires said — a
+ * server that refuses, a certificate in its last weeks, an engine that is
+ * stopped — is each line's own colour and words now.
  */
-export function SiteRouteMap({
+export function SiteRoute({
   vhost,
   spec,
   engine,
@@ -74,147 +70,72 @@ export function SiteRouteMap({
   /** The engine serving it is not running. */
   stopped?: boolean
 }) {
-  const container = useRef<HTMLDivElement>(null)
-  const visitorsNode = useRef<HTMLDivElement>(null)
-  const domainsNode = useRef<HTMLDivElement>(null)
-  const engineNode = useRef<HTMLDivElement>(null)
-  const ends = [
-    useRef<HTMLDivElement>(null),
-    useRef<HTMLDivElement>(null),
-    useRef<HTMLDivElement>(null),
-    useRef<HTMLDivElement>(null),
-  ]
-
-  const off = !vhost.enabled || Boolean(stopped)
-  const asked = (summary?.total ?? 0) > 0
-  const duration = beamDuration(summary?.perMinute)
   const targets = siteTargets(vhost, spec, pools, listeners)
-  const certTone = cert ? expiryTone(cert) : "default"
-
-  const wires: {
-    from: RefObject<HTMLDivElement | null>
-    to: RefObject<HTMLDivElement | null>
-    still: boolean
-    tone: "default" | "warning" | "danger"
-  }[] = [
-    { from: visitorsNode, to: domainsNode, still: off || !asked, tone: "default" },
-    {
-      from: domainsNode,
-      to: engineNode,
-      still: off,
-      tone: certTone === "danger" ? "danger" : certTone === "warning" ? "warning" : "default",
-    },
-    ...targets.slice(0, SHOWN_MEMBERS).map((target, index) => ({
-      from: engineNode,
-      to: ends[index],
-      still: off || target.idle,
-      tone: target.tone === "danger" ? ("danger" as const) : ("default" as const),
-    })),
-  ]
-
   return (
-    <section
-      aria-label="How a request reaches the site"
-      data-slot="site-route-map"
-      className="relative animate-rise py-4"
-    >
-      <div ref={container} className="relative min-w-0">
-        {wires.map((wire, index) => (
-          <AnimatedBeam
-            key={index}
-            containerRef={container}
-            fromRef={wire.from}
-            toRef={wire.to}
-            shape={index > 1 ? "s" : "arc"}
-            still={wire.still}
-            tone={wire.tone}
-            duration={duration}
-            delay={index * 0.35}
-          />
-        ))}
-
-        {/* From xl the Sites rail stands beside the page and the picture has
-            less width than at lg: the three marks draw closer so what
-            answers keeps the room its address needs. */}
-        <ol className="grid min-w-0 gap-y-7 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.3fr)] lg:items-center lg:gap-x-6 lg:pb-16 xl:grid-cols-[repeat(3,minmax(0,0.85fr))_minmax(0,1.75fr)] xl:gap-x-4 2xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.3fr)] 2xl:gap-x-6">
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={visitorsNode}
-              align="center"
-              mark={<VisitorsMark product={visitorShares(summary, 1)[0]?.product} />}
-              eyebrow="Visitors"
-              title={<VisitorsTitle summary={summary} recorded={recorded} />}
-              hint={<VisitorsHint summary={summary} recorded={recorded} />}
+    <section aria-label="How a request reaches the site" data-slot="site-route">
+      <ReadingLines className="xl:grid-cols-1">
+        <ReadingLine
+          mark={<VisitorsMark product={visitorShares(summary, 1)[0]?.product} />}
+          name="Visitors"
+          hint={<VisitorsHint summary={summary} recorded={recorded} />}
+        >
+          <VisitorsTitle summary={summary} recorded={recorded} />
+        </ReadingLine>
+        <ReadingLine
+          mark={
+            <WireMark tone="logo" size="md">
+              <Globe aria-hidden />
+            </WireMark>
+          }
+          name={vhost.serverNames.length > 1 ? "Domains" : "Domain"}
+          hint={<CertificateHint vhost={vhost} cert={cert} />}
+        >
+          <Names names={vhost.serverNames} />
+        </ReadingLine>
+        <ReadingLine
+          mark={
+            <Mark
+              product={engine.product}
+              fallback={Servers}
+              tone={stopped ? "stopped" : vhost.enabled ? "running" : "unknown"}
             />
-          </li>
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={domainsNode}
-              align="center"
-              mark={
-                <WireMark tone="logo">
-                  <Globe aria-hidden />
-                </WireMark>
-              }
-              eyebrow={vhost.serverNames.length > 1 ? "Domains" : "Domain"}
-              title={<Names names={vhost.serverNames} />}
-              hint={<CertificateHint vhost={vhost} cert={cert} />}
-            />
-          </li>
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={engineNode}
-              align="center"
-              mark={
-                <Mark
-                  product={engine.product}
-                  fallback={Servers}
-                  tone={stopped ? "stopped" : vhost.enabled ? "running" : "unknown"}
-                />
-              }
-              eyebrow="Proxy"
-              title={
-                <>
-                  {engine.name} <Ports listen={vhost.listen} />
-                </>
-              }
-              hint={<Features vhost={vhost} spec={spec} />}
-            />
-          </li>
-          <li className="flex min-w-0 flex-col gap-5">
-            {targets.slice(0, SHOWN_MEMBERS).map((target, index) => (
-              <WireNode
-                key={target.key}
-                nodeRef={ends[index]}
-                mark={
-                  <Mark
-                    product={target.product}
-                    projectId={target.projectId}
-                    fallback={target.glyph}
-                    tone={target.tone}
-                  />
-                }
-                eyebrow={index === 0 ? target.eyebrow : undefined}
-                title={target.title}
-                hint={target.hint}
+          }
+          name="Proxy"
+          hint={<Features vhost={vhost} spec={spec} />}
+        >
+          {engine.name} <Ports listen={vhost.listen} />
+        </ReadingLine>
+        {targets.slice(0, SHOWN_MEMBERS).map((target) => (
+          <ReadingLine
+            key={target.key}
+            mark={
+              <Mark
+                product={target.product}
+                projectId={target.projectId}
+                fallback={target.glyph}
+                tone={target.tone}
               />
-            ))}
-            {targets.length > SHOWN_MEMBERS && (
-              <p className="pl-[4.375rem] text-hint text-muted-foreground">
-                and {plural(targets.length - SHOWN_MEMBERS, "more server")}
-              </p>
-            )}
-          </li>
-        </ol>
-      </div>
+            }
+            name={target.eyebrow}
+            hint={target.hint}
+          >
+            {target.title}
+          </ReadingLine>
+        ))}
+      </ReadingLines>
+      {targets.length > SHOWN_MEMBERS && (
+        <p className="mt-1 text-hint text-muted-foreground">
+          and {plural(targets.length - SHOWN_MEMBERS, "more server")}, every one under Balancing
+        </p>
+      )}
     </section>
   )
 }
 
-/** Who asked most, drawn as the browser or bot it was; nobody asking draws people. */
+/** Who asked most, marked as the browser or bot it was; nobody asking marks people. */
 function VisitorsMark({ product }: { product?: string }) {
   return (
-    <WireMark tone="logo">
+    <WireMark tone="logo" size="md">
       {product ? <ProductGlyph id={product} /> : <Users aria-hidden />}
     </WireMark>
   )
@@ -239,18 +160,14 @@ function VisitorsHint({ summary, recorded }: { summary?: RequestSummary; recorde
   const shares = visitorShares(summary)
   return (
     <>
-      <span className="block">{plural(summary.total, "request")} in the last hour</span>
-      {shares.length > 0 && (
-        <span className="mt-1 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 max-lg:justify-start">
-          {shares.map(({ product, share }) => (
-            <span key={product} className="inline-flex items-center gap-1">
-              <ProductGlyph id={product} className="size-3" />
-              <span className="numeric">{Math.round(share * 100)}%</span>
-            </span>
-          ))}
+      {plural(summary.total, "request")} in the last hour
+      {shares.map(({ product, share }) => (
+        <span key={product} className="ml-2.5 inline-flex items-center gap-1 align-middle">
+          <ProductGlyph id={product} className="size-3" />
+          <span className="numeric">{Math.round(share * 100)}%</span>
         </span>
-      )}
-      {probes > 0 && <span className="block text-warning">{plural(probes, "probe")} refused</span>}
+      ))}
+      {probes > 0 && <span className="text-warning"> · {plural(probes, "probe")} refused</span>}
     </>
   )
 }
@@ -272,19 +189,16 @@ function CertificateHint({ vhost, cert }: { vhost: VHost; cert?: Certificate }) 
   const product = cert ? certificateProduct(cert) : certPathProduct(vhost.certPath)
   const tone = cert ? expiryTone(cert) : "default"
   return (
-    <span className="flex flex-col items-center gap-1.5 max-lg:items-start">
-      <span className="inline-flex items-center gap-1.5">
-        {product && <ProductGlyph id={product} className="size-3" />}
-        <span
-          className={cn(
-            tone === "danger" && "text-destructive",
-            tone === "warning" && "text-warning",
-          )}
-        >
-          {!cert ? "TLS" : cert.expired ? "expired" : `${plural(cert.daysLeft, "day")} left`}
-        </span>
+    <span className="inline-flex items-center gap-1.5">
+      {product && <ProductGlyph id={product} className="size-3" />}
+      <span
+        className={cn(
+          tone === "danger" && "text-destructive",
+          tone === "warning" && "text-warning",
+        )}
+      >
+        {!cert ? "TLS" : cert.expired ? "expired" : `${plural(cert.daysLeft, "day")} left`}
       </span>
-      {cert && <CertLife cert={cert} className="w-24" />}
     </span>
   )
 }
@@ -307,7 +221,7 @@ function Features({ vhost, spec }: { vhost: VHost; spec?: SiteSpec }) {
   return (
     // Spaced rather than dotted: a run of words that wraps would start its
     // second line on a separator.
-    <span className="inline-flex flex-wrap justify-center gap-x-2 max-lg:justify-start">
+    <span className="inline-flex gap-x-2">
       {words.map((word) => (
         <span key={word.label} className="whitespace-nowrap" style={{ color: word.hue }}>
           {word.label}
@@ -317,7 +231,7 @@ function Features({ vhost, spec }: { vhost: VHost; spec?: SiteSpec }) {
   )
 }
 
-/** A product on its tile, and where it has one, its state in the corner as the request path draws it. */
+/** A product on its tile, and where it has one, its state in the corner as the request path marks it. */
 function Mark({
   product,
   projectId,
@@ -330,7 +244,7 @@ function Mark({
   tone?: DotTone
 }) {
   const tile = (
-    <WireMark tone="logo">
+    <WireMark tone="logo" size="md">
       <ProjectFavicon
         projectId={projectId}
         fallback={
@@ -350,7 +264,7 @@ function Mark({
   )
 }
 
-/** One thing at the route's far end, as its node draws it. */
+/** One thing at the route's far end, as its line reads it. */
 type Target = {
   key: string
   product?: string
@@ -360,15 +274,13 @@ type Target = {
   eyebrow: string
   title: React.ReactNode
   hint?: React.ReactNode
-  /** Nothing goes down this wire: a backup, a server marked down. */
-  idle: boolean
 }
 
 /**
  * What answers at the far end of the site: the servers of its pool as the
  * check last read them, the one address it proxies to, the directory it
  * serves, the PHP socket it hands scripts to, or where it redirects. A server
- * is drawn as the program holding its socket where this host has one.
+ * is marked as the program holding its socket where this host has one.
  */
 function siteTargets(
   vhost: VHost,
@@ -384,7 +296,6 @@ function siteTargets(
         eyebrow: "Directory",
         title: <span className="block truncate font-mono">{spec.root || "—"}</span>,
         hint: spec.spa ? "static files · single-page app" : "static files",
-        idle: false,
       },
     ]
   }
@@ -397,7 +308,6 @@ function siteTargets(
         eyebrow: "Redirects to",
         title: <EndpointText url={spec.redirectTo ?? ""} className="block" />,
         hint: `${code} · ${code === 301 || code === 308 ? "permanent" : "temporary"}`,
-        idle: false,
       },
     ]
   }
@@ -410,7 +320,6 @@ function siteTargets(
         eyebrow: "PHP-FPM",
         title: <span className="block truncate font-mono">{spec.phpSocket || "—"}</span>,
         hint: spec.root,
-        idle: false,
       },
     ]
   }
@@ -418,7 +327,7 @@ function siteTargets(
   const members = pools.flatMap((pool) => pool.members)
   if (members.length > 0) {
     const named = pools.find((pool) => pool.name)?.name
-    return members.map((member, index) => memberTarget(member, index, named, vhost, listeners))
+    return members.map((member) => memberTarget(member, named, vhost, listeners))
   }
 
   const upstreams = spec?.upstream ? [spec.upstream] : vhost.upstreams
@@ -429,7 +338,6 @@ function siteTargets(
         glyph: Servers,
         eyebrow: "Upstream",
         title: <span className="text-muted-foreground">Served by its configuration</span>,
-        idle: true,
       },
     ]
   }
@@ -453,14 +361,12 @@ function siteTargets(
           {owner.pid ? <span className="numeric"> · pid {owner.pid}</span> : null}
         </span>
       ) : undefined,
-      idle: false,
     }
   })
 }
 
 function memberTarget(
   member: PoolMember,
-  index: number,
   pool: string | undefined,
   vhost: VHost,
   listeners: Listener[] | undefined,
@@ -494,6 +400,5 @@ function memberTarget(
         {failures && <span className="text-destructive"> · {failures}</span>}
       </span>
     ),
-    idle: Boolean(member.down || (member.backup && index > 0)),
   }
 }

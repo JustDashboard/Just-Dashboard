@@ -27,7 +27,7 @@ import { useProxy } from "@/components/proxy/proxy-context"
 import { ConfigEditor, type EditorView } from "@/components/proxy/config-editor"
 import { ConfigFilesView } from "@/components/proxy/config-files"
 import { ConfigHistoryView } from "@/components/proxy/config-history"
-import { ConfigPicture } from "@/components/proxy/config-picture"
+import { ConfigReach } from "@/components/proxy/config-reach"
 import { EffectiveConfigView } from "@/components/proxy/config-search"
 import { ConfigSettingsView } from "@/components/proxy/settings-panel"
 import { ConfigLintView } from "@/components/proxy/lint-panel"
@@ -64,8 +64,9 @@ export default function ProxyConfigPage() {
  * directory, what it holds, what nginx reads of it and the last config test,
  * with Test config as the line's command — and then on the directory as
  * nginx walks it: the main file, the folders it includes, the folders their
- * files include, and the folders it reads nothing in. Under the picture is
- * every file by folder.
+ * files include, and the folders it reads nothing in, each a row that says
+ * where nginx reaches it from (a wiring picture until 0.9.3, #721). Under
+ * them is every file by folder.
  *
  * An administrator has four more views, each in the address as `?tab=`:
  * what nginx loads (searchable), its server-wide settings as a settings
@@ -164,7 +165,7 @@ function ConfigurationPage() {
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
   }
 
-  // The list's search, shared with the picture: pressing a folder narrows
+  // The list's search, shared with the folders over it: pressing one narrows
   // the list to it.
   const [query, setQuery] = useSessionState("proxy.config.query", "")
 
@@ -279,7 +280,7 @@ function ConfigurationPage() {
             <LoadingRows rows={6} />
           ) : (
             <>
-              <FilesPicture
+              <FilesReach
                 tree={tree}
                 onFolder={(folder) => setQuery(folder ? `${folder}/` : "")}
                 onOpenMain={() => openFile(tree.main)}
@@ -332,8 +333,8 @@ function ConfigurationPage() {
   )
 }
 
-/** The picture of the directory, worked out once per answer. */
-function FilesPicture({
+/** What nginx reads of the directory, worked out once per answer. */
+function FilesReach({
   tree,
   onFolder,
   onOpenMain,
@@ -345,7 +346,7 @@ function FilesPicture({
   const map = useMemo(() => includeMap(tree.files, tree.root, tree.main), [tree])
   if (map.reached.length === 0 && map.unread.length === 0) return null
   return (
-    <ConfigPicture
+    <ConfigReach
       map={map}
       root={tree.root}
       main={tree.main}

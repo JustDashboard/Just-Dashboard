@@ -85,32 +85,39 @@ async function held(page: Page, path: string, body: unknown) {
  */
 async function holdsStill(
   page: Page,
-  options: { path: string; route: string; body: unknown; identity: string; heading: string },
+  options: { path: string; route: string; body: unknown; identity: string; heading?: string },
 ) {
   // Once with its read, so the page holds its own shape from a visit, as it
   // does for anybody who has opened it before; then again with the read out.
   await page.goto(options.path)
   await loaded(page)
-  await expect(page.getByRole("heading", { name: options.heading, exact: true })).toBeVisible()
+  // No page here draws a wiring picture any more (#721).
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  const heading = options.heading
+    ? page.getByRole("heading", { name: options.heading, exact: true })
+    : undefined
+  if (heading) await expect(heading).toBeVisible()
   const release = await held(page, options.route, options.body)
   await page.reload()
   const identity = page.getByRole("region", { name: options.identity })
-  const heading = page.getByRole("heading", { name: options.heading, exact: true })
-  await expect(heading).toBeVisible()
+  if (heading) await expect(heading).toBeVisible()
   await risen(page)
-  const before = { identity: await top(identity), heading: await top(heading) }
+  const measure = async () => ({
+    identity: await top(identity),
+    heading: heading ? await top(heading) : 0,
+  })
+  const before = await measure()
   release()
   await loaded(page)
-  await expect(page.locator("[data-slot=wire-flow][data-loading]")).toHaveCount(0)
   await risen(page)
-  expect({ identity: await top(identity), heading: await top(heading) }).toEqual(before)
+  expect(await measure()).toEqual(before)
 }
 
 for (const width of [1280, 390]) {
   test.describe(`${width} wide`, () => {
     test.use({ viewport: { width, height: 900 } })
 
-    test("the overview's line and picture stand in one place loading and loaded", async ({
+    test("the overview's line and topology stand in one place loading and loaded", async ({
       page,
     }) => {
       await mockNetwork(page)
@@ -125,9 +132,7 @@ for (const width of [1280, 390]) {
       expect(await fits(page)).toBe(true)
     })
 
-    test("the firewall's line and picture stand in one place loading and loaded", async ({
-      page,
-    }) => {
+    test("the firewall's line stands in one place loading and loaded", async ({ page }) => {
       await mockNetwork(page)
       await mockHostLogs(page)
       await holdsStill(page, {
@@ -135,13 +140,12 @@ for (const width of [1280, 390]) {
         route: "/firewall/",
         body: firewall,
         identity: "About the firewall",
-        heading: "Inbound",
       })
       await expect(page.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
       expect(await fits(page)).toBe(true)
     })
 
-    test("the gateway's line and picture stand in one place loading and loaded", async ({
+    test("the gateway's line and forwards stand in one place loading and loaded", async ({
       page,
     }) => {
       await mockNetwork(page, [], { overrides: gatewayOverrides })
@@ -150,7 +154,7 @@ for (const width of [1280, 390]) {
         route: "/network/gateway",
         body: gateway,
         identity: "About the gateway",
-        heading: "Where traffic goes",
+        heading: "Port forwards",
       })
       await expect(page.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
       expect(await fits(page)).toBe(true)
@@ -293,22 +297,36 @@ test("the overview's command, menu and readings are where the tiles' figures wen
   await loaded(page)
 
   // In and Out are two lines of one height, each the way to the uplink.
-  const lines = page.locator("[data-slot=reading-line]")
+  const lines = page.locator(
+    "[data-slot=reading-lines]:not([data-testid=topology]) > [data-slot=reading-line]",
+  )
   await expect(lines).toHaveCount(2)
   await expect(lines.nth(0)).toContainText("received")
   await expect(lines.nth(1)).toContainText("sent")
   expect(await height(lines.nth(0))).toBe(await height(lines.nth(1)))
   await expect(lines.nth(1)).toHaveAttribute("href", "/network/interfaces/ens3")
 
-  // The connections and what was refused are this server's, said on its node;
-  // the VPN peers online stayed on the tunnels' own nodes.
-  const hub = page.locator("[data-slot=wire-flow]")
-  await expect(hub.getByTestId("hub-connections")).toHaveText(
-    "214 connections · 11 from the internet",
+  // The topology was a wiring picture until 0.9.3 (#721): a run of reading lines now, the
+  // connections and what was refused on lines of their own, the VPN peers online on the
+  // tunnels' lines.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  const topology = page.getByTestId("topology")
+  const connections = topology
+    .locator("[data-slot=reading-line]")
+    .filter({ hasText: "Connections" })
+  await expect(connections).toContainText("214 connections")
+  await expect(connections.getByTestId("hub-connections")).toHaveText(
+    "11 from the internet · 27 listening",
   )
-  await expect(hub).toContainText("27 listening · 18,422 refused")
-  await expect(page.locator('li[data-node="link:wg0"]')).toContainText("2 of 4 peers online")
-  await expect(page.locator('li[data-node="link:tailscale0"]')).toContainText("4 of 7 online")
+  await expect(
+    topology.locator("[data-slot=reading-line]").filter({ hasText: "Firewall" }),
+  ).toContainText("18,422 refused since loaded")
+  await expect(
+    topology.locator("[data-slot=reading-line]").filter({ hasText: "wg0" }),
+  ).toContainText("2 of 4 peers online")
+  await expect(
+    topology.locator("[data-slot=reading-line]").filter({ hasText: "Tailnet" }),
+  ).toContainText("4 of 7 online")
 })
 
 test("a reader's overview offers the check and the refresh, not an administrator's pages", async ({
@@ -376,26 +394,23 @@ const limited = {
   ],
 }
 
-test("the firewall's log counts are on the nodes that did the refusing, and narrow the log", async ({
-  page,
-}) => {
+test("the firewall's log counts are two reading lines, and narrow the log", async ({ page }) => {
   await mockNetwork(page, [], { overrides: { "/firewall/": limited } })
   const logs = await mockHostLogs(page)
   await page.goto("/network/firewall")
   await loaded(page)
-  const picture = page.locator("[data-slot=firewall-picture]")
-  // What was refused is under the default; what the limit turned away is
-  // under the one port it limits.
-  await expect(picture.getByTestId("refused-reading")).toHaveText(
+  // The inbound picture went in 0.9.3 (#721): what the log counted is two reading lines, what
+  // was refused and what a limit turned away, the limited port named.
+  const readings = page.locator("[data-slot=firewall-log-readings]")
+  await expect(readings.getByTestId("refused-reading")).toHaveText(
     "5 refused from 2 addresses in 24h",
   )
-  const port = picture.locator('li[data-node="opening:2222"]')
-  await expect(port).toContainText("from anyone · rate-limited")
-  await expect(port).toContainText("2 turned away in 24h")
+  await expect(readings.getByTestId("limited-reading")).toContainText("2 turned away in 24h")
+  await expect(readings).toContainText("2222")
   await expect(page.getByLabel("Log lines")).toBeVisible()
-  await port.getByRole("button", { name: "Show the lines a limit turned away at 2222" }).click()
+  await readings.getByRole("button", { name: "Show the lines a limit turned away" }).click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:limit"])
-  await picture.getByRole("button", { name: "Show the lines the firewall refused" }).click()
+  await readings.getByRole("button", { name: "Show the lines the firewall refused" }).click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:block"])
 })
 
@@ -408,9 +423,6 @@ test("the firewall is drawn as the packet filter it drives", async ({ page }) =>
   await expect(identity).toHaveAttribute("data-layout", "project")
   // No backend has a mark this tree carries: each is drawn as netfilter.
   await expect(identity.locator("img[src='/logos/netfilter.webp']")).toBeVisible()
-  await expect(
-    page.locator("[data-slot=firewall-picture] img[src='/logos/netfilter.webp']"),
-  ).toBeVisible()
 
   await mockNetwork(page, [], {
     overrides: {
@@ -421,9 +433,6 @@ test("the firewall is drawn as the packet filter it drives", async ({ page }) =>
   await loaded(page)
   await expect(identity).toContainText("firewalld")
   await expect(identity.locator("img[src='/logos/netfilter.webp']")).toBeVisible()
-  await expect(
-    page.locator("[data-slot=firewall-picture] img[src='/logos/netfilter.webp']"),
-  ).toBeVisible()
   // firewalld's own icon is GPL artwork and is not shipped: nothing draws
   // it, and its address answers with the app's page, not a picture.
   await expect(page.locator("img[src*='firewalld']")).toHaveCount(0)

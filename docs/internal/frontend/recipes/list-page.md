@@ -23,9 +23,10 @@ where rows are read down their columns ([`../components/table.md`](../components
 
 Things you open are cards (D5): one bordered row a thing, its mark, its name over a mono line, its
 state in aligned columns, a `⋯`, and no arrow (*No arrow on a card*). A table is for rows read down
-their columns (D7): a container's processor beside the next one's. If the reader compares a column, it is a table whose
-name cell is the link (`RowLink`); if they find one and open it, it is a `ChoiceList`. Sorting a
-card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
+their columns (D7): a container's processor beside the next one's. If the reader compares a
+column, it is a table whose name cell is the link (`RowLink`); if they find one and open it, it is
+a `ChoiceList`. Sorting a card list is a `Select` in its toolbar, not column heads (T4 was not
+adopted).
 
 ## The regions, in order
 
@@ -33,8 +34,8 @@ card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
    ("9 running, 2 stopped"), and one command, the verb that adds one (New site). A section that is
    about one thing (ufw, nginx) names that thing; otherwise it names the section.
 2. **What needs a look**, only when something does.
-3. **A picture**, where the list is of things wired together (routes, ports). Not for a plain
-   inventory.
+3. **No picture.** Until 0.9.3 a list of things wired together (routes, ports) drew one here;
+   the operator wants none (#721), so what it said is the list's own columns and chips.
 4. **The toolbar** (`ListToolbar`): the search opens the first line, and the sort and the list's
    own small actions close it; the chips with their counts take the line under it. One order, and
    one layout on a phone (the search, then the sort and actions, then the chips as a strip).
