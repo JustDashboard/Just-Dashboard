@@ -122,6 +122,8 @@ export function DecisionMap({
                   // Whose does; the priority is said once, in the title.
                   leading={
                     <WireMark tone="logo" size="sm">
+                      {/* The glyphs are hidden from a screen reader; whose it is in words. */}
+                      <span className="sr-only">{OWNER_WORDS[rule.owner]}</span>
                       {rule.owner === "tailscale" ? (
                         <ProductGlyph id="tailscale" />
                       ) : rule.owner === "just-dashboard" ? (
@@ -194,6 +196,13 @@ export function DecisionMapWaiting({ rules }: { rules: number }) {
       </div>
     </section>
   )
+}
+
+/** Whose a rule is, for a screen reader, as the rules table's Whose says it. */
+const OWNER_WORDS: Record<NetworkRouting["rules"][number]["owner"], string> = {
+  "just-dashboard": "Made here:",
+  tailscale: "Tailscale's:",
+  system: "The system's:",
 }
 
 function defaultOf(routes: NetworkRouting["tables"][number]["routes"], family: RouteFamily) {

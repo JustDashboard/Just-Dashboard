@@ -274,6 +274,8 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   // The priority is said once, in full: the mark is whose rule it is, not a "33k" of it.
   await expect(answering.getByText("32766", { exact: true })).toHaveCount(1)
   await expect(decision.getByText(/^\d+k$/)).toHaveCount(0)
+  // Whose it is, said in words for a screen reader behind the mark's glyph.
+  await expect(answering).toContainText("The system's:")
   await expect(decision.getByText(/your replies/)).toHaveCount(0)
   await expect(answer).toContainText("10.8.0.7 leaves on wg0 from 10.8.0.1 directly")
   await expect(answer).toContainText("table main")
