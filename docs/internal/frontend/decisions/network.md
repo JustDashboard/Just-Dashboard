@@ -341,9 +341,10 @@ where all of it would land. Where each figure went (`components/network/protecti
   address's standing is a state word in a column, and a row with no second line is as tall as one
   with. A row's other verbs are its `⋯`.
 - **Views in the address.** `?tab=table` is the connection table for an administrator: a
-  `BarReading` of what it tracks against its size, by state, drawn from the page's own reading
-  before the breakdown lands, then the charts, the shares as `RankList`s and what they point at;
-  its closing paragraph became the line under the band and an `InfoTip`. `?tab=kernel` is the
+  head saying what it tracks against its size, drawn from the page's own reading before the
+  breakdown lands (a `BarReading` by state until #722; the states are By state's), then the
+  charts, the shares as `RankList`s and what they point at; its closing paragraph became the line
+  under the head and an `InfoTip`. `?tab=kernel` is the
   kernel's protections as §7's settings column: `SettingSection`s of full-width rows (a switch for
   an off/on setting, `Segments`, a number field), a line under each control that says one thing at
   a time (the range, what is running under a staged value, kept for boot) so no state changes a

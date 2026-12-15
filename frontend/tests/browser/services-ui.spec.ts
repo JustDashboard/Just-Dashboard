@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test"
 import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
-import { risen, stillFrame } from "./risen"
+import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
 /**
  * The Services page against a host whose services carry their live readings:
- * the identity line and its verdict, the band of who is using the machine
- * and what just happened, the table's chips and readings, and each unit's own
+ * the identity line and its verdict, what changed in the last day, the
+ * table's chips and readings, and each unit's own
  * page: a running unit's figures, where it runs, command
  * and processes, a failed one's story, a restart loop's, every view, Control,
  * and the rail of the table beside it. `processes-ui.spec.ts` keeps the
@@ -33,43 +33,63 @@ test("the page opens on the host, who is busy and what changed, with no tiles", 
   await expect(identity.getByRole("button", { name: "Reload unit files" })).toBeVisible()
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
 
-  // The busiest by processor and by memory, each a span of the machine's bar.
-  const band = page.locator("[data-slot='service-band']")
-  const cpu = band.getByLabel("Processor by service")
-  await expect(cpu.getByRole("img", { name: /^Processor: mongod/ })).toBeVisible()
-  await expect(cpu.getByRole("button").first()).toHaveAccessibleName("Open mongod.service")
-  await expect(cpu.getByRole("button")).toHaveCount(5)
-  const memory = band.getByLabel("Memory by service")
-  await expect(memory.locator("[data-slot=bar-reading-line]")).toContainText("1.2 GB")
+  // What changed in the last day is the line's fact: the restart in progress,
+  // the failure, the restart a reader made, and not the boot's own starts.
+  // There is no band: who is busy is the table's columns.
+  await expect(identity).toContainText("9 changed in the last day")
+  await expect(page.locator("[data-slot='service-band']")).toHaveCount(0)
+  await expect(page.getByRole("row", { name: /^mongod\.service/ })).toContainText("1.2 GB")
 
-  // What happened, newest first: the restart in progress, the failure and
-  // why, the restart a reader made — and not the boot's own starts.
-  const recent = band.getByLabel("Recent changes")
-  const changes = recent.getByRole("button")
-  const line = recent.locator("[data-slot=bar-reading-line]")
-  await expect(changes.nth(0)).toHaveAccessibleName(/redis-server/)
-  await expect(line).toContainText("redis-server")
-  await expect(line).toContainText("restarting")
-  await changes.nth(1).hover()
-  await expect(line).toContainText("failed · start limit hit")
-  await expect(line).toContainText("12m ago")
-  await changes.nth(2).hover()
-  await expect(line).toContainText("nginx")
-  await expect(line).toContainText("started")
-  await expect(recent.getByRole("button", { name: /docker/ })).toHaveCount(0)
-  await expect(recent).toContainText("9 changes in the last day")
-
-  // Every block one height, what it has to say aside.
-  await risen(page)
-  const heights = await band
-    .locator("[data-slot=bar-reading]")
-    .evaluateAll((all) => all.map((block) => block.getBoundingClientRect().height))
-  expect(new Set(heights).size).toBe(1)
-
-  // A mark there opens the unit.
-  await recent.getByRole("button", { name: "Open nginx.service" }).click()
+  // A row opens the unit.
+  await page.locator("tr[data-workspace-item='nginx.service'] [data-workspace-primary]").click()
   await expect(page).toHaveURL(/\/processes\/services\/nginx\.service$/)
   await expect(page.locator("[data-slot='host-identity']")).toContainText("nginx")
+})
+
+test("the Order menu ranks who is busiest and what changed, where the band did, and lets go", async ({
+  page,
+}) => {
+  await mockServices(page)
+  await page.goto("/processes/services")
+  const order = page.getByRole("button", { name: "Order: Failed first" })
+  await order.click()
+  await page.getByRole("menuitemradio", { name: "Most processor" }).click()
+  await expect(page.getByRole("button", { name: "Order: Most processor" })).toBeVisible()
+  await expect
+    .poll(async () => (await rowNames(page)).slice(0, 3))
+    .toEqual(["mongod.service", "prometheus.service", "docker.service"])
+
+  await page.getByRole("button", { name: "Order: Most processor" }).click()
+  await page.getByRole("menuitemradio", { name: "Most memory" }).click()
+  await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
+
+  // What the line counts as changed in the last day, newest first: the
+  // restart in progress, then the failure, as the band's Recent block listed.
+  await page.getByRole("button", { name: "Order: Most memory" }).click()
+  await page.getByRole("menuitemradio", { name: "Recently changed" }).click()
+  await expect
+    .poll(async () => (await rowNames(page)).slice(0, 2))
+    .toEqual(["redis-server.service", "postgresql.service"])
+
+  await page.getByRole("button", { name: "Order: Recently changed" }).click()
+  await page.getByRole("menuitemradio", { name: "Failed first" }).click()
+  await expect
+    .poll(async () => (await rowNames(page)).slice(0, 2))
+    .toEqual(["postgresql.service", "certbot.service"])
+})
+
+test("a service's rail keeps the table's order", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await mockServices(page)
+  await page.goto("/processes/services")
+  await page.getByRole("button", { name: "Order: Failed first" }).click()
+  await page.getByRole("menuitemradio", { name: "Most memory" }).click()
+  await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
+  await page.goto("/processes/services/postgresql.service")
+  const rail = page.getByRole("navigation", { name: "Services" })
+  const rows = rail.getByRole("list", { name: "Services to open" }).getByRole("link")
+  await expect(rows.first()).toHaveAccessibleName("mongod.service")
+  await expect(rail).toContainText("most memory")
 })
 
 test("the chips count and narrow, the verdict narrows to the failed, and Escape lets go", async ({
@@ -487,14 +507,13 @@ test("Control says what each verb and signal does, and sends them through system
   await expect.poll(() => mocks.actions).toContain("nginx.service/freeze")
 })
 
-test("before a second read, the band says it is measuring", async ({ page }) => {
+test("before a second read, the table's foot says the shares are coming", async ({ page }) => {
   await mockServices(page, {
     ...SYSTEMD_LIST,
     ratesReady: false,
     units: UNITS.map((u) => ({ ...u, cpuReady: false })),
   })
   await page.goto("/processes/services")
-  await expect(page.getByText("Measuring the first interval…")).toBeVisible()
   await expect(page.locator("[data-slot='panel-footer']")).toContainText(
     "processor shares arrive with the second read",
   )
@@ -510,11 +529,6 @@ for (const width of [1280, 1720]) {
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     )
     expect(overflow, `services scrolls sideways at ${width}`).toBe(false)
-    // The band's three blocks share a top, so their heads' hairlines meet.
-    const heads = await page
-      .locator("[data-slot='service-band'] [data-slot='panel-header']")
-      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().bottom)))
-    expect(new Set(heads).size, `band heads at ${heads.join(", ")}`).toBe(1)
     await page.screenshot({ path: `test-results/services-${width}.png`, fullPage: true })
   })
 }

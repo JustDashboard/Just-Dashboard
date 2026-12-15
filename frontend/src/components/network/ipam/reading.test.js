@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { exact, overlaps, ownerProduct, parsePrefix, poolBand, poolOwners } from "./reading"
+import { exact, overlaps, ownerProduct, parsePrefix, poolOwners } from "./reading"
 
 test("a prefix is its first and last address, in either family", () => {
   expect(parsePrefix("10.240.7.0/24")).toEqual({
@@ -65,36 +65,6 @@ test("a pool's owners are its held plans and what was seen inside it, products f
   expect(poolOwners(pool, view)).toEqual(["wireguard", "tailscale", "interface", "route"])
 })
 
-test("the band counts a block both planned and observed once", () => {
-  const band = poolBand({
-    totalBlocks: "256",
-    reservedBlocks: "2",
-    unavailableBlocks: "4",
-    candidateBlocks: "252",
-  })
-  expect(band.observedOnly).toBe(BigInt(2))
-  expect(band.share(band.planned)).toBeCloseTo(2 / 256)
-  expect(band.share(band.free)).toBeCloseTo(252 / 256)
-})
-
-test("shares hold for counts past what a float can count", () => {
-  const band = poolBand({
-    totalBlocks: "18446744073709551616",
-    reservedBlocks: "1",
-    unavailableBlocks: "1",
-    candidateBlocks: "18446744073709551615",
-  })
-  expect(band.share(band.free)).toBeCloseTo(1)
-  expect(band.share(band.planned)).toBe(0)
+test("an exact count keeps every digit past what a float can count", () => {
   expect(exact("18446744073709551615")).toBe("18,446,744,073,709,551,615")
-})
-
-test("a pool with no blocks has no shares", () => {
-  const band = poolBand({
-    totalBlocks: "0",
-    reservedBlocks: "0",
-    unavailableBlocks: "0",
-    candidateBlocks: "0",
-  })
-  expect(band.share(band.free)).toBe(0)
 })

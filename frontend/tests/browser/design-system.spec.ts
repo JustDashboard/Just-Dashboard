@@ -1714,9 +1714,9 @@ for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
 }
 
 /**
- * A page has its final shape while it loads (D11): a band is a `BarReading`
- * drawn before its reading lands, and a list's rows are ghosts at the row's
- * own box (`ChoiceListSkeleton`). The layout-shift budget above lets a page
+ * A page has its final shape while it loads (D11): a strip of views is drawn
+ * before its reading lands, and a list's rows are ghosts at the row's own box
+ * (`ChoiceListSkeleton`). The layout-shift budget above lets a page
  * move by a fiftieth of the window; this is the stricter rule for the two
  * things the operator watches, read as places, not only as heights. On
  * `/proxy` a band once kept its height and moved 93px, because the block over
@@ -1741,8 +1741,8 @@ for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
 type Holding = {
   path: string
   mock: (page: Page) => Promise<unknown>
-  /** What is read off the page: the first band, or the first row (a ghost standing for one). */
-  part: "band" | "row"
+  /** What is read off the page: the strip of views, or the first row (a ghost standing for one). */
+  part: "views" | "row"
   hold?: RegExp
   /** What still fails, at both widths or at one. */
   today?: string | { desk?: string; phone?: string }
@@ -1764,7 +1764,8 @@ const HOLDING: Holding[] = [
   },
   { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "row", hold: DOCKER_READS },
   { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "row", hold: DOCKER_READS },
-  { path: "/packages", mock: (page) => mockPackages(page), part: "band" },
+  // Its band went with `BarReading` (#722); the views stand under the line.
+  { path: "/packages", mock: (page) => mockPackages(page), part: "views" },
   {
     // Its first block is the sites' cards since 0.9.3 (the band is gone): the
     // ghosts stand where the cards land, and stay there while the upstream
@@ -1799,12 +1800,12 @@ async function holdReads(page: Page, hold?: RegExp) {
   return release
 }
 
-/** Where the first band, or the first row or the ghost standing for it, is on the page. */
+/** Where the strip of views, or the first row or the ghost standing for it, is on the page. */
 const placeOf = (page: Page, part: Holding["part"]) =>
   page.evaluate((part) => {
     const selector =
-      part === "band"
-        ? "[data-slot=bar-reading]"
+      part === "views"
+        ? "nav[aria-label$=' views']"
         : // A list of cards, or the Containers, Stacks or Volumes list's rows and their ghosts.
           "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item], [data-slot=volume-ghosts] > *, [data-slot=volume-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(

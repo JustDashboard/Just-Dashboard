@@ -69,7 +69,7 @@ sort in its `ListToolbar`, grouping by application heads a section with `GroupRu
 Firewall and Clients columns are drawn only when a socket fills them. Its tiles are
 `ReadingLine`s, a log lens's reading among them through `lens-reading-line.tsx`, which keeps the
 press that narrows the log (`ReadingLine`'s own `onPress`: a button laid over the line, named by
-`label`; `BarReading`'s line under a band has its own slot, `bar-reading-line`); repeat offenders are a
+`label`); repeat offenders are a
 `RankList`. A blocked address is one line a row at one height
 (`line-list.tsx`: a grid every row shares where the list has 42rem of its own width, two fixed
 lines where it has not, measured on the list and not the window). CrowdSec and Suricata (0.9.3) are reading views on one

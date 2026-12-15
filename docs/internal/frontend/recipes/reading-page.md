@@ -10,8 +10,7 @@ a database's Home.
 
 **Components:** `Page`, `PageContext`, `PageState` (`components/page.tsx`); `IdentityHeader`,
 `IdentityVerbs` and `Fact` ([`../components/page-header.md`](../components/page-header.md));
-`ReadingLine`, `BarReading`
-(retiring: build nothing new on it), `RankList`, `ChartPanel`
+`ReadingLine`, `RankList`, `ChartPanel`
 ([`../components/readings.md`](../components/readings.md)); `Panel plain`
 with `PanelHeader` ([`../components/section-head.md`](../components/section-head.md)); `ChoiceList`
 and `RowList` for what the sections hold.
@@ -29,7 +28,7 @@ and `RowList` for what the sections hold.
    Overview's chain is the one diagram a reading page keeps (the standard's *No illustrations*).
 5. **Readings in words**: `ReadingLines`, or a section head's count and a card's columns
    ([`../patterns/readings-in-words.md`](../patterns/readings-in-words.md)). No row of tiles, and
-   no new band of `BarReading`s, which is retiring (the standard's *BarReading is leaving*).
+   no band (the standard's *BarReading is gone*).
 6. **Sections**, each a title and a hairline ([`../patterns/sections.md`](../patterns/sections.md)):
    lists of things you open as cards, a table only for readings, a chart with its summary line.
 7. **A log at the page's foot**, where the thing has one (`EmbeddedLog` in a `LogSection`).

@@ -100,7 +100,7 @@ containers reads as twenty things blinking for attention — `breathe` leaves th
 moves only the air around it, so the column still scans as "all green" at a glance.
 
 **Live is a claim about the data, not a decoration.** `StatusDot`'s `live` prop belongs to a row fed
-by an open socket, and `BarReading`'s to a bar fed by one. A polled figure is not live, and marking it
+by an open socket, and a `LiveFigure` to a figure fed by one. A polled figure is not live, and marking it
 so is the interface lying about how fresh its numbers are.
 
 Nothing here needs a `motion-reduce:` guard. The rule lives once at the root of `globals.css` and

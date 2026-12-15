@@ -323,9 +323,9 @@ nothing is recorded it stays on now, and where the record could not be read it s
 again rather than answering for now; then one section per
 resource, each reading what it is now beside what it did: Processor (utilisation, total or broken
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
-Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is
-all of it, its head saying what is available, and Swap as a second one under it, beside the memory
-chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
+Memory (four `ReadingLine`s, available against the whole first and in amber or red as it runs
+short, then what programs hold, what the cache holds and would give back, and swap, beside the
+memory chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
 utilisation, memory and temperature over the window, one line per card, each chart only where some
 card's driver measures it, beside the cards by name with their power and the processes on them by GPU
 memory as a `RankList` opening each one's page; the Resources row then gains a GPU tile and reads as
@@ -569,13 +569,12 @@ and `docker-network-maturity.spec.ts`
 ## `/packages`
 
 Reading register without summary tiles: the host identity laid out as a project's header, with the
-manager beside the distribution, what is owed as its state, the inventory count and index age as
-facts, **Refresh index** as its one command and Re-read and the upgrades behind its menu; a band of
-two bar readings (`software-band.tsx`, design system §10): the whole inventory's size (products or
-archive sections, largest five and other packages) that filters Installed, beside Updates waiting, a
-span per pending package, security first, the first five named and each opening its package's page,
-with confirmed upgrade actions at the strip's end; count-bearing views, drawn while the inventory is
-still out, and by-hand/everything/dependencies/security/behind chips; from 1024px framed tables of
+manager beside the distribution, what is owed as its state (*Could not read updates* when the update report failed, rather than the inventory's own count), the inventory count and index age as
+facts with the whole inventory's installed size when the manager reports sizes, **Refresh index**
+as its one command and Re-read and the confirmed upgrades behind its menu; no band (the On disk and
+Updates waiting band went with `BarReading` in #722); count-bearing views, drawn while the inventory is
+still out, and by-hand/everything/dependencies/security/behind chips beside the Software menu
+(`software-menu.tsx`: every software group, largest first, with its bytes and package count); from 1024px framed tables of
 one line a row (the package as the software it is and its name as the link to its page, the
 description as the row's title, version, the changed part of a pending one, the size as a figure in
 its column, security/essential at the edge), below it a card a package of one height; catalogue
@@ -719,11 +718,9 @@ boot as the verdict beside its name, read against the saved list's own names so 
 started since the save turns it amber and offers **Save list**; the account, the Node every
 application runs, the boot hook, the last save and the application count as facts; **Start
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
-several accounts as rows under it), a band of what PM2
-takes of the machine (`pm2-band.tsx`, bar readings: the five heaviest applications by processor and
-by memory, a cluster summed into one, as spans of one bar the size of the host beside everything
-else in use, easing to each poll, a press narrowing the table to the application with a chip to let
-it go), state chips (online, stopped, errored) in the table's head that count and narrow, and a
+several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
+memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
+in #722; the application filter its press set is the toolbar's Application menu now (`pm2-app-menu.tsx`, every application with its instance count, drawn as the Containers Project menu, Escape lets it go), and who is busiest is the toolbar's Order menu, most processor or most memory by each application's total, a cluster's instances together even on a tie, an application with nothing online last), state chips (online, stopped, errored) in the table's head that count and narrow, and a
 table of every instance — crashing applications first, each drawn as its interpreter, its uptime
 ticking, CPU and memory as figures in aligned columns (memory over the limit PM2 restarts it at,
 where it has one; the short meter each row had is gone, since a meter a row is a bar a row and the
@@ -736,7 +733,7 @@ and a PM2 that does not answer each say so under PM2's mark with the next step
 (`pm2-missing.tsx`, a `MissingThing` with the install line to copy). **An application's page** (`/processes/pm2/[app]`, `pm2-app-page.tsx`; the
 name is the address, `?account=` only where two accounts run the same name, and the old `?app=`
 address — an exact `account:id` or a bare name — redirects there): from `xl` the list folded into
-a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip and order, a cluster one
+a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip, application and order, the Order menu's included, a cluster one
 row, held while the pointer is in it), Alt+↑/↓ and two arrows to walk it with the view carried
 along; the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
@@ -762,18 +759,17 @@ stop struck, with one per core a press away, opened from a row, the Instances vi
 a start-application dialog whose interpreter and mode are
 cards with their marks and which shows the `pm2 start` command it will run, coloured. Services: the machine's identity line (systemd's version, the
 active and boot-enabled counts and when it booted as facts, the failed count as the verdict that
-narrows the table to them, Reload unit files and the shortcuts at its right end), then
-`procs/service-band.tsx`, bar readings — the five services using the most processor and memory as
-spans of Live's bar the size of the machine, read from each unit's cgroup, and the last units to
-start, stop, finish or fail since boot as ticks on the last day, the line saying when and why — over
-the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
-has the startup chips; failed units first, each drawn as what it runs with how long it has been in
+narrows the table to them, Reload unit files and the shortcuts at its right end, and how many units
+started, stopped, finished or failed in the last day since boot as a fact; the band of bar readings
+that drew who was busiest and those changes, `procs/service-band.tsx` (removed), went with `BarReading` in
+#722), then the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
+has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor, most memory, or recently changed, newest first, at every width, a unit with no reading last as the Containers table puts one; the rows hold their order under the pointer or focus, as every live list does); failed units first, each drawn as what it runs with how long it has been in
 its state (up for, failed since and why, its restarts) and its CPU and memory as a figure beside a
 bar, a unit no file defines counted in the footer rather than listed, and new units rising while
 existing units update state in place; clear-failed and enable/disable on a row, and a row opens the
 unit's own page. **A unit's page** (`/processes/services/[unit]`, `service-page.tsx`; the old
 `?unit=` address redirects there): from `xl` the table folded into a rail beside it
-(`service-rail.tsx`: the table's own filters and search, failed first, held while the pointer is in
+(`service-rail.tsx`: the table's own filters and search, in its order (failed first unless the Order menu names another), held while the pointer is in
 it, the unit on screen filled, each row its state in words — up for, why it failed, restarting — and
 while it runs its CPU and memory), Alt+↑/↓ and two arrows to walk it, the view on screen carried to
 the next unit; the identity line (the unit as what it runs with its state in the corner, its name to
@@ -862,8 +858,8 @@ above it are drawn as usual
 **Implementation:** processes layout and pages, `components/procs/` (`process-page.tsx`,
 `process-rail.tsx`, `process-overview.tsx`, `process-views.tsx`, `process-detail.tsx`,
 `process-facts.ts`, `services.tsx`, `service-page.tsx`, `service-rail.tsx`,
-`service-overview.tsx`, `service-views.tsx`, `service-facts.ts`, `service-band.tsx`, `pm2-band.tsx`,
-`pm2-shared.ts`, `pm2-facts.ts`, `pm2-app-page.tsx`, `pm2-app-rail.tsx`, `pm2-app-overview.tsx`,
+`service-overview.tsx`, `service-views.tsx`, `service-facts.ts`, `pm2-shared.ts`, `pm2-facts.ts`,
+`pm2-app-page.tsx`, `pm2-app-rail.tsx`, `pm2-app-overview.tsx`,
 `pm2-app-views.tsx`, `pm2-app-actions.tsx`, `pm2-scale-dialog.tsx`, `pm2-start-dialog.tsx`,
 `pm2-missing.tsx`, `unit-runs.tsx`, `units.ts`, `schedule-band.tsx`, `schedule-page.tsx`,
 `schedule-rail.tsx`, `schedule-data.ts`, `schedule-links.ts`, `schedule-sheet.tsx`,
@@ -1170,7 +1166,7 @@ tester run on the page and draw no working bar.
   its cards and the table the verdict opens count the same containers. `overview.ts` also holds
   Activity's words: Docker's events one line per container, a stop's kill, die and stop as one stop
   and an OOM kill folded into the exit it caused. The overview drew a band of bars
-  (`container-band.tsx` (removed)) and the engine as a `WireFlow` picture
+  (`container-band.tsx` (removed)) and the engine as a `WireFlow` (removed) picture
   (`engine-picture.tsx` (removed)) until 0.9.2,
   and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
@@ -1342,7 +1338,7 @@ that does something.
   frame), since the networks are read off the socket and the routes add the Ports table's firewall
   and proxy lines under it. A stack
   with nothing created is one sentence over its services' products and Deploy; one whose file does
-  not parse says so and opens the file. The band (`StackUsageBand`, `BarReading` being retired) and
+  not parse says so and opens the file. The band (`StackUsageBand`, `BarReading`, since removed) and
   the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
   `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
@@ -1614,16 +1610,16 @@ an install remain separate gestures. A pending query hides the previous query's 
 searching; failed reads say so. An active install has a job-backed `Status`; failed or canceled
 attempts offer retry, and completed attempts refresh native package readings.
 The page is drawn per design-system §15 in the reading register, without summary tiles. Installed and
-by-hand/dependency counts live in the identity, view strip and scope chips. `software-band.tsx` draws the
-five largest software groups as shares of the installed size, in the disk measurement's colour, with
-other packages as one muted span. Products are grouped by `packageProduct`; unnamed packages use the
-archive's section. These sums cover the whole inventory, not the 400-row rendered table. Pressing a
-group opens Installed, clears its search and selects Everything so dependencies appear too; Escape or
-the selected chip clears the group. Beside it **Updates waiting** is one bar with a span per pending
-package, security first, the first five named with their version changes and each opening its package,
-advisory coverage in its head and confirmed security/all-upgrade actions at the strip's end. Both are
-bar readings (design-system §10), drawn before the inventory lands. Missing sizes and advisory data are stated;
-a failed update read is an error, never an empty all-clear.
+by-hand/dependency counts live in the identity, view strip and scope chips, and the installed size is
+the identity's fact (none when the manager reports no sizes, rather than 0 B). The Software menu in
+Installed's toolbar (`software-menu.tsx`) lists every software group largest first, with its bytes
+and package count. Products are grouped by `packageProduct`; unnamed packages use the archive's
+section. These sums cover the whole inventory, not the 400-row rendered table. Choosing a group
+clears the search and selects Everything so dependencies appear too; Escape or the menu's All
+software lets it go. What is waiting is the identity's verdict and the Updates view, and the
+confirmed security and all-upgrade actions are the line's menu. The On disk and Updates waiting
+band (`software-band.tsx` (removed)) went with `BarReading` in #722. Missing advisory data is stated; a failed
+update read is an error in the Updates view, never an empty all-clear.
 A package's detail is its own page, `/packages/[name]` (`package-page.tsx`), on the shape a service's
 page has: the identity line with its state, one command (Install or Update) and Remove and Remove and
 purge behind the menu and their ordinary confirmations, then views in the address. Overview is what

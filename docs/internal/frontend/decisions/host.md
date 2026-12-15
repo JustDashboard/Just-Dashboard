@@ -132,8 +132,9 @@ grey figures over a table, and nothing that moved. Online and Not running went t
 the table's head, Errored in its tone and drawn only while there is one; Restarts summed every
 application's counter since PM2 last reset it, so the one worker crash-looping hid inside a
 number — it is the table's first row now, its unstable restarts in red under the count, which
-rises when it moves; and Memory, one figure for all of them, is the band's
-(`components/procs/pm2-band.tsx`): the Processes band drawn for PM2 alone, each application —
+rises when it moves; and Memory, one figure for all of them, was the band's
+(`components/procs/pm2-band.tsx` (removed), taken out with `BarReading` in #722: the table's columns and its
+foot say it, the toolbar's Order menu ranks by each application's total, and its Application menu narrows to one application's instances, where the press did): the Processes band drawn for PM2 alone, each application —
 a cluster summed into one — a span of one bar the size of the host beside everything else in
 use, a press narrowing the table to it. Each row's uptime ticks between polls, from a start held
 across them so it never steps back; memory is drawn against the limit PM2 restarts the
@@ -163,6 +164,10 @@ and the most memory on Live's bar the size of the machine, and a third block of 
 the last units to start, stop, finish or fail since the boot settled, each a tick on the last day,
 with its time, a failure saying why on the line and a restart in progress shimmering. Each is a
 bar reading (§10), where they were rows under a `ShareBar` until 0.8.5. A press opens the unit.
+The band went with `BarReading` in #722 (14 Dec 2026): who is busiest is the table's columns and the
+toolbar's Order menu (`busy-order-menu.tsx`, most processor or most memory, at every width), and
+what changed is the line's *N changed in the last day*, the same menu's *Recently changed* and each row's state and how long it has
+been in it.
 The figures are systemd's own, read from each unit's cgroup by the list
 route, so a service's share is every process it started. The table took Live's fixed columns
 and its figure-beside-a-bar readings, and its state column says how long a unit has been in its
@@ -282,7 +287,9 @@ record.
 Packages took the same exit in 0.7.1 at the operator's request. Installed is a fact in the
 identity and a count on its view; by-hand and dependencies are scope chips; Updates is its view's
 count, the security chip and the band's Updates waiting; On disk heads the software band. The band
-(`components/packages/software-band.tsx`) is two bar readings (§10). On disk is Processes' question
+(`components/packages/software-band.tsx` (removed)) was two bar readings (§10) until #722 (14 Dec 2026), when
+`BarReading` was removed: the installed size became the identity's fact, the press that narrowed to
+a software group the Software menu in Installed's toolbar, and the upgrades the line's menu. On disk is Processes' question
 applied to installed software: the five largest products, or archive sections for packages no
 product names, as spans of one bar of the installed size in the disk measurement's hue, with every
 other package in one muted span. Its figures glide on arrival and to a new inventory; a press
@@ -373,7 +380,7 @@ is failing first, in its tone and with the word for how it fell over (*Out of me
 it has been up, and its memory over its processor this second. Memory orders them, not the
 processor, whose reading jumps between frames, and the order holds until one clearly passes the one
 above (`settleOrder`, which moved to `lib/settle-order.ts` so the cards do not depend on the band's
-model; `bar-reading-model.ts` re-exports it until `BarReading` goes). The order drawn while the
+model). The order drawn while the
 readings are on their way is not held: the first frame sorts the cards, so the five are the busiest
 from the start (`heldOrder`). A card near its memory limit (85%) says how near in words, in amber,
 where the colour and a title alone said nothing on a phone. A stopped card says its exit in
