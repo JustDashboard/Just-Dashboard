@@ -331,21 +331,6 @@ var (
 	appDomainTXTEvery = 2 * time.Second
 )
 
-// UseAppDomainDNSForTest answers the TXT wait's lookups from the functions
-// given, for a test in another package, and restores the real ones.
-func UseAppDomainDNSForTest(
-	ns func(context.Context, string) ([]*net.NS, error),
-	host func(context.Context, string) ([]net.IPAddr, error),
-	txt func(ctx context.Context, server, name string) ([]string, error),
-	every time.Duration,
-) (restore func()) {
-	pns, phost, ptxt, pevery := appDomainNSLookup, appDomainHostLookup, appDomainTXTQuery, appDomainTXTEvery
-	appDomainNSLookup, appDomainHostLookup, appDomainTXTQuery, appDomainTXTEvery = ns, host, txt, every
-	return func() {
-		appDomainNSLookup, appDomainHostLookup, appDomainTXTQuery, appDomainTXTEvery = pns, phost, ptxt, pevery
-	}
-}
-
 // WaitForAuthoritativeTXT returns once every nameserver of the zone name sits
 // in answers value at name, or fails when ctx ends first, saying which did
 // not. The zone's own servers are asked, never a resolver, because a resolver

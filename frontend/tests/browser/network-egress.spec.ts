@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import type { EgressGroup, EgressView } from "../../src/lib/network/egress"
 
 /**
@@ -1098,8 +1098,7 @@ test.describe("screenshots", () => {
   for (const width of [390, 1280]) {
     test.describe(`at ${width}`, () => {
       const shot = async (page: Page, name: string) => {
-        await risen(page)
-        await page.waitForTimeout(900)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/after-${name}-${width}.png`, fullPage: true })
       }
       test.beforeEach(async ({ page }) => {
@@ -1169,8 +1168,7 @@ test.describe("screenshots", () => {
       test(`the menu at ${width}`, async ({ page }) => {
         await openGroup(page, "providers")
         await menu(page)
-        await risen(page)
-        await page.waitForTimeout(600)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/after-group-menu-${width}.png` })
       })
     })

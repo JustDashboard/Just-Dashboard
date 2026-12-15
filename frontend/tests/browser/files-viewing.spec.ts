@@ -170,6 +170,7 @@ test("a file full of script, handlers and javascript: links renders inert", asyn
   await rendered.getByText("click me").click()
   await rendered.getByText("also me").click()
   await rendered.getByText("hover me").hover()
+  // Fixed wait for a non-event: no script in the rendered file runs.
   await page.waitForTimeout(200)
   expect(await page.evaluate(() => (window as { __pwned?: string }).__pwned)).toBeUndefined()
   expect(dialogs).toEqual([])

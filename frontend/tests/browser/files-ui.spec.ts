@@ -617,6 +617,7 @@ test.describe("native Files interactions", () => {
 
   test("record the Files workflow at desktop and phone widths", async ({ page }) => {
     const pause = async () => {
+      // Fixed wait: paces the Files interactions recording for whoever watches it.
       if (process.env.JD_FILES_INTERACTIONS_VIDEO === "1") await page.waitForTimeout(700)
     }
     await page.setViewportSize({ width: 1280, height: 960 })
@@ -779,6 +780,7 @@ test("Pause animations reaches a page already open: the selection bar arrives st
   await select.click()
   await expect(bar).toBeVisible()
   // Long enough for the 160ms glide it used to take, and then some.
+  // Fixed wait for a non-event: the bar does not glide in.
   await page.waitForTimeout(400)
   expect(await glides()).toEqual([])
 })
@@ -986,6 +988,7 @@ test("content search highlights matches, opens at the line and rejects stale res
   await input.fill("new")
   await expect(page.getByRole("option")).toContainText("new hello")
   await expect(page.getByRole("option").locator("mark")).toHaveText("new")
+  // Fixed wait for a non-event: the older search's answer does not land over the newer one.
   await page.waitForTimeout(750)
   await expect(page.getByRole("option")).not.toContainText("old hello")
   await input.press("Enter")
@@ -1924,6 +1927,7 @@ test("marquee autoscroll reaches off-screen entries and stops on release", async
   await page.mouse.up()
   await expect(page.locator("[data-file-marquee]")).toHaveCount(0)
   const stopped = await scroll.evaluate((el) => el.scrollTop)
+  // Fixed wait for a non-event: the listing stops scrolling with the pointer.
   await page.waitForTimeout(150)
   expect(await scroll.evaluate((el) => el.scrollTop)).toBe(stopped)
   await expect(listing.locator('[data-state="selected"]')).not.toHaveCount(0)

@@ -20,7 +20,7 @@ import (
 // build and ships the bundle compiled with the old one.
 //
 // The build-value guard closes that. One pass over every rendered recipe
-// (withBuildValueGuards, called by renderRecipeDockerfile for every recipe
+// (withBuildValueGuards, called by renderGuardedRecipe for every recipe
 // kind, so a language's renderer never has to know about it) finds each RUN
 // that mounts a secret and declares a build argument just before it:
 //

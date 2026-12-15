@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The Security section against a mocked API: every page renders its readings
@@ -1336,7 +1336,7 @@ test.describe("screenshots", () => {
           await mockSecurity(page)
           await page.goto(path)
           await loaded(page)
-          await page.waitForTimeout(400)
+          await stillFrame(page)
           const name = path.replace(/^\/(security|network)\/?/, "") || "overview"
           await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
           // The shell owns scrolling, so a full-page shot captures only the

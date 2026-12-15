@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { stillFrame } from "./risen"
 
 /**
  * The schema browser (`/databases/<id>/schema`) and the diagram
@@ -2461,7 +2462,7 @@ test("the schema and the diagram, state by state @shots", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockSchema(page, { graphs: GRAPHS })
     const shot = async (name: string) => {
-      await page.waitForTimeout(500)
+      await stillFrame(page)
       await page.screenshot({ path: `${shots}/after-${name}-${width}.png` })
     }
     await page.goto("/databases/1/schema?schema=public")

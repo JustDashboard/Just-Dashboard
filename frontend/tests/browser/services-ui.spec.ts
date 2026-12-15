@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
+import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
 /**
@@ -45,7 +46,9 @@ test("the page opens on the host, who is busy and what changed, with no tiles", 
   await expect(page.locator("[data-slot='host-identity']")).toContainText("nginx")
 })
 
-test("the Order menu ranks who is busiest, where the band did, and lets go", async ({ page }) => {
+test("the Order menu ranks who is busiest and what changed, where the band did, and lets go", async ({
+  page,
+}) => {
   await mockServices(page)
   await page.goto("/processes/services")
   const order = page.getByRole("button", { name: "Order: Failed first" })
@@ -60,7 +63,15 @@ test("the Order menu ranks who is busiest, where the band did, and lets go", asy
   await page.getByRole("menuitemradio", { name: "Most memory" }).click()
   await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
 
+  // What the line counts as changed in the last day, newest first: the
+  // restart in progress, then the failure, as the band's Recent block listed.
   await page.getByRole("button", { name: "Order: Most memory" }).click()
+  await page.getByRole("menuitemradio", { name: "Recently changed" }).click()
+  await expect
+    .poll(async () => (await rowNames(page)).slice(0, 2))
+    .toEqual(["redis-server.service", "postgresql.service"])
+
+  await page.getByRole("button", { name: "Order: Recently changed" }).click()
   await page.getByRole("menuitemradio", { name: "Failed first" }).click()
   await expect
     .poll(async () => (await rowNames(page)).slice(0, 2))
@@ -541,8 +552,10 @@ test.describe("on a phone", () => {
       "Limits and security",
       "Control",
     ]) {
-      await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click()
-      await page.waitForTimeout(150)
+      const chosen = page.getByRole("tab", { name: new RegExp(`^${tab}`) })
+      await chosen.click()
+      await expect(chosen).toHaveAttribute("aria-selected", "true")
+      await stillFrame(page)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       )

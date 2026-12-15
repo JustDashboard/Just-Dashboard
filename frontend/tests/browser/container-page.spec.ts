@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import { N8N, POSTGRES, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
 import { rowHeights } from "./row-heights"
+import { stillFrame } from "./risen"
 
 /**
  * One container's page after the 2026-10-08 overhaul, against n8n in a
@@ -335,6 +336,7 @@ test("the container's own events are one read, and none where no part of the pag
   await page.goto(`/docker/containers/${N8N}?tab=mounts`)
   await expect(page.getByRole("tab", { name: /Storage/ })).toHaveAttribute("data-state", "active")
   await expect(page.locator("[data-slot=host-identity]")).toContainText("Running")
+  // Fixed wait for a non-event: a running container's Storage asks nothing.
   await page.waitForTimeout(500)
   expect(reads).toEqual([])
 })
@@ -527,13 +529,17 @@ test("a container killed for memory opened directly never reads as stopped", asy
   })
   await mockContainerPage(page, { killed: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
+  const eventLog = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/v1/docker/events",
+  )
   await page.goto(`/docker/containers/${STANDALONE}`)
 
   const identity = page.locator("[data-slot=host-identity]")
   await expect(identity.getByText("Out of memory", { exact: true })).toBeVisible()
   await expect(identity.getByText("killed for memory", { exact: true })).toBeVisible()
-  // Past the event log's first read.
-  await page.waitForTimeout(3_000)
+  // Past the event log's first read, and the line drawn from it.
+  await eventLog
+  await stillFrame(page)
   const said = await page.evaluate(() => (window as unknown as { lineSaid: string[] }).lineSaid)
   expect(said.filter((word) => /Stopped/.test(word))).toEqual([])
   expect(said.at(-1)).toContain("Out of memory")

@@ -898,7 +898,7 @@ func (p *parsedStream) cannot(what string) {
 	p.unsupported = append(p.unsupported, what)
 }
 
-// ParseStreamSpec reads a stream file back so the form can edit it, with
+// parseStreamFile reads a stream file back so the form can edit it, with
 // whether the dashboard wrote it and what in it the form cannot express.
 //
 // It reads the file as nginx does, token by token, so a one-line file, two
@@ -907,11 +907,6 @@ func (p *parsedStream) cannot(what string) {
 // the old line reader dropped deny rules, extra upstream servers and every
 // directive it did not know, and saving then wrote a wider forward than the
 // one on disk.
-func ParseStreamSpec(name, content string) (*StreamSpec, bool, []string) {
-	p := parseStreamFile(name+".conf", content)
-	return &p.spec, p.managed, p.unsupported
-}
-
 func parseStreamFile(fileName, content string) parsedStream {
 	p := parsedStream{
 		spec:        StreamSpec{Name: strings.TrimSuffix(fileName, ".conf"), Protocol: "tcp", AllowFrom: []string{}},

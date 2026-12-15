@@ -343,6 +343,7 @@ test("a read of the old container that is gone as the replacement lands keeps th
   await recreate!()
   await oldRead!()
   await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)
+  // Fixed wait for a non-event: the late "gone" does not move the page off the replacement.
   await page.waitForTimeout(1500)
   await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)
 })

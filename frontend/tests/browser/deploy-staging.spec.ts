@@ -545,6 +545,43 @@ test("a fork's preview the server refuses says why and cannot be promoted", asyn
   await expect(confirm.getByRole("button", { name: "Promote to staging" })).toBeDisabled()
 })
 
+test("a preview refused twice for the same code shows both sentences", async ({ page }) => {
+  await mockProject(page)
+  await mockStaging(page)
+  await page.route("**/api/v1/deploy/7/pull-requests", (route) =>
+    json(route, projectPullRequests(false)),
+  )
+  // The same code twice: staging deploys another repository, and the image
+  // does not fit staging's plan either.
+  await page.route("**/api/v1/deploy/7/environments/13/promotion?**", (route) =>
+    json(route, {
+      ...previewReading,
+      blockers: [
+        {
+          code: "preview_promotion_incompatible",
+          message:
+            "PR #42's preview cannot be promoted into staging: staging deploys another repository",
+        },
+        {
+          code: "preview_promotion_incompatible",
+          message:
+            "PR #42's preview cannot be promoted into staging: PR #42's preview image runs Next.js's standalone server, which has none of the application's tools or files",
+        },
+      ],
+    }),
+  )
+  await page.goto("/deploy/7")
+  await page
+    .getByRole("list", { name: "Pull requests" })
+    .getByRole("button", { name: "More actions for #42" })
+    .click()
+  await page.getByRole("menuitem", { name: "Promote to staging" }).click()
+  const confirm = page.getByRole("dialog", { name: "Promote PR #42 to staging" })
+  await expect(confirm.getByText("staging deploys another repository")).toBeVisible()
+  await expect(confirm.getByText("runs Next.js's standalone server")).toBeVisible()
+  await expect(confirm.getByRole("button", { name: "Promote to staging" })).toBeDisabled()
+})
+
 test("staging's overview names the pull request its live release was promoted from", async ({
   page,
 }, testInfo) => {

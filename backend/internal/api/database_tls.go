@@ -590,8 +590,6 @@ func (s *Server) handleDBTLSUpdate(w http.ResponseWriter, r *http.Request) error
 // dbTLSVolume is the volume that holds a container's certificate.
 func dbTLSVolume(container string) string { return container + dbTLSVolumeSuffix }
 
-func hasDBTLSMount(spec *dockerx.ContainerSpec) bool { return mountSource(spec) != "" }
-
 // dbTLSVolumeLabel marks a volume this dashboard made for a connection's
 // certificate, with the connection's id. It is what lets a volume of the same
 // name that somebody else made be left alone.

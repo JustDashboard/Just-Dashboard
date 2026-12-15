@@ -295,7 +295,7 @@ func validateNodeRecipeContent(content []byte, files nodeRootFiles, config Build
 	if result.resolution.TypeCheckBeside && !nextBuildIsPlain(manifest.Scripts, config.BuildCommand) {
 		result.resolution.TypeCheckBeside = false
 	}
-	result.serving = planNodeServing(manifest, result, config)
+	result.serving = planNodeServing(manifest, files, result, config)
 	if result.name != "sveltekit" {
 		return result, nil
 	}
@@ -382,6 +382,48 @@ func (f nodeInstallFacts) inputsWith(lockfiles []string) []string {
 	return append(inputs, f.workspaceManifests...)
 }
 
+// nodeImageLayout is what a Node server's runtime stage holds: the serving
+// the image runs, its command, the standalone copy when it runs Next.js's
+// standalone server, and whether its node_modules leave development
+// dependencies out.
+type nodeImageLayout struct {
+	serving    nodeServing
+	start      string
+	standalone []string
+	prune      bool
+}
+
+// planNodeImageLayout decides nodeImageLayout once, for the Dockerfile and
+// for what the prepared build records of it (nodeImageFactsOf).
+func planNodeImageLayout(recipe selectedRecipe, config BuildPlanConfig) nodeImageLayout {
+	plan := recipe.nodeInstall
+	workdir := "/app"
+	if recipe.member != "" {
+		workdir = "/app/" + recipe.member
+	}
+	serving := recipe.node.serving
+	if serving.start != "" && (plan.yarnPnP || len(plan.image.runtimeRuns) > 0) {
+		// Next.js cannot trace a Plug'n'Play install into a standalone
+		// server, and the plan's runtime steps run over the whole
+		// application, so the plan's own next start serves and the build
+		// writes no standalone server.
+		serving = nodeServing{startTools: serving.startTools, keptTasks: serving.keptTasks}
+	}
+	// The image runs the standalone server in place of a start command that
+	// is next start alone (frameworks_next_standalone.go).
+	start := config.StartCommand
+	if serving.start != "" {
+		start = serving.start
+	}
+	standalone := nodeStandaloneCopy(start, workdir)
+	if len(plan.image.runtimeRuns) > 0 {
+		standalone, start = nil, config.StartCommand
+	}
+	// Anything else ships the build's node_modules without what nothing the
+	// server runs needs (build_node_prune.go).
+	return nodeImageLayout{serving: serving, start: start, standalone: standalone, prune: standalone == nil && nodePrunes(plan)}
+}
+
 // renderNodeDockerfile renders the Node recipe: an optional toolchain stage
 // with the plan's pinned manager releases (and Bun beside Node), a build
 // stage that installs as planned and runs the build command in the
@@ -396,13 +438,10 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 		binPath = workdir + "/node_modules/.bin:" + binPath
 	}
 	defaults := recipe.node.resolution.nodeFrameworkDefaults
-	serving := recipe.node.serving
 	command := strings.TrimSpace(config.BuildCommand)
 	output := strings.TrimSpace(config.OutputDirectory)
-	standalone := nodeStandaloneCopy(config.StartCommand, workdir)
-	if len(plan.image.runtimeRuns) > 0 {
-		standalone = nil
-	}
+	layout := planNodeImageLayout(recipe, config)
+	serving, start, standalone, prune := layout.serving, layout.start, layout.standalone, layout.prune
 	// A Next.js build gets its type check in a stage beside the compile
 	// (build_node_typecheck.go): the install and the source go into a stage
 	// both start from.
@@ -439,9 +478,12 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 		}
 		bound := boundToBuild(config.Secrets)
 		if typeCheck {
+			lines = append(lines, nextTypeCheckStage(plan, config.cache, buildSecrets, bound, prebuild)...)
+		}
+		if typeCheck || serving.adapter {
 			// Only the build names the adapter: the type check stage never
 			// has the file, and next typegen would fail to load it.
-			lines = append(lines, nextTypeCheckStage(plan, config.cache, buildSecrets, bound, prebuild)...)
+			lines = append(lines, nextAdapterLine(typeCheck, serving.adapter))
 			plan.buildEnv.framework = append(slices.Clone(defaults.BuildEnv), nodeEnvDefault{nextAdapterEnv, nextAdapterPath})
 		}
 		lines = append(lines, plan.buildRun(mounts, command, bound))
@@ -471,6 +513,11 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 	if strings.TrimSpace(config.StartCommand) == "" {
 		return nil, fmt.Errorf("%w: Node service recipe requires a start command", ErrUnsupportedBuilder)
 	}
+	modules := "build"
+	if prune {
+		modules = nodeModulesStage
+		lines = append(lines, nodePruneLines(serving.startTools)...)
+	}
 	lines = append(lines, "FROM "+base)
 	if packages := plan.image.runtimePackages; len(packages) > 0 {
 		lines = append(lines, nodePackagesLine(plan.family, packages))
@@ -484,11 +531,16 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 	for _, env := range append(append(append([]string(nil), plan.image.runtimeEnv...), nodeServerRuntimeEnv(recipe.node.name, defaults.Env)...), serving.runtimeEnv...) {
 		lines = append(lines, "ENV "+env)
 	}
+	if prune && len(serving.startTools) > 0 {
+		// The image scan files what these reach under the tools the start
+		// command runs, not development tools shipped with the server.
+		lines = append(lines, "LABEL "+nodeStartToolsLabel+"=\""+strings.Join(serving.startTools, " ")+"\"")
+	}
 	if standalone != nil {
 		// The standalone server carries its own traced node_modules.
 		lines = append(lines, standalone...)
 	} else {
-		lines = append(lines, nodeModulesCopy(recipe.member)...)
+		lines = append(lines, nodeModulesCopy(recipe.member, modules)...)
 	}
 	if typeCheck {
 		// The image waits for the type check, so a type error still fails
@@ -498,7 +550,7 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 	for _, run := range plan.image.runtimeRuns {
 		lines = append(lines, "RUN "+run)
 	}
-	return append(lines, shellCMD(config.StartCommand)), nil
+	return append(lines, shellCMD(start)), nil
 }
 
 // nodeInstallStage renders what the Node recipe, a site generator's

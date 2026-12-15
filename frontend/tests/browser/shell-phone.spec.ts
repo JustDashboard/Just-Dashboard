@@ -372,6 +372,7 @@ test.describe("Pause animations", () => {
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused")
     await expect.poll(() => moving(page)).toEqual([])
     // Held, not sampled at a lucky moment.
+    // Fixed wait for a non-event: nothing starts moving again.
     await page.waitForTimeout(400)
     expect(await moving(page)).toEqual([])
 

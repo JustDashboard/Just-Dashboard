@@ -34,8 +34,9 @@ func TestNextStandaloneShipsOnlyItsServer(t *testing.T) {
 	}, nil)
 	assertDockerfile(t, runtime, []string{
 		"ENV HOSTNAME=0.0.0.0\n",
-		"COPY --from=build /app/.next/standalone /app/.next/standalone\n" + `CMD ["/bin/sh","-c","node .next/standalone/server.js"]`,
-	}, []string{"node_module[s]", "COPY --from=build --exclude", "COPY --from=build /app /app"})
+		"COPY --from=build /app/.next/standalone/node_module[s] /app/.next/standalone/node_modules/\n" +
+			"COPY --from=build --exclude=node_modules /app/.next/standalone /app/.next/standalone\n" + `CMD ["/bin/sh","-c","node .next/standalone/server.js"]`,
+	}, []string{"COPY --from=build /app/node_module[s]", "/app /app", "AS modules"})
 }
 
 // A workspace member's standalone server is written under its own path,
@@ -71,12 +72,16 @@ func TestNextStandaloneMemberStartsItsServerUnderItsPath(t *testing.T) {
 	}
 	assertDockerfile(t, prepared.DockerfilePreview, []string{
 		"RUN test -f /app/apps/web/.next/standalone/apps/web/server.js",
-		"COPY --from=build /app/apps/web/.next/standalone /app/apps/web/.next/standalone\n",
-	}, []string{"node_module[s]"})
+		"COPY --from=build /app/apps/web/.next/standalone/node_module[s] /app/apps/web/.next/standalone/node_modules/\n" +
+			"COPY --from=build /app/apps/web/.next/standalone/apps/web/node_module[s] /app/apps/web/.next/standalone/apps/web/node_modules/\n" +
+			"COPY --from=build --exclude=node_modules --exclude=apps/web/node_modules /app/apps/web/.next/standalone /app/apps/web/.next/standalone\n",
+	}, []string{"COPY --from=build /app/node_module[s]", "/app /app"})
 }
 
-// An existing plan keeps next start, and its whole image; preflight says
-// the standalone server is there until the start command runs it.
+// An existing plan's start command is never rewritten. next start alone
+// runs the standalone server in the image, and preflight says nothing of
+// it; a start command that does more keeps next start and the whole
+// application, and preflight names the standalone server.
 func TestNextStandaloneLeavesAStoredStartCommandAlone(t *testing.T) {
 	t.Parallel()
 	files := standaloneNextTree(nil)
@@ -85,7 +90,8 @@ func TestNextStandaloneLeavesAStoredStartCommandAlone(t *testing.T) {
 		start   string
 		suggest bool
 	}{
-		{"npx next start", true}, {"npm run start", true}, {"node .next/standalone/server.js", false},
+		{"npx next start", false}, {"npm run start", true}, {"node .next/standalone/server.js", false},
+		{"npx prisma migrate deploy && npx next start", true},
 	} {
 		plan := BuildPlanConfig{Method: BuildRecipe, Recipe: "node", BuildCommand: candidate.BuildCommand, StartCommand: test.start}
 		item := findingByCode(preflightFindings(nodeDraft(result), nodeTestConfiguration(plan), dockerHost, false), "next_standalone_start")
@@ -95,8 +101,13 @@ func TestNextStandaloneLeavesAStoredStartCommandAlone(t *testing.T) {
 	}
 	prepared := prepareNode(t, files, BuildPlanConfig{BuildCommand: "npm run build", StartCommand: "npx next start"})
 	assertDockerfile(t, prepared.DockerfilePreview, []string{
+		"COPY --from=build --exclude=node_modules /app/.next/standalone /app/.next/standalone\n",
+		`CMD ["/bin/sh","-c","node .next/standalone/server.js"]`,
+	}, []string{"next-adapter.mjs", "COPY --from=build /app/node_module[s]"})
+	prepared = prepareNode(t, files, BuildPlanConfig{BuildCommand: "npm run build", StartCommand: "npx prisma migrate deploy && npx next start"})
+	assertDockerfile(t, prepared.DockerfilePreview, []string{
 		"COPY --from=build /app/node_module[s] /app/node_modules/\nCOPY --from=build --exclude=node_modules /app /app\n",
-		`CMD ["/bin/sh","-c","npx next start"]`,
+		`CMD ["/bin/sh","-c","npx prisma migrate deploy \u0026\u0026 npx next start"]`,
 	}, []string{"COPY --from=build /app/.next/standalone"})
 }
 

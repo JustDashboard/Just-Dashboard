@@ -206,17 +206,6 @@ func (c renewalConf) leaf() (*x509.Certificate, error) {
 	return readLeaf(path)
 }
 
-// readCertbotLineages is what `certbot certificates` printed, without asking
-// certbot. A lineage whose certificate cannot be read is listed with the
-// reason, since it is still one certbot will try to renew.
-func readCertbotLineages(dir string) ([]CertbotCert, error) {
-	confs, err := readRenewalConfs(dir)
-	if err != nil {
-		return []CertbotCert{}, err
-	}
-	return lineagesFrom(confs), nil
-}
-
 func lineagesFrom(confs []renewalConf) []CertbotCert {
 	certs := []CertbotCert{}
 	for _, conf := range confs {
@@ -501,7 +490,8 @@ func readLeaf(path string) (*x509.Certificate, error) {
 // directory at a test's own, and certbot's logs at <letsencrypt>/logs, and
 // forgets which certbot was found, for handler tests that run as an
 // ordinary user with a certbot of their own on PATH. Production never calls
-// this.
+// this; it is not in a _test.go file because internal/api's and
+// internal/deploy's tests call it too.
 func UseCertificateDirsForTest(letsencrypt, imported string) (restore func()) {
 	previousLetsencrypt, previousImported, previousLogs := letsencryptDir, importedDir, certbotLogsDir
 	letsencryptDir, importedDir, certbotLogsDir = letsencrypt, imported, filepath.Join(letsencrypt, "logs")

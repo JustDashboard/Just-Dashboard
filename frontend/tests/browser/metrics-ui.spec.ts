@@ -342,6 +342,7 @@ test("workspace: a pinned moment has readings, adjacent samples and a precise lo
   await expect(page.getByRole("status", { name: "" }).filter({ hasText: "Pinned" })).toBeVisible()
   await expect(chart.locator("[data-pinned-reading]")).toBeVisible()
   if (recordWorkspace) {
+    // Fixed wait: paces the workspace recording for whoever watches it.
     await page.waitForTimeout(700)
     await page.screenshot({ path: testInfo.outputPath("metrics-pinned.png") })
   }
@@ -353,6 +354,7 @@ test("workspace: a pinned moment has readings, adjacent samples and a precise lo
     .getByRole("link", { name: "Logs around this moment" })
     .getAttribute("href")
   expect(previous).not.toEqual(initial)
+  // Fixed wait: paces the workspace recording for whoever watches it.
   if (recordWorkspace) await page.waitForTimeout(700)
   const question = new URL(previous!, "http://localhost").searchParams
   expect(question.get("source")).toBe("journal:")
@@ -366,6 +368,7 @@ test("workspace: a pinned moment has readings, adjacent samples and a precise lo
   await expect(page.getByRole("link", { name: "Logs around this moment" })).toBeVisible()
   await page.mouse.move(0, 0)
   await expect(page.getByRole("link", { name: "Logs around this moment" })).toBeVisible()
+  // Fixed wait: paces the workspace recording for whoever watches it.
   if (recordWorkspace) await page.waitForTimeout(700)
   await page.getByRole("button", { name: "Release moment" }).click()
   await expect(page.getByRole("link", { name: "Logs around this moment" })).toHaveCount(0)

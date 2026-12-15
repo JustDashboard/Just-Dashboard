@@ -399,6 +399,27 @@ describe("what the overview says", () => {
     expect(originOf({ ...npmGlob, origin: undefined })).toBe("base")
   })
 
+  test("a tool the start command runs is its own origin, with nothing to do", () => {
+    const started = { ...esbuild, dependency: "start", origin: "start" }
+    const kept = {
+      ...quiet,
+      summary: { ...quiet.summary, fixable: [started, npmGlob] },
+      origins: {
+        app: counts({ medium: 1 }),
+        start: counts({ critical: 3, high: 54, medium: 84, low: 7 }),
+        development: counts(),
+        base: counts({ high: 10, medium: 19, low: 5 }),
+      },
+    }
+    expect(overviewLead(kept)).toEqual({
+      title: "Nothing high or worse to fix in release 1",
+      where:
+        "183 known: 1 in your app's packages, 148 in tools the start command runs and 34 in the node:22-alpine base image.",
+    })
+    expect(scanActions(kept)).toEqual([])
+    expect(originOf({ ...started, origin: undefined })).toBe("start")
+  })
+
   test("an own package with no fix yet is said, not counted as something to do", () => {
     const unfixed = { ...npmGlob, fromBase: false, origin: "app", fixed: undefined, path: "app/x" }
     expect(

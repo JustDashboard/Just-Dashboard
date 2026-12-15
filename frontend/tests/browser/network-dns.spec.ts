@@ -12,7 +12,7 @@ import {
   rolledBack,
   type Refusal,
 } from "./network-dns-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The DNS and Traffic pages against a mocked API (`network-dns-fixture.ts`):
@@ -1118,14 +1118,19 @@ test.describe("screenshots", () => {
       test(`/network/traffic peers at ${width}`, async ({ page }) => {
         await open(page, "/network/traffic")
         await page.getByRole("button", { name: "caddy: who it talks to" }).click()
-        await page.waitForTimeout(1200)
-        await page.getByRole("region", { name: "Who caddy talks to" }).scrollIntoViewIfNeeded()
-        await page.waitForTimeout(600)
+        const peers = page.getByRole("region", { name: "Who caddy talks to" })
+        await expect(peers.getByText("203.0.113.77")).toBeVisible()
+        await peers.scrollIntoViewIfNeeded()
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/traffic-peers-${width}.png` })
       })
       test(`/network/traffic charts at ${width}`, async ({ page }) => {
         await open(page, "/network/traffic", { charts: true })
-        await page.waitForTimeout(3000)
+        // The page's reads have landed, the live ring among them, before the
+        // picture: stillFrame alone does not wait for a read still out.
+        await loaded(page)
+        await expect(page.getByRole("region", { name: "Bandwidth by device" })).toBeVisible()
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/traffic-charts-${width}.png` })
       })
       for (const path of ["/network/traffic"]) {
@@ -1134,7 +1139,7 @@ test.describe("screenshots", () => {
           // them can be walked without the browser being busy drawing them.
           await open(page, path)
           await loaded(page)
-          await page.waitForTimeout(2200)
+          await stillFrame(page)
           const name = path.replace(/^\/network\//, "")
           // The page scrolls inside the shell, so a full-page capture is only
           // the window: walk down it a screen at a time, from the top.
@@ -1153,7 +1158,7 @@ test.describe("screenshots", () => {
             }, to)
           await scroll(0)
           for (let part = 1; part <= 10; part++) {
-            await page.waitForTimeout(300)
+            await stillFrame(page)
             await page.screenshot({ path: `${dir}/${name}-${width}-${part}.png` })
             if (!(await scroll("next"))) break
           }

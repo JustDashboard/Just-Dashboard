@@ -89,16 +89,6 @@ func SingleStatementFor(driver Driver, query string) (*SQLStatement, error) {
 	return &statements[0], nil
 }
 
-// SingleStatement is SingleStatementFor with no engine named, which reads the
-// text by the strictest rules.
-func SingleStatement(query string) (string, error) {
-	st, err := SingleStatementFor("", query)
-	if err != nil {
-		return "", err
-	}
-	return st.SQL, nil
-}
-
 // explainLeaders are the statements a plan can be asked for. EXPLAIN options
 // never come from the caller: `(ANALYZE) DELETE …` leads with a word that is
 // not in this list, so a plan request cannot be turned into an execution.
@@ -128,9 +118,6 @@ func ClassifyFor(driver Driver, query string) Risk {
 	}
 	return WorstRisk(statements)
 }
-
-// Classify is ClassifyFor with no engine named.
-func Classify(query string) Risk { return ClassifyFor("", query) }
 
 // WorstRisk folds the statements of a script into the one verdict its
 // capability check uses.

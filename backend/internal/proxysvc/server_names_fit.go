@@ -57,9 +57,6 @@ const (
 	maxServerNamesHash   = 65536
 	// defaultServerNamesHash is nginx's own server_names_hash_max_size.
 	defaultServerNamesHash = 512
-	// assumedCacheLine is what nginx rounds a bucket size up to on the hosts
-	// the dashboard runs on (x86-64 and arm64 report 64).
-	assumedCacheLine = 64
 	// fitRounds bounds the tests one fit runs: the max-size form can take a
 	// raise of either directive, and each is a test of its own.
 	fitRounds = 6
@@ -98,12 +95,6 @@ func readHashRefusal(res *ValidationResult) (hashRefusal, bool) {
 // NGX_HASH_ELT_SIZE plus the pointer that ends the bucket, on a 64-bit build.
 func serverNameBytes(length int) int {
 	return alignUp(length+2, 8) + 16
-}
-
-// bucketFits says whether a bucket of size, as nginx rounds it, takes a name
-// of length characters.
-func bucketFits(size, length int) bool {
-	return alignUp(size, assumedCacheLine) >= serverNameBytes(length)
 }
 
 // bucketFor is the bucket the dashboard writes for a longest name of length

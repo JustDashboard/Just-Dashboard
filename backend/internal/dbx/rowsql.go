@@ -27,12 +27,6 @@ import (
 // then executes what it produced; the editing routes bind their values, and
 // that is not negotiable.
 
-// RowInsertSQL renders a row as an INSERT statement for the engine it came
-// from, so pasting it into that engine's own client works unaltered.
-func RowInsertSQL(driver Driver, schema, table string, row map[string]any) (string, error) {
-	return rowInsertSQL(driver, schema, table, nil, row)
-}
-
 // rowInsertSQL renders one row. columns is the table as its catalogue has it,
 // or nil where nobody read it: with it the statement names the columns in the
 // table's own order and writes a number as a number, and without it the
@@ -134,14 +128,10 @@ func numberLiteral(driver Driver, column Column, v any) (string, bool) {
 	return "", false
 }
 
-// RowsInsertSQL renders several rows, one statement each. Separate statements
+// rowsInsertSQL renders several rows, one statement each. Separate statements
 // rather than a multi-row VALUES list: the rows in a selection do not
 // necessarily share a column set, and a partial paste of separate statements
 // still gets most of the rows in.
-func RowsInsertSQL(driver Driver, schema, table string, rows []map[string]any) (string, error) {
-	return rowsInsertSQL(driver, schema, table, nil, rows)
-}
-
 func rowsInsertSQL(driver Driver, schema, table string, columns []Column, rows []map[string]any) (string, error) {
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -154,13 +144,13 @@ func rowsInsertSQL(driver Driver, schema, table string, columns []Column, rows [
 	return strings.Join(out, "\n"), nil
 }
 
-// TableRowsInsertSQL is RowsInsertSQL for rows of a table the server can be
+// TableRowsInsertSQL renders rows of a table the server can be
 // asked about: the columns in the order the table has them, and the numbers
 // of its numeric columns written as numbers.
 //
 // The catalogue is read for that and nothing else, and reading it is best
 // effort. A server that does not answer, a table this account cannot see and
-// a nil pool all leave the statement as RowsInsertSQL writes it — still one
+// a nil pool all leave the statements written from the values alone — still one
 // the engine accepts — because what was asked for is text for a clipboard,
 // and a row already on the page should not need its server to be copied.
 func TableRowsInsertSQL(ctx context.Context, db *sql.DB, driver Driver, schema, table string, rows []map[string]any) (string, error) {
@@ -236,8 +226,4 @@ func formatFloat(f float64) string {
 		return "NULL"
 	}
 	return strconv.FormatFloat(f, 'g', -1, 64)
-}
-
-func quoteLiteral(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }

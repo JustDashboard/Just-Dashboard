@@ -734,3 +734,9 @@ func TestSystemdTime(t *testing.T) {
 		}
 	}
 }
+
+// parseEnvFile is parseEnvFileChecked without whether systemd takes the file.
+func parseEnvFile(body string) map[string]string {
+	vars, _ := parseEnvFileChecked(body)
+	return vars
+}

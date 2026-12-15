@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { stillFrame } from "./risen"
 
 /**
  * The Trash, undo and the index-backed Find, against a mocked API.
@@ -600,22 +601,22 @@ for (const width of [1440, 390]) {
     }
     await page.keyboard.press("Delete")
     await expect(page.getByRole("dialog")).toBeVisible()
-    await page.waitForTimeout(400)
+    await stillFrame(page)
     await page.screenshot({ path: `${shots}/confirm-${width}.png` })
     await page.getByRole("dialog").getByRole("button", { name: "Move to Trash" }).click()
     await expect(page.getByText("Moved notes.md to the Trash")).toBeVisible()
-    await page.waitForTimeout(400)
+    await stillFrame(page)
     await page.screenshot({ path: `${shots}/undo-notice-${width}.png` })
     await page.goto("/files/trash")
     await expect(page.locator("tr[data-trash-item]")).toHaveCount(4)
-    await page.waitForTimeout(400)
+    await stillFrame(page)
     await page.screenshot({ path: `${shots}/trash-${width}.png` })
     await page
       .locator(`tr[data-trash-item='${"b2".padEnd(32, "0")}']`)
       .getByRole("button", { name: "old-release", exact: true })
       .click()
     await expect(page.getByText(/Deleted 3 days ago/)).toBeVisible()
-    await page.waitForTimeout(400)
+    await stillFrame(page)
     await page.screenshot({ path: `${shots}/trash-details-${width}.png` })
     if (width < 1024) {
       await page
@@ -628,7 +629,7 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("Control+p")
     await page.getByRole("dialog").getByRole("combobox").fill("notes")
     await expect(page.getByRole("dialog").getByRole("status")).toContainText("index from")
-    await page.waitForTimeout(400)
+    await stillFrame(page)
     await page.screenshot({ path: `${shots}/find-${width}.png` })
   })
 }

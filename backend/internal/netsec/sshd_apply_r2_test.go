@@ -672,3 +672,15 @@ func TestAMatchBlockCountsTheKeywordsOfWhatItIncludes(t *testing.T) {
 		t.Fatal("a line under a Match was read as the global value")
 	}
 }
+
+// matchUsers is the account names a block's one User criterion lists, when
+// every one is a plain name (parseMatchCriteria). sshd takes the quotes off a
+// quoted name, so `"deploy"` is deploy, and reading it as another name would
+// let a swap with a block for deploy through: it reads as anybody.
+func matchUsers(criteria string) ([]string, bool) {
+	c, ok := parseMatchCriteria(criteria)
+	if !ok || !c.usersKnown {
+		return nil, false
+	}
+	return c.users, true
+}
