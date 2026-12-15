@@ -224,6 +224,7 @@ test.describe("a folder that follows the disk", () => {
     await openFiles(page)
     await expect.poll(() => mock.checks, { timeout: 8000 }).toBeGreaterThan(1)
     const reads = mock.listReads
+    // Fixed wait for a non-event: the listing is not read again while nothing changed.
     await page.waitForTimeout(2500)
     expect(mock.listReads).toBe(reads)
     mock.entries = [entry("remote.txt"), entry("from-elsewhere.txt")]

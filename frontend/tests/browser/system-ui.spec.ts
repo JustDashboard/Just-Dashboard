@@ -335,12 +335,14 @@ test("workspace: mobile audit navigation respects input and sidebar focus", asyn
   await page.keyboard.press("ArrowDown")
   await expect(rows.nth(1).locator("[data-workspace-primary]")).toBeFocused()
   if (recordWorkspace) {
+    // Fixed wait: paces the workspace recording for whoever watches it.
     await page.waitForTimeout(700)
     await page.screenshot({ path: testInfo.outputPath("audit-phone.png") })
   }
   await page.keyboard.press("?")
   await expect(page.getByRole("dialog", { name: "Audit shortcuts" })).toBeVisible()
   await expect(page.getByRole("dialog")).toContainText("Open item")
+  // Fixed wait: paces the workspace recording for whoever watches it.
   if (recordWorkspace) await page.waitForTimeout(700)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)

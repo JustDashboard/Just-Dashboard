@@ -7,7 +7,7 @@ import {
   summaryOf,
   type DatabaseMock,
 } from "./database-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * A database's home: this engine's control panel, and the verbs that start,
@@ -2096,7 +2096,7 @@ test("the home, state by state, for the pull request @shots", async ({ page }) =
   const shot = async (name: string, width: number) => {
     // Bounded: a state whose reads are held never goes idle.
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
-    await page.waitForTimeout(600)
+    await stillFrame(page)
     const view = page.viewportSize()!
     const more = await page.evaluate(() => {
       let most = 0
@@ -2108,7 +2108,7 @@ test("the home, state by state, for the pull request @shots", async ({ page }) =
     })
     if (more > 0) {
       await page.setViewportSize({ width, height: Math.min(view.height + more, 6000) })
-      await page.waitForTimeout(300)
+      await stillFrame(page)
     }
     await page.screenshot({ path: `${dir}/after-home-${name}-${width}.png`, fullPage: true })
     if (more > 0) await page.setViewportSize(view)

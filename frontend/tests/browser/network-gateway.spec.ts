@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The Gateway and Protection pages against a mocked API
@@ -34,7 +35,7 @@ test.describe("screenshots", () => {
         test(`${path} at ${width}`, async ({ page }) => {
           await open(page, path)
           await loaded(page)
-          await page.waitForTimeout(1500)
+          await stillFrame(page)
           const name = path.replace(/^\/network\//, "")
           await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
           for (let part = 1; part <= 8; part++) {
@@ -49,7 +50,7 @@ test.describe("screenshots", () => {
               return true
             })
             if (!moved) break
-            await page.waitForTimeout(300)
+            await stillFrame(page)
             await page.screenshot({ path: `${dir}/${name}-${width}-scroll-${part}.png` })
           }
         })
@@ -58,12 +59,12 @@ test.describe("screenshots", () => {
       test(`the forward editor and the blocklist dialog at ${width}`, async ({ page }) => {
         await open(page, "/network/gateway")
         await page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
-        await page.waitForTimeout(600)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/gateway-forward-${width}.png` })
         await page.keyboard.press("Escape")
         await page.goto("/network/protection")
         await page.getByRole("button", { name: "New blocklist" }).click()
-        await page.waitForTimeout(600)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/protection-blocklist-${width}.png` })
       })
     })

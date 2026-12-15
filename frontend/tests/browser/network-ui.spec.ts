@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { loaded, mockNetwork, type Mutation } from "./network-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The Network section against a mocked API (`network-fixture.ts`): every page
@@ -35,7 +36,7 @@ test.describe("screenshots", () => {
           await mockNetwork(page)
           await page.goto(path)
           await loaded(page)
-          await page.waitForTimeout(1500)
+          await stillFrame(page)
           const name = path.replace(/^\/network\/?/, "") || "overview"
           await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
           for (let part = 1; part <= 6; part++) {
@@ -50,7 +51,7 @@ test.describe("screenshots", () => {
               return true
             })
             if (!moved) break
-            await page.waitForTimeout(300)
+            await stillFrame(page)
             await page.screenshot({ path: `${dir}/${name}-${width}-scroll-${part}.png` })
           }
         })

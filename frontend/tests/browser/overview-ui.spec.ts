@@ -177,6 +177,7 @@ test("a reading several components need is asked for once on load", async ({ pag
     page.locator('[data-slot="host-identity"]').getByText("atlas", { exact: true }),
   ).toBeVisible()
   await expect.poll(() => asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
+  // Fixed wait for a non-event: nothing is asked a second time.
   await page.waitForTimeout(1000)
   expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(1)
   expect(asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
