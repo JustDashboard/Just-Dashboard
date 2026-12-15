@@ -57,13 +57,12 @@ const FIRST_VISIT: Shape = { forwards: 2, nat: 1 }
  * repair of the dashboard's own admission rules and the refresh are behind
  * the menu.
  *
- * Then the forwards and the NAT entries as lit cards, each with its state as
- * a word in a column of its own and opening the editor it is changed in; what
- * each kind has carried is its section's own total, at the head's far end. A
- * firewall that will not let the gateway write (firewalld, or another table
- * that drops forwarded traffic) is said above them with the rule to add, and the commands are off. The reverse proxy, TCP and UDP streams and
- * certificates are not here: they are lit cards into Proxy & TLS, where their
- * engine lives.
+ * Then the forwards and the NAT entries as lit cards, each with its state as a word in a column of
+ * its own and opening the editor it is changed in; what each kind has carried is its section's own
+ * total, at the head's far end. A firewall that will not let the gateway write (firewalld, or
+ * another table that drops forwarded traffic) is said above them with the rule to add, and the
+ * commands are off. The reverse proxy, TCP and UDP streams and certificates are not here: they are
+ * lit cards into Proxy & TLS, where their engine lives.
  *
  * It opened on a block of sentences about policy, then a picture of each
  * forward and NAT entry wired through this server (until 0.9.3, #721: the

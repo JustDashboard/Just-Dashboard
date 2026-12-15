@@ -215,11 +215,11 @@ function WaitingUpstream() {
 }
 
 /**
- * What listens on port 53 of this host, each as the program it is: the stub,
- * and any DNS server or ad-blocker other machines and containers can ask.
- * Whether this host sends its own lookups to one is decided by the upstreams
- * above, where the same address shows as its mark. An ad-blocker the page found takes its own mark and says so; one
- * that is installed but not answering is drawn with what is missing.
+ * What listens on port 53 of this host, each as the program it is: the stub, and any DNS server or
+ * ad-blocker other machines and containers can ask. Whether this host sends its own lookups to one
+ * is decided by the upstreams above, where the same address shows as its mark. An ad-blocker the
+ * page found takes its own mark and says so; one that is installed but not answering is drawn with
+ * what is missing.
  *
  * Every node stands on four lines, so a grid of them is level whichever of
  * them is an ad-blocker.

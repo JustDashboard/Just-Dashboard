@@ -55,16 +55,14 @@ const VIEW_PANE = "pt-6"
 /**
  * One egress group, as a place of its own.
  *
- * Every group used to be laid out in full on the list, about a thousand
- * pixels each. Its page opens the way a project's does: the identity line
- * with the member carrying its traffic as the state, Run simulation as the
- * one command and every other verb in the `⋯` — fail over, fail back,
- * enable or disable, automation, edit and remove, each confirmed as it
- * always was; the line's facts say the traffic its policy selects (when its
- * route was last decided is the Decisions view's first record). Under it its members, its decisions and its
- * simulation as views in the address (`?tab=`). A picture of the group wired
- * to its members stood over Members until 0.9.3 (#721); the members' table
- * says each one's tier, state and path.
+ * Every group used to be laid out in full on the list, about a thousand pixels each. Its page opens
+ * the way a project's does: the identity line with the member carrying its traffic as the state,
+ * Run simulation as the one command and every other verb in the `⋯` — fail over, fail back, enable
+ * or disable, automation, edit and remove, each confirmed as it always was; the line's facts say
+ * the traffic its policy selects (when its route was last decided is the Decisions view's first
+ * record). Under it its members, its decisions and its simulation as views in the address
+ * (`?tab=`). A picture of the group wired to its members stood over Members until 0.9.3 (#721); the
+ * members' table says each one's tier, state and path.
  *
  * From `xl` the list stands beside it (`EgressRail`); Alt+↑ and Alt+↓ walk
  * it and the view on screen goes with you. On a phone the page is one pane

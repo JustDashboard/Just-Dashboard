@@ -96,8 +96,9 @@ function dotTone(stream: StreamEntry): DotTone {
  * the port as the service its number is, its name, what kind of forward it
  * is, where it goes and who may reach it, its state at the end — and its
  * verbs above it; then its views as the view strip, with the view in
- * the address (`?tab=`). The Overview draws the forward (port, nginx, the
- * servers behind it) and what it carried as reading lines; Clients ranks who
+ * the address (`?tab=`). The Overview says what it carried as reading lines
+ * (the forward, port through nginx to the servers behind it, was a wiring
+ * picture over them until 0.9.3, #721; the line says where it goes); Clients ranks who
  * connected, with the rule that turns one away a press from it; Connected
  * now lists the TCP sockets nginx holds; Settings is the form, as a settings
  * column with one floating save bar.

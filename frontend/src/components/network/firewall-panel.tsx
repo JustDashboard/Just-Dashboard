@@ -96,14 +96,13 @@ type PanelProps = {
 /**
  * What may reach this machine, and the controls that change it.
  *
- * The page opens on the firewall as a project's page opens on the project:
- * its name on the mark of the filter it drives, whether it is enforcing beside it, the switch that
- * decides that and Add rule at the line's end, Reset and Refresh behind the
- * menu. Then what the log says the rules did, as two lines that narrow the
- * log (`firewall-log-readings.tsx`); the ways in a change may never take away; the rules in the order the firewall reads
- * them; the defaults they fall through to, as one settings section whose
- * edits are staged and saved together by the page's one save bar; how the
- * host is filtered; what was changed from here; and the firewall's own log.
+ * The page opens on the firewall as a project's page opens on the project: its name on the mark of
+ * the filter it drives, whether it is enforcing beside it, the switch that decides that and Add
+ * rule at the line's end, Reset and Refresh behind the menu. Then what the log says the rules did,
+ * as two lines that narrow the log (`firewall-log-readings.tsx`); the ways in a change may never
+ * take away; the rules in the order the firewall reads them; the defaults they fall through to, as
+ * one settings section whose edits are staged and saved together by the page's one save bar; how
+ * the host is filtered; what was changed from here; and the firewall's own log.
  *
  * Seven tiles stood under a picture of the inbound path (gone in 0.9.3, #721:
  * the Rules table says the same ports in the order they are read). The rule

@@ -67,12 +67,12 @@ export function useRouteLookup({ target, source, mark }: RouteQuestion): RouteLo
 }
 
 /**
- * The decision's question: where does a packet to this address go. One field
- * where the page had two — "Ask the kernel" under the decision and a target
- * filter over the tables — because they asked the same thing. What is typed
- * narrows the routes to those covering it, and one address is also put to
- * the kernel, the rule that leads to its table saying so in the decision. The packet's source and mark sit behind the field: they are for
- * the question a policy rule raises, which is the rarer one.
+ * The decision's question: where does a packet to this address go. One field where the page had two
+ * — "Ask the kernel" under the decision and a target filter over the tables — because they asked
+ * the same thing. What is typed narrows the routes to those covering it, and one address is also
+ * put to the kernel, the rule that leads to its table saying so in the decision. The packet's
+ * source and mark sit behind the field: they are for the question a policy rule raises, which is
+ * the rarer one.
  */
 export function TargetField({
   question,
