@@ -194,7 +194,7 @@ test("the routing page lights the rule that answers this browser", async ({ page
   await expect(page.getByRole("switch", { name: "IPv4 forwarding" })).toBeDisabled()
 })
 
-test("a peer opens its sheet and shows its QR code again", async ({ page }) => {
+test("a peer opens its page and shows its QR code again", async ({ page }) => {
   await mockNetwork(page, [], {
     overrides: {
       "/network/vpn/wireguard/wg0/peers/1/config": {
@@ -206,7 +206,8 @@ test("a peer opens its sheet and shows its QR code again", async ({ page }) => {
   })
   await page.goto("/network/vpn")
   await page.getByRole("button", { name: "Open Ana's phone" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Show QR code" }).click()
+  await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/1$/)
+  await page.getByRole("button", { name: "Show QR code" }).click()
   await expect(page.getByRole("img", { name: /QR code for Ana's phone/ })).toBeVisible()
 })
 
