@@ -77,7 +77,7 @@ export function FirewallLogReadings({
               : `at ${limited.join(", ")}`
         }
         onPress={counts.onLimited}
-        label="Show the lines a limit turned away"
+        label="Rate-limited, show the lines a limit turned away"
       >
         {counts.limited === undefined ? (
           <NoReading>Reading the log…</NoReading>

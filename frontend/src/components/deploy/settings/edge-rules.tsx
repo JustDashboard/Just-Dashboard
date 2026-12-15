@@ -257,7 +257,7 @@ export function EdgeRulesForm({
           canAdmin ? (
             <ChoiceList aria-label="Edge rules">
               <ChoiceRow
-                verb="Add the first rule"
+                verb="Add a rule"
                 onSelect={() => setRules([newEdgeRule([])])}
                 leading={
                   <WirePlaceholder size="sm">

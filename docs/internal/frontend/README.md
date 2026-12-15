@@ -18,7 +18,8 @@
    reader.
 5. **Run the spec.** `scripts/test-changed.sh` runs `design-system.spec.ts` for any UI change, and
    `axe-gate.spec.ts` for a change to any page it opens, which is every route: it fails on a
-   serious or critical axe result, less the elements `axe-known.ts` lists by route and rule. It
+   serious or critical axe result, less the elements `axe-known.ts` lists by route and rule (none
+   since 14 Dec 2026). It
    also runs the specs that open the page. Then look at it at 1440 and at 390 on a touch device.
 
 ## The pages

@@ -476,7 +476,7 @@ test.describe("DNS", () => {
     await page.getByRole("tab", { name: "Services" }).click()
     await expect(page.getByText("AdGuard Home")).toBeVisible()
     await expect(page.getByRole("button", { name: /Connect|Inspect|Refresh/ })).toHaveCount(0)
-    await expect(page.getByRole("link", { name: /web page on port 3000/ })).toBeVisible()
+    await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
 
     await page.getByRole("button", { name: "DNS actions" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Refresh"])
@@ -488,11 +488,12 @@ test.describe("DNS", () => {
     await open(page, "/network/dns?tab=services", {
       overrides: { "/network/dns/": dnsViewManaged },
     })
-    await expect(page.getByRole("link", { name: "Deploy a DNS filter" })).toHaveAttribute(
-      "href",
-      "/deploy/new",
-    )
-    await page.getByRole("button", { name: "Show the ad-blocking resolvers" }).click()
+    await expect(
+      page.getByRole("link", { name: "Run AdGuard Home or Pi-hole: deploy one" }),
+    ).toHaveAttribute("href", "/deploy/new")
+    await page
+      .getByRole("button", { name: "Use an ad-blocking upstream: show the resolvers" })
+      .click()
     await expect(page).toHaveURL(/tab=settings#dns-upstreams$/)
     await expect(page.getByRole("button", { name: /^AdGuard DNS/ })).toBeInViewport()
   })
@@ -502,7 +503,7 @@ test.describe("DNS", () => {
   }) => {
     await open(page, "/network/dns?tab=services")
     // The ad-blocker's own page is a link on the address this browser used.
-    await expect(page.getByRole("link", { name: /web page on port 3000/ })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /^Open :3000/ })).toHaveAttribute(
       "href",
       "http://127.0.0.1:3000",
     )

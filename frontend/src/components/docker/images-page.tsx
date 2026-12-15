@@ -331,7 +331,7 @@ export function ImagesPage() {
             outdated > 0 ? (
               <VerdictButton
                 pressed={state === "outdated"}
-                label={`Only the ${plural(outdated, "image")} with an update`}
+                label={`${plural(outdated, "update")} available, only those images`}
                 onPress={toggleOutdated}
               >
                 <Status verdict="warning" label={`${plural(outdated, "update")} available`} />

@@ -242,7 +242,9 @@ export function DeployVersionDialog({
                   ? release.id === deployment.liveReleaseId
                   : run.id === project.liveRun?.id ||
                     Boolean(live && commit.sha.startsWith(live.slice(0, 12)))
-                const verb = `Use ${commit.sha.slice(0, 7)}`
+                // Named by its subject first, the words the row shows (WCAG 2.5.3).
+                const short = commit.sha.slice(0, 7)
+                const verb = commit.subject ? `${commit.subject}, use ${short}` : `Use ${short}`
                 return (
                   <ChoiceRow
                     key={commit.sha}

@@ -8,6 +8,7 @@ import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SpotlightBorder } from "@/components/ui/spotlight-border"
+import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 
 /**
@@ -218,39 +219,47 @@ export function ChoiceRow({
       >
         {disabled ? (
           <span className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}>{title}</span>
-        ) : href ? (
-          <Link
-            data-workspace-item={workspaceItem?.id}
-            data-workspace-name={workspaceItem?.name}
-            href={href}
-            aria-label={verb}
-            onClick={(event) => event.stopPropagation()}
-            className={cn(
-              CHOICE_ROW_TITLE,
-              "block max-w-full min-w-0 truncate rounded-sm text-left focus-ring",
-            )}
-          >
-            {title}
-          </Link>
         ) : (
-          <button
-            data-workspace-item={workspaceItem?.id}
-            data-workspace-name={workspaceItem?.name}
-            type="button"
-            aria-label={verb}
-            // The row's own handler already fires on the pointer; this one
-            // is for the keyboard and must not run the action twice.
-            onClick={(event) => {
-              event.stopPropagation()
-              press.go()
-            }}
-            className={cn(
-              CHOICE_ROW_TITLE,
-              "block max-w-full min-w-0 truncate rounded-sm text-left focus-ring",
+          // The press is laid over the title rather than wrapped round it: a
+          // title holds more than its name (a `Tag`, a kind, a port), and a
+          // press named by its verb ("Open ens3") round "ens3 bridge" held
+          // words its name did not, so a voice user who says what they see
+          // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
+          // The title stays readable unless the verb says every word of it.
+          <span className="relative block max-w-full min-w-0">
+            <span
+              aria-hidden={nameSays(verb, title) || undefined}
+              className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}
+            >
+              {title}
+            </span>
+            {href ? (
+              <Link
+                data-workspace-item={workspaceItem?.id}
+                data-workspace-name={workspaceItem?.name}
+                data-slot="choice-press"
+                href={href}
+                aria-label={verb}
+                onClick={(event) => event.stopPropagation()}
+                className="absolute inset-0 rounded-sm focus-ring"
+              />
+            ) : (
+              <button
+                data-workspace-item={workspaceItem?.id}
+                data-workspace-name={workspaceItem?.name}
+                data-slot="choice-press"
+                type="button"
+                aria-label={verb}
+                // The row's own handler already fires on the pointer; this one
+                // is for the keyboard and must not run the action twice.
+                onClick={(event) => {
+                  event.stopPropagation()
+                  press.go()
+                }}
+                className="absolute inset-0 rounded-sm focus-ring"
+              />
             )}
-          >
-            {title}
-          </button>
+          </span>
         )}
         {description && (
           // A literal in mono inside the line (an address, a URL) is set

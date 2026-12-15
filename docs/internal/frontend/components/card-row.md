@@ -28,12 +28,13 @@ pull requests, a drawing with its preview.
 
 - `leading`: the thing drawn as itself (`ProductLogo size="sm"`, a `ProjectMark`, a `KindTile`, an
   avatar).
-- `title` with `verb`: the title is the `<button>` (or the `Link` with `href`) and `verb` is its
-  accessible name, "Edit api-production" (§12). The verb holds every word the title shows (WCAG
-  2.5.3, label in name; `axe-gate.spec.ts` reads it): "Open ens3" over a title that reads "ens3"
-  passes, and the same verb over "ens3 Ethernet" fails, because a voice user says what they see. A
-  word that says more about the thing (its kind as a `Tag`, its stack, its protocol) goes in
-  `description` or `trailing`, outside the control, or into the verb as well.
+- `title` with `verb`: the title's press is an empty `<button>` (or `Link` with `href`) laid over
+  it, and `verb` is its accessible name, "Edit api-production" (§12). The verb holds the thing's
+  name, the first words the title shows (WCAG 2.5.3, label in name), because a voice user says what
+  they see: "Open ens3" over "ens3" with a `bridge` tag beside it passes, and "Open Traffic" over
+  "Requests" does not. Axe cannot read a name against words it is laid over, so
+  `axe-gate.spec.ts` checks the first run of words under every press laid over its words itself. A word that says more about the thing (its kind as a `Tag`, its port) may
+  stay out of the verb.
 - `description`: one line under the title; `columns` sets them side by side for a list read down its
   columns.
 - `trailing`: readings and inline controls (a `Status`, a meter, a `Switch`), then the arrow where
@@ -111,9 +112,12 @@ a long one. A description may wrap on a phone where the sentence *is* the thing 
 
 ## Accessibility
 
-The title control carries the verb; an arrow, where one is drawn, is `aria-hidden`; the actions are
-their own controls and their presses never reach the card. A `ChoiceList` takes an `aria-label`
-when the page has more than one.
+The title control carries the verb. It is an empty link or button laid over the title
+(`data-slot="choice-press"`), not a wrapper round it, so a title with more words than the verb says
+(a `Tag`, a port) does not break label in name; the title's words are hidden from a screen reader
+only where the verb says every one of them (`nameSays`). An arrow, where one is drawn, is
+`aria-hidden`; the actions are their own controls and their presses never reach the card. A
+`ChoiceList` takes an `aria-label` when the page has more than one.
 
 ## Example
 

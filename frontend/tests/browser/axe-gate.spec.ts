@@ -516,10 +516,11 @@ async function settle(page: Page) {
  * A11Y-05, label in name (WCAG 2.5.3): a control whose `aria-label` does not
  * begin with the words it shows, so a person who speaks the words they see
  * is not understood. The shell's were fixed in 0.9.0 (the account card, the
- * search); the pages' own are most of them from three shared rows: a rail's
- * row (`components/rail.tsx`, named by `label` over its title), a
- * `ChoiceRow`'s link (named by its `verb`, "Open ens3", over a title with
- * more words in it) and the process and service tables' row links.
+ * search); the pages' own, most of them from three shared rows — a rail's row
+ * (`components/rail.tsx`), a `ChoiceRow`'s link (named by its `verb`, "Open
+ * ens3", over a title with more words in it) and the process and service
+ * tables' row links — were fixed by 14 Dec 2026 (#738, #728): each press is
+ * laid over its words, or named by them first. `KNOWN` lists none today.
  */
 const FINDING: Record<string, string> = {
   "label-content-name-mismatch": "A11Y-05",
@@ -551,7 +552,7 @@ function steady(name: string): string {
 /**
  * Every serious or critical violation axe finds, with every node it names.
  * Each node is named as the element it is, its tag and its `aria-label`
- * (`button "Where this event came from"`), which is what `KNOWN` holds it by:
+ * (`button "Show the 16 events"`), which is what `KNOWN` holds it by:
  * axe's own target is a CSS path, and for one node in five it is made of
  * Tailwind classes, child positions or React's generated ids, which a restyle
  * or another render order changes. A node with no label of its own keeps
@@ -592,6 +593,65 @@ async function serious(page: Page): Promise<Violation[]> {
       why: node.failureSummary?.split("\n").slice(1, 3).join(" ").trim(),
     })),
   }))
+}
+
+/**
+ * The presses laid over their words (`ChoiceRow`, `RankList`, a `StatButton`
+ * tile, a `ReadingLine`, a backup's run) whose
+ * name leaves out the first words they lie over: the thing's own name, as
+ * "ens3" is in "ens3 bridge". Axe cannot see these: an empty link has no
+ * content to compare its name with, so a row named "Open Traffic" over
+ * "Requests" passed it while a person who says "Requests" was not understood
+ * (WCAG 2.5.3). A press is one of these when it is empty, named, and drawn
+ * out of the flow over its holder at more than a pixel, and only the words
+ * it is drawn over are read, so a form's `sr-only` submit and a rail's edge
+ * toggle are not. The rest of the words under a press (a `Tag`, a port) may
+ * stay out of its name; the first run may not. Words the page does not draw
+ * (a phone's half of a responsive pair) are not read.
+ */
+async function unspoken(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    const says = (name: string[], run: string[]) =>
+      run.length === 0 ||
+      name.some((_, at) => run.every((word, offset) => name[at + offset] === word))
+    const presses = [...document.querySelectorAll("a[aria-label], button[aria-label]")].filter(
+      (press) =>
+        press.childNodes.length === 0 &&
+        getComputedStyle(press).position === "absolute" &&
+        press.checkVisibility() &&
+        press.getBoundingClientRect().width > 1,
+    )
+    const found: string[] = []
+    for (const press of presses) {
+      const holder = press.parentElement
+      if (!holder) continue
+      let first = ""
+      const box = press.getBoundingClientRect()
+      // Only words the press is drawn over: a rail's edge toggle sits beside
+      // the sidebar's words, not on them.
+      const under = (node: Node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const at = range.getBoundingClientRect()
+        // Where the words start: a truncated title runs on past the press.
+        const x = at.left + Math.min(1, at.width / 2)
+        const y = at.top + at.height / 2
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+      }
+      const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (press.contains(node) || !node.parentElement?.checkVisibility() || !under(node)) continue
+        const text = node.textContent?.trim() ?? ""
+        if (words(text).length === 0) continue
+        first = text
+        break
+      }
+      const name = press.getAttribute("aria-label") ?? ""
+      if (!says(words(name), words(first))) found.push(`"${name}" over "${first}"`)
+    }
+    return found
+  })
 }
 
 /** How many of each element fail each rule. */
@@ -664,6 +724,7 @@ async function gate(page: Page, key: string, url: string) {
       .filter((entry) => entry.found > entry.known)
   })
   expect(fresh, `serious or critical axe violations on ${url}`).toEqual([])
+  expect(await unspoken(page), `presses on ${url} not named by the words they lie over`).toEqual([])
   const fixed = gone()
   expect(
     fixed.map(

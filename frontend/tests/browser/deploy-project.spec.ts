@@ -1722,7 +1722,7 @@ test("Deploy a specific version offers what the project deployed and names what 
   // The live commit, taken from its row, is deployed exactly.
   const live = dialog.getByRole("listitem").filter({ hasText: "Retry checkout" })
   await expect(live.getByText("Live", { exact: true })).toBeVisible()
-  await dialog.getByRole("button", { name: "Use a12bc34", exact: true }).click()
+  await dialog.getByRole("button", { name: /use a12bc34$/i }).click()
   await expect(field).toHaveValue(sha)
   await expect(dialog.getByRole("button", { name: "Use a12bc34, selected" })).toBeVisible()
   await expect(dialog.getByText("commit", { exact: true })).toBeVisible()

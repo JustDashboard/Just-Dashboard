@@ -953,7 +953,7 @@ test.describe("groups", () => {
 
   test("the line's verdict narrows the rows to what reaches root", async ({ page }) => {
     await open(page, "/system-users/groups")
-    await page.getByRole("button", { name: "Only the groups that reach root" }).click()
+    await page.getByRole("button", { name: /reach root, only those groups$/ }).click()
     await expect(cards(page)).toHaveCount(3)
     await expect(cards(page).filter({ hasText: "developers" })).toHaveCount(0)
     await page.getByRole("button", { name: /^All/ }).click()

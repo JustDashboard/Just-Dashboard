@@ -179,7 +179,7 @@ export function EBPFPrograms() {
                       <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
                         <Link
                           href={programHref(p.id, known)}
-                          aria-label={`Open program ${p.id}`}
+                          aria-label={`${p.name || "unnamed"}, program ${p.id}`}
                           className="min-w-0 truncate rounded-sm underline-offset-4 focus-ring hover:underline"
                         >
                           {p.name ? (

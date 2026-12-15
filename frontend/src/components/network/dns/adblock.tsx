@@ -127,7 +127,7 @@ export function Adblock({
                             href={`http://${window.location.hostname}:${blocker.webPort}`}
                             target="_blank"
                             rel="noreferrer"
-                            aria-label={`Open ${blocker.name}'s web page on port ${blocker.webPort}`}
+                            aria-label={`Open :${blocker.webPort}, ${blocker.name}'s web page`}
                           >
                             <span className="max-sm:hidden">Open </span>:{blocker.webPort}
                             <External aria-hidden />
@@ -175,7 +175,7 @@ export function Adblock({
         index={0}
         leading={<ProductLogos ids={["adguard", "mullvad"]} />}
         title="Use an ad-blocking upstream"
-        verb="Show the ad-blocking resolvers"
+        verb="Use an ad-blocking upstream: show the resolvers"
         description="AdGuard DNS and Mullvad drop ad and tracker lookups for every program on this server. Nothing runs here."
         onSelect={onUpstreams}
       />
@@ -183,7 +183,7 @@ export function Adblock({
         index={1}
         leading={<ProductLogos ids={["adguard", "pihole"]} />}
         title="Run AdGuard Home or Pi-hole"
-        verb="Deploy a DNS filter"
+        verb="Run AdGuard Home or Pi-hole: deploy one"
         description="Just Dashboard does not host one itself; it deploys the one you pick as a project, and it shows up here once it answers on port 53."
         href="/deploy/new"
       />

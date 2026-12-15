@@ -119,7 +119,7 @@ export function OverviewLogs({
               <ChoiceRow
                 leading={<ProductLogo size="sm" fallback={ChartActivity} />}
                 title="Requests"
-                verb="Open Traffic"
+                verb="Open Requests in Traffic"
                 description={hourWords(traffic)}
                 href="/proxy/traffic"
               />
@@ -128,7 +128,7 @@ export function OverviewLogs({
               <ChoiceRow
                 leading={<ProductLogo size="sm" fallback={Warning} />}
                 title="Errors"
-                verb="Open the error logs"
+                verb="Open Errors in Traffic"
                 description={
                   failures === undefined
                     ? "Every error log nginx writes"

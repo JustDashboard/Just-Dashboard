@@ -1389,7 +1389,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
       expect((await rows.nth(1).boundingBox())!.y - moved.y).toBe(second.y - first.y)
 
       // Removing is in the form's foot.
-      await form.getByRole("button", { name: "Edit release task Migrate the database" }).click()
+      await form.getByRole("button", { name: "Edit release task 2 Migrate the database" }).click()
       await sheet.getByRole("button", { name: "Remove", exact: true }).click()
       await expect(sheet).toHaveCount(0)
       await expect(rows).toHaveCount(1)
@@ -1430,7 +1430,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
     const tasks = page.getByRole("form", { name: "Release tasks" })
     await expect(tasks.getByRole("button", { name: "Add release task" })).toHaveCount(0)
     await expect(tasks.getByRole("button", { name: "Move up" })).toHaveCount(0)
-    await tasks.getByRole("button", { name: "Open release task Migrate the database" }).click()
+    await tasks.getByRole("button", { name: "Open release task 1 Migrate the database" }).click()
     await expect(sheet.getByLabel("Release task 1 command")).toHaveAttribute("readonly", "")
     await expect(sheet.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0)
   })
@@ -1544,7 +1544,7 @@ test.describe("Danger, Storage, Databases and Domains read at a glance", () => {
     const empty = form.getByRole("list", { name: "Edge rules" }).getByRole("listitem")
     await expect(empty).toHaveCount(1)
     await expect(empty).toContainText("No rules: every request reaches the application")
-    await form.getByRole("button", { name: "Add the first rule" }).click()
+    await form.getByRole("button", { name: "Add a rule" }).click()
     await expect(form.getByRole("listitem", { name: /^Rule 1:/ })).toBeVisible()
     await expect(saveBar(page)).toContainText("Edge rules")
     await saveBar(page).getByRole("button", { name: "Discard", exact: true }).click()
@@ -1561,7 +1561,7 @@ test.describe("Danger, Storage, Databases and Domains read at a glance", () => {
     )
     await page.reload()
     await expect(form.getByText("No rules: every request reaches the application.")).toBeVisible()
-    await expect(form.getByRole("button", { name: "Add the first rule" })).toHaveCount(0)
+    await expect(form.getByRole("button", { name: "Add a rule" })).toHaveCount(0)
   })
 
   test("Databases says what the last gate did on the backup section's head, with no empty section under the page", async ({

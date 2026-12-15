@@ -145,36 +145,67 @@ export function TileBand({ center, children }: { center?: boolean; children?: Re
  * same reason a link's is an arrow — a tile that washes on hover and says
  * nothing of what a press does is a surface that only reacts. `pressed` is
  * the figure's filter being the one on screen.
+ *
+ * `over` lays an empty press over the tile instead of wrapping it, for a
+ * `label` that says every word the tile shows. A `StatTile`'s parts are
+ * blocks with no space between them, so the words a wrapping press shows run
+ * together ("Errors2") and no name can contain them (axe's
+ * `label-content-name-mismatch`, WCAG 2.5.3). The tile is hidden from the
+ * accessibility tree then, because the name already says it.
  */
 export function StatButton({
   label,
   pressed,
   onClick,
+  over,
   children,
 }: {
   label: string
   pressed?: boolean
   onClick: () => void
+  over?: boolean
   children: React.ReactNode
 }) {
+  // A column, not a block: a button centres its content vertically, so a
+  // tile with no trend beside one with a trend sat half a line lower.
+  const column =
+    "group relative flex h-full w-full min-w-0 flex-col text-left [&_[data-slot=stat-tile]>p:last-child]:pr-5"
+  const funnel = (
+    <Filter
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute right-4 bottom-4 size-3.5 text-muted-foreground",
+        pressed ? "text-foreground" : cn(rowReveal(), "peer-focus-visible:opacity-100"),
+      )}
+    />
+  )
+  if (over) {
+    return (
+      <div className={column}>
+        <div aria-hidden className="flex h-full min-w-0 flex-col">
+          {children}
+        </div>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={label}
+          aria-pressed={pressed}
+          className="peer absolute inset-0 focus-ring-inset"
+        />
+        {funnel}
+      </div>
+    )
+  }
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       aria-pressed={pressed}
-      // A column, not a block: a button centres its content vertically, so a
-      // tile with no trend beside one with a trend sat half a line lower.
-      className="group relative flex h-full w-full min-w-0 flex-col text-left focus-ring-inset [&_[data-slot=stat-tile]>p:last-child]:pr-5"
+      className={cn(column, "focus-ring-inset")}
     >
       {children}
-      <Filter
-        aria-hidden
-        className={cn(
-          "absolute right-4 bottom-4 size-3.5 text-muted-foreground",
-          pressed ? "text-foreground" : rowReveal(),
-        )}
-      />
+      {funnel}
     </button>
   )
 }

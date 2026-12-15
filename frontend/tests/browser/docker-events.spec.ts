@@ -51,7 +51,7 @@ test("the containers table reads each container's state, failures and who", asyn
   // Nothing in the audit log or compose explains a `docker run` from a shell.
   await expect(
     row("uptime-kuma").getByRole("button", { name: "Where this event came from" }),
-  ).toHaveText("External")
+  ).toHaveText("External, where this event came from")
   // The polled copy, laid against the audit log, wins over the socket's.
   await expect(row("shop-api-1").getByText("operator")).toBeVisible()
   // A container Docker still lists is a link to its own page.

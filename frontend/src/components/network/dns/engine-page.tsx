@@ -421,7 +421,7 @@ function Engine({ account, id }: { account: number; id: string }) {
                                 <ChoiceRow
                                   key={one.id}
                                   title={dnsChangeName(one.request)}
-                                  verb={`Read DNS change ${one.id}`}
+                                  verb={`${dnsChangeName(one.request)}, read DNS change ${one.id}`}
                                   description={new Date(one.createdAt).toLocaleString()}
                                   trailing={<DNSReviewStatus state={one.state} />}
                                   onSelect={() => review(one)}

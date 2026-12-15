@@ -96,9 +96,11 @@ test("a retained review has an address, and Changes leads back to the list", asy
   await engine(page).getByRole("button", { name: "Changes", exact: true }).click()
   await expect(page).toHaveURL(/\?tab=changes$/)
   await expect(
-    engine(page).getByRole("button", { name: "Read DNS change change-fixture", exact: true }),
+    engine(page).getByRole("button", { name: /, read DNS change change-fixture$/ }),
   ).toBeVisible()
-  await engine(page).getByRole("button", { name: "Read DNS change change-fixture" }).click()
+  await engine(page)
+    .getByRole("button", { name: /, read DNS change change-fixture$/ })
+    .click()
   await expect(page).toHaveURL(/\?tab=changes&change=change-fixture$/)
   // Any other view leaves the review.
   await view(page, "Queries")

@@ -136,7 +136,11 @@ A new set is an exception the standard names first. A tile that is a destination
 when `label` is a node (a series key beside the word) or the bar measures something the label does
 not say: Metrics' Disk I/O figure is a rate, and its bar is "Disk busy". A tile's bar without a name
 is decoration, hidden from a screen reader. `StatGrid dense` sets two to a row on a phone; `framed`
-restores a box. `StatButton` adds `pressed` and the revealed funnel.
+restores a box. `StatButton` adds `pressed` and the revealed funnel. Its `label` starts with the
+words the tile shows, then says what a press does (label in name). `over` lays an empty press over
+the tile instead of wrapping it, and hides the tile behind it. The Logs insights use it because a
+`StatTile`'s parts are blocks with no space between them, so a wrapping press's words run together
+("Errors2") and no name can contain them.
 
 **Example.** `app/(dashboard)/metrics/page.tsx`.
 
