@@ -12,7 +12,6 @@ import {
 } from "@/lib/network/egress"
 import type { PollState } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
-import { relativeTime } from "@/lib/format"
 import { useViewState } from "@/lib/view-state"
 import { Fact } from "@/components/fact-line"
 import { Lifebuoy } from "@/components/icons"
@@ -60,9 +59,8 @@ const VIEW_PANE = "pt-6"
  * the way a project's does: the identity line with the member carrying its traffic as the state,
  * Run simulation as the one command and every other verb in the `⋯` — fail over, fail back, enable
  * or disable, automation, edit and remove, each confirmed as it always was; the line's facts say
- * the traffic its policy selects and, last, when its route was last decided (by whom on hover).
- * Under it its members, its decisions and its simulation as views in the address (`?tab=`).
- * A picture of the group wired to its members stood over Members until 0.9.3 (#721); the
+ * the traffic its policy selects. Under it its members, its decisions (opening on when its route
+ * was last decided) and its simulation as views in the address (`?tab=`). A picture of the group wired to its members stood over Members until 0.9.3 (#721); the
  * members' table says each one's tier, state and path.
  *
  * From `xl` the list stands beside it (`EgressRail`); Alt+↑ and Alt+↓ walk
@@ -285,18 +283,6 @@ function GroupIdentity({
             {group.runtime?.status === "verified" && (
               <Fact className="text-success" title={group.runtime.route}>
                 route verified
-              </Fact>
-            )}
-            {/* Not the Decisions view's newest record, which may be a hold, a
-                verify or a simulation: when the route itself was last chosen.
-                Last, and off a phone's line, so a long line clips it rather
-                than wrapping under the name. */}
-            {group.decidedAt && (
-              <Fact
-                className="max-sm:hidden"
-                title={`${new Date(group.decidedAt).toLocaleString()}${group.decidedBy ? ` by ${group.decidedBy}` : ""}`}
-              >
-                decided {relativeTime(group.decidedAt)}
               </Fact>
             )}
           </>

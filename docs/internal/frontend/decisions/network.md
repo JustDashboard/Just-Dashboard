@@ -26,10 +26,10 @@ table where it is read:
 - **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
   address and encryption (`resolver-chain.tsx`).
 - **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.
-- **An egress group**: `egress-picture.tsx` (removed); the policy it selects and when its route was
-  last decided (by whom on hover, off a phone's line) are identity facts, the members' table the
-  rest. The Decisions view's newest record is not that time: it can be a hold, a verify or a
-  simulation.
+- **An egress group**: `egress-picture.tsx` (removed); the policy it selects is an identity fact,
+  when its route was last decided and by whom the sentence the Decisions view opens on (on the
+  line it wrapped the facts beside the rail and on a tablet), the members' table the rest. The
+  record's newest entry is not that time: it can be a hold, a verify or a simulation.
 - **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
   each the last check's outcome (`external-services.tsx`).
 - **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines

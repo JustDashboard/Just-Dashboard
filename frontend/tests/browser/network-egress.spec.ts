@@ -597,13 +597,9 @@ test.describe("a group's page", () => {
     await expect(header(page).getByRole("button", { name: "Run simulation" })).toBeEnabled()
 
     // What the group does was a wiring picture until 0.9.3 (#721): the policy is a fact on
-    // the line, the members the table, and when its route was last decided the line's last
-    // fact, since the Decisions view's newest record may be a hold or a simulation.
+    // the line, the members the table, when its route was last decided the Decisions view's head.
     await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
     await expect(header(page)).toContainText("All traffic")
-    const decided = header(page).locator('[data-slot="fact"]', { hasText: /^decided / })
-    await expect(decided).toBeVisible()
-    await expect(decided).toHaveAttribute("title", /by egress monitor$/)
 
     const members = page.getByRole("table", { name: "Members of providers" })
     const a = members.getByRole("row", { name: "Member provider-a" })
@@ -649,6 +645,11 @@ test.describe("a group's page", () => {
     page,
   }) => {
     await openGroup(page, "providers", [], { tab: "decisions" })
+    // When the route was last chosen heads the record: its newest entry may be a hold or a
+    // simulation, so the record alone does not say it (the group's picture did until #721).
+    await expect(page.locator('[data-slot="egress-decided"]')).toContainText(
+      /^Its route was last decided .+ ago by egress monitor, at /,
+    )
     const decisions = page.getByRole("list", { name: "Decisions of providers" })
     await expect(decisions.getByText("Failover", { exact: true })).toBeVisible()
     await expect(decisions.getByText("Member down", { exact: true })).toBeVisible()
@@ -1024,8 +1025,6 @@ test.describe("a group's page", () => {
     await openGroup(page, "providers")
     await expect(page.locator('[data-slot="egress-rail"]')).toBeHidden()
     await expect(header(page).getByRole("button", { name: "Run simulation" })).toBeVisible()
-    // Off a phone's line, which it would wrap under the name.
-    await expect(header(page).locator('[data-slot="fact"]', { hasText: /^decided / })).toBeHidden()
     const items = await menu(page)
     await expect(items.getByRole("menuitem", { name: "Disable", exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
