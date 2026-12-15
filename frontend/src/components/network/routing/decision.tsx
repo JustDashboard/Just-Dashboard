@@ -4,6 +4,8 @@ import { useMemo, useState } from "react"
 import type { NetworkRouting } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ProductGlyph } from "@/components/product-logo"
+import { LogoGlyph } from "@/components/logo"
+import { Route as RouteGlyph } from "@/components/icons"
 import { WireMark } from "@/components/wire/wire"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Bone } from "@/components/bone"
@@ -27,9 +29,10 @@ import { AnswerLine, TargetField, type RouteLookup, type RouteQuestion } from ".
  * named only when model and kernel agree, and without that answer the older
  * inference from routes is said and labelled as such. With an address asked
  * about, the rule is named only where one rule alone leads to the table the
- * kernel named for it. A rule the dashboard made has its priority in the
- * brand's blue, the colour of where the reader is (§3); Tailscale's take its
- * logo.
+ * kernel named for it. Each rule's mark says whose it is: the dashboard's
+ * own mark, Tailscale's logo, or a route's glyph for the system's; a rule the
+ * dashboard made has its priority in the brand's blue, the colour of where
+ * the reader is (§3).
  */
 export function DecisionMap({
   routing,
@@ -115,25 +118,29 @@ export function DecisionMap({
                 <Row
                   key={`${rule.priority}:${rule.id}`}
                   data-answers={said ? "" : undefined}
+                  // The mark says whose rule it is, as the rules table's
+                  // Whose does; the priority is said once, in the title.
                   leading={
                     <WireMark tone="logo" size="sm">
                       {rule.owner === "tailscale" ? (
                         <ProductGlyph id="tailscale" />
+                      ) : rule.owner === "just-dashboard" ? (
+                        <LogoGlyph small className="h-3.5 w-auto text-brand" />
                       ) : (
-                        <span
-                          className={cn(
-                            "numeric font-mono text-micro",
-                            rule.managed && "text-brand",
-                          )}
-                        >
-                          {short(rule.priority)}
-                        </span>
+                        <RouteGlyph className="size-3.5 text-muted-foreground" aria-hidden />
                       )}
                     </WireMark>
                   }
                   title={
                     <>
-                      <span className="numeric text-muted-foreground">{rule.priority}</span>{" "}
+                      <span
+                        className={cn(
+                          "numeric",
+                          rule.managed ? "text-brand" : "text-muted-foreground",
+                        )}
+                      >
+                        {rule.priority}
+                      </span>{" "}
                       <span className="font-mono text-xs">
                         {ruleSelectors(rule).join(" ") || "everything"}
                       </span>
@@ -187,11 +194,6 @@ export function DecisionMapWaiting({ rules }: { rules: number }) {
       </div>
     </section>
   )
-}
-
-/** A priority short enough for a mark: 32766 is "32k". */
-function short(priority: number) {
-  return priority >= 10000 ? `${Math.round(priority / 1000)}k` : String(priority)
 }
 
 function defaultOf(routes: NetworkRouting["tables"][number]["routes"], family: RouteFamily) {
