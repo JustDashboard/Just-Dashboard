@@ -46,7 +46,7 @@ export function siblingSteps<K>(
     if (next !== undefined) open(next)
   }
   return {
-    previous: { disabled: at <= 0, run: () => go(-1) },
+    previous: { disabled: keys.length === 0 || at === 0, run: () => go(-1) },
     next: { disabled: keys.length === 0 || at >= keys.length - 1, run: () => go(1) },
   }
 }

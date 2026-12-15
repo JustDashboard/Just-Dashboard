@@ -63,7 +63,7 @@ the Overview, Interfaces and the live Traffic window show a dated "live throughp
 the retained ring stays drawn; the Overview's Throughput head also counts the newest reading's age
 on the browser clock and turns stale past three sampler intervals. A later namespaces poll failure
 keeps the list with its own dated warning; a single namespace whose devices could not be read says
-so in place, and the namespace sheet, device detail, bridge and readiness reads each keep their last
+so in place, and the namespace page, device detail, bridge and readiness reads each keep their last
 answer with a dated warning. Parts of those reads that did not arrive (`Reading` state unavailable,
 not_applicable or failed) are worded as such, never as empty lists.
 Historical traffic, namespace and BGP read errors are shown explicitly. Network write controls follow

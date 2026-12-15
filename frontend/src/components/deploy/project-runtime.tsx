@@ -9,7 +9,6 @@ import {
   Copy,
   Database,
   External,
-  Information,
   Layers,
   LockClosed,
   LockOpen,
@@ -79,7 +78,6 @@ import {
 import type { ConfirmFn } from "@/components/docker/shared"
 import { JobCard } from "@/components/backups/job-card"
 import { useProject } from "@/components/deploy/project-context"
-import { ServiceDetails } from "@/components/deploy/runtime-details"
 import {
   isImageDigest,
   mountTargetProduct,
@@ -231,7 +229,6 @@ export function ProjectRuntime() {
     refreshStats()
   }, [refreshProject, refreshContainers, refreshStats])
   const { pending, act } = useContainerControl(changed)
-  const [detailsId, setDetailsId] = useState<string>()
   // Where a service's release, state, CPU and memory stand beside its name and
   // leave the name some 240px: inside the project's own navigation that is
   // the extra-large width. Its ports and its id join them at the 2xl one.
@@ -296,7 +293,6 @@ export function ProjectRuntime() {
   const statFor = (id: string) =>
     (id === selected?.containerId && id === liveStat?.containerId ? liveStat.stats : undefined) ??
     polledStat(id)
-  const detailed = services.find((service) => service.containerId === detailsId)
   const productOf = (service: DeploymentRuntimeService) =>
     product(service.image ?? containerFor(service.containerId)?.image)
 
@@ -474,7 +470,6 @@ export function ProjectRuntime() {
                     act={act}
                     pending={pending[service.containerId]}
                     onChanged={changed}
-                    onDetails={() => setDetailsId(service.containerId)}
                   />
                 )
               })}
@@ -655,14 +650,9 @@ export function ProjectRuntime() {
         </Panel>
       )}
 
-      {/* Drawn here and not in a card: a press inside a dialog or a sheet
+      {/* Drawn here and not in a card: a press inside a dialog
           reaches the row it was opened from, and a card is a link. */}
       {dialog}
-      <ServiceDetails
-        service={detailed}
-        product={product(detailed?.image ?? containerFor(detailed?.containerId ?? "")?.image)}
-        onClose={() => setDetailsId(undefined)}
-      />
     </div>
   )
 }
@@ -825,7 +815,7 @@ function verbOf({ key, label, icon, run, progressive, danger }: ContainerVerb): 
  * name and the readings the next, and the state stays beside the name.
  *
  * An image that is only a digest is left out of the line, since it names
- * nothing, and "no health check" is Details' to say. One or two published
+ * nothing, and "no health check" is the container page's to say. One or two published
  * ports, with who can reach each, join the line from `xl`. What it has no room
  * for goes under it: more ports than that, every port below `xl`, and — for a
  * container that is restarting or has exited — Docker's reading of why. A card
@@ -858,7 +848,6 @@ function ServiceCard({
   act,
   pending,
   onChanged,
-  onDetails,
   index,
 }: {
   service: DeploymentRuntimeService
@@ -879,7 +868,6 @@ function ServiceCard({
   /** What the operator pressed on this container that is still in flight: "Stopping". */
   pending?: string
   onChanged: () => void
-  onDetails: () => void
   index: number
 }) {
   const router = useRouter()
@@ -906,12 +894,6 @@ function ServiceCard({
     }))
   const verbs: Verb[] = [
     ...lifecycle,
-    {
-      key: "details",
-      label: "Details",
-      icon: Information,
-      run: onDetails,
-    },
     {
       key: "logs",
       label: "Logs",
@@ -949,7 +931,7 @@ function ServiceCard({
   const current = container?.state === service.state ? container : undefined
   const word = stateWord(service.state)
   // How long it has been up and what its check says; "no health check" is
-  // Details' to say, not a line on every card.
+  // the container page's to say, not a line on every card.
   // A container Docker keeps restarting, or one the kernel killed for its
   // memory, says so on its card: a "Running" that has restarted forty times
   // is not the same reading as one that never has.

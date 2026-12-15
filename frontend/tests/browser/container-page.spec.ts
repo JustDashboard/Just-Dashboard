@@ -95,7 +95,7 @@ test("the overview says how it is reached in words and tables, not a picture", a
       .getByRole("button", { name: /proxy sites/ }),
   ).toHaveCount(0)
   await expect(page.getByText("The firewall cannot close a published port.")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Trace the path to port 9464/tcp" })).toHaveText(
+  await expect(page.getByRole("link", { name: "Trace the path to port 9464/tcp" })).toHaveText(
     "Trace",
   )
   const networks = page.getByRole("table").filter({ hasText: "Reached as" })

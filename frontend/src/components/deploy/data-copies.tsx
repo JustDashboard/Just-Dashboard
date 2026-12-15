@@ -26,7 +26,7 @@ import type {
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { Modal } from "@/components/modal"
-import { SidePanel } from "@/components/side-panel"
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
@@ -353,6 +353,12 @@ export function DataCopiesPanel({
                   trailing={
                     <>
                       <Status tone={status.tone} label={status.label} live={copyBusy(copy.state)} />
+                      <CopyComparison
+                        open={comparing?.id === copy.id}
+                        onOpenChange={(open) => !open && setComparing(undefined)}
+                        base={base}
+                        copy={copy}
+                      />
                       <VerbActions
                         dim
                         verbs={verbsOf(copy)}
@@ -374,12 +380,6 @@ export function DataCopiesPanel({
           onOpenChange={(open) => !open && setConnection(undefined)}
         />
       )}
-      <DataCopyComparisonSheet
-        open={Boolean(comparing)}
-        onOpenChange={(open) => !open && setComparing(undefined)}
-        base={base}
-        copy={comparing}
-      />
       {inPlace && (
         <RestoreInPlaceDialog
           copy={inPlace}
@@ -492,8 +492,14 @@ function CopyConnectionDialog({
  * The copy's tables beside the live database's, with their row counts: the
  * first question after a bad release is what it changed, and a table that
  * gained or lost rows since the release went live is where to look.
+ *
+ * A popover at the copy's row, where it was a sheet over the page until
+ * 0.9.3: a copy lives an hour or two and is not a place to send anybody, and
+ * the comparison is one table of counts read once, so it stands beside the
+ * row it is about rather than over the page (detail is a page; a reading this
+ * small is not one). Its name is the dialog's, so it is found as the sheet was.
  */
-export function DataCopyComparisonSheet({
+function CopyComparison({
   open,
   onOpenChange,
   base,
@@ -502,23 +508,38 @@ export function DataCopyComparisonSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
   base: string
-  copy?: DataCopy
+  copy: DataCopy
 }) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      {/* The row's end is where the menu that opened it stands. */}
+      <PopoverAnchor asChild>
+        <span aria-hidden className="size-0" />
+      </PopoverAnchor>
+      <PopoverContent
+        align="end"
+        aria-label={`${copy.name}: copy and live`}
+        className="max-h-(--radix-popover-content-available-height) w-[min(36rem,calc(100vw-2rem))] overflow-y-auto"
+        // The menu that opened it hands the focus back to its trigger as it
+        // closes, which is outside: that is not the reader leaving.
+        onFocusOutside={(event) => event.preventDefault()}
+      >
+        {open && <ComparisonBody base={base} copy={copy} />}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
   const result = usePoll(
-    (signal) => get<DataCopyComparison>(`${base}/${copy?.id}/comparison`, undefined, signal),
+    (signal) => get<DataCopyComparison>(`${base}/${copy.id}/comparison`, undefined, signal),
     0,
-    [base, copy?.id],
-    { enabled: open && Boolean(copy) },
+    [base, copy.id],
   )
   const comparison = result.data
   return (
-    <SidePanel
-      open={open}
-      onOpenChange={onOpenChange}
-      title={copy ? `${copy.name}: copy and live` : "Copy and live"}
-      description="Each table's row count in the copy beside the live database."
-      width="lg"
-    >
+    <div className="space-y-3">
+      <p className="text-body font-medium">{copy.name}: copy and live</p>
       {result.error ? (
         <ErrorState error={result.error} />
       ) : !comparison ? (
@@ -588,7 +609,7 @@ export function DataCopyComparisonSheet({
           )}
         </div>
       )}
-    </SidePanel>
+    </div>
   )
 }
 

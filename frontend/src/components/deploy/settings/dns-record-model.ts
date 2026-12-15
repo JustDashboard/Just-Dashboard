@@ -8,12 +8,17 @@ import type {
 } from "@/lib/types"
 
 /**
- * The words of a domain's DNS record sheet, kept apart from the sheet so they
- * are unit-tested: where the record stands, what the press does, each set's
- * line, and who wrote what this dashboard manages.
+ * The words of a domain's DNS record page, kept apart from the page so they
+ * are unit-tested: where the page is, where the record stands, what the press
+ * does, each set's line, and who wrote what this dashboard manages.
  */
 
-/** Where the name's record stands, as the sheet's status. */
+/** A saved name's DNS record page, under the project's Domains settings. */
+export function recordHref(projectId: number, hostname: string): string {
+  return `/deploy/${projectId}/settings/domains/record/${encodeURIComponent(hostname)}`
+}
+
+/** Where the name's record stands, as the page's status. */
 export function recordState(plan: DeploymentDNSRecordPlan): { tone: DotTone; label: string } {
   if (plan.ready)
     return { tone: "running", label: plan.tunnel ? "Points at the tunnel" : "Points here" }
