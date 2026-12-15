@@ -21,7 +21,7 @@ pull requests, a drawing with its preview.
 
 ```
 ╭───────────────────────────────────────────────────────────────╮
-│ [leading]  Title (the control)           [trailing]  →  [⋯]   │  56px inside a 1px edge: 58px
+│ [leading]  Title (the control)              [trailing]  [⋯]   │  56px inside a 1px edge: 58px
 │            description (hint, muted)                          │
 ╰───────────────────────────────────────────────────────────────╯
 ```
