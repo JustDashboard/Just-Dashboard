@@ -260,14 +260,16 @@ export function ProcessReadings({
             }
             hint={
               row.fdReady === false
-                ? "not readable as this account"
+                ? "this account cannot read them"
                 : row.connections
                   ? plural(row.connections, "connection")
                   : "no connections"
             }
           >
-            {row.fdReady === false || row.fileDescriptors === undefined ? (
+            {row.fdReady === false ? (
               <NoReading>Not readable</NoReading>
+            ) : row.fileDescriptors === undefined ? (
+              measuring
             ) : (
               <>
                 <span className="numeric">
