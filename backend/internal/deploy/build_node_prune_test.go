@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -207,6 +208,19 @@ func TestNodePruneKeepsTheReleaseTasksTools(t *testing.T) {
 	}, []string{"prisma "})
 	if facts := promoted.NodeImage; facts == nil || !slices.Equal(facts.ReleaseTasks, []string{releaseTaskCommandDigest("npx knex migrate:latest")}) {
 		t.Fatalf("promoted NodeImage = %#v", facts)
+	}
+
+	// A task whose tools did not fit under the kept tools' cap is not
+	// recorded as one the image was built for, so its promotion is refused
+	// rather than run without its tool.
+	tools := make([]string, 0, nodeStartToolsKept)
+	for index := range nodeStartToolsKept {
+		tools = append(tools, fmt.Sprintf("npx tool-%d", index))
+	}
+	capped := prepareNode(t, map[string]string{"package.json": manifest, "package-lock.json": lock, "server.mjs": "export {}\n"},
+		BuildPlanConfig{StartCommand: strings.Join(tools, " && ") + " && npm start", promotedTasks: []string{"npx knex migrate:latest"}})
+	if facts := capped.NodeImage; facts == nil || !facts.Pruned || len(facts.ReleaseTasks) != 0 {
+		t.Fatalf("capped NodeImage = %#v", facts)
 	}
 }
 

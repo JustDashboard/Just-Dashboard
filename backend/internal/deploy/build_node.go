@@ -407,7 +407,7 @@ func planNodeImageLayout(recipe selectedRecipe, config BuildPlanConfig) nodeImag
 		// server, and the plan's runtime steps run over the whole
 		// application, so the plan's own next start serves and the build
 		// writes no standalone server.
-		serving = nodeServing{startTools: serving.startTools, imageTasks: serving.imageTasks}
+		serving = nodeServing{startTools: serving.startTools, keptTasks: serving.keptTasks}
 	}
 	// The image runs the standalone server in place of a start command that
 	// is next start alone (frameworks_next_standalone.go).

@@ -1508,7 +1508,7 @@ from it, so a workspace member's own `node_modules` are pruned too.
   `imageReleaseTasks`) are read the same way, since the task starts this image: `npx prisma migrate
   deploy` as a release task keeps `prisma`. A host task's tools are the host's. The tools of the image tasks of the
   environments a staging or preview image can be promoted into are kept too, since a promotion runs the
-  target's tasks in this image; the build records which tasks it kept tools for (`PreparedBuild.nodeImage`), and
+  target's tasks in this image; the build records which tasks it kept every tool of under the cap (`PreparedBuild.nodeImage`), and
   a promotion into a target with another image task is refused ([staging and
   promotion](staging-promotion.md#promotion)). A redeploy or rollback runs the tasks of the plan revision
   its image was built from. They are the prune's arguments, and a package any root

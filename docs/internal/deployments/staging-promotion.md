@@ -102,9 +102,14 @@ release task keeps its tools. What is left is a target plan changed after the so
 image cannot change in a promotion, so the request, the confirmation (a `promotion_incompatible`
 blocker), the queue and the render step refuse it (`promotion_incompatible`): a standalone image into a
 target that mounts a volume inside `/app` or runs a release task in the image, or a pruned image into a
-target with an image release task it was not built for. The sentence says to deploy staging again, whose
-build then plans for production's new plan. The render step checks the plan the run froze; a release
-recorded before `nodeImage` existed, and any image that leaves nothing out, are promoted as before.
+target with an image release task it was not built for. The sentence says to build staging again with
+Rebuild without cache, whose build then plans for production's new plan: a redeploy clones the release
+and starts the same image. The confirmation reads the source without the fit and adds the misfit as a
+blocker, so it still shows the image and what would change. A build counts only the tasks every tool of
+which fit under the prune's cap of kept tools. A target whose plan cannot be read is skipped when the
+build is prepared, and its promotion reads the plan again. The render step checks the plan the run froze;
+a release recorded before `nodeImage` existed, and any image that leaves nothing out, are promoted as
+before.
 
 The run is production's: plan revision = production's desired revision, variables snapshotted from
 production at enqueue like any run, metadata `promotion` (environment, release id and number, run, image
@@ -209,7 +214,7 @@ codes read it as a staging refusal):
 | `preview_promotion_not_live` | no live release, or `releaseId` names anything but the preview's live release |
 | `preview_promotion_unapproved` | the release's exact commit has no current administrator approval: never approved, pending, rejected, superseded by a newer head, or closed. A fork's says so first: "PR #N comes from a fork (owner/name), and a fork's code is promoted only at a commit an administrator approved: …" |
 | `preview_promotion_image_missing` | the artifact is no longer `available`, or Docker no longer holds the image by its id |
-| `preview_promotion_incompatible` | not exactly one image, a Compose release, staging deploys another kind of source or another repository, or the image does not fit staging's plan ([above](#promotion): a standalone image and a volume inside `/app` or an image release task, a pruned one and an image release task its build did not plan for; "build PR #N's preview again") |
+| `preview_promotion_incompatible` | not exactly one image, a Compose release, staging deploys another kind of source or another repository, or the image does not fit staging's plan ([above](#promotion): a standalone image and a volume inside `/app` or an image release task, a pruned one and an image release task its build did not plan for; "build PR #N's preview again with Rebuild without cache") |
 | `preview_promotion_shell_task` | one of staging's release tasks runs in the dashboard's shell |
 
 The last one is deliberate. A shell task runs against a checkout of the release's commit — here the
@@ -330,9 +335,12 @@ and Logs leave out previews and traffic alerts on staging.
 ## Verification
 
 `deploy/promotion_fit_test.go` (the fit rules; what a Next.js build records; a staging image refused at
-the request, the confirmation and the queue once production mounts a volume inside `/app` or takes a
-release task the image was not built for, and one with no record promoted as before; a preview image
-refused into staging with an image release task; what a preview's and staging's builds plan for),
+the request, the confirmation (beside the image and the comparison), the queue and the render step once
+production mounts a volume inside `/app` or takes a release task the image was not built for, and one
+with no record promoted as before; a preview image refused into staging with an image release task; what
+a preview's and staging's builds plan for, an unreadable target plan skipped),
+`api/handlers_deploy_staging_test.go` (`TestPromotionOfAnImageProductionsPlanOutgrewIsRefusedInWordsAndAudited`:
+the route's 409 and the refused promotion's audit),
 `deploy/staging_test.go` (copy rules, refusals, promotion render with the image tagged and proven by id,
 admission, retention of a queued promotion's source, promotion-only admission and watch status, rollback
 provenance, summary scoping, removal scope), `deploy/rehearsal_test.go`

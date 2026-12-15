@@ -35,10 +35,11 @@ type nodeServing struct {
 	// when the image leaves out development dependencies
 	// (build_node_prune.go).
 	startTools []string
-	// imageTasks are the commands of the release tasks that run in the
+	// keptTasks are the commands of the release tasks that run in the
 	// image, its own environment's and those of the environments it can be
-	// promoted into, whose tools startTools holds too.
-	imageTasks []string
+	// promoted into, every tool of which startTools holds under its cap:
+	// what the image's record says it was built for (promotion_fit.go).
+	keptTasks []string
 }
 
 // planNodeServing decides nodeServing for a plan. A static output's fallback
@@ -67,7 +68,6 @@ func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeR
 			imageTasks = append(imageTasks, task)
 		}
 	}
-	serving.imageTasks = imageTasks
 	if standalone == "" && framework.name == "nextjs" && nextStartIsPlain(manifest.Scripts, start) &&
 		nextBuildReached(manifest.Scripts, config.BuildCommand) &&
 		(kind == "configured" || (kind == "adapter" && !buildValueNamed(config.Secrets, nextAdapterEnv))) {
@@ -99,10 +99,19 @@ func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeR
 	// stay in it when its development dependencies are left out.
 	serving.startTools = nodeStartTools(manifest.Scripts, start, files)
 	for _, task := range imageTasks {
+		kept := true
 		for _, tool := range nodeStartTools(manifest.Scripts, task, files) {
-			if !slices.Contains(serving.startTools, tool) && len(serving.startTools) < nodeStartToolsKept {
-				serving.startTools = append(serving.startTools, tool)
+			if slices.Contains(serving.startTools, tool) {
+				continue
 			}
+			if len(serving.startTools) >= nodeStartToolsKept {
+				kept = false
+				continue
+			}
+			serving.startTools = append(serving.startTools, tool)
+		}
+		if kept {
+			serving.keptTasks = append(serving.keptTasks, task)
 		}
 	}
 	if standalone != "" {

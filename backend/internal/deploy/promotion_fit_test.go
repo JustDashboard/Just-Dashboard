@@ -118,19 +118,41 @@ func TestPromotionRefusesAStagingImageProductionsPlanOutgrew(t *testing.T) {
 		}
 		return err
 	}
-	if err := accepted(enqueuePromotion(t, f, standalone.Release.ID)); err != nil {
+	queued, err := enqueuePromotion(t, f, standalone.Release.ID)
+	if err != nil {
 		t.Fatalf("a standalone image into production with no volume inside /app = %v", err)
+	}
+	queuedRun, err := f.runs.Run(ctx, queued.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := accepted(queued, nil); err != nil {
+		t.Fatal(err)
 	}
 
 	setRuntimeMounts(t, f, f.envID, RuntimeMount{Source: "uploads", Target: "/app/public/uploads"})
+	// A redeploy starts the same image again, so the sentence names the
+	// verb that builds a new one.
 	if _, err := enqueuePromotion(t, f, standalone.Release.ID); !errors.Is(err, ErrPromotionIncompatible) ||
-		!strings.Contains(err.Error(), "/app/public/uploads") || !strings.Contains(err.Error(), "deploy staging again") {
+		!strings.Contains(err.Error(), "/app/public/uploads") || !strings.Contains(err.Error(), "build staging again with Rebuild without cache") {
 		t.Fatalf("a standalone image into production with a volume inside /app = %v", err)
 	}
+	// The confirmation names the misfit beside the image and what would
+	// change, rather than in place of them.
 	view, err := f.runs.PromotionPreview(ctx, f.projectID, f.envID, standalone.Release.ID, heldImages{fakeContentDigest("standalone"): true})
-	if err != nil || len(view.Blockers) == 0 || view.Blockers[0].Code != "promotion_incompatible" ||
-		!strings.Contains(view.Blockers[0].Message, "standalone server") {
+	if err != nil || len(view.Blockers) != 1 || view.Blockers[0].Code != "promotion_incompatible" ||
+		!strings.Contains(view.Blockers[0].Message, "standalone server") || view.Source.ImageID != fakeContentDigest("standalone") ||
+		!view.Source.ImagePresent || view.Detail.Status != statusAvailable {
 		t.Fatalf("the confirmation = %#v, %v", view, err)
+	}
+	// The render step holds a run queued before the change to the plan it
+	// froze, which here is the one the volume was added to.
+	promotion := promotionFromRun(*queuedRun)
+	if promotion == nil {
+		t.Fatalf("the queued run carries no promotion: %s", queuedRun.Metadata)
+	}
+	if _, err := f.runs.promotionSourceForRun(ctx, *queuedRun, promotion, &StoredExecutionPlan{}); !errors.Is(err, ErrPromotionIncompatible) {
+		t.Fatalf("the render step = %v", err)
 	}
 	// The queue holds the same line for a request read before the change.
 	source := standalone
@@ -201,6 +223,17 @@ func TestPreviewPromotionRefusesAnImageStagingsPlanOutgrew(t *testing.T) {
 	}
 	if tasks, mount, err := f.runs.promotionTargetNeeds(ctx, f.projectID, f.envID); err != nil || tasks != nil || mount != "" {
 		t.Fatalf("production's targets = %q %q %v", tasks, mount, err)
+	}
+	// A target whose plan cannot be read does not fail the build; its
+	// promotion reads the plan again and refuses in words.
+	if _, err := f.base.DB.Exec(`UPDATE deploy_environments SET desired_revision = 99 WHERE id = ?`, f.envID); err != nil {
+		t.Fatal(err)
+	}
+	if tasks, mount, err := f.runs.promotionTargetNeeds(ctx, f.projectID, f.staging); err != nil || len(tasks) != 0 || mount != "" {
+		t.Fatalf("staging's targets with production's plan unreadable = %q %q %v", tasks, mount, err)
+	}
+	if _, err := f.base.DB.Exec(`UPDATE deploy_environments SET desired_revision = 1 WHERE id = ?`, f.envID); err != nil {
+		t.Fatal(err)
 	}
 	// Without staging a preview is promoted nowhere.
 	if _, err := f.base.DB.Exec(`UPDATE deploy_environments SET archived_at = 1 WHERE id = ?`, f.staging); err != nil {

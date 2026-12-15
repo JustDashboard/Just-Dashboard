@@ -113,29 +113,47 @@ func (s *OrchestrationStore) PromotionSource(ctx context.Context, projectID, rel
 // targetRevision, its desired one when that is not positive: a queued
 // promotion is held to the plan it froze.
 func promotionSourceTx(ctx context.Context, q promotionQuery, projectID, releaseID int64, targetRevision int) (*PromotionSource, error) {
-	release, err := releaseByIDTx(ctx, q, releaseID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrPromotionSource
-	}
+	source, productionID, err := stagingPromotionSourceTx(ctx, q, projectID, releaseID)
 	if err != nil {
 		return nil, err
 	}
+	build, runtime, err := environmentPlansAt(ctx, q, productionID, targetRevision)
+	if err != nil {
+		return nil, err
+	}
+	if err := stagingImageFits(source, build.ReleaseTasks, runtime.Mounts); err != nil {
+		return nil, err
+	}
+	return source, nil
+}
+
+// stagingPromotionSourceTx is promotionSourceTx without the image's fit with
+// production's plan, and production's environment id: the confirmation
+// reports a misfit as a blocker beside the rest of what it reads.
+func stagingPromotionSourceTx(ctx context.Context, q promotionQuery, projectID, releaseID int64) (*PromotionSource, int64, error) {
+	release, err := releaseByIDTx(ctx, q, releaseID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, 0, ErrPromotionSource
+	}
+	if err != nil {
+		return nil, 0, err
+	}
 	if release.ProjectID != projectID {
-		return nil, ErrPromotionSource
+		return nil, 0, ErrPromotionSource
 	}
 	var kind EnvironmentKind
 	var name string
 	var archived int64
 	if err := q.QueryRowContext(ctx, `SELECT kind, name, archived_at FROM deploy_environments WHERE id = ?`, release.EnvironmentID).
 		Scan(&kind, &name, &archived); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if kind != EnvironmentStaging || archived != 0 || (release.State != "live" && release.State != "retained") {
-		return nil, ErrPromotionSource
+		return nil, 0, ErrPromotionSource
 	}
 	source, err := promotableReleaseTx(ctx, q, release)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	source.Promotion = ReleasePromotion{
 		EnvironmentID: release.EnvironmentID, EnvironmentName: name,
@@ -159,22 +177,14 @@ func promotionSourceTx(ctx context.Context, q promotionQuery, projectID, release
 		 WHERE e.project_id = ? AND e.kind = 'production' AND e.archived_at = 0`, projectID).
 		Scan(&productionID, &productionKind, &productionConfig); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrEnvironmentNotFound
+			return nil, 0, ErrEnvironmentNotFound
 		}
-		return nil, err
+		return nil, 0, err
 	}
 	if err := sameSourceAsTarget(productionKind, productionConfig, source.Identity, "staging", "production"); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	build, runtime, err := environmentPlansAt(ctx, q, productionID, targetRevision)
-	if err != nil {
-		return nil, err
-	}
-	if err := promotedImageFits(releaseNodeImageFacts(*release), build.ReleaseTasks, runtime.Mounts,
-		fmt.Sprintf("staging release #%d's image", release.Number), "production", "deploy staging again and promote the new release"); err != nil {
-		return nil, err
-	}
-	return source, nil
+	return source, productionID, nil
 }
 
 // promotableReleaseTx reads a release as an image another environment can
@@ -566,7 +576,7 @@ func (s *OrchestrationStore) PromotionPreviewFor(
 		}
 	} else {
 		var sourceErr error
-		source, sourceErr = s.PromotionSource(ctx, projectID, request.ReleaseID)
+		source, _, sourceErr = stagingPromotionSourceTx(ctx, s.db, projectID, request.ReleaseID)
 		if sourceErr != nil {
 			if !errors.Is(sourceErr, ErrPromotionImageMissing) && !errors.Is(sourceErr, ErrPromotionIncompatible) {
 				return nil, sourceErr
@@ -646,11 +656,16 @@ func (s *OrchestrationStore) PromotionPreviewFor(
 			preview.Blockers = append(preview.Blockers, promotionBlocker(err))
 		}
 	}
-	// A staging release's fit with production is PromotionSource's; a
-	// preview's with staging is read here, from the plan the request takes.
-	if source != nil && request.FromPreview() {
-		if err := previewImageFits(source, build.ReleaseTasks, desired.Plan.Mounts, request.PreviewNumber); err != nil {
-			preview.Blockers = append(preview.Blockers, promotionBlocker(err))
+	// The image's fit with the target is read from the plan the request
+	// takes, as a blocker beside the rest, so the confirmation still shows
+	// the image and what would change.
+	if source != nil {
+		fits := stagingImageFits(source, build.ReleaseTasks, desired.Plan.Mounts)
+		if request.FromPreview() {
+			fits = previewImageFits(source, build.ReleaseTasks, desired.Plan.Mounts, request.PreviewNumber)
+		}
+		if fits != nil {
+			preview.Blockers = append(preview.Blockers, promotionBlocker(fits))
 		}
 	}
 	terms, err := s.RehearsalPolicy(ctx, environmentID)

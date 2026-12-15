@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -64,7 +65,7 @@ func nodeImageFactsOf(layout nodeImageLayout) *NodeImageFacts {
 	}
 	facts := &NodeImageFacts{Standalone: standalone, Pruned: layout.prune}
 	if layout.prune {
-		for _, command := range layout.serving.imageTasks {
+		for _, command := range layout.serving.keptTasks {
 			facts.ReleaseTasks = append(facts.ReleaseTasks, releaseTaskCommandDigest(command))
 		}
 	}
@@ -88,7 +89,7 @@ func promotedImageFits(facts *NodeImageFacts, tasks []ReleaseTaskConfig, mounts 
 	}
 	if facts.Standalone {
 		if mount := runtimeAppMount(mounts); mount != "" {
-			return fmt.Errorf("%w: %s runs Next.js's standalone server, which works from .next/standalone, and %s mounts a volume at %s inside the application, where what the server writes by a relative path would miss the volume; %s, and its build keeps next start for that volume",
+			return fmt.Errorf("%w: %s runs Next.js's standalone server, which works from .next/standalone, and %s mounts a volume at %s inside the application, where what the server writes by a relative path would miss the volume; a new build keeps next start for it, so %s",
 				ErrPromotionIncompatible, source, target, mount, rebuild)
 		}
 	}
@@ -98,14 +99,23 @@ func promotedImageFits(facts *NodeImageFacts, tasks []ReleaseTaskConfig, mounts 
 		}
 		switch {
 		case facts.Standalone:
-			return fmt.Errorf("%w: %s runs Next.js's standalone server, which has none of the application's tools or files, and %s's release task %q runs in the image; %s, and its build keeps the whole application for that task",
+			return fmt.Errorf("%w: %s runs Next.js's standalone server, which has none of the application's tools or files, and %s's release task %q runs in the image; a new build keeps the whole application for it, so %s",
 				ErrPromotionIncompatible, source, target, task.Name, rebuild)
 		case facts.Pruned && !slices.Contains(facts.ReleaseTasks, releaseTaskCommandDigest(task.Command)):
-			return fmt.Errorf("%w: %s was built without the development dependencies nothing it ran needed, and %s's release task %q, which runs in the image, was not part of that build; %s, and its build keeps that task's tools",
+			return fmt.Errorf("%w: %s was built without the development dependencies nothing it ran needed, and %s's release task %q, which runs in the image, was not part of that build; a new build keeps that task's tools, so %s",
 				ErrPromotionIncompatible, source, target, task.Name, rebuild)
 		}
 	}
 	return nil
+}
+
+// stagingImageFits is promotedImageFits for a staging release's image
+// promoted into production. A redeploy starts the release's own image again,
+// so the sentence names the verb that builds one.
+func stagingImageFits(source *PromotionSource, tasks []ReleaseTaskConfig, mounts []RuntimeMount) error {
+	return promotedImageFits(releaseNodeImageFacts(source.Release.Release), tasks, mounts,
+		fmt.Sprintf("staging release #%d's image", source.Release.Release.Number), "production",
+		"build staging again with Rebuild without cache (a redeploy starts this same image) and promote the new release")
 }
 
 // releaseNodeImageFacts is what a release's build recorded of its Node
@@ -184,6 +194,11 @@ func (s *OrchestrationStore) promotionTargetNeeds(ctx context.Context, projectID
 			return nil, "", err
 		}
 		build, runtime, err := environmentPlansAt(ctx, s.db, targetID, 0)
+		if errors.Is(err, ErrInvalidPlan) || errors.Is(err, ErrEnvironmentNotFound) {
+			// A target whose plan cannot be read is not this build's to
+			// refuse: its promotion reads the plan again and says why.
+			continue
+		}
 		if err != nil {
 			return nil, "", err
 		}
