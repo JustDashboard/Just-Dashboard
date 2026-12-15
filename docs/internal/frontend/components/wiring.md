@@ -9,8 +9,7 @@ picture said is said in words, rows and facts; what stands on either side of a t
 (`Neighbours`, [List row](list-row.md)). `WireMark`, `WireHost` and `WireNode` stay as marks and
 tiles in lines and rows, and `MonoValue` wherever a mono value wraps.
 
-**Members:** `WireNode`, `WireMark`, `WireHost`, `WirePlaceholder`, `WireLink`, `WireLabel`
-(`wire/wire.tsx`), `MonoValue` (`wire/mono-value.tsx`), `useMotionHeld` (`wire/use-motion-held.ts`)
+**Members:** `WireNode`, `WireMark`, `WireHost`, `WirePlaceholder` (`wire/wire.tsx`), `MonoValue` (`wire/mono-value.tsx`), `useMotionHeld` (`wire/use-motion-held.ts`)
 and `AnimatedBeam` (`ui/animated-beam.tsx`).
 
 ## What went
@@ -20,7 +19,10 @@ and `AnimatedBeam` (`ui/animated-beam.tsx`).
 `WireMarks` (removed) and `MoreTile` (removed), a picture's phone form and its `+N` tile, were
 deleted in 0.9.3, once the Network and Proxy pages had lost the last pictures drawn with them
 (#721). `SettingPicture` (removed), a settings section's row of two or three marks, went on 14 Dec
-2026: a section opens on its facts line. The hand-laid pictures went with them: the procs wiring picture and a project's
+2026: a section opens on its facts line. `WireLink` (removed), a mark that was a link, and
+`WireLabel` (removed), a caption along a line, went in 0.9.3 with the last pictures that used them,
+and so did the update notice's and dialog's `UpdateWire` (removed), two versions joined by a line:
+they are said in words, "0.9.21 to 0.9.22" (#746). The hand-laid pictures went with them: the procs wiring picture and a project's
 runtime lanes on 14 Dec 2026, the stack map, the routing decision's two columns and the ports
 picture in 0.9.3.
 
@@ -34,8 +36,6 @@ picture in 0.9.3.
   (§10). The only circle left in a picture is `WirePlaceholder`'s dashed ring, a thing not added yet.
 - `WireHost`: this server, the rack on the brand's tint in the brand's ring; its outer edge is a
   `WireMark`'s of the same size, so a line meets it where it would meet any mark.
-- `WireLink` is a mark that is a link when there is somewhere to go; `WireLabel` a caption along a
-  line.
 - `MonoValue({ value })`: a path, an address or a unit's name that wraps only at its separators
   (`monoBreaks`), never inside a word, and copies whole. It is not specific to pictures: use it
   wherever a mono value must wrap, in place of `break-all`.
@@ -48,9 +48,11 @@ picture in 0.9.3.
 
 ## What enforces it
 
-Lint has no rule for pictures yet. A new picture of any shape is a review finding (issue #721,
-*No illustrations* in [`../standard.md`](../standard.md)), and the page specs assert that no
-`[data-slot=wire-flow]` is drawn.
+`frontend/scripts/no-diagrams.test.js` (run by `bun test scripts`) holds `AnimatedBeam`, the line
+between two marks, to the two kept files: a third file importing it is a new diagram. A picture
+drawn some other way is a review finding (issue #721, *No illustrations* in
+[`../standard.md`](../standard.md)). The page specs' checks that no `[data-slot=wire-flow]` is
+drawn date from before `WireFlow` was deleted and now pass on their own.
 
 ## Related
 
