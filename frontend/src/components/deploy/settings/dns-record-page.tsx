@@ -2,9 +2,9 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { Globe, Warning } from "@/components/icons"
-import { get, post } from "@/lib/api"
+import { ApiError, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
@@ -13,10 +13,12 @@ import type { DeploymentDNSRecordPlan } from "@/lib/types"
 import { BackLink } from "@/components/page"
 import { Well } from "@/components/panel"
 import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
-import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
+import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { StepArrows, stepCommands, useSiblingSteps } from "@/components/detail-page"
+import { Workspace } from "@/components/workspace/workspace"
 import { useProject } from "@/components/deploy/project-context"
 import {
   byHand,
@@ -62,52 +64,70 @@ export function DNSRecordPage() {
   const projectId = project.projectId
   const back = `/deploy/${projectId}/settings/domains`
   const names = (project.configuration?.domains ?? []).map((domain) => domain.hostname)
+  const router = useRouter()
+  const current = names.find((name) => name.toLowerCase() === hostname.toLowerCase())
+  // The arrows and Alt+↑/↓ walk the rail's names, as on every detail page;
+  // on a phone, where the rail is not drawn, they are the way to the next.
+  const steps = useSiblingSteps(names, current, (name) => router.push(recordHref(projectId, name)))
 
   return (
-    <div className="grid min-w-0 items-start gap-x-6 gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)]">
-      {/* The item before the rail in the document, the rail first on screen. */}
-      <div className="min-w-0 space-y-5 xl:col-start-2 xl:row-start-1">
-        <p className="text-hint text-muted-foreground">
-          <BackLink href={back}>Domains</BackLink>
-        </p>
-        {can("system.admin") ? (
-          <DNSRecord key={hostname} projectId={projectId} hostname={hostname} />
-        ) : (
-          <NeedsAdmin
-            what="DNS records"
-            why="A record is read and written with the DNS credentials saved under Certificates."
-          />
-        )}
+    <Workspace
+      name="DNS record"
+      stateKey="deploy.dns-record"
+      commands={stepCommands("domain", steps)}
+    >
+      <div className="grid min-w-0 items-start gap-x-6 gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)]">
+        {/* The item before the rail in the document, the rail first on screen. */}
+        <div className="min-w-0 space-y-5 xl:col-start-2 xl:row-start-1">
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <p className="text-hint text-muted-foreground">
+              <BackLink href={back}>Domains</BackLink>
+            </p>
+            <StepArrows what="domain" previous={steps.previous} next={steps.next} />
+          </div>
+          {can("system.admin") ? (
+            <DNSRecord key={hostname} projectId={projectId} hostname={hostname} />
+          ) : (
+            <NeedsAdmin
+              what="DNS records"
+              why="A record is read and written with the DNS credentials saved under Certificates."
+            />
+          )}
+        </div>
+        <Rail
+          slot="dns-record-rail"
+          label="Domains"
+          className="xl:sticky xl:top-4 xl:col-start-1 xl:row-start-1 xl:max-h-[calc(100dvh-12rem)] xl:self-start"
+          caption={
+            !project.configuration
+              ? "Reading the domains…"
+              : `${names.length} ${names.length === 1 ? "name" : "names"}`
+          }
+          rows={names}
+          keyOf={(name) => name}
+          current={(name) => name.toLowerCase() === hostname.toLowerCase()}
+          loading={!project.configuration}
+          row={(name, on) => (
+            <RailRow
+              item={name}
+              name={name}
+              current={on}
+              href={recordHref(projectId, name)}
+              mark={
+                <span className="flex size-7 items-center justify-center rounded-md border bg-card text-muted-foreground">
+                  <Globe aria-hidden className="size-4" />
+                </span>
+              }
+            >
+              <RailName current={on} mono>
+                {name}
+              </RailName>{" "}
+              <RailLine>DNS record</RailLine>
+            </RailRow>
+          )}
+        />
       </div>
-      <Rail
-        slot="dns-record-rail"
-        label="Domains"
-        className="xl:sticky xl:top-4 xl:col-start-1 xl:row-start-1 xl:max-h-[calc(100dvh-12rem)] xl:self-start"
-        caption={`${names.length} ${names.length === 1 ? "name" : "names"}`}
-        rows={names}
-        keyOf={(name) => name}
-        current={(name) => name.toLowerCase() === hostname.toLowerCase()}
-        loading={!project.configuration}
-        row={(name, on) => (
-          <RailRow
-            item={name}
-            name={name}
-            current={on}
-            href={recordHref(projectId, name)}
-            mark={
-              <span className="flex size-7 items-center justify-center rounded-md border bg-card text-muted-foreground">
-                <Globe aria-hidden className="size-4" />
-              </span>
-            }
-          >
-            <RailName current={on} mono>
-              {name}
-            </RailName>{" "}
-            <RailLine>DNS record</RailLine>
-          </RailRow>
-        )}
-      />
-    </div>
+    </Workspace>
   )
 }
 
@@ -162,7 +182,23 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
           </Button>
         )}
       </div>
-      {dryRun.error && !shown ? (
+      {dryRun.error instanceof ApiError && dryRun.error.status === 404 && !shown ? (
+        // A name this project does not serve (removed, or an old link): not
+        // there, with the way back, rather than a read to retry.
+        <EmptyState
+          icon={Globe}
+          title={`No domain named ${hostname}`}
+          description="It was removed from this project, or the link names one it never had."
+          action={
+            <Link
+              href={`/deploy/${projectId}/settings/domains`}
+              className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+            >
+              Back to Domains
+            </Link>
+          }
+        />
+      ) : dryRun.error && !shown ? (
         <ErrorState error={dryRun.error} onRetry={dryRun.refresh} retryable />
       ) : !shown || !state ? (
         <LoadingRows rows={3} />

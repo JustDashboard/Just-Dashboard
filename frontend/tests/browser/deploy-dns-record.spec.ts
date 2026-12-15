@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject } from "./deploy-fixture"
 
 /**
- * Domains → a domain's DNS record: the sheet a row's menu opens, and a
- * preflight finding's Create the record opens by address. It reads the dry
+ * Domains → a domain's DNS record: the page a row's menu opens, which a
+ * preflight finding's Create the record opens by address too. It reads the dry
  * run, says what the zone holds and what the press writes, through which
  * saved credential and zone, and writes it — with replace only when the dry
  * run said the record is not this dashboard's.
@@ -220,4 +220,33 @@ test("a record no saved credential reaches says so and leads to Certificates", a
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1)
+})
+
+test("the arrows walk the project's names, and a name it does not serve says so with the way back", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await mockRecord(page, plan())
+  await page.route("**/api/v1/deploy/7/domains/gone.example.test/dns-record", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "domain_not_found", message: "gone.example.test is not a domain here" },
+      }),
+    }),
+  )
+  // On a phone there is no rail: the arrows are the way to the next name.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/deploy/7/settings/domains/record/api.example.test")
+  await expect(page.getByRole("navigation", { name: "Domains" })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Previous domain" })).toBeDisabled()
+  await page.getByRole("button", { name: "Next domain" }).click()
+  await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains\/record\/www\.example\.test$/)
+
+  await page.goto("/deploy/7/settings/domains/record/gone.example.test")
+  await expect(page.getByText("No domain named gone.example.test")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0)
+  await page.getByRole("link", { name: "Back to Domains" }).click()
+  await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains$/)
 })

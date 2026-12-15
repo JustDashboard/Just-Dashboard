@@ -1835,6 +1835,10 @@ test.describe("Automation", () => {
     await rail.getByRole("link", { name: /^pr-40/ }).click()
     await expect(page).toHaveURL(/\/previews\/52$/)
     await expect(page.getByText("Deployments are blocked", { exact: true })).toBeVisible()
+    // Alt+↑ and the arrows walk the rail, as on every detail page.
+    await expect(page.getByRole("button", { name: "Next preview" })).toBeDisabled()
+    await page.keyboard.press("Alt+ArrowUp")
+    await expect(page).toHaveURL(/\/previews\/51$/)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto("/deploy/7/settings/automation/previews/51")
@@ -1843,6 +1847,9 @@ test.describe("Automation", () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
+    // With no rail on a phone, the arrows are the way to the next preview.
+    await page.getByRole("button", { name: "Next preview" }).click()
+    await expect(page).toHaveURL(/\/previews\/52$/)
 
     await page.goto("/deploy/7/settings/automation/previews/999")
     await expect(page.getByText("No such preview")).toBeVisible()
