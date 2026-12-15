@@ -29,7 +29,6 @@ import { NetworkReadWarning } from "@/components/network/read-warning"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Button } from "@/components/ui/button"
 import { RefreshClockwise } from "@/components/icons"
-import { DriftPicture, DriftPictureWaiting } from "@/components/network/drift/drift-picture"
 import { DriftRhythm, useDriftHistory } from "@/components/network/drift/drift-rhythm"
 import { DriftTable, type DriftScope } from "@/components/network/drift/drift-table"
 import { DriftBoot } from "@/components/network/drift/drift-boot"
@@ -53,12 +52,12 @@ const POLL = 30_000
  *   owner holds one, and narrows the table to them; the table's chips count
  *   what differs, what is incomplete and what matches;
  * - the repair proposals are the plan's own count, on its review button;
- * - the picture (`network/drift/drift-picture.tsx`), full width, wires
- *   `spec.json` to every place it is written, each as the product that reads
- *   it, its wire in the colour of the worst thing there, running while an
- *   inspection is in flight;
- * - and under it the inspections since the page opened, a beat each, with
- *   what moved between them (`drift-rhythm.tsx`), beside the identities.
+ * - the inspections since the page opened, a beat each, with what moved
+ *   between them (`drift-rhythm.tsx`), beside the identities.
+ *
+ * A picture wired `spec.json` to every place it is written until 0.9.3
+ * (#721); each domain's worst state is the table's, worst first, with the
+ * domains as its chips.
  *
  * Under them, one framed table of every comparison worst first, the boot
  * unit as one line with its state (its activation's commands open from the
@@ -69,7 +68,7 @@ const POLL = 30_000
  * Inspect again as its command. It stands before the first inspection lands,
  * saying one is in flight.
  */
-// The row under the picture: the strip and the identities side by side wide.
+// The row under the line: the strip and the identities side by side wide.
 const SIDE = "grid min-w-0 gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
 
 export default function NetworkDriftPage() {
@@ -104,9 +103,8 @@ export default function NetworkDriftPage() {
           <ErrorState error={read.error} onRetry={read.refresh} />
         ) : (
           // The page's own shape while the first inspection is in flight:
-          // the picture, the strip it will beat on, and the comparisons.
+          // the strip it will beat on, and the comparisons.
           <>
-            <DriftPictureWaiting />
             <div className={SIDE}>
               <DriftRhythm history={[]} inspecting />
             </div>
@@ -243,18 +241,6 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
         </Notice>
       )}
 
-      {/* The picture first and full width, as on every Network section page;
-          the beat strip and the identities share the row under it. */}
-      <DriftPicture
-        report={data}
-        rows={rows}
-        inspecting={inspecting}
-        selected={domain}
-        onDomain={(next) => {
-          setScope("all")
-          setDomain(domain === next ? undefined : next)
-        }}
-      />
       <div className={SIDE}>
         <DriftRhythm history={history} nextAt={nextAt} inspecting={inspecting} />
         <DriftIdentities report={data} />

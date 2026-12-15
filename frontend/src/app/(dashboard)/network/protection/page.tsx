@@ -48,7 +48,7 @@ import {
   type KernelDraft,
 } from "@/components/network/protection/kernel"
 import { LimitList, LimitModal } from "@/components/network/protection/limits"
-import { ProtectionPicture, pictureRows } from "@/components/network/protection/picture"
+import { TableReading } from "@/components/network/protection/table-reading"
 import { ConnectionTable } from "@/components/network/protection/pressure"
 import {
   limitProduct,
@@ -66,7 +66,7 @@ type Editor =
 /**
  * The line of facts as one block. On a phone it wraps to two lines once the
  * counters have a few digits, so it holds two lines of room there from the
- * start and the picture under it does not move when the read lands.
+ * start and the sections under it do not move when the read lands.
  */
 const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-9"
 
@@ -85,12 +85,14 @@ const FIRST_VISIT: Shape = { lists: 3, limits: 2, exceptions: 1, trusted: 4 }
  * It opened on four tiles with nothing above them. It opens on what it is
  * about now: the identity line says how many lists and limits there are and
  * what they have dropped and refused since the table was loaded, with New
- * blocklist as its command, and under it the picture draws who is refused,
- * this server's filter and what gets through (`protection/picture.tsx`). Each
- * tile's figure went where it is said better: the dropped and refused totals
- * to that line and to their sections' heads, the networks blocked to the
- * blocklists' head, and the connection table onto the picture's own node,
- * with a view of its own for why it is filling.
+ * blocklist as its command, and under it how full the connection table is
+ * (`protection/table-reading.tsx`). Each tile's figure went where it is said
+ * better: the dropped and refused totals to that line and to their sections'
+ * heads, the networks blocked to the blocklists' head, and the connection
+ * table to its own line, with a view of its own for why it is filling. A
+ * wiring picture of who is refused and what gets through stood under the
+ * line until 0.9.3 (#721); the sections under it name the same lists,
+ * limits, exceptions and trusted addresses.
  *
  * Three views, in the address (`?tab=`): the lists, limits, exceptions and
  * the addresses nothing may refuse; the connection table, an administrator's
@@ -103,7 +105,7 @@ const FIRST_VISIT: Shape = { lists: 3, limits: 2, exceptions: 1, trusted: 4 }
  * row, and the set is listed so it can be read rather than taken on trust.
  *
  * The page has its shape before its read lands: the line, the tabs, the
- * picture at its one height and each section's head stand where they will,
+ * table's line and each section's head stand where they will,
  * with as many grey rows as the lists held last time.
  */
 export default function NetworkProtectionPage() {
@@ -294,15 +296,7 @@ export default function NetworkProtectionPage() {
             </TabsPrimitive.List>
 
             <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 pt-2 md:gap-8">
-              <ProtectionPicture
-                view={view}
-                rows={pictureRows(shape.lists, shape.limits)}
-                writable={admin}
-                onNewList={newList}
-                onNewLimit={newLimit}
-                onOpenList={(list) => setEditor({ kind: "list", list })}
-                onOpenLimit={(limit) => setEditor({ kind: "limit", limit })}
-              />
+              <TableReading view={view} />
 
               <Panel plain id="blocklists" className="scroll-mt-6">
                 <PanelHeader title="Blocklists">

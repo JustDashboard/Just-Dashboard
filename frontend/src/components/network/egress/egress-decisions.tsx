@@ -1,6 +1,7 @@
 "use client"
 
 import { EmptyNote } from "@/components/state"
+import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { egressEventReading, type EgressEvent, type EgressGroup } from "@/lib/network/egress"
 import { Disclosure } from "@/components/form"
@@ -13,16 +14,43 @@ import { TONE_TEXT } from "@/components/network/egress/marks"
  * connections moved, pinned and flushed, and the journal entry.
  */
 export function EgressDecisions({ group }: { group: EgressGroup }) {
-  if (group.events.length === 0) return <EmptyNote>Nothing has been decided yet.</EmptyNote>
+  if (group.events.length === 0 && !group.decidedAt) {
+    return <EmptyNote>Nothing has been decided yet.</EmptyNote>
+  }
   return (
-    <ol
-      className="flex flex-col divide-y divide-hairline"
-      aria-label={`Decisions of ${group.name}`}
-    >
-      {group.events.map((event) => (
-        <EventRow key={event.id} group={group} event={event} />
-      ))}
-    </ol>
+    <div className="flex min-w-0 flex-col gap-2">
+      <DecidedLine group={group} />
+      {group.events.length > 0 && (
+        <ol
+          className="flex flex-col divide-y divide-hairline"
+          aria-label={`Decisions of ${group.name}`}
+        >
+          {group.events.map((event) => (
+            <EventRow key={event.id} group={group} event={event} />
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+/**
+ * When the route itself was last chosen, and by whom. Not the newest record
+ * under it, which may be a hold, a verify or a simulation. The wiring picture
+ * said it on the group's node until 0.9.3 (#721); on the identity line it
+ * wrapped the facts under the name beside the rail and on a tablet.
+ */
+function DecidedLine({ group }: { group: EgressGroup }) {
+  if (!group.decidedAt) return null
+  return (
+    <p data-slot="egress-decided" className="text-body text-muted-foreground">
+      Its route was last decided{" "}
+      <time className="text-foreground" dateTime={group.decidedAt}>
+        {relativeTime(group.decidedAt)}
+      </time>
+      {group.decidedBy ? ` by ${group.decidedBy}` : ""}, at{" "}
+      {new Date(group.decidedAt).toLocaleString()}.
+    </p>
   )
 }
 

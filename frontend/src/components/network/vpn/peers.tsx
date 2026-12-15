@@ -23,7 +23,7 @@ import { ClientConfig } from "@/components/network/vpn/client-config"
 import { EditPeer, KillSwitchFile, SiteVerify } from "@/components/network/vpn/peer-actions"
 import { PeerRecord } from "@/components/network/vpn/record"
 import { handshakeReading, killSwitchOffered } from "@/components/network/vpn/record-logic"
-import { findingSentence } from "@/components/network/vpn/tunnel-picture"
+import { findingSentence } from "@/components/network/vpn/tunnel-peers"
 import { peerFindings } from "@/components/network/vpn/tunnel-reading"
 
 const list = (raw: string) =>

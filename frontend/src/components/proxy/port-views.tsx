@@ -73,6 +73,11 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
                 </span>
               ))}
             </Detail>
+            {socket.interface && (
+              <Detail label="Interface">
+                <span className="font-mono">{socket.interface}</span>
+              </Detail>
+            )}
             <Detail label="Firewall">
               <FirewallVerdict socket={socket} />
             </Detail>

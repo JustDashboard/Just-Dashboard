@@ -15,11 +15,11 @@ import { defaultRoute, forwardingState } from "./route-reading"
  * What the page is about, on the line every page opens on: the way out this
  * server takes by default, how much there is to read (tables, routes, rules)
  * and whether it routes for others, with Add route as the one command and
- * the rest behind the ⋯. The counts stood on the picture's title line and
- * the page had no opening line at all.
+ * the rest behind the ⋯. The counts stood on a picture's title line and the
+ * page had no opening line at all.
  *
- * It is drawn before the first read too, on the same lines, so the picture
- * under it does not move when the read lands.
+ * It is drawn before the first read too, on the same lines, so the rules
+ * under it do not move when the read lands.
  */
 export function RoutingIdentity({
   routing,

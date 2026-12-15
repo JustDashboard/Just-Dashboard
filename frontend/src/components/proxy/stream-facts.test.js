@@ -7,7 +7,6 @@ import {
   routeLine,
   sessionsWords,
   streamHref,
-  streamPicture,
   streamTab,
   streamTraits,
   streamsVerdict,
@@ -143,41 +142,5 @@ describe("sessions in words", () => {
     expect(words.reading).toBe("half inside 2.4 s")
     expect(words.hint).toBe("9 in 10 inside 31.0 s · longest 2h 1m")
     expect(`${words.reading} ${words.hint}`).not.toMatch(/p\d\d/)
-  })
-})
-
-describe("the picture", () => {
-  test("open is amber, a database port red, a port nginx does not hold dashed", () => {
-    const pic = streamPicture(
-      [
-        entry(),
-        entry({ name: "ssh", listen: 2222, upstream: "10.0.0.9:22" }),
-        entry({
-          name: "held",
-          listen: 7000,
-          open: false,
-          state: "not-listening",
-          upstream: "10.0.0.5:5432",
-        }),
-      ],
-      { db: { sessions: 3, denied: 0, bytes: 900, complete: true } },
-    )
-    const port = (name) => pic.edges.find((e) => e.from === `p:${name}`)
-    expect(port("db")).toMatchObject({ tone: "danger", dashed: false, moving: true })
-    expect(port("ssh")).toMatchObject({ tone: "warning", dashed: false, moving: false })
-    expect(port("held")).toMatchObject({ tone: "danger", dashed: true, moving: false })
-    // Two streams reach 10.0.0.5:5432; it is up and carries while db does.
-    expect(pic.upstreams.map((u) => u.address)).toEqual(["10.0.0.5:5432", "10.0.0.9:22"])
-    expect(pic.edges.find((e) => e.to === "u:10.0.0.5:5432")).toMatchObject({
-      tone: "default",
-      dashed: false,
-      moving: true,
-    })
-  })
-  test("an unreadable file is not drawn, and past the cap the rest are counted", () => {
-    const many = Array.from({ length: 10 }, (_, i) => entry({ name: `s${i}`, listen: 7000 + i }))
-    const pic = streamPicture([entry({ name: "bad", error: "x" }), ...many], undefined, 8)
-    expect(pic.ports).toHaveLength(8)
-    expect(pic.hidden).toBe(3)
   })
 })
