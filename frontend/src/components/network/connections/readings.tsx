@@ -224,7 +224,8 @@ function ProgramLine({
   return (
     <ReadingLine
       onPress={() => onProgram(program.name)}
-      label={`Show the addresses connected to ${program.name}`}
+      // The press lies over the line's counts, its first words (WCAG 2.5.3).
+      label={`${plural(program.sockets, "socket")} · ${program.active} active, show the addresses connected to ${program.name}`}
       mark={
         <WireMark tone="logo" size="md">
           {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Servers aria-hidden />}
