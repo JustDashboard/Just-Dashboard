@@ -22,8 +22,8 @@ test("a published port's path page is named by protocol, port and family, and re
 
 test("a path page reads a port only while the container publishes it", () => {
   const ports = [
-    { privatePort: 80, publicPort: 8080, type: "tcp" },
-    { privatePort: 53, type: "udp" },
+    { containerPort: 80, hostPort: 8080, protocol: "tcp" },
+    { containerPort: 53, protocol: "udp" },
   ]
   expect(publishes(ports, { hostPort: 8080, protocol: "tcp" })).toBe(true)
   expect(publishes(ports, { hostPort: 8080, protocol: "udp" })).toBe(false)

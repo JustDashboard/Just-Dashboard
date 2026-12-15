@@ -111,7 +111,7 @@ export function PublishedPathPage() {
           description: "It was removed, or the link names one this server never had.",
           back: { href: "/docker/containers", label: "Back to the containers" },
         }
-      : detail.data && !publishes(detail.data.ports, binding)
+      : detail.data && !publishes(detail.data.exposure, binding)
         ? {
             title: `${name} does not publish ${port}`,
             description:

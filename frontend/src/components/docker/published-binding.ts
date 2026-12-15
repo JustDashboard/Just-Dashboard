@@ -38,15 +38,16 @@ export function parseBinding(segment: string): PublishedBinding | undefined {
 }
 
 /**
- * Whether a container publishes the binding a path page names. Its family is
- * left out: Docker lists a port bound in both families once on some versions,
- * and the path read says which family answered.
+ * Whether a container publishes the binding a path page names, read from the
+ * same exposure its Ports table draws its Trace rows from. Its family is left
+ * out: Docker lists a port bound in both families once on some versions, and
+ * the path read says which family answered.
  */
 export function publishes(
-  ports: readonly { publicPort?: number; type: string }[] | undefined,
+  exposure: readonly { hostPort?: number; protocol: string }[] | undefined,
   binding: Pick<PublishedBinding, "hostPort" | "protocol">,
 ) {
-  return (ports ?? []).some(
-    (port) => port.publicPort === binding.hostPort && port.type === binding.protocol,
+  return (exposure ?? []).some(
+    (port) => port.hostPort === binding.hostPort && port.protocol === binding.protocol,
   )
 }

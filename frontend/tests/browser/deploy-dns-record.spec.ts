@@ -225,7 +225,8 @@ test("a record no saved credential reaches says so and leads to Certificates", a
 test("the arrows walk the project's names, and a name it does not serve says so with the way back", async ({
   page,
 }) => {
-  await mockProject(page)
+  // The showcase's project serves three names.
+  await mockProject(page, { showcase: true })
   await mockRecord(page, plan())
   await page.route("**/api/v1/deploy/7/domains/gone.example.test/dns-record", (route) =>
     route.fulfill({
