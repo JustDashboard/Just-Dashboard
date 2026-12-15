@@ -1561,6 +1561,47 @@ func safeRelativePath(path string) bool {
 }
 
 func (c PlanConfiguration) Validate() error {
+	// Each step returns the first problem it finds, in this order, so a plan
+	// with several is refused for the same one every time.
+	for _, step := range []func(PlanConfiguration) error{
+		validatePlanBuildRecipe,
+		validatePlanBuildLanguages,
+		validatePlanBuildTargets,
+		validatePlanBuildCommands,
+		validatePlanRuntimeProtocol,
+		validatePlanRuntimePorts,
+		validatePlanRuntimeLimits,
+		validatePlanRuntimeMounts,
+	} {
+		if err := step(c); err != nil {
+			return err
+		}
+	}
+	variableScopes, err := validatePlanVariables(c)
+	if err != nil {
+		return err
+	}
+	if err := validatePlanBuildSecrets(c, variableScopes); err != nil {
+		return err
+	}
+	if err := validatePlanReleaseTasks(c, variableScopes); err != nil {
+		return err
+	}
+	for _, step := range []func(PlanConfiguration) error{
+		validatePlanDependencies,
+		validatePlanChecks,
+		validatePlanDomains,
+	} {
+		if err := step(c); err != nil {
+			return err
+		}
+	}
+	return validateRouteTailnet(c)
+}
+
+// validatePlanBuildRecipe checks the item bounds, the build method, the
+// recipe and the Go and Rust recipes' own settings.
+func validatePlanBuildRecipe(c PlanConfiguration) error {
 	if len(c.Variables) > 256 || len(c.Dependencies) > 128 || len(c.Checks) > 128 ||
 		len(c.Domains) > 32 || len(c.Runtime.Command) > 256 || len(c.Runtime.Mounts) > 128 ||
 		len(c.Runtime.Capabilities) > 128 || len(c.Runtime.Devices) > 128 ||
@@ -1585,6 +1626,12 @@ func (c PlanConfiguration) Validate() error {
 	if c.Build.CargoBin != "" && (c.Build.Method != BuildRecipe || c.Build.Recipe != "rust" || !rustBinaryNameRE.MatchString(c.Build.CargoBin)) {
 		return invalidField("build.cargoBin", "the Rust binary names one binary target, such as server, in a Rust recipe")
 	}
+	return nil
+}
+
+// validatePlanBuildLanguages checks the package manager, the Python version
+// and the system packages a recipe installs.
+func validatePlanBuildLanguages(c PlanConfiguration) error {
 	// The PHP and Python asset stages and the Ruby and Elixir builds install
 	// their front-end assets through the same Node install, so the same
 	// choice applies to them (installsAssetsWithNode in the configure form).
@@ -1604,6 +1651,13 @@ func (c PlanConfiguration) Validate() error {
 			}
 		}
 	}
+	return nil
+}
+
+// validatePlanBuildTargets checks the compiled builds' settings, the Node and
+// PHP versions, the single-page fallback, the platform, the Dockerfile stage,
+// the Compose service and Railpack's settings.
+func validatePlanBuildTargets(c PlanConfiguration) error {
 	if err := validateCompiledBuildSettings(c.Build); err != nil {
 		return err
 	}
@@ -1631,6 +1685,12 @@ func (c PlanConfiguration) Validate() error {
 	if err := validateRailpackSettings(c.Build); err != nil {
 		return err
 	}
+	return nil
+}
+
+// validatePlanBuildCommands checks the build paths and the build and start
+// commands.
+func validatePlanBuildCommands(c PlanConfiguration) error {
 	for _, path := range []string{c.Build.RootDirectory, c.Build.Dockerfile} {
 		if path != "" && !safeRelativePath(path) {
 			return fmt.Errorf("build paths must remain inside the source root")
@@ -1653,6 +1713,12 @@ func (c PlanConfiguration) Validate() error {
 			return fmt.Errorf("%s passes credential material through argv; use a scoped variable", label)
 		}
 	}
+	return nil
+}
+
+// validatePlanRuntimeProtocol checks the release strategy, the runtime image
+// and command, and the protocol.
+func validatePlanRuntimeProtocol(c PlanConfiguration) error {
 	if !validStrategy(c.Runtime.Strategy) {
 		return fmt.Errorf("invalid release strategy %q", c.Runtime.Strategy)
 	}
@@ -1689,6 +1755,12 @@ func (c PlanConfiguration) Validate() error {
 	default:
 		return fmt.Errorf("runtime protocol %q is not supported by this release", c.Runtime.Protocol)
 	}
+	return nil
+}
+
+// validatePlanRuntimePorts checks the container and host ports and every
+// published port.
+func validatePlanRuntimePorts(c PlanConfiguration) error {
 	if c.Runtime.InternalPort < 0 || c.Runtime.InternalPort > 65535 {
 		return invalidField("runtime.internalPort", "runtime internal port must be 0 (unset) or between 1 and 65535")
 	}
@@ -1716,6 +1788,12 @@ func (c PlanConfiguration) Validate() error {
 		}
 		publishedHostPorts[key] = true
 	}
+	return nil
+}
+
+// validatePlanRuntimeLimits checks the stop timing, the resource limits and
+// the restart policy.
+func validatePlanRuntimeLimits(c PlanConfiguration) error {
 	if c.Runtime.GracePeriodSeconds < 0 || c.Runtime.GracePeriodSeconds > 300 ||
 		c.Runtime.DrainSeconds < 0 || c.Runtime.DrainSeconds > 300 {
 		return fmt.Errorf("runtime grace and drain periods must be between 0 and 300 seconds")
@@ -1742,6 +1820,12 @@ func (c PlanConfiguration) Validate() error {
 	if !validRestartPolicy(c.Runtime.RestartPolicy) {
 		return fmt.Errorf("runtime restart policy must be one of %s", strings.Join(RestartPolicies, ", "))
 	}
+	return nil
+}
+
+// validatePlanRuntimeMounts checks replicas, canary, skew, replay and sleep,
+// then mounts, seeds, capabilities, devices and process flags.
+func validatePlanRuntimeMounts(c PlanConfiguration) error {
 	if err := validateReplicas(c.Build.Method, c.Runtime); err != nil {
 		return err
 	}
@@ -1786,82 +1870,113 @@ func (c PlanConfiguration) Validate() error {
 	if err := validateRuntimeFlags(c); err != nil {
 		return err
 	}
+	return nil
+}
+
+// validatePlanVariables checks each planned variable and returns the scopes
+// each one names, which the build secrets and release tasks are held to.
+func validatePlanVariables(c PlanConfiguration) (map[string]map[string]bool, error) {
 	seenVariables := map[string]bool{}
 	variableScopes := map[string]map[string]bool{}
 	for _, variable := range c.Variables {
 		if ValidateEnvKey(variable.Name) != nil || seenVariables[variable.Name] {
-			return invalidField(variable.Name, "invalid or duplicate planned variable %q", variable.Name)
+			return nil, invalidField(variable.Name, "invalid or duplicate planned variable %q", variable.Name)
 		}
 		seenVariables[variable.Name] = true
-		if variable.ValueMode != "" && variable.ValueMode != "literal" && variable.ValueMode != "reference" {
-			return invalidField(variable.Name, "invalid value mode %q for %s: it is literal or reference, or left out", variable.ValueMode, variable.Name)
-		}
-		if variable.Sensitivity != "plain" && variable.Sensitivity != "secret" {
-			return invalidField(variable.Name, "invalid sensitivity for %s: it is plain or secret", variable.Name)
-		}
-		if len(variable.Scopes) == 0 || len(variable.Scopes) > 3 {
-			return invalidField(variable.Name, "variable %s must have one to three scopes of build, runtime and release_task", variable.Name)
-		}
-		seenScopes := map[string]bool{}
-		for _, scope := range variable.Scopes {
-			if scope != "build" && scope != "runtime" && scope != "release_task" {
-				return invalidField(variable.Name, "invalid scope %q for %s: a scope is build, runtime or release_task", scope, variable.Name)
-			}
-			if seenScopes[scope] {
-				return invalidField(variable.Name, "duplicate scope %q for %s", scope, variable.Name)
-			}
-			seenScopes[scope] = true
+		seenScopes, err := validatePlanVariableScopes(variable)
+		if err != nil {
+			return nil, err
 		}
 		variableScopes[variable.Name] = seenScopes
-		if variable.DomainTemplate != "" {
-			template := variable.DomainTemplate
-			literal := strings.NewReplacer("{{hostname}}", "example.com", "{{scheme}}", "https").Replace(template)
-			if variable.Sensitivity != "plain" || len(template) > 4096 ||
-				!strings.Contains(template, "{{hostname}}") || strings.ContainsAny(literal, "{}\x00\r\n") {
-				return invalidField(variable.Name, "domain template for %s is malformed or not plain", variable.Name)
-			}
-			if err := rejectPlanSecretLiteral("domain template for "+variable.Name, literal); err != nil {
-				return invalidField(variable.Name, "%v", err)
-			}
-		}
-		if variable.Reference != "" {
-			reference, err := ParseVariableReference(variable.Reference)
-			if err != nil {
-				return invalidField(variable.Name, "invalid typed reference for %s", variable.Name)
-			}
-			if (reference.Kind == "credential" || reference.Kind == "database") && variable.Sensitivity != "secret" {
-				return invalidField(variable.Name, "%s reference for %s must be secret", reference.Kind, variable.Name)
-			}
-		}
-		if variable.Value != "" {
-			if variable.Reference != "" || variable.Generate != 0 {
-				return invalidField(variable.Name, "%s may carry a value, a reference or a generation request, not several", variable.Name)
-			}
-			if variable.Sensitivity == "secret" {
-				return invalidField(variable.Name, "%s is secret and cannot carry a literal value; use a typed reference or generate it", variable.Name)
-			}
-			if len(variable.Value) > 4096 || strings.ContainsAny(variable.Value, "\x00") || strings.HasPrefix(strings.TrimSpace(variable.Value), "${{") {
-				return invalidField(variable.Name, "literal value for %s is malformed", variable.Name)
-			}
-			if err := rejectPlanSecretLiteral("value for "+variable.Name, variable.Value); err != nil {
-				return invalidField(variable.Name, "%v", err)
-			}
-		}
-		if variable.Generate != 0 {
-			if variable.Reference != "" {
-				return invalidField(variable.Name, "%s cannot be both generated and referenced", variable.Name)
-			}
-			if variable.Sensitivity != "secret" {
-				return invalidField(variable.Name, "generated variable %s must be secret", variable.Name)
-			}
-			if variable.Generate < MinGeneratedSecretLength || variable.Generate > MaxGeneratedSecretLength {
-				return invalidField(variable.Name, "generated length for %s must be between %d and %d", variable.Name, MinGeneratedSecretLength, MaxGeneratedSecretLength)
-			}
-		}
-		if variable.GenerateFormat != "" && (variable.Generate == 0 || !validGeneratedSecretFormat(variable.GenerateFormat)) {
-			return invalidField(variable.Name, "generated format for %s is invalid", variable.Name)
+		if err := validatePlanVariableValue(variable); err != nil {
+			return nil, err
 		}
 	}
+	return variableScopes, nil
+}
+
+// validatePlanVariableScopes checks a variable's value mode, sensitivity and
+// scopes, and returns the scopes it names.
+func validatePlanVariableScopes(variable PlannedVariable) (map[string]bool, error) {
+	if variable.ValueMode != "" && variable.ValueMode != "literal" && variable.ValueMode != "reference" {
+		return nil, invalidField(variable.Name, "invalid value mode %q for %s: it is literal or reference, or left out", variable.ValueMode, variable.Name)
+	}
+	if variable.Sensitivity != "plain" && variable.Sensitivity != "secret" {
+		return nil, invalidField(variable.Name, "invalid sensitivity for %s: it is plain or secret", variable.Name)
+	}
+	if len(variable.Scopes) == 0 || len(variable.Scopes) > 3 {
+		return nil, invalidField(variable.Name, "variable %s must have one to three scopes of build, runtime and release_task", variable.Name)
+	}
+	seenScopes := map[string]bool{}
+	for _, scope := range variable.Scopes {
+		if scope != "build" && scope != "runtime" && scope != "release_task" {
+			return nil, invalidField(variable.Name, "invalid scope %q for %s: a scope is build, runtime or release_task", scope, variable.Name)
+		}
+		if seenScopes[scope] {
+			return nil, invalidField(variable.Name, "duplicate scope %q for %s", scope, variable.Name)
+		}
+		seenScopes[scope] = true
+	}
+	return seenScopes, nil
+}
+
+// validatePlanVariableValue checks what a variable carries: a domain
+// template, a typed reference, a literal value or a generation request.
+func validatePlanVariableValue(variable PlannedVariable) error {
+	if variable.DomainTemplate != "" {
+		template := variable.DomainTemplate
+		literal := strings.NewReplacer("{{hostname}}", "example.com", "{{scheme}}", "https").Replace(template)
+		if variable.Sensitivity != "plain" || len(template) > 4096 ||
+			!strings.Contains(template, "{{hostname}}") || strings.ContainsAny(literal, "{}\x00\r\n") {
+			return invalidField(variable.Name, "domain template for %s is malformed or not plain", variable.Name)
+		}
+		if err := rejectPlanSecretLiteral("domain template for "+variable.Name, literal); err != nil {
+			return invalidField(variable.Name, "%v", err)
+		}
+	}
+	if variable.Reference != "" {
+		reference, err := ParseVariableReference(variable.Reference)
+		if err != nil {
+			return invalidField(variable.Name, "invalid typed reference for %s", variable.Name)
+		}
+		if (reference.Kind == "credential" || reference.Kind == "database") && variable.Sensitivity != "secret" {
+			return invalidField(variable.Name, "%s reference for %s must be secret", reference.Kind, variable.Name)
+		}
+	}
+	if variable.Value != "" {
+		if variable.Reference != "" || variable.Generate != 0 {
+			return invalidField(variable.Name, "%s may carry a value, a reference or a generation request, not several", variable.Name)
+		}
+		if variable.Sensitivity == "secret" {
+			return invalidField(variable.Name, "%s is secret and cannot carry a literal value; use a typed reference or generate it", variable.Name)
+		}
+		if len(variable.Value) > 4096 || strings.ContainsAny(variable.Value, "\x00") || strings.HasPrefix(strings.TrimSpace(variable.Value), "${{") {
+			return invalidField(variable.Name, "literal value for %s is malformed", variable.Name)
+		}
+		if err := rejectPlanSecretLiteral("value for "+variable.Name, variable.Value); err != nil {
+			return invalidField(variable.Name, "%v", err)
+		}
+	}
+	if variable.Generate != 0 {
+		if variable.Reference != "" {
+			return invalidField(variable.Name, "%s cannot be both generated and referenced", variable.Name)
+		}
+		if variable.Sensitivity != "secret" {
+			return invalidField(variable.Name, "generated variable %s must be secret", variable.Name)
+		}
+		if variable.Generate < MinGeneratedSecretLength || variable.Generate > MaxGeneratedSecretLength {
+			return invalidField(variable.Name, "generated length for %s must be between %d and %d", variable.Name, MinGeneratedSecretLength, MaxGeneratedSecretLength)
+		}
+	}
+	if variable.GenerateFormat != "" && (variable.Generate == 0 || !validGeneratedSecretFormat(variable.GenerateFormat)) {
+		return invalidField(variable.Name, "generated format for %s is invalid", variable.Name)
+	}
+	return nil
+}
+
+// validatePlanBuildSecrets checks the variable graph and that each build
+// secret names one build-scoped variable.
+func validatePlanBuildSecrets(c PlanConfiguration, variableScopes map[string]map[string]bool) error {
 	variableReferences := make(map[string]string, len(c.Variables))
 	for _, variable := range c.Variables {
 		variableReferences[variable.Name] = variable.Reference
@@ -1880,6 +1995,12 @@ func (c PlanConfiguration) Validate() error {
 	if len(c.Build.Secrets) != 0 && c.Build.Method != BuildRecipe {
 		return fmt.Errorf("build secrets are supported only by reviewed automatic recipes")
 	}
+	return nil
+}
+
+// validatePlanReleaseTasks checks each release task, its runner and the
+// release_task-scoped variables it reads.
+func validatePlanReleaseTasks(c PlanConfiguration, variableScopes map[string]map[string]bool) error {
 	seenTasks := map[string]bool{}
 	for index, task := range c.Build.ReleaseTasks {
 		field := fmt.Sprintf("build.releaseTasks[%d]", index)
@@ -1909,6 +2030,12 @@ func (c PlanConfiguration) Validate() error {
 			seenEnv[name] = true
 		}
 	}
+	return nil
+}
+
+// validatePlanDependencies checks each planned dependency and its
+// configuration.
+func validatePlanDependencies(c PlanConfiguration) error {
 	for index, dependency := range c.Dependencies {
 		field := fmt.Sprintf("dependencies[%d]", index)
 		if dependency.Kind == "" || dependency.ResourceKind == "" || !validOwnership(dependency.Ownership) ||
@@ -1948,6 +2075,11 @@ func (c PlanConfiguration) Validate() error {
 			}
 		}
 	}
+	return nil
+}
+
+// validatePlanChecks checks each planned readiness or smoke check.
+func validatePlanChecks(c PlanConfiguration) error {
 	for index, check := range c.Checks {
 		field := fmt.Sprintf("checks[%d]", index)
 		if check.Name == "" || !validCheckKind(check.Kind) || (check.Phase != "readiness" && check.Phase != "smoke") ||
@@ -1962,6 +2094,12 @@ func (c PlanConfiguration) Validate() error {
 			return invalidField(field, "invalid planned check %q: %v", check.Name, err)
 		}
 	}
+	return nil
+}
+
+// validatePlanDomains checks the planned domains, their redirects and shapes,
+// and the route's fences.
+func validatePlanDomains(c PlanConfiguration) error {
 	seenDomains := map[string]bool{}
 	for index, domain := range c.Domains {
 		hostname := strings.ToLower(strings.TrimSpace(domain.Hostname))
@@ -1996,7 +2134,7 @@ func (c PlanConfiguration) Validate() error {
 	if err := validateRouteSignIn(c); err != nil {
 		return err
 	}
-	return validateRouteTailnet(c)
+	return nil
 }
 
 // validateRouteTailnet checks a tailnet-only publication. It has no public
@@ -2422,6 +2560,42 @@ func validateDetectionResult(source *DraftSourceConfig, detection DetectionResul
 		detection.Source.CredentialID != source.CredentialID {
 		return fmt.Errorf("%w: detection source does not match the saved source", ErrInvalidPlan)
 	}
+	if err := validateDetectionIdentityShape(detection); err != nil {
+		return err
+	}
+	if err := validateDetectionIdentityMatch(source, detection); err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	selected := detection.SelectedID == ""
+	for _, candidate := range detection.Candidates {
+		if ids[candidate.ID] || detectedCandidateFieldsMalformed(candidate) || detectedCandidateBuildFieldsMalformed(candidate) {
+			return fmt.Errorf("%w: detected candidate is malformed", ErrInvalidPlan)
+		}
+		if err := validateDetectedCandidateBuild(candidate); err != nil {
+			return err
+		}
+		ids[candidate.ID] = true
+		if candidate.ID == detection.SelectedID {
+			selected = true
+		}
+		if err := validateDetectedCandidateFacts(candidate); err != nil {
+			return err
+		}
+	}
+	if len(detection.SelectionReason) > 512 || strings.ContainsAny(detection.SelectionReason, "\x00\r\n") ||
+		rejectPlanSecretLiteral("selection reason", detection.SelectionReason) != nil {
+		return fmt.Errorf("%w: detection selection reason is malformed", ErrInvalidPlan)
+	}
+	if !selected {
+		return fmt.Errorf("%w: selected detection candidate does not exist", ErrInvalidPlan)
+	}
+	return validateRepoShapeEvidence(detection)
+}
+
+// validateDetectionIdentityShape holds the detection's evidence and the
+// source identity it reports to their bounds and shapes.
+func validateDetectionIdentityShape(detection DetectionResult) error {
 	if detection.ScannedFiles < 0 || detection.ScannedFiles > 100_000 ||
 		detection.ScannedBytes < 0 || detection.ScannedBytes > 64<<20 ||
 		len(detection.Candidates) > 256 || len(detection.Unavailable) > 1024 ||
@@ -2440,6 +2614,13 @@ func validateDetectionResult(source *DraftSourceConfig, detection DetectionResul
 			return fmt.Errorf("%w: source identity is malformed", ErrInvalidPlan)
 		}
 	}
+	return nil
+}
+
+// validateDetectionIdentityMatch checks that the source identity the
+// detection reports is the saved source's.
+func validateDetectionIdentityMatch(source *DraftSourceConfig, detection DetectionResult) error {
+	identity := detection.Source
 	if identity.Template != "" && (source.Mode != SourceModeBlueprint || source.Kind != SourceCompose ||
 		identity.Template != source.BlueprintID+"@"+source.BlueprintVersion) {
 		return fmt.Errorf("%w: template identity does not match the saved source", ErrInvalidPlan)
@@ -2497,135 +2678,140 @@ func validateDetectionResult(source *DraftSourceConfig, detection DetectionResul
 	if err := rejectPlanConfigSecrets("observed source evidence", identity.Observed); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidPlan, err)
 	}
-	ids := map[string]bool{}
-	selected := detection.SelectedID == ""
-	for _, candidate := range detection.Candidates {
-		if candidate.ID == "" || len(candidate.ID) > 128 || ids[candidate.ID] ||
-			!validBuildMethod(candidate.BuildMethod) || !validProfile(candidate.Profile) ||
-			!validDetectionConfidence(candidate.Confidence) || candidate.Name == "" || len(candidate.Name) > 256 ||
-			(candidate.Root != "" && !safeRelativePath(candidate.Root)) || len(candidate.Root) > 4096 ||
-			len(candidate.Framework) > 128 || len(candidate.Recipe) > 32 ||
-			(candidate.Recipe != "" && !validRecipe(candidate.Recipe)) ||
-			(candidate.RailpackProvider != "" && !slices.Contains(railpackProviders, candidate.RailpackProvider)) ||
-			len(candidate.PythonVersion) > 16 || (candidate.PythonVersion != "" && !pythonRecipeVersionRE.MatchString(candidate.PythonVersion)) ||
-			len(candidate.Variables) > 64 || len(candidate.Databases) > 8 ||
-			len(candidate.BuildCommand) > 4096 ||
-			len(candidate.StartCommand) > 4096 || len(candidate.OutputDirectory) > 4096 ||
-			len(candidate.Dockerfile) > 4096 || (candidate.Dockerfile != "" && !safeRelativePath(candidate.Dockerfile)) ||
-			len(candidate.GoVersion) > 32 || (candidate.GoVersion != "" && !goRecipeVersionRE.MatchString(candidate.GoVersion)) || len(candidate.RecipeIssue) > 512 ||
-			len(candidate.GoMinimumVersion) > 32 || (candidate.GoMinimumVersion != "" && !stableGoVersionRE.MatchString(candidate.GoMinimumVersion)) ||
-			len(candidate.GoToolchain) > 32 || strings.ContainsAny(candidate.GoToolchain, "\x00\r\n ") ||
-			len(candidate.GoVersionFile) > 32 || strings.ContainsAny(candidate.GoVersionFile, "\x00\r\n") ||
-			len(candidate.GoMainPackages) > goMainPackagesKept || slices.ContainsFunc(candidate.GoMainPackages, func(pkg string) bool { return !validGoPackagePath(pkg) }) ||
-			candidate.GoMainPackagesOmitted < 0 ||
-			(candidate.GoPackage != "" && !validGoPackagePath(candidate.GoPackage)) ||
-			len(candidate.PythonRequires) > 128 || strings.ContainsAny(candidate.PythonRequires, "\x00\r\n") ||
-			(candidate.PythonInstall != "" && !validPythonInstallKind(candidate.PythonInstall)) ||
-			(candidate.PackageManager != "" && !validNodePackageManager(candidate.PackageManager)) || len(candidate.PackageManagers) > 4 ||
-			slices.ContainsFunc(candidate.PackageManagers, func(manager string) bool { return !validNodePackageManager(manager) }) ||
-			(candidate.OutputDirectory != "" && !validOutputDirectory(candidate.OutputDirectory)) ||
-			candidate.Port < 0 || candidate.Port > 65535 ||
-			len(candidate.Evidence) > 128 || len(candidate.NeedsDecision) > 128 {
-			return fmt.Errorf("%w: detected candidate is malformed", ErrInvalidPlan)
+	return nil
+}
+
+// detectedCandidateFieldsMalformed says a candidate's identity, build
+// method, recipe, commands or recipe versions are out of shape.
+func detectedCandidateFieldsMalformed(candidate DetectedCandidate) bool {
+	return candidate.ID == "" || len(candidate.ID) > 128 ||
+		!validBuildMethod(candidate.BuildMethod) || !validProfile(candidate.Profile) ||
+		!validDetectionConfidence(candidate.Confidence) || candidate.Name == "" || len(candidate.Name) > 256 ||
+		(candidate.Root != "" && !safeRelativePath(candidate.Root)) || len(candidate.Root) > 4096 ||
+		len(candidate.Framework) > 128 || len(candidate.Recipe) > 32 ||
+		(candidate.Recipe != "" && !validRecipe(candidate.Recipe)) ||
+		(candidate.RailpackProvider != "" && !slices.Contains(railpackProviders, candidate.RailpackProvider)) ||
+		len(candidate.PythonVersion) > 16 || (candidate.PythonVersion != "" && !pythonRecipeVersionRE.MatchString(candidate.PythonVersion)) ||
+		len(candidate.Variables) > 64 || len(candidate.Databases) > 8 ||
+		len(candidate.BuildCommand) > 4096 ||
+		len(candidate.StartCommand) > 4096 || len(candidate.OutputDirectory) > 4096 ||
+		len(candidate.Dockerfile) > 4096 || (candidate.Dockerfile != "" && !safeRelativePath(candidate.Dockerfile)) ||
+		len(candidate.GoVersion) > 32 || (candidate.GoVersion != "" && !goRecipeVersionRE.MatchString(candidate.GoVersion)) || len(candidate.RecipeIssue) > 512
+}
+
+// detectedCandidateBuildFieldsMalformed says a candidate's Go and Python
+// toolchain fields, package managers, output, port or lists are out of shape.
+func detectedCandidateBuildFieldsMalformed(candidate DetectedCandidate) bool {
+	return len(candidate.GoMinimumVersion) > 32 || (candidate.GoMinimumVersion != "" && !stableGoVersionRE.MatchString(candidate.GoMinimumVersion)) ||
+		len(candidate.GoToolchain) > 32 || strings.ContainsAny(candidate.GoToolchain, "\x00\r\n ") ||
+		len(candidate.GoVersionFile) > 32 || strings.ContainsAny(candidate.GoVersionFile, "\x00\r\n") ||
+		len(candidate.GoMainPackages) > goMainPackagesKept || slices.ContainsFunc(candidate.GoMainPackages, func(pkg string) bool { return !validGoPackagePath(pkg) }) ||
+		candidate.GoMainPackagesOmitted < 0 ||
+		(candidate.GoPackage != "" && !validGoPackagePath(candidate.GoPackage)) ||
+		len(candidate.PythonRequires) > 128 || strings.ContainsAny(candidate.PythonRequires, "\x00\r\n") ||
+		(candidate.PythonInstall != "" && !validPythonInstallKind(candidate.PythonInstall)) ||
+		(candidate.PackageManager != "" && !validNodePackageManager(candidate.PackageManager)) || len(candidate.PackageManagers) > 4 ||
+		slices.ContainsFunc(candidate.PackageManagers, func(manager string) bool { return !validNodePackageManager(manager) }) ||
+		(candidate.OutputDirectory != "" && !validOutputDirectory(candidate.OutputDirectory)) ||
+		candidate.Port < 0 || candidate.Port > 65535 ||
+		len(candidate.Evidence) > 128 || len(candidate.NeedsDecision) > 128
+}
+
+// validateDetectedCandidateBuild checks a candidate's state, commands and
+// each builder's own evidence.
+func validateDetectedCandidateBuild(candidate DetectedCandidate) error {
+	if !validPersistentPaths(candidate.PersistentPaths) || len(candidate.SeedCommand) > 512 ||
+		strings.ContainsAny(candidate.SeedCommand, "\x00\r\n") {
+		return fmt.Errorf("%w: detected candidate state is malformed", ErrInvalidPlan)
+	}
+	for _, command := range []string{candidate.BuildCommand, candidate.StartCommand, candidate.RecipeIssue, candidate.SeedCommand} {
+		if rejectPlanSecretLiteral("detected command", command) != nil {
+			return fmt.Errorf("%w: detected candidate contains credential material", ErrInvalidPlan)
 		}
-		if !validPersistentPaths(candidate.PersistentPaths) || len(candidate.SeedCommand) > 512 ||
-			strings.ContainsAny(candidate.SeedCommand, "\x00\r\n") {
-			return fmt.Errorf("%w: detected candidate state is malformed", ErrInvalidPlan)
+	}
+	if err := validateDetectedNodeInstall(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedStaticSite(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedPHPDeno(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedGoBuild(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedRustBuild(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedCompiledBuild(candidate); err != nil {
+		return err
+	}
+	for _, label := range []string{candidate.Name, candidate.Framework, candidate.Recipe} {
+		if rejectPlanSecretLiteral("detected label", label) != nil {
+			return fmt.Errorf("%w: detected candidate contains credential material", ErrInvalidPlan)
 		}
-		for _, command := range []string{candidate.BuildCommand, candidate.StartCommand, candidate.RecipeIssue, candidate.SeedCommand} {
-			if rejectPlanSecretLiteral("detected command", command) != nil {
-				return fmt.Errorf("%w: detected candidate contains credential material", ErrInvalidPlan)
-			}
+	}
+	return nil
+}
+
+// validateDetectedCandidateFacts checks a candidate's evidence, variables,
+// databases, environment, decisions, serving, network and image facts.
+func validateDetectedCandidateFacts(candidate DetectedCandidate) error {
+	for _, evidence := range candidate.Evidence {
+		if len(evidence.Path) > 4096 || len(evidence.Reason) > 512 ||
+			strings.ContainsAny(evidence.Path, "\x00\r\n") ||
+			rejectPlanSecretLiteral("detection evidence", evidence.Reason) != nil {
+			return fmt.Errorf("%w: detection evidence is malformed", ErrInvalidPlan)
 		}
-		if err := validateDetectedNodeInstall(candidate); err != nil {
-			return err
+	}
+	for _, variable := range candidate.Variables {
+		if ValidateEnvKey(variable.Name) != nil || len(variable.Example) > 256 ||
+			(variable.Step != "" && variable.Step != "install") ||
+			strings.ContainsAny(variable.Example, "\x00\r\n") ||
+			rejectPlanSecretLiteral("detected variable example", variable.Example) != nil ||
+			len(variable.Sources) > 8 || len(variable.BuildSources) > 8 {
+			return fmt.Errorf("%w: detected variable is malformed", ErrInvalidPlan)
 		}
-		if err := validateDetectedStaticSite(candidate); err != nil {
-			return err
-		}
-		if err := validateDetectedPHPDeno(candidate); err != nil {
-			return err
-		}
-		if err := validateDetectedGoBuild(candidate); err != nil {
-			return err
-		}
-		if err := validateDetectedRustBuild(candidate); err != nil {
-			return err
-		}
-		if err := validateDetectedCompiledBuild(candidate); err != nil {
-			return err
-		}
-		for _, label := range []string{candidate.Name, candidate.Framework, candidate.Recipe} {
-			if rejectPlanSecretLiteral("detected label", label) != nil {
-				return fmt.Errorf("%w: detected candidate contains credential material", ErrInvalidPlan)
-			}
-		}
-		ids[candidate.ID] = true
-		if candidate.ID == detection.SelectedID {
-			selected = true
-		}
-		for _, evidence := range candidate.Evidence {
-			if len(evidence.Path) > 4096 || len(evidence.Reason) > 512 ||
-				strings.ContainsAny(evidence.Path, "\x00\r\n") ||
-				rejectPlanSecretLiteral("detection evidence", evidence.Reason) != nil {
-				return fmt.Errorf("%w: detection evidence is malformed", ErrInvalidPlan)
-			}
-		}
-		for _, variable := range candidate.Variables {
-			if ValidateEnvKey(variable.Name) != nil || len(variable.Example) > 256 ||
-				(variable.Step != "" && variable.Step != "install") ||
-				strings.ContainsAny(variable.Example, "\x00\r\n") ||
-				rejectPlanSecretLiteral("detected variable example", variable.Example) != nil ||
-				len(variable.Sources) > 8 || len(variable.BuildSources) > 8 {
+		for _, source := range slices.Concat(variable.Sources, variable.BuildSources) {
+			if source == "" || len(source) > 4096 || strings.ContainsAny(source, "\x00\r\n") {
 				return fmt.Errorf("%w: detected variable is malformed", ErrInvalidPlan)
 			}
-			for _, source := range slices.Concat(variable.Sources, variable.BuildSources) {
-				if source == "" || len(source) > 4096 || strings.ContainsAny(source, "\x00\r\n") {
-					return fmt.Errorf("%w: detected variable is malformed", ErrInvalidPlan)
-				}
-			}
-		}
-		for _, database := range candidate.Databases {
-			if !validDetectedDatabaseEngine(database.Engine) || ValidateEnvKey(database.Variable) != nil ||
-				len(database.Evidence) > 512 || strings.ContainsAny(database.Evidence, "\x00\r\n") ||
-				rejectPlanSecretLiteral("detected database evidence", database.Evidence) != nil ||
-				validateDetectedDatabaseDetails(database) != nil {
-				return fmt.Errorf("%w: detected database is malformed", ErrInvalidPlan)
-			}
-		}
-		if err := validateDetectedEnvironment(candidate); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidPlan, err)
-		}
-		for _, decision := range candidate.NeedsDecision {
-			if decision == "" || len(decision) > 512 || strings.ContainsAny(decision, "\x00\r\n") ||
-				rejectPlanSecretLiteral("detection decision", decision) != nil {
-				return fmt.Errorf("%w: detection decision is malformed", ErrInvalidPlan)
-			}
-		}
-		if err := validateDetectedServing(candidate); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidPlan, err)
-		}
-		if err := validateNetworkFacts(candidate); err != nil {
-			return err
-		}
-		if err := validateCandidateImageFacts(candidate); err != nil {
-			return err
-		}
-		if err := validateDetectedPython(candidate); err != nil {
-			return err
-		}
-		if err := validateDetectedToolchain(candidate.Toolchain); err != nil {
-			return err
 		}
 	}
-	if len(detection.SelectionReason) > 512 || strings.ContainsAny(detection.SelectionReason, "\x00\r\n") ||
-		rejectPlanSecretLiteral("selection reason", detection.SelectionReason) != nil {
-		return fmt.Errorf("%w: detection selection reason is malformed", ErrInvalidPlan)
+	for _, database := range candidate.Databases {
+		if !validDetectedDatabaseEngine(database.Engine) || ValidateEnvKey(database.Variable) != nil ||
+			len(database.Evidence) > 512 || strings.ContainsAny(database.Evidence, "\x00\r\n") ||
+			rejectPlanSecretLiteral("detected database evidence", database.Evidence) != nil ||
+			validateDetectedDatabaseDetails(database) != nil {
+			return fmt.Errorf("%w: detected database is malformed", ErrInvalidPlan)
+		}
 	}
-	if !selected {
-		return fmt.Errorf("%w: selected detection candidate does not exist", ErrInvalidPlan)
+	if err := validateDetectedEnvironment(candidate); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidPlan, err)
 	}
-	return validateRepoShapeEvidence(detection)
+	for _, decision := range candidate.NeedsDecision {
+		if decision == "" || len(decision) > 512 || strings.ContainsAny(decision, "\x00\r\n") ||
+			rejectPlanSecretLiteral("detection decision", decision) != nil {
+			return fmt.Errorf("%w: detection decision is malformed", ErrInvalidPlan)
+		}
+	}
+	if err := validateDetectedServing(candidate); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidPlan, err)
+	}
+	if err := validateNetworkFacts(candidate); err != nil {
+		return err
+	}
+	if err := validateCandidateImageFacts(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedPython(candidate); err != nil {
+		return err
+	}
+	if err := validateDetectedToolchain(candidate.Toolchain); err != nil {
+		return err
+	}
+	return nil
 }
 
 // validateDetectedNodeInstall bounds the lockfile readings and install

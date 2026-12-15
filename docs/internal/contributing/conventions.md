@@ -5,7 +5,8 @@
 - **Commit messages are imperative sentences describing intent**, not conventional-commit prefixes:
   "Report on the server, not on the container it runs in".
 - Prettier for TS/TSX: no semicolons, double quotes, `printWidth: 100`, trailing commas. Go: standard
-  formatting, no extra linter config.
+  formatting; `backend/staticcheck.conf` turns off only ST1005, because capitalised error strings are
+  house style (CONTRIBUTING.md says why).
 - **Browser specs wait on a condition, not a clock.** Wait for what a fixed pause stands in for:
   `expect(...)` on the locator, `expect.poll` on what the mock recorded, `waitForResponse` or
   `waitForRequest`, `risen(page)` before a box is read, and `stillFrame(page)` (both in

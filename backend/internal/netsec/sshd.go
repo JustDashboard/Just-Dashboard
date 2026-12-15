@@ -546,24 +546,6 @@ func parseSSHDDump(out string) map[string][]string {
 	return values
 }
 
-// parseSSHDFiles reads sshd_config in dir and whatever it includes, for a
-// caller that has only a directory.
-//
-// Two things about sshd's own semantics are load-bearing and get read
-// backwards by anyone parsing this file as if it were an ini: the **first**
-// value for a keyword wins, not the last, and everything after a Match block
-// applies conditionally. So an earlier value is never overwritten, and a Match
-// ends the file as far as this reader is concerned — with the fact reported,
-// because "there are conditional overrides" is information, not something to
-// silently drop.
-func parseSSHDFiles(dir string) (map[string][]string, bool, error) {
-	t, err := sshHost{}.readTree(filepath.Join(dir, "sshd_config"), nil)
-	if err != nil {
-		return nil, false, err
-	}
-	return t.flat(), len(t.Matches) > 0, nil
-}
-
 // includesDropIns reports whether sshd_config pulls in sshd_config.d at all.
 // Where it sits is the plan's question: it reads the files as sshd will and
 // refuses a value some earlier line would beat.

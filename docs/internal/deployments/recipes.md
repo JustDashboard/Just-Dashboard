@@ -101,7 +101,7 @@ A changed value rebuilds what read it. BuildKit leaves a secret mount's value ou
 key, which on its own would let a redeploy of the same commit with a new `NEXT_PUBLIC_` or `VITE_` value
 reuse the build step and ship the bundle compiled with the old one. So one pass over every rendered
 recipe, whatever its language (`withBuildValueGuards` in `deploy/build_value_guard.go`, run by
-`renderRecipeDockerfile`), declares a guard build argument just before each RUN that mounts a value:
+`renderGuardedRecipe`), declares a guard build argument just before each RUN that mounts a value:
 `ARG JD_BUILD_VALUES_<n>`, one per distinct set of mounted values, declared once per stage. The build
 passes it as `--build-arg JD_BUILD_VALUES_<n>` with its value in buildx's environment, never in argv:
 an HMAC-SHA256 of exactly the values that RUN mounts, under a key the server derives from its master

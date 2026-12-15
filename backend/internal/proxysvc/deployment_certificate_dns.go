@@ -48,7 +48,8 @@ type nsLookup func(context.Context, string) ([]*net.NS, error)
 var deploymentNSLookup nsLookup = net.DefaultResolver.LookupNS
 
 // UseDeploymentNSLookupForTest answers a run's nameserver lookups from
-// lookup, for a test in another package, and restores the resolver.
+// lookup, for a test in another package (internal/api), and restores the
+// resolver, which is why it is not in a _test.go file.
 func UseDeploymentNSLookupForTest(lookup func(context.Context, string) ([]*net.NS, error)) (restore func()) {
 	previous := deploymentNSLookup
 	deploymentNSLookup = lookup

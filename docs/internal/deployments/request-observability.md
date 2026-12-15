@@ -748,7 +748,7 @@ trigger, which is what makes "first match wins" true rather than "last one seen 
   upward) and syslog's (0–7, downward). The remaining keys become `Fields`, capped at 24 keys and 512
   bytes each. The raw line is kept in `Text`, so a search for a request id still finds it. A line
   that merely starts with `{` is not enough — a pretty-printed fragment inside a stack trace does too.
-- **stderr is no longer promoted to a level**, in `dockerLine`, `followPM2` and `logsx/search.go`.
+- **stderr is no longer promoted to a level**, in `readDockerLine`, `followPM2` and `logsx/search.go`.
   The stream is recorded on the line and the viewer marks it; a level the line does not claim is the
   page inventing a reading.
 

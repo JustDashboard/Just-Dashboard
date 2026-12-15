@@ -255,17 +255,6 @@ func readHostInterfaces() []HostInterface {
 	return out
 }
 
-// hostCandidates are the host's interfaces that are up.
-func hostCandidates() []string {
-	out := []string{}
-	for _, h := range hostInterfaces() {
-		if h.Up {
-			out = append(out, h.Name)
-		}
-	}
-	return out
-}
-
 var afPacketItemRe = regexp.MustCompile(`^(\s*-\s*interface:\s*)(\S+)(.*)$`)
 
 // afPacketInterfaces lists the interfaces under suricata.yaml's top-level

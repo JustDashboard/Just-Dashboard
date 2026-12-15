@@ -237,17 +237,17 @@ func TestDetectAdblockAsContainerAndProcess(t *testing.T) {
 func TestPickWebPort(t *testing.T) {
 	t.Parallel()
 	port := func(private, public uint16) DNSPort { return DNSPort{Private: private, Public: public, Type: "tcp"} }
-	if got := pickWebPort([]DNSPort{port(4711, 4711), port(8080, 8080), port(80, 80)}); got != 80 {
+	if got := pickWeb([]DNSPort{port(4711, 4711), port(8080, 8080), port(80, 80)}).Public; got != 80 {
 		t.Fatalf("got %d", got)
 	}
 	// By what the container listens on, reported as what it is published as.
-	if got := pickWebPort([]DNSPort{port(853, 853), port(3000, 3001)}); got != 3001 {
+	if got := pickWeb([]DNSPort{port(853, 853), port(3000, 3001)}).Public; got != 3001 {
 		t.Fatalf("got %d", got)
 	}
-	if got := pickWebPort([]DNSPort{port(9000, 9000), port(7000, 7000), port(853, 100)}); got != 7000 {
+	if got := pickWeb([]DNSPort{port(9000, 9000), port(7000, 7000), port(853, 100)}).Public; got != 7000 {
 		t.Fatalf("got %d", got)
 	}
-	if got := pickWebPort(nil); got != 0 {
+	if got := pickWeb(nil).Public; got != 0 {
 		t.Fatalf("got %d", got)
 	}
 }
@@ -356,9 +356,9 @@ func TestVerifyDNSWorksWithoutAStubListener(t *testing.T) {
 	previousDial := dnsDial
 	t.Cleanup(func() { dnsDial = previousDial })
 	dnsDial = func(context.Context, string, string) (net.Conn, error) { return nil, syscall.ECONNREFUSED }
-	name, _, err := verifyResolution(context.Background(), "nas.home.arpa")
-	if err != nil || name != "nas.home.arpa" {
-		t.Fatalf("resolved with stub disabled = %q, %v", name, err)
+	answer, _, _, err := verifyName(context.Background(), "nas.home.arpa")
+	if err != nil || answer != "192.168.1.7" {
+		t.Fatalf("resolved with stub disabled = %q, %v", answer, err)
 	}
 }
 
@@ -723,12 +723,13 @@ func TestServerIP(t *testing.T) {
 		"fe80::1%eth0":               "fe80::1",
 		"2606:4700:4700::1111#cloudflare-dns.com": "2606:4700:4700::1111",
 	} {
-		got, ok := serverIP(in)
+		sv, err := parseDNSServer(in)
+		got, ok := sv.addr, err == nil
 		if !ok || got.String() != want {
-			t.Errorf("serverIP(%q) = %v, %v; want %s", in, got, ok, want)
+			t.Errorf("parseDNSServer(%q) = %v, %v; want %s", in, got, ok, want)
 		}
 	}
-	if _, ok := serverIP("not-an-address"); ok {
+	if _, err := parseDNSServer("not-an-address"); err == nil {
 		t.Error("a name read as an address")
 	}
 }
@@ -753,9 +754,9 @@ func TestVerifyIPv6DNSWorksWithoutAStubListener(t *testing.T) {
 	previousDial := dnsDial
 	t.Cleanup(func() { dnsDial = previousDial })
 	dnsDial = func(context.Context, string, string) (net.Conn, error) { return nil, syscall.ECONNREFUSED }
-	name, _, err := verifyResolution(t.Context(), "nas.home.arpa")
-	if err != nil || name != "nas.home.arpa" {
-		t.Fatalf("IPv6 resolved with stub disabled = %q, %v", name, err)
+	answer, rtype, _, err := verifyName(t.Context(), "nas.home.arpa")
+	if err != nil || answer != "fd00::7" || rtype != "AAAA" {
+		t.Fatalf("IPv6 resolved with stub disabled = %q %s, %v", answer, rtype, err)
 	}
 }
 

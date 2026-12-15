@@ -167,3 +167,10 @@ func TestAProxiedStreamEndsWithTheHubSession(t *testing.T) {
 		t.Fatal("the proxied stream outlived its hub session")
 	}
 }
+
+// open is how many hub session sockets are being watched, for tests.
+func (h *hubSockets) open() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.kicks)
+}

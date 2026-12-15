@@ -1016,13 +1016,6 @@ func semverMajor(version string) string {
 	return major
 }
 
-// vitepressBuild finds the script that runs `vitepress build` and the docs
-// directory it names, since VitePress writes its site under that directory
-// rather than under the package root.
-func vitepressBuild(scripts map[string]string) (string, string) {
-	return docsBuild(scripts, "vitepress build")
-}
-
 // docsBuild finds the script that runs one of a documentation generator's
 // build commands (`vitepress build docs`, `vuepress build docs`,
 // `vuepress-vite build docs`) and the docs directory it names.

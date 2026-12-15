@@ -20,6 +20,14 @@ import (
 // file compared with what the form would write in its place, statement by
 // statement as nginx reads them: every statement of the file that is not
 // written back where it was.
+//
+// Statements are compared as nginx reads them, so spacing, quoting and
+// comments do not count, and a few spellings the form writes differently
+// with the same effect are counted as the same statement: `listen 443 ssl
+// http2` for `listen 443 ssl` and `http2 on`, a proxy_pass whose path is
+// the location's own, a folder alias with or without its trailing slash, and
+// a server_name split over several lines. Comments are not statements, and
+// a save drops them too; the whole difference is the form's Changes view.
 
 // ContentDigest names a site file's bytes, so a form that read one version of
 // a file can tell that the file is still that version when it saves.
@@ -56,30 +64,6 @@ type DroppedLine struct {
 	// writes a directive of its own that nginx refuses to see twice, or the
 	// same statement moves from another line.
 	Reason string `json:"reason,omitempty"`
-}
-
-// DroppedLines are the statements of content, the site file at path, that
-// saving spec in its place does not write back. included lists the names of
-// the directives the files an include pattern matches set, where they can be
-// read, and may be nil.
-//
-// Statements are compared as nginx reads them, so spacing, quoting and
-// comments do not count, and a few spellings the form writes differently
-// with the same effect are counted as the same statement: `listen 443 ssl
-// http2` for `listen 443 ssl` and `http2 on`, a proxy_pass whose path is
-// the location's own, a folder alias with or without its trailing slash, and
-// a server_name split over several lines. Comments are not statements, and
-// a save drops them too; the whole difference is the form's Changes view.
-func DroppedLines(path, content string, spec *SiteSpec, included func(pattern string) []string) ([]DroppedLine, error) {
-	file, err := readDriftFile(path, content)
-	if err != nil {
-		return nil, err
-	}
-	stmts, err := file.against(spec, included)
-	if err != nil {
-		return nil, err
-	}
-	return file.lines(stmts), nil
 }
 
 // SiteDrift is what saving current over the site file at path, whose content

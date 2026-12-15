@@ -122,7 +122,7 @@ func admissionCommands(insert bool) [][]string {
 // gatewayListDir is where a fetched blocklist's networks are cached, one
 // file per list. The renderer reads them from here because the spec holds
 // only a fetched list's name and count (spec.go: a country list is tens of
-// thousands of lines), while renderAll — which the commit path calls and this
+// thousands of lines), while renderAllWithGateway — which the commit path calls and this
 // package does not own — hands the renderer nothing but the spec and the
 // trusted set. New sets it once from the module's paths; mutations never
 // change it.
@@ -131,28 +131,6 @@ var gatewayListDir string
 // blocklistFile is the cache file of one list.
 func blocklistFile(dir string, id int) string {
 	return filepath.Join(dir, fmt.Sprintf("%d.txt", id))
-}
-
-// readBlocklist is the convenience read used by callers that also obtain
-// cache health. Rendering uses checkedBlocklist and refuses unhealthy data.
-func readBlocklist(dir string, id int) []netip.Prefix {
-	nets, _ := readBlocklistChecked(dir, id)
-	return nets
-}
-
-// blocklistEntries is what a blocklist drops: a manual list's own entries, or a
-// fetched list's cache.
-func blocklistEntries(dir string, bl BlocklistSpec) []netip.Prefix {
-	if bl.Kind == "manual" {
-		var out []netip.Prefix
-		for _, raw := range bl.Entries {
-			if p, err := ParsePrefix(raw); err == nil {
-				out = append(out, p)
-			}
-		}
-		return mergePrefixes(out)
-	}
-	return cachedBlocklist(dir, bl.ID)
 }
 
 // blocklistMemo keeps a fetched list's parsed, merged networks beside the file
@@ -179,13 +157,6 @@ type memoizedList struct {
 // blocklistParses counts the times a list file was actually read, for the
 // test that pins the memo.
 var blocklistParses atomic.Int64
-
-// cachedBlocklist returns a list's networks, merged. The slice is shared with
-// the memo and must not be changed.
-func cachedBlocklist(dir string, id int) []netip.Prefix {
-	nets, _ := checkedBlocklist(dir, id)
-	return nets
-}
 
 // forgetBlocklist drops a list's memo, when the list or its file goes.
 func forgetBlocklist(dir string, id int) {

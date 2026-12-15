@@ -76,14 +76,6 @@ func MongoClassifyPipeline(pipelineText string) (MongoPipelineInfo, error) {
 	return mongoClassifyStages(stages), nil
 }
 
-// MongoWritesInPipeline reports whether running a pipeline must be treated as
-// a write. A pipeline that cannot be parsed is one: the caller is asking
-// whether it is safe, and "cannot tell" is not yes.
-func MongoWritesInPipeline(pipelineText string) bool {
-	info, err := MongoClassifyPipeline(pipelineText)
-	return err != nil || info.Destructive()
-}
-
 func mongoClassifyStages(stages []bson.Raw) MongoPipelineInfo {
 	info := MongoPipelineInfo{Stages: []string{}, Unknown: []string{}}
 	unknown := map[string]bool{}
