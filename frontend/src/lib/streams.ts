@@ -357,7 +357,7 @@ export function streamOutage(status: StreamStatus): "module" | "misplaced" | nul
  */
 export function streamEngineReading(
   status: StreamStatus,
-  stream: Pick<StreamEntry, "paused">,
+  stream: Pick<StreamEntry, "paused" | "state">,
 ): { words: string; tone?: "danger" | "warning" } {
   const outage = streamOutage(status)
   if (outage === "module") return { words: "Has no stream module", tone: "danger" }
@@ -367,6 +367,8 @@ export function streamEngineReading(
   if (status.includeError) return { words: "nginx.conf could not be read", tone: "warning" }
   if (!status.included) return { words: "Does not include the streams", tone: "warning" }
   if (stream.paused) return { words: "Does not read it while it is paused" }
+  // Why is the state notice's sentence over the page; this line says only that.
+  if (stream.state === "not-read") return { words: "Does not read it", tone: "warning" }
   return { words: "Reads it" }
 }
 

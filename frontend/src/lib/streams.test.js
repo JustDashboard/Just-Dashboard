@@ -592,6 +592,14 @@ describe("streamEngineReading", () => {
     expect(streamEngineReading(status({}), entry({ paused: true }))).toEqual({
       words: "Does not read it while it is paused",
     })
+    // Read but not bound is the state word's to say: nginx still reads the file.
+    expect(streamEngineReading(status({}), entry({ state: "not-listening" }))).toEqual({
+      words: "Reads it",
+    })
+    expect(streamEngineReading(status({}), entry({ state: "not-read" }))).toEqual({
+      words: "Does not read it",
+      tone: "warning",
+    })
     expect(
       streamEngineReading(status({ module: { state: "not-installed", usable: false } }), entry({})),
     ).toEqual({ words: "Has no stream module", tone: "danger" })
