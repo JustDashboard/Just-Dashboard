@@ -363,7 +363,7 @@ when they were last checked as its facts, **Add rule** as its command and *Check
 Then what fires or holds with its mute, the rules as rows of one height that open their form in a
 sheet (each kind's line and minutes checked against the server's ranges before it is sent), a rule
 that cannot be judged saying why on its own line, and beside them what was told lately and a test
-per channel; a rule's menu also sends its own test. With no rule the kinds are offered as cards, a
+per channel (a channel no enabled rule tells says *No rule tells it*); a rule's menu also sends its own test. With no rule the kinds are offered as cards, a
 name and one fact each; with no channel the section shows the services a channel can be and the way
 to add one. The page has its shape while the rules are read. An account that is not an administrator
 is told the page is one's, and the server is not asked

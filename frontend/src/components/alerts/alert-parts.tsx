@@ -11,6 +11,7 @@ import { channelMark } from "@/components/deploy/vocabulary"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { reaches, type AlertRuleView } from "@/components/alerts/kinds"
 
 /**
  * The parts the alerts pages share. The proxy's Alerts page was drawn first,
@@ -242,10 +243,14 @@ export function NothingTold() {
 
 /**
  * The notification channels, each with a test an administrator can send, or
- * the way to add one when there are none.
+ * the way to add one when there are none. Given the page's rules, an enabled
+ * channel no enabled rule tells says so: the line's "telling N channels" is a
+ * count, and this is which (the wiring picture over the page said it on the
+ * channel's own wire until 0.9.3, #721).
  */
 export function ChannelTests({
   channels,
+  rules,
   error,
   onRetry,
   admin,
@@ -253,6 +258,7 @@ export function ChannelTests({
   onTest,
 }: {
   channels: NotificationChannel[]
+  rules?: AlertRuleView<string>[]
   error?: Error
   onRetry: () => void
   admin: boolean
@@ -296,7 +302,11 @@ export function ChannelTests({
               {channel.target || channel.url}
             </span>
           </span>
-          {!channel.enabled && <Status tone="stopped" label="Paused" />}
+          {!channel.enabled ? (
+            <Status tone="stopped" label="Paused" />
+          ) : (
+            rules && !reaches(rules, channel) && <Status tone="stopped" label="No rule tells it" />
+          )}
           {admin && (
             <Button
               size="sm"

@@ -132,7 +132,7 @@ test("an administrator reaches Alerts from Metrics and adds a disk and a contain
   expect(created.at(-1)).toMatchObject({ kind: "container_down", params: { minutes: 5 } })
 })
 
-test("the page wires what is watched to each channel, leads with what fires and says what it cannot judge", async ({
+test("the page says what is watched, leads with what fires and says what it cannot judge", async ({
   page,
 }) => {
   await mockHost(page)
@@ -237,6 +237,41 @@ test("the page wires what is watched to each channel, leads with what fires and 
   await page.getByRole("button", { name: "Edit Container down" }).click()
   const form = page.getByRole("dialog", { name: "Edit alert" })
   await expect(form.getByLabel("Down for")).toHaveValue("2")
+})
+
+test("a channel no rule tells says so on its own row", async ({ page }) => {
+  await mockHost(page)
+  const rule = {
+    id: 1,
+    kind: "cpu_high",
+    params: { threshold: 90, minutes: 10 },
+    // Named to one channel, so the other is told nothing.
+    channels: [1],
+    enabled: true,
+    createdAt: iso(now),
+    updatedAt: iso(now),
+  }
+  await page.route("**/api/v1/system/alerts", (route) =>
+    json(route, {
+      intervalSeconds: 60,
+      metrics: true,
+      lastPass: iso(now),
+      rules: [rule],
+      subjects: [],
+      history: [],
+    }),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) =>
+    json(route, [slack, { ...slack, id: 2, name: "On-call mail", kind: "email" }]),
+  )
+  await page.goto("/metrics/alerts")
+  const channels = page.getByRole("list", { name: "Notification channels" })
+  const told = channels.getByRole("listitem").filter({ hasText: "#ops" })
+  const untold = channels.getByRole("listitem").filter({ hasText: "On-call mail" })
+  // The wiring picture said this on the channel's wire until 0.9.3 (#721).
+  await expect(untold.getByText("No rule tells it")).toBeVisible()
+  await expect(told).toBeVisible()
+  await expect(told.getByText("No rule tells it")).toHaveCount(0)
 })
 
 test("the page opens on what the rules are doing, with its verbs on that line", async ({
