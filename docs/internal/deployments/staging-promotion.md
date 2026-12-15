@@ -89,6 +89,23 @@ artifact and a recorded local image id (`promotion_incompatible`), whose image a
 source production deploys and, for remote Git, the same repository (`promotion_incompatible`). Into
 anything but production is `promotion_target`.
 
+**The image must fit the target's plan** (`promotion_fit.go`). A Node recipe image is built for its plan:
+a `next start` alone runs Next.js's standalone server, which works from `.next/standalone` and carries
+none of the rest of the application, and any other server leaves out the development dependencies
+nothing it runs needs ([recipes](recipes.md#development-dependencies-left-out)). The build records that
+on the release (`PreparedBuild.nodeImage`: `standalone`, `pruned`, and digests of the image release-task
+commands it kept tools for). A promotion runs the image under the target's volumes and release tasks, so
+a staging build plans for production's as well as its own, and a preview build for staging's and,
+through staging, production's (`promotionTargetNeeds`, read from their desired plans when the build is
+prepared): a volume at or under `/app` keeps `next start` over the whole application, and an image
+release task keeps its tools. What is left is a target plan changed after the source was built, and the
+image cannot change in a promotion, so the request, the confirmation (a `promotion_incompatible`
+blocker), the queue and the render step refuse it (`promotion_incompatible`): a standalone image into a
+target that mounts a volume inside `/app` or runs a release task in the image, or a pruned image into a
+target with an image release task it was not built for. The sentence says to deploy staging again, whose
+build then plans for production's new plan. The render step checks the plan the run froze; a release
+recorded before `nodeImage` existed, and any image that leaves nothing out, are promoted as before.
+
 The run is production's: plan revision = production's desired revision, variables snapshotted from
 production at enqueue like any run, metadata `promotion` (environment, release id and number, run, image
 id, digest, commit) plus the staging run's `commit` reading, `sourceRevision` the promoted commit when
@@ -192,7 +209,7 @@ codes read it as a staging refusal):
 | `preview_promotion_not_live` | no live release, or `releaseId` names anything but the preview's live release |
 | `preview_promotion_unapproved` | the release's exact commit has no current administrator approval: never approved, pending, rejected, superseded by a newer head, or closed. A fork's says so first: "PR #N comes from a fork (owner/name), and a fork's code is promoted only at a commit an administrator approved: …" |
 | `preview_promotion_image_missing` | the artifact is no longer `available`, or Docker no longer holds the image by its id |
-| `preview_promotion_incompatible` | not exactly one image, a Compose release, or staging deploys another kind of source or another repository |
+| `preview_promotion_incompatible` | not exactly one image, a Compose release, staging deploys another kind of source or another repository, or the image does not fit staging's plan ([above](#promotion): a standalone image and a volume inside `/app` or an image release task, a pruned one and an image release task its build did not plan for; "build PR #N's preview again") |
 | `preview_promotion_shell_task` | one of staging's release tasks runs in the dashboard's shell |
 
 The last one is deliberate. A shell task runs against a checkout of the release's commit — here the
@@ -312,6 +329,10 @@ and Logs leave out previews and traffic alerts on staging.
 
 ## Verification
 
+`deploy/promotion_fit_test.go` (the fit rules; what a Next.js build records; a staging image refused at
+the request, the confirmation and the queue once production mounts a volume inside `/app` or takes a
+release task the image was not built for, and one with no record promoted as before; a preview image
+refused into staging with an image release task; what a preview's and staging's builds plan for),
 `deploy/staging_test.go` (copy rules, refusals, promotion render with the image tagged and proven by id,
 admission, retention of a queued promotion's source, promotion-only admission and watch status, rollback
 provenance, summary scoping, removal scope), `deploy/rehearsal_test.go`

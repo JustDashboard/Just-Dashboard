@@ -210,6 +210,9 @@ type PreparedBuild struct {
 	// WebConcurrency says the image's server takes its worker count from
 	// WEB_CONCURRENCY, which the runtime sizes to the container.
 	WebConcurrency bool `json:"webConcurrency,omitempty"`
+	// NodeImage is what a Node recipe server's image leaves out, which an
+	// environment it is promoted into must not need (promotion_fit.go).
+	NodeImage *NodeImageFacts `json:"nodeImage,omitempty"`
 	// Railpack is what Railpack decided for a Railpack build: the release,
 	// the providers, packages and steps of its plan (build_railpack.go).
 	Railpack *RailpackEvidence `json:"railpack,omitempty"`
@@ -471,6 +474,9 @@ func (b *ArtifactBuilder) prepareWithin(
 			prepared.Notes = append(prepared.Notes, recipe.nodeInstall.notes...)
 			prepared.Notes = append(prepared.Notes, recipe.nodeInstall.installOrderNote())
 			baseRefs = recipe.nodeInstall.baseImages(config.OutputDirectory != "")
+			if strings.TrimSpace(config.OutputDirectory) == "" {
+				prepared.NodeImage = nodeImageFactsOf(planNodeImageLayout(recipe, config))
+			}
 		}
 		bases, err := b.resolveBases(ctx, baseRefs)
 		if err != nil {
@@ -913,6 +919,7 @@ func selectRecipe(boundary, root string, config BuildPlanConfig) (selectedRecipe
 			Method: config.Method, Recipe: config.Recipe, PackageManager: manager,
 			BuildCommand: plan.build, StartCommand: plan.start, OutputDirectory: config.OutputDirectory, SPAFallback: config.SPAFallback,
 			Secrets: config.Secrets, ReleaseTasks: config.ReleaseTasks, appMount: config.appMount,
+			appMountPromoted: config.appMountPromoted, promotedTasks: config.promotedTasks,
 		})
 		if err != nil {
 			return selectedRecipe{}, err

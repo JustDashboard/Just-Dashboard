@@ -305,7 +305,7 @@ func checkPreviewPromotionTargetTx(ctx context.Context, q promotionQuery, projec
 		number = source.Promotion.Preview.Number
 	}
 	var kind EnvironmentKind
-	var sourceKind, sourceConfig, buildConfig string
+	var sourceKind, sourceConfig, buildConfig, runtimeConfig string
 	if planRevision <= 0 {
 		if err := q.QueryRowContext(ctx, `SELECT desired_revision FROM deploy_environments WHERE id = ?`, targetID).Scan(&planRevision); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -315,11 +315,12 @@ func checkPreviewPromotionTargetTx(ctx context.Context, q promotionQuery, projec
 		}
 	}
 	err := q.QueryRowContext(ctx, `
-		SELECT e.kind, s.kind, s.config_json, b.config_json FROM deploy_environments e
+		SELECT e.kind, s.kind, s.config_json, b.config_json, r.config_json FROM deploy_environments e
 		  JOIN deploy_sources s ON s.environment_id = e.id AND s.revision = ?
 		  JOIN deploy_build_plans b ON b.environment_id = e.id AND b.revision = ?
-		 WHERE e.id = ? AND e.project_id = ? AND e.archived_at = 0`, planRevision, planRevision, targetID, projectID).
-		Scan(&kind, &sourceKind, &sourceConfig, &buildConfig)
+		  JOIN deploy_runtime_plans r ON r.environment_id = e.id AND r.revision = ?
+		 WHERE e.id = ? AND e.project_id = ? AND e.archived_at = 0`, planRevision, planRevision, planRevision, targetID, projectID).
+		Scan(&kind, &sourceKind, &sourceConfig, &buildConfig, &runtimeConfig)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrEnvironmentNotFound
 	}
@@ -333,10 +334,24 @@ func checkPreviewPromotionTargetTx(ctx context.Context, q promotionQuery, projec
 		return previewImageRefusal(number, err)
 	}
 	var build BuildPlanConfig
-	if json.Unmarshal([]byte(buildConfig), &build) != nil {
+	var runtime RuntimePlanConfig
+	if json.Unmarshal([]byte(buildConfig), &build) != nil || json.Unmarshal([]byte(runtimeConfig), &runtime) != nil {
 		return ErrInvalidPlan
 	}
-	return refuseShellTasksForPullRequestCode(build.ReleaseTasks, "staging", number)
+	if err := refuseShellTasksForPullRequestCode(build.ReleaseTasks, "staging", number); err != nil {
+		return err
+	}
+	return previewImageFits(source, build.ReleaseTasks, runtime.Mounts, number)
+}
+
+// previewImageFits is promotedImageFits for a preview's image promoted into
+// staging, worded as a preview refusal.
+func previewImageFits(source *PromotionSource, tasks []ReleaseTaskConfig, mounts []RuntimeMount, number int) error {
+	if err := promotedImageFits(releaseNodeImageFacts(source.Release.Release), tasks, mounts,
+		fmt.Sprintf("PR #%d's preview image", number), "staging", fmt.Sprintf("build PR #%d's preview again", number)); err != nil {
+		return previewImageRefusal(number, err)
+	}
+	return nil
 }
 
 // refuseShellTasksForPullRequestCode refuses a target whose release tasks
@@ -507,7 +522,7 @@ func (e *NormalizedStepExecutor) refuseShellTasksForReleaseOfPullRequest(ctx con
 // against the plan the run froze.
 func (s *OrchestrationStore) promotionSourceForRun(ctx context.Context, run EngineRun, promotion *ReleasePromotion, plan *StoredExecutionPlan) (*PromotionSource, error) {
 	if !promotion.FromPreview() {
-		source, err := s.PromotionSource(ctx, run.ProjectID, promotion.ReleaseID)
+		source, err := promotionSourceTx(ctx, s.db, run.ProjectID, promotion.ReleaseID, run.PlanRevision)
 		if err != nil {
 			return nil, err
 		}

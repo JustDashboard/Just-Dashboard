@@ -382,6 +382,48 @@ func (f nodeInstallFacts) inputsWith(lockfiles []string) []string {
 	return append(inputs, f.workspaceManifests...)
 }
 
+// nodeImageLayout is what a Node server's runtime stage holds: the serving
+// the image runs, its command, the standalone copy when it runs Next.js's
+// standalone server, and whether its node_modules leave development
+// dependencies out.
+type nodeImageLayout struct {
+	serving    nodeServing
+	start      string
+	standalone []string
+	prune      bool
+}
+
+// planNodeImageLayout decides nodeImageLayout once, for the Dockerfile and
+// for what the prepared build records of it (nodeImageFactsOf).
+func planNodeImageLayout(recipe selectedRecipe, config BuildPlanConfig) nodeImageLayout {
+	plan := recipe.nodeInstall
+	workdir := "/app"
+	if recipe.member != "" {
+		workdir = "/app/" + recipe.member
+	}
+	serving := recipe.node.serving
+	if serving.start != "" && (plan.yarnPnP || len(plan.image.runtimeRuns) > 0) {
+		// Next.js cannot trace a Plug'n'Play install into a standalone
+		// server, and the plan's runtime steps run over the whole
+		// application, so the plan's own next start serves and the build
+		// writes no standalone server.
+		serving = nodeServing{startTools: serving.startTools, imageTasks: serving.imageTasks}
+	}
+	// The image runs the standalone server in place of a start command that
+	// is next start alone (frameworks_next_standalone.go).
+	start := config.StartCommand
+	if serving.start != "" {
+		start = serving.start
+	}
+	standalone := nodeStandaloneCopy(start, workdir)
+	if len(plan.image.runtimeRuns) > 0 {
+		standalone, start = nil, config.StartCommand
+	}
+	// Anything else ships the build's node_modules without what nothing the
+	// server runs needs (build_node_prune.go).
+	return nodeImageLayout{serving: serving, start: start, standalone: standalone, prune: standalone == nil && nodePrunes(plan)}
+}
+
 // renderNodeDockerfile renders the Node recipe: an optional toolchain stage
 // with the plan's pinned manager releases (and Bun beside Node), a build
 // stage that installs as planned and runs the build command in the
@@ -396,29 +438,10 @@ func renderNodeDockerfile(recipe selectedRecipe, config BuildPlanConfig, bases [
 		binPath = workdir + "/node_modules/.bin:" + binPath
 	}
 	defaults := recipe.node.resolution.nodeFrameworkDefaults
-	serving := recipe.node.serving
 	command := strings.TrimSpace(config.BuildCommand)
 	output := strings.TrimSpace(config.OutputDirectory)
-	if serving.start != "" && (plan.yarnPnP || len(plan.image.runtimeRuns) > 0) {
-		// Next.js cannot trace a Plug'n'Play install into a standalone
-		// server, and the plan's runtime steps run over the whole
-		// application, so the plan's own next start serves and the build
-		// writes no standalone server.
-		serving = nodeServing{startTools: serving.startTools}
-	}
-	// The image runs the standalone server in place of a start command that
-	// is next start alone (frameworks_next_standalone.go).
-	start := config.StartCommand
-	if serving.start != "" {
-		start = serving.start
-	}
-	standalone := nodeStandaloneCopy(start, workdir)
-	if len(plan.image.runtimeRuns) > 0 {
-		standalone, start = nil, config.StartCommand
-	}
-	// Anything else ships the build's node_modules without what nothing the
-	// server runs needs (build_node_prune.go).
-	prune := standalone == nil && nodePrunes(plan)
+	layout := planNodeImageLayout(recipe, config)
+	serving, start, standalone, prune := layout.serving, layout.start, layout.standalone, layout.prune
 	// A Next.js build gets its type check in a stage beside the compile
 	// (build_node_typecheck.go): the install and the source go into a stage
 	// both start from.

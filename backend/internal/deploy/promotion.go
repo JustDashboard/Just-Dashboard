@@ -106,10 +106,13 @@ type promotionQuery interface {
 // production deploys and, for Git, the same repository — production's release
 // tasks run that commit's code and its history is read in that repository.
 func (s *OrchestrationStore) PromotionSource(ctx context.Context, projectID, releaseID int64) (*PromotionSource, error) {
-	return promotionSourceTx(ctx, s.db, projectID, releaseID)
+	return promotionSourceTx(ctx, s.db, projectID, releaseID, 0)
 }
 
-func promotionSourceTx(ctx context.Context, q promotionQuery, projectID, releaseID int64) (*PromotionSource, error) {
+// promotionSourceTx is PromotionSource against production's plan at
+// targetRevision, its desired one when that is not positive: a queued
+// promotion is held to the plan it froze.
+func promotionSourceTx(ctx context.Context, q promotionQuery, projectID, releaseID int64, targetRevision int) (*PromotionSource, error) {
 	release, err := releaseByIDTx(ctx, q, releaseID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrPromotionSource
@@ -149,17 +152,26 @@ func promotionSourceTx(ctx context.Context, q promotionQuery, projectID, release
 
 	var productionKind string
 	var productionConfig string
+	var productionID int64
 	if err := q.QueryRowContext(ctx, `
-		SELECT s.kind, s.config_json FROM deploy_environments e
+		SELECT e.id, s.kind, s.config_json FROM deploy_environments e
 		  JOIN deploy_sources s ON s.environment_id = e.id AND s.revision = e.desired_revision
 		 WHERE e.project_id = ? AND e.kind = 'production' AND e.archived_at = 0`, projectID).
-		Scan(&productionKind, &productionConfig); err != nil {
+		Scan(&productionID, &productionKind, &productionConfig); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrEnvironmentNotFound
 		}
 		return nil, err
 	}
 	if err := sameSourceAsTarget(productionKind, productionConfig, source.Identity, "staging", "production"); err != nil {
+		return nil, err
+	}
+	build, runtime, err := environmentPlansAt(ctx, q, productionID, targetRevision)
+	if err != nil {
+		return nil, err
+	}
+	if err := promotedImageFits(releaseNodeImageFacts(*release), build.ReleaseTasks, runtime.Mounts,
+		fmt.Sprintf("staging release #%d's image", release.Number), "production", "deploy staging again and promote the new release"); err != nil {
 		return nil, err
 	}
 	return source, nil
@@ -261,7 +273,7 @@ func validatePromotionAdmissionTx(ctx context.Context, tx *sql.Tx, req RunReques
 	if promotion == nil {
 		return ErrPromotionSource
 	}
-	source, err := promotionSourceTx(ctx, tx, req.ProjectID, promotion.ReleaseID)
+	source, err := promotionSourceTx(ctx, tx, req.ProjectID, promotion.ReleaseID, req.PlanRevision)
 	if err != nil {
 		return err
 	}
@@ -631,6 +643,13 @@ func (s *OrchestrationStore) PromotionPreviewFor(
 	}
 	if number := pullRequestCodeIn(source); number > 0 {
 		if err := refuseShellTasksForPullRequestCode(build.ReleaseTasks, strings.ToLower(target.EnvironmentName), number); err != nil {
+			preview.Blockers = append(preview.Blockers, promotionBlocker(err))
+		}
+	}
+	// A staging release's fit with production is PromotionSource's; a
+	// preview's with staging is read here, from the plan the request takes.
+	if source != nil && request.FromPreview() {
+		if err := previewImageFits(source, build.ReleaseTasks, desired.Plan.Mounts, request.PreviewNumber); err != nil {
 			preview.Blockers = append(preview.Blockers, promotionBlocker(err))
 		}
 	}

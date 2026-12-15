@@ -35,6 +35,10 @@ type nodeServing struct {
 	// when the image leaves out development dependencies
 	// (build_node_prune.go).
 	startTools []string
+	// imageTasks are the commands of the release tasks that run in the
+	// image, its own environment's and those of the environments it can be
+	// promoted into, whose tools startTools holds too.
+	imageTasks []string
 }
 
 // planNodeServing decides nodeServing for a plan. A static output's fallback
@@ -58,6 +62,12 @@ func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeR
 	// is left out when a build value of the project's own names one.
 	kind := resolution.Standalone
 	imageTasks := imageReleaseTasks(config.ReleaseTasks)
+	for _, task := range config.promotedTasks {
+		if task = strings.TrimSpace(task); task != "" && !slices.Contains(imageTasks, task) {
+			imageTasks = append(imageTasks, task)
+		}
+	}
+	serving.imageTasks = imageTasks
 	if standalone == "" && framework.name == "nextjs" && nextStartIsPlain(manifest.Scripts, start) &&
 		nextBuildReached(manifest.Scripts, config.BuildCommand) &&
 		(kind == "configured" || (kind == "adapter" && !buildValueNamed(config.Secrets, nextAdapterEnv))) {
@@ -73,8 +83,12 @@ func planNodeServing(manifest nodeManifest, files nodeRootFiles, framework nodeR
 			// .next/standalone, so a relative path into a volume mounted
 			// inside the application would read and write beside it, and
 			// what it wrote would go with the container.
+			where := ""
+			if config.appMountPromoted {
+				where = " where the image is promoted"
+			}
 			serving.notes = append(serving.notes, nodeFrameworkNote{file: "package.json",
-				reason: "next start serves the whole application, since a volume is mounted at " + config.appMount + " inside it"})
+				reason: "next start serves the whole application, since a volume is mounted at " + config.appMount + " inside it" + where})
 		default:
 			standalone = nextStandaloneEntry(files.member)
 			serving.start = "node " + standalone
@@ -120,7 +134,9 @@ func imageReleaseTasks(tasks []ReleaseTaskConfig) []string {
 	commands := []string{}
 	for _, task := range tasks {
 		if task.Runner == ReleaseTaskRunnerImage && strings.TrimSpace(task.Command) != "" {
-			commands = append(commands, task.Command)
+			if command := strings.TrimSpace(task.Command); !slices.Contains(commands, command) {
+				commands = append(commands, command)
+			}
 		}
 	}
 	return commands

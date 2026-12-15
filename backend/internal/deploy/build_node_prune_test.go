@@ -112,6 +112,9 @@ func TestNextServerKeepsNextStartWhenItDoesMore(t *testing.T) {
 		value bool
 		tasks []ReleaseTaskConfig
 		mount string
+		// promoted are the image release tasks of an environment the image
+		// can be promoted into (promotion_fit.go).
+		promoted []string
 	}{
 		{name: "a migration first", next: "16.4.6", start: "bunx drizzle-kit migrate && bun run start"},
 		{name: "Next.js before 16.4", next: "16.3.2", start: "bun run start"},
@@ -125,12 +128,14 @@ func TestNextServerKeepsNextStartWhenItDoesMore(t *testing.T) {
 		{name: "a release task in the image", next: "16.4.6", start: "bun run start",
 			tasks: []ReleaseTaskConfig{{Name: "migrate", Command: "bunx prisma migrate deploy", Runner: ReleaseTaskRunnerImage}}},
 		{name: "a volume inside the application", next: "16.4.6", start: "bun run start", mount: "/app/data"},
+		{name: "a release task where the image is promoted", next: "16.4.6", start: "bun run start",
+			promoted: []string{"bunx prisma migrate deploy"}},
 		{name: "runtime steps of the plan", next: "16.4.6", start: "bun run start", extra: map[string]string{
 			"package.json": `{"name":"web","version":"0.1.0","scripts":{"build":"next build","start":"next start"},"dependencies":{"next":"16.4.6","playwright":"1.56.0"},"devDependencies":{"typescript":"^5"}}`}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			config := BuildPlanConfig{StartCommand: test.start, ReleaseTasks: test.tasks, appMount: test.mount}
+			config := BuildPlanConfig{StartCommand: test.start, ReleaseTasks: test.tasks, appMount: test.mount, promotedTasks: test.promoted}
 			if test.value {
 				config.Secrets = []BuildSecretConfig{{Variable: "NEXT_ADAPTER_PATH", Step: "build"}}
 			}
@@ -186,6 +191,23 @@ func TestNodePruneKeepsTheReleaseTasksTools(t *testing.T) {
 		"RUN cd /app && node /opt/just-dashboard/prune-modules.cjs prisma dotenv\n",
 		"LABEL io.just-dashboard.start-tools=\"prisma dotenv\"\n",
 	}, []string{"knex"})
+	// The build records which image tasks it kept tools for, so a
+	// promotion can tell whether the target's tasks were among them.
+	if facts := prepared.NodeImage; facts == nil || facts.Standalone || !facts.Pruned ||
+		!slices.Equal(facts.ReleaseTasks, []string{releaseTaskCommandDigest("npx prisma migrate deploy")}) {
+		t.Fatalf("NodeImage = %#v", facts)
+	}
+
+	// A staging or preview build keeps the tools of the image tasks of the
+	// environments it can be promoted into as well.
+	promoted := prepareNode(t, map[string]string{"package.json": manifest, "package-lock.json": lock, "server.mjs": "export {}\n"},
+		BuildPlanConfig{StartCommand: "npm start", promotedTasks: []string{"npx knex migrate:latest"}})
+	assertDockerfile(t, promoted.DockerfilePreview, []string{
+		"RUN cd /app && node /opt/just-dashboard/prune-modules.cjs knex\n",
+	}, []string{"prisma "})
+	if facts := promoted.NodeImage; facts == nil || !slices.Equal(facts.ReleaseTasks, []string{releaseTaskCommandDigest("npx knex migrate:latest")}) {
+		t.Fatalf("promoted NodeImage = %#v", facts)
+	}
 }
 
 func TestNodeStartToolsFollowASchemaToolsConfiguration(t *testing.T) {

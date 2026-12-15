@@ -1022,15 +1022,17 @@ output directory the plan serves.
   `outputFileTracingIncludes`. `next_standalone_start` is not raised for a start command the image
   already runs standalone.
   `next start` keeps the whole application, with a note in the plan, in these cases (`planNodeServing`):
-  - **A release task runs in the image** (`runner: image`). It needs the migration tool, the schema
+  - **A release task runs in the image** (`runner: image`), its own or one of an environment the image
+    can be promoted into (`BuildPlanConfig.promotedTasks`). It needs the migration tool, the schema
     and the files the standalone folder does not have.
   - **The runtime mounts a volume at or under `/app`**. The executor passes the first such target to
     the build (`BuildPlanConfig.appMount`, never stored). The standalone `server.js` changes its working
     directory to `.next/standalone`, so a relative path into that volume (`./data/app.db`, uploads under
     `public/`) would read and write beside it, and what it wrote would be lost with the container. A
-    promotion reuses the image it promotes, so a target environment that mounts a volume inside `/app`
-    where the source did not gets the standalone image. Mount it outside `/app`, or give the start
-    command anything beyond `next start`.
+    staging or preview build also counts the volumes of the environments its image can be promoted
+    into (`appMountPromoted` words the note "where the image is promoted"), and a promotion into a
+    target that mounted one after the image was built is refused
+    ([staging and promotion](staging-promotion.md#promotion)).
   - **The plan adds runtime steps** (Playwright's `install-deps`), as for Plug'n'Play.
 
   What the standalone copy does not carry:
@@ -1504,8 +1506,12 @@ from it, so a workspace member's own `node_modules` are pruned too.
   `knex` the `knexfile`, which often import `dotenv/config` from `devDependencies`; a type-only import
   loads nothing). The commands of the release tasks that run in the release's image (`runner: image`,
   `imageReleaseTasks`) are read the same way, since the task starts this image: `npx prisma migrate
-  deploy` as a release task keeps `prisma`. A host task's tools are the host's, and a task added after a release was built
-  finds its tool in that release's image only once it is built again. They are the prune's arguments, and a package any root
+  deploy` as a release task keeps `prisma`. A host task's tools are the host's. The tools of the image tasks of the
+  environments a staging or preview image can be promoted into are kept too, since a promotion runs the
+  target's tasks in this image; the build records which tasks it kept tools for (`PreparedBuild.nodeImage`), and
+  a promotion into a target with another image task is refused ([staging and
+  promotion](staging-promotion.md#promotion)). A redeploy or rollback runs the tasks of the plan revision
+  its image was built from. They are the prune's arguments, and a package any root
   declares under one of those names, or whose `bin` has it, is kept with what it needs: `bunx drizzle-kit
   migrate && bun run start` keeps drizzle-kit and the esbuild it loads `drizzle.config.ts` with, and
   migrates without downloading anything. The runtime image names them in the `io.just-dashboard.start-tools`
