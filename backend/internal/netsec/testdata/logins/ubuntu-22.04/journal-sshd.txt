@@ -1,0 +1,54 @@
+1796993168.749214 web-1 sshd[56]: Server listening on 0.0.0.0 port 22.
+1796993168.750004 web-1 sshd[56]: Server listening on :: port 22.
+1796993175.373449 web-1 sshd[56]: Received signal 15; terminating.
+1796993178.026317 web-1 sshd[137]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796993179.921096 web-1 sshd[137]: Failed password for root from 203.0.113.9 port 49507 ssh2
+1796993180.161532 web-1 sshd[137]: Connection closed by authenticating user root 203.0.113.9 port 49507 [preauth]
+1796993180.365682 web-1 sshd[143]: Invalid user admin from 203.0.113.9 port 41491
+1796993180.850222 web-1 sshd[143]: pam_unix(sshd:auth): check pass; user unknown
+1796993180.850287 web-1 sshd[143]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993183.158003 web-1 sshd[143]: Failed password for invalid user admin from 203.0.113.9 port 41491 ssh2
+1796993184.702578 web-1 sshd[143]: Connection closed by invalid user admin 203.0.113.9 port 41491 [preauth]
+1796993184.849968 web-1 sshd[149]: Invalid user ubuntu from 203.0.113.9 port 55125
+1796993184.862202 web-1 sshd[149]: pam_unix(sshd:auth): check pass; user unknown
+1796993184.862306 web-1 sshd[149]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993186.386196 web-1 sshd[149]: Failed password for invalid user ubuntu from 203.0.113.9 port 55125 ssh2
+1796993187.047069 web-1 sshd[149]: Connection closed by invalid user ubuntu 203.0.113.9 port 55125 [preauth]
+1796993187.272487 web-1 sshd[155]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796993189.208130 web-1 sshd[155]: Failed password for root from 203.0.113.9 port 45637 ssh2
+1796993189.414935 web-1 sshd[155]: Connection closed by authenticating user root 203.0.113.9 port 45637 [preauth]
+1796993189.548882 web-1 sshd[161]: Invalid user oracle from 203.0.113.9 port 38089
+1796993189.560364 web-1 sshd[161]: pam_unix(sshd:auth): check pass; user unknown
+1796993189.560450 web-1 sshd[161]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993191.435116 web-1 sshd[161]: Failed password for invalid user oracle from 203.0.113.9 port 38089 ssh2
+1796993192.245358 web-1 sshd[161]: Connection closed by invalid user oracle 203.0.113.9 port 38089 [preauth]
+1796993192.526458 web-1 sshd[167]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796993194.814196 web-1 sshd[167]: Failed password for deploy from 198.51.100.4 port 47175 ssh2
+1796993196.490657 web-1 sshd[167]: Connection closed by authenticating user deploy 198.51.100.4 port 47175 [preauth]
+1796993196.614857 web-1 sshd[173]: Invalid user test from 2001:db8::9 port 56813
+1796993196.626057 web-1 sshd[173]: pam_unix(sshd:auth): check pass; user unknown
+1796993196.626107 web-1 sshd[173]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9
+1796993198.130182 web-1 sshd[173]: Failed password for invalid user test from 2001:db8::9 port 56813 ssh2
+1796993198.247888 web-1 sshd[173]: Connection closed by invalid user test 2001:db8::9 port 56813 [preauth]
+1796993198.504262 web-1 sshd[179]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796993200.617054 web-1 sshd[179]: Failed password for deploy from 198.51.100.4 port 40703 ssh2
+1796993202.492091 web-1 sshd[179]: Connection closed by authenticating user deploy 198.51.100.4 port 40703 [preauth]
+1796993202.773792 web-1 sshd[185]: Accepted password for deploy from 198.51.100.4 port 58659 ssh2
+1796993202.777372 web-1 sshd[185]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+1796993203.058317 web-1 sshd[185]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993203.118129 web-1 sshd[204]: Received disconnect from 198.51.100.4 port 58659:11: disconnected by user
+1796993203.118364 web-1 sshd[204]: Disconnected from user deploy 198.51.100.4 port 58659
+1796993203.121531 web-1 sshd[185]: pam_unix(sshd:session): session closed for user deploy
+1796993203.399931 web-1 sshd[213]: Accepted publickey for deploy from 203.0.113.9 port 58445 ssh2: ED25519 SHA256:sDJtEWtUHhnxn0hDFQQpcc/v3ieXTuO0pA2HNGi8c6M
+1796993203.402082 web-1 sshd[213]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+1796993203.445489 web-1 sshd[215]: Accepted publickey for deploy from 203.0.113.9 port 55865 ssh2: ED25519 SHA256:sDJtEWtUHhnxn0hDFQQpcc/v3ieXTuO0pA2HNGi8c6M
+1796993203.450263 web-1 sshd[215]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+1796993203.551817 web-1 sshd[213]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993203.567583 web-1 sshd[215]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993203.577328 web-1 sshd[214]: Accepted password for root from 2001:db8::9 port 34059 ssh2
+1796993203.583981 web-1 sshd[214]: pam_unix(sshd:session): session opened for user root(uid=0) by (uid=0)
+1796993203.627099 web-1 sshd[239]: Received disconnect from 203.0.113.9 port 55865:11: disconnected by user
+1796993203.627333 web-1 sshd[239]: Disconnected from user deploy 203.0.113.9 port 55865
+1796993203.628662 web-1 sshd[215]: pam_unix(sshd:session): session closed for user deploy
+1796993203.853407 web-1 sshd[214]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993204.712545 web-1 sshd[248]: Connection reset by 127.0.0.1 port 40892 [preauth]

@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -18,14 +19,14 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { archivedLine, useArchive, useRestore } from "./archive"
-import { usePeerSheets } from "./peers"
+import { usePeers } from "./peers"
 import { useHistory } from "./record"
 import type { HistoryWindow } from "./record-logic"
 import { TunnelExit } from "./tunnel-exit"
 import { IdentitySkeleton, TunnelIdentity, useTunnelControl } from "./tunnel-identity"
-import { TunnelPicture, TunnelPictureWaiting } from "./tunnel-picture"
+import { TunnelPeers, TunnelPeersWaiting } from "./tunnel-peers"
 import { TunnelRail } from "./tunnel-rail"
 import { railTunnels, tunnelHref, type TunnelTab } from "./tunnel-reading"
 import { TunnelEndpoint, TunnelHistory, TunnelTraffic } from "./tunnel-views"
@@ -46,7 +47,7 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
  * the line it opens on with its verbs, its views as the view strip
  * (`?tab=`), and from `xl` the other tunnels beside it.
  *
- * - **Overview**: the picture with every peer, whether its clients' internet
+ * - **Overview**: every peer, as devices and sites, whether its clients' internet
  *   leaves through here, and the endpoint check.
  * - **Traffic**: the tunnel's traffic over six hours, a day or a week, and
  *   what each peer has moved.
@@ -134,7 +135,7 @@ export function TunnelPage() {
         {vpn.error ? (
           <ErrorState error={vpn.error} onRetry={vpn.refresh} retryable />
         ) : (
-          <TunnelPictureWaiting whole />
+          <TunnelPeersWaiting whole />
         )}
       </DetailPage>
     )
@@ -144,7 +145,12 @@ export function TunnelPage() {
       frame={frame}
       tunnel={tunnel}
       stale={
-        <NetworkReadWarning error={vpn.error} refresh={vpn.refresh} lastSuccess={vpn.lastSuccess} />
+        <StaleNotice
+          reading="network state"
+          error={vpn.error}
+          refresh={vpn.refresh}
+          lastSuccess={vpn.lastSuccess}
+        />
       }
       tab={tab}
       setTab={setTab}
@@ -199,7 +205,7 @@ function LiveTunnel({
 }) {
   const control = useTunnelControl(tunnel, onChanged)
   const tunnels = useMemo(() => [tunnel], [tunnel])
-  const { add: addPeer, open: openSheet, sheets } = usePeerSheets(tunnels, onChanged)
+  const { add: addPeer, open: openPeerPage, sheets } = usePeers(tunnels, onChanged)
   const [span, setSpan] = useState<HistoryWindow>("24h")
   const history = useHistory(tunnel.name, undefined, span)
   const addTo = useCallback(
@@ -209,8 +215,8 @@ function LiveTunnel({
   // Undefined for a session that may not add a peer: nothing then offers to.
   const add = addPeer ? addTo : undefined
   const openPeer = useCallback(
-    (peer: WGInterface["peers"][number]) => openSheet(tunnel.name, peer),
-    [openSheet, tunnel.name],
+    (peer: WGInterface["peers"][number]) => openPeerPage(tunnel.name, peer),
+    [openPeerPage, tunnel.name],
   )
   const views: View[] = [
     { key: "overview", label: "Overview" },
@@ -239,7 +245,7 @@ function LiveTunnel({
         <ViewStrip name={tunnel.name} views={views} shown={shown} />
         <TabsContent value="overview" className={VIEW}>
           <div className="flex min-w-0 flex-col gap-8">
-            <TunnelPicture tunnel={tunnel} onPeer={openPeer} onAdd={add} />
+            <TunnelPeers tunnel={tunnel} onPeer={openPeer} />
             <TunnelExit tunnel={tunnel} control={control} />
             <TunnelEndpoint tunnel={tunnel} />
           </div>

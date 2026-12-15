@@ -18,6 +18,8 @@ type sshHost struct {
 	config     string
 	dropIn     string
 	socketFile string
+	// change is the last one begun, whose write takes HoldSSHChange.
+	change *SSHChange
 }
 
 // pendingSSHHost is a service whose SSH paths live in a temporary directory,
@@ -59,13 +61,19 @@ func (h *sshHost) begin(t *testing.T, socket bool) *SSHChange {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.change = change
 	return change
 }
 
 // write stands in for netsec's apply: the candidate files reach the disk
-// after the journal and the watchdog exist.
+// after the journal and the watchdog exist, under the hold the apply takes.
 func (h *sshHost) write(t *testing.T, socket bool) {
 	t.Helper()
+	release, err := h.HoldSSHChange(h.change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
 	if err := os.WriteFile(h.dropIn, []byte("Port 2222\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +160,42 @@ func TestUnconfirmedSSHChangeIsRestoredByTheHostWithoutTheBackend(t *testing.T) 
 	}
 }
 
+// An apply on a host 0.9.2 configured moves the old drop-in's lines into the
+// new one and removes it; an unconfirmed change puts the old file back and
+// takes the new one away.
+func TestUnconfirmedSSHChangeRestoresTheOldDropIn(t *testing.T) {
+	h := pendingSSHHost(t)
+	legacy := filepath.Join(filepath.Dir(h.dropIn), sshLegacyDropIn)
+	if err := os.WriteFile(legacy, []byte("PermitRootLogin no\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	change, err := h.BeginSSHChange(WithPendingConfirmation(context.Background(), 7), []SSHFile{
+		{Path: h.dropIn, Candidate: []byte("PermitRootLogin no\nPasswordAuthentication no\n")},
+		{Path: legacy},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.dropIn, []byte("PermitRootLogin no\nPasswordAuthentication no\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(legacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(legacy); err != nil || string(got) != "PermitRootLogin no\n" {
+		t.Fatalf("old drop-in = %q, %v", got, err)
+	}
+	if _, err := os.Stat(h.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the new drop-in survived recovery: %v", err)
+	}
+}
+
 func TestBootRecoveryOfAnSSHChangeDoesNotWaitOnSSHJobs(t *testing.T) {
 	h := pendingSSHHost(t)
 	change := h.begin(t, true)
@@ -188,6 +232,376 @@ func TestFailedSSHApplyIsRestoredImmediately(t *testing.T) {
 	info, _ := os.Stat(h.dropIn)
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("restored mode=%v", info.Mode().Perm())
+	}
+}
+
+// A pending apply refused before its write (another save got to the files
+// between the snapshot and the write) wrote nothing: settling it must leave
+// that other save in place, now and when the watchdog fires.
+func TestAnAbandonedSSHChangeLeavesAnotherSaveInPlace(t *testing.T) {
+	h := pendingSSHHost(t)
+	if err := os.WriteFile(h.dropIn, []byte("PasswordAuthentication yes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	change := h.begin(t, false)
+	// The other save, an immediate one that passed its check before this
+	// change began, writes after the snapshot.
+	if err := os.WriteFile(h.dropIn, []byte("MaxAuthTries 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := h.AbandonSSHChange(context.Background(), change)
+	if err != nil || status.Phase != "recovered" || status.Runtime != "not_applied" || status.Watchdog != "recovered" {
+		t.Fatalf("abandon=%+v,%v", status, err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(h.dropIn); string(got) != "MaxAuthTries 3\n" {
+		t.Fatalf("the other save was undone: %q", got)
+	}
+	// Settled, it no longer holds the next change back.
+	if err := finishPriorChange(context.Background(), h.paths.Dir); err != nil {
+		t.Fatal(err)
+	}
+	// One the timer already decided is reported as it stands.
+	h2 := pendingSSHHost(t)
+	c2 := h2.begin(t, false)
+	h2.write(t, false)
+	if err := RecoverNetwork(context.Background(), h2.paths.Dir, c2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := h2.AbandonSSHChange(context.Background(), c2); err != nil || status.Phase != "recovered" || status.Runtime != "restored" {
+		t.Fatalf("decided change=%+v,%v", status, err)
+	}
+}
+
+// A snapshot taken while another save's files were on disk (the request
+// read its plan, then that save wrote, then this change was begun, then that
+// save was refused and put its own files back) is not what the files hold
+// when this change writes. Its write is refused and the change is settled
+// with nothing put back: kept, its watchdog would restore the configuration
+// sshd had just refused.
+func TestASnapshotOfAnotherSavesFilesRefusesTheWrite(t *testing.T) {
+	h := pendingSSHHost(t)
+	// The other save's file, which sshd will refuse.
+	if err := os.WriteFile(h.dropIn, []byte("Port nonsense\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	change := h.begin(t, false)
+	// That save puts back what was there: no drop-in.
+	if err := os.Remove(h.dropIn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.HoldSSHChange(change); !errors.Is(err, ErrSSHSnapshotChanged) || !strings.Contains(err.Error(), h.dropIn) {
+		t.Fatalf("hold = %v", err)
+	}
+	if _, err := h.AbandonSSHChange(context.Background(), change); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the refused save's file came back: %v", err)
+	}
+	if j, _ := readChange(h.paths.Dir); j.Phase != "recovered" || j.Runtime != "not_applied" {
+		t.Fatalf("settled=%+v", j.ChangeStatus)
+	}
+
+	// A snapshot that matches is held as before.
+	h2 := pendingSSHHost(t)
+	h2.begin(t, false)
+	h2.write(t, false)
+}
+
+// The watchdog can fire while a pending apply still waits to write (another
+// apply holds the SSH write lock past the window). A begun change wrote
+// nothing, so the timer settles it without putting its snapshot back over
+// the save that other apply made, and the apply's hold is then refused, so
+// it never writes with no watchdog behind it. Once held, the change is put
+// back whole, and the timer waits for the write to finish.
+func TestATimerBeforeTheWriteLeavesAnotherSaveInPlace(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, false)
+	if j, _ := readChange(h.paths.Dir); j.Phase != sshBegun {
+		t.Fatalf("a change with nothing written yet reads %q", j.Phase)
+	}
+	if err := os.WriteFile(h.dropIn, []byte("MaxAuthTries 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(h.dropIn); string(got) != "MaxAuthTries 3\n" {
+		t.Fatalf("the timer put the snapshot back over another save: %q", got)
+	}
+	j, _ := readChange(h.paths.Dir)
+	if j.Phase != "recovered" || j.Runtime != "not_applied" || j.Watchdog != "recovered" {
+		t.Fatalf("settled=%+v", j.ChangeStatus)
+	}
+	if _, err := h.HoldSSHChange(change); !errors.Is(err, ErrSSHChangeSettled) {
+		t.Fatalf("hold after the timer = %v", err)
+	}
+	// Finishing a change the timer settled never reads as applied.
+	if status, err := h.FinishSSHChange(context.Background(), change, nil); err == nil || status.Phase != "recovered" {
+		t.Fatalf("finish after the timer=%+v,%v", status, err)
+	}
+
+	// Held: the timer waits for the write, then restores the snapshot.
+	h2 := pendingSSHHost(t)
+	c2 := h2.begin(t, false)
+	release, err := h2.HoldSSHChange(c2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- RecoverNetwork(context.Background(), h2.paths.Dir, c2.ID) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the timer ran during the write: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := os.WriteFile(h2.dropIn, []byte("Port 2222\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	release() // a second release is harmless
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h2.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a held change was not put back: %v", err)
+	}
+	// A journal a 0.9.2 apply left prepared is put back as before.
+	h3 := pendingSSHHost(t)
+	c3 := h3.begin(t, false)
+	j3, _ := readChange(h3.paths.Dir)
+	j3.Phase = "prepared"
+	if err := j3.save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h3.dropIn, []byte("Port 2222\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverNetwork(context.Background(), h3.paths.Dir, c3.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h3.dropIn); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a prepared journal was not put back: %v", err)
+	}
+}
+
+// The socket moves after the write, behind sshd -t and any label. A watchdog
+// that fires in between puts the files and the socket back; a move after
+// that would leave the socket on the new port with nothing to undo it. So
+// the move runs under the journal lock while the change is still prepared:
+// the timer waits for it, and a move after the timer is refused unrun.
+func TestTheSocketMoveRunsOnlyBeforeTheWatchdogRestores(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, true)
+	if err := h.GuardSSHChange(change, func() error { t.Fatal("a begun change moved its socket"); return nil }); !errors.Is(err, ErrSSHChangeRestored) {
+		t.Fatalf("guard before the write = %v", err)
+	}
+	h.write(t, true)
+
+	// Mid-move, the timer waits for the move to finish.
+	moving, finish := make(chan struct{}), make(chan struct{})
+	guarded := make(chan error, 1)
+	go func() {
+		guarded <- h.GuardSSHChange(change, func() error { close(moving); <-finish; return nil })
+	}()
+	<-moving
+	timer := make(chan error, 1)
+	go func() { timer <- RecoverNetwork(context.Background(), h.paths.Dir, change.ID) }()
+	select {
+	case err := <-timer:
+		t.Fatalf("the timer restored during the socket move: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(finish)
+	if err := <-guarded; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-timer; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h.socketFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the timer did not put the socket drop-in back: %v", err)
+	}
+	// After the timer, a move is refused and never runs.
+	ran := false
+	if err := h.GuardSSHChange(change, func() error { ran = true; return nil }); !errors.Is(err, ErrSSHChangeRestored) || ran {
+		t.Fatalf("guard after the timer = %v, ran=%v", err, ran)
+	}
+}
+
+// The SSH steps take the journal lock alone: an unrelated network change
+// holding s.mu across its host commands must not hold an SSH write past its
+// watchdog's window, and a failed apply's put-back (systemctl, up to a
+// minute) must not hold s.mu against other changes and the drift read.
+func TestSSHChangeStepsDoNotWaitOnTheServiceLock(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, false)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		release, err := h.HoldSSHChange(change)
+		if err == nil {
+			release()
+			err = h.GuardSSHChange(change, func() error { return nil })
+		}
+		if err == nil {
+			_, err = h.FinishSSHChange(context.Background(), change, errors.New("sshd -t refused it"))
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "sshd -t refused it") {
+			t.Fatalf("finish = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("an SSH step waited on the service lock")
+	}
+	h2 := pendingSSHHost(t)
+	c2 := h2.begin(t, false)
+	h2.mu.Lock()
+	defer h2.mu.Unlock()
+	go func() {
+		_, err := h2.AbandonSSHChange(context.Background(), c2)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("abandoning waited on the service lock")
+	}
+}
+
+// A network change, or a second SSH save's begin, holds s.mu while it waits
+// for the journal lock behind a guarded socket move or a failed apply's
+// put-back (systemctl, up to a minute). The drift read, which the Drift page
+// polls, takes s.mu too: it must answer within its bound, saying the network
+// changed during inspection, rather than hang for that minute.
+func TestTheDriftReadDoesNotWaitOutAnSSHSocketMove(t *testing.T) {
+	h := pendingSSHHost(t)
+	change := h.begin(t, true)
+	h.write(t, true)
+	old := driftServiceWait
+	driftServiceWait = 200 * time.Millisecond
+	t.Cleanup(func() { driftServiceWait = old })
+
+	moving, finish := make(chan struct{}), make(chan struct{})
+	guarded := make(chan error, 1)
+	go func() {
+		guarded <- h.GuardSSHChange(change, func() error { close(moving); <-finish; return nil })
+	}()
+	<-moving
+	begun := make(chan error, 1)
+	go func() {
+		_, err := h.BeginSSHChange(WithPendingConfirmation(context.Background(), 8),
+			[]SSHFile{{Path: h.dropIn, Candidate: []byte("Port 2200\n")}}, "")
+		begun <- err
+	}()
+	// The second begin now holds s.mu and waits on the journal.
+	for deadline := time.Now().Add(5 * time.Second); h.mu.TryLock(); {
+		h.mu.Unlock()
+		if time.Now().After(deadline) {
+			close(finish)
+			t.Fatal("the second begin never took s.mu")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	start := time.Now()
+	report := h.Drift(context.Background())
+	took := time.Since(start)
+	close(finish)
+	if took > 3*time.Second {
+		t.Fatalf("the drift read waited %v behind the socket move", took)
+	}
+	if report.Consistent || report.Status != "unknown" || report.RepairPlan.Status != "blocked" {
+		t.Fatalf("a read taken while a change held the network = consistent %v, status %s, plan %s",
+			report.Consistent, report.Status, report.RepairPlan.Status)
+	}
+	if err := <-guarded; err != nil {
+		t.Fatal(err)
+	}
+	var readOnly *ReadOnlyError
+	if err := <-begun; !errors.As(err, &readOnly) {
+		t.Fatalf("the second begin = %v, want the earlier change's refusal", err)
+	}
+	// With nothing holding s.mu, the read takes it as before.
+	if !h.lockWithin(context.Background(), 0) {
+		t.Fatal("s.mu is still held")
+	}
+	h.mu.Unlock()
+}
+
+// An immediate SSH save checks for a pending change when it is asked for,
+// then its job may wait behind that change's write. If the pending apply
+// fails after writing, it puts its own files back, the immediate plan passes
+// as current and writes, and then the pending change's put-back restores
+// its snapshot over that save. So the immediate write refuses while an SSH
+// change is unsettled, and holds the journal while it writes.
+func TestAnImmediateSSHWriteRefusesWhileAnSSHChangeIsOpen(t *testing.T) {
+	h := pendingSSHHost(t)
+	if release, err := h.HoldImmediateSSHWrite(); err != nil {
+		t.Fatalf("no journal: %v", err)
+	} else {
+		release()
+	}
+	change := h.begin(t, false)
+	var open *SSHChangeOpenError
+	if _, err := h.HoldImmediateSSHWrite(); !errors.As(err, &open) || open.Phase != sshBegun {
+		t.Fatalf("begun: %v", err)
+	}
+	h.write(t, false)
+	if _, err := h.HoldImmediateSSHWrite(); !errors.As(err, &open) || open.Phase != "prepared" {
+		t.Fatalf("written, before its finish: %v", err)
+	}
+	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.HoldImmediateSSHWrite(); !errors.As(err, &open) || open.Phase != "awaiting_confirmation" {
+		t.Fatalf("awaiting confirmation: %v", err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Settled, the write goes ahead and holds the journal until it is done.
+	release, err := h.HoldImmediateSSHWrite()
+	if err != nil {
+		t.Fatalf("settled: %v", err)
+	}
+	locked := make(chan struct{})
+	go func() {
+		lock, err := lockChange(h.paths.Dir)
+		if err == nil {
+			unlockChange(lock)
+		}
+		close(locked)
+	}()
+	select {
+	case <-locked:
+		t.Fatal("the journal was free while the immediate write held it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	release()
+	<-locked
+
+	// A network journal of another subsystem never names sshd's files.
+	j := &changeJournal{Paths: h.paths, ChangeStatus: ChangeStatus{ID: "routes", Generation: strings.Repeat("c", 64), Phase: "awaiting_confirmation"}}
+	if err := j.save(); err != nil {
+		t.Fatal(err)
+	}
+	if release, err := h.HoldImmediateSSHWrite(); err != nil {
+		t.Fatalf("another subsystem's open change: %v", err)
+	} else {
+		release()
 	}
 }
 
@@ -384,4 +798,101 @@ func TestSSHRecoveryProcessFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Exit(84)
+}
+
+// Going back to an older version is refused while an SSH change is in any
+// phase that has not settled, begun included: 0.9.21 refuses such a journal
+// and then every network change after it. A settled one, or another
+// subsystem's open change, lets it go on, and the step runs under the lock
+// every SSH write takes.
+func TestGoingBackWaitsForEverySSHChangeToSettle(t *testing.T) {
+	h := pendingSSHHost(t)
+	ran := 0
+	step := func() error { ran++; return nil }
+	absent := filepath.Join(t.TempDir(), "absent")
+	if err := WithSSHChangesSettled(t.Context(), absent, step); err != nil || ran != 1 {
+		t.Fatalf("no journal directory: ran=%d err=%v", ran, err)
+	}
+	if _, err := os.Stat(absent); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the journal directory was created")
+	}
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); err != nil || ran != 2 {
+		t.Fatalf("no journal: ran=%d err=%v", ran, err)
+	}
+
+	change := h.begin(t, false)
+	var open *SSHChangeUnsettledError
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); !errors.As(err, &open) || open.Phase != sshBegun || ran != 2 {
+		t.Fatalf("begun: ran=%d err=%v", ran, err)
+	}
+	if !strings.Contains(open.Error(), "Nothing was changed") || !strings.Contains(open.Error(), change.ID) {
+		t.Fatalf("message = %q", open.Error())
+	}
+	h.write(t, false)
+	if _, err := h.FinishSSHChange(context.Background(), change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); !errors.As(err, &open) || open.Phase != "awaiting_confirmation" {
+		t.Fatalf("awaiting confirmation: %v", err)
+	}
+	if err := RecoverNetwork(context.Background(), h.paths.Dir, change.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	held := make(chan struct{})
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, func() error {
+		go func() {
+			lock, err := lockChange(h.paths.Dir)
+			if err == nil {
+				unlockChange(lock)
+			}
+			close(held)
+		}()
+		select {
+		case <-held:
+			return errors.New("the journal was free while the step ran")
+		case <-time.After(100 * time.Millisecond):
+		}
+		return step()
+	}); err != nil || ran != 3 {
+		t.Fatalf("settled: ran=%d err=%v", ran, err)
+	}
+	<-held
+
+	j := &changeJournal{Paths: h.paths, ChangeStatus: ChangeStatus{ID: "routes", Generation: strings.Repeat("c", 64), Phase: "awaiting_confirmation"}}
+	if err := j.save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); err != nil || ran != 4 {
+		t.Fatalf("another subsystem's open change: ran=%d err=%v", ran, err)
+	}
+
+	// A journal that cannot be read is not taken for a settled one.
+	if err := os.WriteFile(filepath.Join(h.paths.Dir, recoveryFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithSSHChangesSettled(t.Context(), h.paths.Dir, step); err == nil || ran != 4 {
+		t.Fatalf("unreadable journal: ran=%d err=%v", ran, err)
+	}
+}
+
+// A change that holds the journal lock is waited for only as long as the
+// caller's context lasts, and then refused rather than hung on.
+func TestGoingBackGivesUpOnALockHeldTooLong(t *testing.T) {
+	dir := t.TempDir()
+	lock, err := lockChange(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	ran := false
+	err = WithSSHChangesSettled(ctx, dir, func() error { ran = true; return nil })
+	if err == nil || ran || !strings.Contains(err.Error(), "Nothing was changed") {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	unlockChange(lock)
+	if err := WithSSHChangesSettled(t.Context(), dir, func() error { ran = true; return nil }); err != nil || !ran {
+		t.Fatalf("free lock: ran=%v err=%v", ran, err)
+	}
 }

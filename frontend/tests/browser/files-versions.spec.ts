@@ -230,12 +230,14 @@ test("the history lists versions beside Monaco's diff, and the address carries t
   await mockVersions(page)
   await page.goto(historyUrl())
   const rows = versionList(page).getByRole("link")
+  // Each row's link is laid over its words, so the words are read from the row.
+  const words = versionList(page).locator("[data-slot=rail-row]")
   await expect(rows).toHaveCount(4)
-  await expect(rows.nth(0)).toContainText("Changed outside the dashboard")
-  await expect(rows.nth(1)).toContainText("Saved by operator")
-  await expect(rows.nth(1)).toContainText("then changed outside")
-  await expect(rows.nth(2)).toContainText("nightly")
-  await expect(rows.nth(2)).toContainText("in Backblaze B2")
+  await expect(words.nth(0)).toContainText("Changed outside the dashboard")
+  await expect(words.nth(1)).toContainText("Saved by operator")
+  await expect(words.nth(1)).toContainText("then changed outside")
+  await expect(words.nth(2)).toContainText("nightly")
+  await expect(words.nth(2)).toContainText("in Backblaze B2")
 
   // The newest is compared with the file as it is now.
   const diff = page.locator("[data-version-diff] .monaco-diff-editor")

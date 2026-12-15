@@ -76,6 +76,12 @@ since a tab was opened, and charts that start empty every visit cannot show last
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
+  One container's chart (`/docker/containers/{id}/stats/history`, `ContainerRange`) also follows a
+  rename, by the id: its own samples under any name it had, and the name's samples from before it was
+  first sampled (the containers it replaced); the name's samples of another container from then on (one
+  that held the name alongside it before this one was renamed into it) are left out, so two containers
+  are never drawn as one line. The read is three index lookups (the name's, the id's in both spellings),
+  pinned by `TestContainerRangeReadsByIndex`. The table's sparklines still go by name.
 - Every sample of a container spells the container's 64-character id out, in the row and again in the
   `(container_id, ts)` index, which is about half of the largest table in the store. The short form
   writes an id once, in `metric_container_ids`, and has a sample hold that row's number in
@@ -304,8 +310,8 @@ Metrics' identity line links there with the firing count) holds rules that tell 
 notification channels — through `deploy.AutomationStore.DeliverNotification`, so a channel is set up
 once on `/deploy/notifications` — when the machine is in trouble, and when that is over. It is the
 proxy alerts' shape ([Proxy alerts](proxy.md#proxy)): rules, subjects, mutes and a
-bounded history, a picture of what is watched wired to the channels, and a test per channel and per
-rule. Source: `api/host_alerts.go` (rules, the pass, `stepHostAlert`, history), `api/host_alert_readings.go`
+bounded history, a reading line for each area saying whether a rule watches it, the channels with the
+ones no rule tells marked, and a test per channel and per rule. Source: `api/host_alerts.go` (rules, the pass, `stepHostAlert`, history), `api/host_alert_readings.go`
 (each kind's source and judge), `api/handlers_host_alerts.go` (routes); tables `host_alert_rules`,
 `host_alert_state`, `host_alert_events` in `store/schema_host_alerts.go`; the page is
 `components/metrics/alerts-page.tsx` over `lib/host-alerts.ts`, with the parts it shares with the
@@ -336,10 +342,12 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   inspected once per stop (`dockerx.LastExit`, cached by id and the exit code its status prints) for its
   start, finish, exit code and OOM verdict. A stop counts only when it finished after the rule began
   watching on its current terms (`watch_from`), so containers stopped long ago, or while the rule was
-  paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; a `kill` or `stop` Docker
-  recorded for the container between its start and its finish (`judgeStop`, from the event log — docker
-  stop's SIGTERM, compose, a deploy's cutover and this dashboard all send one; a crash or the kernel gets
-  only a `die`) is on purpose; exit 0 finished rather than failed; 130 and 143 were signals asking it to
+  paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; an exit the event log says
+  was asked for is on purpose (`judgeStop`, by the rule every page draws, `dockerx/events_asked.go`:
+  since the container's start, a `kill` whose signal ends a process up to 30 s before the finish —
+  docker stop's SIGTERM, compose, a deploy's cutover and this dashboard all send one — or Docker's
+  `stop` written as it went down; a crash or the kernel gets only a `die`, and a reload's HUP or a
+  restart's TERM before the new process crashed on boot is not a stop); exit 0 finished rather than failed; 130 and 143 were signals asking it to
   stop; 137 is down only when the event log was listening and still holds the ten minutes before the
   stop (`EventLog.Covers`) and saw no kill — otherwise it is read as a stop that outlasted its grace
   period, because a false page is worse than a late one; any other code is a crash. A deploy's release
@@ -424,7 +432,7 @@ same `GET /ssh/config` the SSH page reads (an administrator's; anybody else's ti
 nothing): *Keys only*, *Passwords allowed* in the warning tone, or *Root can sign in* in the danger tone
 when `PermitRootLogin yes` stands beside password authentication, with the ports sshd listens on as its
 hint (`components/security/ssh-reading.ts`, unit-tested). An absent directive is read as sshd's own
-default, as the SSH page's picture reads it. The Firewall reading says *inbound policy unknown* where
+default, as the SSH page reads it. The Firewall reading says *inbound policy unknown* where
 the backend reports none, rather than a dash.
 
 The Security overview's Intrusion reading describes fail2ban only: its current bans and jails,
@@ -432,24 +440,145 @@ whether it is installed or running, or a status read that failed. It never infer
 blocks repeated failures from a missing fail2ban. CrowdSec and the combined engine evidence remain
 on Intrusion; a failed overview read stays unknown rather than being described as no protection.
 
-`netsec` reads records the host already keeps rather than polling: wtmp (`GET /logins`), btmp
-(`/logins/failed`, behind `system.admin` — it holds whatever was typed at a login prompt, sometimes a
-password in the username field) and fail2ban's log (`/fail2ban/history`). Polling a jail would invent
-events between samples and miss every ban shorter than the interval. `GET /logins/attackers` (admin,
-for the same reason as the listing) folds the same btmp sample by address — `SummariseFailedLogins`
-is a pure function over `LoginRecord`s: attempts, the account names tried most, first and last seen,
-most persistent first, with `Capped` reported by the arithmetic `countWithin` uses so a sample that
-ran out inside the window is a floor rather than a total. A console attempt has no address; it is
-counted and not listed.
+`netsec` reads records the host already keeps rather than polling: the login record, sshd's own
+lines for the failed attempts, and fail2ban's log (`handleBanHistory`). Polling a jail would invent
+events between samples and miss every ban shorter than the interval.
 
-The logins open now are `GET /ssh-sessions` (`netsec.Sessions`): `who`'s rows, an SSH login matched
-to its sshd process by user and terminal so it carries a PID; a row with no such process has none. `POST /ssh-sessions/{pid}/disconnect`
-(`system.admin`, inside `s.destructive`, ordinary confirmation, audited as `ssh.session.disconnect`)
-sends that process `SIGHUP`, and only when the PID is on the list just built: anything else is
-refused, so the route cannot signal an arbitrary process.
+### The login record
+
+The record moved under the distributions in 2025: Debian 13, Ubuntu 25.04+ and openSUSE replaced
+util-linux's `last`/`lastb` with `wtmpdb` (a SQLite file whose `last` prints `+0000` offsets and a
+"wtmpdb begins" footer), sshd 10 no longer writes btmp, utmp went with it (Ubuntu 26.04's `who` prints
+nothing while people are signed in; Tumbleweed has no `who`), and Debian 12+ has no `auth.log`
+without rsyslog. So every read has sources in order, says which one answered, and is captured per
+distribution in `netsec/testdata/logins/<distro>/` (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04,
+Rocky 9, Fedora, Tumbleweed, Arch; real output of the tools in those images, with sshd logins and
+failures made inside them) and tested table-driven over every capture. Every tool runs through
+`hostCommand` with `TZ=UTC0 LC_ALL=C`, so no time is read in the container's zone.
+
+- **Who got in** (`GET /logins/history?limit=`, `netsec.LoginRecord`; `GET /logins` keeps the bare
+  list): `last -x -w --time-format iso` (util-linux or wtmpdb, told apart by the footer), then
+  `wtmpdb last`, then older flag sets for BusyBox, then sshd's accepted lines and the journal's boots
+  (`source: "journal"`, or the auth log). Runlevel rows are skipped; `crash`, `down` and `gone` say
+  how a session ended. Each answer carries `source`, `begins`, `more` (older records past the limit,
+  paged by asking for a longer read, up to 2,000), and for every login sshd's "Accepted" line for it
+  (same account, within 5 s, the same address) joins `method` and the key's fingerprint, `failedBefore`
+  (refused attempts from that address in the day before: a guessed password is a run of failures and
+  then an accept), and `first` (no earlier login in a record reaching two weeks further back; an
+  answer cut at its limit reaches only as far as its oldest row, so an account whose last login is
+  past the cut is not called new).
+- **Who is trying** (`GET /logins/attackers?hours=&top=` and `/logins/failed`, both `system.admin`:
+  a name typed at a login prompt is sometimes a password, so neither is logged nor audited): sshd's
+  lines from the journal (`SYSLOG_IDENTIFIER=sshd`, `sshd-session`, `sshd-auth`, `--since` the window,
+  newest first with `-r -n 200000`, turned back into order before folding) when the journal reaches
+  back over the window (probed with one line `--until` its start). A public host's month can be
+  hundreds of thousands of lines and journalctl reads a few thousand a second when the host is busy,
+  so the read is bounded at 25 s and what it had by then is kept: newest first, that is the end of
+  the window, with `capped` and `begins` at the oldest line read. A journal that does not reach back
+  and holds no sshd line begins at its first boot (`--list-boots`), never "covered and quiet".
+  Otherwise btmp read directly (384-byte records, backwards from the end to the window's start, never
+  the whole file, at most 200,000 records and then `capped`; a torn last record is left out, an IPv6
+  peer is read from `ut_host` where the address bytes cannot tell it from IPv4, `.gz` rotations are
+  skipped and an unreadable rotation ends the read as not covered), when it reaches further, was
+  written inside the window and holds a record (logrotate leaves an empty btmp where sshd no longer
+  writes one). Any source that does not
+  reach back and gives nothing to say where it begins counts as beginning at the read, never as exact;
+  otherwise the journal or `/var/log/auth.log` /
+  `/var/log/secure` with rotations (`.1`, `.2.gz`, `-YYYYMMDD`, yearless stamps dated against the
+  file's mtime in the host's zone and never in the future, Feb 29 in the last leap year) with `begins`
+  set where the source starts inside the window. The auth log is bounded at 256 MiB, spent from the
+  newest file back (a compressed rotation is charged ten times its size), so a cut drops the oldest
+  part and `begins` is the first line read, from any program. The file read partway starts at the line after the
+  byte the budget reaches (passing over that line without holding it) and stops at the size it was
+  measured at. Each file is opened when the budget is counted, so a rotation between counting and
+  reading reads the files counted; it is opened as a regular file without waiting (`O_PATH`, `fstat`,
+  then that descriptor reopened, so a FIFO or a device in a log's place is passed over, never opened),
+  and its first stamp is read from the descriptor held, not the name again. The names are listed
+  and then opened one by one, so each name and the file it leads to are taken again once every file
+  is open, and a rotation in between counts the files again (at most three times): one file opened
+  under two names (auth.log, then auth.log.1) read its lines twice, and the auth.log.2 the list did
+  not hold was missed while `begins` said the record reached past it. A file met under two names in
+  one count is read once. btmp is opened the same way, as a regular file only and each file once. A file that is shorter
+  when read than when counted (logrotate's `copytruncate`) is read again as a read stopped by the
+  time bound is, from the files listed again, with a budget of half what the first read managed in
+  the time it took over the time left (at least 1 MiB, at most the bound). The files are read oldest first, so a read stopped by the time bound,
+  which would have kept the oldest lines and lost the newest, is thrown away and the log read again from
+  the newest back, an eighth of what it reached (at least 1 MiB), and cut like a byte-bound read. The
+  whole read, the read again included, takes at most 20 s: the first gets 15 s and the read again the
+  rest, and a read again stopped too keeps nothing and `begins` now. A read is also stopped when its
+  request goes, and is not cached. After a journal that fails only at its own 25 s timeout the auth log
+  gets what is left of 30 s (at least 5 s). One sshd read is shared by the requests that ask while it
+  runs and need no further back than it reaches; it runs on no request's deadline, each request
+  waits for it only as long as that request lasts (the handler's own timeout included), and it is
+  stopped when the last one waiting goes, so a poll answers in about 30 s and never waits behind
+  another request's read for longer than its own. A cut read that kept no
+  whole line `begins` now. A compressed rotation holding
+  more than its allowance is read short of its end; what came before it is let go and `begins` is the
+  next file's first line, so no window has a hole in it. Every reader passes over a line longer than 64 KiB
+  rather than stopping at it: sshd logs what a client sends as the account name. The sources are never summed. Each "Failed …" line is one attempt; a connection
+  that named an account and left without one is one more; PAM's lines are never counted (they repeat
+  sshd's). btmp writes two records for an attempt on a missing account, so it counts high, and the
+  page says when it is the source. A bound that stopped the read sets `capped`, and every figure is a
+  floor; a bound cuts the oldest end, so a shorter window answered from that read (the overview's day
+  from the week's) that starts after its oldest line is whole and not `capped`. The summary folds by address (with `accounts`, how many names) and by account tried
+  (`invalid` from sshd, `exists` from the host's accounts, and `noLogin` for one whose shell is
+  `nologin` or `false`) and lists the `breaches`: an accept by password, keyboard-interactive or an
+  unnamed method after failures from the same address (a key cannot be guessed, and failures before
+  a key login are the client's agent offering its other keys); the scan is
+  cached 30 s, the history 15 s, so three panels opening at once read once (an account's History
+  reads the failures before the record for the same reason: the method join narrows that month). A console attempt has no
+  address; it is counted and not listed.
+- **Who is on now** (`GET /ssh-sessions`, `netsec.Sessions`): logind's sessions (`loginctl
+  list-sessions` and `show-session`, class `user*`, not closing) merged with `who -u` by leader pid,
+  by user and terminal, or by user, address and minute (Ubuntu 22.04's logind leader is not `who`'s
+  pid). `/proc` gives the terminal from the leader's descendants, the foreground command (`running`),
+  and the idle time from the terminal's access time. `how` is `ssh`, `console`, `local` or
+  `dashboard`: the handler names this dashboard's own terminals by their process, and marks `you` on
+  the session from the request's own address (never for loopback). The address is all it knows, so
+  two people behind one NAT both match; the page says "your address", never "you".
+
+`POST /ssh-sessions/{pid}/disconnect` (`system.admin`, inside `s.destructive`, ordinary confirmation,
+audited as `ssh.session.disconnect` with `pid`, `tty` and `from`) acts only on a PID on the list just
+built (never 1 or the backend's own; a PID that is not a 32-bit number is `400 invalid process id`,
+never narrowed onto another process) and never on the session the dashboard runs inside (its leader is one of the
+backend's ancestors, or logind put the backend in its scope: a development run or an install without
+the container): `409 session_holds_dashboard`. Otherwise `loginctl terminate-session` where logind
+knows it, `kill -HUP` otherwise — for a session only utmp lists, only once `/proc` shows its process
+started no later than the login (plus two minutes for `who`'s minute), since a stale utmp row's PID
+may belong to something else by now, which is `404 session_not_found` — then reads the list again
+for up to three seconds. A session still
+open answers `409 session_still_open` and is audited with `result: still_open`, rather than reported
+ended; an unknown PID is `404 session_not_found`. A session whose leader has gone lists with no PID;
+`POST /ssh-sessions/logind/{id}/disconnect` (same capability, `s.destructive`, audit with `session`,
+`tty` and `from`)
+ends it by logind's id (letters and digits, at most 64) with the same guard, the same answers and
+the same three-second check, by `loginctl terminate-session` alone. An account's page ends one sign-in
+(`DELETE` on the account's `/sessions`, `handleSysUserSessionsEnd`, with `pid`, or `session` with
+logind's id for one whose leader has gone) through the same check, the session the account's own (another account's is `400`, one no
+longer listed `404 session_not_found`, a PID of 0 or 1 `400 invalid process id` as on the Logins
+route), and gets the same answers and audit (`endLoginSession`, mapped by `disconnectRefusal`); the page reads the account's sign-ins again whatever the answer. A host with no source for a read answers `503 login_history_unavailable` with
+the sources tried and, from `/etc/os-release`, the package that brings `last` back (`wtmpdb` on Debian
+13+, Ubuntu 25.04+ and openSUSE, `util-linux` elsewhere).
 
 `netsec.Exposure` grades who can reach this panel (`tailscale`, `tunnel`, `private`, `public`, `open`)
-from the allowlist and the host's interfaces. The setting lives in an env file nobody re-reads after
+from the allowlist and the host's interfaces. Each entry is graded by the whole range it holds, not
+its first address: `100.0.0.0/8` holds addresses outside the tailnet and is `public`, an IPv4-mapped
+entry (`::ffff:100.64.0.0/106`) is graded as the IPv4 range it is, and entries that together cover
+one family's whole space (`0.0.0.0/1` with `128.0.0.0/1`) are `open` as `0.0.0.0/0` is. The tailnet
+is `100.64.0.0/10` and Tailscale's IPv6 `fd7a:115c:a1e0::/48`; link-local ranges count as private.
+Overlay devices are named by prefix (`tailscale`, `wg`, `tun`, `zt`, `nebula`; not `tunl0`, the
+kernel's IP-in-IP device Calico brings up) or by the kernel's `DEVTYPE=wireguard` in
+`/sys/class/net/<name>/uevent`, so a WireGuard link called anything else is still found. Tailscale's
+device is the one carrying an address Tailscale itself gives this node (`Self.TailscaleIPs` from
+`tailscale status --json`, read by `selfcfg.DetectTailscale`), so `tailscaled --tun=<name>` is found
+whatever it is called and with IPv6 off, and Cloudflare WARP's device, which holds a CGNAT address too,
+never is. The question is bounded (3 s) and its answer held for 30 s (`netsec/tailnet_self.go`): one
+request asks at a time and the rest take the last answer. Where Tailscale is absent or does not
+answer, the device is the one named `tailscale*` or holding an address in its `fd7a:115c:a1e0::/48`,
+which no other network hands out; an ISP's CGNAT address on an ordinary device is not a tailnet, and
+nor then is one on a renamed device of a host with IPv6 off. The kernel's own tunnels (`sit0`, `ip6tnl0`,
+`gre0`, `gretap0`, `erspan0`, `ip_vti0`, `ip6_vti0`, `ip6gre0`) are no overlay. The backend shares the
+host's network namespace (`network_mode: host`), so these are the host's devices. `TailnetInterface` names that device, for the boundary. The setting lives in an env file nobody re-reads after
 install day, which is exactly why it belongs on screen. The handler adds `Client`, the address the
 request arrived from — `DescribeExposure` stays pure — because every lockout guard on the Security
 pages compares against that address and the pages should say what it is; the jail tuning offers it to
@@ -459,12 +588,85 @@ which for a request on loopback is the address of the SSH session carrying the t
 the browser with it.
 
 `BanHistory` reads at most the last `banLogTailBytes` (8 MB) of each fail2ban log and drops the line
-the seek tears in half. fail2ban writes a "Found" line per failed attempt, so a host under a campaign
+the seek tears in half. Each log is opened only as a regular file and a link at its name is not
+followed, as the auth log is: Ubuntu gives `/var/log` to the syslog account's group, which could
+leave a pipe there that a plain open waits on for good, or a link to a device. fail2ban writes a "Found" line per failed attempt, so a host under a campaign
 has a log of hundreds of megabytes, and the repeat offenders (`/fail2ban/offenders`) read it when requested; the tail holds the events every reader wants. The Intrusion
 page no longer calls `/fail2ban/history`: its Activity section reads fail2ban's log itself, through
 the `fail2ban` lens on the `/logs` routes, and — unlike the ban table it replaced — a host where
 fail2ban writes only to the journal is read from `journal:fail2ban.service` rather than said to have
 nothing.
+
+**fail2ban is read the same on every release it ships as (0.9.22).** `fail2ban.go` parses what
+0.11.2 to 1.1.1 print (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Rocky 9 from EPEL, Fedora,
+Arch and openSUSE Tumbleweed, each captured from its own package; captures under `netsec/testdata/fail2ban/<distro>/`, tested by
+`fail2ban_distro_test.go`): a jail that reads the journal carries its `journalMatch` rather than an
+empty file list, the banned list is capped at `maxBannedListed` (2000) with the exact count beside it
+(`bannedCapped`), files the jail names that the host lacks are `missing`, and each jail's `banTime`,
+`findTime` and `maxRetry` come with the status. One status read is shared for three seconds and the
+jails are asked four at a time. An installed fail2ban that does not answer carries a `fault`
+(`fail2ban_fault.go`): systemd's state for the unit, and from the unit's journal or the client why —
+`missing-log` (a jail's log file is not on this host, Debian 12 without rsyslog being the common
+case), `config`, `socket` or `permission` — with the line that said so. `POST /fail2ban/{jail}/journal`
+(admin, audited) answers `missing-log`: it points that jail at the journal in the dashboard's drop-in,
+then reloads the jail, reloads the configuration where the server runs without it, or starts
+fail2ban where it could not start, and is done only once the jail answers its status. Where that
+reload or start fails, or a jail that ran before the switch does not answer after it, the previous
+drop-in is put back under the write lock (unless another change has landed on it since) and the same
+reload or start runs again on it (`undoJournal`), and the error says both; the jail (or the server,
+where it ran without that jail) is then asked again, and one still not answering is said. Once the
+drop-in is written, the reload, the wait and any put-back run on their own two-minute clock, so a
+dropped request cannot kill the reload halfway and leave the put-back unable to start. A switch kept
+with its jail still not running (it was not running before) is audited `written_not_running` with the
+file; one that failed after its write is audited `put_back`, or `written_not_put_back` where the
+drop-in could not be put back or changed since, with the file too. Only a switch refused before its
+write is a bare `failed`. It refuses
+first on a host without systemd and where fail2ban's interpreter (the server script's `#!` line,
+with its flags: Rocky's `-s` leaves out the user's site-packages) cannot import `systemd.journal`: the configuration test does not load that module, and Debian 12's
+fail2ban installed without `python3-systemd` passed the test, then started with no jails at all
+("Failed to initialize any backend"). Every drop-in write (`updateOverride`) is tested in a copy of
+the configuration directory (`fail2ban-client -c <dir>/.jd-test-* -t`, a copy that is not whole is
+never tested, since fail2ban calls an empty directory valid) and only then renamed over the live
+file, so the live file is never one fail2ban refused, even when the request is cancelled or the
+process dies part way. The copy is private (a `0700` directory, each file keeping its own mode:
+`action.d` holds API keys), bounded before anything is read (5,000 files, 32 MiB), copies a linked
+directory as a directory and leaves the drop-in out whatever kind of entry it is, and the candidate
+is created fresh with no link on its way, so no write into the copy reaches the live files. A link to
+a file is never kept by its text, which one level down would name another file: one into the
+configuration names the same file in the copy (to the drop-in, the candidate), one elsewhere is
+copied as that file with its mode, and a dangling one is left out; a configuration directory that is
+itself a link is walked through its real name. The live write renames over the drop-in, so a drop-in
+that is a link is replaced by a file, never written through. Each test is capped at runOnHost's 30
+seconds; copies a dead process left are cleared by the next write and by the status reads after a
+restart until none is left (those older than a write's two-minute clock, so a copy another backend
+on the host may still be reading is kept, and never while a write of this process holds the lock).
+A link loop under the configuration is followed four levels and then refuses the change as
+untested, rather than testing a copy that leaves the loop out. Where the live configuration
+already fails on the same named line the change is kept with a warning; on any other line, or where
+neither test named a line (a killed test), it is refused. Writes take one lock, so two changes cannot
+merge into the file the other replaces. A jail's name from the address is never one of the
+configuration's own sections (`[DEFAULT]` there would set every jail), never starts with a dash or
+a dot (`writableJail`, on every fail2ban mutation, before the host's client runs), and no section is
+written for a jail the running server says it does not have. A ban takes an IPv4 or IPv6 address or
+network (`IsBanTarget`), and the boundary gate refuses one that covers the caller. `/0`, any range
+reaching into 127.0.0.0/8 (Debian names the host 127.0.1.1, systemd-resolved answers on 127.0.0.53),
+one holding ::1, and the unspecified address are refused for fail2ban as for CrowdSec
+(`refuseEveryoneOrLoopback`, which refuses what CrowdSec's single-address form already did): the
+caller check alone never sees a ban of the other family. A release of an
+address written another way than fail2ban holds it (`::ffff:192.0.2.6`, upper case) is asked again
+in the form the ban route writes. Release all names the addresses in batches, since the jail-level
+`--all` releases nothing, and its audit entry carries how many went even when a later batch failed;
+the page asks first, naming how many. Where fail2ban
+writes no log file the ban record (`/fail2ban/offenders`) is read from the unit's journal, and
+`source` says which was read, or is empty where fail2ban kept no record.
+
+`GET /fail2ban/{jail}/bans` (any reader of `/fail2ban/`, whose status already lists the addresses) is who the jail holds with when each ban began and ends, from
+`fail2ban-client get <jail> banip --with-time` (`fail2ban_bans.go`). Every release prints the same
+`IP \tstart + seconds = end`, in the host's local zone, with `+ -1 = 9999-12-31 23:59:59` for a
+ban that never ends (`permanent`); a line it cannot read keeps the address without times, and the
+list stops at 2000 (`capped`). `GET /security/blocks` asks the same of every running jail that holds
+anyone (four at a time, kept 15 s, `Fail2banBanTimes`), so a fail2ban holder in the merged list says
+`since`, `until` or `permanent` as CrowdSec's decisions already did.
 
 **Each area's own log is read on its page, and login records stay the administrator's.** SSH reads
 `auth.log`, else `secure`, else the journal's `sshd`, `sshd-session`, `sshd-auth`, `sudo`, `su` and
@@ -498,42 +700,227 @@ judgements. Its lockout guards, preview, confirmation, audit and recovery still 
 `netsec/sshd.go` reads the **effective** config (`sshd -T`, falling back to parsing) — a file setting
 `PasswordAuthentication` twice does not behave the way it reads. Two sshd semantics are load-bearing and
 get read backwards by anyone treating the file as an ini: the **first** value wins, and everything after
-a `Match` is conditional. So the parser never overwrites an earlier value, a `Match` ends the file for
-it, and its existence is reported rather than dropped.
+a `Match` is conditional **until the end of the file it is in** (checked on Debian 13 and Fedora: an
+`Include`d file starts unconditional again). `Port` and the four `Allow`/`Deny` lists are the exceptions
+that accumulate across every line and file. The parser (`sshd_layout.go`) reads the whole tree — the main
+file, its `Include`s (relative to `/etc/ssh`) and their globs — records where each value is set
+(`SSHSetting.Origin`/`OriginLine`) and every `Match` block with its file and line (`SSHDConfig.MatchBlocks`;
+`Own` marks the backup partners' drop-in).
 
-`sshd_apply.go` writes in the proxy editor's order: refuse certain lockouts → write → `sshd -t` →
-restore on failure → reload only then.
+Where sshd lives differs by distribution, and every variant is a fixture under
+`netsec/testdata/sshd/<distro>/` (`sshd -T`, `sshd -V`, `os-release`, the default config tree, captured
+from the official images of Debian 12/13, Ubuntu 22.04/24.04/26.04, Rocky 9, Alma 8, Fedora, openSUSE
+Leap 15.6 and Tumbleweed, and Arch; `sshd_distro_test.go` reads them all):
 
-- The write target is a drop-in under `sshd_config.d` **only if the main file includes that directory
-  before setting anything itself**. First-value-wins means a drop-in included at the bottom is a file we
-  wrote and sshd ignored — the worst outcome for a security setting. Otherwise the directive is replaced
-  in place and later duplicates commented out.
-- `guardSSHLockout` refuses only the certain cases: passwords off with no key anywhere, both passwords
-  and keys off, root the only keyed account with passwords off. Disabling passwords where somebody has a
-  key is correct and must never be blocked.
-- The directive list is **closed** — an open set makes this a config editor that can take the machine off
-  the network.
-- `Port` is bounded by `LegalMin`/`LegalMax`. `guardSSHPort` refuses a move to a port a
-  default-deny firewall has no rule for.
-- `AllowUsers`/`DenyUsers` are `kind: "list"`: the value is explicitly checked for a newline (one would
-  write a directive of the caller's choosing on the next line) and normalised through `strings.Fields`.
-  An emptied list is commented out — sshd refuses to start behind a bare keyword.
+- The binary is `/usr/sbin/sshd`, or `/usr/bin/sshd` on Arch. `sshd -T` prints lowercase keys before
+  OpenSSH 10.6 and CamelCase after (Fedora, Arch, Tumbleweed); lists one name per line.
+- The main file is `/etc/ssh/sshd_config`, or Tumbleweed's vendor `/usr/etc/ssh/sshd_config`, which
+  includes both `/etc/ssh/sshd_config.d/*.conf` and `/usr/etc/ssh/sshd_config.d/*.conf`. Alma/RHEL 8 and
+  Leap 15.6 include no drop-in directory at all.
+- OpenSSH before 10 refuses `-T` and `-t` while `/run/sshd` is missing (Debian 12, Ubuntu 22.04/24.04
+  in a fresh container, or a host where the unit never started): `ensurePrivsep` creates it and asks
+  again, instead of reading the file and failing every apply as "rejected".
+- Arch's `AuthorizedKeysCommand /usr/bin/userdbctl ssh-authorized-keys %u` reads the same files; any
+  other command (`sss_ssh_authorizedkeys`, LDAP) hands out keys no file holds, so
+  `SSHKeySources.Partial` says the key list may be short and the lockout guard does not claim nobody
+  has a key.
+
+`GET /ssh/config` (`SSHDView`) adds what only the SSH page reads: the unit and whether it runs
+(`systemctl show` on `ssh.service` and `sshd.service`; a socket holding the port counts as running), the
+version (`sshd -V`, which pre-9 releases answer with a usage error that still carries it), the host keys'
+public halves with their SHA256 fingerprints, and sshd's own message when `sshd -t` refuses the
+configuration (`Invalid`). With no sshd it sends the package and command that install one, read from
+`/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman -S openssh`). Only directives the installed sshd prints
+are offered: offering one it does not know writes a line that stops it starting. Every account in
+`/etc/passwd` is read for keys through `AuthorizedKeysFile`'s patterns (`%h`, `%u`, `%U`, `%%`, absolute or
+relative to the home; only the first `AuthorizedKeysFile` line counts, as in sshd), each file read
+through `readRegularWithoutWaiting`, which never opens what sshd would refuse. Links are followed, as
+sshd follows them, but the name is resolved with `O_PATH`, which opens nothing: the dashboard reads as
+root where sshd opens a key file as the account, and opening `/dev/watchdog`, which a key file can link
+to, would arm the hardware watchdog. That descriptor is judged first: `fstat` refuses anything but a
+regular file (a FIFO, a device, a directory), and `fstatfs` refuses a file on /proc, /sys or another
+filesystem the kernel makes up as it is read (`kernelMadeFS`: /proc/kmsg calls itself regular, and a
+read of it takes the host's kernel messages from rsyslog) or on FUSE, whose open and reads wait on its
+daemon whatever `O_NONBLOCK` says. Only then is the file opened, through `/proc/self/fd`, non-blocking,
+and checked to be the one judged (device, inode, still regular). Those checks are `openJudged`, the
+one place a host file is judged and opened for reading: the engines' opener (`regularFromPathFD`,
+below) calls it too, so the two cannot drift apart (`TestTheKeyReaderAndTheEngineOpenerJudgeAlike`).
+Such a file holds no key instead of
+hanging every read or touching a device (`TestAKeyFileLinkedToADeviceIsNeverOpened`,
+`TestAFileOnFUSEIsRefusedBeforeItIsOpened`) — at most 1 MiB and 500 keys; a key is sent as its type, bits,
+fingerprint, comment and options, never the key. An account whose shell refuses logins is marked
+`NoShell`; one whose every key carries `command=` or `cert-authority` is `confined`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
+are not seen.
+
+`sshd_apply.go` writes in the proxy editor's order: refuse certain lockouts → simulate → write →
+`sshd -t` → check `sshd -T` took the value → label the port for SELinux → move the socket → reload.
+
+- The write target is `sshd_config.d/00-just-dashboard.conf` **when the tree includes that directory
+  anywhere**; otherwise the main file, where the directive is replaced in place and later duplicates
+  commented out. The name sorts first because the first value wins: as `99-just-dashboard.conf` it lost
+  to cloud-init's `50-cloud-init.conf` and an apply reported success while changing nothing. A legacy
+  `99-just-dashboard.conf` is folded into the new file and removed in the same apply (`foldLegacy`); a
+  line in it that another file was beating moves as a comment naming that file, because in the earlier
+  file it would win and switch on a value nobody staged (a `PasswordAuthentication no` cloud-init had
+  beaten would have turned passwords off on an unrelated save, past the lockout guard). Only the lines
+sshd adds up move as they are (Port, ListenAddress, HostKey, HostCertificate, AcceptEnv and the
+Allow/Deny lists); `SetEnv` keeps its first line and `Subsystem` its first line per name, so a
+losing one of either moves as a comment (OpenSSH 9.2 refuses a second `Subsystem sftp` outright, 9.9
+keeps the first). `PerSourcePenalties` (9.8+, global only) keeps each sub-key's first value across
+lines and any sub-key turns penalties on over an earlier `no` (`servconf.c`, 9.8p1 and 10.0p1), so a
+line of it that sets a sub-key no earlier line set moves as it is, and only one whose every value an
+earlier line set moves as a comment (`sshd_penalties.go`).
+  `SSHDConfig.LegacyFile` says the old file is still there, and the review names the move.
+- **Going back to 0.9.21 or earlier moves the drop-in back** (`sshd_downgrade.go`). Those versions read
+  and write only `99-just-dashboard.conf`, so with `00-` left in place every setting named in both would
+  keep this version's value whatever they saved. `scripts/manage.sh rollback` runs
+  `just-dashboard --ssh-downgrade [--check] VERSION` (`backend/cmd/server/ssh_downgrade.go`) with the
+  running image before the older images come back. A `:previous` backend that knows the command
+  itself (it prints `usage: --ssh-downgrade`) reads `00-` and gets no step, whatever its number:
+  versions compare by number, so a `0.9.3` would sort below `0.9.21`. Otherwise VERSION is what its
+  `jd` calls itself, and only one at or below `0.9.21` (`lastLegacySSHVersion`, the last release that
+  never writes `00-`), or one that cannot be read, gets the step. The rollback stops the backend
+  before the move, so no SSH save between the move and the recreate puts `00-` back or opens a change
+  the older version cannot settle, and starts it again if the move refuses. Under the network journal
+  lock, waited for at most one of the command's two minutes so the move keeps time for sshd, it refuses while an SSH change is in any
+  unsettled phase (`netx.WithSSHChangesSettled`, below), then
+  `PlanSSHDowngrade` writes `00-`'s unconditional lines, then whatever `99-` held, then the Match blocks of
+  both, drops the "named to sort first" header, and compares every value sshd decides and the Match order
+  before and after (`decidedValues`, `matchesReordered`). Read after cloud-init's and the distribution's
+  drop-ins, a line can lose (a `PasswordAuthentication no` beaten by `50-cloud-init.conf` would switch
+  passwords back on), so any change refuses the move, naming the line that would decide each setting,
+  and nothing is written. `ApplySSHDowngrade` keeps `00-` as `.bak`, writes `99-` atomically (a new
+  one takes `00-`'s mode), removes `00-`, runs `sshd -t`, and compares `sshd -T` before and after
+  (both with the privilege-separation retry); a failure of either puts both files back. An `sshd -T`
+  that cannot give the before reading, for any reason the retry does not mend, refuses the move before
+  anything is written (`ErrSSHDowngradeUnchecked`, audited as a failed `ssh.downgrade`): the after
+  reading would have nothing to be held to, and an sshd that cannot read its files now would fail
+  `sshd -t` after the move as well. A host with no sshd binary has no reading to compare, and its
+  `sshd -t` cannot run, so a move made there is put back and says why. `--check` asks both before
+  anything is written (`CheckSSHDowngrade`: the before reading, or `sshd -t` when there is no binary),
+  so the rollback says it before it stops the backend. sshd is not
+  reloaded, because what it uses has not changed. A move that wrote `99-` and stopped before removing
+  `00-` is recognised (`movedFrom`: `99-` is exactly what moving `00-` into its old content writes) and
+  finished by removing `00-` alone, checked against the files as they were before it began, so no line
+  or Match block lands in `99-` twice. Each move tried is audited as `ssh.downgrade` (root, actor
+  `cli`, with the version, both files and any error) in the dashboard's store; a store that cannot be
+  opened is said and does not stop it.
+  The dashboard's own updater needs none of this: it runs the image of the version it updates from, so
+  its rollback never lands below the version running it.
+- **A save changes only what was staged.** The plan reads the tree before and after the write;
+  any unconditional value that moves and was not staged (read as sshd reads it: lines that add up as
+  a set, `Subsystem` by name, `PerSourcePenalties` by sub-key, anything else by its first line), or a
+  change in the order of the
+  `Match` blocks that can change what a connection gets (of two that match one connection the earlier
+  decides, and the fold can move an old block ahead of another; `matchesReordered` counts a swap
+  only of two blocks that set a keyword in common that goes by its first value and could both match
+  one connection, so an old block for another account moves past the backup partners'
+  `Match User jdpeer-…` blocks, which sort before it), refuses the change as
+  `409 would_also_change` (`ErrSSHSideEffect`, audited `refused_side_effect`). Every captured
+  distribution saves its ordinary changes past it, with and without the old drop-in
+  (`TestEveryDistributionSavesItsOrdinaryChanges`). A plan is checked under
+  `sshdWriteMu` against the files it was made from (the socket drop-in too, where it moves the socket), so two saves reviewed together cannot write over
+  each other: the later one fails with *review it again* (`ErrSSHChanged`). A pending apply refused
+  that way wrote nothing, so its change is settled without restoring its snapshot
+  (`netx.AbandonSSHChange`): taken before the other save wrote, putting it back would undo that save.
+  The error names the file that changed. A put-back after a failed step writes each file whole
+  (`replaceFile`) and a put-back that fails is reported as such (`ErrSSHRestore`, which the job's
+  error passes on as it is), never as *restored*. sshd's files, their `.bak`, the backup partners'
+  drop-in, the socket drop-in and fail2ban's jail drop-in are all written one way (`swapInFile`): a
+  temporary file beside the target, its mode set on the open file rather than by name after the
+  close, synced, then renamed over it.
+  `matchesReordered` reads each block's whole criteria (the page's `Criteria` is clipped at 200
+  characters) and its lines, so two blocks with the same criteria that set a keyword to different
+  values are told apart. Two blocks cannot both match when a criterion both carry cannot hold for one
+  connection (`sshd_match_disjoint.go`, read as `match_cfg_line` tests each): `User` and `Host` lists
+  of plain names that share none (`Host` in lower case), `Address` or `LocalAddress` ranges whose every
+  overlap lies inside one negated range of either (`addr_match_list`, `net/netip`), or two `LocalPort`
+  numbers. `Group` never makes two blocks disjoint, since one account is in many groups. A quoted,
+  escaped or patterned name, a list past 64 names or 8 addresses, an IPv4-mapped or zoned address, a
+  repeated criterion or an unknown one reads as able to meet anything, and the pairing stops at 256
+  blocks, past which any change of order counts.
+- The plan is simulated against the tree before anything is written; a value another file still sets
+  first is refused as `409 not_in_force` naming that file and line, and a port another `Port` line keeps
+  open is refused the same way, and so is a port move where a `ListenAddress` names its own port
+  (sshd listens there whatever `Port` says; after the write, every `listenaddress` `sshd -T` prints
+  must carry a wanted port too). After the write `sshd -T` must report every changed value, or the file
+  is put back and the job fails with *the previous file was restored*. `sshd -T` without `-C` applies no
+  `Match` block, so a block setting a changed directive is not refused: the plan names it
+  (`SSHMatch.Keys`, which counts the keywords of a file an `Include` under the block names, one level
+  deep; `SSHApplyPlan.Conditional`), the job says that block keeps its own value for whom it
+  matches, and the review lists it.
+- `guardSSHLockout` refuses the certain cases: no way in that a keyed account can still use. Passwords
+  count when `PasswordAuthentication` or keyboard-interactive with `UsePAM yes` is on (PAM asks for the
+  same password). A key counts only for an account that `PermitRootLogin`, `AllowUsers`/`AllowGroups`
+  (wildcards included) and `DenyUsers`/`DenyGroups` let in and whose shell allows a login, and only when
+  some `AuthenticationMethods` list can be satisfied, and not when its every key is `confined`. Whatever
+  passwords do, a change to the allow and deny lists or root login that admits no account with a login
+  shell is refused (only when the account files could be read, and only where `nsswitch.conf`'s
+`passwd` and `group` lines name local sources alone: a host that also takes accounts or groups from
+sssd, LDAP, winbind or NIS logs people in as accounts, and in groups, no local file lists; there the
+apply job says before it writes that the lists were not checked). Keys are still judged by the local
+files on such a host, which errs toward refusing and is what the page says ("No account holds a
+key"); an `AuthorizedKeysCommand` marks them partial instead. A `DenyUsers` pattern with a host part
+(`alice@203.0.113.5`) shuts the account out from that host only, so neither guard counts it as
+denying the account; a host part of wildcards alone (`alice@*`, `*@*`) is every host, as sshd reads
+it, and counts. A `Match` block that sets its own
+  authentication keeps it for whom it matches (its first value per keyword, an `Include`d file's
+  included), so an authentication change that leaves an existing block other than the dashboard's own
+  with no way to authenticate is refused, naming its file and line. Disabling
+  passwords where somebody has a usable key is correct and must never be blocked.
+- The directive list is **closed** (`sshd_directives.go`) — an open set makes this a config editor that
+  can take the machine off the network. It has four groups (Authentication, Access, Sessions,
+  Forwarding): `KbdInteractiveAuthentication` is written as `ChallengeResponseAuthentication` on an sshd
+  that knows no other, `AuthenticationMethods`, `MaxStartups` (`start:rate:full`), `LoginGraceTime`,
+  `ClientAlive*`, `AllowGroups`, `DenyUsers`, `DenyGroups`, `X11Forwarding` and several ports joined the
+  list in 0.9.22. Every value is checked for a newline.
+- `Port` takes one to eight distinct ports, written one line each. `guardSSHPort` refuses a move to a port
+  a default-deny firewall has no rule for. On an SELinux host in enforcing mode the new port is labelled
+  `ssh_port_t` with `semanage port -a` (then `-m` where it is already defined); without `semanage` the
+  move is refused as `409 selinux_port` with the exact command to run.
+- `AllowUsers`/`DenyUsers` are `kind: "list"`, normalised through `strings.Fields`. An emptied list is
+  commented out — sshd refuses to start behind a bare keyword.
 - The bastion directives (`allowtcpforwarding`, `gatewayports`, `allowagentforwarding`, `permittunnel`,
-  `maxsessions`) are in the closed list for the SSH page's jump-host section. Forwarding choices
+  `maxsessions`) lead the SSH page's Forwarding section. Forwarding choices
   do not enter `guardSSHLockout`: forwarding cannot cost access to SSH itself. They can cost access
   to the dashboard, though: a request arriving on loopback came through an SSH tunnel,
   which rides on TCP forwarding, so `handleSSHApply` refuses `allowtcpforwarding no` or `remote` from
   one with `409 would_lock_you_out` (the current tunnel would stay up and the next would be refused).
 - `permitrootlogin` folds `without-password` onto `prohibit-password`, because `sshd -T` still prints the
   deprecated spelling distributions ship as default and a dropdown missing it renders empty.
-- `reloadSSH` tries systemd units, then `rc-service`, then `service`.
+- The reload is `systemctl try-reload-or-restart`, which never starts a stopped sshd: a save on a host
+  whose sshd is stopped writes and tests the file and says it is not running (`NotRunning`). The page
+  offers Start through `POST /systemd/{unit}/start` behind `service.control`. `rc-service` and `service`
+  remain the fallbacks. A read-only `/etc` or an immutable file is explained in words.
 - **A pending apply is kept only once this session returns a fresh dashboard response.** With
   `X-JD-Network-Apply: pending` (the SSH page sends it wherever `GET /network/changes/current` says the
   independent watchdog is available, behind a "Restore unless confirmed" switch), `handleSSHApply`
   plans as before, then `netx.BeginSSHChange` snapshots every file the plan writes
-  (`SSHApplyPlan.Files`: the managed file and, for a socket port move, the socket drop-in) into the
-  network journal with subsystem `sshd`, arms the ninety-second `systemd-run` timer and only then
-  starts the job. The journal accepts only `sshd_config`, `sshd_config.d/99-just-dashboard.conf` and
+  (`SSHApplyPlan.Files`: the managed file, the legacy drop-in it removes and, for a socket port move,
+  the socket drop-in) into the network journal with subsystem `sshd`, arms the ninety-second
+  `systemd-run` timer and only then starts the job. The change reads `begun` until the job reaches
+  its write: there, under `sshdWriteMu` and once the plan is found current,
+  `netx.HoldSSHChange` (`SSHApplyPlan.HoldWrite`) moves it to `prepared` under the journal lock and
+  holds that lock until the files are written (deferred too, so a panic cannot keep it). The timer
+  settles a `begun` change without restoring anything (it wrote nothing, and its snapshot would undo a
+  save another apply made while this one waited for the lock), the hold then refuses it
+  (`ErrSSHChangeSettled`, nothing written), and a `prepared` change, from this release or a journal
+  0.9.2 left, is put back whole. The hold also refuses a change whose snapshot is not what its files
+  hold at the write (`ErrSSHSnapshotChanged`, then abandoned with nothing put back): the plan was just
+  found current, so such a snapshot was taken while another save's files were on disk, one that save
+  then put back, and the watchdog would have restored that refused configuration. The socket move, the one step after the write that a restore run
+  before it does not undo, runs through `netx.GuardSSHChange` (`SSHApplyPlan.GuardSocketMove`): under
+  the journal lock while the change is still `prepared`, so the timer waits for it, and refused
+  (`ErrSSHChangeRestored`) once the timer has put everything back. The hold, the guard, the abandon
+  and the finish take the journal lock alone, never netx's service mutex, so an SSH write does not wait
+  behind an unrelated network change. A network change still takes the service mutex and then waits for
+  the journal lock behind a socket move or a failed apply's put-back (up to a minute); the drift read,
+  which also takes the mutex, waits for it at most two seconds and then reads without it, saying the
+  network changed during inspection ([drift](network-drift.md)). A change the timer settled before its job finished is never reported as applied.
+  The job's body is `pendingSSHJob`; `TestThePendingSSHJobHoldsAbandonsAndGuards` runs its branches
+  against a real journal with the apply stood in (`applyPendingSSHPlan`). The journal accepts only `sshd_config`,
+  `sshd_config.d/00-just-dashboard.conf`, `sshd_config.d/99-just-dashboard.conf` (the legacy name, so
+  a recovery can put it back) and
   `<ssh|sshd>.socket.d/10-just-dashboard.conf` beside the boot unit, and an undo vocabulary of
   `reload` (`systemctl reload-or-restart ssh`, then `sshd`) and `socket <unit>` (`daemon-reload`,
   `restart`); any other file, command or subsystem is refused before recovery touches anything. A
@@ -544,7 +931,23 @@ restore on failure → reload only then.
   `--network-recover` helper restores the files and reloads sshd without the backend; at boot it
   uses `--no-block` and `try-reload-or-restart`, since the recovery unit is not ordered against sshd.
   A journal is one change at a time: a pending SSH change blocks network changes until it is
-  confirmed or recovered, and the other way round.
+  confirmed or recovered, and the other way round. It blocks an immediate SSH save too
+  (`409 ssh_change_pending`, audited `refused_pending_change` with the phase): the watchdog restores
+  the files it snapshotted, so a save written on top of the pending one would be undone with it after
+  its job said done. That check runs when the save is asked for, and its job can then wait behind a
+  pending apply's write; a pending apply that fails after writing puts its own files back, which lets
+  the immediate plan pass as current, and its finish would then restore the journal's snapshot over the
+  save. So the immediate write checks again under `sshdWriteMu` (`netx.HoldImmediateSSHWrite`, the
+  plan's hold): it refuses while an SSH change is unsettled, with the same words and nothing written,
+  and holds the journal lock while it writes. A change put back only in part (`degraded`) holds it as well, since boot recovery
+  restores it again at every boot; the refusal says so, and the global notice offers the administrator
+  who applied it "Restore again" (`POST /network/changes/{id}/recover`, which accepts a degraded change).
+  When that account is gone, disabled or no longer an administrator who may restore, any administrator
+  who passes the route's destructive gate may (`netx.RecoverChangeAs`; `GET /network/changes/current`
+  says `orphaned`), audited as that administrator with the owner named. A restore that keeps failing
+  (a read-only `/etc`, say) can be pressed again as often as needed and runs again at every boot; until
+  one succeeds every SSH save and journaled network change stays refused, and there is no verb that
+  clears the journal without restoring.
 
 **Where sshd listens is not always sshd's decision.** Ubuntu ships socket-activated SSH by default on
 24.04+: `ssh.socket` holds the listener, `sshd_config`'s `Port` is read, reported by `sshd -T`, and
@@ -559,6 +962,15 @@ Three drop-in details, each found against real systemd:
 - Both families named explicitly: a bare `ListenStream=2222` binds the IPv6 wildcard, and under
   `BindIPv6Only=ipv6-only` that takes IPv4 SSH off the machine.
 - `BindIPv6Only=ipv6-only` repeated in the drop-in, since naming both addresses is only legal with it.
+
+A socket that will not restart on the new port may be listening on none, so the apply puts the sshd
+files and the socket drop-in back, restarts the socket on them and fails (`ErrSSHSocket`), in immediate
+mode as in pending mode, rather than reporting the file written. The put-back's `daemon-reload` and
+restart run on their own 30-second clock, not the job's: a job cancelled or timed out while the socket
+restarted is the likeliest way there. A put-back that fails too is said (`ErrSSHRestore`: SSH may not
+be listening on any port), never *put back*. The drop-in is written whole (`replaceFile`), so systemd
+never reads half of one. A socket drop-in that exists and cannot be read refuses the plan,
+since read as absent the put-back would delete it.
 
 Addresses are rewritten rather than replaced (a socket bound to one interface stays bound to it), with
 wildcards as fallback. Refusing the move would have been the safe-looking choice and would leave the
@@ -577,6 +989,20 @@ admits its own connections past these rules by a connection mark, so it needs no
 
 `netsec/firewall.go` dispatches to ufw, firewalld, the network module's owned nftables table or
 iptables (`firewall_{ufw,firewalld,nft,iptables}.go`).
+`RecentStatus` (`firewall_cache.go`) is `Status` for a page that polls it — a container's
+`GET /docker/containers/{id}/routes` and a stack's `GET /docker/stacks/{name}/routes`, every few seconds from every open container or stack page: a reading begun
+up to five seconds ago is reused (its age counts from the start of the read, so a slow read is not
+passed on as fresh), concurrent callers share one read, and a read runs detached from the request that
+began it and from its values (30-second bound), so a closed tab neither cancels it for the others nor
+starts another. Every change the dashboard makes to the firewall drops the reading, and a read that
+started before the change is not kept; a failed read is never kept. That is netsec's own changes
+(rules, defaults, enable, logging, reset, the owned table, an applied plan) and, through
+`netx.Service.OnFirewallChange` wired to `FirewallChanged` in `api/modules.go`, the network module's:
+every committed network change (the owned table reloads with it), a guarded ufw or firewalld change once
+its recovery is over, and every recovery it runs (a missed confirmation, a reverted change, a drift
+repair). A change made outside the process — by hand, the assistant's shell, or the host's recovery
+timer — shows once the reading is five seconds old. The Firewall page's own reads call `Status` and
+are always fresh.
 **Validation and both lockout guards live in the dispatcher**, so a fourth backend cannot be added
 without them — that placement is the reason the refactor was worth doing. The shared `run` is a
 **variable** so recorded transcripts can stand behind it; the fixtures in the three test files are copied
@@ -669,6 +1095,8 @@ Cross-cutting:
   commented `just-dashboard database <port>`, as firewall plans inside `protectFirewall` and filed in the
   history — are for this page's own listing and the traffic the firewall does see: docker-proxy's, and a
   native listener's ([databases](databases.md)).
+- `SetDefaultPolicy` and `SetLogging` check the direction, policy or level before asking which
+  firewall the host runs, so bad input is refused without running a firewall tool.
 - `SetDefaultPolicy` refuses an inbound deny on a host admitting nobody. With the request's access
   context (below) it also refuses a default that would refuse a required way in.
 - `ServiceCatalogue` (`GET /security/services`) is the rule form's teaching layer, served from the server
@@ -679,7 +1107,7 @@ Cross-cutting:
 - **fail2ban jail tuning writes `jail.d/99-just-dashboard.local` as well as the running server** —
   fail2ban reads that directory last and a runtime change is gone at the next restart.
   `mergeJailOverrides` rewrites one section and leaves every other jail, and any hand-written line inside
-  its own section, alone.
+  its own section, alone. The write is tested in a copy before it replaces the live file (above).
 - **fail2ban-client does not print a list.** 1.x draws a tree under a heading and answers an empty set in
   a sentence (`No IP address/network is ignored`); `parseClientList` knew only the two shapes 0.x
   printed, so the allowlist panel showed entries reading "These", "IP", "addresses/networks". All four
@@ -703,7 +1131,8 @@ Cross-cutting:
   banned addresses, CrowdSec's `ban` decisions on an address or range (`CrowdSecDecisions`, the
   decision list alone) and the firewall's inbound `DENY`/`REJECT`/`DROP` sources concurrently, and
   `MergeBlocks` keys them by canonical prefix: each entry names every source holding it and the
-  broader blocks (any engine) that already contain it. Community decisions no local source touches
+  broader blocks (any engine) that already contain it, found by asking each prefix length the ranges
+  use once rather than every range, so thousands of banned networks fold in linear time. Community decisions no local source touches
   are counted, not listed; an engine that was not read is reported as such. The Intrusion page draws
   it first, and both ban forms say which engine already holds the address being typed. The posture verdict used `len()`
   of a 500-record btmp listing, which made the 2000-attempt threshold unreachable and the 200-attempt
@@ -812,29 +1241,157 @@ empty while ban decisions are in force; otherwise `degraded`. Proxy bouncers alo
 (HTTP only; their drop cannot be read here); an unreadable kernel or an unknown bouncer kind is
 `unverified`; no fresh pull is `stale`; none registered is `unenforced`; a stopped engine is
 `stopped`. An unreadable bouncer list is `unverified`, never `unenforced`. Every read is a listing.
-The panel claims protection only for `enforcing` and `partial`. Historical posture rules raised
+The view claims protection only for `enforcing` and `partial`. Historical posture rules raised
 `intrusion.crowdsec-unenforced` (warning), `-partial` or `-unverified` (notices) from the same
 verdict. The nft fixtures are nft's own JSON from a throwaway namespace; the ipset one follows
 `ipset list -t`'s format.
 
+The rest of the view is read as each cscli version writes it (fixtures for 1.4.6, 1.5.5, 1.6.4 and
+1.8.3 in `testdata/crowdsec-v*`): `cscli version`, `lapi status` (its success sentence, else the
+last meaningful line as the error), `console status` (1.7+ says whether the engine is enrolled;
+earlier versions print only the sharing options, and any version without Central API credentials
+is offline), `metrics -o json` (1.4's nine concatenated objects or one keyed object) for what each
+acquisition read and parsed and for the decisions in force by origin, and `hub list -o json` (kept
+five minutes) for items out of date or edited by hand. The acquisition file and directory
+`/etc/crowdsec/config.yaml` names (`acquisition_path`, `acquisition_dir`; `.yaml` and `.yml`, the
+directory opened only as a directory (`listDirNoWait`, `O_DIRECTORY`, so a pipe at its name is refused
+rather than waited on), listed to at most 4,096 entries and its first 256 files by name, each up to 1 MiB)
+are read with yaml.v3; a known service log on the host that no acquisition names, or that is read without its
+collection, is a `logGaps` entry (sshd, nginx, apache, caddy, traefik; the journal counts for sshd).
+Bouncers carry `revoked`, not `valid`, from cscli 1.5 on, and 1.4/1.5 write a never-pulled
+bouncer's `last_pull` as its creation time, which is dropped. `--limit` on `decisions list` counts
+alerts, so the list is capped at 500 alerts and `decisionsCapped` says when that was reached.
+`yours` lists the decisions covering the reader's own address. A missing cscli gets an `install`
+hint for the distribution (`install_hint.go`, from `/etc/os-release`), and a running
+`crowdsecurity/crowdsec` container is named rather than called absent.
+
+Every Security page that chooses by distribution (sshd's install line, fail2ban's and EPEL, the
+engines' hints, the package that brings `last` back) reads os-release through one reader,
+`netsec/osrelease.go`: `/etc/os-release`, then `/usr/lib/os-release`, through the host's root
+(`hostexec.HostPath`). The container mounts the host's `/etc` without its `/usr`, and on most
+distributions `/etc/os-release` is a relative link into `/usr/lib`, so read at its own path the
+link lands on the image's file and names the wrong distribution. The reader follows each link itself
+(`resolveUnderRoot`), one name at a time with the host's root as `/`: the kernel resolves an absolute
+link met under `/proc/1/root` against the dashboard's own root, and `..` stops at the host's root, so
+no link reaches a file outside it. It reads through `readRegularWithoutWaiting`, shared with the
+key-file reader: the resolved name is taken with `O_PATH|O_NOFOLLOW`, which opens nothing, so a link
+there now is a link descriptor and not regular; `fstat` on it refuses all but a regular file and
+`fstatfs` a file on /proc, /sys, the other filesystems the kernel makes up (whose kmsg would block, or
+hand over the host's kernel messages, while calling itself regular) or FUSE, all before anything is
+opened; only then is it opened through `/proc/self/fd`, `O_NONBLOCK`, and checked to be the file judged
+(device, inode, still regular); and the bare descriptor is read, so whatever else would wait fails with
+`EAGAIN` rather than waiting on Go's poller, as an `*os.File` would. It reads at most 64 KiB and
+unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \` and a backtick in
+double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
+`osrelease.go`, whose strings name an os-release path, however the string is written (quoted, raw, or
+joined with `+`), and on any other file in the package that uses the file list or the parser directly.
+
+Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
+`cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs
+the service's collection if it is missing, writes `just-dashboard-<service>.yaml` into the
+`acquisition_dir` that file names (CrowdSec's directory found where it resolves on the host, so
+`/etc/crowdsec` as an absolute link to `/opt/...` is followed there, and the directory listed there
+for the view; made under the host's root where Debian's 1.4.6 names one
+and ships none; refused where it names none or cannot be read, because `crowdsec -t`
+passes on a file the engine never opens, where it is not inside `/etc/crowdsec` by name or by its
+links resolved as the host resolves them (an absolute link from the host's root, so one to
+`/etc/crowdsec/sources` is followed there and one to `/etc/sudoers.d` refused with where it leads),
+since the dashboard writes as root and `/etc/sudoers.d` would be read by sudo, where a link cannot be
+followed, and where that file exists), all settled before the collection is installed and found again
+just before the write. Each missing level of the directory is made one at a time (`mkdirat` through
+an `os.Root` on CrowdSec's directory, which follows no link out of it, so a level swapped for a link
+after the check is refused; a level that is there has to be a directory, not a link), and the job
+holds each level it made open. The file is created (`O_EXCL`) through the same root. It tests the
+file with `crowdsec -t` and, on failure, removes the file and only the levels it made, deepest
+first, each while it is still the directory it made and empty: a level something else made in the
+meantime, or put back in one's place, is left. Then it reloads. A write refused after the job
+installed the collection says the collection stays installed. An engine's jobs run one at a time (`StartExclusive` on
+`crowdsec.` and `suricata.`): a second one answers 409 `engine_busy` naming what holds it. A
+release (`DELETE /security/crowdsec/decisions/{id}`, destructive) audits the decision's value,
+scope, origin and scenario whatever came of it (read from the list first, on a 10-second deadline of
+its own so a slow list leaves the release its time; one not found there is audited by its number), and answers 409 `decision_gone` where the decision
+is gone: every cscli from 1.4.6 to 1.8.3 refuses such an id with "doesn't exist" and exit 1
+(captured in `testdata/crowdsec-v*-delete-gone.txt`).
+
 ## Suricata: setup after installing
 
+Where things are is read from Suricata itself, not assumed to be Debian's: `suricata --dump-config`
+for the rule directory, the rule files and the eve-log, and `systemctl show -p ExecStart -p
+EnvironmentFiles -p Environment` for the command line with its environment files expanded as
+systemd does (a regular file opened without waiting, so a FIFO or device is never opened, nor a file
+of `/proc`, `/sys` or another filesystem the kernel makes up as it is read, nor one on FUSE (`fstatfs`;
+the host's root is mounted with its `/proc` under it, and `/proc/kmsg` calls itself regular while a
+read takes the kernel's messages), never opened again by name where `/proc/self/fd` cannot be, its links
+resolved only as the host resolves them and never through this process's own, under the host's root
+(`/host`), and under the dashboard's own only where `/host` is not there, then opened one level at a
+time without following a link (`openHostResolved`: on a stock install accounts other than root can put
+a link in a level's place, Ubuntu's `/var/log` being the syslog group's and Rocky 9's `/etc/suricata`
+and `/var/lib/suricata` the suricata account's), read up to 1 MiB and parsed by
+env-file.c's rules: quotes that span lines, escapes, a backslash joining lines, a comment ending at its
+newline as since systemd 254, and a name that is not one, `export NAME` included, passed over; checked
+against systemd 252 and 259 running a unit; a file with an assignment, a line holding `=`, whose name or
+value is not valid UTF-8 is refused whole as systemd refuses it, comments and lines without `=` not
+checked: without `-` the unit does not start, with `-` (`ignore_errors=yes`) it starts with nothing
+from that file, so none of its variables is read and the view's `refused` names the file and which
+of the two), a file's value over the unit's `Environment=` (`OPTIONS` in `/etc/sysconfig/suricata` on the RHEL family and Fedora,
+`SURICATA_OPTIONS` on openSUSE). Debian's paths are the fallback where Suricata cannot answer.
+`testdata/suricata-<distro>-*` holds each distribution's own output.
+
 The view carries the setup evidence: the newest `stats` event in the eve.json tail (kernel packets,
-kernel drops, decoder packets, uptime — absent where there is none), the af-packet interfaces in
-`suricata.yaml` with the host's up, non-loopback interfaces as candidates, the rule file's age and
-the enabled `suricata-update` sources, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
+kernel drops, decoder packets, uptime — absent where there is none), where the interface is
+written (suricata.yaml or the environment variable) with the host's interfaces as the choice and
+any configured one that is missing or down, the loaded rule files with their counts and age, the
+enabled `suricata-update` sources (the directory opened only as one and listed to at most 4,096
+entries: on the RHEL family `/var/lib/suricata` is the suricata account's), `unloaded` when suricata-update's output is newer than every
+loaded file and is not one of them, and every NFQUEUE rule (`iptables-save`, `ip6tables-save`,
 `nft -j list ruleset`) with whether it bypasses when nothing reads the queue. The mode is read from
 the service's command line first: Debian ships `LISTENMODE=nfqueue` beside a unit that runs
 `--af-packet` and never reads that file, so the defaults file decides only where the command line
-does not say.
+does not say. eve.json is read as a bounded tail, with the end of `eve.json.1` after a rotation (it, the defaults
+file, the configuration where Suricata cannot answer, logrotate's entries and CrowdSec's yaml are each
+opened as a regular file without waiting and read up to a bound). The route resolves eve.json's links
+once and checks that resolved path against the log roots, and hands back the path it checked
+(`eveLogPath`, `logsx.AllowResolved`): checking and then resolving again let a link swapped in between
+lead the read outside them. eve.json and `eve.json.1` are then opened with no level of the path
+followed if it is a link, since a link there now was put there since and only eve.json was checked:
+the suricata account owns `/var/log/suricata` on the RHEL family, and on Ubuntu the syslog account's
+group can swap `/var/log/suricata` itself. A folder on the way that is a link (in the container, also
+a host folder linked out of `/var/log`) is named as one, with `default-log-dir` as what to change.
+logrotate's entries are read inside the host's root, a link
+among them followed as on the host. A path the engines look for (`hostPath`: the sources, the
+configuration's age, the rotation entries, Set-up's check that the configuration is there) is the
+host's while `/host` is mounted, its links followed as on the host, never the container's file of the
+same name;
+up to 200 alerts are listed and every distinct signature in the part read is counted.
+`GET /security/suricata/rules/{sid}` (admin) finds a rule in the loaded files that resolve, links
+followed as the host would (an absolute link from the host's root, `..` never above it:
+`hostresolve.go`), to a regular file inside the rule directory or the configuration's directory (it returns
+a line of what it opens, opened without following a link put in its place since), one pass over each file with the `sid:` checked before any parse (a line over 64 KiB is
+passed over, not the end of the file, and what is held of it stops growing at that bound), and
+returns its text,
+message, rev, classtype and references (https links for url, cve and bugtraq), 404
+`rule_not_found` where no loaded file holds it. A missing Suricata gets an `install` hint for the
+distribution.
 
-Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the first
-non-default af-packet `interface:` line in place (every other line kept), tests with
-`suricata -T`, restores the file on failure, and restarts a running Suricata — restoring the
-previous interface and restarting again if it does not come back; it is refused in inline mode, when
-the unit names its interface on its command line, and for an interface that is not up.
-`POST /security/suricata/rules/update` runs `suricata-update` (which tests the rule set with Suricata
-itself) and reloads a running Suricata; `POST /security/suricata/start` runs
+Three admin jobs, each a fixed argv: `POST /security/suricata/interface` rewrites the interface
+where the service has it — the first non-default af-packet `interface:` line in suricata.yaml
+(every other line kept), or the word after `-i`, `--af-packet=` or `--pcap=` in the environment
+file's variable, written where the host's links lead (read and written at the same resolved path, so a
+link stays a link and the file it leads to is the one changed, said in the job's log, with its mode,
+owner and group kept, set on the open temporary file and never by its name, which on Rocky 9 sits in
+the suricata account's `/etc/suricata`; written only while it holds what the request read, else nothing is written and
+the job says it changed, and put back only while it holds what the job wrote, so an edit made during
+the test or the restart is left) — tests suricata.yaml with `suricata -T`, reads back where Suricata will capture
+(the command line with its environment, else `--dump-config`) and puts the file back where that is
+not the new interface, still names the old one beside it, or reads back nothing, restores the file on failure, and restarts a running Suricata, believed
+after a settle, restoring the previous interface and restarting again if it does not come back
+(for an environment file the restart is the test). It is refused while systemd refuses the unit's
+environment file without `-` (the restart, and the put-back's, would be refused, leaving Suricata
+stopped), in inline mode, where
+the unit's own command line names the interface, for a capture other than af-packet, for an
+interface that is not up, and for the interface it already captures on. `POST /security/suricata/rules/update` runs `suricata-update -o <dir>` into the
+directory suricata.yaml loads its rules from (Ubuntu 22.04 loads `/etc/suricata/rules`, not
+suricata-update's default) and reloads a running Suricata; `POST /security/suricata/start` runs
 `systemctl enable --now suricata` and checks it stayed up. Inline queue rules are read and never
 changed: a queue without bypass drops what it queues while Suricata is not reading, the dashboard's
 own traffic included if it is queued.
@@ -845,15 +1402,19 @@ own traffic included if it is queued.
 from evidence the API gathers concurrently: **ingress** (Caddy holds the configured port and no
 other dashboard socket answers on a routable address — the listener walk with owners), **allowlist**
 (this request's address is inside the running allowlist; a loopback request names the SSH session
-carrying it), **tailnet** (an allowlist that admits 100.64/10 has a tailscale interface up),
-**ssh** (a socket listens on sshd's port, for a tunnel) and **previews** (every served port in
-21000–21999 maps to a loopback upstream and is not funnelled, from `ServedTailnetPorts`). Each is
+carrying it), **tailnet** (an allowlist with an entry inside the tailnet has a tailscale interface up; an entry
+wider than the tailnet, such as `0.0.0.0/0`, does not make a host without Tailscale broken, and the
+sentence names the real device), **ssh** (a socket listens on sshd's port, or sshd itself listens on
+a port of its own from a `ListenAddress host:port` line, for a tunnel; a host with no SSH server is
+`unknown` and says so rather than calling its ports unread) and **previews** (every served port in
+21000–21999, and in the tailnet shares' 22000–22999, maps to a loopback upstream and is not funnelled,
+from `ServedTailnetPorts`; shared ports are counted apart in its sentence). Each is
 `held`, `broken` or `unknown` — unread evidence is never held.
 
 `BoundaryImpacts` judges a proposal (`ban`, `firewall.rule`, `firewall.policy`, `ssh`) against it:
 a ban or a deny covering this session's address or tunnel peer on the dashboard's or sshd's port
 `cuts`; one overlapping an allowlisted network other than loopback or `0.0.0.0/0`, or the tailnet
-previews are served to, `affects`; a deny of UDP 41641 from everywhere sends tailnet peers through
+previews and shared container ports are served to (on a port of either range), `affects`; a deny of UDP 41641 from everywhere sends tailnet peers through
 DERP; an inbound deny default leaves the dashboard and sshd to their rules; an SSH port move,
 `AllowTcpForwarding no|remote` (a cut from a tunnel session) and `AllowUsers` affect who can open a
 tunnel. `GET /security/boundary/check` answers it for the forms; `api.boundaryGate` enforces it on
@@ -864,6 +1425,22 @@ boundary that held and does not), and the confirmation notice lists it and words
 "Confirm anyway" when one was lost. The before-picture is held in memory for ten minutes; after a
 backend restart the verification says it has none. Firewall, gateway and other Network forms can
 ask the check route; wiring their own forms to it belongs with those owners.
+
+The boundary's evidence comes from the host (`sshd -T`, `systemctl is-active` on sshd's socket unit,
+`ss` for the tunnel peer, `tailscale status` and `tailscale serve status`, every account's key files),
+so a handler test that reads it, `/exposure` or the SSH configuration, or posts a change the boundary
+judges, takes `boundaryHostForTest` (`internal/api/boundary_host_test.go`): a stand-in sshd over a
+configuration tree of its own, or none (`netsec.UseBoundaryHostForTest`, which panics outside a test
+binary), no Tailscale address, and a `PATH` of its own so no tool is found by name.
+`TestTheBoundaryReadsTheStandInSSHD` fails if the boundary reads this machine's sshd instead. A
+test that posts a destructive route or reads every security route takes `bareHostForTest`
+(`netsec.UseBareHostForTest`), which wraps the boundary's stand-in with no sshd and adds an empty
+host for the login reads, CrowdSec's and Suricata's files (`hostRoots`), fail2ban's configuration
+and its log, and no tool; it restores in reverse order, so a stand-in nested inside it goes back to
+the bare host's values (`TestTheBareHostReadsNoFileOfThisMachineAndRestoresInOrder`). `netsec`'s own
+tests start with no `/host` root (its `TestMain`), since the engines look there first and a machine
+that mounts one, such as the dashboard's container, would otherwise be read; a test that needs a host
+root sets `hostRoots` itself.
 
 ## Packages: six managers, one interface
 
@@ -965,7 +1542,7 @@ command is a file whose **parent** is a bin directory (`/usr/bin` is in every fi
 `/usr/lib/postgresql/16/bin` is on nobody's path); a page is recognised by a `manN` **component**, not
 `/man/man` (translated pages live under `de/man1`); and the page to render is **ranked**, or coreutils
 shows TEST(1) and openssh-client shows scp. `stripOverstrike` undoes nroff bold in four lines rather than
-shelling to `col -b`, which lives in the same package whose absence already costs the login records.
+shelling to `col -b`, which lives in a package minimal images leave out.
 
 ## Truthful empty blocks and package outcomes
 

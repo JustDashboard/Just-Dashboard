@@ -275,7 +275,7 @@ for (const failure of [
     control.changes = [change]
     await openInventory(page)
     await shown(page)
-      .getByRole("button", { name: "Read DNS change change-fixture", exact: true })
+      .getByRole("button", { name: /, read DNS change change-fixture$/ })
       .click()
     const dialog = await confirm(page)
     if (failure === "selected-drift") {
@@ -328,7 +328,7 @@ for (const ambiguity of ["duplicate", "other-target"] as const) {
     control.changes = [change]
     await openInventory(page)
     await shown(page)
-      .getByRole("button", { name: "Read DNS change change-fixture", exact: true })
+      .getByRole("button", { name: /, read DNS change change-fixture$/ })
       .click()
     await expect(detail(shown(page), "Native selected filter")).toHaveText([
       "Present",

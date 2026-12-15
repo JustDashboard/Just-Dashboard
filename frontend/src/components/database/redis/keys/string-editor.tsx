@@ -1,15 +1,15 @@
 "use client"
 
+import { ErrorState } from "@/components/state"
 import { useMemo, useState } from "react"
 import { Copy, Download, FloppyDisk, Pencil } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { bytes as formatBytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useMemoryState } from "@/lib/view-state"
-import { cn } from "@/lib/utils"
 import { CodeEditor } from "@/components/code-editor"
 import { PaneFooter } from "@/components/panel"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { redisMembers, redisRawUrl, redisWrite } from "@/components/database/redis/api"
@@ -28,7 +28,7 @@ import {
 import { EditorStrip, saveFrom } from "@/components/database/redis/keys/editor-parts"
 import { respaceJson } from "@/components/database/kit/json-doc"
 import type { KeyEditorProps } from "@/components/database/redis/keys/key-pane"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisBytes, RedisMembers } from "@/components/database/redis/types"
 import { usePaged } from "@/components/database/redis/use-paged"
 import { useRowWindow } from "@/components/database/redis/use-row-window"
@@ -179,33 +179,24 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
   }
 
   if (read.error && !read.state) {
-    return <ReadError error={read.error} onRetry={read.reload} className="m-3" />
+    return <ErrorState retryable error={read.error} onRetry={read.reload} className="m-3" />
   }
-
-  const tab = (id: View, label: string, disabled?: boolean) => (
-    <button
-      key={id}
-      type="button"
-      aria-pressed={view === id}
-      disabled={disabled}
-      onClick={() => setPicked(id)}
-      className={cn(
-        tabClasses(view === id, "h-10"),
-        "disabled:pointer-events-none disabled:opacity-40",
-      )}
-    >
-      {label}
-    </button>
-  )
 
   return (
     <>
       <EditorStrip className="py-0">
-        <div role="group" aria-label="How the value is read" className="-ml-3 flex self-stretch">
-          {tab("text", "Text", opaque || draft?.as === "hex")}
-          {tab("json", "JSON", opaque || draft?.as === "hex")}
-          {tab("hex", "Hex")}
-        </div>
+        <ViewTabs
+          mode="buttons"
+          label="How the value is read"
+          className="-ml-3 self-stretch"
+          value={view}
+          onValueChange={setPicked}
+          views={[
+            { key: "text", label: "Text", disabled: opaque || draft?.as === "hex" },
+            { key: "json", label: "JSON", disabled: opaque || draft?.as === "hex" },
+            { key: "hex", label: "Hex" },
+          ]}
+        />
         {/* One group, so the commands that do not fit beside the views wrap
             together and stay against the right edge. */}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">

@@ -1,11 +1,12 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
 import { External, SignIn } from "@/components/icons"
 import { plural, relativeTime } from "@/lib/format"
 import type { HeadscaleView, TailscaleView } from "@/lib/types"
 import { ChoiceList } from "@/components/choice-row"
-import { InfoTip } from "@/components/form"
+
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { MissingThing } from "@/components/missing-thing"
@@ -137,13 +138,13 @@ export function TailscaleBlock({
                 <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
                   <span className="truncate">{keyExpiry(self.keyExpiry).label}</span>
                   {keyExpiryTip(tailscale) && (
-                    <InfoTip label="Disable key expiry for this machine">
+                    <Explain label="Disable key expiry for this machine">
                       Tailscale gives every new machine a key that expires, 180 days later by
                       default. When this server&apos;s does, the server drops off the tailnet, and a
                       dashboard or Just Hub reached through it goes with it. Turn off key expiry for
                       it {hosted ? "in the Tailscale admin console" : "on the control server"}, and
                       it never will. This page warns two weeks before it expires.
-                    </InfoTip>
+                    </Explain>
                   )}
                 </span>
               </Fact>

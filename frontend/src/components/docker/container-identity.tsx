@@ -1,21 +1,21 @@
 "use client"
 
 import Link from "next/link"
-import { Box, Copy } from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { Box } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { ContainerDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
-import { rowReveal } from "@/components/icon-action"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
 import { useNow } from "@/hooks/use-now"
 import {
+  builtByProject,
+  imageWords,
   restartWords,
   sinceWords,
-  splitImage,
   upWords,
   type Verdict,
 } from "@/components/docker/container"
@@ -47,13 +47,13 @@ export function ContainerMark({
 
 /**
  * The line a container's page opens on, the one every destination in the
- * product opens on (`IdentityHeader`): the product it runs as its mark, its name,
- * and after it the facts a reader opens a container to check — which image,
- * which project, how long it has been up (ticking), whether it comes back,
- * and the handle to quote. The verdict stands at the line's right end.
- *
- * It replaces a strip of four grey label-and-value pairs that said the name a
- * second time and nothing that moved.
+ * product opens on (`IdentityHeader`): the product it runs as its mark, its
+ * name and state, and after it only the facts that are not the expected
+ * answer (8 Dec 2026, "hide what's useless"): the image when the project did
+ * not build it, the project and service, how long it has been up (ticking),
+ * and its restarts once there are any. A restart policy that brings it back
+ * is what a service has, so only "never restarted" is said; the id is Copy
+ * id in the ⋯.
  */
 export function ContainerIdentity({
   detail,
@@ -75,7 +75,10 @@ export function ContainerIdentity({
       ? upWords(detail.startedAt, now)
       : sinceWords(detail.state, detail.status)
   const stack = detail.composeStack
-  const [repository, tag] = splitImage(detail.image)
+  const image = imageWords(detail.image)
+  const ownImage = builtByProject(detail.image, stack, detail.composeService)
+  const policy = (detail.restartPolicy ?? "").split(":")[0]
+  const neverRestarted = !policy || policy === "no"
 
   return (
     <IdentityHeader
@@ -85,16 +88,25 @@ export function ContainerIdentity({
       title={detail.name}
       facts={
         <>
-          <Fact>
-            <span className="inline-flex min-w-0 items-baseline font-mono" title={detail.image}>
-              <span className="truncate">{repository}</span>
-              {tag && <span className="shrink-0 text-foreground">:{tag}</span>}
-            </span>
-          </Fact>
+          {!ownImage && (
+            <Fact>
+              <span className="inline-flex min-w-0 items-baseline font-mono" title={detail.image}>
+                <span className="truncate">{image.name}</span>
+                {/* A tag is short; a CI's `sha-…` one is cut at a length a
+                    line of facts can hold rather than pushing the rest off. */}
+                {image.tag && (
+                  <span className="max-w-[24ch] shrink-0 truncate text-foreground">
+                    {image.tag}
+                  </span>
+                )}
+              </span>
+            </Fact>
+          )}
           {stack && (
             <Fact>
               <Link
                 href={`/docker/stacks/${encodeURIComponent(stack)}`}
+                title={ownImage ? `Built by ${stack} as ${detail.image}` : undefined}
                 className="inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline"
               >
                 <span className="truncate">
@@ -107,26 +119,12 @@ export function ContainerIdentity({
             </Fact>
           )}
           {up && <Fact className={cn("numeric", running && "text-foreground")}>{up}</Fact>}
-          <Fact>
-            {restartWords(detail.restartPolicy)}
-            {detail.restartCount > 0 && (
-              <span className={cn(detail.restartCount >= 5 && "text-warning")}>
-                {" "}
-                · {plural(detail.restartCount, "restart")}
-              </span>
-            )}
-          </Fact>
-          <Fact>
-            <button
-              type="button"
-              onClick={() => void copyText(detail.id, "Container id copied")}
-              className="group inline-flex items-center gap-1 rounded-sm font-mono focus-ring hover:text-foreground"
-              aria-label={`Copy container id ${detail.id.slice(0, 12)}`}
-            >
-              {detail.id.slice(0, 12)}
-              <Copy aria-hidden className={cn("size-3", rowReveal())} />
-            </button>
-          </Fact>
+          {neverRestarted && <Fact>{restartWords(detail.restartPolicy)}</Fact>}
+          {detail.restartCount > 0 && (
+            <Fact className={cn("numeric", detail.restartCount >= 5 && "text-warning")}>
+              {plural(detail.restartCount, "restart")}
+            </Fact>
+          )}
         </>
       }
       // The state word beside the name and the verbs at the line's end, as
@@ -146,6 +144,19 @@ export function ContainerIdentity({
       }
       command={command}
       menu={menu}
+    />
+  )
+}
+
+/** The line at its loaded height while the container is read: a tile, a name and a run of facts. */
+export function ContainerIdentityWaiting() {
+  return (
+    <IdentityHeader
+      className="border-b-0 pb-0"
+      loading
+      state
+      command
+      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
     />
   )
 }

@@ -153,7 +153,8 @@ Checkbox and ToggleGroup in a field), `components/account/one-time-code.test.js`
 their labels. WP-39 adds lint rules against the retired names.
 
 **Retired names, still exported until WP-39:** `SecretField` from `database/ops/access-parts`,
-`generatePassword` from `database/connect/rules`, `SettingsPage` from `settings/setting-card`. The
+`SettingsPage` from `settings/setting-card` (`generatePassword` left `database/connect/rules` in
+#727, and lint's `retired-name` refuses it anywhere but `lib/password`). The
 proxy's `ListField` is a deprecated wrapper over the shared one, and the code fields on Passkeys
 and the hub sign-in are `OneTimeCodeInput` now. Two local `SecretField`s remain, on the credentials
 page and a webhook's sheet.
@@ -279,7 +280,9 @@ so the forms no longer toast their own success. What the bar says is one rule
 reloads, when the server restarts, on the next deployment), a page holding several is told which is
 soonest and what the rest wait for, a form whose save does something none of them says gives the
 line and the command in its own words (`note`, `verb`; the note is also where it says why it cannot
-be saved), and a form without one gets the bar's words for a value that cannot be saved. A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
+be saved), and a form without one gets the bar's words for a value that cannot be saved.
+`SettingForm`'s `held` is that note for a Save held while no field is wrong: a backup job's edit holds
+it while "changed while you were editing" is up, since the save could only be refused again. A column beside a rail asks for the bar `inline`, at the foot of that column. A proxy
 site's form keeps a bar of its own, since it is one draft with two saves. A clean page has nothing to save and no button:
 re-checking an untouched Source means saving an edit to it. The game server's settings take the
 same bar, and hold its Save while a value is outside its declared range; so does Account → Workspace,
@@ -292,7 +295,7 @@ configuration, and a draft keyed on the revision was thrown away by a save of th
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
 footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one centred
-`SettingSection` holding a `WireFlow` of what the setting carries and for whom, then a switch row a
+`SettingSection` saying in words what the setting carries and for whom, then a switch row a
 family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
 `applies="immediately"`. A switch pressed is a draft; Save turns a family on at once and asks
 before it turns one off, the bar waiting on the answer (`onSave` resolves when the confirmation
@@ -324,13 +327,19 @@ choice, the file's own key on the label's hover and in the folded file view, wha
 was at the far end of its own label line so an edit moves nothing, and *Applies when the server
 restarts* on the save bar (`SettingApplies` `"restart"`).
 
-**A settings column beside a rail keeps the bar at its own foot.** The bar is centred on the content
-area, which is the column's centre only while the column is alone in it. An account of a database
-(`database/ops/access-account.tsx`, `access-redis-account.tsx`) has its settings as one view of a
-page that stands beside a rail of its siblings, so its `SaveBarProvider` is `inline`: the same bar,
-held to the foot of the column it saves rather than floated over the area. The grants staged on the
-same page wait in a bar of the same surface at the foot of their own view, ending in *Review…*
-rather than *Save*, because what it sends is read as the server's statements first.
+**A settings column beside a rail or an index keeps the bar at its own foot.** The bar is centred on
+the content area, which is the column's centre only while the column is alone in it. An account of a
+database (`database/ops/access-account.tsx`, `access-redis-account.tsx`) has its settings as one
+view of a page that stands beside a rail of its siblings, so its `SaveBarProvider` is `inline`: the
+same bar, held to the foot of the column it saves rather than floated over the area. The grants
+staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
+*Review…* rather than *Save*, because what it sends is read as the server's statements first.
+sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at
+the column's left edge with an index of its sections beside it (`SettingsIndex`), so the provider
+inside its `SettingsColumn` is `inline`; centred on the content area, the bar stood to the right of
+the fields it saves. An inline bar still joins the bottom stack, so the view's scroller keeps room
+for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over
+`--bottom-occupied`), and a directive the keyboard brings into view stands clear of it.
 
 **A database's Settings are that shape too, as pages.** They were one page of six sections under a
 sticky strip of anchors, and the section a reader most often came for — the danger zone, one
@@ -344,15 +353,14 @@ the server holds is not among them: it changes nothing about the connection, and
 this server* already lists it with Connect and New database, so the old `#databases` anchor opens Home. Every page
 is one centred column of `SettingSection`s under the page's one save bar, and the labels and the
 protection switch are one `SettingForm` over two sections, saved there rather than by a button of
-their own. Two of them open on a `SettingPicture` on the page's ground, as the section's other
-pictures stand: General draws the address as the way the dashboard reaches it
-(this server, the account it signs in as, the server as its product, the database it opens), Network
-who can reach the port (this machine's programs and *Anywhere*, through the container as Docker's
-whale, to the server; amber while it is published on every interface, dashed while nothing outside
-reaches it). Access opens on who signs in, each account
-wired to the server and pulsing while it holds sessions, and Backups on where the dumps go — the
-database and its schedule, this server's dump tool, the directory — the line in the colour of how
-recent the newest dump is. An address from the one-page Settings (`#danger`, `#reachability`, a
+their own. Two of them open on their facts: General on the address the dashboard dials (the
+account it signs in as, the server that answers and whether it does, the database it opens), with
+Test at the head's end, and Network on who can reach the port, read down the way in (this machine's
+programs, the outside in amber while it is published on every interface, what the firewall does, the
+container that publishes it, where the server listens). Access opens on the accounts' list, and
+Backups on two lines over the dumps: the schedule with the way to change it, and the directory with
+the newest dump's age in the colour of how recent it is. Each of these four was a picture until
+14 Dec 2026 (issue #721). An address from the one-page Settings (`#danger`, `#reachability`, a
 parameter search `?q=`) is sent on to the page that holds it.
 
 **A sheet is the same anatomy wherever it opens**, which is `SidePanel`'s doc comment and `Modal`'s

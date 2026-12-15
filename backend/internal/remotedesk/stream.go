@@ -220,7 +220,7 @@ func (s *Service) UpgradeBridge(ctx context.Context, progress func(string)) erro
 // paired again after the next install.
 func (s *Service) RemoveBridge(ctx context.Context) error {
 	if n := s.streamsOpen(); n > 0 {
-		return &BusyError{Live: n}
+		return &BusyError{Live: n, Of: "the stream bridge"}
 	}
 	s.ForgetBridgeAddress()
 	if err := s.bridge.Remove(ctx); err != nil {
@@ -228,7 +228,9 @@ func (s *Service) RemoveBridge(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	s.pairs = map[string]*pairing{}
+	s.forgotten = map[int]bool{}
 	s.mu.Unlock()
+	s.pairings.invalidate()
 	return s.store.forgetStreamHosts(ctx)
 }
 
@@ -267,10 +269,15 @@ func (s *Service) StreamOpened() {
 	s.mu.Unlock()
 }
 
+// The last stream to close takes away the hosts forgotten while it ran.
 func (s *Service) StreamClosed() {
 	s.mu.Lock()
 	s.streams--
+	idle := s.streams <= 0
 	s.mu.Unlock()
+	if idle {
+		s.tidyBridgeLater(context.Background())
+	}
 }
 
 func (s *Service) streamsOpen() int {
@@ -370,13 +377,7 @@ func (s *Service) Pair(ctx context.Context, id string) (StreamView, error) {
 	}
 	hostID := c.StreamHostID
 	if paired, known := hosts[hostID]; !known || hostID == 0 {
-		if hostID, err = api.addHost(ctx, target, SunshinePort); err != nil {
-			if errors.Is(err, context.DeadlineExceeded) {
-				return StreamView{}, &StreamError{Message: fmt.Sprintf("Sunshine on %s did not answer the stream bridge within 15 seconds. Restart it on the computer.", c.Name)}
-			}
-			return StreamView{}, &StreamError{Message: "The stream bridge could not reach Sunshine: " + err.Error()}
-		}
-		if err := s.store.setStreamHost(ctx, id, hostID); err != nil {
+		if hostID, err = s.addStreamHost(ctx, api, c, target); err != nil {
 			return StreamView{}, err
 		}
 	} else if paired {
@@ -405,6 +406,7 @@ func (s *Service) Pair(ctx context.Context, id string) (StreamView, error) {
 			return
 		}
 		p.done = true
+		s.pairings.invalidate()
 	}()
 	return s.Stream(ctx, id)
 }
@@ -426,6 +428,7 @@ func (s *Service) Unpair(ctx context.Context, id string) error {
 			return &StreamError{Message: "The stream bridge could not forget " + c.Name + ": " + err.Error()}
 		}
 	}
+	s.pairings.invalidate()
 	return s.store.setStreamHost(ctx, id, 0)
 }
 

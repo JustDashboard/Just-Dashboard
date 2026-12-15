@@ -1,0 +1,1 @@
+OpenSSH_10.6p1, OpenSSL 4.0.3 29 Sep 2026

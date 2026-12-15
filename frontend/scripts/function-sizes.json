@@ -5,29 +5,20 @@
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
       "Configuration": 718
     },
-    "src/app/(dashboard)/files/page.tsx": {
-      "FilesPage": 1958
-    },
     "src/app/(dashboard)/logs/page.tsx": {
       "LogsScreen": 613
     },
     "src/app/(dashboard)/packages/page.tsx": {
-      "PackagesPage": 651
-    },
-    "src/app/(dashboard)/proxy/page.tsx": {
-      "ProxyOverviewPage": 620
+      "PackagesPage": 633
     },
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1153
-    },
-    "src/components/backups/job-form.tsx": {
-      "JobDialog": 795
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 653
     },
     "src/components/database/connect/start.tsx": {
-      "DatabaseCreation": 623
+      "DatabaseCreation": 618
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 720
@@ -42,10 +33,10 @@
       "DataGrid": 1527
     },
     "src/components/database/mongo/documents/index.tsx": {
-      "Documents": 729
+      "Documents": 725
     },
     "src/components/database/ops/access-grants.tsx": {
-      "GrantsMatrix": 676
+      "GrantsMatrix": 675
     },
     "src/components/database/query/index.tsx": {
       "SqlQuery": 882
@@ -54,7 +45,7 @@
       "TableView": 662
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 913
+      "Configure": 911
     },
     "src/components/deploy/new-project/source-git.tsx": {
       "SourceGit": 586
@@ -67,9 +58,6 @@
     },
     "src/components/deploy/project-deployments.tsx": {
       "ProjectDeployments": 591
-    },
-    "src/components/deploy/project-runtime.tsx": {
-      "ProjectRuntime": 525
     },
     "src/components/deploy/run-page.tsx": {
       "RunPage": 805
@@ -89,20 +77,17 @@
     "src/components/deploy/settings/variables.tsx": {
       "VariablesBody": 874
     },
-    "src/components/docker/networks-page.tsx": {
-      "Networks": 501
-    },
-    "src/components/docker/stack-detail.tsx": {
-      "StackBody": 594
-    },
     "src/components/files/file-editor.tsx": {
       "FileEditorPanel": 520
+    },
+    "src/components/files/file-manager.tsx": {
+      "ManagerBody": 934
     },
     "src/components/files/image-editor.tsx": {
       "ImageEditor": 736
     },
     "src/components/git/branches-panel.tsx": {
-      "BranchesPanel": 625
+      "BranchesPanel": 544
     },
     "src/components/git/github-panel.tsx": {
       "GitHubPanel": 638
@@ -114,40 +99,40 @@
       "GitHubListPage": 598
     },
     "src/components/logs/log-workspace.tsx": {
-      "LogWorkspace": 576
+      "LogWorkspace": 567
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 822
     },
     "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 560
+      "HostAlertsPage": 542
     },
     "src/components/network/firewall-panel.tsx": {
-      "FirewallWorkspace": 684
+      "FirewallWorkspace": 669
     },
     "src/components/proxy/certbot-panel.tsx": {
       "IssueDialogBody": 773
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 541
+      "ConfigEditorBody": 537
     },
     "src/components/proxy/site-form.tsx": {
       "SiteFormBody": 1807
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 745
+      "TLSReport": 743
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1208
+      "SitesPage": 1197
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 771
+      "RemoteSession": 762
     },
     "src/components/shell/command-palette.tsx": {
       "Palette": 626
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1445,
+      "XtermPane": 1430,
       "XtermPane › useEffect(…)": 612,
       "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 596
     }

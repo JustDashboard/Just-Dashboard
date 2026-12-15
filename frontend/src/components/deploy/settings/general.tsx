@@ -1,10 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { useRef, useState } from "react"
-import { Clock, External } from "@/components/icons"
+import { useState } from "react"
+import { External } from "@/components/icons"
 import { ApiError, get, put } from "@/lib/api"
-import { plural, relativeTime, timestamp } from "@/lib/format"
+import { shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { LANES, hueFor } from "@/lib/hue"
 import { cn } from "@/lib/utils"
@@ -27,7 +27,6 @@ import { BranchChip, ShortSha } from "@/components/git/marks"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ProductGlyph, hostProduct, imageProduct } from "@/components/product-logo"
 import { Status, type DotTone } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -40,14 +39,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useProject } from "@/components/deploy/project-context"
 import { ProjectMark } from "@/components/project-mark"
-import {
-  DEPLOYMENT_NAME,
-  WORKLOAD_GLYPH,
-  WORKLOAD_LABELS,
-  shortIdentity,
-  sourceProduct,
-} from "@/components/deploy/vocabulary"
-import { WireLabel, WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
+import { DEPLOYMENT_NAME, WORKLOAD_LABELS, sourceProduct } from "@/components/deploy/vocabulary"
 import { useConfiguration, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
@@ -68,8 +60,8 @@ import { SaveAsTemplate } from "@/components/deploy/settings/save-as-template"
  * moved beside the control that sets it: the source, repository and branch to
  * the Source head; when the project was created and what kind it is to the
  * Name head; the release strategy to the Runtime page's Releases section;
- * whether it deploys itself to the Automatic deployment head, and how often
- * it looks, when it last did and what it watches to that section's picture.
+ * whether it deploys itself, how often it looks, when it last did and what it
+ * watches to the Automatic deployment head.
  *
  * What a field needs while it is typed stays under it; the reasoning behind a
  * field is behind its ⓘ, so the page reads as heads, fields and switches.
@@ -134,7 +126,6 @@ export function GeneralSettings({
                   canEdit={canEdit}
                   configuration={configuration}
                   deployment={deployment}
-                  projectName={record.name}
                 />
               )}
               {project.environment === "production" && project.staging && (
@@ -902,7 +893,7 @@ function ImageSourceState({
       </span>
       {(digest || platform) && (
         <span className="block truncate font-mono">
-          {[digest && shortIdentity(digest), platform].filter(Boolean).join(" · ")}
+          {[digest && shortDigest(digest), platform].filter(Boolean).join(" · ")}
         </span>
       )}
     </span>
@@ -974,14 +965,12 @@ function AutomaticDeployment({
   canEdit,
   configuration,
   deployment,
-  projectName,
 }: {
   projectId: number
   environmentId: number
   canEdit: boolean
   configuration: DeploymentEnvironmentConfiguration
   deployment: DeploymentSummary
-  projectName: string
 }) {
   const watch = usePoll(
     (signal) =>
@@ -995,8 +984,11 @@ function AutomaticDeployment({
   )
   if (watch.loading && !watch.data) {
     return (
-      <SettingSection id="automatic-deployment" title="Automatic deployment">
-        <Skeleton className="h-44 w-full rounded-xl" />
+      <SettingSection
+        id="automatic-deployment"
+        title="Automatic deployment"
+        state={<Skeleton className="h-4 w-72 max-w-full" />}
+      >
         <Skeleton className="h-9 w-full" />
         <Skeleton className="h-9 w-full" />
       </SettingSection>
@@ -1024,12 +1016,6 @@ function AutomaticDeployment({
       environmentId={environmentId}
       canEdit={canEdit}
       product={product}
-      repository={
-        configuration.source?.repository ??
-        deployment.sourceRepository ??
-        repositoryName(configuration.source?.url ?? deployment.sourceRemote)
-      }
-      projectName={projectName}
       stale={Boolean(watch.error)}
       onSaved={watch.refresh}
     />
@@ -1151,8 +1137,6 @@ function AutomaticDeploymentForm({
   environmentId,
   canEdit,
   product,
-  repository,
-  projectName,
   stale,
   onSaved,
 }: {
@@ -1161,8 +1145,6 @@ function AutomaticDeploymentForm({
   environmentId: number
   canEdit: boolean
   product: string
-  repository?: string
-  projectName: string
   /** The last poll failed; what is drawn is the watch as it was last read. */
   stale: boolean
   onSaved: () => void
@@ -1200,7 +1182,7 @@ function AutomaticDeploymentForm({
         ? "Awaiting first deployment"
         : "Automatic"
 
-  // Only what the picture above the switch cannot say. It already draws the
+  // Only what the line under the title cannot say. It already names the
   // branch, how often it is read and whether a push deploys by itself, so
   // the steady states need no sentence; these three are the exceptions.
   const explanation = !automatic
@@ -1250,12 +1232,12 @@ function AutomaticDeploymentForm({
       onDiscard={draft.discard}
       applies="immediately"
     >
-      {/* No state line under the title: the branch, how often it is read,
-          when it last was and the path filters are all drawn in the picture
-          right under it, and saying them twice was most of the old head. */}
       <SettingSection
         id="automatic-deployment"
         title="Automatic deployment"
+        state={
+          <PushLine watch={watch} automatic={automatic} included={included} excluded={excluded} />
+        }
         status={
           <>
             <Status key={label} tone={tone} label={label} className="animate-rise" />
@@ -1266,15 +1248,7 @@ function AutomaticDeploymentForm({
           </>
         }
       >
-        <AutoDeployPicture
-          watch={watch}
-          automatic={automatic}
-          product={product}
-          repository={repository}
-          included={included}
-          excluded={excluded}
-          projectName={projectName}
-        />
+        <Decision watch={watch} />
         <OptionList>
           <OptionRow
             title="Deploy automatically"
@@ -1449,57 +1423,35 @@ function CommitStatusOption({
 }
 
 /**
- * How a push reaches a deployment: the repository, the watch that reads its
- * branch, and the project it deploys — and, under them, what the watch decided
- * the last time it looked.
+ * How a push reaches a deployment, as the facts line under the section's
+ * title: the branch, how often the watch reads it and when it last did, the
+ * paths it is narrowed to, and what a push does. It is read from the draft, so
+ * turning the switch off changes the last clause before anything is saved,
+ * and that clause rises into its new words rather than being repainted.
  *
- * The lines say what the policy does, in the vocabulary every other wiring
- * picture uses: a pulse travels while pushes deploy by themselves, the line
- * is still while deployments are manual, and dashed — amber where something
- * is wrong — while there is nothing to carry yet (no first deployment) or the
- * watch cannot read the branch. It is drawn from the draft, so turning the
- * switch off stills the line before anything is saved, and the project's mark
- * and its line of detail rise into their new state rather than swapping.
- *
- * On the page's own ground rather than in a frame, as the GitHub App's
- * picture on Credentials is: it needs no border to read as one thing — a framed
- * box was the one container left on a page of hairlines.
- *
- * The last decision is a line under the drawing at the size of the rest of
- * the picture's words. It used to sit in the section head's status slot,
- * which sets no size of its own, so its sentence rendered at the page's 16px —
- * the largest text in the section, and none of it a heading.
+ * The repository is not repeated: the Source section above names it.
  */
-function AutoDeployPicture({
+function PushLine({
   watch,
   automatic,
-  product,
-  repository,
   included,
   excluded,
-  projectName,
 }: {
   watch: DeploymentGitWatch
   automatic: boolean
-  product: string
-  repository?: string
   included: number
   excluded: number
-  projectName: string
 }) {
-  const project = useProject()
-  const { deployment } = project.detail
-  const container = useRef<HTMLDivElement>(null)
-  const sourceMark = useRef<HTMLDivElement>(null)
-  const watchMark = useRef<HTMLDivElement>(null)
-  const projectMark = useRef<HTMLDivElement>(null)
   const broken = UNAVAILABLE.includes(watch.status)
   const waiting = watch.status === "awaiting_first_deployment"
-  const carries = automatic && !broken && !waiting && watch.status !== "not_applicable"
-  const decision = watch.reason ? DECISIONS[watch.reason] : undefined
+  const reads = broken
+    ? "cannot read the branch"
+    : watch.status === "not_applicable"
+      ? "no branch to poll"
+      : `every ${watch.intervalSeconds} s`
   const filters = [included > 0 && plural(included, "path"), excluded > 0 && `${excluded} excluded`]
     .filter(Boolean)
-    .join(" · ")
+    .join(", ")
   const reach = !automatic
     ? "only when you press Deploy"
     : waiting
@@ -1507,140 +1459,50 @@ function AutoDeployPicture({
       : broken
         ? "paused until the branch reads"
         : "each matching commit"
-
   return (
-    <div className="relative animate-rise py-6">
-      <div ref={container} className="relative">
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={sourceMark}
-          toRef={watchMark}
-          still={!carries}
-          dashed={broken}
-          tone={broken ? "warning" : "default"}
-          duration={2.6}
-        />
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={watchMark}
-          toRef={projectMark}
-          still={!carries}
-          dashed={broken || waiting || !automatic}
-          tone={broken ? "warning" : "default"}
-          duration={2.6}
-          delay={0.8}
-        />
-        {/* Wide, the marks stand in one row and the watch's words hang under
-            it, so the lines run level; narrow, they stand in one column with
-            the words to their right and the lines run down the marks. */}
-        <ol
-          aria-label="How a push reaches a deployment"
-          className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(3rem,0.5fr)_auto_minmax(3rem,0.5fr)_minmax(0,1fr)] lg:items-center lg:gap-0 lg:pb-16"
-        >
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={sourceMark}
-              align="end"
-              mark={
-                <WireMark tone="logo">
-                  <ProductGlyph id={product} />
-                </WireMark>
-              }
-              eyebrow="Repository"
-              title={<span className="block truncate">{repository ?? "Repository"}</span>}
-              hint={
-                watch.branch && (
-                  <span className="mt-1 inline-flex max-w-full">
-                    <BranchChip branch={watch.branch} className="max-w-40" />
-                  </span>
-                )
-              }
-            />
-          </li>
-          <li aria-hidden className="relative hidden self-stretch lg:block">
-            {filters && (
-              <WireLabel lit={carries} className="bottom-1/2 mb-2">
-                {filters}
-              </WireLabel>
-            )}
-          </li>
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={watchMark}
-              align="center"
-              mark={
-                <WireMark tone={broken ? "warning" : "logo"}>
-                  <Clock />
-                </WireMark>
-              }
-              eyebrow="Watch"
-              title={
-                broken
-                  ? "Cannot read the branch"
-                  : watch.status === "not_applicable"
-                    ? "No branch to poll"
-                    : `Every ${watch.intervalSeconds} s`
-              }
-              hint={
-                watch.checkedAt && (
-                  <>
-                    checked{" "}
-                    <time dateTime={watch.checkedAt} title={timestamp(watch.checkedAt)}>
-                      {relativeTime(watch.checkedAt)}
-                    </time>
-                  </>
-                )
-              }
-            />
-          </li>
-          <li aria-hidden className="hidden lg:block" />
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={projectMark}
-              align="start"
-              // The project as itself, as the Automation and Databases pictures
-              // draw it: the brand is this dashboard, not a project it deploys.
-              mark={
-                automatic && !broken ? (
-                  <span
-                    key="deploys"
-                    className="flex size-14 animate-rise items-center justify-center"
-                  >
-                    <ProjectMark deployment={deployment} product={project.product} size="lg" />
-                  </span>
-                ) : (
-                  <WirePlaceholder
-                    key="paused"
-                    product={project.product}
-                    fallback={WORKLOAD_GLYPH[deployment.profile]}
-                    className="animate-rise"
-                  />
-                )
-              }
-              eyebrow="Deploys"
-              title={<span className="block truncate">{projectName}</span>}
-              hint={
-                <span key={reach} className="block animate-rise">
-                  {reach}
-                </span>
-              }
-            />
-          </li>
-        </ol>
-      </div>
-      {decision && (
-        <div
-          key={watch.reason}
-          className="relative mt-5 flex animate-rise flex-wrap items-center gap-x-2 gap-y-1 text-xs lg:justify-center"
-        >
-          <Status tone={decision.tone} label={decision.label} />
-          <span
-            className={decision.tone === "warning" ? "text-foreground" : "text-muted-foreground"}
-          >
-            {decision.sentence}
-          </span>
-        </div>
+    <span className="block">
+      {watch.branch && (
+        <>
+          <span className="font-mono">{watch.branch}</span>
+          {" · "}
+        </>
       )}
+      <span className={cn(broken && "text-warning")}>{reads}</span>
+      {watch.checkedAt && (
+        <>
+          {" · checked "}
+          <time dateTime={watch.checkedAt} title={timestamp(watch.checkedAt)}>
+            {relativeTime(watch.checkedAt)}
+          </time>
+        </>
+      )}
+      {filters && ` · ${filters}`}
+      {" · "}
+      <span key={reach} className="inline-block animate-rise">
+        deploys {reach}
+      </span>
+    </span>
+  )
+}
+
+/**
+ * What the watch decided the last time it looked, as a status and the
+ * sentence that explains it, at the size of the section's other small words.
+ * It used to sit in the head's status slot, which sets no size of its own, so
+ * its sentence rendered at the page's 16px — louder than the section's title.
+ */
+function Decision({ watch }: { watch: DeploymentGitWatch }) {
+  const decision = watch.reason ? DECISIONS[watch.reason] : undefined
+  if (!decision) return null
+  return (
+    <div
+      key={watch.reason}
+      className="flex animate-rise flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+    >
+      <Status tone={decision.tone} label={decision.label} />
+      <span className={decision.tone === "warning" ? "text-foreground" : "text-muted-foreground"}>
+        {decision.sentence}
+      </span>
     </div>
   )
 }

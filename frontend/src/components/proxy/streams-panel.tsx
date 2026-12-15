@@ -28,7 +28,6 @@ import {
   streamFilterCounts,
   streamMatchesFilter,
   streamMatchesQuery,
-  streamOutage,
   streamsLive,
   type StreamFilter,
 } from "@/lib/streams"
@@ -48,16 +47,14 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { ProductLogo, ProductLogos, hasProductLogo, portProduct } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Status, type DotTone } from "@/components/status-dot"
+import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { ConfigEditor } from "@/components/proxy/config-editor"
 import { MissingThing } from "@/components/missing-thing"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { StreamSetup } from "@/components/proxy/stream-setup"
 import { BLANK, StreamForm } from "@/components/proxy/stream-form"
-import { StreamPicture } from "@/components/proxy/stream-picture"
 import { TestResults, useStreamVerbs } from "@/components/proxy/stream-verbs"
 import {
   hourWords,
@@ -86,13 +83,14 @@ import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
  * its own include out again from the identity line's menu.
  *
  * It opens on what it is about — the module, the forwards and the verdict on
- * them, with New stream at the line's end — then a picture of the host's
- * ports wired through nginx to where they go, then the forwards as one-line
+ * them, with New stream at the line's end — then the forwards as one-line
  * rows, each a way to that stream's own page. Four tiles stood on top until
  * 0.8.7 (Live, TCP, UDP, Open to anyone): Live is the verdict at the line's
  * end, a press of which narrows the list to what it counts; TCP and UDP were
  * already the chips; Open to anyone is a fact in the line and a warning
- * colour in the picture.
+ * colour on the row. A picture of the ports wired through nginx to where they
+ * go stood between the line and the rows until 0.9.22 (#721); each row says
+ * its port, who may connect and where it goes.
  */
 export function StreamsPage() {
   const { can } = useAuth()
@@ -151,7 +149,6 @@ export function StreamsPage() {
 
   const live = data ? streamsLive(data) : false
   const blocked = data ? saveBlocked(data) : null
-  const outage = data ? streamOutage(data) : null
   const canCreate = admin && !noNginx && !blocked
 
   // ?stream=<name> was the form over this list; a stream has a page of its
@@ -183,7 +180,7 @@ export function StreamsPage() {
       url.searchParams.delete(key)
     }
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the first listing lands; the address is then cleared
   }, [data])
 
   // "n" starts a new stream, as on the other lists. `/` is the section's (the
@@ -275,7 +272,6 @@ export function StreamsPage() {
   const hour = summaries
     ? Object.values(summaries).reduce((sum, summary) => sum + summary.sessions, 0)
     : undefined
-  const engineTone: DotTone = outage ? "danger" : !live ? "warning" : "running"
 
   const identity = (
     <IdentityHeader
@@ -405,16 +401,11 @@ export function StreamsPage() {
           <ErrorState error={error} onRetry={refresh} />
         ) : (
           // The list's own silhouette, so nothing moves when it lands.
-          <div className="space-y-6">
-            <Skeleton className="h-56 w-full max-lg:hidden" />
-            <LoadingRows rows={4} />
-          </div>
+          <LoadingRows rows={4} />
         )}
       </Page>
     )
   }
-
-  const drawn = listed.filter((s) => !s.error)
 
   return (
     <Page rise>
@@ -441,15 +432,6 @@ export function StreamsPage() {
       )}
 
       <StreamSetup status={data} admin={admin} onChanged={refresh} />
-
-      {drawn.length > 0 && (
-        <StreamPicture
-          streams={drawn}
-          summaries={summaries}
-          engineTone={engineTone}
-          engineHint={<span className="font-mono">{data.dir}</span>}
-        />
-      )}
 
       <Panel plain aria-label="Forwards">
         <PanelHeader

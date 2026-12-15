@@ -1,9 +1,19 @@
 import { prefixRelation } from "@/components/network/tools/subnet-math"
 import type { BlockEngine, BlockedEntry, BlocksView } from "@/lib/types"
 
-/** An address as the single-host prefix it blocks; a range as written. */
+/**
+ * An address as the single-host prefix it blocks; a range as written. An
+ * IPv4 address written in IPv6 (`::ffff:192.0.2.6`, as a dual-stack listener
+ * reports a client) is the IPv4 address, as the server reads it: otherwise
+ * the reader's own address was never "in" an IPv4 ban.
+ */
 export function asPrefix(value: string): string {
   const trimmed = value.trim()
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})(?:\/(\d{1,3}))?$/i.exec(trimmed)
+  if (mapped) {
+    const bits = mapped[2] === undefined ? 32 : Number(mapped[2]) - 96
+    return `${mapped[1]}/${bits < 0 ? Number.NaN : bits}`
+  }
   if (trimmed.includes("/")) return trimmed
   return `${trimmed}/${trimmed.includes(":") ? 128 : 32}`
 }
@@ -67,4 +77,30 @@ export function heldSentence(value: string, view: BlocksView | undefined): strin
   if (parts.length === 0) return undefined
   const sentence = parts.join(", and ")
   return `${value.trim()} is ${sentence}.`
+}
+
+/**
+ * Whether an address or range takes in an address: the reader's own, which
+ * the page marks wherever it is held and never offers to ban. Input that is
+ * not an address yet (half-typed) covers nothing.
+ */
+export function covers(value: string, address: string): boolean {
+  if (!value.trim() || !address.trim()) return false
+  try {
+    const { relation } = prefixRelation(asPrefix(value), asPrefix(address))
+    return relation === "same" || relation === "contains"
+  } catch {
+    return false
+  }
+}
+
+/** Whether a value is an address or a range a ban can take, IPv4 or IPv6. */
+export function isBanValue(value: string): boolean {
+  const typed = value.trim()
+  if (!typed) return false
+  try {
+    return prefixRelation(asPrefix(typed), asPrefix(typed)).relation === "same"
+  } catch {
+    return false
+  }
 }

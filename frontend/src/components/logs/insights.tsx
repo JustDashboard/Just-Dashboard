@@ -1,7 +1,14 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { LineChart, MagnifyingGlassMinus } from "@/components/icons"
+import {
+  ChartActivity,
+  LineChart,
+  Logs,
+  MagnifyingGlassMinus,
+  Users,
+  Warning,
+} from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { errorMessage, get } from "@/lib/api"
 import { bytes, clock, grouped, plural, relativeTime, sharePercent, timestamp } from "@/lib/format"
@@ -20,7 +27,14 @@ import {
   type LogLevel,
 } from "@/lib/log/filter"
 import { fieldOf, isFilterable } from "@/lib/log/fields"
-import { groupScope, overviewFacets, overviewSplit, patternRegex } from "@/lib/log/insights"
+import {
+  groupPress,
+  groupScope,
+  overviewFacets,
+  overviewSplit,
+  patternPress,
+  patternRegex,
+} from "@/lib/log/insights"
 import { eventLabel, eventMeta, type LensGroup, type LogLens } from "@/lib/log/lenses"
 import { RankList, SplitBar, type RankItem } from "@/components/rank-list"
 import { FAMILY_HUE, Facet } from "@/components/deploy/traffic-facets"
@@ -30,7 +44,7 @@ import { Histogram, SERIES_HUES } from "@/components/logs/histogram"
 import { TileTrend } from "@/components/sparkline"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import {
   Table,
@@ -367,17 +381,17 @@ function Trend({ values, label, color }: { values: number[]; label: string; colo
 /**
  * What the window adds up to, before any list: how many lines, how many of
  * them failed or warned, when it was busiest, and — where the lens reads one
- * — how many distinct clients spoke. Each figure counts up as it lands and
- * keeps one picture line, as the request record's tiles do, so the names, the
- * figures and the hints stand in rows: the lines' shape across the window,
- * the errors' and the warnings' (flat when there were none), where the
- * busiest column fell, and how the clients split. The errors and the warnings
- * narrow the lines to themselves, as the level chips do, and press again to
- * let go.
+ * — how many distinct clients spoke. Each is a reading line whose figure
+ * counts up as it lands, with one picture at its end: the lines' shape across
+ * the window, the errors' and the warnings' (flat when there were none), where
+ * the busiest column fell, and how the clients split. The errors and the
+ * warnings narrow the lines to themselves, as the level chips do, and press
+ * again to let go.
  *
- * The measure's p95 used to be a fifth tile here, with the same figure in the
- * block of four under the chart; the block says it in words and narrows on a
- * press, so the tile went.
+ * They were a row of `StatTile`s; a reading is said in words (D4), as a log
+ * lens's readings are over a container's logs. The measure's p95 used to be a
+ * fifth one here, with the same figure in the block of four under the chart;
+ * the block says it in words and narrows on a press, so it went.
  */
 function Readings({
   overview,
@@ -430,159 +444,205 @@ function Readings({
   const errorsOut = leftOut(ERROR_LEVELS)
   const warningsOut = leftOut(WARN_LEVELS)
 
+  const errorTone = errorsOut ? "default" : errors > 0 ? "danger" : "success"
+  const warningTone = !warningsOut && warnings > 0 ? "warning" : "default"
+  const busiest = peak && peak.total > 0
+
   return (
-    <StatGrid columns={whoFacet ? 5 : 4} dense className="shrink-0 border-b border-hairline">
-      <StatTile
-        label="Lines"
-        value={<NumberTicker value={overview.matched} />}
-        trend={
-          banded && (
-            <TileBand>
+    <div className="shrink-0 border-b border-hairline px-4 py-1">
+      <ReadingLines data-testid="insights-readings">
+        <ReadingLine
+          mark={<ReadingMark glyph={Logs} hue="var(--chart-2)" />}
+          name="Lines"
+          trend={
+            banded && (
               <Trend values={totals} label="Lines across the window" color="var(--chart-2)" />
-            </TileBand>
-          )
-        }
-        hint={
-          loading
-            ? "Reading the window…"
-            : `of ${grouped(overview.scanned)} read · ${overview.tookMillis}ms`
-        }
-      />
-      <StatButton
-        label="Show only the errors"
-        pressed={sameLevels(filter.levels, ERROR_LEVELS)}
-        onClick={() => press(ERROR_LEVELS)}
-      >
-        <StatTile
-          label="Errors"
-          tone={errorsOut ? "default" : errors > 0 ? "danger" : "success"}
-          value={errorsOut ? "—" : errors > 0 ? <NumberTicker value={errors} /> : "None"}
-          trend={
-            banded && (
-              <TileBand>
-                {!errorsOut && (
-                  <Trend
-                    values={
-                      errors > 0
-                        ? toneSeries(buckets, overview.histogramBy, lensId, ERROR_LEVELS, "danger")
-                        : quiet
-                    }
-                    label="Errors across the window"
-                    color={errors > 0 ? "var(--destructive)" : "var(--success)"}
-                  />
-                )}
-              </TileBand>
             )
           }
           hint={
-            errorsOut
-              ? "left out by the level chips"
-              : errors > 0
-                ? share(errors)
-                : "nothing failed in this window"
+            loading
+              ? "Reading the window…"
+              : `of ${grouped(overview.scanned)} read · ${overview.tookMillis}ms`
           }
-          className="h-full group-hover:bg-row-hover"
-        />
-      </StatButton>
-      <StatButton
-        label="Show only the warnings"
-        pressed={sameLevels(filter.levels, WARN_LEVELS)}
-        onClick={() => press(WARN_LEVELS)}
-      >
-        <StatTile
-          label="Warnings"
-          tone={!warningsOut && warnings > 0 ? "warning" : "default"}
-          value={warningsOut ? "—" : warnings > 0 ? <NumberTicker value={warnings} /> : "None"}
+        >
+          <span className="numeric">
+            <NumberTicker value={overview.matched} />
+          </span>{" "}
+          matched
+        </ReadingLine>
+        <PressedLine
+          label="Show only the errors"
+          pressed={sameLevels(filter.levels, ERROR_LEVELS)}
+          onPress={() => press(ERROR_LEVELS)}
+          mark={<ReadingMark glyph={Warning} tone={errorTone} hue="var(--success)" />}
+          name="Errors"
           trend={
-            banded && (
-              <TileBand>
-                {!warningsOut && (
-                  <Trend
-                    values={
-                      warnings > 0
-                        ? toneSeries(buckets, overview.histogramBy, lensId, WARN_LEVELS, "warning")
-                        : quiet
-                    }
-                    label="Warnings across the window"
-                    color={warnings > 0 ? "var(--warning)" : "var(--muted-foreground)"}
-                  />
-                )}
-              </TileBand>
+            banded &&
+            !errorsOut && (
+              <Trend
+                values={
+                  errors > 0
+                    ? toneSeries(buckets, overview.histogramBy, lensId, ERROR_LEVELS, "danger")
+                    : quiet
+                }
+                label="Errors across the window"
+                color={errors > 0 ? "var(--destructive)" : "var(--success)"}
+              />
+            )
+          }
+          hint={errorsOut ? "left out by the level chips" : errors > 0 ? share(errors) : undefined}
+        >
+          {errorsOut ? (
+            <NoReading>Not counted</NoReading>
+          ) : errors > 0 ? (
+            <span className="numeric text-destructive">
+              <NumberTicker value={errors} /> {errors === 1 ? "line" : "lines"}
+            </span>
+          ) : (
+            "Nothing failed in this window"
+          )}
+        </PressedLine>
+        <PressedLine
+          label="Show only the warnings"
+          pressed={sameLevels(filter.levels, WARN_LEVELS)}
+          onPress={() => press(WARN_LEVELS)}
+          mark={<ReadingMark glyph={Warning} tone={warningTone} hue="var(--muted-foreground)" />}
+          name="Warnings"
+          trend={
+            banded &&
+            !warningsOut && (
+              <Trend
+                values={
+                  warnings > 0
+                    ? toneSeries(buckets, overview.histogramBy, lensId, WARN_LEVELS, "warning")
+                    : quiet
+                }
+                label="Warnings across the window"
+                color={warnings > 0 ? "var(--warning)" : "var(--muted-foreground)"}
+              />
             )
           }
           hint={
-            warningsOut
-              ? "left out by the level chips"
-              : warnings > 0
-                ? share(warnings)
-                : "nothing to look at"
+            warningsOut ? "left out by the level chips" : warnings > 0 ? share(warnings) : undefined
           }
-          className="h-full group-hover:bg-row-hover"
-        />
-      </StatButton>
-      <StatTile
-        label="Busiest"
-        value={peak && peak.total > 0 ? <NumberTicker value={perMinute} /> : "—"}
-        trailing={peak && peak.total > 0 ? "a minute" : undefined}
-        trend={
-          banded && (
-            <TileBand>
-              {peak && peak.total > 0 && buckets.length > 1 && (
-                <PeakStrip buckets={buckets} at={peakAt} />
-              )}
-            </TileBand>
-          )
-        }
-        hint={
-          peak && peak.total > 0
-            ? `at ${clock(peak.start)}`
-            : // The chart counts the lines that carry a time; a log whose lines
-              // carry none has matches and no column to be busiest.
-              overview.matched > 0
-              ? "these lines carry no time"
-              : "nothing in the window"
-        }
-      />
-      {whoFacet && who && (
-        <StatTile
-          label={titleOf(who)}
-          value={
+        >
+          {warningsOut ? (
+            <NoReading>Not counted</NoReading>
+          ) : warnings > 0 ? (
+            <span className="numeric text-warning">
+              <NumberTicker value={warnings} /> {warnings === 1 ? "line" : "lines"}
+            </span>
+          ) : (
+            "Nothing to look at"
+          )}
+        </PressedLine>
+        <ReadingLine
+          mark={<ReadingMark glyph={ChartActivity} hue="var(--chart-2)" />}
+          name="Busiest"
+          trend={
+            banded && busiest && buckets.length > 1 && <PeakStrip buckets={buckets} at={peakAt} />
+          }
+          hint={
+            busiest
+              ? `at ${clock(peak.start)}`
+              : // The chart counts the lines that carry a time; a log whose lines
+                // carry none has matches and no column to be busiest.
+                overview.matched > 0
+                ? "these lines carry no time"
+                : "nothing in the window"
+          }
+        >
+          {busiest ? (
             <>
+              <span className="numeric">
+                <NumberTicker value={perMinute} />
+              </span>{" "}
+              a minute
+            </>
+          ) : (
+            <NoReading>No busiest minute</NoReading>
+          )}
+        </ReadingLine>
+        {whoFacet && who && (
+          <ReadingLine
+            mark={
+              <ReadingMark glyph={Users} hue={hueFor(whoFacet.values[0]?.value ?? who, LANES)} />
+            }
+            name={titleOf(who)}
+            trend={
+              <span className="flex h-9 items-center [&>*]:w-full">
+                <SplitBar
+                  parts={[
+                    ...whoFacet.values.slice(0, 5).map((v) => ({
+                      key: v.value,
+                      count: v.count,
+                      color: hueFor(v.value, LANES),
+                    })),
+                    {
+                      key: "rest",
+                      count:
+                        whoFacet.other + whoFacet.values.slice(5).reduce((n, v) => n + v.count, 0),
+                      color: "var(--tag-slate)",
+                    },
+                  ]}
+                  label={whoFacet.values
+                    .slice(0, 5)
+                    .map((v) => `${v.value} ${plural(v.count, "line")}`)
+                    .join(", ")}
+                />
+              </span>
+            }
+            hint={
+              whoFacet.values[0]
+                ? `busiest ${whoFacet.values[0].value} · ${plural(whoFacet.values[0].count, "line")}`
+                : `no ${fieldOf(who).label} in these lines`
+            }
+          >
+            <span className="numeric">
               <NumberTicker value={whoFacet.distinct} />
               {whoFacet.distinctCapped ? "+" : ""}
-            </>
-          }
-          trend={
-            <TileBand center>
-              <SplitBar
-                parts={[
-                  ...whoFacet.values.slice(0, 5).map((v) => ({
-                    key: v.value,
-                    count: v.count,
-                    color: hueFor(v.value, LANES),
-                  })),
-                  {
-                    key: "rest",
-                    count:
-                      whoFacet.other + whoFacet.values.slice(5).reduce((n, v) => n + v.count, 0),
-                    color: "var(--tag-slate)",
-                  },
-                ]}
-                label={whoFacet.values
-                  .slice(0, 5)
-                  .map((v) => `${v.value} ${plural(v.count, "line")}`)
-                  .join(", ")}
-              />
-            </TileBand>
-          }
-          hint={
-            whoFacet.values[0]
-              ? `busiest ${whoFacet.values[0].value} · ${plural(whoFacet.values[0].count, "line")}`
-              : `no ${fieldOf(who).label} in these lines`
-          }
-        />
-      )}
-    </StatGrid>
+            </span>{" "}
+            distinct
+          </ReadingLine>
+        )}
+      </ReadingLines>
+    </div>
+  )
+}
+
+/**
+ * A reading that is a question about the lines under it: a press narrows them
+ * to what it counts, and pressing it again lets them go. The toggle is laid
+ * over the line and says `aria-pressed`, as a log lens's reading does
+ * (`LensReadingLine`), since `ReadingLine`'s own press has no pressed state.
+ */
+function PressedLine({
+  label,
+  pressed,
+  onPress,
+  ...line
+}: Omit<React.ComponentProps<typeof ReadingLine>, "onPress" | "label" | "href" | "action"> & {
+  label: string
+  pressed: boolean
+  onPress: () => void
+}) {
+  return (
+    <div className="group/pressed-line relative min-w-0">
+      <ReadingLine
+        {...line}
+        className={cn(
+          "transition-colors group-hover/pressed-line:bg-row-hover",
+          pressed && "bg-accent",
+        )}
+      />
+      <button
+        type="button"
+        onClick={onPress}
+        aria-pressed={pressed}
+        aria-label={label}
+        className="absolute inset-0 rounded-lg focus-ring"
+      />
+    </div>
   )
 }
 
@@ -918,7 +978,7 @@ function GroupTable({
           ]
             .filter(Boolean)
             .join(" · "),
-          title: `Only lines where ${fieldOf(group.by).label} is ${v.value}`,
+          title: groupPress(group.by, v, byQuery),
           onClick: () => onPick(v.value),
         }))}
       />
@@ -946,7 +1006,7 @@ function GroupTable({
           <TableRow
             key={v.value}
             onActivate={() => onPick(v.value)}
-            title={`Only lines where ${fieldOf(group.by).label} is ${v.value}`}
+            title={groupPress(group.by, v, byQuery)}
           >
             <TableCell className={cn(CELL, "w-full max-w-0")}>
               <GroupValue value={v} by={group.by} byQuery={byQuery} lensId={lensId} />
@@ -1065,6 +1125,8 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
         items={values.map((v) => ({
           key: v.value,
           label: <PatternText pattern={v.value} />,
+          // PatternText draws the pattern as it is; the press's name says it.
+          shows: v.value,
           value: plural(v.count, "line"),
           hint: [
             v.errors > 0 && plural(v.errors, "error"),
@@ -1072,7 +1134,7 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
           ]
             .filter(Boolean)
             .join(" · "),
-          title: "Show the lines of this pattern in History",
+          title: patternPress(v.value),
           onClick: () => onPick(v.value),
         }))}
       />
@@ -1089,11 +1151,7 @@ function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: st
       </TableHeader>
       <TableBody>
         {values.map((v) => (
-          <TableRow
-            key={v.value}
-            onActivate={() => onPick(v.value)}
-            title="Show the lines of this pattern in History"
-          >
+          <TableRow key={v.value} onActivate={() => onPick(v.value)} title={patternPress(v.value)}>
             <TableCell className={cn(CELL, "w-full max-w-0")}>
               <PatternText pattern={v.value} />
             </TableCell>

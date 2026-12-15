@@ -8,7 +8,7 @@ import type { DotTone } from "@/components/status-dot"
  *
  * The fraction was counting containers on both sides of the slash, so a stack
  * that existed only as a compose file — never deployed, or brought down —
- * reported zero of zero and read as a bug. The six states below are the ones
+ * reported zero of zero and read as a bug. The seven states below are the ones
  * that actually differ in what an operator should do about them, and the
  * sentence beside each comes from the server so every surface says the same
  * thing about the same stack.
@@ -19,6 +19,8 @@ const STATE: Record<StackState, { label: string; tone: DotTone }> = {
   partial: { label: "Partially running", tone: "warning" },
   degraded: { label: "Degraded", tone: "warning" },
   stopped: { label: "Stopped", tone: "stopped" },
+  // Every service a job that ran and exited 0 unasked: the page's own word for it.
+  finished: { label: "Finished", tone: "stopped" },
   "not-deployed": { label: "Not deployed", tone: "unknown" },
   unknown: { label: "Unknown", tone: "unknown" },
 }
@@ -102,3 +104,16 @@ export const COMPOSE_ACTIONS = {
 } as const
 
 export type ComposeActionKey = keyof typeof COMPOSE_ACTIONS
+
+/** What each compose verb is doing while it runs, for the line and the row that wait on it. */
+export const COMPOSE_PARTICIPLE: Record<ComposeActionKey, string> = {
+  up: "Deploying",
+  start: "Starting",
+  pull: "Pulling",
+  build: "Rebuilding",
+  restart: "Restarting",
+  update: "Redeploying",
+  recreate: "Recreating",
+  stop: "Stopping",
+  down: "Removing",
+}

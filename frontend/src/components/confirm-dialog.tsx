@@ -3,7 +3,6 @@
 import { useRef, useState } from "react"
 import { Check } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { ApiError } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 
@@ -115,8 +114,7 @@ function ConfirmBody({
       onOpenChange(false)
       request.onDone?.()
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : String(err)
-      notify.error(`${request.title} failed`, message)
+      confirmFailed(request.title, err)
     } finally {
       setBusy(false)
     }
@@ -202,6 +200,16 @@ function ConfirmBody({
       </div>
     </Modal>
   )
+}
+
+/**
+ * The toast a confirmed action that failed raises: what failed, and the
+ * error's own words under it. `notify.error` unwraps the error, so one an
+ * action throws itself reads as its message, as an `ApiError` always did,
+ * rather than as `String(err)`'s "Error: …".
+ */
+export function confirmFailed(title: string, err: unknown) {
+  return notify.error(`${title} failed`, err)
 }
 
 /** Drives a single ConfirmDialog from anywhere in a page. */

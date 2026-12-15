@@ -8,13 +8,15 @@ import type {
   BoundaryImpact,
   BoundaryProposal,
 } from "@/lib/types"
-import { usePoll } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Row, RowList } from "@/components/row-list"
+import { usePoll, type PollState } from "@/hooks/use-poll"
+import { Bone } from "@/components/bone"
+import { Panel, PanelHeader } from "@/components/panel"
 import { BOUNDARY_STATE, boundaryQuery, judgeable } from "@/components/security/boundary"
-import { ErrorState, Notice } from "@/components/state"
+import { Notice } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Button } from "@/components/ui/button"
+import { useRetryFocus } from "@/components/security/retry-focus"
 
 /**
  * What a proposed change does to the way the dashboard is reached, asked of
@@ -81,52 +83,104 @@ export function BoundaryImpacts({ impacts }: { impacts: BoundaryImpact[] | undef
 /**
  * The access boundary, each part with whether it holds: Caddy as the only
  * routable listener, the allowlist that runs before sign-in, the tailnet,
- * SSH for a tunnel, and previews that stay on the tailnet.
+ * SSH for a tunnel, and previews that stay on the tailnet. The five things
+ * every change on these pages is judged against.
+ *
+ * A section of rows read across: the check, its one line of evidence, its
+ * state. Plain, not framed: five rows that never scroll need no edge (§2). A broken one is also a
+ * finding at the top of the page, with the button that mends it; here it is
+ * the record. While the read is out the five rows stand as bones at their
+ * height; a read that failed is one line with Retry.
  */
-export function BoundaryPanel() {
-  const { data, error, loading, refresh } = usePoll<AccessBoundary>(
-    (signal) => get("/security/boundary", undefined, signal),
-    60_000,
+export function BoundaryPanel({
+  boundary,
+  closed = false,
+}: {
+  boundary: PollState<AccessBoundary>
+  /** The server refused this reader the read (a 403): who may read it is said, with no Retry. */
+  closed?: boolean
+}) {
+  // The page reads the boundary once for this section and its findings.
+  const { data, error, refresh } = boundary
+  const held = data?.checks.filter((check) => check.state === "held").length
+  // Answered, Retry goes away: the focus goes to the checks it brought.
+  const pressed = useRetryFocus(
+    () => data !== undefined,
+    () => document.querySelector<HTMLElement>('[data-section="access-boundary"] ul'),
   )
   return (
-    <Panel plain>
+    // Rows lay out by the panel's width (the column beside an open sidebar is
+    // a phone's), so the evidence is never cut to a word.
+    <Panel plain data-section="access-boundary" className="@container/boundary">
       <PanelHeader
         title="Access boundary"
-        actions={
-          data ? (
-            <span className="numeric text-hint text-muted-foreground">
-              {data.checks.filter((c) => c.state === "held").length} of {data.checks.length} held
-            </span>
-          ) : undefined
-        }
+        count={data ? `${held} of ${data.checks.length} held` : undefined}
+        actions={<Stale error={data ? error : undefined} />}
       />
-      <PanelBody flush>
-        {loading && !data ? (
-          <Skeleton className="h-32 w-full" />
-        ) : error && !data ? (
-          <ErrorState error={error} onRetry={refresh} />
-        ) : data ? (
-          <RowList className="animate-rise">
-            {data.checks.map((check) => (
-              <Row
-                key={check.id}
-                title={check.title}
-                subtitle={check.detail}
-                className="py-2.5"
-                trailing={
+      {closed && !data ? (
+        <p className="flex items-center gap-3 py-3 text-body">
+          <Status tone="unknown" label="administrators only" />
+        </p>
+      ) : error && !data ? (
+        <p className="flex items-center gap-3 py-3 text-body">
+          <Status tone="warning" label="unreadable" />
+          <Button
+            size="xs"
+            variant="outline"
+            aria-label="Retry Access boundary"
+            onClick={() => {
+              pressed("boundary")
+              refresh()
+            }}
+          >
+            Retry
+          </Button>
+        </p>
+      ) : (
+        <ul
+          aria-label="Access boundary"
+          tabIndex={-1}
+          className="flex flex-col rounded-sm focus-ring"
+        >
+          {(data?.checks ?? BOUNDARY_WAITING).map((check) => (
+            <li
+              key={check.id}
+              data-check={check.id}
+              data-state={data ? check.state : undefined}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-b border-hairline py-2.5 last:border-b-0 @3xl/boundary:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_7rem]"
+            >
+              <span className="min-w-0 text-body font-medium text-foreground">
+                {data ? check.title : <Bone className="w-52" />}
+              </span>
+              <span className="col-start-1 row-start-2 min-w-0 text-hint text-muted-foreground @3xl/boundary:col-start-2 @3xl/boundary:row-start-1 @3xl/boundary:truncate @3xl/boundary:text-body">
+                {data ? (
+                  <span title={check.detail}>{check.detail}</span>
+                ) : (
+                  <Bone className="w-64" />
+                )}
+              </span>
+              <span className="col-start-2 row-start-1 justify-self-end @3xl/boundary:col-start-3">
+                {data ? (
                   <Status
                     verdict={BOUNDARY_STATE[check.state].verdict}
                     label={BOUNDARY_STATE[check.state].label}
                   />
-                }
-              />
-            ))}
-          </RowList>
-        ) : null}
-      </PanelBody>
+                ) : (
+                  <Bone className="w-12 text-xs" />
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   )
 }
+
+/** The five checks the backend always answers with, as the rows wait for them. */
+const BOUNDARY_WAITING = (["ingress", "allowlist", "tailnet", "ssh", "previews"] as const).map(
+  (id) => ({ id, title: "", detail: "", state: "unknown" as const }),
+)
 
 /**
  * The boundary after a pending change, beside how it stood before. A

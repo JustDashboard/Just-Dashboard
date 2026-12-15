@@ -30,7 +30,7 @@ type Image struct {
 }
 
 func (c *Client) ListImages(ctx context.Context, all bool) ([]Image, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ type PullProgress struct {
 }
 
 func (c *Client) PullImage(ctx context.Context, ref string, out chan<- PullProgress) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (c *Client) PullImage(ctx context.Context, ref string, out chan<- PullProgr
 }
 
 func (c *Client) RemoveImage(ctx context.Context, id string, force, pruneChildren bool) ([]string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (c *Client) RemoveImage(ctx context.Context, id string, force, pruneChildre
 // that builds its own images needs to tell its build from an older one, or
 // from something else, under the same tag.
 func (c *Client) ImageLabels(ctx context.Context, ref string) (map[string]string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ type PruneReport struct {
 // every image not referenced by a container, which is far more destructive and
 // is why the handler demands a typed confirmation for it.
 func (c *Client) PruneImages(ctx context.Context, all bool) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}
@@ -218,6 +218,22 @@ type Volume struct {
 	// to name exactly what a prune would take. The options themselves stay on
 	// the inspect route: a CIFS `o=` carries the share's password.
 	MountType string `json:"mountType,omitempty"`
+	// DataPath is the folder on this server that holds the volume's files at
+	// every moment: a plain local volume's mountpoint, or the folder an
+	// `o=bind` volume binds onto it. It is empty where the files are on this
+	// server only while a container uses the volume (a share or a tmpfs the
+	// local driver mounts onto the mountpoint, another driver's volume): the
+	// mountpoint is an empty folder the rest of the time. The list sends it as
+	// the inspect does, so Open in Files is the same folder from either, and
+	// to every reader, as a bind mount's source is, while the options that
+	// name it, which can carry a share's password, are masked below
+	// system.admin.
+	DataPath string `json:"dataPath,omitempty"`
+	// Elsewhere says where its files are kept when no folder here holds them
+	// at every moment (KeptOnShare, KeptInMemory, KeptOnMount, KeptByDriver),
+	// so a backup is not offered of a mountpoint that is empty whenever no
+	// container uses the volume. Empty when DataPath is set.
+	Elsewhere string `json:"elsewhere,omitempty"`
 }
 
 // optionMount reads a local volume's driver options as the kind of thing they
@@ -226,8 +242,11 @@ func optionMount(options map[string]string) string {
 	if len(options) == 0 {
 		return ""
 	}
-	if strings.Contains(","+options["o"]+",", ",bind,") {
-		return "bind"
+	// `rbind` is a bind too, of the directory and what is mounted under it.
+	for _, flag := range strings.Split(options["o"], ",") {
+		if flag == "bind" || flag == "rbind" {
+			return "bind"
+		}
 	}
 	if t := options["type"]; t != "" && t != "none" {
 		return t
@@ -236,7 +255,7 @@ func optionMount(options map[string]string) string {
 }
 
 func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +286,7 @@ func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
 			CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: -1,
 			MountType: optionMount(v.Options),
 		}
+		vol.DataPath, vol.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
 		if vol.Labels == nil {
 			vol.Labels = map[string]string{}
 		}
@@ -282,7 +302,7 @@ func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
 }
 
 func (c *Client) InspectVolume(ctx context.Context, name string) (volume.Volume, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return volume.Volume{}, err
 	}
@@ -293,7 +313,7 @@ func (c *Client) InspectVolume(ctx context.Context, name string) (volume.Volume,
 // caller about to mount one by name can tell "fresh" from "leftover" before
 // Docker silently reuses whatever is in it.
 func (c *Client) VolumeExists(ctx context.Context, name string) (bool, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -305,7 +325,7 @@ func (c *Client) VolumeExists(ctx context.Context, name string) (bool, error) {
 }
 
 func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -314,7 +334,7 @@ func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) erro
 }
 
 func (c *Client) PruneVolumes(ctx context.Context) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}
@@ -361,8 +381,11 @@ type Network struct {
 	// since telling the dashboard's own project needs its data directory.
 	Owner *NetworkOwner `json:"owner,omitempty"`
 	// Gateway is the address the containers on it route through: the host's
-	// own end of the bridge.
-	Gateway string `json:"gateway,omitempty"`
+	// own end of the bridge. It is the IPv4 pool's on a network with both
+	// families, whichever order the Engine lists the pools in, and Gateway6
+	// is the IPv6 pool's.
+	Gateway  string `json:"gateway,omitempty"`
+	Gateway6 string `json:"gateway6,omitempty"`
 	// Endpoints is each attached container's place on the network — the
 	// address the others reach it at — so a page can draw who is where for
 	// every network at once. The listing that joins UsedBy carries it for
@@ -395,7 +418,7 @@ func endpointOf(ep *network.EndpointSettings) NetworkEndpoint {
 }
 
 func (c *Client) ListNetworks(ctx context.Context) ([]Network, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -453,22 +476,64 @@ func (c *Client) ListNetworks(ctx context.Context) ([]Network, error) {
 		if nw.Labels == nil {
 			nw.Labels = map[string]string{}
 		}
-		for _, cfg := range n.IPAM.Config {
-			if cfg.Subnet != "" {
-				nw.Subnets = append(nw.Subnets, cfg.Subnet)
-			}
-			if cfg.Gateway != "" && nw.Gateway == "" {
-				nw.Gateway = cfg.Gateway
-			}
-		}
+		nw.readPools(n.IPAM.Config)
 		out = append(out, nw)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 
+// readPools sets the subnets and the two gateways from the network's address
+// pools. The first gateway of each family is the one said: a bridge has one
+// per family, and taking the first pool's whatever its family put an IPv6
+// gateway where every reader expects the IPv4 one when the Engine listed the
+// IPv6 pool first.
+func (n *Network) readPools(pools []network.IPAMConfig) {
+	if n.Subnets == nil {
+		n.Subnets = []string{}
+	}
+	for _, cfg := range pools {
+		if cfg.Subnet != "" {
+			n.Subnets = append(n.Subnets, cfg.Subnet)
+		}
+		if cfg.Gateway == "" {
+			continue
+		}
+		if strings.Contains(cfg.Gateway, ":") {
+			if n.Gateway6 == "" {
+				n.Gateway6 = cfg.Gateway
+			}
+		} else if n.Gateway == "" {
+			n.Gateway = cfg.Gateway
+		}
+	}
+}
+
+// NetworkRaw returns the Engine's own inspect document for a network, decoded
+// only enough to be re-encoded, as InspectRaw does for a container.
+//
+// Not verbose: it is what `docker network inspect` prints, so the page and
+// the command agree. Verbose adds only a swarm-scoped network's services and
+// their tasks, which nothing on a one-server dashboard reads, and costs a
+// walk of the swarm's tasks on a manager.
+func (c *Client) NetworkRaw(ctx context.Context, id string) (map[string]any, error) {
+	cli, err := c.api(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, raw, err := cli.NetworkInspectWithRaw(ctx, id, network.InspectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
 func (c *Client) InspectNetwork(ctx context.Context, id string) (network.Inspect, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return network.Inspect{}, err
 	}
@@ -476,7 +541,7 @@ func (c *Client) InspectNetwork(ctx context.Context, id string) (network.Inspect
 }
 
 func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -639,7 +704,7 @@ func (d DiskUsage) Reclaimable() int64 {
 }
 
 func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
-	if _, err := c.api(); err != nil {
+	if _, err := c.api(ctx); err != nil {
 		return DiskUsage{}, err
 	}
 	// Shares the cache with the volume list: the same multi-second walk of
@@ -767,7 +832,7 @@ type PruneOptions struct {
 // returned a short list that read as "there was nothing there" — the report
 // carries the error now and the caller can say which part did not run.
 func (c *Client) PruneAll(ctx context.Context, opts PruneOptions) ([]PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -809,7 +874,7 @@ func (c *Client) PruneAll(ctx context.Context, opts PruneOptions) ([]PruneReport
 // removes exactly what the preview counts. Without the dashboard's records a
 // managed network's deployment is assumed to exist, so it is kept.
 func (c *Client) pruneNetworks(ctx context.Context) (PruneReport, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PruneReport{}, err
 	}

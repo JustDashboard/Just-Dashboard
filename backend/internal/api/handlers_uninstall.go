@@ -42,6 +42,7 @@ func (s *Server) initUninstall() {
 		RemoveRoute:      s.modules.proxy.RemoveDeploymentRoute,
 		RemovePath:       func(path string) error { return deployFiles.Delete(path, true) },
 		WithdrawPreviews: s.modules.deployExecutor.WithdrawPreviewAddresses,
+		WithdrawShares:   s.unshareAllForUninstall,
 		RemoveIngressDir: func() error { return os.RemoveAll(proxysvc.IngressDir) },
 		RemoveTailnetGateDir: func() error {
 			return os.RemoveAll(proxysvc.TailnetGateDir)
@@ -192,4 +193,14 @@ func mapUninstallError(err error) error {
 	default:
 		return httpx.Internal(err)
 	}
+}
+
+// unshareAllForUninstall takes every shared container port off the tailnet,
+// with its front: the serve config and the host's proxy are not the
+// dashboard's to leave pointing at it once it is gone.
+func (s *Server) unshareAllForUninstall(ctx context.Context) (int, error) {
+	if s.modules.tailnetShares == nil {
+		return 0, nil
+	}
+	return s.modules.tailnetShares.UnshareAll(ctx)
 }

@@ -14,7 +14,7 @@ import (
 // bounded stdout is returned; stderr and Docker logs never become recovery
 // evidence, where application output could disclose restored data.
 func (c *Client) CompletedCommandOutput(ctx context.Context, id string) ([]byte, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

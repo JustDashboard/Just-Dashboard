@@ -550,16 +550,15 @@ test("a stack that was never deployed says so", async ({ page }) => {
   await mockDocker(page)
   await page.goto("/docker/stacks")
 
-  const card = (name: string) =>
-    page
-      .locator("[data-slot=choice-row]")
-      .filter({ has: page.locator(`[data-workspace-item="stack:${name}"]`) })
-  const never = card("never-deployed")
+  const row = (name: string) =>
+    page.locator(`[data-slot=stack-list] [data-workspace-item="stack:${name}"]`).first()
+  const never = row("never-deployed")
   await expect(never).toContainText("Not deployed")
+  await expect(never).toContainText("never deployed")
   await expect(never).toContainText("3 services defined")
-  const running = card("running-app")
+  const running = row("running-app")
   await expect(running).toContainText("Running")
-  await expect(running).toContainText("2 of 2 services up")
+  await expect(running).toContainText("2 of 2 up")
   await expect(page.getByText("0/0")).toHaveCount(0)
 })
 
@@ -572,13 +571,13 @@ test("a stack opens as its own page", async ({ page }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/stacks/running-app", (route) => json(route, stacks[0]))
   await page.goto("/docker/stacks")
-  await page.getByRole("link", { name: "Open running-app" }).click()
+  await page.getByRole("button", { name: "running-app", exact: true }).first().click()
 
   await expect(page).toHaveURL(/\/docker\/stacks\/running-app$/)
   // What the stack is, as facts under the title rather than a sentence read
   // only to a screen reader.
   await expect(page.getByText("/srv/running-app").first()).toBeVisible()
-  await expect(page.getByRole("tab", { name: "Compose file" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Compose", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Stacks" }).first()).toBeVisible()
 })
 
@@ -756,9 +755,9 @@ test("on a phone the containers are a list rather than a table with columns remo
  * The containers page was the only one that replaced its table on a phone; the
  * network table was still the remains of one: columns dropped until a wide first cell
  * and a stub were left. The same test applies to it as to the containers list — the table is
- * replaced, not squeezed, and nothing the table carried is lost on the way. The images and
- * volumes are tables again, with their phone shapes checked in `docker-images.spec.ts` and
- * `docker-volumes.spec.ts`.
+ * replaced, not squeezed, and nothing the table carried is lost on the way. The images are a
+ * list drawn as the containers' and the volumes a table again, with their phone shapes checked
+ * in `docker-images.spec.ts` and `docker-volumes.spec.ts`.
  */
 test("the network list reads down the row on a phone", async ({ page }) => {
   await mockDocker(page)
@@ -1209,24 +1208,19 @@ test("a container's logs read as what its image writes", async ({ page }) => {
   await expect(lines.getByText("deadlock", { exact: true })).toHaveClass(/text-destructive/)
   await expect(lines.getByText("auth failed", { exact: true })).toBeVisible()
   expect(mocks.sockets.at(-1)?.get("source")).toBe(`docker:${DB}`)
-  // Postgres's own questions, one press each, and its readings above the pane.
+  // Postgres's own questions, one press each, as the lens's chips: no readings
+  // over the pane, as tiles or as reading lines (0.9.22).
   await expect(page.getByRole("button", { name: /^Slow\b/ })).toBeVisible()
-  // Said as reading lines, as Security says the same readings: no tile row (D4).
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(5)
-  await expect(page.getByText("Deadlocks & lock waits")).toBeVisible()
-  // A question a tile answers is counted once, by the tile over its hour:
-  // its chip carries no second figure from the lines on screen. One no tile
-  // asks keeps its count.
-  await expect(page.getByRole("button", { name: "Errors", exact: true })).toBeVisible()
+  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Maintenance\s*\d/ })).toBeVisible()
 })
 
 /**
  * Events is what Docker did to the container, beside its lines: the health
  * check's probes first because they say why "unhealthy", a restart loop as
- * one row rather than eight, and the minute before each failed exit inline.
- * The failure's window is one press from the pane itself.
+ * one row rather than eight. A row keeps one height: the loop's events and
+ * the minute before an exit open in a popover beside it.
  */
 test("a container's events fold its restart loop under its health check", async ({ page }) => {
   await mockDocker(page)
@@ -1234,9 +1228,9 @@ test("a container's events fold its restart loop under its health check", async 
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/containers/${DB}?tab=logs`)
 
-  await page.getByRole("button", { name: "Events", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Events", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await page.getByRole("tab", { name: "Events", exact: true }).click()
+  await expect(page.getByRole("tab", { name: "Events", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   )
   expect(mocks.events.at(-1)?.get("container")).toBe(DB)
@@ -1251,23 +1245,40 @@ test("a container's events fold its restart loop under its health check", async 
 
   const events = page.getByRole("region", { name: "Container events" })
   await expect(events.getByText(/^Restarted ×3 in 2 min · exit 1$/)).toBeVisible()
-  // Three exits folded, and the one that ended the loop still its own row.
-  await expect(events.getByText("db exited with status 1")).toHaveCount(1)
+  // Three exits folded, and the one that ended the loop still its own row,
+  // said without the container's name the pane is already about.
+  await expect(events.getByText("Exited with status 1", { exact: true })).toHaveCount(1)
+  await expect(events.getByText("db exited with status 1")).toHaveCount(0)
   await events.getByRole("button", { name: "Show the 6 events" }).click()
-  await expect(events.getByText("db exited with status 1")).toHaveCount(4)
+  const folded = page.getByRole("dialog", { name: "The 6 events" })
+  // A loop is one container's: its events in their own words there too.
+  await expect(folded.getByText("Exited with status 1", { exact: true })).toHaveCount(3)
+  await expect(folded.getByText("db exited with status 1")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  // Nothing is read until a row's last lines are asked for.
+  expect(mocks.searches.filter((s) => s.get("limit") === LAST_LINES_LIMIT)).toHaveLength(0)
 
-  // The minute before the last two failures, read as the pane reads them.
-  await expect(events.getByText("the minute before it exited")).toBeVisible()
-  await expect(events.getByText("the minute before its last exit")).toBeVisible()
-  await expect(events.getByText(/has invalid permissions/)).toHaveCount(2)
+  // The minute before each failure, read as the pane reads them.
+  const exit = events.getByRole("listitem").filter({ hasText: "Exited with status 1" })
+  await exit.getByRole("button", { name: "Last lines" }).click()
+  const minute = page.getByRole("dialog", { name: "Last lines, the minute before it exited" })
+  await expect(minute.getByText(/has invalid permissions/)).toBeVisible()
   // Up to the exit and no further: the next attempt's start-up is not why it died.
-  await expect(events.getByText(/the next attempt, starting up/)).toHaveCount(0)
+  await expect(minute.getByText(/the next attempt, starting up/)).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const loop = events.getByRole("listitem").filter({ hasText: /^Restarted ×3/ })
+  await loop.getByRole("button", { name: "Last lines" }).click()
+  await expect(
+    page
+      .getByRole("dialog", { name: "Last lines, the minute before its last exit" })
+      .getByText(/has invalid permissions/),
+  ).toBeVisible()
   const before = mocks.searches.filter((s) => s.get("limit") === LAST_LINES_LIMIT)
   expect(before).toHaveLength(2)
   expect(before.map((s) => s.get("source"))).toEqual([`docker:${DB}`, `docker:${DB}`])
   // The minute runs to the exit itself, as the event wrote it.
-  const exit = Date.parse(dbEvents[0].time)
-  const last = before.find((s) => Date.parse(s.get("since")!) === exit - 60_000)
+  const at = Date.parse(dbEvents[0].time)
+  const last = before.find((s) => Date.parse(s.get("since")!) === at - 60_000)
   expect(last?.get("until")).toBe(dbEvents[0].time)
 
   await expect(page.getByRole("button", { name: "Crash window" })).toHaveCount(0)
@@ -1277,8 +1288,9 @@ test("a container's events fold its restart loop under its health check", async 
  * A stack's Logs tab is one log of every container, each line in its
  * service's lane rather than behind a `web | ` prefix, from the stack's own
  * source — not a socket of the stack page's own. The service is a field to
- * narrow by, the readings above narrow the pane as a container's do, and
- * Events names each container by its service, as the lines do.
+ * narrow by, no readings stand over the pane (the container's Logs dropped
+ * them too), and Events, the strip's second view, names each container by
+ * its service, as the lines do.
  */
 test("a stack's logs are one log with a lane per service", async ({ page }) => {
   await mockDocker(page)
@@ -1300,13 +1312,11 @@ test("a stack's logs are one log with a lane per service", async ({ page }) => {
   await page.getByRole("button", { name: "Clear the service filter" }).click()
   await expect.poll(() => mocks.sockets.at(-1)?.getAll("f")).toEqual([])
 
-  await page.getByRole("button", { name: "Show the lines behind errors", exact: true }).click()
   await expect(
-    page.getByRole("button", { name: "Show every line again, not only the errors" }),
-  ).toHaveAttribute("aria-pressed", "true")
-  await expect.poll(() => mocks.sockets.at(-1)?.get("levels")).toMatch(/error/)
+    page.getByRole("button", { name: "Show the lines behind errors", exact: true }),
+  ).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Events", exact: true }).click()
+  await page.getByRole("tablist", { name: "Log view" }).getByRole("tab", { name: "Events" }).click()
   const events = page.getByRole("region", { name: "Stack events" })
   await expect(events).toBeVisible()
   expect(mocks.events.at(-1)?.get("stack")).toBe("running-app")
@@ -1361,7 +1371,11 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     await page.goto(`/docker/containers/${DB}?tab=logs`)
     await expect(page.getByLabel("Log lines").getByText("deadlock", { exact: true })).toBeVisible()
     expect(await overflow(), `the container's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
-    await page.getByRole("button", { name: "Events", exact: true }).click()
+    // A phone has the views on the bar at the pane's foot, a desk in the strip.
+    await page
+      .getByRole(width < 768 ? "button" : "tab", { name: /^Events/ })
+      .first()
+      .click()
     await expect(page.getByText(/^Restarted ×3/)).toBeVisible()
     expect(await overflow(), `the container's events overflow at ${width}px`).toBeLessThanOrEqual(1)
 
@@ -1571,7 +1585,7 @@ test("a restart loop and a kill for memory are said on their rows", async ({ pag
   await expect(page.getByRole("button", { name: /^Failing/ })).toContainText("1")
 })
 
-test("the inspect tab does not undo the masking the environment tab applies", async ({ page }) => {
+test("the inspect view does not undo the masking the environment tab applies", async ({ page }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
   await page.route("**/api/v1/docker/containers/1111111111111111/raw", (route) =>
@@ -1581,19 +1595,20 @@ test("the inspect tab does not undo the masking the environment tab applies", as
   await page.getByRole("button", { name: "web", exact: true }).first().click()
 
   // The Environment tab's own gate still works.
-  await page.getByRole("tab", { name: "Environment" }).click()
-  await expect(page.getByText(/values look like a credential/)).toBeVisible()
+  await page.getByRole("tab", { name: /Environment/ }).click()
+  await expect(page.getByRole("button", { name: "Reveal JD_MASTER_KEY" })).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
 
-  // And one tab over, the same values are still not on screen.
-  await page.getByRole("tab", { name: "Inspect" }).click()
+  // And in Configuration's Inspect view, the same values are still not on screen.
+  await page.getByRole("tab", { name: "Configuration" }).click()
+  await page.getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: /^Config/ }).click()
   await expect(page.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
   await expect(page.getByText("hunter2")).toHaveCount(0)
-  await expect(page.getByText(/are hidden here too/)).toBeVisible()
 
   // A deliberate reveal still shows them — an admin may read their own keys.
-  await page.getByRole("button", { name: "Reveal" }).click()
+  await page.getByRole("button", { name: /^Reveal \d/ }).click()
   await expect(page.getByText(/s3cr3t-master/)).toBeVisible()
 
   // Values that are not credential-shaped were never touched.
@@ -1606,10 +1621,14 @@ test("the inspect tab does not undo the masking the environment tab applies", as
  * "Browse files" closed this panel, changed page, and asked the operator to
  * recognise the volume again as a path under /var/lib/docker — for an answer
  * ("did the backup land", "what did it write") that is four lines long. The
- * contents are on the volume's own page now, the view it opens on, and the
- * button survives inside the browser pointed at whichever directory was
- * reached.
+ * contents are on the volume's own page now, its Files view: the Files manager
+ * held inside the volume, a file opening over the page.
  */
+const volumeRow = (page: Page, name: string) =>
+  page.locator(
+    `[data-file-listing] [data-entry-path="/var/lib/docker/volumes/app-data/_data/${name}"]`,
+  )
+
 test("a volume's contents are in the volume, not a page away", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)
@@ -1618,102 +1637,82 @@ test("a volume's contents are in the volume, not a page away", async ({ page }) 
   await page.getByRole("link", { name: "app-data", exact: true }).first().click()
   await expect(page).toHaveURL(/\/docker\/volumes\/app-data$/)
 
-  const panel = page.locator("[data-slot=pane]")
-  await expect(panel.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
-  await expect(panel.getByRole("button", { name: "base" })).toBeVisible()
+  // It opens on what the volume is; its files are the next view, not a page away.
+  await page.getByRole("tab", { name: "Files" }).click()
+  await expect(page).toHaveURL(/\/docker\/volumes\/app-data\?tab=files$/)
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  await expect(volumeRow(page, "base")).toBeVisible()
 
-  // The file manager is still one click away, from the volume's line: the
-  // browser under it draws no second way there.
-  await expect(panel.getByRole("link", { name: "Open in Files" })).toHaveCount(0)
-  await expect(panel.getByRole("button", { name: "Open in Files" })).toHaveCount(0)
+  // The Files page itself is still a step away, from the volume's menu.
   await page.getByRole("button", { name: "More actions for app-data" }).click()
   await expect(page.getByRole("menuitem", { name: "Open in Files" })).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
 
-  // Postgres' own files, under a running container: reading is safe, and the
-  // editor one click below this line is not.
-  await expect(page.getByText(/corrupts it in ways that only show up later/)).toBeVisible()
+  // Postgres' own files, under a running container: one line says so.
+  await expect(page.getByText("A running database's files")).toBeVisible()
 
   // And a file opens in the editor, with its contents, over the page rather
-  // than instead of it; closing it lands back on the volume, still showing
-  // its contents.
-  await page.getByRole("button", { name: "postgresql.conf" }).click()
-  await expect(page.getByRole("heading", { name: "postgresql.conf" })).toBeVisible()
-  await expect(page.getByText("shared_buffers")).toBeVisible()
-
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("heading", { name: "postgresql.conf" })).toHaveCount(0)
+  // than instead of it; closing it lands back on the volume's files.
+  await volumeRow(page, "postgresql.conf").dblclick()
+  const editor = page.getByRole("dialog")
+  await expect(editor).toContainText("postgresql.conf")
+  await expect(editor.getByText("shared_buffers")).toBeVisible()
+  await editor.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(editor).toHaveCount(0)
   await expect(page.getByRole("region", { name: "About app-data" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
 })
 
 /**
- * The storage browser is the file manager's listing, not a different one.
- *
- * It was a monospaced `ls` in a box: a crumb in 11px mono, bare glyphs, no
- * column names and no way to tell a folder of pictures from a folder of
- * config. It is the Files page's own shape now — named columns, the kind's
- * coloured mark, a parent row, a count along the foot, and the grid view.
+ * The volume's files are the file manager's, not a browser of their own: the
+ * crumbs start at the volume, the root has no level above it, and a folder
+ * opened inside it has its parent row.
  */
-test("the storage browser draws a directory the way the file manager does", async ({ page }) => {
+test("a volume's files are the file manager's rows, held inside the volume", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)
   await page.route("**/api/v1/docker/volumes/app-data", (route) => json(route, volumes[0]))
-  await page.goto("/docker/volumes/app-data")
+  await page.goto("/docker/volumes/app-data?tab=files")
 
-  // The volume's page opens on its files.
-  const panel = page.locator("[data-slot=pane]")
-  await expect(panel.getByRole("columnheader", { name: "Name" })).toBeVisible()
-  await expect(panel.getByRole("columnheader", { name: "Size" })).toBeVisible()
-  await expect(panel.getByText("1 folder, 1 file · 28.0 KB")).toBeVisible()
-  // The root has no level above it inside the volume, so no parent row.
-  await expect(panel.getByText("Parent folder")).toHaveCount(0)
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  const strip = page.locator("[data-files-workspace] [data-slot=pane-header]").first()
+  await expect(strip.getByRole("button", { name: "app-data", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Type a path" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Parent folder", exact: true })).toHaveCount(0)
 
-  await panel.getByRole("button", { name: "base" }).click()
-  const crumbs = panel.getByRole("navigation", { name: "Location inside this storage" })
-  await expect(crumbs.getByRole("button", { name: "base" })).toBeVisible()
-  await expect(panel.getByText("Parent folder")).toBeVisible()
-
-  await panel.getByRole("button", { name: "Grid view" }).click()
-  await expect(panel.getByRole("button", { name: "Grid view" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await expect(panel.getByRole("columnheader")).toHaveCount(0)
-  await expect(panel.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
+  await volumeRow(page, "base").dblclick()
+  await expect(page.getByRole("button", { name: "Parent folder", exact: true })).toBeVisible()
 })
 
 /**
  * The Storage tab named every mount and showed the contents of none, and then
- * showed them only once a row was expanded.
- *
- * The one mount there is to look in is open with the tab, and with nothing to
- * choose between its row is not a control. A tmpfs row never grows one either:
- * it is memory in the container's namespace and there is nothing on this
- * filesystem to list.
+ * showed them only once a row was expanded. It is the Files manager now, held
+ * inside the mounts: the first one there is to look in is open with the tab,
+ * and a tmpfs is listed but never opened — it is memory in the container's
+ * namespace, and there is nothing on this filesystem to list.
  */
 test("the storage tab opens onto what is in a mount", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
   await page.goto("/docker/containers/1111111111111111")
-  await page.getByRole("tab", { name: "Storage" }).click()
+  await page.getByRole("tab", { name: /^Storage/ }).click()
 
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
-  const mounts = page.getByRole("list", { name: "Mounts" })
-  await expect(mounts.getByText("/usr/share/nginx/html")).toBeVisible()
-  await expect(mounts.getByRole("button", { pressed: true })).toHaveCount(0)
-  await expect(mounts.getByRole("button").filter({ hasText: "/usr/share/nginx/html" })).toHaveCount(
-    0,
-  )
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  const mounts = page.getByRole("navigation", { name: "Mounts" })
+  await expect(mounts.locator("[aria-current=location]")).toContainText("/usr/share/nginx/html")
+  await expect(mounts.getByText("app-data")).toBeVisible()
 
   // Temporary memory names itself and offers nothing to open.
-  await expect(page.getByRole("button").filter({ hasText: "Temporary memory" })).toHaveCount(0)
-  await expect(page.getByText("Temporary memory")).toBeVisible()
+  const memory = mounts.getByRole("button").filter({ hasText: "/tmp" })
+  await expect(memory).toHaveAttribute("aria-disabled", "true")
+  await expect(memory).toContainText("Memory")
 })
 
 /**
- * With two mounts to look in, the rows choose which one the listing shows.
+ * With two mounts to look in, the rows choose which one the listing shows, and
+ * a mount the container cannot write to says so.
  */
 test("the storage tab switches the listing between mounts", async ({ page }) => {
   await mockDocker(page)
@@ -1736,23 +1735,33 @@ test("the storage tab switches the listing between mounts", async ({ page }) => 
   )
   await page.route("**/api/v1/files/list?*", (route, request) =>
     new URL(request.url()).searchParams.get("path") === "/srv/site/config"
-      ? json(route, { path: "/srv/site/config", entries: [entry("default.conf", false, 512)] })
+      ? json(route, {
+          path: "/srv/site/config",
+          parent: "/srv/site",
+          entries: [
+            { ...entry("default.conf", false, 512), path: "/srv/site/config/default.conf" },
+          ],
+          roots: ["/"],
+        })
       : route.fallback(),
   )
   await page.goto("/docker/containers/1111111111111111")
-  await page.getByRole("tab", { name: "Storage" }).click()
+  await page.getByRole("tab", { name: /^Storage/ }).click()
 
-  const mounts = page.getByRole("list", { name: "Mounts" })
+  const mounts = page.getByRole("navigation", { name: "Mounts" })
   const volume = mounts.getByRole("button").filter({ hasText: "/usr/share/nginx/html" })
   const bind = mounts.getByRole("button").filter({ hasText: "/etc/nginx/conf.d" })
-  await expect(volume).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
+  await expect(volume).toHaveAttribute("aria-current", "location")
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  await expect(bind).toContainText("read-only")
+  await expect(volume).not.toContainText("read-only")
 
   await bind.click()
-  await expect(bind).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: "default.conf" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toHaveCount(0)
-  await expect(mounts.getByText("read-only")).toBeVisible()
+  await expect(bind).toHaveAttribute("aria-current", "location")
+  await expect(
+    page.locator('[data-file-listing] [data-entry-path="/srv/site/config/default.conf"]'),
+  ).toBeVisible()
+  await expect(volumeRow(page, "postgresql.conf")).toHaveCount(0)
 })
 
 function usageSample(second: number, received: number) {
@@ -1880,27 +1889,28 @@ async function mockUsage(
 }
 
 /**
- * The Usage tab reads a container the way a project's Runtime reads a
- * release — the Metrics page's row of readings over its charts — and breaks
- * those readings down under the charts the way the Metrics page breaks the
- * host down.
+ * The Usage tab reads a container for what a reader opens it to learn: each
+ * reading against what the container is allowed, in words, over the project
+ * Runtime page's charts. No row of tiles repeats the charts' figures, and no
+ * breakdown under them says the same figure a third time.
  */
-test("usage reads as the Metrics page does and breaks the readings down", async ({ page }) => {
+test("usage says each reading against its limit, in words, over the charts", async ({ page }) => {
   const feed = await mockUsage(page)
   const usage = page.getByTestId("container-usage")
   await feed.send(0, 1024 * 1024)
   await feed.send(2, 1024 * 1024 + 4096)
   await expect(usage.getByText("Live", { exact: true }).first()).toBeVisible()
-  // The five readings, as on Metrics: a share of a core against its quota, and
-  // a rate, which needs two frames.
-  const readings = usage.locator("[data-slot=stat-grid]").first()
-  await expect(readings.locator("[data-slot=stat-tile]")).toHaveCount(5)
-  await expect(readings.locator("[data-slot=stat-tile]", { hasText: "CPU" })).toContainText(
-    "150.0%",
-  )
-  await expect(readings.getByText("of a 2-core quota")).toBeVisible()
-  await expect(readings.getByText("of 512.0 MB")).toBeVisible()
-  await expect(usage.getByText("2.0 KB/s").first()).toBeVisible()
+  await expect(usage.locator("[data-slot=stat-tile]")).toHaveCount(0)
+
+  const readings = usage.getByTestId("usage-readings")
+  const line = (name: string) => readings.locator("[data-slot=reading-line]", { hasText: name })
+  await expect(line("Memory")).toContainText("100 MB of 512 MB allowed")
+  await expect(line("Memory")).toContainText("20% of its limit")
+  // A share of a core against its quota, and how often the quota bit, which
+  // needs two frames.
+  await expect(line("Processor")).toContainText("1.5 of 2 cores allowed")
+  await expect(line("Processor")).toContainText("throttled in 10% of periods")
+  await expect(line("Processes")).toContainText("12 of 256 allowed")
 
   // The counters since it started are what moved, not a table of limits: one
   // bar each for the network and the disk, on one scale.
@@ -1913,23 +1923,12 @@ test("usage reads as the Metrics page does and breaks the readings down", async 
   await expect(moved.getByRole("img", { name: /read, .* written/ })).toBeVisible()
   await expect(moved.getByText(/quota|limit/)).toHaveCount(0)
 
-  // The line that used to end the block, said nowhere now.
-  await expect(usage.getByText(/Live from Docker's stats stream|Recorded every/)).toHaveCount(0)
-
-  // Where the memory is: the inactive cache apart from the working set.
-  await expect(usage.getByRole("heading", { name: "Allocation", exact: true })).toBeVisible()
-  await expect(usage.getByText("28.0 MB", { exact: true })).toBeVisible()
-  await expect(usage.getByText("Left to its limit")).toBeVisible()
-
-  // Of the 2-core quota, of the machine, and how often the quota bit.
-  const tile = (name: RegExp) => usage.locator("[data-slot=stat-tile]").filter({ hasText: name })
-  await expect(tile(/of its quota/i)).toContainText("75.0%")
-  await expect(tile(/throttled/i)).toContainText("10.0%")
-
-  // Each interface as a row with its traffic bar.
-  await expect(usage.getByRole("heading", { name: "Interfaces", exact: true })).toBeVisible()
-  await expect(usage.getByRole("cell", { name: "eth0", exact: true })).toBeVisible()
-  await expect(usage.getByRole("img", { name: /in, .* out/ }).first()).toBeVisible()
+  // The breakdown that said each figure again, and its paragraphs, are gone;
+  // one interface is the Network chart, so it has no table of its own.
+  for (const gone of ["Breakdown", "Allocation", "Quota and share", "Interfaces"]) {
+    await expect(usage.getByRole("heading", { name: gone, exact: true })).toHaveCount(0)
+  }
+  await expect(usage.getByText(/Throttled periods are the share/)).toHaveCount(0)
 })
 
 test("usage keeps its figures with history disabled and says when they go stale", async ({
@@ -1942,7 +1941,7 @@ test("usage keeps its figures with history disabled and says when they go stale"
   const usage = page.getByTestId("container-usage")
   await expect(usage.getByText("Live", { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/History is not being recorded/)).toBeVisible()
-  await expect(usage.getByText("28.0 MB", { exact: true })).toBeVisible()
+  await expect(usage.getByText("100 MB of 512 MB allowed")).toBeVisible()
   await page.clock.fastForward(12000)
   await expect(usage.getByText("Readings stale", { exact: true })).toBeVisible()
 })
@@ -1952,17 +1951,18 @@ test("a stopped container keeps its history and opens no socket", async ({ page 
   const usage = page.getByTestId("container-usage")
   await expect(usage.getByText("Not running", { exact: true })).toBeVisible()
   await expect(usage.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
-  await expect(usage.getByText("Not running. These are read while it runs.").first()).toBeVisible()
+  // Where it stood when it was last recorded, marked with the minute.
+  const memory = usage.locator("[data-slot=reading-line]", { hasText: "Memory" })
+  await expect(memory).toContainText("of 512 MB allowed")
+  await expect(memory).toContainText(/as of /)
   expect(stopped.connections()).toBe(0)
 })
 
-test("host networking says why it has no interfaces and where the traffic is", async ({ page }) => {
+test("host networking has no interfaces to show and draws no table for them", async ({ page }) => {
   const feed = await mockUsage(page, { host: true })
   await feed.send(0, 0)
-  await expect(page.getByRole("link", { name: "View host network usage" })).toHaveAttribute(
-    "href",
-    "/metrics",
-  )
+  await expect(page.getByTestId("usage-readings")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Interfaces", exact: true })).toHaveCount(0)
   await expect(page.getByRole("cell", { name: "eth0", exact: true })).toHaveCount(0)
 })
 
@@ -1974,7 +1974,7 @@ for (const width of [1280, 1720, 390]) {
     const feed = await mockUsage(page)
     await feed.send(0, 1024 * 1024)
     await feed.send(2, 1024 * 1024 + 4096)
-    await expect(page.getByRole("heading", { name: "Interfaces", exact: true })).toBeVisible()
+    await expect(page.getByTestId("usage-readings")).toContainText("of 2 cores allowed")
     await expect(page.getByRole("heading", { name: "Data moved", exact: true })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -1986,14 +1986,11 @@ for (const width of [1280, 1720, 390]) {
   })
 }
 
-test("workspace: container name typing, adjacent details and Back retain list focus", async ({
+test("workspace: container name typing, the detail and Back retain list focus", async ({
   page,
 }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
-  await page.route("**/api/v1/docker/containers/2222222222222222", (route) =>
-    json(route, { ...detail, id: "2222222222222222", name: "db" }),
-  )
   await page.goto("/docker/containers")
   await expect(page.locator("[data-workspace-item]").first()).toBeVisible()
   await page.locator("[data-workspace-item] [data-workspace-primary]").first().focus()
@@ -2005,14 +2002,9 @@ test("workspace: container name typing, adjacent details and Back retain list fo
   await expect(web).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/1111111111111111$/)
-  // Both are running, so the table lists them by name: db, then web.
-  await expect(page.getByRole("button", { name: "Next container" })).toBeDisabled()
-  const previous = page.getByRole("button", { name: "Previous container" })
-  await expect(previous).toBeEnabled()
-  await previous.click()
-  await expect(page).toHaveURL(/2222222222222222/)
-  await page.goBack()
-  await expect(page).toHaveURL(/1111111111111111$/)
+  // The container is the whole page (0.9.22): no walk to the one beside it.
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("web")
+  await expect(page.getByRole("button", { name: "Next container" })).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(/\/docker\/containers$/)
   await expect(web).toBeFocused()
@@ -2152,13 +2144,25 @@ test("an administrator traces a published port's path from outside, layer by lay
   const ports = page.getByRole("table").filter({ hasText: "Published" })
   const port = ports.getByRole("row").filter({ hasText: "443/tcp" })
   await expect(port).toHaveAttribute("title", /reaching it from outside is unproven/)
-  await port.getByRole("button", { name: "Trace the path to port 443/tcp", exact: true }).click()
-  const sheet = page.getByRole("dialog", { name: "Path to host port 443" })
-  await expect(sheet.getByRole("heading", { name: "Outside this host → web" })).toBeVisible()
-  await expect(sheet.getByText(/any outside address → 172.17.0.2/)).toBeVisible()
-  await expect(sheet.getByRole("heading", { name: "Provider policy", exact: true })).toBeVisible()
+  // The path is a page of its own, with the way back to the container.
+  await port.getByRole("link", { name: "Trace the path to port 443/tcp", exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${detail.id}/published/tcp-443$`))
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  const path = page.locator("[data-slot=page]")
+  await expect(path.getByRole("heading", { name: "Outside this host → web" })).toBeVisible()
+  await expect(path.getByText(/any outside address → 172.17.0.2/)).toBeVisible()
+  await expect(path.getByRole("heading", { name: "Provider policy", exact: true })).toBeVisible()
   expect(asked?.searchParams.get("family")).toBe("inet")
   expect(asked?.searchParams.get("protocol")).toBe("tcp")
+  // One pane on a phone: the report wraps rather than scrolling sideways.
+  const wide = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true)
+  if (wide) await page.setViewportSize(wide)
+  await page.locator("[data-slot=page-context]").getByRole("link").first().click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${detail.id}$`))
 
   await page.route("**/api/v1/auth/session", (route) =>
     json(route, {
@@ -2169,7 +2173,39 @@ test("an administrator traces a published port's path from outside, layer by lay
   )
   await page.reload()
   await expect(port).toHaveAttribute("title", /reaching it from outside is unproven/)
-  await expect(page.getByRole("button", { name: /^Trace the path/ })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /^Trace the path/ })).toHaveCount(0)
+})
+
+test("a path page for a port or a container that is not there says so, with the way back", async ({
+  page,
+}) => {
+  await mockDocker(page)
+  await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) => json(route, detail))
+  await page.route("**/api/v1/docker/containers/gone", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "no such container" } }),
+    }),
+  )
+  let traced = 0
+  await page.route("**/api/v1/docker/containers/*/published/*", (route) => {
+    traced += 1
+    return route.fulfill({ status: 500, body: "{}" })
+  })
+  // A port the container does not publish is not read.
+  await page.goto(`/docker/containers/${detail.id}/published/udp-9999`)
+  await expect(page.getByText("does not publish 9999/udp")).toBeVisible()
+  await expect(page.getByRole("link", { name: /^Back to / })).toHaveAttribute(
+    "href",
+    `/docker/containers/${detail.id}`,
+  )
+  // Nor is a port of a container that is gone.
+  await page.goto("/docker/containers/gone/published/tcp-443")
+  await expect(page.getByText("No container gone")).toBeVisible()
+  await page.getByRole("link", { name: "Back to the containers" }).click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  expect(traced).toBe(0)
 })
 
 test("unavailable and invalid container tabs fall back to a working overview", async ({ page }) => {
@@ -2202,24 +2238,23 @@ test("container identity polls external changes and retains the selected view", 
     reads += 1
     return json(route, latest)
   })
-  await page.goto(`/docker/containers/${detail.id}?tab=inspect`)
-  await expect(page.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute(
+  await page.goto(`/docker/containers/${detail.id}?tab=env`)
+  await expect(page.getByRole("tab", { name: /Environment/ })).toHaveAttribute(
     "aria-selected",
     "true",
   )
   latest = { ...latest, name: "externally-renamed" }
   await expect.poll(() => reads, { timeout: 15000 }).toBeGreaterThan(1)
   await expect(page.locator("[data-slot=host-identity]")).toContainText("externally-renamed")
-  await expect(page.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: /Environment/ })).toHaveAttribute(
     "aria-selected",
     "true",
   )
 })
 
-// A phone has no keyboard to walk the containers with, and the pair of bare
-// chevrons had wrapped onto a line of its own under the verbs. They are a
-// laptop's; on a phone the way to another container is the back arrow.
-test("a phone's container page draws no walk chevrons", async ({ page }) => {
+// The pair of bare chevrons that walked the containers went with the rail in
+// 0.9.22: at every width the way to another container is the back arrow.
+test("a container's page draws no walk chevrons at any width", async ({ page }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
   await page.setViewportSize({ width: 390, height: 844 })
@@ -2229,5 +2264,5 @@ test("a phone's container page draws no walk chevrons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Previous container" })).toBeHidden()
   await expect(page.getByRole("link", { name: "Containers" }).first()).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(page.getByRole("button", { name: "Next container" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Next container" })).toHaveCount(0)
 })

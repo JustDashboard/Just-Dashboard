@@ -12,18 +12,20 @@ Ask what the reader opened the page for, then put each figure in the first place
 | The figure is | It goes | With |
 | --- | --- | --- |
 | What the thing is right now (9 containers running, 2 stopped) | a fact on the identity line | `Fact` in `IdentityHeader facts` |
-| A part of the picture (what a node carries) | the node's line of detail | `WireFlow` node `hint` |
+| A part of the project Overview's chain (what a node carries) | the node's line of detail | `WireNode` `hint` |
 | A measure with a recent history | one line: a glyph on the measure's hue, the name, the reading in words, its last hour at the end | `ReadingLine` in `ReadingLines`, `ReadingMark`, `NoReading` while it waits |
 | A count that narrows the log under it | the same line, pressed | `LensReadingLine` |
 | Parts of one whole | one bar with a legend | `SplitBar` |
 | The heaviest few | a ranked list, figures in aligned columns | `RankList`, never a list of growing bars |
-| A band (what happened across a window) | one block of one height; no new one is built | `BarReading`, which is retiring: a new reading goes in a section head's count, a card's columns or a `ReadingLine` |
 | A series over time | a chart with Min / Mean / Max / Now under it | `ChartPanel` |
 | A pair of label and value about the thing | a stacked list | `DetailList` |
 
-A `StatTile` stays only in a set read across as a table, each tile with a sparkline or a meter and
-its tone: Metrics' five readings. A project's Overview has none
-(the operator's rule: a real logo, a sentence, one coloured picture).
+A `StatTile` stays only in the one set read across as a table that the standard names: the
+Security pages' day counts (approved 13 Dec 2026, #717). Metrics' five readings, a container's, a
+network's, a process's, a project's Runtime, a log's Insights and the schedule and service pages
+were tiles until 14 Dec 2026 (#724) and are reading lines or sentences now; a reading with no trend
+yet keeps a `ReadingLevel` meter where the trend goes. A project's Overview never had any (the
+operator's rule: a real logo, a sentence, one coloured picture).
 
 ## How it is said
 
@@ -41,7 +43,7 @@ its tone: Metrics' five readings. A project's Overview has none
 ## Held by
 
 Lint `design-system/latency-words` and `design-system/primitives` (the old bar list);
-`deploy-project.spec.ts` (no stat tile on a project's Overview); `bar-reading-model.test.js`. The
+`deploy-project.spec.ts` (no stat tile on a project's Overview). The
 rest is review.
 
 ## Related

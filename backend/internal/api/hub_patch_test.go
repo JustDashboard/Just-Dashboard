@@ -275,6 +275,17 @@ func TestAPersonsPackageChangeWaitsForAHubsReboot(t *testing.T) {
 	}
 }
 
+// A look at the hub's jobs that fails refuses the package change, rather
+// than let it start under a reboot it could not see.
+func TestAPackageChangeIsRefusedWhenTheHubsJobsCannotBeRead(t *testing.T) {
+	s, _, _ := hubServer(t, false)
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.refuseWhileHubReboots(gone); !errors.Is(err, context.Canceled) {
+		t.Fatalf("with the jobs unreadable = %v", err)
+	}
+}
+
 // Calling the handlers would run the host's package manager if the refusal
 // were missing, so the wiring is read from the source. Every function of the
 // package that builds a package manager command (updates' UpgradeCommand,

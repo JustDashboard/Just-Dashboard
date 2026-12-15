@@ -165,6 +165,78 @@ func TestAvailabilityKeepsARemovedContainerDownUntilItsReleaseComesBack(t *testi
 	}
 }
 
+// A kill and an OOM kill are where an exit's downtime began, not downtime of
+// their own: a reload's HUP leaves the container serving, and so does the
+// kernel taking a worker the main process starts again. A TERM the process
+// ignored is not the start of a crash minutes later either.
+func TestAvailabilityCountsAKillOnlyWhenTheExitItAskedForFollows(t *testing.T) {
+	now := availabilityNow
+	live := []LiveSpan{{ReleaseID: 21, ReleaseNumber: 3, From: now.Add(-24 * time.Hour)}}
+	signalled := func(at time.Time, signal string) dockerx.Event {
+		ev := lifecycle(at, "kill", "c1", "21")
+		ev.Signal = signal
+		return ev
+	}
+	started := lifecycle(now.Add(-24*time.Hour), "start", "c1", "21")
+	for _, c := range []struct {
+		name   string
+		events []dockerx.Event
+		down   int64
+		now    bool
+	}{
+		{"a reload's HUP", []dockerx.Event{started, signalled(now.Add(-5*time.Hour), "1")}, 0, false},
+		{"a USR1 by name", []dockerx.Event{started, signalled(now.Add(-5*time.Hour), "SIGUSR1")}, 0, false},
+		{"a worker's OOM kill", []dockerx.Event{started, lifecycle(now.Add(-5*time.Hour), "oom", "c1", "21")}, 0, false},
+		{"a TERM the process ignored", []dockerx.Event{started, signalled(now.Add(-5*time.Hour), "15")}, 0, false},
+		// docker stop, then the start a minute later: down from the TERM,
+		// when the server stopped taking connections.
+		{"a stop and a start", []dockerx.Event{
+			started,
+			signalled(now.Add(-5*time.Hour), "15"),
+			signalled(now.Add(-5*time.Hour+10*time.Second), "9"),
+			lifecycle(now.Add(-5*time.Hour+10*time.Second), "die", "c1", "21"),
+			lifecycle(now.Add(-5*time.Hour+time.Minute), "start", "c1", "21"),
+		}, 60, false},
+		// A reload that crashed the process ten seconds on: down from the
+		// exit, not from the HUP.
+		{"a reload that crashed", []dockerx.Event{
+			started,
+			signalled(now.Add(-5*time.Hour), "SIGHUP"),
+			lifecycle(now.Add(-5*time.Hour+10*time.Second), "die", "c1", "21"),
+			lifecycle(now.Add(-5*time.Hour+time.Minute), "start", "c1", "21"),
+		}, 50, false},
+		// The ignored TERM is not where a crash five minutes later began.
+		{"a crash after an ignored TERM", []dockerx.Event{
+			started,
+			signalled(now.Add(-5*time.Hour), "15"),
+			lifecycle(now.Add(-5*time.Hour+5*time.Minute), "die", "c1", "21"),
+			lifecycle(now.Add(-5*time.Hour+6*time.Minute), "start", "c1", "21"),
+		}, 60, false},
+		// A restart's TERM is answered by its own exit; the new process's
+		// crash on boot is down from that crash.
+		{"a restart that crashed on boot", []dockerx.Event{
+			started,
+			signalled(now.Add(-5*time.Hour), "15"),
+			lifecycle(now.Add(-5*time.Hour+time.Second), "die", "c1", "21"),
+			lifecycle(now.Add(-5*time.Hour+2*time.Second), "start", "c1", "21"),
+			lifecycle(now.Add(-5*time.Hour+4*time.Second), "die", "c1", "21"),
+			lifecycle(now.Add(-5*time.Hour+64*time.Second), "start", "c1", "21"),
+		}, 2 + 60, false},
+		// The kernel's OOM kill of the main process: down from the kill.
+		{"an OOM kill and its exit", []dockerx.Event{
+			started,
+			lifecycle(now.Add(-time.Hour), "oom", "c1", "21"),
+			lifecycle(now.Add(-time.Hour+time.Second), "die", "c1", "21"),
+		}, 3600, true},
+	} {
+		got := ComputeAvailability(now, now.Add(-24*time.Hour), live, c.events)
+		_, w := ratioOf(t, got, "24h")
+		if w.DownSeconds != c.down || got.Down != c.now {
+			t.Errorf("%s: down %d s (down now %v), want %d s (%v)", c.name, w.DownSeconds, got.Down, c.down, c.now)
+		}
+	}
+}
+
 func TestAvailabilityHasNoFigureWithoutARecordOrALiveRelease(t *testing.T) {
 	now := availabilityNow
 	live := []LiveSpan{{ReleaseID: 21, ReleaseNumber: 3, From: now.Add(-time.Hour)}}

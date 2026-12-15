@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type {
-  DeploymentSummary,
   SecretStore,
   SecretStoreKind,
   SecretStoreSettings,
@@ -32,12 +31,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, type Verb } from "@/components/verbs"
-import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
 import { SecretStoreMark } from "@/components/deploy/secret-store-picker"
-import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
-import { projectNode, projectNodeId, useFleet } from "@/components/deploy/section-picture"
 import {
-  storeLine,
   storeReaders,
   storeStateWord,
   storeUsesByProject,
@@ -142,18 +137,14 @@ function StoreLogo({
   )
 }
 
-// The stores and the kinds not connected yet that the picture has room for;
-// past it the rest are one "N more" node and the list names them.
-const PICTURE_TARGETS = 5
-
 /**
  * Secret stores: the Vault, OpenBao, Infisical, Doppler, AWS Secrets Manager
  * and Azure Key Vault connections that deployment variables read as
  * `${{store.NAME/path#KEY}}`. The page reads as Notifications beside it does:
- * a picture of the stores, this server and the projects whose variables read
- * them, then a one-line card per store: where it is and how it signs in, a
- * dot and a word for how it last answered, and how many variables read it.
- * The store's own words, when it refused, are a press on that word away.
+ * a one-line card per store: where it is and how it signs in, a dot and a
+ * word for how it last answered, and how many variables read it. The store's
+ * own words, when it refused, are a press on that word away, and under the
+ * list are the projects whose next run cannot read a key.
  */
 export function SecretStoresPage() {
   const { can } = useAuth()
@@ -163,7 +154,6 @@ export function SecretStoresPage() {
     10000,
     [],
   )
-  const fleet = useFleet()
   // Beside the name where a row has the room, under it on a phone.
   const wide = useBreakpoint("sm")
   const [draft, setDraft] = useState<Draft>()
@@ -263,24 +253,13 @@ export function SecretStoresPage() {
 
   const editing = draft?.id ? list?.find((store) => store.id === draft.id) : undefined
   // A first read that failed is settled, not still on its way: the list says
-  // so with a way to try again, and the picture is not left waiting on it.
+  // so with a way to try again.
   const failed = Boolean(stores.error && !list)
+  const heldBack = list ? storeReaders(list).filter((reader) => reader.refused) : []
 
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
-      {/* Nothing is wired before the first store, and a picture of two
-          empty rings says less than the cards under it: no picture then. */}
-      {!failed && (!list || list.length > 0) && (
-        <div className="mx-auto w-full max-w-5xl lg:py-2">
-          <StoresPicture
-            stores={list}
-            projects={fleet.projects}
-            loading={!list || fleet.waiting}
-            onAdd={admin ? (kind) => open(emptyDraft(kind)) : undefined}
-          />
-        </div>
-      )}
       <Panel plain>
         <PanelHeader
           title="Stores"
@@ -299,7 +278,9 @@ export function SecretStoresPage() {
             // Named, so a plain network failure offers Try again too.
             <ErrorState error={stores.error} what="the secret stores" onRetry={stores.refresh} />
           ) : !list ? (
-            <ChoiceListSkeleton rows={2} />
+            // A row's host under its name, and on a phone its state over where
+            // it is and its readers, as `StoreRow` draws them.
+            <ChoiceListSkeleton rows={2} lines={2} band={2} />
           ) : list.length === 0 ? (
             admin ? (
               // The empty page is the sheet's first question: which store.
@@ -320,17 +301,30 @@ export function SecretStoresPage() {
               <EmptyNote>No secret stores</EmptyNote>
             )
           ) : (
-            <ChoiceList aria-label="Secret stores" className="animate-rise">
-              {list.map((store) => (
-                <StoreRow
-                  key={store.id}
-                  store={store}
-                  wide={wide}
-                  verbs={verbsFor(store)}
-                  onEdit={admin ? () => open(draftOf(store)) : undefined}
-                />
-              ))}
-            </ChoiceList>
+            <>
+              <ChoiceList aria-label="Secret stores" className="animate-rise">
+                {list.map((store) => (
+                  <StoreRow
+                    key={store.id}
+                    store={store}
+                    wide={wide}
+                    verbs={verbsFor(store)}
+                    onEdit={admin ? () => open(draftOf(store)) : undefined}
+                  />
+                ))}
+              </ChoiceList>
+              {/* Each row names its readers; this is the other way round, the
+                  projects a refusing store will fail on their next run. */}
+              {heldBack.length > 0 && (
+                <p
+                  data-testid="stores-held-back"
+                  className="mt-3 text-hint break-words text-warning"
+                >
+                  Next run cannot read a key:{" "}
+                  {heldBack.map((reader) => reader.projectName).join(", ")}
+                </p>
+              )}
+            </>
           )}
         </PanelBody>
       </Panel>
@@ -380,147 +374,6 @@ function ready(draft: Draft) {
   }
   return true
 }
-
-/**
- * What reads what: each store on one side, drawn as the product it is, this
- * server in the middle (it signs in and reads a key when a run starts), and
- * on the other side the projects whose variables read a store, each with how
- * many of them do.
- *
- * A store's line carries a pulse while it last answered and stands amber and
- * still once it refused; a project's line is amber while a store it reads is
- * refusing, because its next run will not get that value. The kinds not
- * connected yet are their marks in dashed rings, pressed to add one by an
- * administrator. Pointing at a store steps back the projects that do not
- * read it.
- *
- * On a phone the list under it names every store, so the picture is the
- * marks alone: the stores over this server over the projects.
- */
-function StoresPicture({
-  stores,
-  projects,
-  loading,
-  onAdd,
-}: {
-  stores: SecretStore[] | undefined
-  projects: DeploymentSummary[]
-  loading: boolean
-  onAdd?: (kind: SecretStoreKind) => void
-}) {
-  const list = stores ?? NO_STORES
-  const readers = storeReaders(list)
-  const related = useCallback(
-    (focus: string, id: string) => {
-      const reads = (storeId: string, projectId: string) =>
-        list.some(
-          (store) =>
-            storeNodeId(store.id) === storeId &&
-            store.usedBy.some((use) => projectNodeId(use.projectId) === projectId),
-        )
-      return reads(focus, id) || reads(id, focus)
-    },
-    [list],
-  )
-  const missing = STORE_KINDS.filter(
-    (kind) => !list.some((store) => store.kind === kind.kind),
-  ).slice(0, Math.max(0, PICTURE_TARGETS - list.length))
-  const sources: WireFlowNode[] = [
-    ...list.map((store): WireFlowNode => {
-      const state = storeStateWord(store).label.toLowerCase()
-      return {
-        id: storeNodeId(store.id),
-        mark: (size) => (
-          <WireMark tone="logo" size={size}>
-            <SecretStoreMark kind={store.kind} />
-          </WireMark>
-        ),
-        eyebrow: storeKind(store.kind).title,
-        title: <span className="font-mono">{store.name}</span>,
-        name: `${store.name}: ${state}`,
-        hint: state,
-        line: storeLine(store),
-      }
-    }),
-    ...missing.map((kind): WireFlowNode => ({
-      id: `add:${kind.kind}`,
-      placeholder: true,
-      mark: (size) => (
-        <WirePlaceholder
-          size={size}
-          product={kind.kind === "openbao" ? undefined : kind.kind}
-          fallback={LockClosed}
-        />
-      ),
-      eyebrow: "Not connected",
-      title: <span className="text-muted-foreground">{kind.title}</span>,
-      name: kind.title,
-      hint: kind.short,
-      onPress: onAdd ? () => onAdd(kind.kind) : undefined,
-      label: `Add ${kind.title}`,
-      line: { state: "idle" },
-    })),
-  ]
-  const targets: WireFlowNode[] =
-    readers.length === 0
-      ? [
-          {
-            id: "reader:none",
-            placeholder: true,
-            mark: (size) => (
-              <WirePlaceholder size={size}>
-                <Plus />
-              </WirePlaceholder>
-            ),
-            title: <span className="font-normal text-muted-foreground">No reader yet</span>,
-            name: "No reader yet",
-            hint: "a variable reads a key by reference",
-            line: { state: "idle" },
-          },
-        ]
-      : readers.map((reader) =>
-          projectNode({
-            id: reader.projectId,
-            name: reader.projectName,
-            deployment: projects.find((project) => project.id === reader.projectId),
-            hint: `${plural(reader.variables, "variable")}${reader.refused ? " · a store refuses" : ""}`,
-            line: { state: reader.refused ? "warning" : "up" },
-          }),
-        )
-  return (
-    <WireFlow
-      className="animate-rise"
-      phone="marks"
-      loading={loading}
-      related={related}
-      start={{
-        title: "Stores",
-        nodes: sources,
-        max: PICTURE_TARGETS,
-        more: { words: (hidden) => plural(hidden, "more store") },
-        // One store or five, the column is this many rows: the kinds not
-        // connected fill what the stores leave.
-        loadingRows: PICTURE_TARGETS,
-      }}
-      hub={{
-        mark: (size) => <WireHost size={size} />,
-        eyebrow: "This server",
-        title: "Every run",
-        hint: `reads ${plural(list.length, "store")} as it starts`,
-      }}
-      end={{
-        title: "Projects reading them",
-        nodes: targets,
-        max: 3,
-        more: { href: "/deploy", words: (hidden) => plural(hidden, "more project") },
-        loadingRows: 2,
-      }}
-    />
-  )
-}
-
-const NO_STORES: SecretStore[] = []
-const storeNodeId = (id: number) => `store:${id}`
 
 /**
  * One store on one line: its product's mark, its name over where it is and
@@ -579,7 +432,10 @@ function StoreRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          <div className="basis-full">{state}</div>
+          {/* A flex line, so the state is its own 16px: as a word in a line of
+              hint it sat on that line's baseline and made it a pixel taller
+              than the ghost row's (#660). */}
+          <div className="flex basis-full">{state}</div>
           <span className="min-w-0 flex-1 truncate">{where}</span>
           <StoreReaders store={store} />
         </div>
@@ -605,7 +461,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
     <Popover>
       <PopoverTrigger
         aria-label={`${word.label}: how ${store.name} last answered`}
-        className="rounded-sm focus-ring"
+        className="flex rounded-sm focus-ring"
       >
         <Status tone={word.tone} label={word.label} />
       </PopoverTrigger>

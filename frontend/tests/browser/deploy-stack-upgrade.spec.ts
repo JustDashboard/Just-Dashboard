@@ -108,6 +108,16 @@ test("on a phone the new app's step and its dialog fit the width", async ({ page
   expect(sideways).toBe(false)
   await add.click()
   const dialog = page.getByRole("dialog", { name: "Add FlareSolverr" })
+  await expect(dialog).toBeVisible()
+  // The dialog zooms in as it opens: a box read during that is short, a pixel on a slow runner.
+  await dialog.evaluate((el) =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  )
   const box = await dialog.boundingBox()
   expect(box!.x).toBeGreaterThanOrEqual(0)
   expect(box!.x + box!.width).toBeLessThanOrEqual(390)

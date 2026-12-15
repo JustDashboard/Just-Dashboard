@@ -788,14 +788,17 @@ func TestASiteCannotRestartTheDashboardsOwnStackUnderEitherName(t *testing.T) {
 	if own, ok := names["just-dashboard"]; !ok || !own.Managed {
 		t.Fatalf("the dashboard's own stack does not list as managed: %+v", names)
 	}
-	if _, ok := names["Just-Dashboard-checkout"]; !ok {
-		t.Fatalf("the checkout does not list a second time under its directory's name: %v", names)
+	// The checkout its containers record folds into it rather than listing
+	// a second time under the name compose would give a project there
+	// (dockerx.runningFrom), so that name is no stack to restart at all.
+	if _, ok := names["just-dashboard-checkout"]; ok {
+		t.Fatalf("the checkout lists a second time under its directory's name: %v", names)
 	}
-	for _, name := range []string{"just-dashboard", "Just-Dashboard-checkout"} {
-		_, err := h.RestartStack(t.Context(), siteActor, name)
-		if err == nil || !strings.Contains(err.Error(), "dashboard's own stack") {
-			t.Errorf("restart %s = %v", name, err)
-		}
+	if _, err := h.RestartStack(t.Context(), siteActor, "just-dashboard"); err == nil || !strings.Contains(err.Error(), "dashboard's own stack") {
+		t.Errorf("restart just-dashboard = %v", err)
+	}
+	if _, err := h.RestartStack(t.Context(), siteActor, "just-dashboard-checkout"); err == nil {
+		t.Error("the checkout's folder name restarted a stack")
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("docker compose ran for the dashboard's own stack")

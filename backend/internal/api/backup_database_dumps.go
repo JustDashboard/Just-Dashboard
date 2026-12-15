@@ -20,11 +20,21 @@ type backupDatabaseDumper struct {
 }
 
 func (d *backupDatabaseDumper) DescribeDatabase(ctx context.Context, id int64) (backups.DatabaseDescription, error) {
-	conn, _, err := d.server.dbConnRow(ctx, id)
+	conn, dsn, err := d.server.dbConnRow(ctx, id)
 	if err != nil {
 		return backups.DatabaseDescription{}, errors.New("database connection was not found")
 	}
-	return backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: conn.Database}, nil
+	return backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: connectionDatabase(conn, dsn)}, nil
+}
+
+// connectionDatabase is the database a dump of the connection takes: the one
+// its connection string names, as dbx.Dump reads it, or the one saved beside
+// it when the string cannot be read here.
+func connectionDatabase(conn *dbConnection, dsn string) string {
+	if info, err := dbx.ParseDSN(conn.Driver, dsn); err == nil && info.Database != "" {
+		return info.Database
+	}
+	return conn.Database
 }
 
 func (d *backupDatabaseDumper) DumpDatabase(ctx context.Context, id int64, directory string) (backups.DatabaseDumpResult, error) {

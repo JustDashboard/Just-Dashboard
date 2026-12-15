@@ -86,8 +86,10 @@ test("signed measurements preserve family and scope through a failed refresh", a
     .click()
   await expect(page.getByText("2001:db8::3 → 2001:db8::8:443")).toBeVisible()
   state.unavailable = true
-  await page.waitForTimeout(5200)
-  await expect(page.getByText("Showing the last known network state")).toBeVisible()
+  // The next poll, five seconds on, is the one refused.
+  await expect(page.getByText("Showing the last known network state")).toBeVisible({
+    timeout: 15_000,
+  })
   await expect(page.getByText("Last known reach", { exact: true })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "IPv6" })).toContainText("Verified")
 })
@@ -102,15 +104,14 @@ test("an expired or offline source cannot imply a measured failure", async ({ pa
   await expect(
     page.getByRole("region", { name: "Selected check" }).getByText("No accepted measurement."),
   ).toBeVisible()
-  // Neither the verdict nor the picture turns a missing agent into a failure.
+  // Neither the verdict nor the services' lines turn a missing agent into a failure.
   await expect(page.getByText("No measurement yet", { exact: true })).toBeVisible()
   await expect(
-    page.getByRole("region", { name: "Measured from" }).getByText("no measurement"),
-  ).toBeVisible()
-  await expect(page.locator('[data-slot="wire-flow"] .text-destructive')).toHaveCount(0)
+    page.getByRole("region", { name: "Approved services" }).locator(".text-destructive"),
+  ).toHaveCount(0)
 })
 
-test("the picture says each line's last outcome and a source opens its check", async ({ page }) => {
+test("each service says its last outcome and a source opens its check", async ({ page }) => {
   await setup(page, checks, { sources: vantages })
   await page.goto("/network/external")
   await loaded(page)
@@ -118,14 +119,14 @@ test("the picture says each line's last outcome and a source opens its check", a
   await expect(page.getByRole("region", { name: "About external checks" })).toContainText(
     "Reached from 1 of 2 sources",
   )
-  const picture = page.locator('[data-slot="wire-flow"]')
-  const node = (id: string) => picture.locator(`[data-node="${id}"]`)
-  await expect(node(`source:${vantages[0].id}`)).toContainText("reached")
-  await expect(node(`source:${vantages[1].id}`)).toContainText("TCP refused")
-  await expect(node(`source:${vantages[2].id}`)).toContainText("awaiting enrollment")
-  await expect(node("service:service.example")).toContainText(":443")
-  await expect(node("service:mail.example")).toContainText("not checked yet")
-  await picture.getByRole("button", { name: "Check from Controlled source B" }).click()
+  // The sources, the internet and the services were a wiring picture until 0.9.22 (#721).
+  await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
+  const services = page.getByRole("region", { name: "Approved services" })
+  const line = (target: string) =>
+    services.locator("[data-slot=reading-line]").filter({ hasText: target })
+  await expect(line("service.example")).toContainText(":443")
+  await expect(line("mail.example")).toContainText("not checked yet")
+  await page.getByRole("button", { name: "Check from Controlled source B" }).click()
   const sheet = page.getByRole("dialog", { name: "Run a check" })
   await expect(sheet.getByLabel("Controlled source", { exact: true })).toContainText(
     "Controlled source B",
@@ -220,10 +221,7 @@ test("no sources is a designed state with the next step as its command", async (
   const identity = page.getByRole("region", { name: "About external checks" })
   await expect(identity.getByText("No sources enrolled", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Run a check" })).toHaveCount(0)
-  // The picture says what goes where, and its ring opens the same sheet.
-  const picture = page.locator('[data-slot="wire-flow"]')
-  await expect(picture).toContainText("a machine you control elsewhere")
-  await expect(picture.getByRole("button", { name: "Enroll a source" })).toBeVisible()
+  await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
   await identity.getByRole("button", { name: "Enroll a source" }).click()
   await expect(page.getByRole("dialog", { name: "Enroll a source" })).toBeVisible()
 })
@@ -349,26 +347,24 @@ for (const width of [1280, 390]) {
     })
     await page.goto("/network/external")
     const identity = page.getByRole("region", { name: "About external checks" })
-    const picture = page.locator('[data-slot="wire-flow"]')
+    const services = page.getByRole("region", { name: "Approved services" })
     const table = page.getByRole("region", { name: "Checks", exact: true })
-    await expect(picture.locator('[data-slot="skeleton"]').first()).toBeVisible()
-    // The waiting picture is the shared one's own, not grey nodes of this page's.
-    await expect(picture).toHaveAttribute("data-loading", "true")
+    await expect(services.locator('[data-slot="skeleton"]').first()).toBeVisible()
     const before = {
       identity: await top(page, identity),
-      picture: await top(page, picture),
+      services: await top(page, services),
       table: await top(page, table),
     }
     release()
     await loaded(page)
     const after = {
       identity: await top(page, identity),
-      picture: await top(page, picture),
+      services: await top(page, services),
       table: await top(page, table),
     }
     expect(after.identity).toEqual(before.identity)
-    expect(after.picture.y).toBe(before.picture.y)
-    expect(after.picture.height).toBe(before.picture.height)
+    expect(after.services.y).toBe(before.services.y)
+    expect(after.services.height).toBe(before.services.height)
     expect(after.table.y).toBe(before.table.y)
   })
 }

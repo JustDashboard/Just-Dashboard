@@ -6,6 +6,7 @@ import {
   managedLine,
   opensCertificates,
   recordButton,
+  recordHref,
   recordState,
   refusalTitle,
   setLine,
@@ -153,4 +154,11 @@ describe("what cannot be written from here", () => {
     ).toEqual([])
     expect(byHand(plan())).toEqual([])
   })
+})
+
+test("a name's record page is under Domains, the name one escaped segment", () => {
+  expect(recordHref(5, "app.example.com")).toBe("/deploy/5/settings/domains/record/app.example.com")
+  expect(recordHref(5, "*.preview.example.com")).toBe(
+    "/deploy/5/settings/domains/record/*.preview.example.com",
+  )
 })

@@ -78,11 +78,12 @@ func TestBannerGrabReadsABanner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
+	held := t.Context()
 	go func() {
 		if c, err := ln.Accept(); err == nil {
 			defer c.Close()
 			fmt.Fprintf(c, "SSH-2.0-test-server\r\n")
-			time.Sleep(2 * time.Second)
+			<-held.Done()
 		}
 	}()
 	port := ln.Addr().(*net.TCPAddr).Port

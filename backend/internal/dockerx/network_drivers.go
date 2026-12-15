@@ -84,7 +84,7 @@ var systemDrivers = []string{"host", "null", "none"}
 
 // NetworkDrivers reads the Engine's drivers and its installed plugins.
 func (c *Client) NetworkDrivers(ctx context.Context) (NetworkDriverCatalogue, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return NetworkDriverCatalogue{}, err
 	}
@@ -208,25 +208,4 @@ func (cat NetworkDriverCatalogue) Check(spec NetworkSpec, interfaces []string) e
 		}
 	}
 	return nil
-}
-
-// UnknownDriverOptions are the keys a built-in driver does not document.
-// Docker ignores them, so each is a setting that would silently not apply.
-// A plugin's options are its own and are never reported.
-func UnknownDriverOptions(driver string, options map[string]string) []string {
-	if driver == "" {
-		driver = "bridge"
-	}
-	known, ok := builtinDriverOptions[driver]
-	if !ok {
-		return nil
-	}
-	out := []string{}
-	for key := range options {
-		if !slices.ContainsFunc(known, func(o DriverOption) bool { return o.Key == key }) {
-			out = append(out, key)
-		}
-	}
-	sort.Strings(out)
-	return out
 }

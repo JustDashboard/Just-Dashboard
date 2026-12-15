@@ -60,12 +60,12 @@ Live topology, firewall, WireGuard and Tailscale, DNS, traffic per program and 2
 <td width="50%" valign="top">
 <a href="docs/features/proxy-tls.md"><img src="docs/readme/proxy.png" alt="The proxy overview"></a>
 <h3><a href="docs/features/proxy-tls.md">Proxy & TLS</a></h3>
-Every domain drawn through nginx or Caddy to its app, with certificates and a live TLS report.
+Every domain nginx or Caddy serves with its app, whether it answers, certificates and a live TLS report.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/security-backups.md"><img src="docs/readme/backups.png" alt="Backups and what they cover"></a>
 <h3><a href="docs/features/security-backups.md">Security & backups</a></h3>
-A verdict on the host, fail2ban and CrowdSec, encrypted backups and a map of what is not covered.
+A verdict on the host, fail2ban, CrowdSec and Suricata, encrypted backups and a list of what is not covered.
 </td>
 </tr>
 <tr>
@@ -82,4 +82,4 @@ Ctrl/⌘K search with previews, keyboard shortcuts on every page, an assistant t
 </tr>
 </table>
 
-<p align="center"><sub>Screenshots show example data at 0.8.3. What changed in each release is in the <a href="CHANGELOG.md">changelog</a>.</sub></p>
+<p align="center"><sub>Screenshots show example data at 0.9.1. What changed in each release is in the <a href="CHANGELOG.md">changelog</a>.</sub></p>

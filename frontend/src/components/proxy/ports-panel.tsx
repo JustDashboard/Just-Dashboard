@@ -81,7 +81,6 @@ import { isNew } from "@/components/proxy/ports-history"
 import { NewMark, PortChanges } from "@/components/proxy/port-changes"
 import { addressLine, NAT_WORDS, ProcessMark, ReachWord } from "@/components/proxy/port-marks"
 import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
-import { PortsPicture } from "@/components/proxy/ports-picture"
 import { useProxy } from "@/components/proxy/proxy-context"
 import type { Reading } from "@/components/proxy/freshness"
 import { Button } from "@/components/ui/button"
@@ -128,9 +127,7 @@ const header = <PageContext title="Listening ports" />
  * Every listening socket on the host, and who can reach it.
  *
  * It opens on what it is about — the line of what listens and what faces the
- * internet — then the picture of who reaches what: each network a socket
- * answers on, wired to the programs listening there, a database the
- * internet reaches in red. Under it the list, read down its columns (who
+ * internet — then the list, read down its columns (who
  * owns each socket, who can reach it, what the firewall does, who is
  * connected), one line per socket with the port as the way to its page
  * (`port-page.tsx`), which holds the rest: the reach in full, the owner, the
@@ -139,6 +136,9 @@ const header = <PageContext title="Listening ports" />
  * It opened on four tiles — listening, internet-facing, private networks,
  * dangerous services exposed — that the reach chips repeated one row down.
  * Their figures are the identity line's facts now, and the chips keep theirs.
+ * Until 0.9.22 a picture stood between the line and the list, each network
+ * wired to the programs on it (#721); the reach column and its chips say the
+ * same, a database the internet reaches in red there too.
  *
  * The view — search, reach, protocol and sort — is in the address bar, so the
  * overview, Connections and the TLS report link into it already narrowed. The
@@ -153,7 +153,12 @@ export function PortsPage() {
   )
 }
 
-/** The page's shape while the list is read: the identity line where it will stand. */
+/**
+ * The page's shape while the list is read: the identity line, the list's head
+ * and its toolbar where they will stand, and grey rows under them. It was the
+ * line and the rows alone, and the toolbar landed over the first row and
+ * moved it down.
+ */
 function PortsLoading() {
   return (
     <Page>
@@ -162,8 +167,63 @@ function PortsLoading() {
         state={<Status tone="unknown" label="Reading" />}
         facts={<TextShimmer>Reading the sockets…</TextShimmer>}
       />
-      <ChoiceListSkeleton rows={7} />
+      <Panel plain>
+        <PanelHeader title="Listening sockets" />
+        <ListToolbar
+          className="mb-3"
+          search={
+            <SearchInput
+              disabled
+              placeholder="Port, process, user or address"
+              aria-label="Search sockets"
+            />
+          }
+          sort={
+            <Select disabled value={sortParam(DEFAULT_SORT)}>
+              <SelectTrigger size="sm" className="w-48" aria-label="Sort">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_CHOICES.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+          chips={
+            <ChipStrip>
+              <FilterChip selected disabled>
+                {REACH_LABEL.all}
+              </FilterChip>
+              <FilterChip disabled>Group by application</FilterChip>
+            </ChipStrip>
+          }
+        />
+        <PanelBody flush>
+          <ChoiceListSkeleton rows={7} />
+        </PanelBody>
+      </Panel>
     </Page>
+  )
+}
+
+/**
+ * A group of the toolbar's chips, inside the one strip that scrolls sideways
+ * on a phone, as every list's chips do (`ListToolbar`). The groups were
+ * strips of their own that wrapped onto one line or two by how many networks
+ * a host has, so the list under them could not wait where it would land.
+ */
+function ChipGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap"
+    >
+      {children}
+    </div>
   )
 }
 
@@ -504,18 +564,6 @@ function PortsView() {
         </Notice>
       )}
 
-      {all.length > 0 && (
-        <PortsPicture
-          sockets={all}
-          all={all}
-          reach={reach}
-          onReach={(next) => {
-            setReach(next)
-            setOnlyNew(false)
-          }}
-        />
-      )}
-
       <Panel plain>
         <PanelHeader
           title="Listening sockets"
@@ -559,8 +607,9 @@ function PortsView() {
               </Select>
             }
             chips={
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                <ChipStrip role="group" aria-label="Reach">
+              // One strip on a phone, which scrolls (`ChipGroup`).
+              <ChipStrip className="[--strip-gap:0.75rem] sm:gap-y-2">
+                <ChipGroup label="Reach">
                   {(Object.keys(REACH_LABEL) as ReachFilter[])
                     .filter((key) => key === "all" || key === reach || facets.reach[key] > 0)
                     .map((key) => (
@@ -574,8 +623,8 @@ function PortsView() {
                         {REACH_LABEL[key]} <ChipCount>{facets.reach[key]}</ChipCount>
                       </FilterChip>
                     ))}
-                </ChipStrip>
-                <ChipStrip role="group" aria-label="Protocol">
+                </ChipGroup>
+                <ChipGroup label="Protocol">
                   {(Object.keys(PROTO_LABEL) as Exclude<ProtoFilter, "all">[])
                     .filter((key) => key === proto || facets.proto[key] > 0)
                     .map((key) => (
@@ -588,7 +637,7 @@ function PortsView() {
                         {PROTO_LABEL[key]} <ChipCount>{facets.proto[key]}</ChipCount>
                       </FilterChip>
                     ))}
-                </ChipStrip>
+                </ChipGroup>
                 <FilterChip selected={grouped} onClick={() => setGrouped(!grouped)}>
                   Group by application
                 </FilterChip>
@@ -610,7 +659,7 @@ function PortsView() {
                     Hide loopback ephemeral ports <ChipCount>{facets.ephemeral}</ChipCount>
                   </FilterChip>
                 )}
-              </div>
+              </ChipStrip>
             }
           />
         )}
@@ -701,7 +750,7 @@ function Identity({
  * port, protocol and who it answers for, where it is bound and how the owner
  * runs under them, and at the end where it answers, what the firewall does
  * and, where any socket has them, how many are connected. The row's verbs are
- * behind its `⋯`, after the arrow, as on every list of things you open.
+ * behind its `⋯`, last, as on every list of things you open.
  */
 function SocketRow({
   socket,

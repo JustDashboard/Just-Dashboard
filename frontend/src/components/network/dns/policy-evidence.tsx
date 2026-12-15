@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -8,7 +9,7 @@ import { dnsEvidenceLabel, type SavedDNSEvidence } from "@/lib/network/dns-evide
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Field } from "@/components/form"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, Notice } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -151,7 +152,7 @@ export function DNSPolicyEvidence({
           </Notice>
         </div>
       )}
-      <NetworkReadWarning
+      <StaleNotice
         error={records.error}
         refresh={records.refresh}
         lastSuccess={records.lastSuccess}

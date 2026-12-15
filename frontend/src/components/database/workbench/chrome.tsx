@@ -389,9 +389,7 @@ export function WorkbenchSide({
     />
   )
   return (
-    // A click handler only to hear a link inside it act, which the keyboard
-    // reaches as the link itself.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- the click only hears a link inside act, which the keyboard reaches as the link
     <div
       data-slot="workbench-side"
       data-side={side}

@@ -4,27 +4,22 @@ import { ActivityLines } from "@/components/database/home/activity-lines"
 import { BusiestStatements, FileFacts } from "@/components/database/home/busiest"
 import { CLICKHOUSE_VIEWS, SQL_VIEWS } from "@/components/database/home/charts"
 import { LargestTablesBlock, type LargestTables } from "@/components/database/home/largest"
-import { bySchema, schemaDetail } from "@/components/database/home/holdings"
-import { nameHue } from "@/components/database/home/kinds"
 import { Pair } from "@/components/database/home/layout"
-import { HomePicture, type Holding } from "@/components/database/home/picture"
+import { ReadBy } from "@/components/database/home/readers"
 import { read } from "@/components/database/home/read"
 import { ServerDatabases, ServerLines, useBackups } from "@/components/database/home/reference"
-import { gauge, sqlSample } from "@/components/database/home/samples"
+import { sqlSample } from "@/components/database/home/samples"
 import { ServerLog } from "@/components/database/home/server-log"
 import { StateRegion } from "@/components/database/home/state-region"
 import type { DbServerStats, DbTableStats } from "@/components/database/home/types"
 import { useSamples } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { Layers } from "@/components/icons"
 import { ErrorState, Notice } from "@/components/state"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import type { DbOverview } from "@/lib/types"
-import { useMemo } from "react"
-import { capitalize } from "@/components/database/kit/figures"
 
 export function SqlHome() {
-  const { id, engine, href } = useDatabase()
+  const { id, engine } = useDatabase()
   const file = engine.can("fileBased")
   const analytic = engine.can("clickhouseViews")
   const stats = useSamples<DbServerStats>(
@@ -41,22 +36,6 @@ export function SqlHome() {
   const unread = stats.error && samples.length === 0 ? stats.error : undefined
   const refused = answer && !answer.supported ? answer : undefined
 
-  const tables = largest.data
-  const holdings = useMemo<Holding[] | undefined>(
-    () =>
-      tables &&
-      bySchema(tables.tables, tables.sizesKnown).map((share) => ({
-        key: share.schema,
-        name: share.schema,
-        kind: capitalize(engine.nouns.container),
-        detail: schemaDetail(share, tables.sizesKnown, engine.nouns.object),
-        color: nameHue(share.schema),
-        glyph: Layers,
-        href: href("data", { schema: share.schema, table: null }),
-      })),
-    [tables, engine.nouns, href],
-  )
-
   return (
     <>
       <StateRegion />
@@ -68,17 +47,11 @@ export function SqlHome() {
       {unread && (
         <ErrorState what="the server's statistics" error={unread} onRetry={stats.refresh} />
       )}
-      <HomePicture
-        holdings={holdings}
-        holdingsWord={capitalize(engine.nouns.containers)}
-        sessions={gauge(samples, "sessions")}
-        size={answer?.databaseBytes ?? gauge(samples, "databaseBytes")}
-        backups={engine.can("dump") ? backups : undefined}
-      />
       <ServerLines
         backups={engine.can("dump") ? backups : undefined}
         uptimeSeconds={answer?.uptimeSeconds}
       />
+      <ReadBy />
       {engine.can("stats") && !file && (
         <ActivityLines
           hours={stats.hours}

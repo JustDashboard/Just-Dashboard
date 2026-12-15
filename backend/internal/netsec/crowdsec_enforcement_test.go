@@ -135,7 +135,7 @@ func TestCrowdSecViewReportsEnforcementFromTheKernel(t *testing.T) {
 	h.replies["systemctl is-active crowdsec-firewall-bouncer"] = "active\n"
 	h.replies["systemctl is-active crowdsec"] = "active\n"
 	h.replies["cscli decisions list -o json"] = testdata(t, "crowdsec-decisions.json")
-	h.replies["cscli alerts list -o json --limit 50"] = testdata(t, "crowdsec-alerts.json")
+	h.replies["cscli alerts list -o json --limit 100"] = testdata(t, "crowdsec-alerts.json")
 	h.replies["cscli bouncers list -o json"] = testdata(t, "crowdsec-bouncers.json")
 	h.replies["nft -j list tables"] = testdata(t, "crowdsec-nft-tables.json")
 	h.replies["nft -j list table ip crowdsec"] = testdata(t, "crowdsec-nft-table-ip.json")
@@ -156,7 +156,7 @@ func TestCrowdSecViewReportsEnforcementFromTheKernel(t *testing.T) {
 		t.Fatalf("bouncers=%+v", e.Bouncers)
 	}
 	for _, call := range h.calls {
-		if !strings.HasPrefix(call, "cscli ") && !strings.HasPrefix(call, "systemctl is-active") && !strings.HasPrefix(call, "nft -j list") {
+		if !strings.HasPrefix(call, "cscli ") && !strings.HasPrefix(call, "systemctl is-active") && !strings.HasPrefix(call, "systemctl show") && !strings.HasPrefix(call, "nft -j list") {
 			t.Fatalf("enforcement ran a command that is not a listing: %s", call)
 		}
 	}
@@ -166,7 +166,7 @@ func TestCrowdSecViewDoesNotClaimProtectionWhenTheBouncerListFails(t *testing.T)
 	h := newCscliHost(t, true)
 	h.replies["systemctl is-active crowdsec"] = "active\n"
 	h.replies["cscli decisions list -o json"] = "null"
-	h.replies["cscli alerts list -o json --limit 50"] = "null"
+	h.replies["cscli alerts list -o json --limit 100"] = "null"
 	h.replies["cscli bouncers list -o json"] = "level=fatal msg=\"unable to connect to the database\""
 	h.errs["cscli bouncers list -o json"] = errFixture("exit status 1")
 

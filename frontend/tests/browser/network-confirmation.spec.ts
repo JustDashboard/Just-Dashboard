@@ -146,6 +146,135 @@ test("an unavailable dashboard response retains pending status and cannot enable
   await expect(banner(page)).toContainText("Could not restore the captured queue")
 })
 
+test("a change put back only in part offers its owner the restore again", async ({ page }) => {
+  // A degraded change holds every later change (an SSH save answers
+  // ssh_change_pending) until a restore succeeds: the banner is the way out.
+  const { state } = await setup(page, true)
+  state.change = {
+    ...pendingChange(),
+    subsystem: "sshd",
+    phase: "degraded",
+    watchdog: "recovered",
+    recoveryErrors: ["systemctl restart ssh.socket: failed"],
+  } as typeof state.change
+  let recovered = ""
+  let attempts = 0
+  await page.route("**/api/v1/network/changes/*/recover", (route) => {
+    recovered = new URL(route.request().url()).pathname
+    attempts += 1
+    if (attempts === 1) {
+      // Failing again rewrites the journal's errors: the notice reads them.
+      state.change = {
+        ...state.change!,
+        recoveryErrors: ["restart ssh.socket: failed again"],
+      } as typeof state.change
+      return json(
+        route,
+        {
+          code: "refused",
+          message: "SSH recovery needs attention: restart ssh.socket: failed again",
+        },
+        422,
+      )
+    }
+    state.change = { ...state.change!, phase: "recovered" } as typeof state.change
+    return json(route, state.change)
+  })
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText("SSH recovery incomplete")
+  await expect(banner(page)).toContainText("The host tries again at every boot")
+  await banner(page).getByRole("button", { name: "Restore again" }).click()
+  const dialog = page.getByRole("dialog", { name: "Restore previous SSH configuration" })
+  await expect(dialog).toContainText("Try the restore again")
+  await dialog.getByRole("button", { name: "Restore settings" }).click()
+  await expect.poll(() => recovered).toBe("/api/v1/network/changes/pending-browser-one/recover")
+  // Failed again: the question stays open and the notice shows the new error.
+  // The open question hides the page from the accessibility tree, so the
+  // notice is read by its element.
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('aside[aria-label="Network change confirmation"]')).toContainText(
+    "restart ssh.socket: failed again",
+  )
+  await dialog.getByRole("button", { name: "Restore settings" }).click()
+  await expect(banner(page)).toContainText("Previous SSH configuration restored")
+
+  // Another administrator is told who can, and offered nothing to press.
+  state.owned = false
+  state.change = { ...state.change!, phase: "degraded" } as typeof state.change
+  await page.reload()
+  await expect(banner(page)).toContainText("The administrator who applied it can restore again")
+  await expect(banner(page).getByRole("button", { name: "Restore again" })).toHaveCount(0)
+})
+
+test("an SSH change that stopped before writing does not claim a restore", async ({ page }) => {
+  // The watchdog, or the apply itself, settled it with nothing written.
+  const { state } = await setup(page, true)
+  state.change = {
+    ...pendingChange(),
+    subsystem: "sshd",
+    phase: "recovered",
+    watchdog: "recovered",
+    runtime: "not_applied",
+    persistence: "not_written",
+  } as typeof state.change
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText("SSH change not applied")
+  await expect(banner(page)).toContainText("nothing needed restoring")
+  await expect(banner(page)).not.toContainText("restored")
+})
+
+test("a change put back only in part whose owner is gone is offered to another administrator", async ({
+  page,
+}) => {
+  // The account that applied it was removed or demoted: without this the
+  // change would hold every later change until a reboot.
+  const { state } = await setup(page, true)
+  Object.assign(state, { owned: false, orphaned: true })
+  state.change = {
+    ...pendingChange(),
+    subsystem: "sshd",
+    phase: "degraded",
+    watchdog: "recovered",
+    recoveryErrors: ["systemctl restart ssh.socket: failed"],
+  } as typeof state.change
+  let recovered = 0
+  await page.route("**/api/v1/network/changes/*/recover", (route) => {
+    recovered += 1
+    state.change = { ...state.change!, phase: "recovered" } as typeof state.change
+    return json(route, state.change)
+  })
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText("can no longer restore it, so restore again now")
+  await expect(banner(page)).not.toContainText("The administrator who applied it can")
+  await banner(page).getByRole("button", { name: "Restore again" }).click()
+  await page
+    .getByRole("dialog", { name: "Restore previous SSH configuration" })
+    .getByRole("button", { name: "Restore settings" })
+    .click()
+  await expect.poll(() => recovered).toBe(1)
+  await expect(banner(page)).toContainText("Previous SSH configuration restored")
+})
+
+test("a change put back only in part that records no owner names no account", async ({ page }) => {
+  // An immediate change's journal records no owner, and any administrator
+  // who may can restore it: the words must not speak of an account.
+  const { state } = await setup(page, true)
+  Object.assign(state, { owned: false, orphaned: true })
+  state.change = {
+    ...pendingChange(),
+    phase: "degraded",
+    watchdog: "recovered",
+    ownerUserId: 0,
+    recoveryErrors: ["ip route replace: failed"],
+  } as typeof state.change
+  await page.goto("/network/traffic")
+  await expect(banner(page)).toContainText(
+    "The host tries again at every boot, or restore again now.",
+  )
+  await expect(banner(page)).not.toContainText("The account that applied it")
+  await expect(banner(page).getByRole("button", { name: "Restore again" })).toBeVisible()
+})
+
 test("another administrator sees pending recovery evidence without owner actions", async ({
   page,
 }) => {

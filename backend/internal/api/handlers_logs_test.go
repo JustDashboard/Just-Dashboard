@@ -398,6 +398,7 @@ func TestDockerLineReadsStructuredOutput(t *testing.T) {
 // source, and they are not offered to anyone who could not open them.
 func TestAuthLogsNeedAnAdministrator(t *testing.T) {
 	s := testServer(t)
+	bareHostForTest(t)
 	root := s.Cfg.LogRoots[0]
 	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
 	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "reader", auth.RoleReadOnly)}
@@ -720,4 +721,13 @@ echo '{"__REALTIME_TIMESTAMP":"1731400000000000","MESSAGE":"Linux version 6.8.0"
 	if unit.Size != 0 || unit.Oldest != nil {
 		t.Errorf("a unit's journal carried the whole journal's facts: %+v", unit)
 	}
+}
+
+// dockerLine turns one line of a container's output into the viewer's line,
+// read through st when there is one.
+func dockerLine(l dockerx.LogLine, st *logsx.Stream) logsx.Line {
+	stamp, text := splitDockerStamp(l.Text)
+	var line logsx.Line
+	readDockerLine(&line, stamp, text, l, st, containerTag{})
+	return line
 }

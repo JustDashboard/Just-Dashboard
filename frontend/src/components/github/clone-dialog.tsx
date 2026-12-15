@@ -112,8 +112,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
     return () => {
       alive = false
     }
-    // onCloned is the caller's; the edge into success is what matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onCloned is the caller's; the edge into success is what matters
   }, [status, target, repository.fullName])
 
   return (

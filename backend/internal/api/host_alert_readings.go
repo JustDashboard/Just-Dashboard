@@ -339,9 +339,9 @@ type hostContainer struct {
 
 type hostContainerExit struct {
 	dockerx.ContainerExit
-	// Requested is a kill or stop Docker recorded for it while it ran:
-	// somebody — this dashboard, a deploy's cutover, the CLI, compose —
-	// asked it to stop.
+	// Requested is a kill that ends a process just before it stopped, or
+	// the stop Docker wrote once it was down (judgeStop): somebody — this
+	// dashboard, a deploy's cutover, the CLI, compose — asked it to stop.
 	Requested bool
 	// Witnessed says the event log was listening and still holds the
 	// minutes before it stopped, so a kill missing from it is evidence.
@@ -455,10 +455,16 @@ func (s *Server) observeHostContainers(ctx context.Context, a *hostAlerts, now t
 	return out, true
 }
 
-// judgeStop asks the Docker event log whether a stop was asked for. Docker
-// records a kill — docker stop's SIGTERM, compose's, a deploy's cutover — and
-// a stop, but a process that crashes or is killed by the kernel gets only its
-// die.
+// judgeStop asks the Docker event log whether a stop was asked for, by the
+// rule the container, stack and deployment pages draw (dockerx/events_asked.go):
+// a kill that ends a process — docker stop's SIGTERM, compose's, a deploy's
+// cutover, docker kill — up to KillExplainsExitWithin before the finish, or
+// the stop Docker writes once the container is down, which also names a stop
+// whose grace outran that and an image's own stop signal. A process that
+// crashes or is killed by the kernel gets only its die, and a HUP or a USR1
+// asks for a reload, not an end: a crash minutes after a reload is a crash.
+// Both are looked for only since the container last started, so a restart
+// that crashes on boot is not read as the restart.
 func (s *Server) judgeStop(id string, last dockerx.ContainerExit) hostContainerExit {
 	exit := hostContainerExit{ContainerExit: last}
 	events := s.modules.dockerEvents
@@ -471,13 +477,32 @@ func (s *Server) judgeStop(id string, last dockerx.ContainerExit) hostContainerE
 	}
 	exit.Witnessed = events.Covers(from)
 	for _, ev := range events.Find(200, dockerx.EventFilter{Kinds: []string{"container"}, Container: id}) {
-		if (ev.Action == "kill" || ev.Action == "stop") && !ev.Time.Before(from.Add(-time.Second)) &&
-			!ev.Time.After(last.FinishedAt.Add(5*time.Second)) {
+		if askedForExit(ev, last) {
 			exit.Requested = true
 			break
 		}
 	}
 	return exit
+}
+
+// askedForExit says whether one of a container's events asked for the exit
+// Docker recorded. The finish is the runtime's own clock and an event the
+// daemon's, which stamps a kill once the signal is sent: a kill or a stop a
+// moment past the finish is still the one that caused it, and the stop is
+// written once the container is down, a little later.
+func askedForExit(ev dockerx.Event, last dockerx.ContainerExit) bool {
+	const clocks = time.Second
+	switch {
+	case ev.Time.After(last.FinishedAt.Add(dockerx.StopNamesExitWithin + clocks)):
+		return false
+	case !last.StartedAt.IsZero() && ev.Time.Before(last.StartedAt):
+		return false
+	case ev.Action == "kill":
+		return dockerx.KillEndsProcess(ev.Signal) && !ev.Time.Before(last.FinishedAt.Add(-dockerx.KillExplainsExitWithin))
+	case ev.Action == "stop":
+		return !ev.Time.Before(last.FinishedAt.Add(-clocks))
+	}
+	return false
 }
 
 // hostContainerSkipped is a container that is never a subject: a deploy's

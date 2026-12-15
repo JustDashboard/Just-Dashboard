@@ -1,35 +1,36 @@
 "use client"
 
-import { useId, useMemo, useRef, useState } from "react"
+import { Explain } from "@/components/explain"
+import { useId, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { post } from "@/lib/api"
 import { sentenceCase } from "@/lib/format"
 import type { ForwardingFamily, NetworkForwarding } from "@/lib/types"
 import { Bridge } from "@/components/icons"
-import { InfoTip } from "@/components/form"
+
 import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { WireHost, WireMark } from "@/components/wire/wire"
-import { WireFlow, type WireFlowNode, type WireLine } from "@/components/wire/wire-flow"
+import { cn } from "@/lib/utils"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { forwardingNeeds, forwardingReading, needProduct } from "./route-reading"
 
 type Family = "ipv4" | "ipv6"
-const FAMILIES: { key: Family; name: string; short: string }[] = [
-  { key: "ipv4", name: "IPv4", short: "v4" },
-  { key: "ipv6", name: "IPv6", short: "v6" },
+const FAMILIES: { key: Family; name: string }[] = [
+  { key: "ipv4", name: "IPv4" },
+  { key: "ipv6", name: "IPv6" },
 ]
 
 /**
  * Whether this server routes packets that are not its own, per family: a
- * setting, so it is drawn as one — a picture of what it carries and for
- * whom, then a switch row on a hairline for each family, changed as a draft
- * and written by the page's save bar — where it stood mid-page as two
- * half-width blocks with a sentence each and three footnotes.
+ * setting, so it is drawn as one — a sentence of what needs it, then a
+ * switch row on a hairline for each family with what it is doing under its
+ * name, changed as a draft and written by the page's save bar — where it
+ * stood mid-page as two half-width blocks with a sentence each and three
+ * footnotes.
  *
- * What depends on forwarding is in the picture as the products it is,
+ * What depends on forwarding is named first, as the products it is,
  * because a switch that silently breaks Docker's networks is the one an
  * operator flips once; turning one off is refused while something needs it,
  * and the refusal is drawn before it is asked: the switch stays, disabled,
@@ -98,7 +99,7 @@ export function ForwardingSettings({
       error={error}
     >
       <SettingSection title="Forwarding" status={settingStatus({ dirty: changed.length > 0 })}>
-        <ForwardingPicture forwarding={forwarding} />
+        <NeededBy forwarding={forwarding} />
         <div className="min-w-0 divide-y divide-hairline">
           {FAMILIES.map(({ key, name }) => (
             <FamilyRow
@@ -150,96 +151,40 @@ export function ForwardingSettings({
 }
 
 /**
- * What the setting is, drawn: each family arriving, this server passing it
- * on or not, and what stops working without it. A family's line moves while
- * the kernel's own counter says datagrams are being forwarded, is still when
- * it is on and idle, amber where a device's own switch keeps its traffic
- * out, and dashed when the family is off.
+ * What needs forwarding, as one sentence over the switches: each thing on
+ * this server that stops reaching beyond it without the setting, as the
+ * product it is, with the families it needs. A wiring picture of each
+ * family arriving and passing on stood here until 0.9.22 (#721); what each
+ * family is doing is now its row's second line.
  */
-function ForwardingPicture({ forwarding }: { forwarding: NetworkForwarding }) {
-  const start = useMemo<WireFlowNode[]>(
-    () =>
-      FAMILIES.map(({ key, name, short }) => {
-        const state = forwarding[key]
-        const reading = forwardingReading(state)
-        const stuck = state.health?.disabled ?? []
-        return {
-          id: key,
-          name: `${name}: ${reading.label}`,
-          mark: (size) => (
-            <WireMark tone="logo" size={size}>
-              <span className="numeric font-mono text-micro">{short}</span>
-            </WireMark>
-          ),
-          eyebrow: name,
-          title: (
-            <span className={reading.tone === "warning" ? "text-warning" : undefined}>
-              {reading.word}
-            </span>
-          ),
-          hint:
-            [
-              stuck.length > 0 && `not from ${stuck.join(", ")}`,
-              reading.rate,
-              state.enabled && state.persisted && "set at boot",
-            ]
-              .filter(Boolean)
-              .join(" · ") || undefined,
-          line: lineOf(state),
-        }
-      }),
-    [forwarding],
-  )
-  const end = useMemo<WireFlowNode[]>(
-    () =>
-      forwardingNeeds(forwarding).map(({ need, ipv4, ipv6 }) => {
+function NeededBy({ forwarding }: { forwarding: NetworkForwarding }) {
+  const needs = forwardingNeeds(forwarding)
+  if (needs.length === 0)
+    return <p className="text-hint text-muted-foreground">Nothing on this server needs it.</p>
+  return (
+    <p data-slot="forwarding-needs" className="text-hint text-muted-foreground">
+      Needed by{" "}
+      {needs.map(({ need, ipv4, ipv6 }, index) => {
         const product = needProduct(need)
         const families = FAMILIES.filter(({ key }) => (key === "ipv4" ? ipv4 : ipv6))
-        const states = families.map(({ key }) => forwarding[key])
-        return {
-          id: `need:${need}`,
-          name: need,
-          mark: (size) => (
-            <WireMark tone="logo" size={size}>
-              {product ? <ProductGlyph id={product} /> : <Bridge aria-hidden />}
-            </WireMark>
-          ),
-          title: sentenceCase(need),
-          hint: families.map(({ name }) => name).join(" and "),
-          line: states.every((state) => state.enabled)
-            ? {
-                state: "up",
-                moving: states.some((state) => state.health?.status === "forwarding"),
-              }
-            : { state: "down" },
-        }
-      }),
-    [forwarding],
+        return (
+          <span key={need}>
+            {index > 0 && (index === needs.length - 1 ? " and " : ", ")}
+            <span className="inline-flex items-center gap-1 align-top text-foreground">
+              {product ? (
+                <ProductGlyph id={product} className="size-3.5" />
+              ) : (
+                <Bridge aria-hidden className="size-3.5" />
+              )}
+              {sentenceCase(need)}
+            </span>{" "}
+            ({families.map(({ name }) => name).join(" and ")})
+          </span>
+        )
+      })}
+      .
+    </p>
   )
-  const on = forwarding.ipv4.enabled || forwarding.ipv6.enabled
-  return (
-    <WireFlow
-      className="pb-2"
-      start={{ title: "Arrives as", nodes: start, heading: "always" }}
-      hub={{
-        mark: <WireHost />,
-        eyebrow: "This server",
-        title: on ? "Passes it on" : "Keeps to its own",
-      }}
-      end={{
-        title: "Needed by",
-        nodes: end,
-        heading: "always",
-        empty: <span className="text-body text-muted-foreground">Nothing here needs it</span>,
-      }}
-    />
-  )
-}
-
-function lineOf(state: ForwardingFamily): WireLine {
-  if (!state.available || !state.enabled) return { state: "down" }
-  if (state.health?.status === "partial") return { state: "warning" }
-  return { state: "up", moving: state.health?.status === "forwarding" }
 }
 
 function FamilyRow({
@@ -275,25 +220,46 @@ function FamilyRow({
       `${health.forwarded.toLocaleString("en-US")} forwarded since the kernel started counting.`,
   ].filter((note): note is string => Boolean(note))
   const reading = forwardingReading(state)
+  const stuck = state.health?.disabled ?? []
   return (
+    // One height with and without the note beside the name: the note's button
+    // stands a pixel over the name's line, and the row's floor is above both.
     <div
       data-slot="forwarding-row"
-      className="flex min-h-12 min-w-0 items-center justify-between gap-6 py-2"
+      className="flex min-h-14 min-w-0 items-center justify-between gap-6 py-2"
     >
-      <p className="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">
-        <span id={titleId}>{name} forwarding</span>
-        {notes.length > 0 && (
-          <InfoTip label={`About ${name} forwarding`}>
-            <span className="block space-y-1.5 text-left">
-              {notes.map((note) => (
-                <span key={note} className="block">
-                  {note}
-                </span>
-              ))}
-            </span>
-          </InfoTip>
-        )}
-      </p>
+      <div className="min-w-0">
+        <p className="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">
+          <span id={titleId}>{name} forwarding</span>
+          {notes.length > 0 && (
+            <Explain label={`About ${name} forwarding`}>
+              <span className="block space-y-1.5 text-left">
+                {notes.map((note) => (
+                  <span key={note} className="block">
+                    {note}
+                  </span>
+                ))}
+              </span>
+            </Explain>
+          )}
+        </p>
+        <p
+          data-slot="forwarding-reading"
+          className={cn(
+            "truncate text-hint text-muted-foreground",
+            reading.tone === "warning" && "text-warning",
+          )}
+        >
+          {[
+            reading.word,
+            stuck.length > 0 && `not from ${stuck.join(", ")}`,
+            reading.rate,
+            state.enabled && state.persisted && "set at boot",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      </div>
       {admin ? (
         <Switch
           className="shrink-0"

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // Compose, as a thing you can watch happen.
@@ -49,6 +51,9 @@ type ComposeStep struct {
 // leaves the old container running forever, owned by a stack that no longer
 // describes it, and nothing in any UI ever mentions it again.
 func composeSteps(action ComposeAction, service string) ([]ComposeStep, error) {
+	if service != "" && !ValidComposeService(service) {
+		return nil, fmt.Errorf("%q is not a compose service name", service)
+	}
 	svc := func(args []string) []string {
 		if service != "" {
 			return append(args, service)
@@ -88,6 +93,14 @@ func composeSteps(action ComposeAction, service string) ([]ComposeStep, error) {
 	}
 }
 
+// KnownComposeAction says whether action is one compose is run for
+// (composeSteps), so a name a request gave is held to them before it names
+// anything, an audit entry among them.
+func KnownComposeAction(action ComposeAction) bool {
+	_, err := composeSteps(action, "")
+	return err == nil
+}
+
 // The actions beyond the six compose.go already had.
 const (
 	ComposeBuild    ComposeAction = "build"
@@ -100,15 +113,13 @@ const (
 // The returned exit code is that of the last step; a step that fails stops the
 // sequence, because "pull failed, now recreating anyway" is the one thing an
 // update must not do.
-func (c *Client) RunComposeStream(ctx context.Context, dir string, action ComposeAction, service string, out chan<- LogLine) (int, error) {
+func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, action ComposeAction, service string, out chan<- LogLine) (int, error) {
 	defer c.forgetDiskUsage()
-	if !dirExists(dir) {
-		return -1, os.ErrNotExist
-	}
 	steps, err := composeSteps(action, service)
 	if err != nil {
 		return -1, err
 	}
+	dir := filepath.Clean(project.Dir)
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 
@@ -116,11 +127,13 @@ func (c *Client) RunComposeStream(ctx context.Context, dir string, action Compos
 		if len(steps) > 1 {
 			out <- LogLine{Stream: "status", Text: fmt.Sprintf("[%d/%d] %s", i+1, len(steps), step.Label)}
 		}
-		environment := append(os.Environ(), "COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
-		base, err := composePortBase(dir, environment)
+		// Checked again before every step: the first may have been a pull
+		// that took minutes, and the files are the ones on disk now.
+		base, err := project.composeBase()
 		if err != nil {
 			return -1, err
 		}
+		environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
 		code, err := runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error {
 			select {
 			case out <- line:
@@ -328,6 +341,42 @@ func ComposeFileFor(stack *ComposeStack) (string, error) {
 	return "", os.ErrNotExist
 }
 
+// MaxOtherComposeFiles and MaxOtherComposeBytes bound what is read of a
+// stack's other files, for a deploy's preview and the record a deploy keeps:
+// as many files as a project may run with (ComposeProject.Check), and in all
+// no more than one file the editor opens. Labels name the files, and a
+// label can name any number of any size; past these the rest are named
+// unread rather than read.
+const (
+	MaxOtherComposeFiles = maxComposeProjectFiles - 1
+	MaxOtherComposeBytes = maxComposeRead
+)
+
+// OtherComposeFiles are the files a stack is started with after the one
+// ComposeFileFor names, in compose's order, a relative one joined to the
+// stack's folder.
+func OtherComposeFiles(stack *ComposeStack) []string {
+	out := []string{}
+	if stack == nil {
+		return out
+	}
+	first := true
+	for _, file := range stack.ConfigFiles {
+		if file == "" {
+			continue
+		}
+		if first {
+			first = false
+			continue
+		}
+		if !filepath.IsAbs(file) && stack.WorkingDir != "" {
+			file = filepath.Join(stack.WorkingDir, file)
+		}
+		out = append(out, file)
+	}
+	return out
+}
+
 // ComposeValidation is the result of asking compose whether a file makes
 // sense, before it is written over one that currently works.
 type ComposeValidation struct {
@@ -472,14 +521,67 @@ func (b *boundedComposeBuffer) Write(value []byte) (int, error) {
 // The file is fed on stdin, so a syntax error never touches disk and a valid
 // edit is never half-written. `--project-directory` keeps relative paths and
 // the `.env` file resolving against the real stack directory, which they would
-// not do for a file compose thinks came from nowhere.
+// not do for a file compose thinks came from nowhere. The dashboard's own
+// COMPOSE_* variables are left out, as every run leaves them out: its
+// COMPOSE_ENV_FILES or COMPOSE_PROFILES answered for a file no run reads so.
 func (c *Client) ValidateCompose(ctx context.Context, dir, content string) (*ComposeValidation, error) {
+	return validateOnStdin(ctx, dir, []string{"compose", "--project-directory", dir, "-f", "-"}, composeEnvironment(), content)
+}
+
+// ValidateStackCompose is ValidateCompose for one of a stack's own files,
+// read with the rest of what the stack is run with: its project name, its
+// other -f files in their order and its --env-file, the edit taking the
+// file's place (editing). Validated alone, a file an override completes (the
+// image set in compose.prod.yaml) was refused as having neither image nor
+// build, and a ${VAR:?} its --env-file sets as unset, so a correct edit could
+// not be saved without forcing it; and the check said nothing of what Deploy
+// would then read. A project that does not check out (StackProject's Check)
+// is an invalid answer saying why, not an error: it is what Deploy refuses.
+func (c *Client) ValidateStackCompose(ctx context.Context, project ComposeProject, editing, content string) (*ComposeValidation, error) {
+	base, err := project.composeBase()
+	if err != nil {
+		message := err.Error()
+		if errors.Is(err, os.ErrNotExist) {
+			message = "the stack's folder " + project.Dir + " is not on disk"
+		}
+		return &ComposeValidation{Valid: false, Error: message, Services: []string{}}, nil
+	}
+	dir := filepath.Clean(project.Dir)
+	if !filepath.IsAbs(editing) {
+		editing = filepath.Join(dir, editing)
+	}
+	return validateOnStdin(ctx, dir, stdinInPlaceOf(base, filepath.Clean(editing)), composeEnvironment(), content)
+}
+
+// stdinInPlaceOf is a checked compose argv with the file being edited read
+// from stdin instead, where it stands among the -f files; one the stack is
+// not run with is read first, as the folder's own file is.
+func stdinInPlaceOf(base []string, editing string) []string {
+	out := slices.Clone(base)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == "-f" && out[i+1] == editing {
+			out[i+1] = "-"
+			return out
+		}
+	}
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == "--project-directory" {
+			return slices.Insert(out, i+2, "-f", "-")
+		}
+	}
+	return append(out, "-f", "-")
+}
+
+// validateOnStdin runs `config` three times over base with content on stdin:
+// whether it parses, the services it declares, and the file as compose reads
+// it, in environment.
+func validateOnStdin(ctx context.Context, dir string, base, environment []string, content string) (*ComposeValidation, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	run := func(args ...string) (string, string, error) {
-		cmd := exec.CommandContext(ctx, "docker", args...)
-		cmd.Dir = dir
+		cmd := hostexec.CommandInDir(ctx, dir, "docker", args...)
+		cmd.Env = environment
 		cmd.Stdin = strings.NewReader(content)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
@@ -488,20 +590,19 @@ func (c *Client) ValidateCompose(ctx context.Context, dir, content string) (*Com
 		return stdout.String(), stderr.String(), err
 	}
 
-	base := []string{"compose", "--project-directory", dir, "-f", "-"}
-	out, errOut, err := run(append(base, "config", "--quiet")...)
+	out, errOut, err := run(append(slices.Clone(base), "config", "--quiet")...)
 	if err != nil {
 		return &ComposeValidation{Valid: false, Error: cleanComposeError(errOut, err), Services: []string{}}, nil
 	}
 	v := &ComposeValidation{Valid: true, Services: []string{}}
-	if names, _, err := run(append(base, "config", "--services")...); err == nil {
+	if names, _, err := run(append(slices.Clone(base), "config", "--services")...); err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(names), "\n") {
 			if line = strings.TrimSpace(line); line != "" {
 				v.Services = append(v.Services, line)
 			}
 		}
 	}
-	if full, _, err := run(append(base, "config")...); err == nil {
+	if full, _, err := run(append(slices.Clone(base), "config")...); err == nil {
 		v.Normalised = full
 	}
 	_ = out
@@ -669,11 +770,35 @@ func WriteComposeFileChecked(path, content string, expected *string) error {
 		previous = current
 	}
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-		if err := os.WriteFile(path+".bak", previous, info.Mode().Perm()); err != nil {
+		if err := keepPrevious(path+".bak", previous, info.Mode().Perm()); err != nil {
 			return err
 		}
 	}
 	return os.Rename(tmpName, path)
+}
+
+// keepPrevious writes the kept copy through a temporary file renamed over it.
+// A write straight to the name followed a link left there, and wrote the old
+// compose file wherever the link pointed, outside the folder and the roots
+// the compose file itself was held to; a rename replaces the link instead.
+func keepPrevious(path string, content []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".compose-bak-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, mode); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // A native writer can replace a config with a FIFO after the editor opens it.
@@ -766,6 +891,51 @@ services:
 `
 }
 
+// ServiceHashes is Compose's own hash of each service the project enables,
+// `docker compose config --hash "*"`: what `up` compares with the hash it
+// labelled each container with to decide on a recreate. It is run with the
+// project's own name, files and env files, so it resolves includes, extends,
+// profiles and variables as `up` will, and says only a hash per service,
+// never a value.
+func (c *Client) ServiceHashes(ctx context.Context, project ComposeProject) (map[string]string, error) {
+	base, err := project.composeBase()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	dir := filepath.Clean(project.Dir)
+	environment := composeEnvironment()
+	// A container made after a port conflict was made with the dashboard's
+	// port override on top of the stack's files, and its hash counts the
+	// ports the override chose; hashed without it, every such service read as
+	// a recreate that `up` would not do.
+	if override := filepath.Join(dir, ".just-dashboard-ports.yml"); currentPortOverride(ctx, dir, base, environment, override) {
+		base = append(base, "-f", override)
+	}
+	cmd := hostexec.CommandInDir(ctx, dir, "docker", append(base, "config", "--hash", "*")...)
+	cmd.Env = environment
+	stdout, stderr := &boundedComposeBuffer{limit: 1 << 20}, &boundedComposeBuffer{limit: 64 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Run(); err != nil {
+		return nil, errors.New(cleanComposeError(stderr.String(), err))
+	}
+	return parseServiceHashes(stdout.String()), nil
+}
+
+// parseServiceHashes reads `config --hash` output: a service and its hash on
+// each line. Anything else on a line is not a hash Compose wrote.
+func parseServiceHashes(out string) map[string]string {
+	hashes := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && len(fields[1]) >= 32 && isHex(fields[1]) {
+			hashes[fields[0]] = fields[1]
+		}
+	}
+	return hashes
+}
+
 // DeclaredServices asks the compose file what services it defines.
 //
 // This is the one fact the container list cannot supply: a service that is in
@@ -773,14 +943,15 @@ services:
 // and it is exactly what "I deployed it and nothing happened" looks like. Read
 // on demand rather than in the stack list, because it costs a subprocess per
 // stack and the list polls.
-func (c *Client) DeclaredServices(ctx context.Context, dir string) ([]string, error) {
-	if !dirExists(dir) {
-		return nil, os.ErrNotExist
+func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) ([]string, error) {
+	base, err := project.composeBase()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "compose", "config", "--services")
-	cmd.Dir = dir
+	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(base, "config", "--services")...)
+	cmd.Env = composeEnvironment()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

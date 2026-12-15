@@ -3,6 +3,7 @@ package netx
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -140,4 +141,77 @@ func fixture(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// The shorthands below are the tests' way into reads production makes in
+// their checked or fuller form (fetchListWith, checkedBlocklist,
+// RecoverNetworkBootStandalone and the like); they live here because only
+// tests call them.
+
+// fetchList gets the networks of a country or feed list, merged.
+func fetchList(ctx context.Context, kind string, countries []string, url string) ([]netip.Prefix, error) {
+	r, err := fetchListWith(ctx, kind, countries, url, fetchOptions{})
+	return r.nets, err
+}
+
+// writeBlocklistCache stores a fetched list, one network per line.
+func writeBlocklistCache(dir string, id int, nets []netip.Prefix) error {
+	return writeFileAtomic(blocklistFile(dir, id), blocklistCacheBytes(nets), 0o644)
+}
+
+// readBlocklist is readBlocklistChecked without the cache's health.
+// Rendering uses checkedBlocklist and refuses unhealthy data.
+func readBlocklist(dir string, id int) []netip.Prefix {
+	nets, _ := readBlocklistChecked(dir, id)
+	return nets
+}
+
+// blocklistEntries is what a blocklist drops: a manual list's own entries, or a
+// fetched list's cache.
+func blocklistEntries(dir string, bl BlocklistSpec) []netip.Prefix {
+	if bl.Kind == "manual" {
+		var out []netip.Prefix
+		for _, raw := range bl.Entries {
+			if p, err := ParsePrefix(raw); err == nil {
+				out = append(out, p)
+			}
+		}
+		return mergePrefixes(out)
+	}
+	return cachedBlocklist(dir, bl.ID)
+}
+
+// cachedBlocklist returns a list's networks, merged. The slice is shared with
+// the memo and must not be changed.
+func cachedBlocklist(dir string, id int) []netip.Prefix {
+	nets, _ := checkedBlocklist(dir, id)
+	return nets
+}
+
+// nativeNetworkdVerifyDomains is nativeNetworkdVerifyDomainPolicy over a
+// profile's bytes.
+func nativeNetworkdVerifyDomains(data []byte, intent NativeIntent, search, routes []nativeNetworkdDomain) ([]string, error) {
+	policy, err := nativeNetworkdDomainPolicy(data)
+	if err != nil {
+		return nil, err
+	}
+	return nativeNetworkdVerifyDomainPolicy(policy, intent, search, routes)
+}
+
+// RecoverNetworkBoot is RecoverNetworkBootStandalone without its own
+// executor, so the test's recorder answers the commands recovery runs.
+func RecoverNetworkBoot(ctx context.Context, dir, id string) error {
+	return recoverNetwork(ctx, dir, id, true)
+}
+
+// renderAll is renderAllWithGateway rendering the gateway from the spec, as
+// commit does.
+func (s *Service) renderAll(sp *Spec) (rendered, error) {
+	return s.renderAllWithGateway(sp, nil)
+}
+
+// renderUnit is renderUnitWith for a spec without shaping deletes or bridge
+// commands.
+func renderUnit(paths Paths, admission bool, recovery ...bool) string {
+	return renderUnitWith(paths, admission, nil, nil, recovery...)
 }

@@ -147,9 +147,26 @@ func oneBool(key string) func(map[string]any) (any, error) {
 
 // busy is the refusal for a second job of kind while one runs.
 func (p *patch) busy(ctx context.Context, kind string) error {
-	if j, ok := p.svc.RunningJob(ctx, kind); ok {
+	if j, ok, err := p.svc.RunningJob(ctx, kind); err != nil {
+		return err
+	} else if ok {
 		return accountlink.RefuseWith(accountlink.ReasonBusy, "%s is already running here, since %s",
 			kind, j.StartedAt.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
+// rebooting is the refusal for an upgrade while a reboot job runs, from its
+// command until the host goes down or ten minutes after asking: an upgrade
+// started then is cut off halfway by the shutdown, the half-installed
+// packages the reboot itself avoids.
+func (p *patch) rebooting(ctx context.Context) error {
+	if j, ok, err := p.svc.RunningJob(ctx, KindHostReboot); err != nil {
+		return err
+	} else if ok {
+		return accountlink.RefuseWith(accountlink.ReasonBusy,
+			"a reboot of this server is under way, since %s; an upgrade now would be cut off halfway",
+			j.StartedAt.UTC().Format(time.RFC3339))
 	}
 	return nil
 }
@@ -163,13 +180,8 @@ func (p *patch) runUpgrade(ctx context.Context, c accountlink.CommandContext, v 
 	if err := p.busy(ctx, c.Kind); err != nil {
 		return accountlink.Answer{}, err
 	}
-	// A reboot job runs from its command until the host goes down, or ten
-	// minutes after asking: an upgrade started then is cut off halfway by
-	// the shutdown, the half-installed packages the reboot itself avoids.
-	if j, ok := p.svc.RunningJob(ctx, KindHostReboot); ok {
-		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonBusy,
-			"a reboot of this server is under way, since %s; an upgrade now would be cut off halfway",
-			j.StartedAt.UTC().Format(time.RFC3339))
+	if err := p.rebooting(ctx); err != nil {
+		return accountlink.Answer{}, err
 	}
 	if err := p.host.Spend(c); err != nil {
 		return accountlink.Answer{}, err

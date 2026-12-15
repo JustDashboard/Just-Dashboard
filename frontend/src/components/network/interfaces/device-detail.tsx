@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { get } from "@/lib/api"
 import type { NetworkLinkDetail, NetworkReading } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -9,7 +10,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Tag } from "@/components/tag"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { errorRows } from "./device-reading"
 
 /**
@@ -43,7 +44,7 @@ function DetailBody({
   return (
     <>
       {d && (
-        <NetworkReadWarning
+        <StaleNotice
           error={detail.error}
           refresh={detail.refresh}
           lastSuccess={detail.lastSuccess}

@@ -15,7 +15,7 @@ import { SearchInput } from "@/components/search-input"
 import { EmptyNote, Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -176,22 +176,18 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
       }
     >
       <div className="space-y-3">
-        <div className="-mx-4 -mt-4 flex border-b border-hairline px-2">
-          <button
-            type="button"
-            className={tabClasses(mode === "clone", "h-9")}
-            onClick={() => setMode("clone")}
-          >
-            Clone from a URL
-          </button>
-          <button
-            type="button"
-            className={tabClasses(mode === "init", "h-9")}
-            onClick={() => setMode("init")}
-          >
-            Start an empty one
-          </button>
-        </div>
+        <ViewTabs
+          mode="buttons"
+          size="sm"
+          label="Repository source"
+          className="-mx-4 -mt-4 border-b border-hairline px-2"
+          value={mode}
+          onValueChange={setMode}
+          views={[
+            { key: "clone", label: "Clone from a URL" },
+            { key: "init", label: "Start an empty one" },
+          ]}
+        />
 
         {error && (
           <Notice title={mode === "clone" ? "The clone failed" : "git refused"} tone="danger">

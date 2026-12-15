@@ -100,22 +100,25 @@ export function gutterCh(lines: number): number {
  * draws a line's text (a highlighter); without it the line is plain.
  * `wrap` breaks a long line under itself instead of scrolling sideways.
  * `rule` hairlines a line off the one above (a Dockerfile's new build stage),
- * so a file reads as the parts it is.
+ * so a file reads as the parts it is. `start` numbers an excerpt as its file does.
  */
 export function CodeLines({
   lines,
   render,
   wrap = true,
   rule,
+  start = 1,
   className,
 }: {
   lines: string[]
   render?: (line: string, index: number) => React.ReactNode
   wrap?: boolean
   rule?: (index: number) => boolean
+  /** The first line's number, for an excerpt that keeps its file's numbers. */
+  start?: number
   className?: string
 }) {
-  const gutter = gutterCh(lines.length)
+  const gutter = gutterCh(start + lines.length - 1)
   return (
     <span className={cn("block", !wrap && "min-w-max", className)}>
       {lines.map((line, index) => (
@@ -129,7 +132,7 @@ export function CodeLines({
             className="numeric shrink-0 pr-3 text-right text-faint select-none"
             style={{ width: `${gutter + 3}ch` }}
           >
-            {index + 1}
+            {start + index}
           </span>
           <span
             className={cn("min-w-0", wrap ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre")}

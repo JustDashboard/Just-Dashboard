@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
-import { bytes } from "@/lib/format"
+import { bytes, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayNAT, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Cidr } from "@/components/address"
+import { Cidr, cidrText } from "@/components/address"
 import { flowOf } from "@/components/network/gateway/evidence"
 import {
   EntryEvidence,
@@ -34,7 +34,6 @@ import {
 import { STATE_COLUMN, arrivalDevices } from "@/components/network/gateway/forwards"
 import { ImpactList, useGatewayPreview } from "@/components/network/gateway/impacts"
 import {
-  compact,
   natMode,
   natRequest,
   natWord,
@@ -72,7 +71,8 @@ export function NATList({
   const { can } = useAuth()
   const wide = useBreakpoint("sm")
   const [busy, setBusy] = useState<number>()
-  const label = (n: GatewayNAT) => `${n.source} out through ${n.interface}`
+  // The source as the row shows it, a host route without its /32.
+  const label = (n: GatewayNAT) => `${cidrText(n.source)} out through ${n.interface}`
   const toggle = (n: GatewayNAT, enabled: boolean) => {
     if (!enabled) {
       confirm({
@@ -129,7 +129,7 @@ export function NATList({
               />
             )
           const carried = {
-            packets: compact(n.packets + (n.inPackets ?? 0)),
+            packets: compactCount(n.packets + (n.inPackets ?? 0)),
             bytes: bytes(n.bytes + (n.inBytes ?? 0)),
           }
           return (
@@ -149,7 +149,13 @@ export function NATList({
                   <span className="font-mono">{n.interface}</span>
                 </span>
               }
-              verb={owner ? `Open ${owner.name} on the VPN page` : `Edit ${label(n)}`}
+              // The name holds the row's own words, source → device, as its
+              // reader sees them (WCAG 2.5.3); who made it is the line under.
+              verb={
+                owner
+                  ? `Open ${cidrText(n.source)} → ${n.interface} on the VPN page`
+                  : `Edit ${cidrText(n.source)} → ${n.interface}`
+              }
               href={owner ? "/network/vpn" : undefined}
               description={
                 owner

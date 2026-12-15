@@ -13,8 +13,8 @@ import {
 import { useOtherEnvironments } from "@/components/docker/use-other-environments"
 
 /**
- * Who each container belongs to, as the Containers list and the rail beside a
- * container both say it, so the two cannot name one project two ways.
+ * Who each container belongs to, as the Containers list says it and its
+ * project menu groups it.
  *
  * A deployment's containers are labelled with its environment, and the fleet
  * says which project's production that is; a staging or preview environment
@@ -40,5 +40,5 @@ export function useContainerOwners(containers: Container[]) {
     (c: Container): ContainerOwner => owners.get(c.id) ?? ownerOf(c, environments, { own, others }),
     [owners, environments, own, others],
   )
-  return { own, ownerFor }
+  return { own, ownerFor, others }
 }

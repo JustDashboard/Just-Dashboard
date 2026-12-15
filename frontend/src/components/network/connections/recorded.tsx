@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useMemo } from "react"
 import { get } from "@/lib/api"
@@ -12,7 +13,7 @@ import { ClockRewind } from "@/components/icons"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import {
   Select,
   SelectContent,
@@ -89,7 +90,7 @@ export function RecordedConnections({
         {search}
       </div>
       {report.data && (
-        <NetworkReadWarning
+        <StaleNotice
           error={report.error}
           refresh={report.refresh}
           lastSuccess={report.lastSuccess}

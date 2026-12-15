@@ -106,7 +106,17 @@ socket-activated service's port.
   first; the non-listening sockets (the first 200); its threads by processor time (the first 200); and
   its environment. **The environment carries credentials, so the route masks credential-shaped values
   (`dockerx.RedactEnv`, the container rule) for anybody without `system.admin`, and always for the
-  dashboard's own process**, whose environment holds the master key. Every block carries `ready` false
+  dashboard's own process**, whose environment holds the master key. Below `system.admin` its `argv`
+  is read by the container's command rule (`dockerx.MaskCommandWords`).
+- **A command line is withheld below `system.admin` as a container's is.** `--password x`,
+  `PGPASSWORD=x`, `redis-cli -a x` and a URL's password become `dockerx.RedactedEnvValue`
+  (`dockerx.MaskCommandText`, rules in [Docker](docker-files-logs.md)). This covers the process list
+  and inventory, a process's detail, the ancestors and children of its tree, and a port owner's
+  command line on `GET /ports` and its history. A process's `name` is read the same way: gopsutil
+  takes it from argv[0] when the kernel's 15-character name is cut short, so a process that rewrote
+  its title (`setproctitle`, Node's `process.title`) carries its arguments in it. The inventory
+  withholds before `?q=` is matched, so a search cannot test a guess at a password. The rule is
+  linear in a line's length, so an argv any local user writes cannot slow the list. PM2's list carries no arguments, only the script's path. Every block carries `ready` false
   where the account cannot read it, and every list is a list. `InspectAt` reads under any root, so
   `inspect_test.go` runs it over a directory laid out as `/proc`.
 - `PUT /processes/{pid}/oom` sets the out-of-memory killer's bias (−1000…1000) by writing
@@ -208,13 +218,15 @@ socket-activated service's port.
   unit routes, and "run now" is `start` on the service the timer activates. The unit's page offers
   reload only when `systemctl show` reports `CanReload=yes`.
 - **A unit's environment is masked below `system.admin`.** `GET /systemd/{name}` rewrites the
-  `Environment` property for anybody without `system.admin`: each entry whose name
-  `dockerx.IsSecretEnvKey` matches has its value replaced with `dockerx.RedactedEnvValue`, the rule
-  a container's and a process's environment use. `procs.SplitEnvironment` reads systemd's format
+  `Environment` property for anybody without `system.admin`: each entry `dockerx.IsSecretEnv`
+  matches (a credential-shaped name, or a URL's password in the value) has its value replaced with
+  `dockerx.RedactedEnvValue`, the rule a container's and a process's environment use. `procs.SplitEnvironment` reads systemd's format
   (space-separated, an entry with a space, quote or control character double-quoted with C-style
   escapes) and `JoinEnvironment` writes it back the same way, so the masked property still parses;
-  a list with nothing to hide is returned byte for byte. Commands (`ExecStart` and the rest) are not
-  masked.
+  a list with nothing to hide is returned byte for byte. `ExecStart` and the other `Exec*`
+  properties, and a mount's `What`, `Options` (a CIFS `password=`) and `LogExtraFields`, are read by
+  the container's command rule (`dockerx.MaskCommandText`); every `SetCredential*` value is
+  withheld whole.
 - The service page (`/processes/services/{unit}`, "Service" in the assistant's change links) reads
   three more things, all `read`:
   - `GET /systemd/{name}/files` (`Systemd.Files`) is `{files: [{path, dropIn, content, size,
@@ -230,9 +242,12 @@ socket-activated service's port.
     rule (whitespace around `=`, quoting and backslash continuations as systemd reads them; a
     continued line that had something hidden is written as one line and the lines it continued onto
     left blank, so line numbers still match the host's) and hides every `SetCredential=` value,
-    which is a credential in plain text whatever its name; `EnvironmentFile=`, `PassEnvironment=`
-    and `LoadCredential=` name files and variables and are left alone. A file with nothing to hide
-    is unchanged.
+    which is a credential in plain text whatever its name, and reads `ExecStart=` and the other
+    `Exec*=`, `What=`, `Options=` and `LogExtraFields=` lines by the container's command rule,
+    continuations as one line; `EnvironmentFile=`, `PassEnvironment=` and `LoadCredential=` name
+    files and variables and are left alone. A file with nothing to hide is unchanged; one that had
+    something hidden reports the withheld text's `size`, since the real one would say how long
+    the hidden value is.
   - `GET /systemd/{name}/security` (`Systemd.Security`) is `{available, score?, verdict?, checks:
     [{name, field, description, set, exposure}], reason?}`: `systemd-analyze security --json=short`
     for the checks (`set` and `exposure` null where systemd gives null; most exposing first, nulls
@@ -266,6 +281,15 @@ socket-activated service's port.
     `persistent` the limits last until the next boot. Audited `systemd.set-property` with the fields
     given, `persistent` and the exit code.
 - User cron inventory and edits run the host's `crontab` through `hostexec.CommandOnHost`.
+  Below `system.admin`, `GET /cron/user/{user}` and `/cron/system` withhold credentials
+  (`procs.MaskCrontab`): a variable as a container's environment is, each job's command line as a
+  container's command is, and the raw text line for line, comments included (`#PGPASSWORD=…`, a
+  commented-out job) and every line the parser did not reach (after one over 64 KiB). The revision
+  becomes the withheld text's hash, since the real one would check a guess; saving needs
+  `system.admin`, so nothing withheld is written back, and `PUT /cron/user/{user}` refuses a
+  crontab holding the placeholder (`dockerx.HoldsMask`) all the same. The server map's scheduled
+  items (`GET /map`, any reader) carry a cron job's command withheld the same way before it is cut
+  to its first 57 characters, at a character's boundary.
   Per-job enable, disable, edit, add and remove are edits to the crontab's text made in the browser
   (`lib/crontab.ts`: only the job's own line and the comment the parser attached to it change) and
   written back through the same wholesale `PUT`, so the row controls and the text editor are two
@@ -508,6 +532,27 @@ The private server uses an empty config and stays alive until package cleanup, a
 last-session exit racing the next test's connection.
 Startup-timeout failures include bounded PTY output to distinguish launch failures from slow discovery.
 
+A legacy tmux session's options (its title, folder, favourite and colour, its `default-command`, and
+the display options) are written in order (`optionWrites`, `manager.go`). `Create` writes its
+options in the background and retries for about two seconds while tmux starts, and `Reattach` writes
+its display options the same way. `SetMeta` writes a change and hands any write that failed to the
+same retry: for about two seconds on a session this process holds, and for one try on one it does
+not, where the change still answers that it could not confirm it was stored. Every write and every
+retry sets the value last asked for, and waits its turn, which it holds across the
+`tmux set-option`. A retry still waiting, or a first write slow to reach tmux, therefore cannot put
+an older title back over a rename; tmux is what a restart reads, so the old name would otherwise
+have come back. Recording a change never waits on a write in flight, and a write waits for its turn
+only as long as its caller's context allows. The retry is also what lands a change whose writes gave
+up behind an older change's, which could otherwise leave tmux on parts of both, such as the older
+title and the newer folder, or on the older change whole. It is best effort: each write in a try has
+up to ten seconds to get its turn and run, and the retry ends after eight tries, or sooner once this
+process does not hold the session. `SetMeta` changes the listing's copy in the step that records the
+values, so two changes at once cannot leave the listing on one and tmux on the other; an empty title
+is an older exception, which the listing ignores and tmux clears. No route reaches these writes
+today: the terminal API neither creates nor reattaches tmux sessions, and its renames go to held
+windows. The tests in `organise_test.go` that hold the order put a gate in front of tmux
+(`gateTmux`) to hold, refuse once and log a write.
+
 **A line can be run to its end, with nobody at the keyboard.** The assistant's `run_command`
 (`term.Manager.RunCommand`, `command.go`) is the terminal's way of running one line rather than a window: the
 same account and shell (`JD_TERMINAL_USER`, `JD_TERMINAL_SHELL` or the account's), `<shell> -l -c <line>`, through
@@ -693,7 +738,12 @@ is `internal/sockstat`, shared with the opt-in socket history; nothing here depe
 changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
 read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
 Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
-no connections, which would read every process as a measured zero. A socket bound to a device has the
+no connections, which would read every process as a measured zero. A fault in reading the output
+(`takeOrFault`, under `safego.Try`) ends that reading, not the dashboard: it is `unavailable` with the
+reason and answers every scan for fifty seconds (`netFaultPause`), since the same output would most
+likely stop the next read too, and the read after it starts the rates over. The fault is recorded
+under the task "process network reading", so `GET /dashboard/health` and the Overview warn of it for
+half an hour. A socket bound to a device has the
 device after the address, `[fe80::1]%eth0:22` for IPv6 (an IPv6 link-local connection, Tailscale's
 sockets, a VRF's) and `192.0.2.1%eth0:22` for IPv4; `sockstat.Endpoint` reads both, so such a
 connection is counted, and the socket history no longer calls it malformed.
@@ -753,13 +803,15 @@ connection is counted, and the socket history no longer calls it malformed.
   readings at most thirty seconds apart and never waits for one, so minutes-old bytes are never called
   "now"; the metrics recorder's table (`MeasureNetworkOver(WorkloadInterval)`) differences readings up
   to two minutes apart and waits for its own read (bounded by its two-second deadline), because its
-  question is what moved during the minute. Its interface baselines take the same bound.
-- **Cost.** One reading answers every reader for three seconds (`netReuse`), so the table's two-second
-  poll takes a new one every other poll; concurrent scans and an open sheet's detail share it. A scan
-  starts the read beside its `/proc` walk and collects it afterwards without waiting: a read still
-  running leaves the scan the last one if it is under ten seconds old, and otherwise network is not
-  measured. On the development host (≈480 processes, ≈100 connections) one reading costs ≈150 ms
-  wall and ≈180 ms CPU in `ss`, which walks every process's descriptors.
+  question is what moved during the minute; a faulted reading's pause ends before its next tick, so it
+  reads again each minute. Its interface baselines take the same bound.
+- **Cost.** One reading answers every reader for three seconds (`netReuse`; one a fault stopped,
+  fifty), so the table's two-second poll takes a new one every other poll; concurrent scans and an open
+  sheet's detail share it. A scan starts the read beside its `/proc` walk and collects it afterwards
+  without waiting: a read still running leaves the scan the last one if it is under ten seconds old
+  (a faulted one, under ten seconds past its pause), and otherwise network is not measured. On the
+  development host (≈480 processes, ≈100 connections) one reading costs ≈150 ms wall and ≈180 ms CPU
+  in `ss`, which walks every process's descriptors.
 - **Wire.** Rows carry `netRecvRate`, `netSendRate` (bytes per second, omitted unless measured),
   `netReady` and `netNamespace`; groups carry the same rates with `netReady` and `netSource`; the
   detail carries the row fields and its `history` points `netRecv`/`netSend`/`netReady`; the

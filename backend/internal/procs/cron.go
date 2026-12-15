@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -208,6 +209,69 @@ func parseCrontabIn(content string, withUser bool, zone string) *Crontab {
 	return ct
 }
 
+// MaskCrontab hides credentials in a crontab read by someone who may not
+// write it: a variable secret reports, written NAME=placeholder, and what
+// command hides on each job's command line, a disabled job's included. Every
+// other line is read both ways too, a comment's text after its "#" as well:
+// `#PGPASSWORD=…` is a variable put aside, and the parser stops at a line
+// too long for it, so what follows one is no job it parsed. Raw is rewritten
+// line for line, so its line numbers still match the jobs'. The revision
+// becomes the masked text's: a hash of the real file would let a guess at
+// what was hidden be checked against it.
+func MaskCrontab(ct *Crontab, secret func(name, value string) bool, command func(string) string, placeholder string) {
+	text := func(line string) string {
+		return command(maskCronEnvironment(line, secret, placeholder))
+	}
+	jobs := map[int]string{}
+	for i := range ct.Jobs {
+		job := &ct.Jobs[i]
+		job.Command = command(job.Command)
+		job.Raw = command(job.Raw)
+		job.Comment = text(job.Comment)
+		jobs[job.Line] = job.Raw
+	}
+	for i, entry := range ct.Env {
+		ct.Env[i] = text(entry)
+	}
+	for i, comment := range ct.Comment {
+		ct.Comment[i] = text(comment)
+	}
+	lines := strings.Split(ct.Raw, "\n")
+	for i, line := range lines {
+		// The parser's scanner drops a line's carriage return; the file keeps it.
+		body, cr := strings.CutSuffix(line, "\r")
+		if raw, ok := jobs[i+1]; ok {
+			body = raw
+		} else if trimmed := strings.TrimSpace(body); trimmed != "" {
+			// What leads the line (its indent, a comment's "#") and what
+			// trails it are kept as they are, and what is between is read.
+			start := strings.Index(body, trimmed)
+			rest := strings.TrimLeftFunc(strings.TrimPrefix(trimmed, "#"), unicode.IsSpace)
+			body = body[:start+len(trimmed)-len(rest)] + text(rest) + body[start+len(trimmed):]
+		}
+		if cr {
+			body += "\r"
+		}
+		lines[i] = body
+	}
+	ct.Raw = strings.Join(lines, "\n")
+	ct.Revision = contentguard.Revision(ct.Raw)
+}
+
+// maskCronEnvironment is one NAME=value line, its value hidden when secret
+// reports it; anything else is returned as it is.
+func maskCronEnvironment(entry string, secret func(name, value string) bool, placeholder string) string {
+	m := cronEnvironment.FindStringSubmatch(entry)
+	if m == nil {
+		return entry
+	}
+	value := strings.Trim(strings.TrimSpace(m[2]), "\"'")
+	if value == "" || value == placeholder || !secret(m[1], value) {
+		return entry
+	}
+	return entry[:len(entry)-len(m[2])] + placeholder
+}
+
 func hostTimeZone() string {
 	if path, err := os.Readlink(hostexec.HostPath("/etc/localtime")); err == nil {
 		if _, zone, ok := strings.Cut(path, "/zoneinfo/"); ok {
@@ -230,18 +294,14 @@ var cronNicknames = map[string]bool{
 	"@weekly": true, "@daily": true, "@midnight": true, "@hourly": true,
 }
 
-// isCronField reports whether one whitespace-separated token is a plausible
-// schedule field: a number, a star, a symbolic name, or those combined with
-// cron's range, list and step syntax.
+// isCronSchedule reports whether five tokens are a plausible schedule: each a
+// number, a star, a symbolic name, or those combined with cron's range, list
+// and step syntax, within its field's bounds.
 //
 // Rejecting prose here is the point. /etc/cron.d files are mostly explanatory
 // comments, and an English sentence of six or more words otherwise parses as a
 // five-field schedule plus a command — which rendered documentation as if it
 // were a job.
-func isCronField(field string) bool {
-	return validCronField(field, 0, 59, "jan feb mar apr may jun jul aug sep oct nov dec sun mon tue wed thu fri sat")
-}
-
 func isCronSchedule(fields []string) bool {
 	if len(fields) != 5 {
 		return false

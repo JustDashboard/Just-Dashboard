@@ -81,6 +81,12 @@ func TestAPreviewNetworkIsRecognisedByItsName(t *testing.T) {
 	if ownsEvent(dockerx.Event{Type: "container", Name: "jd-e7-r1"}, 7) {
 		t.Error("a container is identified by its labels, not by what it is called")
 	}
+	// A container joining the database network is its start, said already.
+	for _, action := range []string{"connect", "disconnect"} {
+		if ownsEvent(dockerx.Event{Type: "network", Action: action, Name: "jd-e7-db-9f2c1a4b7e05"}, 7) {
+			t.Errorf("a %s was the deployment's own event", action)
+		}
+	}
 }
 
 // The window is served here rather than computed in the browser, so it has to
@@ -371,8 +377,10 @@ func TestMergedLifecycleEventsCountAnEventHeldByBothOnce(t *testing.T) {
 	now := time.Now().UTC()
 	shared := event(now.Add(-time.Minute), "container", "die", "web", owner("6"))
 	shared.ID = "c0ffee"
+	shared.Source = "daemon"
 	fromRing := []dockerx.Event{event(now, "container", "start", "web", owner("6")), shared}
 	stored := shared
+	stored.Source = ""
 	stored.Requested = true // the store knows more about its copy
 	fromStore := []dockerx.Event{stored, event(now.Add(-time.Hour), "container", "start", "web", owner("6"))}
 
@@ -384,9 +392,14 @@ func TestMergedLifecycleEventsCountAnEventHeldByBothOnce(t *testing.T) {
 		t.Fatalf("not newest first: %+v", merged)
 	}
 	// The ring's copy wins, as the browser's rule has the polled copy win:
-	// the first one seen stands.
-	if merged[1].Requested {
+	// the first one seen stands — with the store's verdict on whether it was
+	// asked for, which the ring does not carry and the store made with the
+	// kill or the stop in hand.
+	if merged[1].Source != "daemon" {
 		t.Fatal("the ring's copy of a shared event should stand")
+	}
+	if !merged[1].Requested {
+		t.Fatal("the store's word that the exit was asked for is kept")
 	}
 	if capped := mergeLifecycleEvents(fromRing, fromStore, 2); len(capped) != 2 || capped[1].Action != "die" {
 		t.Fatalf("limit 2 keeps the two newest: %+v", capped)

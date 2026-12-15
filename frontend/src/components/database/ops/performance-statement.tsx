@@ -15,7 +15,7 @@ import {
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
-import { percent, plural, relativeTime } from "@/lib/format"
+import { compactCount, percent, plural, relativeTime } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -30,7 +30,6 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { statementVerb } from "@/components/database/home/kinds"
-import { compact } from "@/components/database/home/readings"
 import { CodeView, EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
 import { statementHref, unsegment } from "@/components/database/ops/performance-address"
@@ -164,8 +163,7 @@ function Statement({ address }: { address: string | null }) {
     return keyed
       .filter((row) => !needle || oneLine(row.statement.query).toLowerCase().includes(needle))
       .map(({ key, statement }) => railRow(id, key, statement, carried))
-    // `carried` is two strings: held by what they are.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
   }, [keyed, filter, id, carried.tab, carried.sort])
   const pinned =
     address !== null && text !== undefined && !found
@@ -375,6 +373,9 @@ function heightFor(text: string): string {
   return lines <= 2 ? "h-28" : lines <= 5 ? "h-44" : lines <= 12 ? "h-72" : "h-96"
 }
 
+/** How much of a statement a rail row's name holds. */
+const LABELLED = 80
+
 function railRow(
   id: number,
   key: string,
@@ -385,7 +386,10 @@ function railRow(
   return {
     key,
     href: statementHref(id, key, carried),
-    label: `Statement: ${line.slice(0, 80)}`,
+    label: `Statement: ${line.slice(0, LABELLED)}`,
+    // A statement the name holds whole is not read again after it; one cut
+    // short keeps its line readable, as the name does not say the rest.
+    shows: line.length <= LABELLED ? line : undefined,
     mark: <StatementTile text={statement.query} small />,
     title: <StatementLine text={statement.query} className="font-[inherit]" />,
     sub:
@@ -508,7 +512,7 @@ function Figures({
           hint={
             each === undefined
               ? undefined
-              : `${each >= 10 ? compact(each) : each.toFixed(1)} rows a call`
+              : `${each >= 10 ? compactCount(each, { exactBelow: 10_000 }) : each.toFixed(1)} rows a call`
           }
           trend={
             <TileTrend

@@ -5,6 +5,49 @@ and are moved here verbatim, under a heading per page. They are history: a rule 
 [`../standard.md`](../standard.md) or the page it links to, and where a story and the standard
 disagree, the standard wins.
 
+
+## No wiring pictures (0.9.22, #721)
+
+On 13 Dec 2026 the operator settled that no page draws boxes joined by lines to say what connects to
+what ([`../standard.md`](../standard.md), *No illustrations*). Every picture the stories below
+describe went from the Network section in 0.9.22; each page opens on its identity line and its facts,
+and what a picture said that the page did not already say is a sentence, a run of reading lines or a
+table where it is read:
+
+- **The overview**: `topology.tsx` is a run of `ReadingLine`s — the firewall, the connections (the
+  internet's share and how many listen), then each link, tunnel and Docker network, each a way to
+  its page. The dashed rings that offered to set a thing up went: Interfaces and VPN have the verbs.
+- **Firewall**: `firewall-picture.tsx` (removed). The ports the rules admit are the rules table's own
+  rows; what the log counted is two reading lines, refused and rate-limited
+  (`firewall-log-readings.tsx`), each still a press that narrows the log.
+- **Connections and an address**: `connections/picture.tsx` (removed) is two panels of reading lines,
+  where the callers are and what they reached (`connections/readings.tsx`); an address's live view
+  opens on three lines (`AddressSummary`).
+- **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
+  address and encryption (`resolver-chain.tsx`).
+- **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.
+- **An egress group**: `egress-picture.tsx` (removed); the policy it selects is an identity fact,
+  when its route was last decided and by whom the sentence the Decisions view opens on (on the
+  line it wrapped the facts beside the rail and on a tablet), the members' table the rest. The
+  record's newest entry is not that time: it can be a hold, a verify or a simulation.
+- **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
+  each the last check's outcome (`external-services.tsx`).
+- **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines
+  (`flows-kept.tsx`), the collector's start a fact on the line.
+- **Gateway**: `gateway/picture.tsx` (removed); the forwards table says where traffic goes.
+- **An interface**: `device-picture.tsx` (removed) is `device-ends.tsx`, what the device leads to and what is
+  on this server as two panels of reading lines.
+- **Protection**: `protection/picture.tsx` (removed); the connection table's fill is one reading line
+  (`table-reading.tsx`), the lists and limits their views' rows.
+- **Routing**: `decision-map.tsx` (removed) is `decision.tsx`, the policy rules as rows in the order they are
+  asked, each naming the table it looks in and the one answering at its end; a row's mark is whose
+  rule it is (the dashboard's, Tailscale's, or a route's glyph for the system's) and its priority is
+  said once, in the title, in the brand's blue for a rule made here; Forwarding says what
+  needs it in a sentence and each family's reading on its switch row.
+- **VPN and a tunnel**: `tunnel-picture.tsx` (removed) is `tunnel-peers.tsx`, devices and sites as rows.
+- **A capture**: `capture-picture.tsx` (removed) is `capture-readings.tsx`, the interface, filter and file as
+  three reading lines.
+
 ## A network device (§15 pass 2)
 
 A network device took the same exit in 0.8.7 (`network/interfaces/device-page.tsx`): its sheet
@@ -12,7 +55,22 @@ held a chart, eight blocks of facts and five forms. It is `/network/interfaces/[
 Interfaces list as the rail, its relations (what it rides on, its ports, the namespace it leads
 into, where it answers) drawn as one `WireFlow` picture rather than listed as facts, and its
 forms as settings sections under one save bar. The namespace cards beside the list gave up the
-devices listed under each row for a count on the line; the devices are the namespace's sheet's.
+devices listed under each row for a count on the line; the devices are the namespace's page's.
+
+## A peer and a namespace (§15 pass 2, 0.9.22)
+
+A VPN peer and a network namespace were the last two network items still opened in a side sheet
+(#724): the peer's held findings, configuration, a trend, a budget, edit and remove, the
+namespace's held devices, a resolver, listeners and a routing table. Both are pages beside their
+list as a rail, as a device's is. A peer is `/network/vpn/<tunnel>/peers/<id>` with the tunnel's
+peers as the rail, in the order the tunnel's picture draws them (findings first); its line carries
+**Edit** as the command and **Remove** behind ⋯, still confirmed and still `s.destructive` on the
+server; its views are Overview, Traffic and History. A namespace is
+`/network/interfaces/namespaces/<named|container>/<name>`: the `namespaces/` segment cannot be a
+device's name at `/network/interfaces/[name]`, and the kind is in the address because a named
+namespace and a container's may share a name. Its rail divides named from container namespaces;
+its views are Overview (devices, resolver, listeners) and Routes. Editing a peer stays a dialog,
+since it is a short form over the same line.
 
 ## Interfaces (§15)
 
@@ -249,7 +307,7 @@ family facts and a paragraph. Where each went (`components/network/vpn/`):
 - **The picture is straight under the line, on `WireFlow`** (`tunnel-picture.tsx`, 250 hand-laid
   lines before): devices, the tunnel with where its clients dial, sites. What the alert box listed is
   a mark on the peer it is about (an amber corner on its tile and the finding in a few words,
-  `findingWords`), with the sentence in that peer's sheet. The VPN page draws six peers a side and
+  `findingWords`), with the sentence on that peer's page. The VPN page draws six peers a side and
   sends the rest to the tunnel's page, the ones that need a look first (`drawnPeers`).
 - **Internet exit is a row per address family** (`tunnel-exit.tsx`): the family's network, where
   its exit leaves, the connections it translated, whether its rules were verified, and the switch
@@ -298,9 +356,10 @@ where all of it would land. Where each figure went (`components/network/protecti
   address's standing is a state word in a column, and a row with no second line is as tall as one
   with. A row's other verbs are its `⋯`.
 - **Views in the address.** `?tab=table` is the connection table for an administrator: a
-  `BarReading` of what it tracks against its size, by state, drawn from the page's own reading
-  before the breakdown lands, then the charts, the shares as `RankList`s and what they point at;
-  its closing paragraph became the line under the band and an `InfoTip`. `?tab=kernel` is the
+  head saying what it tracks against its size, drawn from the page's own reading before the
+  breakdown lands (a `BarReading` by state until #722; the states are By state's), then the
+  charts, the shares as `RankList`s and what they point at; its closing paragraph became the line
+  under the head and an `Explain`. `?tab=kernel` is the
   kernel's protections as §7's settings column: `SettingSection`s of full-width rows (a switch for
   an off/on setting, `Segments`, a number field), a line under each control that says one thing at
   a time (the range, what is running under a staged value, kept for boot) so no state changes a

@@ -193,8 +193,8 @@ function draftOf(schedule: DeploymentSchedule, containers: string[]): ScheduleDr
 }
 
 /**
- * The Add and Edit sheet's state, held by the page: the picture's ring and the
- * section's starter cards open the one sheet, and a new schedule's half-typed
+ * The Add and Edit sheet's state, held by the page: the section's button and
+ * its starter cards open the one sheet, and a new schedule's half-typed
  * form is kept for the tab until it is created.
  */
 export function useScheduleSheet(projectId: number, environmentId: number) {
@@ -1221,8 +1221,7 @@ export function ScheduleSheet({
       clearTimeout(timer)
       controller.abort()
     }
-    // The name rides along for the audit line only; it is not a reason to ask again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- testKey holds the expression and zone; the name is for the audit line only
   }, [testKey, testable, base])
   const test = tested?.key === testKey ? tested : undefined
   const firstRun =

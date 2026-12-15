@@ -376,18 +376,6 @@ func MongoDelete(ctx context.Context, client *mongo.Client, dbName, collection, 
 	return res.DeletedCount, nil
 }
 
-// MongoCount reports how many documents match a filter.
-func MongoCount(ctx context.Context, client *mongo.Client, dbName, collection, filterJSON string) (int64, error) {
-	if err := mongoReadable(ctx, client, dbName, collection); err != nil {
-		return 0, err
-	}
-	filter, err := mongoParseFilter(filterJSON)
-	if err != nil {
-		return 0, err
-	}
-	return client.Database(dbName).Collection(collection).CountDocuments(ctx, filter)
-}
-
 // MongoIndexes lists a collection's indexes in the same shape the SQL engines
 // report theirs, so the Structure tab renders one table for every engine.
 func MongoIndexes(ctx context.Context, client *mongo.Client, dbName, collection string) ([]Index, error) {
@@ -419,22 +407,6 @@ func MongoIndexes(ctx context.Context, client *mongo.Client, dbName, collection 
 		out = append(out, ix)
 	}
 	return out, cur.Err()
-}
-
-// MongoAggregate runs a pipeline and renders the result like any other result
-// set. This is Mongo's equivalent of the Query tab, and it is read-mostly by
-// construction — but not entirely, so the handler classifies the pipeline for
-// the writing stages before letting it run.
-func MongoAggregate(ctx context.Context, client *mongo.Client, dbName, collection, pipelineJSON string, limit int) (*QueryResult, error) {
-	if limit <= 0 {
-		limit = 100
-	}
-	res, err := MongoRunPipeline(ctx, client, dbName, collection,
-		MongoAggregateSpec{Pipeline: pipelineJSON, Limit: int64(limit), MaxTimeMS: (2 * time.Minute).Milliseconds()})
-	if err != nil {
-		return nil, err
-	}
-	return res.Grid, nil
 }
 
 // MongoCreateCollection makes an empty collection, which Mongo otherwise only
@@ -474,7 +446,7 @@ func MongoCollStats(ctx context.Context, client *mongo.Client, dbName, collectio
 
 // MongoExport streams a filtered find straight to w in CSV or JSON.
 //
-// It cannot share StreamExport, which walks a *sql.Rows: the two engines differ
+// It cannot share the SQL export (streamExport), which walks a *sql.Rows: the two engines differ
 // in exactly the way that matters here. A SQL result set has a fixed column
 // list known before the first row; a Mongo cursor does not, because documents
 // are heterogeneous. CSV needs a header before any row is written, so the

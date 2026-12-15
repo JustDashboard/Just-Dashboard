@@ -196,7 +196,7 @@ func TestDNSEvidenceOwnerChangeDiscardsTrust(t *testing.T) {
 func TestDNSEvidenceMalformedNativeRecordRefused(t *testing.T) {
 	for _, body := range []string{`{"type":"a(iqqay)t","data":[[],1]}`, `{"type":"a(iqqay)t","data":[[[7,1,1,[192,12,0,1]]],8389121]}`} {
 		r := &DNSInvestigation{}
-		if _, err := decodeDNSNativeRecords(body, "secret.corp.example", "A", r); err == nil {
+		if _, _, err := decodeDNSNativeRecordBatch(body, "secret.corp.example", "A", r); err == nil {
 			t.Fatal("malformed record accepted")
 		}
 	}

@@ -1,5 +1,6 @@
 "use client"
 
+import { ErrorState } from "@/components/state"
 import { useEffect, useRef, useState } from "react"
 import { Check, Cross } from "@/components/icons"
 import { notify } from "@/lib/toast"
@@ -11,7 +12,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { bytesLabel, isBinary, lineSafe } from "@/components/database/redis/bytes"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisBytes } from "@/components/database/redis/types"
 import type { PagedStatus } from "@/components/database/redis/use-paged"
 import { useRowWindow } from "@/components/database/redis/use-row-window"
@@ -114,7 +115,7 @@ export function MemberTable<R>({
       <div ref={pane} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div ref={attach} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto">
           {paged.error && !paged.state ? (
-            <ReadError error={paged.error} onRetry={paged.reload} className="m-3" />
+            <ErrorState retryable error={paged.error} onRetry={paged.reload} className="m-3" />
           ) : paged.loading ? (
             <div className="space-y-2.5 p-3" aria-hidden>
               {Array.from({ length: 10 }, (_, i) => (

@@ -422,3 +422,19 @@ func TestSaveRefusesAFileThatChangedSinceTheFormReadIt(t *testing.T) {
 		t.Fatalf("saved over a file that was deleted: %v", err)
 	}
 }
+
+// DroppedLines are the statements of content, the site file at path, that
+// saving spec in its place does not write back: the comparison SiteDrift
+// makes, against any spec. included lists the names of the directives the
+// files an include pattern matches set, and may be nil.
+func DroppedLines(path, content string, spec *SiteSpec, included func(pattern string) []string) ([]DroppedLine, error) {
+	file, err := readDriftFile(path, content)
+	if err != nil {
+		return nil, err
+	}
+	stmts, err := file.against(spec, included)
+	if err != nil {
+		return nil, err
+	}
+	return file.lines(stmts), nil
+}

@@ -1,0 +1,56 @@
+1796993168.663921 web-1 sshd[60]: Server listening on 0.0.0.0 port 22.
+1796993168.664564 web-1 sshd[60]: Server listening on :: port 22.
+1796993176.770710 web-1 sshd[136]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796993178.201753 web-1 sshd[136]: Failed password for root from 203.0.113.9 port 46575 ssh2
+1796993178.471858 web-1 sshd[136]: Connection closed by authenticating user root 203.0.113.9 port 46575 [preauth]
+1796993178.736231 web-1 sshd[140]: Invalid user admin from 203.0.113.9 port 51613
+1796993178.744006 web-1 sshd[140]: pam_unix(sshd:auth): check pass; user unknown
+1796993178.744068 web-1 sshd[140]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993181.111176 web-1 sshd[140]: Failed password for invalid user admin from 203.0.113.9 port 51613 ssh2
+1796993181.945217 web-1 sshd[140]: Connection closed by invalid user admin 203.0.113.9 port 51613 [preauth]
+1796993182.276990 web-1 sshd[144]: Invalid user ubuntu from 203.0.113.9 port 55753
+1796993182.490098 web-1 sshd[144]: pam_unix(sshd:auth): check pass; user unknown
+1796993182.490154 web-1 sshd[144]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993184.737193 web-1 sshd[144]: Failed password for invalid user ubuntu from 203.0.113.9 port 55753 ssh2
+1796993185.826228 web-1 sshd[144]: Connection closed by invalid user ubuntu 203.0.113.9 port 55753 [preauth]
+1796993186.273989 web-1 sshd[148]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root
+1796993188.405183 web-1 sshd[148]: Failed password for root from 203.0.113.9 port 55427 ssh2
+1796993189.765946 web-1 sshd[148]: Connection closed by authenticating user root 203.0.113.9 port 55427 [preauth]
+1796993190.033567 web-1 sshd[152]: Invalid user oracle from 203.0.113.9 port 33397
+1796993190.042693 web-1 sshd[152]: pam_unix(sshd:auth): check pass; user unknown
+1796993190.042751 web-1 sshd[152]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9
+1796993192.390139 web-1 sshd[152]: Failed password for invalid user oracle from 203.0.113.9 port 33397 ssh2
+1796993193.220093 web-1 sshd[152]: Connection closed by invalid user oracle 203.0.113.9 port 33397 [preauth]
+1796993193.517391 web-1 sshd[156]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796993196.276254 web-1 sshd[156]: Failed password for deploy from 198.51.100.4 port 50621 ssh2
+1796993199.101866 web-1 sshd[156]: Connection closed by authenticating user deploy 198.51.100.4 port 50621 [preauth]
+1796993199.544895 web-1 sshd[160]: Invalid user test from 2001:db8::9 port 52649
+1796993199.557291 web-1 sshd[160]: pam_unix(sshd:auth): check pass; user unknown
+1796993199.557360 web-1 sshd[160]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9
+1796993201.472136 web-1 sshd[160]: Failed password for invalid user test from 2001:db8::9 port 52649 ssh2
+1796993202.553094 web-1 sshd[160]: Connection closed by invalid user test 2001:db8::9 port 52649 [preauth]
+1796993202.955080 web-1 sshd[164]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.4  user=deploy
+1796993205.282183 web-1 sshd[164]: Failed password for deploy from 198.51.100.4 port 44939 ssh2
+1796993205.688371 web-1 sshd[164]: Connection closed by authenticating user deploy 198.51.100.4 port 44939 [preauth]
+1796993206.280315 web-1 sshd[168]: Accepted password for deploy from 198.51.100.4 port 40549 ssh2
+1796993206.286264 web-1 sshd[168]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+1796993206.579353 web-1 sshd[168]: pam_env(sshd:session): deprecated reading of user environment enabled
+1796993206.579398 web-1 sshd[168]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993206.631739 web-1 sshd[182]: Received disconnect from 198.51.100.4 port 40549:11: disconnected by user
+1796993206.632023 web-1 sshd[182]: Disconnected from user deploy 198.51.100.4 port 40549
+1796993206.637820 web-1 sshd[168]: pam_unix(sshd:session): session closed for user deploy
+1796993206.978450 web-1 sshd[190]: Accepted publickey for deploy from 203.0.113.9 port 51941 ssh2: ED25519 SHA256:+Yy7YPbsCVfTv4+u81NykbNYi5vhjo/cO81vkv7fRC8
+1796993206.985469 web-1 sshd[187]: Accepted publickey for deploy from 203.0.113.9 port 43735 ssh2: ED25519 SHA256:+Yy7YPbsCVfTv4+u81NykbNYi5vhjo/cO81vkv7fRC8
+1796993206.985625 web-1 sshd[190]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+1796993206.993947 web-1 sshd[187]: pam_unix(sshd:session): session opened for user deploy(uid=1000) by (uid=0)
+1796993207.036792 web-1 sshd[190]: pam_env(sshd:session): deprecated reading of user environment enabled
+1796993207.036836 web-1 sshd[190]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993207.076104 web-1 sshd[187]: pam_env(sshd:session): deprecated reading of user environment enabled
+1796993207.076150 web-1 sshd[187]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory
+1796993207.113748 web-1 sshd[188]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=2001:db8::9  user=root
+1796993207.137259 web-1 sshd[203]: Received disconnect from 203.0.113.9 port 43735:11: disconnected by user
+1796993207.137485 web-1 sshd[203]: Disconnected from user deploy 203.0.113.9 port 43735
+1796993207.140059 web-1 sshd[187]: pam_unix(sshd:session): session closed for user deploy
+1796993208.183867 web-1 sshd[209]: Connection reset by 127.0.0.1 port 40896 [preauth]
+1796993208.658149 web-1 sshd[188]: Failed password for root from 2001:db8::9 port 46911 ssh2
+1796993208.782279 web-1 sshd[188]: Connection closed by authenticating user root 2001:db8::9 port 46911 [preauth]

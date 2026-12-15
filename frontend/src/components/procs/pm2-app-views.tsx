@@ -379,13 +379,18 @@ export function PM2AppEnvironment({ app, row }: { app: PM2App; row?: ProcessRow 
   if (!row) return <EmptyNote>Reading its environment…</EmptyNote>
   return (
     <div className="flex min-w-0 flex-col gap-3 pb-6">
-      {app.instances.length > 1 && (
-        <p className="text-hint text-muted-foreground">
-          As worker <span className="numeric font-mono">#{lead.id}</span> has it. Every worker is
-          given the same, apart from its own instance number.
-        </p>
-      )}
-      <ProcessEnvironment inspect={inspect.data} />
+      {/* Which worker's, beside the title: a sentence above it put the
+          reasoning before the thing it qualified. */}
+      <ProcessEnvironment
+        inspect={inspect.data}
+        scope={
+          app.instances.length > 1 && (
+            <span title="Every worker is given the same, apart from its own instance number.">
+              of worker <span className="numeric font-mono">#{lead.id}</span>
+            </span>
+          )
+        }
+      />
     </div>
   )
 }

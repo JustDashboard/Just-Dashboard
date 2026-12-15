@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import Link from "next/link"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
@@ -8,7 +9,7 @@ import { del, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { NetworkLink } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
-import { InfoTip } from "@/components/form"
+
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -138,7 +139,7 @@ export function DeviceIdentity({
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <LockClosed aria-hidden className="size-3" />
                 Guarded
-                <InfoTip label={`Why ${link.name} is guarded`}>{link.guard}</InfoTip>
+                <Explain label={`Why ${link.name} is guarded`}>{link.guard}</Explain>
               </span>
             )}
           </>

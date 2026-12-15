@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
@@ -19,16 +20,12 @@ import { Status } from "@/components/status-dot"
 import { FilterChip, ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { CreateDevice } from "@/components/network/interfaces/create-device"
 import { deviceHref, listFacts } from "@/components/network/interfaces/device-facts"
 import { DeviceList } from "@/components/network/interfaces/device-list"
 import { InterfacesLog } from "@/components/network/interfaces/interfaces-log"
 import { Namespaces } from "@/components/network/interfaces/namespaces"
-import {
-  NamespaceSheet,
-  type NamespaceTarget,
-} from "@/components/network/interfaces/namespace-sheet"
 import { useDeviceFilter, useDevices } from "@/components/network/interfaces/use-devices"
 
 /**
@@ -66,7 +63,6 @@ function Interfaces() {
     30_000,
   )
   const { everything, setEverything, query, setQuery } = useDeviceFilter()
-  const [inspecting, setInspecting] = useState<NamespaceTarget>()
   const [creating, setCreating] = useState(() => params.get("create") !== null)
   const [created, setCreated] = useState<string>()
 
@@ -144,14 +140,15 @@ function Interfaces() {
         }
       />
       {devices && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={links.error}
           refresh={links.refresh}
           lastSuccess={links.lastSuccess}
         />
       )}
       {live.error && live.now > 0 && (
-        <NetworkReadWarning
+        <StaleNotice
           error={live.error}
           refresh={live.refresh}
           lastSuccess={live.lastSuccess}
@@ -205,7 +202,7 @@ function Interfaces() {
       )}
 
       {namespaces.data ? (
-        <NetworkReadWarning
+        <StaleNotice
           error={namespaces.error}
           refresh={namespaces.refresh}
           lastSuccess={namespaces.lastSuccess}
@@ -221,20 +218,10 @@ function Interfaces() {
           namespaces.refresh()
           links.refresh()
         }}
-        onOpen={(ns) => setInspecting({ kind: ns.kind, name: ns.name, readError: ns.readError })}
       />
       {/* A row for each namespace: the log under them waits to know how many. */}
       <Hold until={!namespaces.loading} />
       <InterfacesLog />
-      <NamespaceSheet
-        target={inspecting}
-        links={all}
-        onOpenChange={(next) => !next && setInspecting(undefined)}
-        onOpenDevice={(name) => {
-          setInspecting(undefined)
-          router.push(deviceHref(name))
-        }}
-      />
       <CreateDevice
         open={creating && admin}
         onOpenChange={setCreating}

@@ -558,8 +558,7 @@ function FolderRow({
   })
   useEffect(() => {
     if (sole) unfoldSole.current(folder.prefix)
-    // `id` is the prefix, by its bytes: the object naming it is new with every read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- id is the prefix by its bytes: the object naming it is new with every read
   }, [sole, pattern, id])
   const level = usePaged(
     {

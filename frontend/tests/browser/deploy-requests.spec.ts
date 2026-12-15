@@ -495,7 +495,7 @@ test.describe("a deployment's traffic", () => {
     await page.goto("/deploy/7/logs")
     await page.getByRole("tab", { name: "Insights", exact: true }).click()
 
-    await page.getByRole("button", { name: "Show every 404" }).click()
+    await page.getByRole("button", { name: "Show every 404 Not found" }).click()
     await expect
       .poll(() => asked.some((url) => url.searchParams.get("status") === "404"))
       .toBe(true)

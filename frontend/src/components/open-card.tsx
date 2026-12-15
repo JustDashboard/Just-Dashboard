@@ -20,9 +20,10 @@ import { cn } from "@/lib/utils"
  *
  * The anatomy, top to bottom: `media` (a preview across the card's top), the
  * head — `mark`, the name with `aside` at the end of its line, `subtitle`
- * under it, then the arrow and the `menu` last (→ then ⋯, the order every card
- * and `ChoiceRow` ends in) — then `children`, the body, and `foot` on the
- * card's floor, so a run of cards of different bodies still lines its feet up.
+ * under it, then the `menu` last (after the arrow, where a caller asks for
+ * one: → then ⋯, the order every card and `ChoiceRow` ends in) — then
+ * `children`, the body, and `foot` on the card's floor, so a run of cards of
+ * different bodies still lines its feet up.
  *
  * `ChoiceCard` is not this: it *picks*, and its selection is its edge. This
  * opens, and carries no selection.
@@ -40,6 +41,7 @@ export function OpenCard({
   menu,
   foot,
   primary,
+  arrow = false,
   children,
   className,
 }: {
@@ -66,6 +68,11 @@ export function OpenCard({
   foot?: React.ReactNode
   /** Marks the name as the item's primary control for the workspace's own reads. */
   primary?: boolean
+  /**
+   * The arrow after the name. Off by default: a card is plainly pressed
+   * without one (the standard's *No arrow on a card*).
+   */
+  arrow?: boolean
   children?: React.ReactNode
   className?: string
 }) {
@@ -112,15 +119,19 @@ export function OpenCard({
             </div>
             {/* A menu's button is taller than the name's line, so with one the
                 pair is drawn up and out to centre on it. */}
-            <div
-              className={cn("flex shrink-0 items-center", menu ? "-mt-1 -mr-1.5 gap-0.5" : "h-5")}
-            >
-              <ArrowRight
-                aria-hidden
-                className="size-3.5 text-muted-foreground transition-colors group-hover/choice:text-foreground"
-              />
-              {menu}
-            </div>
+            {(arrow || menu) && (
+              <div
+                className={cn("flex shrink-0 items-center", menu ? "-mt-1 -mr-1.5 gap-0.5" : "h-5")}
+              >
+                {arrow && (
+                  <ArrowRight
+                    aria-hidden
+                    className="size-3.5 text-muted-foreground transition-colors group-hover/choice:text-foreground"
+                  />
+                )}
+                {menu}
+              </div>
+            )}
           </div>
           {children}
           {foot && <div className="mt-auto min-w-0">{foot}</div>}

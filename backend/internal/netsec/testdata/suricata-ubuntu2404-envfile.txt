@@ -1,0 +1,7 @@
+RUN=no
+SURCONF=/etc/suricata/suricata.yaml
+LISTENMODE=nfqueue
+IFACE=eth0
+NFQUEUE=0
+TCMALLOC="YES"
+PIDFILE=/var/run/suricata.pid

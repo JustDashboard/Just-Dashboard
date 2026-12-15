@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { useMediaQuery } from "@/hooks/use-mobile"
@@ -10,7 +11,7 @@ import { notify } from "@/lib/toast"
 import type { NetworkRoute, NetworkRouting, NetworkRule } from "@/lib/types"
 import { breakpointQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -154,10 +155,10 @@ export function RoutesTable({
         count={target ? `${covering.length} of ${all.length} cover ${target.text}` : all.length}
         actions={
           hiddenLocal > 0 && (
-            <InfoTip label="What is not listed">
+            <Explain label="What is not listed">
               The local table&rsquo;s {hiddenLocal} entries, the kernel&rsquo;s own record of which
               addresses are this machine&rsquo;s, are not listed.
-            </InfoTip>
+            </Explain>
           )
         }
       >
@@ -398,7 +399,7 @@ function RowVerbs({
       )}
       {guard && !edit && !remove && (
         <span className="flex size-6 items-center justify-center">
-          <InfoTip label={why}>{guard}</InfoTip>
+          <Explain label={why}>{guard}</Explain>
         </span>
       )}
     </span>
@@ -407,7 +408,8 @@ function RowVerbs({
 
 /**
  * The policy rules, framed as a table, in the order the kernel asks them:
- * both families and the kernel's own rule 0, which the picture leaves out.
+ * both families and the kernel's own rule 0, which the decision above leaves
+ * out.
  * Only the dashboard's own (priorities 10000–19999) can be removed.
  */
 export function RulesTable({

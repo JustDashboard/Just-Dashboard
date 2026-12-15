@@ -32,7 +32,7 @@ func (c *Client) RunToCompletion(ctx context.Context, spec ContainerSpec, out ch
 		removeErr := c.RemoveContainer(cleanup, created.ID, true, true)
 		removed = removeErr == nil || cerrdefs.IsNotFound(removeErr)
 	}()
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return -1, false, err
 	}

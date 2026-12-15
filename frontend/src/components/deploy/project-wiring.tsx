@@ -12,7 +12,7 @@ import {
   GridMasonry,
   Layers,
 } from "@/components/icons"
-import { relativeTime } from "@/lib/format"
+import { duration, relativeTime } from "@/lib/format"
 import { promotionOrigin } from "@/lib/pull-requests"
 import type {
   DeploymentDomainRoute,
@@ -31,13 +31,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { BranchChip } from "@/components/git/marks"
 import { SourceBranch } from "@/components/git/glyphs"
-import { RunStrip } from "@/components/deploy/run-marks"
+import { DeploymentRuns } from "@/components/deploy/run-marks"
 import {
   CertificateReading,
   CertificatesReading,
   HealthStatus,
   autoDeployReading,
-  formatDuration,
   hostOf,
   runDurationSeconds,
   runPromotion,
@@ -286,7 +285,7 @@ export function ProjectWiring({
                     ) : (
                       "released"
                     )}{" "}
-                    in {formatDuration(runDurationSeconds(liveRun))}
+                    in {duration(runDurationSeconds(liveRun))}
                   </span>
                 ) : (
                   liveRelease.activatedAt && (
@@ -298,7 +297,7 @@ export function ProjectWiring({
                     href={`/deploy/${projectId}/deployments`}
                     className="inline-flex rounded-sm py-1 focus-ring"
                   >
-                    <RunStrip runs={runs.slice(0, STRIP)} />
+                    <DeploymentRuns runs={runs.slice(0, STRIP)} />
                   </Link>
                 )}
               </span>

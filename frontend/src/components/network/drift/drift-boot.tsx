@@ -1,7 +1,8 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useNow } from "@/hooks/use-now"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
@@ -137,10 +138,10 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
           <div className="min-w-0 sm:w-44 sm:shrink-0">
             <p className="flex items-center gap-1.5">
               <Status {...driftReading(boot.status)} />
-              <InfoTip label="What an activation does not establish">
+              <Explain label="What an activation does not establish">
                 Reboot attribution is unknown: a measured unit activation does not establish that it
                 ran at boot or that reboot restoration succeeded.
-              </InfoTip>
+              </Explain>
             </p>
             <p className="truncate text-hint text-warning" title={boot.reason}>
               {boot.reason ?? "\u00a0"}

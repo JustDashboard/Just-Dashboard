@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { Clock, Router, Warning } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
@@ -9,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { Toolbar } from "@/components/toolbar"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
 import { ProductLogo, portProduct, processProduct } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
@@ -277,10 +278,10 @@ export function PortChanges({
             // bare in the heading, the ⓘ touched the word and sat off its line.
             <span className="inline-flex items-center gap-1.5">
               Changes
-              <InfoTip label="How the changes are kept">
+              <Explain label="How the changes are kept">
                 Compared once a minute, kept {history.retentionDays} days, recording since{" "}
                 {calendarDate(history.recordingSince)}.
-              </InfoTip>
+              </Explain>
             </span>
           ) : (
             "Changes"

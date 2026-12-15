@@ -79,7 +79,7 @@ export function ShortcutsDialog({
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })
-  }, [recording, map]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recording, map]) // eslint-disable-line react-hooks/exhaustive-deps -- conflictOf reads map, which is listed
 
   return (
     <Modal

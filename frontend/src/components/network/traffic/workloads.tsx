@@ -1,20 +1,21 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { InOut } from "@/components/in-out"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { BarReading } from "@/components/bar-reading"
 import { Cpu } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, plural, rate } from "@/lib/format"
 import type { ContainerTraffic, ProcessTraffic } from "@/lib/types"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { HUE, LiveBytes } from "@/components/live-figure"
+import { LiveBytes } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, imageProduct, processProduct } from "@/components/product-logo"
+import { RankList, type RankItem } from "@/components/rank-list"
 import { Row, RowList } from "@/components/row-list"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { latencyWords } from "@/lib/latency-words"
@@ -29,37 +30,39 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-/** How many programs and containers each bar names; the rest of what moved is one muted span. */
+/** How many programs and containers each reading names; the rest are behind its menu. */
 const SHOWN = 5
 
 const sum = <T,>(list: T[], value: (item: T) => number) =>
   list.reduce((total, item) => total + value(item), 0)
 
 /**
- * Who is moving the bytes, as two bars: the programs by what they move right
- * now, and the containers by what they moved over the window the charts above
- * are set to. Each is a share of what moved rather than a fraction of the link:
- * a program moving two megabytes a second on a gigabit uplink would be a
- * hairline, and the question is *who*, which the link's speed cannot rank.
+ * Who is moving the bytes, as two ranked lists: the programs by what they
+ * move right now, and the containers by what they moved over the window the
+ * charts above are set to. Each row's share is of what moved rather than of
+ * the link: a program moving two megabytes a second on a gigabit uplink would
+ * be nothing of it, and the question is *who*, which the link's speed cannot
+ * rank. They were two `BarReading`s until December 2026, when `BarReading`
+ * was retired (#722).
  *
  * Programs are read from `ss` on the host every three seconds and are the
  * administrators' to see — they name who connects. The first read has nothing
  * to difference against, so it says it is measuring rather than drawing zeros.
- * Pressing a program opens the peers it talks to under the bars, UDP ones
- * included and marked as having no byte counters; the strip's end says what
+ * Pressing a program opens the peers it talks to under the lists, UDP ones
+ * included and marked as having no byte counters; the line under it says what
  * the read could not see — connections born and gone between two reads, sockets
  * that closed with their last bytes uncounted — and where the history before
  * this page opened is kept. Containers are the recorder's samples over the
  * window, with the live window mapped to the last hour because a container has
  * no two-second ring of its own, and a typed range to the named window that
- * covers it; every container can be listed from the strip's end, and pressing
+ * covers it; every container can be listed from the menu under it, and pressing
  * one opens its own page: its chart, its service and the peers its socket
  * history attributes to it. The containers are read by the page, which says
  * from the same answer whether any history is kept at all.
  *
- * Both are polled, so neither is marked live; a program's trail is its rate. A
- * failed read of data already on screen says so under the blocks rather than in
- * them, because it is several lines and a block keeps one height.
+ * Both are polled, so neither is marked live. A failed read of data already on
+ * screen says so under the lists rather than in them, because it is several
+ * lines and a list keeps one height.
  */
 export function TrafficWorkloads({
   span,
@@ -101,13 +104,13 @@ export function TrafficWorkloads({
           range={range}
         />
       </div>
-      <NetworkReadWarning
+      <StaleNotice
         error={programs.error && programs.data ? programs.error : undefined}
         refresh={programs.refresh}
         lastSuccess={programs.lastSuccess}
         reading="program traffic"
       />
-      <NetworkReadWarning
+      <StaleNotice
         error={containers.error && containers.data ? containers.error : undefined}
         refresh={containers.refresh}
         lastSuccess={containers.lastSuccess}
@@ -207,6 +210,48 @@ function ReadFailed({ error, refresh }: { error: Error; refresh: () => void }) {
   )
 }
 
+/**
+ * One of the two readings: a head with its total, the five that moved the
+ * most as a ranked list with their share of what moved, or the one sentence
+ * that stands for them, and a line of notes under it. The list holds five
+ * rows' room in every state, so a reading landing moves nothing under it.
+ */
+function Reading({
+  label,
+  title,
+  figure,
+  message,
+  items,
+  note,
+}: {
+  label: string
+  title: string
+  figure?: React.ReactNode
+  message?: React.ReactNode
+  items: RankItem[]
+  note?: React.ReactNode
+}) {
+  return (
+    <Panel plain aria-label={label}>
+      <PanelHeader title={title} className="h-10 flex-nowrap" actions={figure || undefined} />
+      <PanelBody className="pt-2">
+        <div className="min-h-40">
+          {message ? (
+            <p className="py-2 text-hint text-muted-foreground">{message}</p>
+          ) : (
+            <RankList items={items} />
+          )}
+        </div>
+        {note && (
+          <div className="flex h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground">
+            {note}
+          </div>
+        )}
+      </PanelBody>
+    </Panel>
+  )
+}
+
 function ProgramReading({
   data,
   admin,
@@ -226,22 +271,16 @@ function ProgramReading({
     .filter((p) => p.rxRate + p.txRate > 0)
     .sort((a, b) => b.rxRate + b.txRate - (a.rxRate + a.txRate))
   const named = ranked.slice(0, SHOWN)
-  const others = ranked.length - named.length
+  const moving = sum(ranked, (p) => p.rxRate + p.txRate)
   const limits = data && readLimits(data)
   return (
-    <BarReading
+    <Reading
       title="Programs"
       label="Traffic by program"
-      list="Programs moving the most"
-      hue={HUE.net}
-      trail
-      rest={sum(ranked.slice(SHOWN), (p) => p.rxRate + p.txRate)}
-      restLabel={plural(others, "other program")}
-      format={rate}
       figure={
         data &&
         !data.warming && (
-          <span className="numeric flex h-7 items-center gap-1 text-hint text-muted-foreground">
+          <span className="numeric flex items-center gap-1 text-hint text-muted-foreground">
             <span className="font-medium text-foreground">
               <LiveBytes value={sum(data.programs, (p) => p.rxRate + p.txRate)} suffix="/s" />
             </span>
@@ -265,36 +304,37 @@ function ProgramReading({
           <p
             aria-label="What the program read could not see"
             title={limits}
-            className="min-w-0 truncate"
+            className="min-w-0 flex-1 truncate"
           >
             {limits}
           </p>
+          {ranked.length > named.length && (
+            <span className="numeric shrink-0">
+              {plural(ranked.length - named.length, "other program")}
+            </span>
+          )}
           <Link href="/network/flows" className="shrink-0 underline underline-offset-4">
             Socket history
           </Link>
         </>
       }
-      parts={named.map((p) => {
+      items={named.map((p) => {
         const product = processProduct(p.name)
         const pressed = open === p.name
         return {
           key: p.name,
-          value: p.rxRate + p.txRate,
+          label: p.name,
           mark: product ? (
             <ProductGlyph id={product} className="size-3.5" />
           ) : (
             <Cpu aria-hidden className="size-3.5 text-muted-foreground" />
           ),
-          name: p.name,
-          detail: plural(p.connections, "connection"),
-          figure: <LiveBytes value={p.rxRate + p.txRate} suffix="/s" />,
-          label: `${p.name} ${rate(p.rxRate + p.txRate)}`,
-          press: {
-            label: `Who ${p.name} talks to`,
-            pressed,
-            opens: true,
-            onPress: () => onOpen(pressed ? undefined : p.name),
-          },
+          hint: plural(p.connections, "connection"),
+          value: <LiveBytes value={p.rxRate + p.txRate} suffix="/s" />,
+          share: moving > 0 ? (p.rxRate + p.txRate) / moving : undefined,
+          title: `${p.name}: who it talks to`,
+          pressed,
+          onClick: () => onOpen(pressed ? undefined : p.name),
         }
       })}
     />
@@ -320,8 +360,8 @@ function ContainerReading({
   const ranked = [...all].sort((a, b) => b.rxBytes + b.txBytes - (a.rxBytes + a.txBytes))
   const moved = ranked.filter((c) => c.rxBytes + c.txBytes > 0)
   const named = moved.slice(0, SHOWN)
-  const others = moved.length - named.length
-  // Any number of containers fits a menu; a strip of marks holds a handful.
+  const total = sum(moved, (c) => c.rxBytes + c.txBytes)
+  // Any number of containers fits a menu; a list of five holds a handful.
   const listing = all.length > named.length && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -331,11 +371,7 @@ function ContainerReading({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-72 min-w-56 overflow-y-auto">
         {ranked.map((c) => (
-          <DropdownMenuItem
-            key={c.name}
-            aria-label={`Open ${c.name}'s traffic`}
-            onSelect={() => router.push(containerHref(c.name, range))}
-          >
+          <DropdownMenuItem key={c.name} onSelect={() => router.push(containerHref(c.name, range))}>
             <ProductGlyph id={imageProduct(c.name)} className="size-3.5" />
             <span className="min-w-0 truncate">{c.name}</span>
             <span className="numeric ml-auto pl-3 text-hint text-muted-foreground">
@@ -347,17 +383,12 @@ function ContainerReading({
     </DropdownMenu>
   )
   return (
-    <BarReading
+    <Reading
       title="Containers"
       label="Traffic by container"
-      list="Containers moving the most"
-      hue={HUE.net}
-      rest={sum(moved.slice(SHOWN), (c) => c.rxBytes + c.txBytes)}
-      restLabel={plural(others, "other container")}
-      format={(v) => bytes(v)}
       figure={
         data?.recording && (
-          <span className="numeric flex h-7 items-center gap-1 text-hint text-muted-foreground">
+          <span className="numeric flex items-center gap-1 text-hint text-muted-foreground">
             <span className="font-medium text-foreground">
               {bytes(sum(data.containers, (c) => c.rxBytes + c.txBytes))}
             </span>
@@ -373,19 +404,18 @@ function ContainerReading({
         ) : !data.recording ? (
           "Nothing is recorded: the metrics retention is zero (JD_METRICS_RETENTION), so no container’s traffic is kept."
         ) : named.length === 0 ? (
-          <>No container moved anything. {listing}</>
+          "No container moved anything."
         ) : undefined
       }
-      note={listing}
-      parts={named.map((c) => ({
+      note={listing && <span className="ml-auto">{listing}</span>}
+      items={named.map((c) => ({
         key: c.name,
-        value: c.rxBytes + c.txBytes,
+        label: c.name,
         mark: <ProductGlyph id={imageProduct(c.name)} className="size-3.5" />,
-        name: c.name,
-        detail: `↓ ${rate(c.rxRate)} ↑ ${rate(c.txRate)}`,
-        figure: bytes(c.rxBytes + c.txBytes),
-        label: `${c.name} ${bytes(c.rxBytes + c.txBytes)}`,
-        href: { label: `Open ${c.name}'s traffic`, to: containerHref(c.name, range) },
+        hint: `↓ ${rate(c.rxRate)} ↑ ${rate(c.txRate)}`,
+        value: bytes(c.rxBytes + c.txBytes),
+        share: total > 0 ? (c.rxBytes + c.txBytes) / total : undefined,
+        href: containerHref(c.name, range),
       }))}
     />
   )

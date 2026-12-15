@@ -44,17 +44,13 @@ test("a check that measured nothing is no measurement, never a failure", () => {
     const outcome = checkOutcome(check("a", "s", status))
     expect(outcome.kind).toBe("none")
     expect(outcome.tone).toBe("unknown")
-    expect(outcome.line).toEqual({ state: "idle" })
   }
   expect(checkOutcome(undefined).word).toBe("not checked yet")
 })
 
-test("a check in flight pulses on a dashed line", () => {
-  expect(checkOutcome(check("a", "s", "queued")).line).toEqual({
-    state: "up",
-    moving: true,
-    dashed: true,
-  })
+test("a check in flight is pending, queued or measuring", () => {
+  expect(checkOutcome(check("a", "s", "queued")).kind).toBe("pending")
+  expect(checkOutcome(check("a", "s", "queued")).word).toBe("queued")
   expect(checkOutcome(check("a", "s", "running")).word).toBe("measuring")
 })
 
@@ -69,7 +65,7 @@ test("only a measured stage can break a path, and it is named", () => {
   )
   expect(refused.kind).toBe("failed")
   expect(refused.word).toBe("TCP refused")
-  expect(refused.line.state).toBe("danger")
+  expect(refused.tone).toBe("danger")
 })
 
 test("a stage that is not measured leaves the path partly unknown", () => {

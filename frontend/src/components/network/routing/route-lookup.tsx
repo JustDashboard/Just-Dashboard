@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useState } from "react"
 import { get } from "@/lib/api"
 import type { NetworkPath, NetworkRouting } from "@/lib/types"
@@ -7,7 +8,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Cross, SettingsSliders } from "@/components/icons"
-import { Field, InfoTip } from "@/components/form"
+import { Field } from "@/components/form"
 import { SearchInput } from "@/components/search-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -38,7 +39,7 @@ function useSettled<T>(value: T, ms: number) {
 }
 
 /**
- * The kernel's own answer for the question in the picture's head: `ip route
+ * The kernel's own answer for the question in the decision's head: `ip route
  * get`, which sends nothing and proves no connection. It is asked once the
  * typing pauses on one literal address and again every fifteen seconds, since
  * a route added meanwhile changes it; a network is not a packet's
@@ -67,13 +68,12 @@ export function useRouteLookup({ target, source, mark }: RouteQuestion): RouteLo
 }
 
 /**
- * The picture's question: where does a packet to this address go. One field
- * where the page had two — "Ask the kernel" under the picture and a target
- * filter over the tables — because they asked the same thing and neither
- * moved the picture. What is typed narrows the routes to those covering it,
- * and one address is also put to the kernel, whose table lights in the
- * picture. The packet's source and mark sit behind the field: they are for
- * the question a policy rule raises, which is the rarer one.
+ * The decision's question: where does a packet to this address go. One field where the page had two
+ * — "Ask the kernel" under the decision and a target filter over the tables — because they asked
+ * the same thing. What is typed narrows the routes to those covering it, and one address is also
+ * put to the kernel, the rule that leads to its table saying so in the decision. The packet's
+ * source and mark sit behind the field: they are for the question a policy rule raises, which is
+ * the rarer one.
  */
 export function TargetField({
   question,
@@ -157,9 +157,9 @@ const mono = "font-mono text-foreground break-all"
 const KERNEL_TABLES: Record<number, string> = { 253: "default", 254: "main", 255: "local" }
 
 /**
- * The answer, on the one line under the picture's head: the kernel's for the
+ * The answer, on the one line under the decision's head: the kernel's for the
  * address asked about, and with nothing asked the path this browser's
- * replies take, which is what the picture lights then. It holds its line in
+ * replies take, which the decision's rules mark then. It holds its line in
  * every state, so asking moves nothing under it.
  */
 export function AnswerLine({
@@ -240,10 +240,10 @@ export function AnswerLine({
             )}
           </span>{" "}
           <span aria-hidden>·</span> <span>the kernel&rsquo;s answer</span>{" "}
-          <InfoTip label="What the answer proves">
+          <Explain label="What the answer proves">
             The route the kernel would pick now. Nothing was sent, so it does not prove a connection
             succeeds.
-          </InfoTip>
+          </Explain>
         </>
       )}
     </p>
@@ -291,13 +291,13 @@ function Replies({ routing, family }: { routing: NetworkRouting; family: RouteFa
                   ? "table from the kernel, rule not named"
                   : "inferred from the routes"}
             </span>{" "}
-            <InfoTip label="How the highlight was decided">
+            <Explain label="How the highlight was decided">
               {highlight.basis === "kernel"
                 ? "The lit table is the one the kernel reports answering your replies; the lit rule is the one the evaluated rules reach it by."
                 : highlight.basis === "table"
                   ? `The lit table is the kernel's answer for your replies; the rule is not named: ${highlight.reason ?? "the model could not decide it"}${highlight.candidates.length ? ` Rules looking up that table: ${highlight.candidates.join(", ")}.` : ""}`
                   : "Highlights infer which rule may answer your replies; they do not evaluate every policy selector."}
-            </InfoTip>
+            </Explain>
           </>
         )
       )}

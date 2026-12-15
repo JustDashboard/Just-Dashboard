@@ -6,6 +6,8 @@ import {
   journalSource,
   kernelSource,
   pm2Source,
+  stackServiceOf,
+  stackServiceSource,
   stackSource,
 } from "./sources"
 
@@ -33,4 +35,13 @@ test("a PM2 source escapes the account and the name, which may hold slashes", ()
     3,
     "api worker/1",
   ])
+})
+
+test("one service of a stack is the project and the service, and says which service it is", () => {
+  expect(stackServiceSource("shop", "web")).toBe("stack:shop/web")
+  expect(stackServiceOf(stackServiceSource("shop", "db.primary"))).toBe("db.primary")
+  // The whole stack, and every other kind, is no one service's.
+  expect(stackServiceOf(stackSource("shop"))).toBeUndefined()
+  expect(stackServiceOf(dockerSource("shop-web-1"))).toBeUndefined()
+  expect(stackServiceOf(pm2Source("svc/deploy", 3, "web"))).toBeUndefined()
 })

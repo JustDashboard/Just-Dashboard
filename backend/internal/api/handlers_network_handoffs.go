@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
@@ -210,15 +209,7 @@ func (s *Server) handleNetworkHandoff(w http.ResponseWriter, r *http.Request) er
 		}
 		out = crowdsecHandoff(v)
 	case "suricata":
-		v, err := s.modules.netsec.Suricata(ctx, func(path string) (string, error) {
-			if err := s.modules.logs.Allow(path); err != nil {
-				return "", err
-			}
-			if resolved, err := filepath.EvalSymlinks(path); err == nil {
-				return resolved, nil
-			}
-			return path, nil
-		})
+		v, err := s.modules.netsec.Suricata(ctx, s.eveLogPath)
 		if err != nil {
 			return httpx.Internal(err)
 		}

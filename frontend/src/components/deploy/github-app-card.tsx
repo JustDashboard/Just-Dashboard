@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useRef, useState, type RefObject } from "react"
+import { Fragment, useEffect, useState } from "react"
 import Link from "next/link"
 import { CheckCircle, Copy, External, GitHubMark, Plus, Trash, Warning } from "@/components/icons"
 import { del, errorMessage, post } from "@/lib/api"
@@ -22,7 +22,6 @@ import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ForgeFace } from "@/components/git/marks"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import {
   InputGroup,
@@ -34,15 +33,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Segment } from "@/components/deploy/run-pipeline"
 import { StepMark } from "@/components/deploy/vocabulary"
-import {
-  WireHost,
-  WireLabel,
-  WireLink,
-  WireMark,
-  WireNode,
-  WirePlaceholder,
-} from "@/components/wire/wire"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { Detail, DetailList } from "@/components/detail-list"
+import { Row, RowList } from "@/components/row-list"
 
 /**
  * The dashboard's own identity on GitHub. Created once through GitHub's
@@ -55,7 +47,7 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * preview address arrives on the pull request itself.
  *
  * Its state is said here and nowhere else on the page: the header's `Status`,
- * and the setup path under the picture. The Credentials readings used to
+ * and the setup path under its facts. The Credentials readings used to
  * carry it as a third statement of the same fact.
  */
 /** Posts the manifest to GitHub the way GitHub requires: a form, from the browser. */
@@ -144,7 +136,7 @@ function credentialOf(
  * circle holding a letter is the pill §4 deleted. Until the picture arrives,
  * and wherever it cannot (a network that does not reach GitHub, the mocked
  * API), the account's initials stand in the hue its name is given everywhere
- * else, so `acme` keeps one colour on the Git tab, in this picture, on the
+ * else, so `acme` keeps one colour on the Git tab, in its row here, on the
  * credential it mints and in the repository chooser.
  */
 export function AccountFace({ account, className }: { account: string; className?: string }) {
@@ -161,301 +153,124 @@ export function AccountFace({ account, className }: { account: string; className
 }
 
 /**
- * The picture: the accounts that installed the App, the App, and this
- * server, with the traffic between them drawn as lines. What moves on a line
- * is the state (§2) — dotted before the thing exists, still while it is not
- * installed or while nothing deploys through it, a pulse once a project's
- * source is read through it — so "is this working" is answered before a word
- * is read, per account rather than for the App as a whole.
- *
- * The lines are measured from the marks, so the layout can change under them:
- * three columns wide, one column narrow. Wide, the three sit as one
- * composition in the middle of the page rather than at its far edges.
+ * What the App is and who installed it, in words: the App and its owner, the
+ * address GitHub delivers to, what travels each way, then one row per account
+ * that installed it with how many projects deploy through it. Before an
+ * account installs it, a line says which account to choose.
  */
-function Picture({
+function AppFacts({
   stage,
   data,
-  admin,
   credentials,
 }: {
   stage: GitHubAppStage
   data: GitHubAppStatus
-  admin: boolean
   credentials?: DeploymentCredential[]
 }) {
-  const wide = useBreakpoint("lg")
-  const container = useRef<HTMLDivElement>(null)
-  const appMark = useRef<HTMLDivElement>(null)
-  const serverMark = useRef<HTMLDivElement>(null)
-  const accountMark = useRef<HTMLDivElement>(null)
-
   const app = data.app
   const host = hostOf(data.webhookUrl)
-  const carries = (installation: GitHubAppInstallation) =>
-    (credentialOf(installation, credentials)?.usedBy ?? 0) > 0
-  const live = stage === "import" && data.installations.some(carries)
-  const dashed = stage === "create"
-  // Wide, the two directions between the App and the server are two lines a
-  // little apart; narrow, they would run down the same column, so one is drawn.
-  const spread = wide ? 9 : 0
-  const more = admin && data.installUrl
-
   return (
-    <div ref={container} className="relative mx-auto max-w-5xl">
-      <AnimatedBeam
-        containerRef={container}
-        fromRef={appMark}
-        toRef={serverMark}
-        still={!live}
-        dashed={dashed}
-        startYOffset={-spread}
-        endYOffset={-spread}
-      />
-      {wide && (
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={appMark}
-          toRef={serverMark}
-          still={!live}
-          dashed={dashed}
-          reverse
-          delay={1.4}
-          startYOffset={spread}
-          endYOffset={spread}
-        />
-      )}
-
-      <div className="flex flex-col gap-6 lg:grid lg:min-h-40 lg:grid-cols-[minmax(0,1fr)_minmax(3rem,0.5fr)_auto_minmax(13.5rem,0.6fr)_minmax(0,1fr)] lg:items-center lg:gap-0">
-        <ul
-          className="flex flex-col gap-4 lg:items-end lg:gap-5"
-          aria-label="GitHub App installations"
-        >
-          {data.installations.map((installation, index) => (
-            <AccountNode
+    <div className="space-y-4">
+      <DetailList labelWidth="fixed" size="body">
+        {app && (
+          <Detail label="App">
+            <a
+              href={app.htmlUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex max-w-full items-center gap-1 rounded-sm font-medium focus-ring hover:underline"
+            >
+              <span className="truncate">{app.name}</span>
+              <External className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            </a>
+            {/* A creation date is a date, not an age: "53d 23h ago" asked the
+                reader to do the subtraction back to the day it was. */}
+            <span className="text-muted-foreground">
+              {" "}
+              · owned by {app.owner || "you"} · created {calendarDate(app.createdAt)}
+            </span>
+          </Detail>
+        )}
+        {data.webhookUrl && (
+          <Detail
+            label="Delivers to"
+            after={
+              <button
+                type="button"
+                aria-label="Copy webhook address"
+                onClick={() => void copyText(data.webhookUrl ?? "", "Webhook address copied")}
+                className="shrink-0 rounded-sm p-0.5 text-muted-foreground focus-ring transition-colors hover:text-foreground"
+              >
+                <Copy className="size-3" />
+              </button>
+            }
+          >
+            {host ? <HostName host={host} /> : "this server"}
+            <span className="font-mono text-muted-foreground"> /api/v1/hooks/github-app</span>
+          </Detail>
+        )}
+        <Detail label="Carries">
+          push, pull request and clone in · commit status and preview comment out
+        </Detail>
+      </DetailList>
+      {data.installations.length > 0 && (
+        <RowList aria-label="GitHub App installations">
+          {data.installations.map((installation) => (
+            <InstallationRow
               key={installation.id}
               installation={installation}
               credential={credentialOf(installation, credentials)}
-              containerRef={container}
-              appRef={appMark}
-              wide={wide}
-              delay={index * 0.35}
             />
           ))}
-          {/* The spot where the next account goes: the only account before
-              any has installed, a smaller one after the list once some have.
-              That smaller one is drawn wide only: in one column the line from
-              an account to the App would run through it, reading as a chain,
-              and the strip's button and the menu already carry the verb. */}
-          {(stage !== "import" || (more && wide)) && (
-            <li className="min-w-0">
-              <AnimatedBeam
-                containerRef={container}
-                fromRef={accountMark}
-                toRef={appMark}
-                still
-                dashed={stage !== "import"}
-              />
-              {stage === "import" ? (
-                <WireNode
-                  nodeRef={accountMark}
-                  align="end"
-                  mark={
-                    <WireLink href={data.installUrl} label="Install on another account">
-                      <WirePlaceholder size="sm">
-                        <Plus className="size-3.5" />
-                      </WirePlaceholder>
-                    </WireLink>
-                  }
-                  title={
-                    <span className="text-hint font-normal text-muted-foreground">
-                      Another account
-                    </span>
-                  }
-                />
-              ) : (
-                <WireNode
-                  nodeRef={accountMark}
-                  align="end"
-                  mark={
-                    <WireLink
-                      href={stage === "install" && more ? data.installUrl : undefined}
-                      label="Install on GitHub"
-                    >
-                      <WirePlaceholder>
-                        <Plus className="size-4" />
-                      </WirePlaceholder>
-                    </WireLink>
-                  }
-                  eyebrow="Accounts"
-                  title={<span className="text-muted-foreground">Nobody yet</span>}
-                  hint={
-                    stage === "install"
-                      ? "Install it on the account that owns the repositories; GitHub asks which ones it may read"
-                      : "Installed once the App exists"
-                  }
-                />
-              )}
-            </li>
-          )}
-        </ul>
-
-        <div aria-hidden className="hidden lg:block" />
-
-        <WireNode
-          nodeRef={appMark}
-          align="center"
-          mark={
-            app ? (
-              <WireMark tone="logo">
-                <GitHubMark />
-              </WireMark>
-            ) : (
-              <WirePlaceholder>
-                <GitHubMark className="size-6" />
-              </WirePlaceholder>
-            )
-          }
-          eyebrow="GitHub App"
-          title={
-            app ? (
-              <a
-                href={app.htmlUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex max-w-full items-center gap-1 rounded-sm focus-ring hover:underline"
-              >
-                <span className="truncate">{app.name}</span>
-                <External className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-              </a>
-            ) : (
-              <span className="text-muted-foreground">No App yet</span>
-            )
-          }
-          hint={
-            app
-              ? // A creation date is a date, not an age: "53d 23h ago" asked
-                // the reader to do the subtraction back to the day it was.
-                `owned by ${app.owner || "you"} · created ${calendarDate(app.createdAt)}`
-              : "one App in place of a token and a webhook per repository"
-          }
-        />
-
-        {/* What travels each way, written along the two lines it labels. */}
-        <div aria-hidden className="relative hidden self-stretch lg:block">
-          <WireLabel lit={live} className="bottom-1/2 mb-4">
-            push · pull request · clone
-          </WireLabel>
-          <WireLabel lit={live} className="top-1/2 mt-4">
-            commit status · preview comment
-          </WireLabel>
-        </div>
-
-        <WireNode
-          nodeRef={serverMark}
-          align="start"
-          mark={<WireHost />}
-          eyebrow="This server"
-          title={host ? <HostName host={host} /> : "Just Dashboard"}
-          hint={
-            data.webhookUrl ? (
-              <span className="inline-flex max-w-full items-center gap-1">
-                <span className="truncate font-mono">/api/v1/hooks/github-app</span>
-                <button
-                  type="button"
-                  aria-label="Copy webhook address"
-                  onClick={() => void copyText(data.webhookUrl ?? "", "Webhook address copied")}
-                  className="rounded-sm p-0.5 focus-ring transition-colors hover:text-foreground"
-                >
-                  <Copy className="size-3" />
-                </button>
-              </span>
-            ) : (
-              "receives every push"
-            )
-          }
-        />
-      </div>
+        </RowList>
+      )}
+      {stage === "install" && (
+        <p className="text-hint text-muted-foreground">
+          Install it on the account that owns the repositories; GitHub asks which ones it may read.
+        </p>
+      )}
     </div>
   )
 }
 
-/**
- * One installed account, and its line to the App. It owns the ref its line is
- * measured from. The line pulses only while a project's source is read through
- * this installation's credential: an account that installed the App and
- * deploys nothing through it is connected, and still.
- */
-function AccountNode({
+/** One account that installed the App, and how many projects deploy through it. */
+function InstallationRow({
   installation,
   credential,
-  containerRef,
-  appRef,
-  wide,
-  delay,
 }: {
   installation: GitHubAppInstallation
   credential?: DeploymentCredential
-  containerRef: RefObject<HTMLDivElement | null>
-  appRef: RefObject<HTMLDivElement | null>
-  wide: boolean
-  delay: number
 }) {
-  const mark = useRef<HTMLDivElement>(null)
   const projects = credential ? projectsUsing(credential) : 0
   return (
-    <li className="min-w-0">
-      <AnimatedBeam
-        containerRef={containerRef}
-        fromRef={mark}
-        toRef={appRef}
-        still={projects === 0}
-        delay={delay}
-      />
-      <WireNode
-        nodeRef={mark}
-        align="end"
-        mark={
-          // Three accounts at 44px were two hundred pixels of a phone before
-          // the App; the picture is the same at 36.
-          <AccountFace
-            account={installation.account}
-            className={cn(
-              "border border-hairline",
-              wide ? "size-11 rounded-xl" : "size-9 rounded-lg",
-            )}
-          />
-        }
-        title={
-          <a
-            href={installation.htmlUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-sm focus-ring hover:underline"
-          >
-            {installation.account}
-          </a>
-        }
-        hint={
-          // Two lines on purpose: what the installation is, then what deploys
-          // through it — one string wrapped wherever the column ended.
-          <>
-            <span className="block">
-              {installation.accountType.toLowerCase()} ·{" "}
-              {installation.repositorySelection === "all"
-                ? "every repository"
-                : "chosen repositories"}
-            </span>
-            {credential && (
-              <span className="block">
-                {projects > 0
-                  ? `${plural(projects, "project")} deploy through it`
-                  : "nothing deployed yet"}
-              </span>
-            )}
-          </>
-        }
-      />
-    </li>
+    <Row
+      leading={
+        <AccountFace
+          account={installation.account}
+          className="size-8 rounded-lg border border-hairline"
+        />
+      }
+      title={
+        <a
+          href={installation.htmlUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="rounded-sm focus-ring hover:underline"
+        >
+          {installation.account}
+        </a>
+      }
+      subtitle={`${installation.accountType.toLowerCase()} · ${
+        installation.repositorySelection === "all" ? "every repository" : "chosen repositories"
+      }`}
+      trailing={
+        credential && (
+          <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
+            {projects > 0 ? `${plural(projects, "project")} deploy through it` : "nothing deployed"}
+          </span>
+        )
+      }
+    />
   )
 }
 
@@ -521,8 +336,7 @@ function SetupPath({ stage, deploying }: { stage: GitHubAppStage; deploying: boo
                   aria-hidden
                   className="mt-px flex size-3.5 shrink-0 items-center justify-center"
                 >
-                  {/* The step being done, in the brand hue a step list draws. */}
-                  {/* eslint-disable-next-line retired-apis/retired */}
+                  {/* eslint-disable-next-line retired-apis/retired -- the step being done, in the brand hue a step list draws: not a state */}
                   <span className="size-1.5 rounded-full bg-brand" />
                 </span>
               ) : (
@@ -724,18 +538,11 @@ export function GitHubAppPanel({
         )}
 
         {stage && data && (
-          // On the page's own ground rather than in a frame, as the picture
-          // on Notifications is: a wiring picture needs no border to read as
-          // one thing.
-          <div className="animate-rise">
-            <div className="relative py-6 lg:py-10">
-              <Picture stage={stage} data={data} admin={admin} credentials={credentials} />
-            </div>
+          <div className="animate-rise space-y-6">
+            <AppFacts stage={stage} data={data} credentials={credentials} />
 
-            <div className="pt-2 lg:pt-4">
-              {/* The picture's own measure, so the path and its command sit
-                  under the drawing rather than at the page's far edges. */}
-              <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+            <div>
+              <div className="flex w-full flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
                 <SetupPath stage={stage} deploying={deploying} />
 
                 {stage === "create" &&

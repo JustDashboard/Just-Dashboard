@@ -12,7 +12,7 @@ import {
   rolledBack,
   type Refusal,
 } from "./network-dns-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The DNS and Traffic pages against a mocked API (`network-dns-fixture.ts`):
@@ -109,7 +109,7 @@ async function holdResolver(page: Page) {
 }
 
 test.describe("DNS", () => {
-  test("opens on the resolver's identity line and the chain, with no tile row", async ({
+  test("opens on the resolver's identity line and the chain in words, with no tile row", async ({
     page,
   }) => {
     await open(page, "/network/dns")
@@ -122,12 +122,11 @@ test.describe("DNS", () => {
     await expect(identity.getByRole("button", { name: "Resolve a name" })).toBeVisible()
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
-    // The cache share and the lookups are on the resolver's node.
+    // The chain is said as lines: what programs ask, then each upstream. No
+    // wiring picture (#721); the cache share is the identity line's.
     const chain = page.getByRole("region", { name: "Resolver chain" })
-    await expect(chain.locator("[data-slot=wire-flow]")).toBeVisible()
-    await expect(chain.locator("[data-slot=dns-resolver-readings]")).toHaveText(
-      "78% from cache9,631 lookups",
-    )
+    await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+    await expect(chain.getByText("Programs on this server")).toBeVisible()
     await expect(chain.getByText("MagicDNS")).toBeVisible()
     await expect(chain.getByText("in use").first()).toBeVisible()
     await expect(
@@ -477,7 +476,7 @@ test.describe("DNS", () => {
     await page.getByRole("tab", { name: "Services" }).click()
     await expect(page.getByText("AdGuard Home")).toBeVisible()
     await expect(page.getByRole("button", { name: /Connect|Inspect|Refresh/ })).toHaveCount(0)
-    await expect(page.getByRole("link", { name: /web page on port 3000/ })).toBeVisible()
+    await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
 
     await page.getByRole("button", { name: "DNS actions" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Refresh"])
@@ -489,11 +488,12 @@ test.describe("DNS", () => {
     await open(page, "/network/dns?tab=services", {
       overrides: { "/network/dns/": dnsViewManaged },
     })
-    await expect(page.getByRole("link", { name: "Deploy a DNS filter" })).toHaveAttribute(
-      "href",
-      "/deploy/new",
-    )
-    await page.getByRole("button", { name: "Show the ad-blocking resolvers" }).click()
+    await expect(
+      page.getByRole("link", { name: "Run AdGuard Home or Pi-hole: deploy one" }),
+    ).toHaveAttribute("href", "/deploy/new")
+    await page
+      .getByRole("button", { name: "Use an ad-blocking upstream: show the resolvers" })
+      .click()
     await expect(page).toHaveURL(/tab=settings#dns-upstreams$/)
     await expect(page.getByRole("button", { name: /^AdGuard DNS/ })).toBeInViewport()
   })
@@ -503,7 +503,7 @@ test.describe("DNS", () => {
   }) => {
     await open(page, "/network/dns?tab=services")
     // The ad-blocker's own page is a link on the address this browser used.
-    await expect(page.getByRole("link", { name: /web page on port 3000/ })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /^Open :3000/ })).toHaveAttribute(
       "href",
       "http://127.0.0.1:3000",
     )
@@ -960,22 +960,24 @@ test.describe("Traffic", () => {
     await open(page, "/network/traffic", { charts: true })
     await expect(page.getByRole("region", { name: "Bandwidth by device" })).toBeVisible()
     await expect(page.getByRole("radio", { name: "24h" })).toBeVisible()
+    // Each a ranked list with its share of what moved: no bar.
     const programs = page.getByRole("region", { name: "Traffic by program" })
-    const line = programs.locator("[data-slot=bar-reading-line]")
-    await expect(line).toContainText("caddy")
-    await programs.getByRole("button", { name: "Who postgres talks to" }).hover()
-    await expect(line).toContainText("postgres")
+    await expect(programs.locator("[data-slot=rank-row]").first()).toContainText("caddy")
+    await expect(programs.getByRole("button", { name: "postgres: who it talks to" })).toBeVisible()
     const containers = page.getByRole("region", { name: "Traffic by container" })
-    await containers.getByRole("link", { name: "Open adguardhome's traffic" }).hover()
-    await expect(containers.locator("[data-slot=bar-reading-line]")).toContainText("adguardhome")
+    await expect(containers.getByRole("link", { name: /^adguardhome/ })).toHaveAttribute(
+      "href",
+      /adguardhome/,
+    )
+    await expect(page.locator("[data-slot=rank-share]").first()).toContainText("%")
   })
 
   test("pressing a program opens the peers it talks to", async ({ page }) => {
     await open(page, "/network/traffic")
-    await page.getByRole("button", { name: "Who caddy talks to" }).click()
+    await page.getByRole("button", { name: "caddy: who it talks to" }).click()
     const peers = page.getByRole("region", { name: "Who caddy talks to" })
     await expect(peers.getByText("203.0.113.77")).toBeVisible()
-    await page.getByRole("button", { name: "Who caddy talks to" }).first().click()
+    await page.getByRole("button", { name: "caddy: who it talks to" }).first().click()
     await expect(peers).toBeHidden()
   })
 
@@ -1115,15 +1117,20 @@ test.describe("screenshots", () => {
       // live ring would otherwise hold the browser too busy to press.
       test(`/network/traffic peers at ${width}`, async ({ page }) => {
         await open(page, "/network/traffic")
-        await page.getByRole("button", { name: "Who caddy talks to" }).click()
-        await page.waitForTimeout(1200)
-        await page.getByRole("region", { name: "Who caddy talks to" }).scrollIntoViewIfNeeded()
-        await page.waitForTimeout(600)
+        await page.getByRole("button", { name: "caddy: who it talks to" }).click()
+        const peers = page.getByRole("region", { name: "Who caddy talks to" })
+        await expect(peers.getByText("203.0.113.77")).toBeVisible()
+        await peers.scrollIntoViewIfNeeded()
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/traffic-peers-${width}.png` })
       })
       test(`/network/traffic charts at ${width}`, async ({ page }) => {
         await open(page, "/network/traffic", { charts: true })
-        await page.waitForTimeout(3000)
+        // The page's reads have landed, the live ring among them, before the
+        // picture: stillFrame alone does not wait for a read still out.
+        await loaded(page)
+        await expect(page.getByRole("region", { name: "Bandwidth by device" })).toBeVisible()
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/traffic-charts-${width}.png` })
       })
       for (const path of ["/network/traffic"]) {
@@ -1132,7 +1139,7 @@ test.describe("screenshots", () => {
           // them can be walked without the browser being busy drawing them.
           await open(page, path)
           await loaded(page)
-          await page.waitForTimeout(2200)
+          await stillFrame(page)
           const name = path.replace(/^\/network\//, "")
           // The page scrolls inside the shell, so a full-page capture is only
           // the window: walk down it a screen at a time, from the top.
@@ -1151,7 +1158,7 @@ test.describe("screenshots", () => {
             }, to)
           await scroll(0)
           for (let part = 1; part <= 10; part++) {
-            await page.waitForTimeout(300)
+            await stillFrame(page)
             await page.screenshot({ path: `${dir}/${name}-${width}-${part}.png` })
             if (!(await scroll("next"))) break
           }

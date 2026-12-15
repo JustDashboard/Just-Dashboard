@@ -47,7 +47,7 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
     <>
       <ReadingLine
         href={base}
-        label="Requests on Logs"
+        label="Traffic on Logs"
         mark={
           <WireMark size="md" hue={HUE.net}>
             <Globe aria-hidden />
@@ -80,7 +80,7 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
       </ReadingLine>
       <ReadingLine
         href={`${base}?view=insights`}
-        label="Failing requests on Logs"
+        label="Errors on Logs"
         mark={
           ready ? (
             <WireMark

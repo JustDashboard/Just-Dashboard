@@ -4,6 +4,7 @@ import {
   instantKey,
   olderThan,
   queryParams,
+  unreadSites,
   urlOf,
   utcWords,
 } from "./request-record-model"
@@ -74,5 +75,40 @@ describe("utcWords", () => {
   test("writes the instant to the millisecond", () => {
     expect(utcWords("2026-01-02T03:04:05.678Z")).toBe("2026-01-02 03:04:05.678 UTC")
     expect(utcWords("nonsense")).toBe("—")
+  })
+})
+
+describe("unreadSites", () => {
+  const site = (name, overrides = {}) => ({
+    site: name,
+    engine: "nginx",
+    status: "available",
+    requests: 0,
+    ...overrides,
+  })
+
+  test("names each site left out as the page names it, with its reason", () => {
+    const labels = { "shop.conf": "shop.example.com", "just-dashboard-blog": "blog.example.org" }
+    const note = unreadSites(
+      [
+        site("shop.conf", { status: "unavailable", reason: "Its access log is off." }),
+        site("just-dashboard-blog", { status: "unavailable" }),
+        site("api.conf"),
+      ],
+      (name) => labels[name] ?? name,
+    )
+    expect(note).toEqual({
+      text: "2 of 3 sites not in this record",
+      title: "shop.example.com: Its access log is off.\nblog.example.org: no record",
+    })
+  })
+
+  test("says nothing where every site was read, or for one route's record", () => {
+    expect(unreadSites([site("api.conf")])).toBeUndefined()
+    expect(unreadSites(undefined)).toBeUndefined()
+    // Without a label the file's name is what there is to say.
+    expect(unreadSites([site("a.conf", { status: "unavailable" })])?.title).toBe(
+      "a.conf: no record",
+    )
   })
 })

@@ -92,13 +92,15 @@ func (s *Service) StartJob(ctx context.Context, c accountlink.CommandContext, ph
 	return &Job{ID: c.ID, Kind: c.Kind, StartedAt: now, svc: s, resume: string(keep)}, nil
 }
 
-// RunningJob is the job of kind that runs now, if one does.
-func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool) {
+// RunningJob is the job of kind that runs now, if one does, and an error when
+// it could not look: a busy check that took a failed look for none running
+// would start what the running job is meant to keep out.
+func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool, error) {
 	jobs, err := s.runningJobs(ctx, `kind = ?`, kind)
 	if err != nil || len(jobs) == 0 {
-		return nil, false
+		return nil, false, err
 	}
-	return jobs[0], true
+	return jobs[0], true, nil
 }
 
 func (s *Service) runningJobs(ctx context.Context, where string, args ...any) ([]*Job, error) {

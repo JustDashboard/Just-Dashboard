@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
@@ -13,9 +14,9 @@ import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SaveBarProvider } from "@/components/settings/save-bar"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { RoutingIdentity } from "@/components/network/routing/identity"
-import { DecisionMap, DecisionMapWaiting } from "@/components/network/routing/decision-map"
+import { DecisionMap, DecisionMapWaiting } from "@/components/network/routing/decision"
 import { RoutesTable, RulesTable, TableWaiting } from "@/components/network/routing/route-tables"
 import { AddRoute, AddRule, EditRoute } from "@/components/network/routing/add-route"
 import { RouteHistoryPanel } from "@/components/network/routing/route-history"
@@ -43,12 +44,14 @@ const FIRST_SHAPE: Shape = { rules: 4, tables: 4, routes: 8, allRules: 5 }
  * The page opens on what it is about — the default way out, how much there
  * is to read, whether the server routes for others — with Add route as its
  * command. Its first view is the decision the kernel makes for every packet
- * it sends: the policy rules in the order they are asked, each wired to the
- * table it looks in, with the path this browser's replies take lit, because
- * "why does it leave through that device" is the question routing pages are
- * opened with. The picture's head takes an address to ask the same of any
- * packet: the kernel's table lights, the routes under it narrow to those
- * covering the address, and the history narrows to the changes touching it.
+ * it sends: the policy rules in the order they are asked, each with the
+ * table it looks in, the one this browser's replies take said at its end,
+ * because "why does it leave through that device" is the question routing
+ * pages are opened with. The list's head takes an address to ask the same of
+ * any packet: the rule that leads to the kernel's table says so, the routes
+ * under it narrow to those covering the address, and the history narrows to
+ * the changes touching it. (The rules were wired to their tables in a
+ * picture until 0.9.22, #721.)
  * Then every route in one table and the rules in another, the dashboard's
  * own editable from their rows.
  *
@@ -74,11 +77,11 @@ export default function NetworkRoutingPage() {
 
 const OVERVIEW = "flex min-w-0 flex-col gap-6 pt-6 md:gap-8"
 
-/** The first view before the first read: the picture and both tables at the size they had last. */
+/** The first view before the first read: the decision and both tables at the size they had last. */
 function OverviewWaiting({ shape }: { shape: Shape }) {
   return (
     <>
-      <DecisionMapWaiting rules={shape.rules} tables={shape.tables} />
+      <DecisionMapWaiting rules={shape.rules} />
       <TableWaiting title="Routes" rows={shape.routes} wideFrom="1100px" chips />
       <TableWaiting title="Policy rules" rows={shape.allRules} wideFrom="768px" />
     </>
@@ -196,7 +199,8 @@ function Routing() {
           onRefresh={routing.refresh}
         />
         {data && (
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={routing.error}
             refresh={routing.refresh}
             lastSuccess={routing.lastSuccess}

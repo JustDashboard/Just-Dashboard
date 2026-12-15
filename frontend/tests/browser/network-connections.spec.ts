@@ -48,7 +48,7 @@ for (const width of [1280, 390]) {
   test.describe(`${width} wide`, () => {
     test.use({ viewport: { width, height: 900 } })
 
-    test(`the list opens on its line and its picture, every card one height, at ${width}`, async ({
+    test(`the list opens on its line and its readings, every card one height, at ${width}`, async ({
       page,
     }) => {
       await openMaturity(page, [], { "/connections": mixed })
@@ -59,8 +59,10 @@ for (const width of [1280, 390]) {
       const identity = page.locator("[data-slot=host-identity]").first()
       await expect(identity).toContainText("214 sockets")
       await expect(identity).toContainText("7 remote addresses, 3 from the internet")
-      await expect(page.locator("[data-slot=wire-flow]")).toBeVisible()
-      // The figures the tiles carried are said once: what listens is on the hub.
+      // The callers were a wiring picture until 0.9.22 (#721); they are reading lines now.
+      await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+      await expect(page.locator("[data-slot=connections-readings]")).toBeVisible()
+      // The figures the tiles carried are said once: what listens is in the callers' head.
       await expect(identity).not.toContainText("listening")
       await expect(page.getByRole("link", { name: "Listening ports" })).toHaveCount(1)
 
@@ -109,27 +111,27 @@ for (const width of [1280, 390]) {
       await page.goto("/network/connections")
       const identity = page.locator("[data-slot=host-identity]").first()
       await expect(identity).toContainText("Reading the connection table")
-      await expect(page.locator("[data-slot=wire-flow] [data-slot=skeleton]").first()).toBeVisible()
-      // The waiting picture is the shared one's own, not grey nodes of this page's.
-      await expect(page.locator("[data-slot=wire-flow]")).toHaveAttribute("data-loading", "true")
+      const readings = page.locator("[data-slot=connections-readings]")
+      await expect(readings.locator("[data-slot=skeleton]").first()).toBeVisible()
+      await expect(readings).toHaveAttribute("data-loading", "true")
       await risen(page)
       const before = await identity.boundingBox()
-      const picture = await page.locator("[data-slot=wire-flow]").boundingBox()
+      const waiting = await readings.boundingBox()
       release()
       await expect(identity).toContainText("214 sockets")
-      await expect(page.locator("[data-slot=wire-flow] [data-slot=skeleton]")).toHaveCount(0)
+      await expect(readings.locator("[data-slot=skeleton]")).toHaveCount(0)
       await risen(page)
       const after = await identity.boundingBox()
       expect(after?.y).toBe(before?.y)
       // On a phone the facts wrap once they are read; wide, the line and the
-      // picture under it hold their place too.
+      // readings under it hold their place too.
       if (width === 1280) {
         expect(after?.height).toBe(before?.height)
-        expect((await page.locator("[data-slot=wire-flow]").boundingBox())?.y).toBe(picture?.y)
+        expect((await readings.boundingBox())?.y).toBe(waiting?.y)
       }
 
-      // The picture remembers how many programs it drew, so on the next
-      // visit it waits at that height and the list under it does not move.
+      // The readings remember how many programs they said, so on the next
+      // visit they wait at that height and the list under them does not move.
       let again: () => void = () => {}
       const second = new Promise<void>((resolve) => (again = resolve))
       await page.unroute("**/api/v1/connections")
@@ -139,14 +141,14 @@ for (const width of [1280, 390]) {
       })
       await page.reload()
       const section = page.getByRole("region", { name: "Remote addresses" })
-      await expect(page.locator("[data-slot=wire-flow] [data-slot=skeleton]").first()).toBeVisible()
+      await expect(readings.locator("[data-slot=skeleton]").first()).toBeVisible()
       await risen(page)
-      const waiting = await section.boundingBox()
+      const waited = await section.boundingBox()
       again()
       await expect(identity).toContainText("214 sockets")
-      await expect(page.locator("[data-slot=wire-flow] [data-slot=skeleton]")).toHaveCount(0)
+      await expect(readings.locator("[data-slot=skeleton]")).toHaveCount(0)
       await risen(page)
-      expect((await section.boundingBox())?.y).toBe(waiting?.y)
+      expect((await section.boundingBox())?.y).toBe(waited?.y)
     })
 
     test(`an address is a page of its own, at ${width}`, async ({ page }) => {
@@ -229,25 +231,15 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("on a wide page the picture is rows of nodes, as tall waiting as read", async ({ page }) => {
+test("the callers' readings are as tall waiting as read", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openMaturity(page, [])
   await visit(page, "/network/connections")
-  const picture = page.locator("[data-slot=wire-flow]")
-  await expect(picture).toHaveAttribute("data-form", "rows")
-  // A node is about 120px wide there, so each of its two counts has a line
-  // of its own and the names of one row stand on one level: on one line the
-  // counts broke under some marks and not under others.
-  const tops: number[] = []
+  const readings = page.locator("[data-slot=connections-readings]")
   await risen(page)
-  for (const place of ["The internet", "Tailnet", "Local networks"]) {
-    const box = await picture.getByText(place, { exact: true }).boundingBox()
-    tops.push(Math.round(box!.y))
-  }
-  expect(new Set(tops).size, `names at ${tops.join(", ")}`).toBe(1)
-  const read = await picture.boundingBox()
+  const read = await readings.boundingBox()
 
-  // The next visit waits on the nodes this one drew, each with those lines.
+  // The next visit waits on the lines this one said.
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await page.route("**/api/v1/connections", async (route) => {
@@ -255,14 +247,13 @@ test("on a wide page the picture is rows of nodes, as tall waiting as read", asy
     return json(route, connectionsWithQuality)
   })
   await page.reload()
-  await expect(picture).toHaveAttribute("data-loading", "true")
-  await expect(picture).toHaveAttribute("data-form", "rows")
+  await expect(readings).toHaveAttribute("data-loading", "true")
   await risen(page)
-  expect((await picture.boundingBox())?.height).toBe(read?.height)
+  expect((await readings.boundingBox())?.height).toBe(read?.height)
   release()
-  await expect(picture.locator("[data-slot=skeleton]")).toHaveCount(0)
+  await expect(readings.locator("[data-slot=skeleton]")).toHaveCount(0)
   await risen(page)
-  expect((await picture.boundingBox())?.height).toBe(read?.height)
+  expect((await readings.boundingBox())?.height).toBe(read?.height)
 })
 
 test("the address page holds what the sheet held, and its views are in the address", async ({
@@ -270,7 +261,7 @@ test("the address page holds what the sheet held, and its views are in the addre
 }) => {
   await openMaturity(page, [])
   await page.goto("/network/connections/198.51.100.23")
-  // What the list's row once carried under the address is the picture.
+  // What the list's row once carried under the address is its summary.
   const reached = page.getByLabel("Where it connects")
   await expect(reached).toContainText("TCP/UDP")
   await expect(reached).toContainText("from 51022, 51023, 51024 +15")
@@ -465,7 +456,7 @@ test("the old ways in still land: ?peer= opens the address, ?q= and ?when= keep 
   await expect(page.getByText("That is not an address")).toBeVisible()
 })
 
-test("the picture narrows the list: the internet to its chip, a program to its callers", async ({
+test("the readings narrow the list: the internet to its chip, a program to its callers", async ({
   page,
 }) => {
   await openMaturity(page, [])
@@ -485,19 +476,19 @@ test("the picture narrows the list: the internet to its chip, a program to its c
   await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(2)
 })
 
-test("an empty server keeps its picture and says nobody is connected", async ({ page }) => {
+test("an empty server keeps its readings and says nobody is connected", async ({ page }) => {
   await openMaturity(page, [], {
     "/connections": { total: 3, listening: 27, loopback: 3, peers: [] },
     "/firewall/blocks": [],
   })
   await visit(page, "/network/connections")
   // The three places stand where they always do, each with nobody on it.
-  const picture = page.locator("[data-slot=wire-flow]")
+  const readings = page.locator("[data-slot=connections-readings]")
   for (const place of ["The internet", "Tailnet", "Local networks"]) {
-    await expect(picture).toContainText(place)
+    await expect(readings).toContainText(place)
   }
-  await expect(picture.getByText("nobody", { exact: true })).toHaveCount(3)
-  await expect(picture).toContainText("Nothing reached")
+  await expect(readings.getByText("Nobody", { exact: true })).toHaveCount(3)
+  await expect(readings).toContainText("Nothing reached")
   await expect(page.getByText("No connections", { exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "What is listening" })).toBeVisible()
 })
@@ -546,7 +537,7 @@ test("a first read that fails says so where the list would be, and can be tried 
   await page.goto("/network/connections")
   const identity = page.locator("[data-slot=host-identity]").first()
   await expect(identity).toContainText("read failed")
-  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=connections-readings]")).toHaveCount(0)
   await expect(page.locator("[data-slot=error-state]")).toContainText("The table could not be read")
   // Nothing to filter, and a past hour is still a press away.
   await expect(page.getByRole("textbox", { name: "Filter connections" })).toHaveCount(0)
@@ -554,7 +545,7 @@ test("a first read that fails says so where the list would be, and can be tried 
   fail = false
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(identity).toContainText("214 sockets")
-  await expect(page.locator("[data-slot=wire-flow]")).toBeVisible()
+  await expect(page.locator("[data-slot=connections-readings]")).toBeVisible()
   await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(8)
 })
 

@@ -1,17 +1,19 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { get } from "@/lib/api"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { NetworkRouteEvent, NetworkRouteHistory } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Cross, Route as RouteGlyph } from "@/components/icons"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { FilterChip } from "@/components/chips"
 import { Skeleton } from "@/components/ui/skeleton"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { cn } from "@/lib/utils"
 
 const CHANGE: Record<
@@ -59,7 +61,7 @@ export function RouteHistoryPanel({
             {data?.lastError && (
               <span className="flex items-center gap-1.5">
                 <Status tone="warning" label="Last reading failed" />
-                <InfoTip label="Why the last reading failed">{data.lastError}</InfoTip>
+                <Explain label="Why the last reading failed">{data.lastError}</Explain>
               </span>
             )}
             {data && (
@@ -70,7 +72,7 @@ export function RouteHistoryPanel({
               </span>
             )}
             {data && data.limits.length > 0 && (
-              <InfoTip label="What the history cannot see">
+              <Explain label="What the history cannot see">
                 <span className="block space-y-1.5 text-left">
                   {data.limits.map((limit) => (
                     <span key={limit} className="block">
@@ -78,14 +80,14 @@ export function RouteHistoryPanel({
                     </span>
                   ))}
                 </span>
-              </InfoTip>
+              </Explain>
             )}
           </>
         }
       />
       <PanelBody className="space-y-3">
         {data && (
-          <NetworkReadWarning
+          <StaleNotice
             error={history.error}
             refresh={history.refresh}
             lastSuccess={history.lastSuccess}

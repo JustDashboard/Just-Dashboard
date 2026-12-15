@@ -86,6 +86,7 @@ func (s *Server) readServerMap(p *httpx.Principal) mapInputs {
 	in.hostname, _ = hostexec.Hostname()
 	c := &s.mapSources
 	admin := p.Can(auth.CapSystemAdmin)
+	in.withhold = !admin
 	var wg sync.WaitGroup
 	run := func(fn func()) {
 		wg.Add(1)

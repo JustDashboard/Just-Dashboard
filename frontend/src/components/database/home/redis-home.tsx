@@ -7,23 +7,18 @@ import { LargestNamespacesBlock } from "@/components/database/home/largest"
 import { Pair } from "@/components/database/home/layout"
 import { read, record } from "@/components/database/home/read"
 import { Keyspaces, ServerLines, useBackups } from "@/components/database/home/reference"
-import { nameHue } from "@/components/database/home/kinds"
-import { HomePicture, type Holding } from "@/components/database/home/picture"
-import { compact } from "@/components/database/home/readings"
+import { ReadBy } from "@/components/database/home/readers"
 import { gauge, redisSample } from "@/components/database/home/samples"
 import { ServerLog } from "@/components/database/home/server-log"
 import { StateRegion } from "@/components/database/home/state-region"
 import type { RedisServer, RedisStats, RedisTree } from "@/components/database/home/types"
 import { useSamples } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { Key } from "@/components/icons"
 import { usePoll } from "@/hooks/use-poll"
-import { plural } from "@/lib/format"
-import { useMemo } from "react"
 import { ErrorState } from "@/components/state"
 
 export function KeyValueHome() {
-  const { id, engine, href } = useDatabase()
+  const { id, engine } = useDatabase()
   // One bounded walk of the keyspace when the page opens. Never on a timer:
   // it costs the server a SCAN and a TYPE for every key it covers.
   const walks = engine.can("keyTree")
@@ -64,23 +59,6 @@ export function KeyValueHome() {
   const samples = stats.samples
   const unread = stats.error && samples.length === 0 ? stats.error : undefined
   const loading = stats.loading || !walked
-  const keyspace = server.data?.keyspace
-  const holdings = useMemo<Holding[] | undefined>(
-    () =>
-      keyspace &&
-      [...keyspace]
-        .sort((a, b) => b.keys - a.keys)
-        .map((space) => ({
-          key: String(space.db),
-          name: `db ${space.db}`,
-          kind: "Database",
-          detail: `${plural(space.keys, "key")} · ${compact(space.expires)} expiring`,
-          color: nameHue(`db${space.db}`),
-          glyph: Key,
-          href: href("data", { db: String(space.db) }),
-        })),
-    [keyspace, href],
-  )
 
   return (
     <>
@@ -88,17 +66,11 @@ export function KeyValueHome() {
       {unread && (
         <ErrorState what="the server's statistics" error={unread} onRetry={stats.refresh} />
       )}
-      <HomePicture
-        holdings={engine.can("serverInfo") ? holdings : []}
-        holdingsWord="Databases"
-        sessions={gauge(samples, "connected_clients")}
-        size={gauge(samples, "used_memory")}
-        backups={engine.can("dump") ? backups : undefined}
-      />
       <ServerLines
         backups={engine.can("dump") ? backups : undefined}
         uptimeSeconds={gauge(samples, "uptime_in_seconds")}
       />
+      <ReadBy />
       <ActivityLines
         hours={stats.hours}
         onHours={stats.setHours}

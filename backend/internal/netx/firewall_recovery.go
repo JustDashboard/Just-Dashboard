@@ -145,6 +145,9 @@ func (s *Service) ProtectFirewallChange(ctx context.Context, state FirewallState
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Once the change, or its recovery, is over: a recovery runs after the
+	// change's own method has already said the firewall changed.
+	defer s.firewallMayHaveChanged()
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
 		return err

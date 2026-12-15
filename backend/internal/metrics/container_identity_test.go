@@ -44,7 +44,7 @@ func TestContainerIdentityHistorySeparatesReplacementsAndSurvivesRename(t *testi
 	if err != nil || len(fractional.Series[0].Points) != 0 {
 		t.Fatalf("fractional bounds admitted an earlier sample: %+v %v", fractional, err)
 	}
-	name, err := r.ContainerRange(t.Context(), "web", at, at.Add(20*time.Second), 10)
+	name, err := r.ContainerRange(t.Context(), "web", "", at, at.Add(20*time.Second), 10)
 	if err != nil || len(name.Points) != 3 {
 		t.Fatalf("name-continuous history regressed: %+v %v", name, err)
 	}

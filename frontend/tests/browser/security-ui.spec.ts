@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The Security section against a mocked API: every page renders its readings
@@ -569,6 +569,8 @@ async function mockSecurity(
         return json(route, [])
       case "/logins/attackers":
         return json(route, attackers)
+      case "/logins/history":
+        return json(route, { source: "wtmp", more: false, records: logins })
       case "/network":
         return json(route, network)
       case "/ssh/config":
@@ -604,8 +606,10 @@ const PAGES = [
  * pages gain and lose tables.
  */
 async function framedNonTables(page: Page) {
+  // By the frame itself rather than the slot: a caller's `data-slot` takes
+  // the Panel's own, and hid the one framed block that was not a table.
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll("[data-slot=page] [data-slot=panel]:not([data-plain])"))
+    Array.from(document.querySelectorAll("[data-slot=page] [data-framed]"))
       .filter((el) => !el.querySelector("[data-slot=table-container]"))
       .map((el) => el.outerHTML.slice(0, 120)),
   )
@@ -664,14 +668,10 @@ test("the firewall page opens on its defaults and offers the controls that set t
   await page.keyboard.press("Escape")
   await expect(page.getByRole("row").filter({ hasText: "repeat offender" })).toBeVisible()
 
-  // The rules folded by where they lead: each port admitted, and the default
-  // for everything else. The rule list ends on that default as well.
-  const inbound = page.locator("[data-slot=firewall-picture]")
-  await expect(inbound).toContainText("SSH")
-  await expect(inbound).toContainText(":22")
-  await expect(inbound).toContainText("HTTPS")
-  await expect(inbound).toContainText("1 address denied by name")
-  await expect(inbound).toContainText("deny by default")
+  // The inbound path was a picture of the rules folded by where they lead until 0.9.22 (#721);
+  // the rule list says each port admitted and ends on the default for everything else.
+  await expect(page.locator("[data-slot=firewall-picture], [data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByRole("row").filter({ hasText: "22" }).first()).toBeVisible()
   await expect(page.getByRole("row").last()).toContainText("Everything else")
   await page.getByRole("textbox", { name: "Filter rules" }).fill("offender")
   await expect(page.getByRole("row").filter({ hasText: "Everything else" })).toHaveCount(0)
@@ -682,28 +682,32 @@ test("ssh changes are staged as a page state and applied together", async ({ pag
   await page.goto("/security/ssh")
   await loaded(page)
 
-  // The doors a login can take, drawn from the draft.
-  const doors = page.getByRole("list", { name: "How a login reaches a shell" })
-  await expect(doors).toContainText(":22")
-  await expect(doors).toContainText("accepted — a guessed one is a shell")
-  await expect(doors).toContainText("keys only")
-  await expect(doors).toContainText("2 keys")
+  // How a login gets in, as a table read from what sshd runs.
+  const ways = page.getByRole("table", { name: "How a login gets in" })
+  const passwords = ways.getByRole("row").filter({ hasText: "Passwords" })
+  await expect(passwords).toContainText("accepted")
+  await expect(passwords).toContainText("a guessed one is a shell")
+  await expect(ways.getByRole("row").filter({ hasText: "Root" })).toContainText("keys only")
+  await expect(ways.getByRole("row").filter({ hasText: "Public keys" })).toContainText("2 keys")
   await expect(page.getByText("held by ssh.socket")).toBeVisible()
   const bar = page.getByRole("region", { name: "Save changes" })
   await expect(bar).toHaveCount(0)
 
-  // With nothing edited there is nothing to narrow to: no chip stands between
-  // the readings and the settings (a lone "All 10" did).
+  await page
+    .getByRole("tablist", { name: "Views of sshd" })
+    .getByRole("tab", { name: "Settings" })
+    .click()
+  // With nothing edited there is nothing to narrow to: no chip stands over
+  // the settings (a lone "All 10" did).
   await expect(page.getByRole("button", { name: /^(All|Edited)\b/ })).toHaveCount(0)
-  const settings = page.locator("#ssh-settings [data-slot=setting]")
+  const column = page.locator("[data-slot=settings-column]")
+  const settings = column.locator("[data-slot=setting]")
   // Where the first two sections stand in the settings' own column: the
-  // press below scrolls the page to the switch, which moves everything.
+  // press below scrolls the view to the switch, which moves everything.
   const places = async () => {
-    const column = (await page.locator("#ssh-settings").boundingBox())!
+    const box = (await column.boundingBox())!
     return Promise.all(
-      [settings.first(), settings.nth(1)].map(
-        async (one) => (await one.boundingBox())!.y - column.y,
-      ),
+      [settings.first(), settings.nth(1)].map(async (one) => (await one.boundingBox())!.y - box.y),
     )
   }
   await risen(page)
@@ -718,18 +722,31 @@ test("ssh changes are staged as a page state and applied together", async ({ pag
   const row = page.locator("[data-slot=ssh-setting]").filter({ hasText: "Password authentication" })
   await expect(row).toHaveAttribute("data-edited", "true")
   await expect(row).toContainText("sshd runs yes")
-  await expect(doors.getByText("accepted — a guessed one is a shell")).toHaveCount(0)
   // The section holding it says so, and the save bar counts what changed.
-  await expect(
-    page.locator("[data-slot=setting]").filter({ hasText: "Authentication" }).first(),
-  ).toContainText("Unsaved changes")
+  await expect(settings.filter({ hasText: "Authentication" }).first()).toContainText(
+    "Unsaved changes",
+  )
   await expect(bar).toContainText("1 unsaved change")
   await page.getByRole("button", { name: /^Edited/ }).click()
   await expect(page.getByRole("switch", { name: "Password authentication" })).toBeVisible()
   await expect(page.getByLabel("Attempts per connection")).toHaveCount(0)
+  // The Overview marks the row the draft changes.
+  await page
+    .getByRole("tablist", { name: "Views of sshd" })
+    .getByRole("tab", { name: "Overview" })
+    .click()
+  await expect(passwords).toHaveAttribute("data-staged", "true")
+  await page
+    .getByRole("tablist", { name: "Views of sshd" })
+    .getByRole("tab", { name: /^Settings/ })
+    .click()
   await bar.getByRole("button", { name: "Discard" }).click()
   await expect(bar).toHaveCount(0)
-  await expect(doors).toContainText("accepted — a guessed one is a shell")
+  await page
+    .getByRole("tablist", { name: "Views of sshd" })
+    .getByRole("tab", { name: "Overview" })
+    .click()
+  await expect(passwords).not.toHaveAttribute("data-staged", "true")
 })
 
 test("a jail's page bans an address by hand and the tuning offers the caller's own", async ({
@@ -737,23 +754,23 @@ test("a jail's page bans an address by hand and the tuning offers the caller's o
 }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // No row of figures: fail2ban as its own mark, and each jail a card that
-  // opens its page.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+  // One run of figures, the day's counts: fail2ban as its own mark, and the
+  // jails a table whose names open their pages.
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
   await expect(
     page.locator("[data-slot=engine-head]").locator('img[src="/logos/fail2ban.webp"]'),
   ).toHaveCount(1)
-  const jail = page.locator("[data-slot=choice-row]").filter({ hasText: "sshd" })
-  await expect(jail).toHaveCount(1)
-  await expect(jail).toContainText("banned now")
+  const jails = page.getByRole("table", { name: "Jails" }).locator("[data-slot=jail-row]")
+  await expect(jails).toHaveCount(2)
+  const jail = jails.filter({ has: page.getByRole("link", { name: "sshd", exact: true }) })
   await jail.getByRole("link", { name: "sshd", exact: true }).click()
   await expect(page).toHaveURL(/\/security\/intrusion\/jails\/sshd$/)
   await page.getByRole("button", { name: "Ban an address" }).click()
   const ban = page.getByRole("dialog", { name: "Ban an address" })
-  await ban.getByLabel("Address", { exact: true }).fill("192.0.2.200")
+  await ban.getByLabel("Address or range").fill("192.0.2.200")
   await ban.getByRole("button", { name: "Ban", exact: true }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/fail2ban/sshd/ban")?.body)
@@ -772,19 +789,23 @@ test("an offender is blocked with a plain deny and looked up on the tools page",
 }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // A ranked list with its figures in columns, no bar under a name.
+  // A ranked list with its figures in columns, no bar under a name, and its
+  // verbs words behind the row's one menu.
   const row = page.locator("[data-slot=rank-row]").filter({ hasText: "203.0.113.9" }).first()
   await expect(row.locator("[data-slot=rank-value]")).toContainText("bans")
   await expect(page.getByRole("tabpanel").getByRole("meter")).toHaveCount(0)
-  await row.getByRole("button", { name: "Block at the firewall" }).click()
+  await row.getByRole("button", { name: "Actions for 203.0.113.9" }).click()
+  await page.getByRole("menuitem", { name: "Block at the firewall" }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
     .toEqual({ action: "deny", direction: "in", from: "203.0.113.9", comment: "repeat offender" })
 
-  await row.getByRole("button", { name: "More actions" }).click()
+  // The block's toast stands over the row's menu at this size until it goes.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 })
+  await row.getByRole("button", { name: "Actions for 203.0.113.9" }).click()
   await page.getByRole("menuitem", { name: /Who owns this address/ }).click()
   await expect(page).toHaveURL(/\/network\/tools\?tool=asn&target=203\.0\.113\.9/)
   // Arriving narrows the page to the one tool, with the address filled in.
@@ -819,57 +840,71 @@ test("connections offers a block only for an address that is not private", async
   await expect(internet.locator('img[src="/logos/caddy.svg"]')).toHaveCount(1)
 })
 
-test("the logins page folds the failed record into attackers", async ({ page }) => {
+test("the logins page folds the failed record by address", async ({ page }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/logins")
+  await page.goto("/security/logins?tab=failed")
   await loaded(page)
 
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Logins on this server" })).toContainText(
     "2,312 failed attempts in 7 days",
   )
-  const rows = page.locator("#attackers [data-slot=rank-row]")
+  const rows = page.getByRole("table", { name: "Failed attempts by address" }).getByRole("row")
   const first = rows.filter({ hasText: "203.0.113.9" })
   await expect(first).toContainText("2,200")
   await expect(first).toContainText("root")
   // The firewall already turns this one away, so it is not offered a second rule.
   await expect(first).toContainText("blocked")
-  await page.getByRole("button", { name: "Actions for 198.51.100.4", exact: true }).click()
-  await page.getByRole("menuitem", { name: "Block at the firewall", exact: true }).click()
+  await expect(first.getByRole("button", { name: "Block 203.0.113.9" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Block 198.51.100.4", exact: true }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
     .toEqual({ action: "deny", direction: "in", from: "198.51.100.4", comment: "failed logins" })
 })
 
-/** One of a page's reading lines, by its name: what a tile became on Intrusion and SSH. */
+/** A tile of a log's day in counts on Intrusion and SSH, by its name. */
 function reading(page: Page, label: string) {
   return page
-    .locator("[data-slot=reading-line]")
+    .locator("[data-slot=day-count]")
     .filter({ has: page.getByText(label, { exact: true }) })
 }
 
-test("the ssh page reads its auth log through the lens, the day's counts as its lines", async ({
+/** The figure on that tile. */
+const counted = (page: Page, label: string) =>
+  reading(page, label).locator("[data-slot=day-count-figure]")
+
+test("the ssh page reads its auth log through the lens, the day's counts as figures", async ({
   page,
 }) => {
   const logs = await mockSecurity(page)
   await page.goto("/security/ssh")
   await loaded(page)
 
-  // No grid of tiles: what the log says the last day made of the doors drawn
-  // above it, whose first line carries the same day's failures, is four lines.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(4)
-  await expect(page.getByRole("list", { name: "How a login reaches a shell" })).toContainText(
-    "8 failed attempts today",
-  )
-  await expect(reading(page, "Accepted logins")).toContainText("2 in the last 24 hours")
+  // What the last day made of the ways in is four figure tiles on the
+  // Overview, the page's one run of figures, above the table of those ways.
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
+  await reading(page, "Attackers").scrollIntoViewIfNeeded()
+  await expect(counted(page, "Accepted logins")).toHaveText("2")
   // Wrong passwords, unknown accounts and a connection that ran out of tries.
-  await expect(reading(page, "Failed attempts")).toContainText("8 in the last 24 hours")
-  await expect(reading(page, "Invalid users")).toContainText("2 in the last 24 hours")
-  await expect(reading(page, "Attackers")).toContainText("3 in the last 24 hours")
+  await expect(counted(page, "Failed attempts")).toHaveText("8")
+  await expect(counted(page, "Invalid users")).toHaveText("2")
+  await expect(counted(page, "Attackers")).toHaveText("3")
 
-  // The lines as what they record, the lens's noise hidden as a chip.
+  // The lines' readings are the last day's, through the auth lens.
+  const readings = logs.searches.filter((search) => search.get("lens") === "auth")
+  expect(readings.length).toBeGreaterThan(0)
+  for (const search of readings) {
+    expect(search.get("source")).toBe("file:/var/log/auth.log")
+    const since = Date.parse(search.get("since")!)
+    expect(Math.abs(Date.now() - since - 24 * 3_600_000)).toBeLessThan(5 * 60_000)
+  }
+
+  // The Log view as it opens: the lines as what they record, the lens's
+  // noise hidden as a chip.
+  const views = page.getByRole("tablist", { name: "Views of sshd" })
+  await views.getByRole("tab", { name: "Log" }).click()
   const lines = page.getByLabel("Log lines")
   await expect(lines.getByText("invalid user", { exact: true }).first()).toBeVisible()
   await expect(lines.getByText("too many attempts", { exact: true })).toBeVisible()
@@ -890,14 +925,24 @@ test("the ssh page reads its auth log through the lens, the day's counts as its 
   expect(logs.requests).not.toContain("/logs/sources")
   expect(logs.requests.filter((path) => path === "/logs/source")).toHaveLength(2)
 
-  // The lines' readings are the last day's, through the auth lens.
-  const readings = logs.searches.filter((search) => search.get("lens") === "auth")
-  expect(readings.length).toBeGreaterThan(0)
-  for (const search of readings) {
-    expect(search.get("source")).toBe("file:/var/log/auth.log")
-    const since = Date.parse(search.get("since")!)
-    expect(Math.abs(Date.now() - since - 24 * 3_600_000)).toBeLessThan(5 * 60_000)
-  }
+  // A count is a press away from the lines it counts, in the Log view: the
+  // whole tile is the button.
+  await views.getByRole("tab", { name: "Overview" }).click()
+  const accepted = reading(page, "Accepted logins")
+  await accepted.scrollIntoViewIfNeeded()
+  const press = accepted.getByRole("button")
+  // Named by the words it shows, then what a press does (label in name).
+  await expect(press).toHaveAccessibleName(
+    "Accepted logins 2 SSH sessions signed in, show only its lines",
+  )
+  await expect(press.locator("[data-slot=day-count-figure]")).toHaveText("2")
+  await press.click()
+  await expect(page).toHaveURL(/tab=log/)
+  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
+  await expect(page.getByRole("button", { name: /^Accepted\b/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
 
   // A quick view is the server's question, not a filter over what arrived.
   await page.getByRole("button", { name: /^Failed\b/ }).click()
@@ -905,30 +950,86 @@ test("the ssh page reads its auth log through the lens, the day's counts as its 
     .poll(() => logs.sockets.at(-1)?.getAll("f"))
     .toEqual(["event:ssh_failed", "event:ssh_invalid_user", "event:ssh_max_attempts"])
   await expect(lines.getByText("sudo", { exact: true })).toHaveCount(0)
-
-  // A reading's line is a press away from the lines it counts, asked of the
-  // pane further down. The press is the log lens's (`LensReadingLine`): a
-  // toggle laid over the line that says it is pressed, so a press anywhere on
-  // the line is one, and the line is still one height with its neighbours.
-  const accepted = reading(page, "Accepted logins")
-  const press = page.getByRole("button", { name: "Show the lines behind accepted logins" })
-  const [lineBox, pressBox] = [(await accepted.boundingBox())!, (await press.boundingBox())!]
-  expect(pressBox).toEqual(lineBox)
-  expect(lineBox.height).toBe((await reading(page, "Failed attempts").boundingBox())!.height)
-  await press.click({ position: { x: 12, y: 12 } })
-  await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
-  await expect(page.getByRole("button", { name: /^Accepted\b/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
 })
+
+/** Holds every request to `path` until released. */
+async function hold(page: Page, path: string) {
+  let release = () => {}
+  const open = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/**", async (route) => {
+    if (new URL(route.request().url()).pathname === `/api/v1${path}`) await open
+    return route.fallback()
+  })
+  return release
+}
+
+/** The tiles of a day's counts, waiting or landed, each tile's box. */
+const tileBoxes = async (page: Page) =>
+  Promise.all(
+    (await page.locator("[data-slot=day-counts] [data-slot=stat-tile]").all()).map(
+      async (tile) => (await tile.boundingBox())!,
+    ),
+  )
+
+test("a day's tile is one height waiting and landed, in either row of two", async ({ page }) => {
+  // Two across below xl, so Accepted opens the first row and Attackers ends
+  // the second: tiles in one row stretch to it, and only tiles in other rows
+  // or in other states can differ.
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await mockSecurity(page)
+  const release = await hold(page, "/logs/search")
+  await page.goto("/security/ssh")
+  await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
+  await expect(counted(page, "Accepted logins")).toHaveText("—")
+  await risen(page)
+  const waiting = await tileBoxes(page)
+  release()
+  await expect(counted(page, "Accepted logins")).toHaveText("2")
+  await expect(counted(page, "Attackers")).toHaveText("3")
+  await risen(page)
+  const landed = await tileBoxes(page)
+  expect(new Set(landed.map((box) => Math.round(box.y))).size).toBe(2)
+  expect(landed.map((box) => box.height)).toEqual(waiting.map((box) => box.height))
+  // The tile inside its cell: a cell under the first row carries the
+  // hairline above it, a pixel the tile does not.
+  const tile = (label: string) => reading(page, label).locator("[data-slot=stat-tile]")
+  const accepted = (await tile("Accepted logins").boundingBox())!
+  const attackers = (await tile("Attackers").boundingBox())!
+  expect(attackers.y).toBeGreaterThan(accepted.y)
+  expect(attackers.height).toBe(accepted.height)
+})
+
+for (const width of [1440, 1100]) {
+  test(`fail2ban's day tiles waiting for the read stand as tall as the landed ones, at ${width}`, async ({
+    page,
+  }) => {
+    // The waiting tile's hint is a held line: a lone space draws none, and
+    // the tiles stood 16px shorter until the read landed.
+    await page.setViewportSize({ width, height: 900 })
+    await mockSecurity(page)
+    const release = await hold(page, "/fail2ban/")
+    await page.goto("/security/intrusion?tab=fail2ban")
+    const tiles = page.locator("[data-slot=day-counts] [data-slot=stat-tile]")
+    await expect(tiles).toHaveCount(4)
+    await expect(page.locator("[data-slot=day-count]")).toHaveCount(0)
+    await risen(page)
+    const waiting = await tileBoxes(page)
+    release()
+    await expect(counted(page, "Strikes")).toHaveText("8")
+    await risen(page)
+    const landed = await tileBoxes(page)
+    expect(landed.map((box) => box.height)).toEqual(waiting.map((box) => box.height))
+  })
+}
 
 test("an attacker in the auth log is blocked from its line; a tailnet address is not", async ({
   page,
 }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/ssh")
+  await page.goto("/security/ssh?tab=log")
   const lines = page.getByLabel("Log lines")
 
   await lines.getByText(/Failed password for root from 203\.0\.113\.197 port 9051/).click()
@@ -975,7 +1076,7 @@ test("a host with no auth.log reads sshd and sudo through the journal", async ({
   const logs = await mockSecurity(page, [], {
     sources: HOST_LOG_SOURCES.filter((s) => s.id !== "file:/var/log/auth.log"),
   })
-  await page.goto("/security/ssh")
+  await page.goto("/security/ssh?tab=log")
   await expect(
     page.getByLabel("Log lines").getByText("invalid user", { exact: true }).first(),
   ).toBeVisible()
@@ -992,7 +1093,7 @@ test("an auth.log outside the log roots is said to be, not said to be missing", 
     sources: HOST_LOG_SOURCES.filter((s) => s.id !== "file:/var/log/auth.log"),
     outside: ["/var/log/auth.log"],
   })
-  await page.goto("/security/ssh")
+  await page.goto("/security/ssh?tab=log")
   await expect(
     page.getByLabel("Log lines").getByText("invalid user", { exact: true }).first(),
   ).toBeVisible()
@@ -1001,7 +1102,7 @@ test("an auth.log outside the log roots is said to be, not said to be missing", 
   await expect(page.getByText(/keeps no auth\.log/)).toHaveCount(0)
 })
 
-test("the firewall page reads what its rules did, with the day's counts on its picture", async ({
+test("the firewall page reads what its rules did, with the day's counts as two lines", async ({
   page,
 }) => {
   const mutations: Mutation[] = []
@@ -1011,12 +1112,10 @@ test("the firewall page reads what its rules did, with the day's counts on its p
   await page.goto("/network/firewall")
   await loaded(page)
 
-  // The counts are said where they happened, on the default that refused
-  // them. No rule here limits a port, so what a limit turned away joins it.
+  // What was refused and what a limit turned away are a line each.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.getByTestId("refused-reading")).toHaveText(
-    "5 refused from 2 addresses · 2 rate-limited in 24h",
-  )
+  await expect(page.getByTestId("refused-reading")).toHaveText("5 refused from 2 addresses in 24h")
+  await expect(page.getByTestId("limited-reading")).toHaveText("2 turned away in 24h")
 
   const lines = page.getByLabel("Log lines")
   await expect(lines.getByText("rate limited", { exact: true }).first()).toBeVisible()
@@ -1123,19 +1222,21 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   page,
 }) => {
   const logs = await mockSecurity(page)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // The log's last day as four lines, no grid of tiles.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.getByRole("tabpanel").locator("[data-slot=reading-line]")).toHaveCount(4)
-  await expect(reading(page, "Strikes")).toContainText("8 in the last 24 hours")
-  await expect(reading(page, "Bans")).toContainText("3 in the last 24 hours")
+  // The log's last day as four figure tiles, the view's one run of figures.
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  await expect(page.getByRole("tabpanel").locator("[data-slot=day-count]")).toHaveCount(4)
+  await expect(counted(page, "Strikes")).toHaveText("8")
+  await expect(counted(page, "Bans")).toHaveText("3")
 
-  const activity = page
-    .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) })
-  const lines = activity.getByLabel("Log lines")
+  // The log is a view of its own, the window's height: a reading opens it.
+  await page.getByRole("button", { name: "Log", exact: true }).click()
+  await expect(page.getByRole("tab", { name: "Log" })).toHaveAttribute("aria-selected", "true")
+  await expect(page).toHaveURL(/\?tab=log$/)
+  const pane = page.getByRole("tabpanel")
+  const lines = pane.getByLabel("Log lines")
   await expect(lines.getByText("strike", { exact: true }).first()).toBeVisible()
   await expect(lines.getByText("ban increased", { exact: true })).toBeVisible()
   expect(logs.sockets.at(-1)!.get("source")).toBe("file:/var/log/fail2ban.log")
@@ -1144,14 +1245,14 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   // Every strike and ban is an address a deny answers; one in ignoreip is
   // one the operator trusts.
   await lines.getByText(/\[sshd\] Ignore 198\.51\.100\.20/).click()
-  await expect(activity.getByRole("button", { name: "Only this event" })).toBeVisible()
-  await expect(activity.getByRole("button", { name: "Block at the firewall" })).toHaveCount(0)
+  await expect(pane.getByRole("button", { name: "Only this event" })).toBeVisible()
+  await expect(pane.getByRole("button", { name: "Block at the firewall" })).toHaveCount(0)
   await lines.getByText(/\[sshd\] Found 198\.51\.100\.61/).click()
-  await expect(activity.getByRole("button", { name: "Block at the firewall" })).toBeVisible()
+  await expect(pane.getByRole("button", { name: "Block at the firewall" })).toBeVisible()
 
-  await activity.getByRole("button", { name: "Insights", exact: true }).click()
-  await expect(activity.getByRole("heading", { name: "Strikes by jail" })).toBeVisible()
-  await expect(activity.getByRole("heading", { name: "Repeat offenders" })).toBeVisible()
+  await pane.getByRole("button", { name: "Insights", exact: true }).click()
+  await expect(pane.getByRole("heading", { name: "Strikes by jail" })).toBeVisible()
+  await expect(pane.getByRole("heading", { name: "Repeat offenders" })).toBeVisible()
   const offenders = logs.searches.find((s) => s.get("facets") === "client")!
   expect(offenders.getAll("f")).toEqual(["event:ban"])
 })
@@ -1161,17 +1262,25 @@ test("with no fail2ban.log the activity is read from its unit's journal", async 
     sources: HOST_LOG_SOURCES.filter((s) => s.id !== "file:/var/log/fail2ban.log"),
   })
   await page.route("**/api/v1/fail2ban/offenders**", (route) =>
-    json(route, { ...offenders, bans: 0, unbans: 0, offenders: [], perDay: [], since: undefined }),
+    json(route, {
+      ...offenders,
+      bans: 0,
+      unbans: 0,
+      offenders: [],
+      perDay: [],
+      since: undefined,
+      source: "journal",
+    }),
   )
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=log")
   await expect(
     page.getByLabel("Log lines").getByText("strike", { exact: true }).first(),
   ).toBeVisible()
   expect(logs.sockets.at(-1)!.get("source")).toBe("journal:fail2ban.service")
-  // The fold above reads the file, which this host does not keep: it points
-  // at Activity rather than saying nothing was ever banned.
-  await expect(page.getByText("No bans in fail2ban.log")).toBeVisible()
-  await expect(page.getByText("Nothing has been banned yet")).toHaveCount(0)
+  // The record is read from the same journal, so an empty one is said plainly.
+  await page.getByRole("tab", { name: "fail2ban" }).click()
+  await expect(page.getByText("Nothing has been banned yet.")).toBeVisible()
+  await expect(page.getByText("fail2ban keeps no record on this host.")).toHaveCount(0)
   // The fold draws no frame (§2).
   expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
 })
@@ -1221,7 +1330,7 @@ test.describe("screenshots", () => {
           await mockSecurity(page)
           await page.goto(path)
           await loaded(page)
-          await page.waitForTimeout(400)
+          await stillFrame(page)
           const name = path.replace(/^\/(security|network)\/?/, "") || "overview"
           await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
           // The shell owns scrolling, so a full-page shot captures only the
@@ -1255,7 +1364,7 @@ test.describe("screenshots", () => {
         await expect(source).toHaveValue("100.64.0.0/10")
         await page.screenshot({ path: `${dir}/rule-source-${width}.png` })
         await page.getByRole("button", { name: "Cancel", exact: true }).click()
-        await page.goto("/security/intrusion")
+        await page.goto("/security/intrusion?tab=fail2ban")
         await page.getByRole("button", { name: "Actions for sshd" }).click()
         await page.getByRole("menuitem", { name: "Tune" }).click()
         await expect(page.getByRole("textbox", { name: "Failures", exact: true })).toHaveValue("5")
@@ -1269,7 +1378,7 @@ test.describe("screenshots", () => {
 test("jail policy inputs keep edits and send all three values together", async ({ page }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await page.getByRole("button", { name: "Actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Tune" }).click()
   const dialog = page.getByRole("dialog")
@@ -1287,7 +1396,7 @@ test("jail policy inputs keep edits and send all three values together", async (
 
 test("reverting an SSH setting removes the pending change", async ({ page }) => {
   await mockSecurity(page)
-  await page.goto("/security/ssh")
+  await page.goto("/security/ssh?tab=settings")
   const password = page.getByRole("switch", { name: "Password authentication" })
   const bar = page.getByRole("region", { name: "Save changes" })
   await password.click()
@@ -1353,7 +1462,8 @@ test("limited readers see no SSH, diagnostic, firewall or failed-login mutations
   await expect(page.getByRole("button", { name: "Add rule", exact: true })).toHaveCount(0)
   await expect(page.getByRole("switch", { name: "Firewall enabled" })).toHaveCount(0)
   await page.goto("/security/logins")
-  await expect(page.getByRole("radio", { name: "Failed", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "History" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: /Failed attempts/ })).toHaveCount(0)
   await page.goto("/security/ssh")
   await expect(page.getByText("SSH needs the admin capability", { exact: true })).toBeVisible()
   await page.goto("/network/tools")
@@ -1372,7 +1482,7 @@ for (const [path, endpoint, reply, message] of [
     { available: false, settings: [], ports: [], keyedAccounts: [] },
     "No SSH server on this host",
   ],
-  ["intrusion", "/fail2ban/", { available: false }, "fail2ban is not installed"],
+  ["intrusion?tab=fail2ban", "/fail2ban/", { available: false }, "fail2ban is not installed"],
 ] as const) {
   test(`${path} keeps its unavailable state distinct from a healthy reading`, async ({ page }) => {
     await mockSecurity(page, [], { overrides: { [endpoint]: reply } })
@@ -1497,45 +1607,42 @@ test("the overview reads the access boundary and names the part that broke", asy
   await expect(boundary).toContainText("21001 is funnelled")
 })
 
-/** A node of the overview's picture, by the page its mark goes to. */
-function way(page: Page, name: "connections" | "firewall" | "intrusion" | "ssh" | "logins") {
-  return page
-    .getByRole("list", { name: "The ways onto this machine" })
-    .locator(`[data-node=${name}]`)
+/** A layer's row in the overview's Protection table, as drawn at this width. */
+function layerRow(page: Page, id: "firewall" | "intrusion" | "ssh" | "access" | "signed-in") {
+  return page.locator(`[data-section=overview-protection] [data-layer="${id}"]:visible`)
 }
 
-// sshd's node is a reading like the nodes beside it: the riskiest fact about
-// how a login gets in, in its tone, with where sshd listens. The readings were
-// a row of tiles over the picture; the picture keeps one height whichever
-// reading each node holds.
-test("the overview's sshd node says how a login gets in, and the firewall's has no bare dash", async ({
+// The SSH row is a reading like the rows beside it: the riskiest fact about
+// how a login gets in, in its tone, with where sshd listens. The row keeps
+// one height whichever reading it holds.
+test("the overview's SSH row says how a login gets in, and the firewall's has no bare dash", async ({
   page,
 }) => {
   const height = async () => {
     await risen(page)
-    const box = await page.getByRole("list", { name: "The ways onto this machine" }).boundingBox()
+    const box = await layerRow(page, "ssh").boundingBox()
     return Math.round(box!.height)
   }
 
   await mockSecurity(page)
   await page.goto("/security")
   await expect(page.getByRole("main").locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(way(page, "ssh")).toContainText("Passwords allowed")
-  await expect(way(page, "ssh")).toContainText("port 22")
-  await expect(way(page, "ssh").getByRole("link", { name: "SSH", exact: true })).toHaveAttribute(
-    "href",
-    "/security/ssh",
-  )
-  await expect(way(page, "ssh").getByText("Passwords allowed", { exact: true })).toHaveClass(
+  await expect(layerRow(page, "ssh")).toContainText("passwords allowed")
+  await expect(layerRow(page, "ssh")).toContainText(":22")
+  await expect(
+    layerRow(page, "ssh").getByRole("link", { name: "SSH", exact: true }),
+  ).toHaveAttribute("href", "/security/ssh")
+  await expect(layerRow(page, "ssh").getByText("passwords allowed", { exact: true })).toHaveClass(
     /text-warning/,
   )
   const passwords = await height()
 
   // Keys only is the expected answer and is plain; an unknown inbound policy
-  // is said in words rather than as a dash.
+  // is left unsaid rather than drawn as a dash.
   const keysOnly = {
     ...sshd,
     ports: ["22", "2222"],
+    socket: undefined,
     settings: sshd.settings.map((setting) =>
       setting.key === "passwordauthentication" ? { ...setting, value: "no" } : setting,
     ),
@@ -1547,14 +1654,18 @@ test("the overview's sshd node says how a login gets in, and the firewall's has 
     },
   })
   await page.goto("/security")
-  await expect(way(page, "ssh")).toContainText("Keys only")
-  await expect(way(page, "ssh")).toContainText("ports 22, 2222")
-  await expect(way(page, "ssh").locator("span.text-warning, span.text-destructive")).toHaveCount(0)
-  await expect(way(page, "firewall")).toContainText("inbound policy unknown")
-  await expect(way(page, "firewall")).not.toContainText("—")
+  await expect(layerRow(page, "ssh")).toContainText("keys only")
+  await expect(layerRow(page, "ssh")).toContainText(":22")
+  await expect(layerRow(page, "ssh")).toContainText(":2222")
+  await expect(
+    layerRow(page, "ssh").locator("span.text-warning, span.text-destructive"),
+  ).toHaveCount(0)
+  await expect(layerRow(page, "firewall")).toContainText("3 rules")
+  await expect(layerRow(page, "firewall")).not.toContainText("inbound")
+  await expect(layerRow(page, "firewall")).not.toContainText("—")
   expect(await height()).toEqual(passwords)
 
-  // Root by password is the red one.
+  // Root by password is the red one, and a finding with the directive's control.
   await mockSecurity(page, [], {
     overrides: {
       "/ssh/config": {
@@ -1566,21 +1677,24 @@ test("the overview's sshd node says how a login gets in, and the firewall's has 
     },
   })
   await page.goto("/security")
-  await expect(way(page, "ssh")).toContainText("Root can sign in")
-  await expect(way(page, "ssh").getByText("Root can sign in", { exact: true })).toHaveClass(
+  await expect(layerRow(page, "ssh")).toContainText("root can sign in")
+  await expect(layerRow(page, "ssh").getByText("root can sign in", { exact: true })).toHaveClass(
     /text-destructive/,
   )
+  await expect(
+    page.locator("[data-finding='ssh.root-password']").getByRole("link"),
+  ).toHaveAttribute("href", "/security/ssh?tab=settings&setting=permitrootlogin")
   expect(await height()).toEqual(passwords)
 })
 
-test("a reader who may not open sshd's settings is told so on sshd's node", async ({ page }) => {
+test("a reader who may not open sshd's settings is told so on the SSH row", async ({ page }) => {
   let asked = false
   await mockSecurity(page, [], { session: readonly })
   page.on("request", (request) => {
     if (request.url().endsWith("/api/v1/ssh/config")) asked = true
   })
   await page.goto("/security")
-  await expect(way(page, "ssh")).toContainText("Administrators only")
+  await expect(layerRow(page, "ssh")).toContainText("administrators only")
   expect(asked).toBe(false)
 })
 
@@ -1592,9 +1706,8 @@ for (const available of [false, true]) {
       overrides: { "/fail2ban/": { available, running: false, jails: [] } },
     })
     await page.goto("/security")
-    const reading = way(page, "intrusion")
-    await expect(reading).toContainText("fail2ban")
-    await expect(reading).toContainText(available ? "not running" : "not installed")
+    const reading = layerRow(page, "intrusion")
+    await expect(reading).toContainText(available ? "fail2ban not running" : "none installed")
     await expect(reading).not.toContainText("nothing is blocking")
   })
 }
@@ -1609,11 +1722,12 @@ test("an unreadable fail2ban status is unknown rather than absent protection", a
     }),
   )
   await page.goto("/security")
-  const reading = way(page, "intrusion")
+  const reading = layerRow(page, "intrusion")
   await expect(reading).toContainText("unreadable")
-  await expect(reading).toContainText("its status could not be read")
+  await expect(reading.getByRole("button", { name: "Retry Intrusion prevention" })).toBeVisible()
   await expect(reading).not.toContainText("nothing is blocking")
   await expect(reading).not.toContainText("not installed")
+  await expect(page.locator("[data-finding^='intrusion.']")).toHaveCount(0)
 })
 
 test("firewall and SSH changes use ordinary confirmation", async ({ page }) => {
@@ -1628,7 +1742,7 @@ test("firewall and SSH changes use ordinary confirmation", async ({ page }) => {
   ).toBeEnabled()
   expect(mutations).toEqual([])
   await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click()
-  await page.goto("/security/ssh")
+  await page.goto("/security/ssh?tab=settings")
   await page.getByRole("switch", { name: "Password authentication" }).click()
   await page
     .getByRole("region", { name: "Save changes" })
@@ -1681,7 +1795,9 @@ test("empty merged blocks describe only listed evidence when an engine is unread
   )
   await page.goto("/security/intrusion?tab=blocked")
   await expect(page.getByText("No blocked addresses are listed in this reading.")).toBeVisible()
-  await expect(page.getByText(/Not read: CrowdSec/)).toBeVisible()
+  await expect(
+    page.getByText("CrowdSec could not be read, so its blocks are missing here."),
+  ).toBeVisible()
   await expect(page.getByText(/4 community decisions/)).toBeVisible()
   await expect(page.getByText("No engine is refusing an address right now.")).toHaveCount(0)
 })

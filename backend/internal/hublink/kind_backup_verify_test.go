@@ -143,8 +143,8 @@ func TestBackupVerifyRefusalsSayWhyInAWord(t *testing.T) {
 	if len(rows) != 3 || rows[0].Success || rows[0].Actor != "hub:hub" || rows[0].Target != "job:3" {
 		t.Fatalf("audit = %+v", rows)
 	}
-	if _, running := e.svc.RunningJob(t.Context(), KindBackupVerify); running {
-		t.Fatal("a refused test left a job")
+	if _, running, err := e.svc.RunningJob(t.Context(), KindBackupVerify); err != nil || running {
+		t.Fatalf("a refused test left a job: %v", err)
 	}
 }
 

@@ -271,15 +271,9 @@ func (s *Service) RepairDrift(ctx context.Context, req DriftRepairRequest, clien
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, path := range []string{s.paths.Dir, filepath.Join(s.paths.Dir, ".change.lock"), filepath.Join(s.paths.Dir, recoveryFile)} {
-		if err := driftNoSymlinkPath(path); err != nil {
-			return nil, guarded("selected repair metadata ownership cannot be established: %s", err)
-		}
-		if path != s.paths.Dir {
-			if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
-				return nil, guarded("selected repair metadata must be a regular file")
-			}
-		}
+	defer s.firewallMayHaveChanged()
+	if err := s.driftRepairMetadataOwned(); err != nil {
+		return nil, err
 	}
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
@@ -302,51 +296,15 @@ func (s *Service) RepairDrift(ctx context.Context, req DriftRepairRequest, clien
 	if !r.Consistent || r.SavedGeneration != req.Generation || r.RepairPlan.Status == "blocked" {
 		return nil, guarded("the reviewed evidence is no longer consistent; inspect again")
 	}
-	byID := map[string]OwnedRepair{}
-	for _, item := range r.RepairPlan.Items {
-		byID[item.ID] = item
+	selected, seen, err := s.selectDriftRepairs(r, req)
+	if err != nil {
+		return nil, err
 	}
-	var selected []OwnedRepair
-	seen := map[string]bool{}
-	for _, selection := range req.Selections {
-		item, ok := byID[selection.ID]
-		if !ok || !item.Executable || selection.ReviewToken == "" || selection.ReviewToken != item.ReviewToken || seen[selection.ID] {
-			return nil, guarded("a selected repair changed, is unavailable, or was duplicated; inspect again")
-		}
-		seen[selection.ID] = true
-		selected = append(selected, item)
+	d := &driftRepairRun{s: s, req: req, r: r, sp: sp, selected: selected}
+	if err := d.snapshotSelected(); err != nil {
+		return nil, err
 	}
-	sort.Slice(selected, func(i, j int) bool {
-		// Keep the reviewed boot owner unchanged through the other selected
-		// inputs; its own file is repaired last and then reloaded explicitly.
-		if (selected[i].Resource == s.paths.Unit) != (selected[j].Resource == s.paths.Unit) {
-			return selected[j].Resource == s.paths.Unit
-		}
-		return selected[i].ID < selected[j].ID
-	})
-	files := s.driftRenderFiles(sp)
-	previous := map[string]savedNetworkFile{}
-	identities := map[string]string{}
-	observations := map[string]DriftObservation{}
-	for _, o := range r.Files {
-		observations[o.ID] = o
-	}
-	var paths []string
-	chains := map[string]bool{}
-	for _, item := range selected {
-		if item.Action == "regenerate_owned_file" {
-			f, err := driftSnapshotFile(item.Resource)
-			if err != nil || string(f.data) != item.Before || string(files[item.Resource]) != item.After || f.exists && (fmt.Sprintf("%04o", f.perm) != observations[item.ObservationID].Observed["mode"] || f.identity != observations[item.ObservationID].Observed["identity"]) {
-				return nil, guarded("a selected owned file changed during preflight; inspect again")
-			}
-			previous[item.Resource] = f.savedNetworkFile
-			identities[item.Resource] = f.identity
-			paths = append(paths, item.Resource)
-		} else {
-			chains[item.Resource] = true
-		}
-	}
-	if len(chains) > 0 {
+	if len(d.chains) > 0 {
 		if _, err := s.requireWritable(ctx, sp); err != nil {
 			return nil, err
 		}
@@ -365,170 +323,292 @@ func (s *Service) RepairDrift(ctx context.Context, req DriftRepairRequest, clien
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) == 0 {
+	if len(d.paths) == 0 {
 		j.Persistence, j.Boot = "not_applicable", "not_applicable"
 	}
-	attemptedPaths, attemptedChains := map[string]bool{}, map[string]bool{}
-	recover := func(cause error) (*ChangeStatus, error) {
-		// A foreign writer may have changed a reviewed resource before its
-		// effect began. Do not restore an unattempted resource over that writer.
-		kept := j.Files[:0]
-		for _, f := range j.Files {
-			if attemptedPaths[f.Path] {
-				kept = append(kept, f)
+	d.j = j
+	d.attemptedPaths, d.attemptedChains = map[string]bool{}, map[string]bool{}
+	if err := d.apply(ctx, seen, beforePath); err != nil {
+		return d.recover(ctx, err)
+	}
+	return &j.ChangeStatus, nil
+}
+
+// driftRepairMetadataOwned refuses a repair whose journal, lock or recovery
+// file this process cannot prove it owns.
+func (s *Service) driftRepairMetadataOwned() error {
+	for _, path := range []string{s.paths.Dir, filepath.Join(s.paths.Dir, ".change.lock"), filepath.Join(s.paths.Dir, recoveryFile)} {
+		if err := driftNoSymlinkPath(path); err != nil {
+			return guarded("selected repair metadata ownership cannot be established: %s", err)
+		}
+		if path != s.paths.Dir {
+			if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+				return guarded("selected repair metadata must be a regular file")
 			}
 		}
-		j.Files = kept
-		undo := j.Commands[:0]
-		for _, c := range j.Commands {
-			family := "inet"
-			if c.Tool == "ip6tables" {
-				family = "inet6"
-			}
-			if len(c.Args) > 1 && attemptedChains[family+"/"+c.Args[1]] {
-				undo = append(undo, c)
-			}
+	}
+	return nil
+}
+
+// selectDriftRepairs binds each selection to the reviewed plan item it names
+// and orders them for apply.
+func (s *Service) selectDriftRepairs(r DriftReport, req DriftRepairRequest) ([]OwnedRepair, map[string]bool, error) {
+	byID := map[string]OwnedRepair{}
+	for _, item := range r.RepairPlan.Items {
+		byID[item.ID] = item
+	}
+	var selected []OwnedRepair
+	seen := map[string]bool{}
+	for _, selection := range req.Selections {
+		item, ok := byID[selection.ID]
+		if !ok || !item.Executable || selection.ReviewToken == "" || selection.ReviewToken != item.ReviewToken || seen[selection.ID] {
+			return nil, nil, guarded("a selected repair changed, is unavailable, or was duplicated; inspect again")
 		}
-		j.Commands = undo
-		if len(attemptedPaths) == 0 && len(attemptedChains) == 0 {
-			j.Phase, j.Runtime, j.Watchdog = "recovered", "not_applied", "recovered"
-			if len(paths) > 0 {
-				j.Persistence = "not_written"
-			}
-			// Nothing selected was attempted, so even a global daemon reload
-			// would be an unnecessary change to another writer's loaded state.
-			return &j.ChangeStatus, errors.Join(cause, j.save())
+		seen[selection.ID] = true
+		selected = append(selected, item)
+	}
+	sort.Slice(selected, func(i, j int) bool {
+		// Keep the reviewed boot owner unchanged through the other selected
+		// inputs; its own file is repaired last and then reloaded explicitly.
+		if (selected[i].Resource == s.paths.Unit) != (selected[j].Resource == s.paths.Unit) {
+			return selected[j].Resource == s.paths.Unit
 		}
-		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
-		defer cancel()
-		undoErr := recoverChange(recovery, j)
-		return &j.ChangeStatus, errors.Join(cause, undoErr)
+		return selected[i].ID < selected[j].ID
+	})
+	return selected, seen, nil
+}
+
+// driftRepairRun is one RepairDrift from its preflight snapshot to its
+// confirmation, with what it attempted so recovery restores only that.
+type driftRepairRun struct {
+	s        *Service
+	req      DriftRepairRequest
+	r        DriftReport
+	sp       *Spec
+	selected []OwnedRepair
+	j        *changeJournal
+
+	previous   map[string]savedNetworkFile
+	identities map[string]string
+	paths      []string
+	chains     map[string]bool
+
+	attemptedPaths, attemptedChains map[string]bool
+}
+
+// snapshotSelected records each selected file as reviewed, refusing one
+// that no longer matches the review, and names the selected chains.
+func (d *driftRepairRun) snapshotSelected() error {
+	s := d.s
+	files := s.driftRenderFiles(d.sp)
+	d.previous = map[string]savedNetworkFile{}
+	d.identities = map[string]string{}
+	observations := map[string]DriftObservation{}
+	for _, o := range d.r.Files {
+		observations[o.ID] = o
 	}
-	// Journal phase evidence must be durable before the first attempted effect.
-	if err := j.save(); err != nil {
-		return recover(err)
-	}
-	if reason := s.driftRecoveryReady(ctx); reason != "" {
-		return recover(guarded("independent recovery prerequisites changed after preparation: %s", reason))
-	}
-	if len(paths) > 0 && !driftBootFilesWritable(s.driftBoot(ctx), s.paths.Unit) {
-		return recover(guarded("the boot unit began executing or changed ownership after review"))
-	}
-	for _, item := range selected {
-		_, currentSpec, currentGeneration := readDriftSpec(s)
-		if currentSpec.Status != "matching" || currentGeneration != req.Generation {
-			return recover(guarded("the saved configuration changed immediately before a selected effect"))
-		}
+	d.chains = map[string]bool{}
+	for _, item := range d.selected {
 		if item.Action == "regenerate_owned_file" {
 			f, err := driftSnapshotFile(item.Resource)
-			old := previous[item.Resource]
-			if err != nil || f.exists != old.exists || f.perm != old.perm || f.identity != identities[item.Resource] || string(f.data) != string(old.data) {
-				return recover(guarded("a selected file changed after watchdog preparation"))
+			if err != nil || string(f.data) != item.Before || string(files[item.Resource]) != item.After || f.exists && (fmt.Sprintf("%04o", f.perm) != observations[item.ObservationID].Observed["mode"] || f.identity != observations[item.ObservationID].Observed["identity"]) {
+				return guarded("a selected owned file changed during preflight; inspect again")
 			}
-			if string(s.driftRenderFiles(sp)[item.Resource]) != item.After {
-				return recover(guarded("the selected expected render changed immediately before its effect"))
-			}
-			if !driftBootFilesWritable(s.driftBoot(ctx), s.paths.Unit) {
-				return recover(guarded("the boot unit began executing or changed ownership before a selected file effect"))
-			}
-			mode := old.perm
-			if !old.exists {
-				mode = 0o644
-			}
-			if err := writeSelectedDriftFile(item.Resource, []byte(item.After), mode, func(candidateIdentity string) error {
-				// The staged inode is known before rename. Recovery can distinguish
-				// this candidate from a native replacement, including identical bytes.
-				j.Files = append(j.Files, recoverySnapshot{
-					Path: item.Resource, Data: old.data, Mode: old.perm, Exists: old.exists,
-					BeforeIdentity: f.identity, CandidateIdentity: candidateIdentity,
-					CandidateSHA256: digestBytes([]byte(item.After)), CandidateMode: mode,
-				})
-				j.Persistence, j.Boot = "not_written", "not_verified"
-				if err := j.save(); err != nil {
-					return err
-				}
-				_, latestSpec, latestGeneration := readDriftSpec(s)
-				if latestSpec.Status != "matching" || latestGeneration != req.Generation || string(s.driftRenderFiles(sp)[item.Resource]) != item.After {
-					return guarded("the selected expected generation or render changed immediately before rename")
-				}
-				current := DriftReport{Boot: s.driftBoot(ctx), Files: []DriftObservation{fileObservation(s.paths.Unit, "render", nil, nil)}}
-				beforeBoot, _ := json.Marshal(driftBootReviewEvidence(r))
-				afterBoot, _ := json.Marshal(driftBootReviewEvidence(current))
-				if !driftBootFilesWritable(current.Boot, s.paths.Unit) || string(beforeBoot) != string(afterBoot) {
-					return guarded("the reviewed boot owner or execution changed immediately before rename")
-				}
-				fresh, err := driftSnapshotFile(item.Resource)
-				if err != nil || fresh.exists != old.exists || fresh.perm != old.perm || fresh.identity != identities[item.Resource] || string(fresh.data) != string(old.data) {
-					return guarded("a selected file changed immediately before rename")
-				}
-				attemptedPaths[item.Resource] = true
-				return nil
-			}); err != nil {
-				return recover(err)
-			}
+			d.previous[item.Resource] = f.savedNetworkFile
+			d.identities[item.Resource] = f.identity
+			d.paths = append(d.paths, item.Resource)
 		} else {
-			if _, err := s.requireWritable(ctx, sp); err != nil {
-				return recover(err)
-			}
-			if err := repairSelectedAdmission(ctx, item, r, func(ch AdmissionChainState, listing string) error {
-				undo, err := driftAdmissionUndo(ch, listing)
-				if err != nil {
-					return err
-				}
-				j.Commands = append(j.Commands, undo...)
-				if err := j.save(); err != nil {
-					return err
-				}
-				attemptedChains[item.Resource] = true
-				return nil
-			}); err != nil {
-				return recover(err)
-			}
+			d.chains[item.Resource] = true
+		}
+	}
+	return nil
+}
+
+// recover undoes what the run attempted and returns the journal with cause.
+func (d *driftRepairRun) recover(ctx context.Context, cause error) (*ChangeStatus, error) {
+	j := d.j
+	// A foreign writer may have changed a reviewed resource before its
+	// effect began. Do not restore an unattempted resource over that writer.
+	kept := j.Files[:0]
+	for _, f := range j.Files {
+		if d.attemptedPaths[f.Path] {
+			kept = append(kept, f)
+		}
+	}
+	j.Files = kept
+	undo := j.Commands[:0]
+	for _, c := range j.Commands {
+		family := "inet"
+		if c.Tool == "ip6tables" {
+			family = "inet6"
+		}
+		if len(c.Args) > 1 && d.attemptedChains[family+"/"+c.Args[1]] {
+			undo = append(undo, c)
+		}
+	}
+	j.Commands = undo
+	if len(d.attemptedPaths) == 0 && len(d.attemptedChains) == 0 {
+		j.Phase, j.Runtime, j.Watchdog = "recovered", "not_applied", "recovered"
+		if len(d.paths) > 0 {
+			j.Persistence = "not_written"
+		}
+		// Nothing selected was attempted, so even a global daemon reload
+		// would be an unnecessary change to another writer's loaded state.
+		return &j.ChangeStatus, errors.Join(cause, j.save())
+	}
+	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
+	defer cancel()
+	undoErr := recoverChange(recovery, j)
+	return &j.ChangeStatus, errors.Join(cause, undoErr)
+}
+
+// apply makes each selected effect and verifies it; an error it returns is
+// recovered by the caller.
+func (d *driftRepairRun) apply(ctx context.Context, seen map[string]bool, beforePath Path) error {
+	s, j := d.s, d.j
+	// Journal phase evidence must be durable before the first attempted effect.
+	if err := j.save(); err != nil {
+		return err
+	}
+	if reason := s.driftRecoveryReady(ctx); reason != "" {
+		return guarded("independent recovery prerequisites changed after preparation: %s", reason)
+	}
+	if len(d.paths) > 0 && !driftBootFilesWritable(s.driftBoot(ctx), s.paths.Unit) {
+		return guarded("the boot unit began executing or changed ownership after review")
+	}
+	for _, item := range d.selected {
+		_, currentSpec, currentGeneration := readDriftSpec(s)
+		if currentSpec.Status != "matching" || currentGeneration != d.req.Generation {
+			return guarded("the saved configuration changed immediately before a selected effect")
+		}
+		var err error
+		if item.Action == "regenerate_owned_file" {
+			err = d.applyFile(ctx, item)
+		} else {
+			err = d.applyChain(ctx, item)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	if seen["repair:render:"+s.paths.Unit] {
 		if _, err := run(ctx, "systemctl", "daemon-reload"); err != nil {
-			return recover(err)
+			return err
 		}
 		boot := s.driftBoot(ctx)
 		if boot.LoadState != "loaded" || boot.FragmentPath != s.paths.Unit || !boot.Owned || boot.DropInPaths != "" || boot.NeedDaemonReload != "no" {
-			return recover(fmt.Errorf("the selected owned unit reload could not be verified"))
+			return fmt.Errorf("the selected owned unit reload could not be verified")
 		}
 	}
 	if err := verifyPath(beforePath)(ctx); err != nil {
-		return recover(err)
+		return err
 	}
-	for _, item := range selected {
-		if item.Action == "regenerate_owned_file" {
-			data, err := readDriftFile(item.Resource)
-			info, statErr := os.Lstat(item.Resource)
-			mode := previous[item.Resource].perm
-			if !previous[item.Resource].exists {
-				mode = 0o644
-			}
-			if err != nil || statErr != nil || string(data) != item.After || info.Mode().Perm() != mode {
-				return recover(fmt.Errorf("the selected file repair could not be verified"))
-			}
-		}
+	if err := d.verifyFiles(); err != nil {
+		return err
 	}
 	j.Phase, j.AppliedAt = "runtime_applied", time.Now().UTC()
-	if len(chains) > 0 {
+	if len(d.chains) > 0 {
 		j.Runtime = "applied"
 	}
-	if len(paths) > 0 {
+	if len(d.paths) > 0 {
 		j.Persistence = "written"
 	}
 	if err := j.save(); err != nil {
-		return recover(err)
+		return err
 	}
 	j.Phase, j.Watchdog = "saved", "completed"
 	if err := finishPendingConfirmation(j); err != nil {
-		return recover(err)
+		return err
 	}
-	if err := j.save(); err != nil {
-		return recover(err)
+	return j.save()
+}
+
+// applyFile writes one selected owned file, checking just before the rename
+// that nothing it was reviewed against has moved.
+func (d *driftRepairRun) applyFile(ctx context.Context, item OwnedRepair) error {
+	s, j, req := d.s, d.j, d.req
+	f, err := driftSnapshotFile(item.Resource)
+	old := d.previous[item.Resource]
+	if err != nil || f.exists != old.exists || f.perm != old.perm || f.identity != d.identities[item.Resource] || string(f.data) != string(old.data) {
+		return guarded("a selected file changed after watchdog preparation")
 	}
-	return &j.ChangeStatus, nil
+	if string(s.driftRenderFiles(d.sp)[item.Resource]) != item.After {
+		return guarded("the selected expected render changed immediately before its effect")
+	}
+	if !driftBootFilesWritable(s.driftBoot(ctx), s.paths.Unit) {
+		return guarded("the boot unit began executing or changed ownership before a selected file effect")
+	}
+	mode := old.perm
+	if !old.exists {
+		mode = 0o644
+	}
+	return writeSelectedDriftFile(item.Resource, []byte(item.After), mode, func(candidateIdentity string) error {
+		// The staged inode is known before rename. Recovery can distinguish
+		// this candidate from a native replacement, including identical bytes.
+		j.Files = append(j.Files, recoverySnapshot{
+			Path: item.Resource, Data: old.data, Mode: old.perm, Exists: old.exists,
+			BeforeIdentity: f.identity, CandidateIdentity: candidateIdentity,
+			CandidateSHA256: digestBytes([]byte(item.After)), CandidateMode: mode,
+		})
+		j.Persistence, j.Boot = "not_written", "not_verified"
+		if err := j.save(); err != nil {
+			return err
+		}
+		_, latestSpec, latestGeneration := readDriftSpec(s)
+		if latestSpec.Status != "matching" || latestGeneration != req.Generation || string(s.driftRenderFiles(d.sp)[item.Resource]) != item.After {
+			return guarded("the selected expected generation or render changed immediately before rename")
+		}
+		current := DriftReport{Boot: s.driftBoot(ctx), Files: []DriftObservation{fileObservation(s.paths.Unit, "render", nil, nil)}}
+		beforeBoot, _ := json.Marshal(driftBootReviewEvidence(d.r))
+		afterBoot, _ := json.Marshal(driftBootReviewEvidence(current))
+		if !driftBootFilesWritable(current.Boot, s.paths.Unit) || string(beforeBoot) != string(afterBoot) {
+			return guarded("the reviewed boot owner or execution changed immediately before rename")
+		}
+		fresh, err := driftSnapshotFile(item.Resource)
+		if err != nil || fresh.exists != old.exists || fresh.perm != old.perm || fresh.identity != d.identities[item.Resource] || string(fresh.data) != string(old.data) {
+			return guarded("a selected file changed immediately before rename")
+		}
+		d.attemptedPaths[item.Resource] = true
+		return nil
+	})
+}
+
+// applyChain repairs one selected admission chain, journalling its undo
+// before the effect.
+func (d *driftRepairRun) applyChain(ctx context.Context, item OwnedRepair) error {
+	if _, err := d.s.requireWritable(ctx, d.sp); err != nil {
+		return err
+	}
+	return repairSelectedAdmission(ctx, item, d.r, func(ch AdmissionChainState, listing string) error {
+		undo, err := driftAdmissionUndo(ch, listing)
+		if err != nil {
+			return err
+		}
+		d.j.Commands = append(d.j.Commands, undo...)
+		if err := d.j.save(); err != nil {
+			return err
+		}
+		d.attemptedChains[item.Resource] = true
+		return nil
+	})
+}
+
+// verifyFiles reads each repaired file back against what was written.
+func (d *driftRepairRun) verifyFiles() error {
+	for _, item := range d.selected {
+		if item.Action == "regenerate_owned_file" {
+			data, err := readDriftFile(item.Resource)
+			info, statErr := os.Lstat(item.Resource)
+			mode := d.previous[item.Resource].perm
+			if !d.previous[item.Resource].exists {
+				mode = 0o644
+			}
+			if err != nil || statErr != nil || string(data) != item.After || info.Mode().Perm() != mode {
+				return fmt.Errorf("the selected file repair could not be verified")
+			}
+		}
+	}
+	return nil
 }
 
 type driftOwnedFile struct {

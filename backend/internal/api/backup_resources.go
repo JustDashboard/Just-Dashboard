@@ -13,6 +13,8 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
@@ -23,9 +25,107 @@ import (
 // decides when; Docker decides how.
 type backupContainerPauser struct {
 	docker *dockerx.Client
+	// own answers whether a name is one of the dashboard's own containers
+	// (Server.dashboardsOwnContainers).
+	own func(context.Context) (func(string) (string, bool), error)
 }
 
+// backupHostRoot is where docker-compose.yml mounts the server's whole
+// filesystem in the backend's container (`/:/host`).
+var backupHostRoot = "/host"
+
+// dashboardsOwnContainers reads the containers once and answers, for a name
+// or id as a job names it, the container Docker would take it for and
+// whether that is one of the dashboard's own: a container of a project the
+// stack routes call the dashboard's (dashboardsOwnProjects), or the one
+// mounting its data directory.
+func (s *Server) dashboardsOwnContainers(ctx context.Context) (func(string) (string, bool), error) {
+	list, err := s.modules.docker.ListContainers(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	marked := s.markDashboardsOwnContainers(list)
+	self := proxysvc.SelfContainer(runningContainers(list), s.Cfg.DataDir)
+	return func(nameOrID string) (string, bool) {
+		c := dockerContainerNamed(marked, nameOrID)
+		if c == nil {
+			return "", false
+		}
+		return strings.TrimPrefix(c.Name, "/"), c.Own || (self != nil && self.ID == c.ID)
+	}, nil
+}
+
+// dockerContainerNamed is the container Docker takes a reference for: the
+// whole id, then a name, then the one id it is the start of.
+func dockerContainerNamed(list []dockerx.Container, ref string) *dockerx.Container {
+	ref = strings.TrimPrefix(strings.TrimSpace(ref), "/")
+	if ref == "" {
+		return nil
+	}
+	for i := range list {
+		if list[i].ID == ref {
+			return &list[i]
+		}
+	}
+	for i := range list {
+		if strings.TrimPrefix(list[i].Name, "/") == ref {
+			return &list[i]
+		}
+		for _, name := range list[i].Names {
+			if strings.TrimPrefix(name, "/") == ref {
+				return &list[i]
+			}
+		}
+	}
+	var found *dockerx.Container
+	for i := range list {
+		if strings.HasPrefix(list[i].ID, ref) {
+			if found != nil {
+				return nil
+			}
+			found = &list[i]
+		}
+	}
+	return found
+}
+
+// refuseOwnContainerPause refuses a job that would pause one of the
+// dashboard's own containers. Only a job that pauses anything asks Docker,
+// so one that pauses nothing saves while Docker is down; one that does is
+// refused then, as the check cannot be made.
+func (s *Server) refuseOwnContainerPause(ctx context.Context, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	own, err := s.dashboardsOwnContainers(ctx)
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	for _, name := range names {
+		if resolved, isOwn := own(name); isOwn {
+			if resolved == "" {
+				resolved = name
+			}
+			return httpx.BadRequest("%s is one of the dashboard's own containers; pausing it would stop the dashboard that has to resume it.", resolved)
+		}
+	}
+	return nil
+}
+
+// PauseContainer never pauses one of the dashboard's own containers, which a
+// job saved before the save refused them can still name: the run leaves it
+// running (backups.ErrOwnContainer). A Docker that cannot be listed refuses,
+// as the pause itself would.
 func (p *backupContainerPauser) PauseContainer(ctx context.Context, nameOrID string) error {
+	if p.own != nil {
+		own, err := p.own(ctx)
+		if err != nil {
+			return err
+		}
+		if _, isOwn := own(nameOrID); isOwn {
+			return backups.ErrOwnContainer
+		}
+	}
 	return p.docker.Lifecycle(ctx, nameOrID, dockerx.ActionPause, nil)
 }
 
@@ -57,6 +157,22 @@ type backupResource struct {
 	// native dump. A paused job is listed under coveredBy but does not count.
 	Protected    bool       `json:"protected"`
 	LastBackupAt *time.Time `json:"lastBackupAt,omitempty"`
+	// Elsewhere is where a volume's files are kept when no folder on this
+	// server holds them at every moment (dockerx.KeptOnShare, KeptInMemory,
+	// KeptOnMount, KeptByDriver). Such a volume has no paths and suggests no
+	// job: its mountpoint is an empty folder whenever no container uses it,
+	// so a job of it would archive nothing and report success. It is neither
+	// protected nor waiting to be, and sorts with what needs nothing done.
+	Elsewhere string `json:"elsewhere,omitempty"`
+	// EmptyBy are the jobs that take a bind's or kept-elsewhere volume's
+	// mountpoint and not its folder: an empty folder whenever no container
+	// uses the volume, so they cover nothing. Back up… took the mountpoint
+	// before it read the folder, so the reader is told why a job made for the
+	// volume does not count rather than seeing it drop silently.
+	EmptyBy []backupCoverer `json:"emptyBy,omitempty"`
+	// mountpoint is that volume's mountpoint, which is not where its files
+	// are; empty for a plain volume and every other resource.
+	mountpoint string
 }
 
 type backupSuggestion struct {
@@ -79,6 +195,9 @@ type backupResourceReport struct {
 	// Unavailable names the owners that could not be asked, so an empty
 	// volume list reads as "Docker is down" rather than "nothing to protect".
 	Unavailable map[string]string `json:"unavailable"`
+	// TimeZone is the zone a job's schedule fires in (backups.ScheduleTimeZone),
+	// so a form previews its next runs on that clock rather than the browser's.
+	TimeZone string `json:"timeZone,omitempty"`
 }
 
 // liveSQLiteFiles are the SQLite files this process writes all the time,
@@ -112,7 +231,7 @@ func (s *Server) disposableDataDirs() []string {
 // backupResources asks each owner what it has and folds the job list over
 // the answers. Owners that cannot answer are reported, not treated as empty.
 func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backupResourceReport {
-	report := backupResourceReport{Resources: []backupResource{}, Unavailable: map[string]string{}}
+	report := backupResourceReport{Resources: []backupResource{}, Unavailable: map[string]string{}, TimeZone: backups.ScheduleTimeZone()}
 	// An imported job's sources are paths on the server it came from; that
 	// one of them is also a path here protects nothing here.
 	jobs := make([]*backups.Job, 0, len(all))
@@ -178,27 +297,30 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 		report.Unavailable["docker"] = dockerUnavailableReason(err)
 	} else {
 		for _, v := range volumes {
-			if v.Driver != "local" || !filepath.IsAbs(v.Mountpoint) {
-				continue
+			if res, ok := volumeBackupResource(v); ok {
+				add(res)
 			}
-			var users, running []string
-			for _, u := range v.UsedBy {
-				users = append(users, u.Name)
-				if u.State == "running" {
-					running = append(running, u.Name)
+		}
+		// The dashboard's own containers are never offered for a pause: the
+		// backend cannot resume itself, and a paused proxy takes the
+		// dashboard offline for the archive step.
+		own := func(string) (string, bool) { return "", false }
+		if answer, err := s.dashboardsOwnContainers(ctx); err == nil {
+			own = answer
+		}
+		withoutOwn := func(names []string) []string {
+			var out []string
+			for _, name := range names {
+				if _, isOwn := own(name); !isOwn {
+					out = append(out, name)
 				}
 			}
-			detail := "Not mounted by any container"
-			if len(users) > 0 {
-				detail = "Mounted by " + strings.Join(users, ", ")
+			return out
+		}
+		for i := range report.Resources {
+			if report.Resources[i].Kind == "volume" {
+				report.Resources[i].Suggest.PauseContainers = withoutOwn(report.Resources[i].Suggest.PauseContainers)
 			}
-			add(backupResource{
-				Kind: "volume", ID: v.Name, Name: v.Name, Detail: detail,
-				Paths: []string{v.Mountpoint},
-				Suggest: backupSuggestion{
-					Name: "Volume " + v.Name, Sources: []string{v.Mountpoint}, PauseContainers: running,
-				},
-			})
 		}
 		if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err == nil {
 			for _, st := range stacks {
@@ -215,7 +337,7 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 					Kind: "stack", ID: st.Name, Name: st.Name, Detail: st.Summary,
 					Paths: []string{st.WorkingDir},
 					Suggest: backupSuggestion{
-						Name: "Stack " + st.Name, Sources: []string{st.WorkingDir}, PauseContainers: running,
+						Name: "Stack " + st.Name, Sources: []string{st.WorkingDir}, PauseContainers: withoutOwn(running),
 					},
 				})
 			}
@@ -263,6 +385,11 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 			if err != nil {
 				continue
 			}
+			// A connection to a server rather than to one database has
+			// nothing a dump could take, and Backups nothing to offer for it.
+			if backups.DumpNeedsDatabase(string(conn.Driver)) && connectionDatabase(conn, dsn) == "" {
+				continue
+			}
 			res := backupResource{
 				Kind: "database", ID: conn.Name, Name: conn.Name,
 				Detail:       string(conn.Driver) + " · " + firstNonEmpty(conn.Database, conn.Host),
@@ -283,23 +410,72 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 	for i := range report.Resources {
 		coverResource(&report.Resources[i], jobs)
 	}
-	// Unprotected first, then by kind and name, so what needs doing is at
-	// the top of the list.
-	sort.SliceStable(report.Resources, func(i, j int) bool {
-		a, b := report.Resources[i], report.Resources[j]
-		if a.Protected != b.Protected {
-			return !a.Protected
+	sortBackupResources(report.Resources)
+	return report
+}
+
+// sortBackupResources puts what needs a job first, then by kind and name, so
+// what needs doing is at the top of the list. A volume kept elsewhere needs
+// nothing done here, and sorts with what is protected.
+func sortBackupResources(resources []backupResource) {
+	needs := func(res backupResource) bool { return !res.Protected && res.Elsewhere == "" }
+	sort.SliceStable(resources, func(i, j int) bool {
+		a, b := resources[i], resources[j]
+		if needs(a) != needs(b) {
+			return needs(a)
 		}
 		if a.Kind != b.Kind {
 			return a.Kind < b.Kind
 		}
 		return a.Name < b.Name
 	})
-	return report
+}
+
+// volumeBackupResource is a Docker volume as the coverage report lists it.
+// A job takes its files from where they are at every moment: a plain
+// volume's mountpoint, or the folder a bind volume binds (`DataPath`), which a
+// job covering that folder or a parent of it protects, and which a restore
+// puts back as a folder. A volume whose files no folder here holds at every
+// moment (a share, memory, another driver's) is listed with where they are
+// kept instead, and no job: its mountpoint is empty whenever no container
+// uses it. A plain volume with no mountpoint is not listed.
+func volumeBackupResource(v dockerx.VolumeDetail) (backupResource, bool) {
+	folder := v.DataPath
+	if !filepath.IsAbs(folder) {
+		folder = ""
+	}
+	if folder == "" && v.Elsewhere == "" {
+		return backupResource{}, false
+	}
+	var users, running []string
+	for _, u := range v.UsedBy {
+		users = append(users, u.Name)
+		if u.State == "running" {
+			running = append(running, u.Name)
+		}
+	}
+	detail := "Not mounted by any container"
+	if len(users) > 0 {
+		detail = "Mounted by " + strings.Join(users, ", ")
+	}
+	res := backupResource{Kind: "volume", ID: v.Name, Name: v.Name, Detail: detail}
+	if filepath.IsAbs(v.Mountpoint) && filepath.Clean(v.Mountpoint) != folder {
+		res.mountpoint = filepath.Clean(v.Mountpoint)
+	}
+	if folder == "" {
+		res.Elsewhere = v.Elsewhere
+		return res, true
+	}
+	res.Paths = []string{folder}
+	res.Suggest = backupSuggestion{
+		Name: "Volume " + v.Name, Sources: []string{folder}, PauseContainers: running,
+	}
+	return res, true
 }
 
 // coverResource decides which jobs protect a resource. A file resource is
-// covered when every one of its paths sits under a job source; a database
+// covered when every one of its paths sits under a job source and none of
+// the job's exclusions leaves it out; a database
 // when a job dumps it natively, or, for SQLite, snapshots or archives its
 // file.
 func coverResource(res *backupResource, jobs []*backups.Job) {
@@ -320,15 +496,20 @@ func coverResource(res *backupResource, jobs []*backups.Job) {
 			}
 		}
 		if !covers && len(res.Paths) > 0 {
+			// What the job's exclusions leave out it does not cover, the
+			// way its run passes over it.
 			covers = true
 			for _, p := range res.Paths {
-				if !anySourceCovers(job.Sources, p) {
+				if !backups.Covers(job.Sources, job.Excludes, p) {
 					covers = false
 					break
 				}
 			}
 		}
 		if !covers {
+			if res.mountpoint != "" && anySourceCovers(job.Sources, res.mountpoint) {
+				res.EmptyBy = append(res.EmptyBy, backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled})
+			}
 			continue
 		}
 		res.CoveredBy = append(res.CoveredBy, backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled})

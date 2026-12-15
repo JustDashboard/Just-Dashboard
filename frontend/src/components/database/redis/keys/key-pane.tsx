@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { Copy, Download, Layers, Pencil, RefreshClockwise, Trash } from "@/components/icons"
 import { ApiError } from "@/lib/api"
@@ -8,9 +9,9 @@ import { bytes, duration, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
-import { FormFact, InfoTip } from "@/components/form"
+import { FormFact } from "@/components/form"
 import { Fact as LineFact, FactLine } from "@/components/fact-line"
-import { EmptyState } from "@/components/state"
+import { ErrorState, EmptyState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -29,7 +30,7 @@ import { StringEditor } from "@/components/database/redis/keys/string-editor"
 import { TtlFact } from "@/components/database/redis/keys/ttl-editor"
 import { ZsetEditor } from "@/components/database/redis/keys/zset-editor"
 import { lastRead, noteRead, ownEcho } from "@/components/database/redis/own-reads"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisBytes, RedisKeyMeta, RedisMetaFact } from "@/components/database/redis/types"
 import type { Redis } from "@/components/database/redis/use-redis"
 import { ObjectHead } from "@/components/database/workbench/chrome"
@@ -238,7 +239,7 @@ export function KeyPane({
   if (meta.error && !read) {
     return (
       <Blank>
-        <ReadError error={meta.error} onRetry={meta.refresh} className="m-4" />
+        <ErrorState retryable error={meta.error} onRetry={meta.refresh} className="m-4" />
       </Blank>
     )
   }
@@ -476,9 +477,9 @@ function keyFact({
         )}
         {value !== undefined && tail && <span>{tail}</span>}
         {value !== undefined ? (
-          tip && <InfoTip label={`About ${label.toLowerCase()}`}>{tip}</InfoTip>
+          tip && <Explain label={`About ${label.toLowerCase()}`}>{tip}</Explain>
         ) : (
-          <InfoTip label={`Why ${label.toLowerCase()} is not known`}>{why}</InfoTip>
+          <Explain label={`Why ${label.toLowerCase()} is not known`}>{why}</Explain>
         )}
       </span>
     </LineFact>

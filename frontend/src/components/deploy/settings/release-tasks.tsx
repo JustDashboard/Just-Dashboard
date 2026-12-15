@@ -242,7 +242,8 @@ export function ReleaseTasks({
             const n = index + 1
             const error = rowError?.(index)
             const last = evidence?.find((one) => one.name === task.name)
-            const name = task.name.trim() || `Task ${n}`
+            // Named by the words the row shows, its number first (WCAG 2.5.3).
+            const name = `${n} ${task.name.trim() || "Unnamed"}`
             return (
               <ChoiceRow
                 key={index}

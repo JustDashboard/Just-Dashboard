@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { OUTCOME_FILL, type OutcomeTone } from "@/components/tone"
 
@@ -41,5 +42,16 @@ export function OutcomeStrip({ items, label }: { items: Outcome[]; label: string
         />
       ))}
     </span>
+  )
+}
+
+/** Run lists arrive newest first. Read their history left to right into the present. */
+export function RunStrip({ items }: { items: Outcome[] }) {
+  const failed = items.filter((item) => item.tone === "danger").length
+  return (
+    <OutcomeStrip
+      items={items.toReversed()}
+      label={`Last ${plural(items.length, "run")}: ${failed} failed`}
+    />
   )
 }

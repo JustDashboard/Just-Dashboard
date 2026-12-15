@@ -28,11 +28,11 @@ export type Verdict = {
 
 /**
  * Whether a container's own line reads its exit as the kernel's kill for
- * memory: by the rail's set (`oomKilledIds`, where the event log's word wins)
- * once the rail has its list, and until then by Docker's flag off the page's
- * own inspect for a 137, which is what that set says of it while the log has
- * nothing. Undefined is a rail still reading: the line said Stopped, grey,
- * and turned red a moment later on every kill it opened.
+ * memory: by the set its event log gives (`oomKilledIds`, where the log's
+ * word wins) once the page has read it, and until then by Docker's flag off
+ * the page's own inspect for a 137, which is what that set says of it while
+ * the log has nothing. Undefined is a log still being read: the line said
+ * Stopped, grey, and turned red a moment later on every kill it opened.
  */
 export function killedForMemory(
   detail: Pick<ContainerDetail, "id" | "state" | "exitCode" | "oomKilled">,
@@ -50,7 +50,7 @@ export function killedForMemory(
  */
 export function containerVerdict(
   detail: Pick<ContainerDetail, "state" | "health" | "hasHealthcheck" | "exitCode">,
-  /** The kernel's kill for memory, as the rail beside it reads it (`oomKilledIds`). */
+  /** The kernel's kill for memory, as its event log reads it (`oomKilledIds`). */
   oomKilled = false,
 ): Verdict {
   switch (detail.state) {
@@ -282,17 +282,53 @@ export function splitImage(image: string): [string, string | undefined] {
   return [reference, at === -1 ? undefined : image.slice(at + 1, at + 20)]
 }
 
-export type EnvKind = "credential" | "address" | "path" | "flag" | "number" | "text"
+/**
+ * An image as a person quotes it: without the registry's host, which is the
+ * long and least telling part (`docker.n8n.io/n8nio/n8n` is `n8nio/n8n`).
+ * Docker Hub's own `library/` goes too.
+ */
+export function shortImage(repository: string) {
+  const parts = repository.split("/")
+  const host = parts.length > 1 && /[.:]|^localhost$/.test(parts[0])
+  const rest = host ? parts.slice(1) : parts
+  return (rest[0] === "library" && rest.length > 1 ? rest.slice(1) : rest).join("/")
+}
 
-/** The kinds in the order the Environment's chips draw them. */
-export const ENV_KINDS: { kind: EnvKind; label: string }[] = [
-  { kind: "credential", label: "Credentials" },
-  { kind: "address", label: "Addresses" },
-  { kind: "path", label: "Paths" },
-  { kind: "flag", label: "Switches" },
-  { kind: "number", label: "Numbers" },
-  { kind: "text", label: "Text" },
-]
+/**
+ * What a container's line says of its image: the name as a person quotes it
+ * and what follows it, a tag (`:1.98.2`) or, for an image pinned only by its
+ * digest, the digest's first twelve (`@sha256:0123456789ab`), with its own
+ * separator. A container created from an image id names no repository at
+ * all, and is said as the short id, as `docker ps` says it.
+ */
+export function imageWords(image: string): { name: string; tag?: string } {
+  const id = /^(?:sha256:)?([0-9a-f]{12,64})$/.exec(image)
+  if (id) return { name: id[1].slice(0, 12) }
+  const [repository, tag] = splitImage(image)
+  const at = image.indexOf("@")
+  const pinned = at !== -1 && tag === image.slice(at + 1, at + 20)
+  return {
+    name: shortImage(repository),
+    tag: tag === undefined ? undefined : pinned ? `@${tag}` : `:${tag}`,
+  }
+}
+
+/**
+ * Whether the image's name says nothing the project and service beside it do
+ * not: compose names an image it built `<project>-<service>` (or with `_`
+ * before v2), so "shop-api · shop · api" said one thing three times.
+ */
+export function builtByProject(image: string, stack?: string, service?: string) {
+  if (!stack || !service) return false
+  const [repository, tag] = splitImage(image)
+  const name = repository.slice(repository.lastIndexOf("/") + 1)
+  return (
+    (tag === undefined || tag === "latest") &&
+    (name === `${stack}-${service}` || name === `${stack}_${service}`)
+  )
+}
+
+export type EnvKind = "credential" | "address" | "path" | "flag" | "number" | "text"
 
 /**
  * What an environment value is, read from the value rather than the name —
@@ -309,14 +345,4 @@ export function envKind(value: string, secret: boolean): EnvKind {
   if (v.startsWith("/") || v.startsWith("./")) return "path"
   if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(v) || /^[a-z0-9-]+:\d+$/i.test(v)) return "address"
   return "text"
-}
-
-/**
- * The namespace a variable's name opens with — `DB` of `DB_POSTGRESDB_HOST`,
- * `N8N` of `N8N_HOST` — which names the part of the application it sets.
- * A name with no underscore is its own namespace.
- */
-export function envPrefix(name: string): string {
-  const at = name.indexOf("_")
-  return at > 0 ? name.slice(0, at) : name
 }

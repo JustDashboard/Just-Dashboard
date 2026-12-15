@@ -6,7 +6,7 @@ import { bytes, duration, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -21,7 +21,7 @@ import {
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { redisSave } from "@/components/database/redis/api"
 import { scheduleWords } from "@/components/database/redis/performance/schedule"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { Redis } from "@/components/database/redis/use-redis"
 
 /**
@@ -68,7 +68,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
     }
   }
 
-  if (server.error && !data) return <ReadError error={server.error} onRetry={refresh} />
+  if (server.error && !data) return <ErrorState retryable error={server.error} onRetry={refresh} />
   if (!data) return <LoadingPanel plain rows={6} />
 
   const { rdb, aof } = data.persistence

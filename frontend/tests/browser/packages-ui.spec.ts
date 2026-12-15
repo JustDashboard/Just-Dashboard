@@ -6,16 +6,14 @@ import { risen } from "./risen"
 test("software filters include dependencies and Escape clears the selection", async ({ page }) => {
   await mockHost(page)
   await page.goto("/packages")
-  await page.getByRole("button", { name: "Only Docker packages" }).click()
+  await page.getByRole("button", { name: "Software: all software" }).click()
+  await page.getByRole("menuitemradio", { name: /^Docker/ }).click()
   await expect(page.getByRole("row", { name: /docker.io/ })).toBeVisible()
   await expect(page.getByRole("row", { name: /containerd/ })).toBeVisible()
   await expect(page.getByRole("row", { name: /nginx/ })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Only Docker packages" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  await expect(page.getByRole("button", { name: "Software: Docker" })).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Clear software filter" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Software: all software" })).toBeVisible()
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
   await page.getByRole("button", { name: /^Security/ }).click()
   await expect(page.getByRole("row", { name: /openssl/ })).toBeVisible()
@@ -42,10 +40,10 @@ test("missing sizes and advisory data are stated without made-up readings", asyn
     route.fulfill({ json: { ...report, securityFiltering: false, securityCount: 0 } }),
   )
   await page.goto("/packages")
-  await expect(page.getByText("Size not reported")).toBeVisible()
-  await expect(
-    page.locator("[title='pacman publishes no security advisory data.']").first(),
-  ).toBeVisible()
+  // No size is no fact, rather than a made-up 0 B.
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity).toContainText("index refreshed")
+  await expect(identity).not.toContainText(" installed")
   await expect(page.getByRole("button", { name: /^Installed by hand/ })).toHaveCount(0)
   await expect(page.getByRole("row", { name: /libc6/ })).toBeVisible()
   await expect(page.getByRole("button", { name: "Install security updates" })).toHaveCount(0)
@@ -62,13 +60,21 @@ test("an unreadable update report is an error in the queue and the Updates view"
     }),
   )
   await page.goto("/packages")
-  await expect(page.getByText("Repository index is locked")).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Upgrade all/ })).toHaveCount(0)
+  await expect(page.getByRole("row", { name: /nginx/ }).first()).toBeVisible()
+  // The line says the report failed rather than "Up to date", and offers no
+  // upgrade over a report it could not read.
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity).toContainText("Could not read updates")
+  await identity.getByRole("button", { name: "Package actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Re-read" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /^Upgrade all/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
   await page
     .getByRole("navigation", { name: "Package views" })
     .getByRole("button", { name: /^Updates/ })
     .click()
-  await expect(page.getByText("Repository index is locked")).toHaveCount(2)
+  await expect(page.getByText("Repository index is locked")).toHaveCount(1)
   await expect(page.getByText("Everything is up to date", { exact: true })).toHaveCount(0)
 })
 
@@ -178,14 +184,15 @@ test("on a phone the line keeps its controls and each package is a card", async 
   await expect(page).toHaveURL(/\/packages\/nginx$/)
 })
 
-test("upgrades still require confirmation, from the band and from the menu", async ({ page }) => {
+test("upgrades from the menu still require confirmation", async ({ page }) => {
   await mockHost(page)
   const mutations: string[] = []
   page.on("request", (request) => {
     if (request.method() === "POST") mutations.push(new URL(request.url()).pathname)
   })
   await page.goto("/packages")
-  await page.getByRole("button", { name: "Install security updates", exact: true }).click()
+  await page.getByRole("button", { name: "Package actions" }).click()
+  await page.getByRole("menuitem", { name: "Install security updates", exact: true }).click()
   const security = page.getByRole("dialog", { name: "Install security updates", exact: true })
   await expect(security).toContainText("restricted to the security pocket")
   expect(mutations).toEqual([])
@@ -251,11 +258,11 @@ test.use({ video: recordWorkspace ? "on" : "off" })
  * What these assert is what a type check cannot: that the page reads the way
  * the design system says (design-system.md §15) — the host's identity line
  * with its distribution as the mark and the manager and index age as facts,
- * a software-size band and an update queue, four views under
+ * the installed size as a fact and what is waiting as its verdict, four views under
  * one strip of quiet tabs, and no framed block but a table anywhere on the page;
  * that every package is drawn as the software it is (§14) and an upgrade shows
  * the part of the version it changes; that the one decision worth making in a
- * hurry (security updates waiting) carries its own button above the fold; that
+ * hurry (security updates waiting) is the line's verdict and the menu's verb; that
  * a row is one line with its fixed properties at its edge and its size a
  * figure in a column; that the search and the install verb are reachable
  * from the strip and a package's name is the way to its page
@@ -301,21 +308,19 @@ test("the page opens on software and updates without summary cards", async ({ pa
   await expect(identity.getByRole("button", { name: "Re-read" })).toHaveCount(0)
 
   await expect(page.locator("[data-slot='stat-tile'], [data-slot='stat-grid']")).toHaveCount(0)
-  const band = page.locator("[data-slot='software-band']")
-  await expect(band.getByRole("heading", { name: "On disk" })).toBeVisible()
-  await expect(band.getByRole("heading", { name: "Updates waiting" })).toBeVisible()
-  await expect(band.getByRole("img", { name: /^On disk:/ })).toBeVisible()
-  await expect(band.getByRole("button", { name: "Only Linux packages" })).toBeVisible()
-  await expect(band.locator("img[src='/logos/docker.svg']")).toHaveCount(1)
-  const updates = band.getByLabel("Updates waiting")
-  await updates.getByRole("button", { name: "Inspect update for openssl" }).hover()
-  const line = updates.locator("[data-slot=bar-reading-line]")
-  await expect(line).toContainText("openssl")
-  await expect(line).toContainText("security")
-  await page.mouse.move(0, 0)
+  // No band: what the inventory takes is the line's fact, what is waiting
+  // its verdict, and the upgrades the menu's.
+  await expect(page.locator("[data-slot='software-band']")).toHaveCount(0)
+  await expect(identity).toContainText(/B installed/)
+  await identity.getByRole("button", { name: "Package actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Install security updates" })).toBeVisible()
+  await page.keyboard.press("Escape")
 
-  // The decision, above the fold, with its own button.
-  await expect(page.getByRole("button", { name: "Install security updates" })).toBeVisible()
+  // The software the inventory is made of narrows it, from a menu.
+  await page.getByRole("button", { name: /^Everything/ }).click()
+  await page.getByRole("button", { name: "Software: all software" }).click()
+  await page.getByRole("menuitemradio", { name: /^Linux/ }).click()
+  await expect(page.getByRole("button", { name: "Software: Linux" })).toBeVisible()
 
   // Each view is a toolbar, a hairline and a framed table (§2) — and nothing
   // else on the page carries an edge.
@@ -325,7 +330,7 @@ test("the page opens on software and updates without summary cards", async ({ pa
 })
 
 for (const width of [1440, 390]) {
-  test(`the band is there before the inventory, and keeps its height when it lands at ${width}`, async ({
+  test(`the views are there before the inventory, and stay put when it lands at ${width}`, async ({
     page,
   }) => {
     await mockHost(page)
@@ -337,22 +342,19 @@ for (const width of [1440, 390]) {
     })
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/packages")
-    const band = page.locator("[data-slot='software-band']")
     const identity = page.locator("[data-slot='host-identity']")
     const strip = page.getByRole("navigation", { name: "Package views" })
-    await expect(band.getByText("Reading the installed packages…")).toBeVisible()
+    await expect(identity.getByText("Reading the package database…")).toBeVisible()
     await risen(page)
-    const before = await band.boundingBox()
     const line = await identity.boundingBox()
     const views = await strip.boundingBox()
     release()
-    await expect(band.getByRole("button", { name: "Only Linux packages" })).toBeVisible()
+    await expect(identity).toContainText("index refreshed")
     await risen(page)
-    const after = await band.boundingBox()
-    expect(after?.height).toBe(before?.height)
-    expect(after?.y).toBe(before?.y)
-    // The line above it and the strip of views under it were already there.
-    expect(await identity.boundingBox()).toEqual(line)
+    // The line and the strip of views under it were already there.
+    const landed = await identity.boundingBox()
+    expect(landed?.y).toBe(line?.y)
+    expect(landed?.height).toBe(line?.height)
     expect(await strip.boundingBox()).toEqual(views)
   })
 }
@@ -587,10 +589,8 @@ for (const [manager, text] of [
       route.fulfill({ json: { ...inventory, manager } }),
     )
     await page.goto("/packages")
-    await page
-      .getByRole("button", { name: /^Upgrade all/ })
-      .first()
-      .click()
+    await page.getByRole("button", { name: "Package actions" }).click()
+    await page.getByRole("menuitem", { name: /^Upgrade all/ }).click()
     const dialog = page.getByRole("dialog", { name: "Upgrade all packages", exact: true })
     await expect(dialog).toContainText(text)
     await expect(dialog).not.toContainText(
@@ -729,12 +729,14 @@ test("workspace: package links, Back, keyboard movement and local commands prese
   await expect(page).toHaveURL(/\/packages\/postgresql-16$/)
   await expect(page.locator("[data-slot='package-identity']")).toContainText("postgresql-16")
   if (recordWorkspace) {
+    // Fixed wait: paces the workspace recording for whoever watches it.
     await page.waitForTimeout(700)
     await page.screenshot({ path: testInfo.outputPath("package-page.png") })
   }
   await page.goBack()
   await expect(page).toHaveURL(/\/packages$/)
   await expect(page.getByRole("row", { name: /postgresql-16/ })).toBeVisible()
+  // Fixed wait: paces the workspace recording for whoever watches it.
   if (recordWorkspace) await page.waitForTimeout(700)
   await page.keyboard.press("Control+f")
   await expect(page.locator("[data-page-search]")).toBeFocused()
@@ -744,6 +746,7 @@ test("workspace: package links, Back, keyboard movement and local commands prese
   await page.keyboard.press("?")
   await expect(page.getByRole("dialog", { name: "Packages shortcuts" })).toBeVisible()
   if (recordWorkspace) {
+    // Fixed wait: paces the workspace recording for whoever watches it.
     await page.waitForTimeout(700)
     await page.screenshot({ path: testInfo.outputPath("package-shortcuts.png") })
   }

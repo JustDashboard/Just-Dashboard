@@ -4,23 +4,24 @@ import { blueprintCatalogue, json, mockNewProject } from "./deploy-fixture"
 
 /**
  * The new project page's source step after its pass to the deploy standard:
- * the GitHub App that is not connected is drawn, the column ends on its
+ * the GitHub App that is not connected is a row that says so, the column ends on its
  * controls rather than on a paragraph, and a shelf of one template does not
  * take a row to itself.
  */
 
 for (const width of [1280, 390]) {
-  test(`the GitHub App that is not connected is a picture, at ${width}`, async ({ page }) => {
+  test(`the GitHub App that is not connected is a row that says so, at ${width}`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockNewProject(page)
     await page.goto("/deploy/new")
 
-    const picture = page.getByRole("group", { name: "GitHub App", exact: true })
-    await expect(picture.getByText("Disconnected", { exact: true })).toBeVisible()
-    await expect(picture.getByText("Not set up on this server", { exact: true })).toBeVisible()
-    await expect(picture.getByText("This server", { exact: true })).toBeVisible()
-    // The two marks and the line between them, which crosses neither's words.
-    await expect(picture.locator("svg path").first()).toBeAttached()
+    const identities = page.getByRole("list", { name: "GitHub connections" })
+    const app = identities.getByRole("listitem").filter({ hasText: "GitHub App" })
+    await expect(app.getByText("Disconnected", { exact: true })).toBeVisible()
+    await expect(app.getByText("Not set up on this server", { exact: true })).toBeVisible()
+    await expect(page.locator('[data-slot="github-app-picture"]')).toHaveCount(0)
     // Its one verb is on the section's title line, and goes where the App is set up.
     const github = page
       .locator("section")
@@ -29,9 +30,8 @@ for (const width of [1280, 390]) {
       "href",
       "/deploy/credentials",
     )
-    // The CLI that is signed in keeps its row, and the App has none beside it.
-    const identities = page.getByRole("list", { name: "GitHub connections" })
-    await expect(identities.getByRole("listitem")).toHaveCount(1)
+    // The CLI that is signed in keeps its row under the App's.
+    await expect(identities.getByRole("listitem")).toHaveCount(2)
     await expect(identities.getByText("Signed in", { exact: true })).toBeVisible()
 
     // The column ends on Import: the Review step says what a push does.
@@ -47,9 +47,7 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("an App that exists and nobody installed is drawn with its line, and says so", async ({
-  page,
-}) => {
+test("an App that exists and nobody installed says so on its row", async ({ page }) => {
   await mockNewProject(page)
   await page.route("**/api/v1/deploy/github-app/", (route) =>
     json(route, {
@@ -59,11 +57,12 @@ test("an App that exists and nobody installed is drawn with its line, and says s
     }),
   )
   await page.goto("/deploy/new")
-  const picture = page.getByRole("group", { name: "GitHub App", exact: true })
-  await expect(picture.getByText("Uninstalled", { exact: true })).toBeVisible()
-  await expect(
-    picture.getByText("Waiting for an account to install it", { exact: true }),
-  ).toBeVisible()
+  const app = page
+    .getByRole("list", { name: "GitHub connections" })
+    .getByRole("listitem")
+    .filter({ hasText: "GitHub App" })
+  await expect(app.getByText("Uninstalled", { exact: true })).toBeVisible()
+  await expect(app.getByText("Waiting for an account to install it", { exact: true })).toBeVisible()
   // Its verb is GitHub's own page for it, not this server's set-up.
   await expect(page.getByRole("link", { name: "Adjust access" })).toHaveAttribute(
     "href",
@@ -72,7 +71,7 @@ test("an App that exists and nobody installed is drawn with its line, and says s
   await expect(page.getByRole("link", { name: "Connect", exact: true })).toHaveCount(0)
 })
 
-test("a connected App is its account's row again, with no picture", async ({ page }) => {
+test("a connected App is its account's row", async ({ page }) => {
   await mockNewProject(page)
   await page.route("**/api/v1/deploy/github-app/", (route) =>
     json(route, {

@@ -227,8 +227,21 @@ func (s *Server) handlePortList(w http.ResponseWriter, r *http.Request) error {
 	placeListeners(listeners, netsec.ReadHostNetwork(ctx), <-firewall)
 	routes := <-proxy
 	proxysvc.AttachProxy(listeners, routes.vhosts, routes.streams)
+	withholdListenerCmdlines(r, listeners)
 	httpx.JSON(w, http.StatusOK, s.withFirstSeen(r, listeners))
 	return nil
+}
+
+// withholdListenerCmdlines reads each owner's command line for credentials
+// below system.admin, as the processes page reads it (withholdCmdlines),
+// once everything that attributes a socket by it has run.
+func withholdListenerCmdlines(r *http.Request, listeners []proxysvc.Listener) {
+	if httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		return
+	}
+	for i := range listeners {
+		listeners[i].Cmdline = dockerx.MaskCommandText(listeners[i].Cmdline)
+	}
 }
 
 // portsProxy is the proxy's sites and streams, as the ports page says what

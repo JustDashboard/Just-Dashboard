@@ -326,7 +326,7 @@ only renderer/executor/validation authority for their feature.
   stays with administrators for the reason `resolves` does. Both are reported so the screen can say what the run
   will do, not so the operator has to do it. Asked about a hostname the operator typed (`?hostname=`), it also
   answers `address`, this server's public IPv4, which is the A record the name needs (once the name is
-  saved, the Domains settings' DNS record sheet can write it: [DNS records](dns-records.md)), and — for
+  saved, a domain's DNS record page can write it: [DNS records](dns-records.md)), and — for
   `system.admin` only — `resolves`, whether the name already points here, taken from the reverse
   proxy's own DNS check so the Domains sheet and the proxy page never disagree about one name. It is
   a pointer for the reason `nameTaken` is: a host with no public address cannot make the comparison,
@@ -862,8 +862,8 @@ only renderer/executor/validation authority for their feature.
   generated `Dockerfile.dockerignore` beside the generated Dockerfile, so repository metadata and
   dashboard files stay out of the image whatever the repository's own ignore file says. A JavaScript
   install (`nodeInstallStage`) copies only the files it reads, installs, and then copies the source, and
-  the Node server image copies `node_modules` as a layer of its own before the rest, so a source-only
-  commit reuses both; anything that could let the install read past its inputs (a lifecycle script, a
+  the Node server image copies `node_modules`, less what the server does not run, as a layer of its own
+  before the rest, so a source-only commit reuses both; anything that could let the install read past its inputs (a lifecycle script, a
   `file:` dependency, Prisma, a pnpmfile, zero-installs) keeps the source-first order, and the run's
   notes say which ([JavaScript installs](recipes.md#javascript-installs)).
   Recipe build scope now supplies values automatically, with explicit install-stage restrictions for
@@ -3086,7 +3086,8 @@ the name, the Source (a repository, branch, root directory, credential — read 
 installation for a connected GitHub repository — submodule and LFS choice, or an image reference and
 platform, changed in place through
 `PUT …/environments/{env}/source` and checked before it is saved) and Automatic deployment: the Git
-policy with a picture of what a push does, the last decision and the GitHub commit-status switch.
+policy with a line of facts under its title saying what a push does (the branch, how often it is
+read, the paths it is narrowed to; a picture until 14 Dec 2026, issue #721), the last decision and the GitHub commit-status switch.
 None of the settings pages opens on a row of figures; each section's head says what it currently
 is. Build is the builder — every recipe, a Dockerfile, a static site or Railpack (its provider and
 configuration file) — the package manager, the commands, the image and the build variables as one form and the release
@@ -3114,16 +3115,17 @@ its size from Docker where that read is allowed, with a card to back up any volu
 through the same sheet the creation flow uses — in a section of its own, since linking is its own write
 — and never commits a half-filled sibling row when a database is connected or removed. It draws each
 link as a card carrying its engine, database, managed hostname, observed status, the variables that carry
-it and the reason reconciliation recorded when it could not repair one, under a picture of how the
-application reaches them. A saved database a literal variable names by address is a card of its own,
+it and the reason reconciliation recorded when it could not repair one, under a head that names the
+managed network the application reaches them over (a picture of it until 14 Dec 2026, issue #721). A saved database a literal variable names by address is a card of its own,
 reached by address, rather than missing from a page that said nothing was linked. Because runtime activation attaches a database by reading the variable that
 holds its address rather than the dependency row, removing a link offers to delete the variables that
 reference it, and says so plainly when it is bound by a value it cannot name. The backup job a release
 gates on is drawn as the Backups page draws it — its products, last run, destination, last fourteen
 runs, next run and stored size — with the live release's observation folded onto the same card, runs
 on demand, and warns when it takes no native dump of a linked database — which the gate would
-otherwise refuse mid-deployment — with one press to add the dump; Automation opens on a picture of
-what deploys the project, and holds webhooks (each with its deliveries in a sheet,
+otherwise refuse mid-deployment — with one press to add the dump; Automation opens on one line saying
+what deploys the project by itself (the branch it watches, or that only Deploy does; it was a
+picture until 14 Dec 2026, issue #721), and holds webhooks (each with its deliveries in a sheet,
 the hook URL shown absolute, and a signed hook's secret shown once when it is made and when it is
 rotated), schedules (a builder in the schedule's own time zone, the server's check before saving,
 and each schedule's past firings and next five runs), previews (approve with a fork warning, reject,

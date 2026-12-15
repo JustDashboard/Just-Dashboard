@@ -1,10 +1,16 @@
 "use client"
 
-import { External, Globe, LockClosed, Servers, Shield } from "@/components/icons"
+import { useState, useSyncExternalStore } from "react"
+import { External, Globe, Linked, LockClosed, Servers, Shield } from "@/components/icons"
 import type { PortExposure } from "@/lib/types"
 import { Tag } from "@/components/tag"
 import { Explain } from "@/components/explain"
+import { Button } from "@/components/ui/button"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { useAuth } from "@/hooks/use-auth"
+import { onThisServer, shareOf, useTailnetShares } from "@/hooks/use-tailnet-shares"
+import { notify } from "@/lib/toast"
 
 /**
  * A published port, drawn so that the two cases that matter look different.
@@ -33,15 +39,32 @@ const SCOPE_STYLE = {
   internal: { icon: Shield, tone: "default" },
 } as const
 
-export function PortTag({ port, className }: { port: PortExposure; className?: string }) {
+export function PortTag({
+  port,
+  containerId,
+  className,
+}: {
+  port: PortExposure
+  /** The container that publishes it, so a loopback port can be shared on the tailnet. */
+  containerId?: string
+  className?: string
+}) {
   const style = SCOPE_STYLE[port.scope] ?? SCOPE_STYLE.internal
   const Icon = style.icon
-  const url = portURL(port)
+  const local = useOnThisServer()
+  const url = portURL(port, local)
 
   const label =
     port.scope === "internal"
       ? `${port.containerPort}${port.protocol === "tcp" ? "" : `/${port.protocol}`}`
       : `${port.hostPort} → ${port.containerPort}`
+
+  // A link to 127.0.0.1 opens the reader's own machine unless the page was
+  // opened on this server. Anywhere else the port is offered on the tailnet.
+  if (!local && containerId && shareable(port))
+    return (
+      <TailnetPortTag port={port} containerId={containerId} label={label} className={className} />
+    )
 
   const body = (
     <Tag mono tone={style.tone} className={className}>
@@ -83,13 +106,14 @@ export function PortTag({ port, className }: { port: PortExposure; className?: s
 }
 
 /**
- * A port on every interface has no single correct host — the answer depends on
+ * A loopback address is right only for a browser on this server, so it is a
+ * link there and nowhere else. A port on every interface has no single correct host — the answer depends on
  * which of this machine's addresses the reader's browser can reach — so it
  * deliberately gets no link rather than one that leads somewhere else.
  */
-function portURL(port: PortExposure): string | undefined {
+function portURL(port: PortExposure, local: boolean): string | undefined {
   if (!port.hostPort) return undefined
-  if (port.scope === "loopback" || port.scope === "private") {
+  if ((port.scope === "loopback" && local) || port.scope === "private") {
     const host = port.ipv6 ? `[${port.hostIp}]` : (port.hostIp ?? "127.0.0.1")
     return `http://${host}:${port.hostPort}`
   }
@@ -114,7 +138,16 @@ const SCOPE_RANK: Record<PortExposure["scope"], number> = {
  * defect on the containers page. The overflow is a count you can hover, which
  * is both shorter and more informative than three chips and a `+3`.
  */
-export function PortList({ ports, max = 3 }: { ports: PortExposure[]; max?: number }) {
+export function PortList({
+  ports,
+  containerId,
+  max = 3,
+}: {
+  ports: PortExposure[]
+  /** The container that publishes them, for the tailnet offer on a loopback port. */
+  containerId?: string
+  max?: number
+}) {
   const published = ports
     .filter((p) => p.hostPort)
     .slice()
@@ -127,7 +160,11 @@ export function PortList({ ports, max = 3 }: { ports: PortExposure[]; max?: numb
   return (
     <div className="flex min-w-0 items-center gap-1 overflow-hidden">
       {shown.map((port, i) => (
-        <PortTag key={`${port.hostIp}-${port.hostPort}-${i}`} port={port} />
+        <PortTag
+          key={`${port.hostIp}-${port.hostPort}-${i}`}
+          port={port}
+          containerId={containerId}
+        />
       ))}
       {rest.length > 0 && (
         <Explain
@@ -139,7 +176,11 @@ export function PortList({ ports, max = 3 }: { ports: PortExposure[]; max?: numb
             body: (
               <div className="flex flex-wrap gap-1">
                 {rest.map((port, i) => (
-                  <PortTag key={`${port.hostIp}-${port.hostPort}-rest-${i}`} port={port} />
+                  <PortTag
+                    key={`${port.hostIp}-${port.hostPort}-rest-${i}`}
+                    port={port}
+                    containerId={containerId}
+                  />
                 ))}
               </div>
             ),
@@ -155,5 +196,150 @@ export function PortList({ ports, max = 3 }: { ports: PortExposure[]; max?: numb
         </Explain>
       )}
     </div>
+  )
+}
+
+const noSubscription = () => () => {}
+
+/** Whether the page was opened on this server, where 127.0.0.1 is this server's. */
+function useOnThisServer() {
+  return useSyncExternalStore(
+    noSubscription,
+    () => onThisServer(window.location.hostname),
+    () => false,
+  )
+}
+
+/** What a share can reach: a TCP publication on 127.0.0.1, which the share's front forwards to. */
+function shareable(port: PortExposure) {
+  return (
+    port.scope === "loopback" &&
+    !port.ipv6 &&
+    port.hostIp === "127.0.0.1" &&
+    port.protocol === "tcp" &&
+    Boolean(port.hostPort)
+  )
+}
+
+/**
+ * A loopback port seen from another machine. Its 127.0.0.1 address is this
+ * server's alone, so instead of a link that opens the reader's own computer
+ * it says so, and offers the port on the tailnet: tailscaled serves it on this
+ * server's MagicDNS name and only devices on the tailnet reach it. A shared
+ * port wears a link glyph, and its address is one press away.
+ */
+function TailnetPortTag({
+  port,
+  containerId,
+  label,
+  className,
+}: {
+  port: PortExposure
+  containerId: string
+  label: string
+  className?: string
+}) {
+  const { can } = useAuth()
+  const admin = can("system.admin")
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const shares = useTailnetShares()
+  const share = shareOf(shares.data?.shares, containerId, port.hostPort)
+  const status = shares.data?.status
+  const live = Boolean(share?.published)
+  const Icon = live ? Linked : LockClosed
+
+  const run = async (work: () => Promise<unknown>, failure: string) => {
+    setBusy(true)
+    try {
+      await work()
+    } catch (err) {
+      notify.error(failure, err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const start = () =>
+    run(() => shares.share(containerId, port.hostPort ?? 0), "The port could not be shared")
+  const stop = () => share && run(() => shares.unshare(share.id), "The port is still shared")
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onClick={(event) => event.stopPropagation()}
+          aria-label={`Port ${label}: ${live ? "shared on your tailnet" : port.label}`}
+          className="rounded-sm focus-ring transition-opacity hover:opacity-80"
+        >
+          <Tag mono className={className}>
+            <Icon className="size-2.5 shrink-0" />
+            {label}
+          </Tag>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label={live ? "Shared on your tailnet" : port.label}
+        onClick={(event) => event.stopPropagation()}
+        className="w-80 space-y-2 text-xs leading-relaxed"
+      >
+        <p className="text-body font-medium">{live ? "Shared on your tailnet" : port.label}</p>
+        {share && live ? (
+          <>
+            <a
+              href={share.url}
+              rel="noopener noreferrer"
+              className="block font-mono break-all text-primary underline-offset-2 hover:underline"
+            >
+              {share.url}
+            </a>
+            <p className="text-muted-foreground">
+              Any device on your tailnet can open it, and nothing else can. It follows the container
+              when it restarts or is deployed again.
+            </p>
+          </>
+        ) : share ? (
+          <p className="text-muted-foreground">{share.error || "Not on the tailnet right now."}</p>
+        ) : (
+          <>
+            <p className="text-muted-foreground">
+              Bound to 127.0.0.1:{port.hostPort}, so only this server can reach it, and that address
+              opens your own computer, not this server.
+            </p>
+            {!status ? (
+              <p className="text-muted-foreground">Checking Tailscale…</p>
+            ) : !status.available ? (
+              <p className="text-muted-foreground">
+                {status.detail || "Tailscale is not running on this server."} Without it the port
+                can be opened through an SSH tunnel to this server.
+              </p>
+            ) : admin ? (
+              <p className="text-muted-foreground">
+                Share it on your tailnet to open it from your other devices at{" "}
+                <span className="font-mono">{status.hostname}</span>. It stays off the internet.
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                An administrator can share it on your tailnet to open it from other devices.
+              </p>
+            )}
+          </>
+        )}
+        {admin && (share || status?.available) && (
+          <div className="flex justify-end pt-1">
+            {share ? (
+              <Button size="sm" variant="outline" disabled={busy} onClick={stop}>
+                Stop sharing
+              </Button>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={start}>
+                Share on tailnet
+              </Button>
+            )}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }

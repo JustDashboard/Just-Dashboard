@@ -78,7 +78,7 @@ func TestNoNullListsOnTheWire(t *testing.T) {
 		break
 	}
 	for i := range stacks {
-		prev := c.PreviewDeploy(ctx, &stacks[i], "services:\n  a:\n    image: nginx\n", nil, "up")
+		prev := c.PreviewDeploy(ctx, &stacks[i], "services:\n  a:\n    image: nginx\n", nil, "up", PreviewFacts{})
 		check("PreviewDeploy", prev, nil)
 		break
 	}

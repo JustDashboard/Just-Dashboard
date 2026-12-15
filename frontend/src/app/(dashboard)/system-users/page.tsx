@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   ArrowRight,
   Clock,
@@ -41,7 +41,6 @@ import {
 import { ChoiceRowsWaiting } from "@/components/system-users/group-parts"
 import { AccountMark, FaceRun, groupProduct } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
-import { RootPicture } from "@/components/system-users/root-picture"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -51,7 +50,6 @@ import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
-import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 import { notify } from "@/lib/toast"
 import type { BulkResults, SystemUser } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -71,16 +69,17 @@ const ROOT_INK: Record<RootSummary["tone"], string> = {
 const SEARCH_FROM = 8
 
 /**
- * The host's accounts: who can be root as a picture, what to change as a line
- * each, then every account as a row to open.
+ * The host's accounts: what to change as a line each, then every account as
+ * a row to open, each saying how it reaches root.
  *
  * It opened on three report blocks (last sign-ins on an axis, who can become
  * root, whose keys open the host) and the operator asked for what is not needed
  * to go: on a small server all three said "nobody", "never" and "none". What
  * the blocks were for is the list of findings under the line, drawn only when
  * there is something to change, and every figure in them is a column of the
- * rows. The picture came back in 0.8.7 as one thing: the ways to root, which is
- * the question a table of seven accounts answers one row at a time.
+ * rows. A picture of the ways to root came back in 0.8.7 and went again: a page
+ * opens on its identity and its facts, the line counts who reaches root, its
+ * chip narrows the rows to them, and each row says how.
  *
  * An account is a row to open, not a table row read down a column: it is one
  * line at every width, its readings in columns from `xl` and on two lines of
@@ -107,13 +106,12 @@ function SystemUsers() {
   const [showSystem, setShowSystem] = useViewState("system-users.show-system", false)
   const [query, setQuery] = useSessionState("system-users.query", "")
   const [scope, setScope] = useSessionState<Scope>("system-users.scope", "all")
-  // How many findings there were and how many accounts reached root at the
-  // last read, so both wait at the height they will have and the list under
-  // them does not move when the read lands.
-  const [expected, setExpected] = useViewState("system-users.shape", { findings: 0, root: 3 })
+  // How many findings there were at the last read, so they wait at the
+  // height they will have and the list under them does not move when the
+  // read lands.
+  const [expected, setExpected] = useViewState("system-users.shape", { findings: 0 })
   const [selected, setSelected] = useState<string[]>([])
   const [acting, setActing] = useState(false)
-  const list = useRef<HTMLElement>(null)
   const { data, error, loading, refresh } = usePoll(
     (signal) => get<SystemUser[]>("/system-users/", { system: showSystem }, signal),
     30000,
@@ -126,16 +124,15 @@ function SystemUsers() {
       people: users.filter((u) => !u.system).length,
       signIn: users.filter((u) => u.signIn.password.allowed || u.signIn.key.allowed).length,
       root: users.filter(reachesRoot).length,
-      becomeRoot: users.filter((u) => u.uid !== 0 && reachesRoot(u)).length,
       disabled: users.filter((u) => u.disabled).length,
       latest: latestSignIn(users),
       findings: accountFindings(users),
     }
   }, [data])
-  const shape = { findings: figures.findings.length, root: figures.becomeRoot }
+  const findings = figures.findings.length
   useEffect(() => {
-    if (data) setExpected({ findings: shape.findings, root: shape.root })
-  }, [data, shape.findings, shape.root, setExpected])
+    if (data) setExpected({ findings })
+  }, [data, findings, setExpected])
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -227,13 +224,6 @@ function SystemUsers() {
 
   const toggle = (name: string) =>
     setSelected((now) => (now.includes(name) ? now.filter((n) => n !== name) : [...now, name]))
-
-  // A press on the picture's "more" narrows the rows to those accounts and
-  // brings them into view.
-  const narrow = (next: Scope) => {
-    setScope(next)
-    scrollIntoViewRespectingMotion(list.current, { block: "start" })
-  }
 
   const row = (user: SystemUser) => (
     <AccountRow
@@ -347,21 +337,12 @@ function SystemUsers() {
         </ul>
       )}
 
-      {!(error && !data) && (
-        <RootPicture
-          users={data}
-          loading={!data}
-          expected={expected.root}
-          onMore={() => narrow("root")}
-        />
-      )}
-
       {error && !data ? (
         <ReadFailed error={error} onRetry={refresh} />
       ) : (
         /* A plain block: each row owns its edge, and a frame around them is one
          more box saying nothing (§7). */
-        <Panel plain ref={list} className="scroll-mt-6">
+        <Panel plain>
           <PanelToolbar>
             {chosen.length > 0 ? (
               <div data-slot="bulk-bar" className="flex min-w-0 flex-wrap items-center gap-2">

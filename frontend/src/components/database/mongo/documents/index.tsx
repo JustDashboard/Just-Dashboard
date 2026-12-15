@@ -25,8 +25,8 @@ import { useMemoryState, useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { FormFact, FormFacts } from "@/components/form"
 import { PaneFooter } from "@/components/panel"
-import { EmptyState } from "@/components/state"
-import { tabClasses } from "@/components/tabs"
+import { ErrorState, EmptyState } from "@/components/state"
+import { ViewTabs } from "@/components/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -96,7 +96,7 @@ import { mergeFilter } from "@/components/database/mongo/shell"
 import { ImportDialog } from "@/components/database/mongo/transfer"
 import type { MongoDoc, MongoFindResult } from "@/components/database/mongo/types"
 import { MongoWorkbench, type Workbench } from "@/components/database/mongo/workbench"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { HeadVerbs, ObjectHead, useHeadMenu } from "@/components/database/workbench/chrome"
 import { Sweep } from "@/components/loading"
 
@@ -650,19 +650,15 @@ function Documents({
       />
 
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 border-b border-hairline px-3">
-        <div role="group" aria-label="Document views" className="flex h-9 gap-1">
-          {VIEWS.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              aria-pressed={view === entry.id}
-              onClick={() => setView(entry.id)}
-              className={tabClasses(view === entry.id, "h-9")}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
+        <ViewTabs
+          mode="buttons"
+          size="sm"
+          label="Document views"
+          className="flex h-9 gap-1"
+          value={view}
+          onValueChange={setView}
+          views={VIEWS.map((entry) => ({ key: entry.id, label: entry.label }))}
+        />
         {view === "list" && (
           <Button
             size="xs"
@@ -762,7 +758,7 @@ function Documents({
                 }
               />
             ) : poll.error && !result ? (
-              <ReadError error={poll.error} onRetry={poll.refresh} className="m-4" />
+              <ErrorState retryable error={poll.error} onRetry={poll.refresh} className="m-4" />
             ) : !result ? (
               <DocumentsSkeleton />
             ) : empty ? (

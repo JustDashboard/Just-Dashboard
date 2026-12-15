@@ -11,7 +11,7 @@ import { Field, FieldRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
-import { EmptyState } from "@/components/state"
+import { ErrorState, EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -43,7 +43,6 @@ import type {
   MongoProfilerLevel,
 } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
-import { ReadError } from "@/components/database/kit/read-error"
 
 const LEVELS: { value: `${MongoProfilerLevel}`; label: string }[] = [
   { value: "0", label: "Off" },
@@ -139,7 +138,7 @@ export function ProfilerView({
     return (
       <Panel plain>
         <PanelHeader title="Slow operations" actions={picker} />
-        <ReadError error={profiler.error} onRetry={profiler.refresh} className="mt-4" />
+        <ErrorState retryable error={profiler.error} onRetry={profiler.refresh} className="mt-4" />
       </Panel>
     )
   }

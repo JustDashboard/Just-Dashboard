@@ -101,8 +101,11 @@ server re-decides either way; this is a guard against a slip, not the enforcemen
   in plain words), `subject` (`DialogSubject`'s props), `phrase`, `confirmLabel`, `workingLabel`,
   `action(confirm, report)`, `onDone`.
 - **States.** At rest; typing the phrase (a tick at the field's end when it matches, the button
-  live); running (`progress` in the footer, the dialog held open); failed (a toast with the reason,
-  the dialog still open). An action that reports its own outcome resolves to `"reported"`.
+  live); running (`progress` in the footer, the dialog held open); failed (a toast titled "*title*
+  failed" with the reason under it, the dialog still open). The reason is the error's own message,
+  through `notify.error` (`confirmFailed`), so an `Error` the action throws itself reads as its words,
+  not as `String(err)`'s "Error: …". An action that reports its own outcome resolves to
+  `"reported"`.
 - **Accessibility.** An alert `Modal`: no dismissal by a press outside, the sentence as its
   description, and the keyboard on Cancel — the answer that loses nothing — unless there is a phrase
   to type. The button is always destructive.
@@ -134,9 +137,7 @@ options); `usePrompt()` returns `{ prompt, dialog }` for a caller that asks impe
 - **States.** A refusal from `validate` is the field's error, and the verb is disabled; a throw from
   `onSubmit` keeps the dialog open with the reason in a `Notice` above the field, so the name can be
   changed and sent again. Enter submits; the verb is the form's submit button.
-- **Retired.** `files/prompt-dialog.tsx` (`usePrompt` with `submit` and `confirmLabel`) and
-  `git/name-dialog.tsx` (`NameDialog` with `confirmLabel`) are thin wrappers over this one, marked
-  deprecated, until their pages move.
+- Files uses `usePrompt` with a path hint. Git uses `PromptDialog` with `mono` and a Git refusal title.
 
 ## SidePanel
 
@@ -188,7 +189,8 @@ it covers anything else.
   corner first), then the assistant's conversations (`order` 1). `Dock` is the frame: a popover's
   surface, 22rem wide and the window less its gutters on a phone, rising in and sinking away.
 - **What the page gets.** The stack publishes `--bottom-occupied` (what the bars cover) and
-  `--bottom-stack` (the top of everything, docks included) on the root. The shell's scroller takes
+  `--bottom-stack` (the top of everything, docks included) on the root. The `Toaster`
+  (`ui/sonner.tsx`) stands on the second, 12px above it, so a toast never covers the bar's Save. The shell's scroller takes
   a `scroll-padding-bottom` of the first in `globals.css`, so a focused field near the foot of a
   long form is scrolled clear of the save bar instead of sitting under it. So does any scroller
   marked `data-detail-scroll`: from `xl` a detail page (`DetailPage`, and an account's pane inside

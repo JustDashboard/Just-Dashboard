@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useRef, useState } from "react"
 import { get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -11,7 +12,7 @@ import type {
   FirewallRuleHistory,
 } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { IconAction } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
@@ -233,7 +234,7 @@ export function FirewallHistoryPanel() {
           <span className="inline-flex items-center gap-1.5">
             Recent firewall changes
             {limits.length > 0 && (
-              <InfoTip label="What the record cannot see">{limits.join(" ")}</InfoTip>
+              <Explain label="What the record cannot see">{limits.join(" ")}</Explain>
             )}
           </span>
         }

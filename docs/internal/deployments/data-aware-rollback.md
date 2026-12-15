@@ -110,7 +110,8 @@ opens that run's dump restore (destructive, ordinary confirmation).
 
 On Deployments a release's row carries a **Data point** tag and, under the release's verbs, **Restore
 data as of this release…** (eligible releases, `system.admin`); the **Data copies** panel lists copies
-with their address (revealed on request), **Compare with live**, **Keep 1 more hour**, **Restore in
+with their address (revealed on request), **Compare with live** (a popover beside the row: one read of the
+comparison for a copy that lives two hours, so it is no page of its own), **Keep 1 more hour**, **Restore in
 place…** (a link to the route above) and **Remove now**, and says the release is never pointed at a
 copy. The rollback dialog's **Also restore the database as of this release into a side copy** is off by
 default; the run page links the copy a rollback asked for. What-changed has a **Data point** section.

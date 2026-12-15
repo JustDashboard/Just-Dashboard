@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The Gateway and Protection pages against a mocked API
@@ -15,7 +16,7 @@ const open = async (page: Page, path: string, mutations: Mutation[] = [], data =
   await page.goto(path)
 }
 
-/** A blocklist's row; the picture over the list names the same lists in its own items. */
+/** A blocklist's row. */
 const blocklistRow = (page: Page, name: string) =>
   page.locator("#blocklists").getByRole("listitem").filter({ hasText: name })
 
@@ -34,7 +35,7 @@ test.describe("screenshots", () => {
         test(`${path} at ${width}`, async ({ page }) => {
           await open(page, path)
           await loaded(page)
-          await page.waitForTimeout(1500)
+          await stillFrame(page)
           const name = path.replace(/^\/network\//, "")
           await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
           for (let part = 1; part <= 8; part++) {
@@ -49,7 +50,7 @@ test.describe("screenshots", () => {
               return true
             })
             if (!moved) break
-            await page.waitForTimeout(300)
+            await stillFrame(page)
             await page.screenshot({ path: `${dir}/${name}-${width}-scroll-${part}.png` })
           }
         })
@@ -58,26 +59,22 @@ test.describe("screenshots", () => {
       test(`the forward editor and the blocklist dialog at ${width}`, async ({ page }) => {
         await open(page, "/network/gateway")
         await page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
-        await page.waitForTimeout(600)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/gateway-forward-${width}.png` })
         await page.keyboard.press("Escape")
         await page.goto("/network/protection")
         await page.getByRole("button", { name: "New blocklist" }).click()
-        await page.waitForTimeout(600)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/protection-blocklist-${width}.png` })
       })
     })
   }
 })
 
-test("the gateway draws the picture, the readings and both lists", async ({ page }) => {
+test("the gateway reads its forwards and both lists, with no picture", async ({ page }) => {
   await open(page, "/network/gateway")
-  await expect(page.getByRole("region", { name: "Arrives" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Goes to" })).toBeVisible()
-  // A forward is a public port on the left and its target on the right.
-  const arrives = page.getByRole("region", { name: "Arrives" })
-  await expect(arrives.getByText(":8080")).toBeVisible()
-  await expect(page.getByRole("region", { name: "Goes to" }).getByText("10.0.4.5:80")).toBeVisible()
+  // Where traffic goes was a wiring picture until 0.9.22 (#721); each forward's row says it.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   // Each is a lit row that opens its editor, with a switch of its own.
   for (const title of [
     ":8080 → 10.0.4.5:80",
@@ -238,14 +235,14 @@ test("a firewall that will not let the gateway write says why and turns the comm
 
 test("a NAT entry the VPN page made is read-only here and leads there", async ({ page }) => {
   await open(page, "/network/gateway")
-  const owned = page.getByRole("link", { name: "Open WireGuard on the VPN page" })
+  const owned = page.getByRole("link", { name: "Open 10.8.0.0/24 → ens3 on the VPN page" })
   await expect(owned).toHaveAttribute("href", "/network/vpn")
   await expect(page.getByText("made by WireGuard wg0")).toBeVisible()
   // No switch to change it and no editor to remove it from.
   await expect(page.getByRole("switch", { name: /10\.8\.0\.0\/24/ })).toHaveCount(0)
   await expect(page.getByRole("switch", { name: /10\.20\.0\.0\/24/ })).toBeVisible()
   // The one made by hand opens an editor that can remove it.
-  await page.getByRole("button", { name: "Edit 10.20.0.0/24 out through ens3" }).click()
+  await page.getByRole("button", { name: "Edit 10.20.0.0/24 → ens3" }).click()
   await expect(page.getByRole("dialog").getByRole("button", { name: "Remove" })).toBeVisible()
 })
 
@@ -469,7 +466,7 @@ test.describe("every control in every dialog has a name", () => {
     [
       "an existing NAT entry",
       "/network/gateway",
-      (page) => page.getByRole("button", { name: "Edit 10.20.0.0/24 out through ens3" }).click(),
+      (page) => page.getByRole("button", { name: "Edit 10.20.0.0/24 → ens3" }).click(),
     ],
     [
       "a new blocklist",
@@ -549,11 +546,8 @@ test.describe("installed, measured and previewed", () => {
       "Live counters belong to table generation 41",
     )
     await page.keyboard.press("Escape")
-    // The one-to-one mapping reads as one, in its row and in the picture.
+    // The one-to-one mapping reads as one, in its row.
     await expect(page.getByText("Mail host · one-to-one with 203.0.113.25/32")).toBeVisible()
-    await expect(
-      page.getByRole("region", { name: "Goes to" }).getByText("one-to-one with 203.0.113.25/32"),
-    ).toBeVisible()
   })
 
   test("the editor checks the target, shows external evidence and re-decides", async ({ page }) => {

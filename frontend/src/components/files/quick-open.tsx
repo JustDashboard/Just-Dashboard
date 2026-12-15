@@ -17,7 +17,7 @@ import { Spinner } from "@/components/loading"
 import { FileIcon } from "@/components/file-icon"
 import { PaletteModal } from "@/components/modal"
 import { PaneFooter } from "@/components/panel"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import {
   hitLocation,
   localFileMatches,
@@ -26,6 +26,7 @@ import {
   type FileSearchHit,
   type SearchScope,
 } from "./search"
+import { scopedName, type ScopeRoot } from "./scope"
 
 export type FileSearchMode = "names" | "content"
 
@@ -36,12 +37,15 @@ export function QuickOpen({
   places,
   entries = [],
   initialMode = "names",
+  within,
   onOpenPath,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   root: string
   places?: FilePlaces
+  /** The one place an embedded manager is held in: search goes no wider. */
+  within?: ScopeRoot
   entries?: FileEntry[]
   initialMode?: FileSearchMode
   onOpenPath: (path: string, isDir: boolean, line?: number) => void
@@ -59,6 +63,7 @@ export function QuickOpen({
         places={places}
         entries={entries}
         initialMode={initialMode}
+        within={within}
         onChoose={(hit) => {
           onOpenChange(false)
           onOpenPath(hit.path, hit.isDir, hit.line)
@@ -73,12 +78,14 @@ function SearchBody({
   places,
   entries,
   initialMode,
+  within,
   onChoose,
 }: {
   root: string
   places?: FilePlaces
   entries: FileEntry[]
   initialMode: FileSearchMode
+  within?: ScopeRoot
   onChoose: (hit: FileSearchHit) => void
 }) {
   const [query, setQuery] = useState("")
@@ -107,7 +114,7 @@ function SearchBody({
   const reduced = useReducedMotion()
   const hitId = (hit: FileSearchHit) =>
     id + "-" + encodeURIComponent(hit.path + ":" + (hit.line ?? 0))
-  const scopes = searchScopes(root, places)
+  const scopes = searchScopes(root, places, within)
   const chosen = scopes.find((s) => s.key === scopeKey) ?? scopes[0]
   const scope = chosen.path
   const trimmed = query.trim()
@@ -224,9 +231,7 @@ function SearchBody({
           }}
           placeholder={mode === "names" ? "Find a file or folder…" : "Find text inside files…"}
           spellCheck={false}
-          // The palette's search box: the caret is its focus mark, as in every
-          // palette, and the results under it say where the arrows are.
-          // eslint-disable-next-line design-system/tokens
+          // eslint-disable-next-line design-system/tokens -- the palette's search box: the caret is its focus mark, as in every palette
           className="h-12 min-w-0 flex-1 border-0 bg-transparent text-body shadow-none outline-none placeholder:text-muted-foreground"
         />
         <span className="flex size-4 shrink-0 items-center justify-center">
@@ -251,23 +256,22 @@ function SearchBody({
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3">
-        <div role="group" aria-label="Search mode" className="flex gap-3">
-          {(["names", "content"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              className={tabClasses(mode === value, "h-9")}
-              onClick={() => {
-                setMode(value)
-                setRun(0)
-                input.current?.focus()
-              }}
-            >
-              {value === "names" ? "Names" : "Contents"}
-            </button>
-          ))}
-        </div>
+        <ViewTabs
+          mode="buttons"
+          size="sm"
+          label="Search mode"
+          className="flex gap-3"
+          value={mode}
+          onValueChange={(next) => {
+            setMode(next)
+            setRun(0)
+            input.current?.focus()
+          }}
+          views={(["names", "content"] as const).map((value) => ({
+            key: value,
+            label: value === "names" ? "Names" : "Contents",
+          }))}
+        />
         {mode === "content" && (
           <div className="flex items-center gap-1">
             <IconAction
@@ -340,7 +344,9 @@ function SearchBody({
                       className="block truncate font-mono text-hint text-muted-foreground"
                       title={hit.path}
                     >
-                      {hitLocation(hit.path, scope)}
+                      {within
+                        ? scopedName(hit.path.slice(0, hit.path.lastIndexOf("/")) || "/", within)
+                        : hitLocation(hit.path, scope)}
                     </span>
                     {hit.snippet && (
                       <span className="mt-1 block truncate font-mono text-body text-muted-foreground">

@@ -1,5 +1,6 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
 import {
@@ -12,8 +13,8 @@ import {
   type Icon,
 } from "@/components/icons"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { SecretField } from "@/components/database/ops/access-parts"
-import { generatePassword } from "@/components/database/connect/rules"
+
+import { generatePassword } from "@/lib/password"
 import { Segments } from "@/components/segments"
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody } from "@/components/flow"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
@@ -22,7 +23,7 @@ import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Notice } from "@/components/state"
 import { accountHref, groupGrant, isPrivateGroup } from "@/components/system-users/access"
 import { GroupWord, ShellGlyph } from "@/components/system-users/marks"
-import { NewAccountPicture } from "@/components/system-users/new-account-picture"
+import { NewAccountSummary } from "@/components/system-users/new-account-summary"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -66,9 +67,9 @@ const USERNAME = /^[a-z_][a-z0-9_-]{0,31}$/
  * nobody can sign in to has to be asked for by name.
  *
  * The form is the one focused surface, at the width a deployment's is, and the
- * column beside it draws what the answers add up to (`new-account-picture`):
- * the way in, the account, how far it reaches. Narrower, the picture goes under
- * the form.
+ * column beside it says what the answers add up to (`new-account-summary`):
+ * the way in, the account, how far it reaches. Narrower, it goes under the
+ * form.
  */
 export function NewAccount() {
   const router = useRouter()
@@ -471,7 +472,7 @@ export function NewAccount() {
             </Button>
           </FlowActions>
         </FlowPanel>
-        <NewAccountPicture
+        <NewAccountSummary
           username={USERNAME.test(username) ? username : ""}
           service={isService}
           way={way}

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { CheckCircle, Globe, LockClosed, Logs, SettingsSliders } from "@/components/icons"
-import { relativeTime } from "@/lib/format"
+import { duration, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type {
   DeploymentEngineRun,
@@ -14,12 +14,7 @@ import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TranscriptRow } from "@/components/transcript-line"
 import { Button } from "@/components/ui/button"
-import {
-  formatDuration,
-  stepName,
-  stepOperation,
-  stepSeconds,
-} from "@/components/deploy/vocabulary"
+import { stepName, stepOperation, stepSeconds } from "@/components/deploy/vocabulary"
 import { causeHeadline, causeTitle } from "@/components/deploy/failure-cause"
 import type { ConsoleRow } from "@/components/deploy/build-console"
 import { failureExcerpt } from "@/components/deploy/failure-excerpt"
@@ -116,7 +111,7 @@ export function RunFailure({
                 {stepName(step.key, stepOperation(run))}
               </span>
               {` · step ${reached} of ${steps.length}`}
-              {seconds !== undefined && ` · after ${formatDuration(seconds)}`}
+              {seconds !== undefined && ` · after ${duration(Math.max(0, Math.round(seconds)))}`}
               {run.endedAt && ` · ${relativeTime(run.endedAt)}`}
             </p>
           )}

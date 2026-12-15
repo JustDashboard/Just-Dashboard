@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { Disclosure, Field, FieldRow } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -24,7 +25,6 @@ import {
   type CaptureRun,
 } from "@/lib/network/captures"
 import type { DiagnosticRun } from "@/lib/network/diagnostics"
-import { NetworkReadWarning } from "./read-warning"
 
 function Pick({
   id,
@@ -137,7 +137,7 @@ export function CaptureCreate({
           expires after 24 hours; the support export omits packet bytes and the filter tuple.
         </Notice>
         {error && <ErrorState error={error} />}
-        <NetworkReadWarning
+        <StaleNotice
           error={interfaces.error}
           refresh={interfaces.refresh}
           lastSuccess={interfaces.lastSuccess}
@@ -296,7 +296,7 @@ export function CaptureCreate({
               />
             </Field>
           </FieldRow>
-          <NetworkReadWarning
+          <StaleNotice
             error={incidents.error}
             refresh={incidents.refresh}
             lastSuccess={incidents.lastSuccess}

@@ -3,13 +3,15 @@ import {
   companyOf,
   containerVerdict,
   envKind,
-  envPrefix,
   killedForMemory,
   peak,
   portRows,
   reachWords,
   restartWords,
   sinceWords,
+  builtByProject,
+  imageWords,
+  shortImage,
   splitImage,
   trendOf,
   upWords,
@@ -235,6 +237,49 @@ describe("splitImage", () => {
   })
 })
 
+describe("imageWords", () => {
+  test("drops the registry's host, a port in it included, and Docker Hub's library", () => {
+    expect(imageWords("docker.n8n.io/n8nio/n8n:1.98.2")).toEqual({
+      name: "n8nio/n8n",
+      tag: ":1.98.2",
+    })
+    expect(imageWords("registry.example.test:5000/team/api:2.1")).toEqual({
+      name: "team/api",
+      tag: ":2.1",
+    })
+    expect(imageWords("localhost:5000/api")).toEqual({ name: "api", tag: undefined })
+    expect(imageWords("docker.io/library/postgres:16")).toEqual({ name: "postgres", tag: ":16" })
+    expect(imageWords("redis")).toEqual({ name: "redis", tag: undefined })
+    expect(shortImage("library")).toBe("library")
+  })
+
+  // A digest is not a tag: it was drawn as `nginx:sha256:…`.
+  test("says an image pinned only by digest with its own separator, and a tag over its digest", () => {
+    const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    expect(imageWords(`nginx@${digest}`)).toEqual({ name: "nginx", tag: "@sha256:0123456789ab" })
+    expect(imageWords(`ghcr.io/acme/app:1.4@${digest}`)).toEqual({ name: "acme/app", tag: ":1.4" })
+  })
+
+  // `docker run <id>` leaves the id as the image: no repository, and no
+  // sixty-four characters that never truncate on the line.
+  test("says an image id as its short id", () => {
+    const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    expect(imageWords(`sha256:${id}`)).toEqual({ name: "0123456789ab" })
+    expect(imageWords("0123456789ab")).toEqual({ name: "0123456789ab" })
+  })
+})
+
+describe("builtByProject", () => {
+  test("is the image compose names after the project and the service, untagged or latest", () => {
+    expect(builtByProject("shop-api", "shop", "api")).toBe(true)
+    expect(builtByProject("shop_api:latest", "shop", "api")).toBe(true)
+    expect(builtByProject("registry.example.test/shop-api", "shop", "api")).toBe(true)
+    expect(builtByProject("shop-api:1.2", "shop", "api")).toBe(false)
+    expect(builtByProject("n8nio/n8n:1.98.2", "automations", "n8n")).toBe(false)
+    expect(builtByProject("shop-api", undefined, "api")).toBe(false)
+  })
+})
+
 describe("sinceWords", () => {
   test("counts from Docker's status without repeating its exit code", () => {
     expect(sinceWords("exited", "Exited (1) 3 hours ago")).toBe("stopped 3 hours ago")
@@ -256,11 +301,5 @@ describe("envKind", () => {
     expect(envKind("Europe/Chisinau", false)).toBe("text")
     expect(envKind("queue", false)).toBe("text")
     expect(envKind("https://hooks.example/abc", true)).toBe("credential")
-  })
-
-  test("names the namespace a variable opens with", () => {
-    expect(envPrefix("DB_POSTGRESDB_HOST")).toBe("DB")
-    expect(envPrefix("PATH")).toBe("PATH")
-    expect(envPrefix("_HIDDEN")).toBe("_HIDDEN")
   })
 })

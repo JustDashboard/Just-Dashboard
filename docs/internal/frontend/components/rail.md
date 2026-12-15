@@ -9,9 +9,9 @@ item is one press away, Alt+↑ and Alt+↓ walk it, and the view on screen goes
 ([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)).
 
 **Retired (0.9.0):** the Docker pages' `DockerRail` and `DockerRailRow`, and the network detail
-pages' old frame, are gone. Each Docker item page draws its rail with `Rail` and `RailRow`
-(`docker/container-rail.tsx` and its siblings), and the network section's run and capture pages
-with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
+pages' old frame, are gone. No Docker item page has had a rail since 0.9.22 (a stack's,
+`docker/stack-rail.tsx` (removed), was the last); the network section's run and capture pages
+draw theirs with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
 
 ## Purpose
 
@@ -64,8 +64,8 @@ end (`end`).
 
 ## Use when, and when not
 
-- **Use it** for the sibling list beside any item's detail page: a process, a unit, a container, a
-  site, an account, a device.
+- **Use it** for the sibling list beside any item's detail page: a process, a unit, a stack, a
+  site, an account, a device. Not a container's page, which the operator wanted alone (0.9.22).
 - **Not** for a workbench's own panes (the terminal's sessions, the schema rail, the logs
   sources, the map). They have heads, actions and grouped rows of their own: `WorkbenchSide` and
   the workbench rail parts.
@@ -121,6 +121,23 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   `aria-busy` while it is read.
 - The row on screen carries `aria-current="page"`.
 - Rows are links, so a screen reader announces them as links and a middle click opens a new tab.
+- The link (or button) is laid over the row's words, not wrapped around them, so its name is the
+  `label` alone ("curl", "ens3, up"). Wrapped round a second line and a reading it held words its
+  name did not, and failed label in name (WCAG 2.5.3, axe `label-content-name-mismatch`) on every
+  detail page with a rail: axe reads the visible words and ignores `aria-hidden`. The row keeps
+  its wash, its fill and its 48px box, and is `data-slot="rail-row"`: a spec reads the row's words
+  there, and its name, `aria-current` and address on the link. The words under the link are
+  `aria-hidden` where the label says what the row draws (`nameSays` in `lib/label-words.ts`): read
+  after the link, they said it twice. What the row draws is read from its children, not from
+  `name`: a `RailName`'s words, each element's words apart ("caddy" and its PID in a span of its
+  own, "443", "TCP" and "caddy"), and a `RailLine` as nothing, since it is hidden under the label.
+  A session row named "Session 12" that shows its user keeps "alice" readable. A first line drawn
+  by another component, or cut short for the column, says what it shows with `shows`
+  (`AccountName` as "app@%", an IPv6 address whole); without it the words stay readable. A
+  database performance statement row gives `shows` only when its name ("Statement: …", the first 80
+  characters) holds the whole statement; a longer one keeps its line readable for the rest. A label
+  that leaves a shown word out keeps them readable.
+  The label starts with the row's name, which the gate no longer checks, as the link is empty.
 - The ghosts are `aria-hidden`. The failure is the `ErrorState`'s `role="alert"`.
 
 ## Example
@@ -166,7 +183,8 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   - a failed list draws `ErrorState` and never "No x matches";
   - the width is `w-rail` whatever a caller asks;
   - no `*-rail.tsx` file draws its own 48px row.
-- The browser specs find each rail by its `data-slot` (`container-rail`, `process-rail`,
+- The browser specs find each rail by its `data-slot` (`container-rail` on a container's traffic
+  page, `process-rail`,
   `account-rail` and others) and its rows by role `link`.
 
 ## Related

@@ -21,6 +21,11 @@ enrols as subsystem `sshd` with a closed set of sshd files and systemctl undo (s
 have separate owners and are not covered by this journal. Their existing synchronous rollback does
 not imply independent recovery.
 
+Every `commit`, `ProtectFirewallChange` (once its recovery, if any, is over), drift repair and in-process
+recovery (an expired or reverted pending change) ends by calling the function `OnFirewallChange` set,
+which the API wires to netsec's `FirewallChanged`: the firewall status a container page polls
+(`netsec.RecentStatus`) is read again rather than kept from before the change or its undo.
+
 [Selected persistent native profiles](network-native-managers.md) also use this journal with a
 closed native owner/checkpoint recovery payload. Their addressing, DNS/domain and explicit-route
 edits always require pending confirmation; they do not create dashboard-managed boot files.
@@ -40,7 +45,16 @@ The serialized snapshot has a 32 MiB limit and refuses an oversized change befor
 
 `PersistenceStatus.change` exposes phase evidence without the private snapshots or argv:
 
-- `prepared`, `runtime_applied`, `persisted`, `saved` record actual apply/save progress.
+- `prepared`, `runtime_applied`, `persisted`, `saved` record actual apply/save progress. A pending
+  SSH change reads `begun` until its apply reaches its write; recovery settles a `begun` change
+  without restoring anything, since it wrote nothing (see [sshd](observability-security.md#sshd)).
+  0.9.21 and earlier take `begun` for unfinished and refuse a journal naming `00-just-dashboard.conf`,
+  and then every network change after it, so going back to one with `manage.sh rollback` is refused
+  while an SSH change is in any unsettled phase (`netx.WithSSHChangesSettled`, under the journal lock;
+  an unreadable journal is refused too, since whether it settled is not known).
+  An unsettled change whose owner is gone, disabled or no longer an administrator who may restore is
+  restored through the same recover route by any administrator who may (`RecoverChangeAs`, audited as
+  theirs with the owner named); the status read says `orphaned`.
 - `awaiting_confirmation` means a temporary apply is waiting for a fresh dashboard response and an
   explicit owner confirmation; `confirmed` records that interactive transport confirmation.
 - `recovering`, `recovered`, `degraded` describe recovery attempts; failed steps remain visible and an

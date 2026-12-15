@@ -13,7 +13,7 @@ worst first under an attention list of the jobs that failed or went quiet.
 
 It took a second pass in 0.7.1, because the operator found it dead: three grey cards over a
 long list of grey rows, nothing on it a reader could find without reading. It opens now on a
-picture of where the data goes (`components/backups/protection-map.tsx`), the Notifications
+picture of where the data goes (`components/backups/protection-map.tsx` (removed)), the Notifications
 picture's shape: what the server has, one node per kind drawn as the products it holds, wired
 into this server and out to each directory and bucket a job writes to, drawn as its service.
 The wires are the readings the tiles were: a kind's is green when an enabled job covers all of
@@ -27,7 +27,31 @@ job's page took the same line: the products it covers as its identity line's mar
 picture (each path as the thing it is, each dump as its engine), four readings with the archive
 size over the runs as the Holding figure's trend, and its runs as a rail beside an inspector —
 the newest until one is picked, its failing log line washed red, what the archive holds by its
-manifest — where a table of runs had the chosen one's log two screens below it.
+manifest — where a table of runs had the chosen one's log two screens below it. Both pictures are
+gone: the page's in 0.9.22, and the job's (`JobMap` (removed), the last thing in `protection-map.tsx` (removed)) on
+14 Dec 2026 (issue #721), when what a job takes became one line each (`backups/job-takes.tsx`).
+
+**The picture left the list page on 11 Dec 2026**, at the operator's request ("remove the
+visualization on top of the page"). It took the top half of the page to say what the jobs and the
+coverage under it say in words, and the jobs, which are what the page is for, started below the
+fold. The page is now the identity line, the jobs, the coverage, the key and the kept servers, in
+the order a person asks about them: coverage was last, under two blocks most installs never touch,
+and it is the page's list of things to do. The one thing only the picture said, that no copy
+leaves this server, is a fact on the identity line, said only when true. No card ends in an arrow
+(the operator again: "they have the arrow at the end of the card, remove that"): a job's card is
+its own link, and a thing nothing covers carries the face of a button, Back up. A job's own page
+kept its picture until 14 Dec 2026 (issue #721).
+
+**New backup became a flow page and Edit a settings page the same day.** The dialog both opened
+held five sections and some thirty controls at once (two boxes of paths and globs, a select of
+destinations over a dozen fields, a schedule, SQLite files, every saved connection and every
+container as checkboxes, a recovery check), and the operator's words for it were "intimidating"
+and "confusing, might make a user not want to use it". A person has to answer three things, so
+`/backups/new` asks those three, one screen each, with a default that works on every one: pick a
+thing the server has, keep the folder on this server, run every night and keep seven. What was
+rare went behind a fold on the step it belongs to, and the destination's Test moved before the
+save, where a wrong key is cheap. Editing is the same three groups on `/backups/[job]/edit` under
+the save bar (D8), not the flow: a job that exists is a reading of its settings.
 
 0.8.7 gave the Backups page the opening every page takes now: an identity line (`HostIdentity`
 in a project's layout) with how the jobs stand as its state, the jobs, what they hold and the
@@ -51,7 +75,7 @@ and beside the table's title; running, sleeping, blocked and zombie are counted 
 table's head — the two that mean trouble in their tone, drawn only while there is one — which
 narrow the table as well as count; unmanaged was already an owner chip, and the supervised
 breakdown the owner chips' counts. What took their place is the question they never answered:
-`components/procs/workloads.tsx`, the five heaviest workloads by processor and by memory as
+`components/procs/workloads.tsx` (removed), the five heaviest workloads by processor and by memory as
 spans of one bar the size of the machine, each rank a step of its measurement's hue (§10), the
 rest of what the host reports in use one muted span, every span easing to the next poll and
 every figure gliding to it. A workload is a supervisor's processes or the copies of one program
@@ -96,7 +120,8 @@ column, the process on screen filled, Alt+↑/↓ to walk it and the view carrie
 the next worker is one press rather than a trip back. The Overview keeps the sheet's four readings
 and replaces its lineage path and child rows with the container page's wiring picture: what
 supervises it and its parent on the left, the process as its product in the middle, what it started
-(copies of one program as one node), its sockets and its open files on the right. Control says what
+(copies of one program as one node), its sockets and its open files on the right. Since 14 Dec
+2026 (issue #721) that is two lists side by side (`Neighbours`), saying the same in rows. Control says what
 each signal will do to *this* process, read from the masks of the signals it handles, so a hang-up
 that reloads nginx and a hang-up that ends a script stop looking like the same button.
 
@@ -107,8 +132,9 @@ grey figures over a table, and nothing that moved. Online and Not running went t
 the table's head, Errored in its tone and drawn only while there is one; Restarts summed every
 application's counter since PM2 last reset it, so the one worker crash-looping hid inside a
 number — it is the table's first row now, its unstable restarts in red under the count, which
-rises when it moves; and Memory, one figure for all of them, is the band's
-(`components/procs/pm2-band.tsx`): the Processes band drawn for PM2 alone, each application —
+rises when it moves; and Memory, one figure for all of them, was the band's
+(`components/procs/pm2-band.tsx` (removed), taken out with `BarReading` in #722: the table's columns and its
+foot say it, the toolbar's Order menu ranks by each application's total, and its Application menu narrows to one application's instances, where the press did): the Processes band drawn for PM2 alone, each application —
 a cluster summed into one — a span of one bar the size of the host beside everything else in
 use, a press narrowing the table to it. Each row's uptime ticks between polls, from a start held
 across them so it never steps back; memory is drawn against the limit PM2 restarts the
@@ -138,6 +164,10 @@ and the most memory on Live's bar the size of the machine, and a third block of 
 the last units to start, stop, finish or fail since the boot settled, each a tick on the last day,
 with its time, a failure saying why on the line and a restart in progress shimmering. Each is a
 bar reading (§10), where they were rows under a `ShareBar` until 0.8.5. A press opens the unit.
+The band went with `BarReading` in #722 (14 Dec 2026): who is busiest is the table's columns and the
+toolbar's Order menu (`busy-order-menu.tsx`, most processor or most memory, at every width), and
+what changed is the line's *N changed in the last day*, the same menu's *Recently changed* and each row's state and how long it has
+been in it.
 The figures are systemd's own, read from each unit's cgroup by the list
 route, so a service's share is every process it started. The table took Live's fixed columns
 and its figure-beside-a-bar readings, and its state column says how long a unit has been in its
@@ -150,8 +180,8 @@ and the view carried to the next unit. Its Overview keeps the sheet's readout �
 (CPU over the unit's recent windows, memory against its limit or over its windows, tasks against
 theirs, automatic restarts with the policy), or the last run's counters when it is not running;
 a failure or a restart loop said first as a Notice with the way to its journal — and draws where
-the unit sits with the process page's wiring picture (`procs/wiring-picture.tsx`, one component
-for both): what starts it and what it needs on the left, a down requirement in the danger hue
+the unit sits with the process page's wiring picture (`procs/wiring-picture.tsx` (removed), one component
+for both, until 14 Dec 2026, issue #721; two lists since, `Neighbours`): what starts it and what it needs on the left, a down requirement in the danger hue
 because that is usually why a unit will not start, and its main process, its other processes by
 program, its sockets and where it writes on the right. What a drawer had no room for became views:
 its dependencies by the question each answers with every named unit's state, the unit file and
@@ -165,8 +195,8 @@ readings are its workers summed and whose verbs reach every worker in turn, with
 one-line card under Instances that opens its process's page and keeps its own verbs. Its
 identity line is laid out as a project's header (`HostIdentity` with a state and a command) —
 one command, Start or Reload, and the rest in the menu — and its four readings are
-`ReadingLine`s where the sheet opened on a dense `StatGrid`; its picture is the same
-`wiring-picture.tsx`, the account's daemon and its boot hook on the left and the workers, the
+`ReadingLine`s where the sheet opened on a dense `StatGrid`; its picture was the same
+`wiring-picture.tsx` (removed) until 14 Dec 2026 (two lists since, `Neighbours`), the account's daemon and its boot hook on the left and the workers, the
 port, the log and the working directory on the right.
 
 ## Docker containers (§15 pass 2)
@@ -257,7 +287,9 @@ record.
 Packages took the same exit in 0.7.1 at the operator's request. Installed is a fact in the
 identity and a count on its view; by-hand and dependencies are scope chips; Updates is its view's
 count, the security chip and the band's Updates waiting; On disk heads the software band. The band
-(`components/packages/software-band.tsx`) is two bar readings (§10). On disk is Processes' question
+(`components/packages/software-band.tsx` (removed)) was two bar readings (§10) until #722 (14 Dec 2026), when
+`BarReading` was removed: the installed size became the identity's fact, the press that narrowed to
+a software group the Software menu in Installed's toolbar, and the upgrades the line's menu. On disk is Processes' question
 applied to installed software: the five largest products, or archive sections for packages no
 product names, as spans of one bar of the installed size in the disk measurement's hue, with every
 other package in one muted span. Its figures glide on arrival and to a new inventory; a press
@@ -266,7 +298,8 @@ narrows Installed to that group, including its dependencies. Updates waiting, a 
 and each opening its package's page; the strip's end carries the security/all-upgrade decisions.
 No advisory data is said rather than counted as no security updates. A package's detail, a sheet
 until 0.8.7, is its own page (`/packages/[name]`, `components/packages/package-page.tsx`): the
-identity line with its state and one command, the picture of what it needs and what it gives, its
+identity line with its state and one command, what it needs and what it gives (a picture until
+14 Dec 2026, two lists since, `Neighbours`), its
 views in the address and the installed list as a rail. Catalogue suggestions and results, and the
 page's service/file/dependency destinations, take the lit choice edge (pass 3). Tables retain
 their frame, one line a row with the size as a figure in its column (the bar under each size went:
@@ -336,8 +369,9 @@ is to leave the product altogether, so nothing new is built on it. The compose p
 cleanup under them were kept as they were, but for the project cards' arrows (*No arrow on a
 card* in the standard). In their place are two lists in the same voice, side by side as the two
 under them are, so the page reads as things you open on the left and what happened to them on the
-right. D2 asks a reading page to open on a picture; the operator's decision is the exception for
-this page, recorded in the standard's decisions. The pairs stand side by side from `xl` rather
+right. D2 asked a reading page to open on a picture then; the operator's decision was the exception for
+this page, recorded in the standard's decisions, and since 13 Dec 2026 (issue #721) D2 asks every
+page to open on its identity and facts. The pairs stand side by side from `xl` rather
 than `lg`: in the half of a 1024px screen a card kept one letter of its name.
 
 **Containers** (`overview-containers.tsx`) names five as cards in the compose projects' shape: what
@@ -346,7 +380,7 @@ is failing first, in its tone and with the word for how it fell over (*Out of me
 it has been up, and its memory over its processor this second. Memory orders them, not the
 processor, whose reading jumps between frames, and the order holds until one clearly passes the one
 above (`settleOrder`, which moved to `lib/settle-order.ts` so the cards do not depend on the band's
-model; `bar-reading-model.ts` re-exports it until `BarReading` goes). The order drawn while the
+model). The order drawn while the
 readings are on their way is not held: the first frame sorts the cards, so the five are the busiest
 from the start (`heldOrder`). A card near its memory limit (85%) says how near in words, in amber,
 where the colour and a title alone said nothing on a phone. A stopped card says its exit in
@@ -371,9 +405,9 @@ the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-
 it has been quiet that long, the feed hands a page that reconnects nothing. The page keeps the pace
 across a reconnect, as it is the host's. The dots breathe only while frames arrive: they stop at a
 close or at that silence, and an open that brings no frame does not start them again. The Containers
-page and the rail beside a container read the same feed by the same rule (`useFeedDropped`): the
-list's dots stand still and its toolbar says *Not updating* in place of Live, and the rail's caption
-says *not updating*.
+page read the feed by that rule (`useFeedDropped`): the list's dots stand still and its toolbar says
+*Not updating* in place of Live (the rail beside a container said *not updating* too, until the
+rail went in 0.9.22).
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word
@@ -408,8 +442,8 @@ child's too, so a `docker stop` after a worker's kill is a 137 it marks: where t
 its word wins, and the flag answers only for an exit the log has lost or not seen yet (its latest
 word a start, as the Stacks page's log, polled every fifteen seconds, can be beside the listing's
 two). A kill for memory therefore reads red after a restart of the dashboard too, on the overview,
-the Containers page, a container's rail and its own line, the Stacks page's strip and a stack's own
-page alike. A deployment's runtime, which inspects its own stopped containers, reads the same flag.
+the Containers page, a container's own line (from its own event log since its rail went in
+0.9.22), the Stacks page's strip and a stack's own page alike. A deployment's runtime, which inspects its own stopped containers, reads the same flag.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's
@@ -428,14 +462,13 @@ than running out of it), which is what it waits as next time. So a host with two
 quiet day does not wait as five and five and then jump. On a browser's first visit the containers
 and Activity wait as five and the projects as three, and move once.
 
-**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A container's
-and a stack's pages keep their list beside them from `xl`, as a process's does. Both were laid
-out for the page's whole width, and a rail and its gap take 312px of it: at 1280px the stack's
-services table, which fixes its columns, was left with no width for its first one. So inside
-those two pages a block that went side by side at 1280px does so at 1600px, and one that waited
-for 1536px waits for 1856px; between, the column is as wide as a tablet's and draws what a
-tablet draws. A page built with its rail (a process, a service, a volume) sizes its blocks for
-the column from the start and needs none of this.
+**A rail beside a page that was laid out without one** (`docker/beside-rail.ts` (removed in 0.9.22)).
+A stack's page kept its list beside it from `xl` until 0.9.22, and so did a container's, and both
+were laid out for the page's whole width, so their side-by-side blocks waited for 1600px and
+1856px where a page without a rail went at 1280px and 1536px. Both pages are the item alone now
+(*0.9.22: the container alone*, below, and the stack's whole page under *A stack's own page*), and
+their blocks answer to their own column (`useColumnWidth`) or the window. A page built with its
+rail (a process, a service) sizes its blocks for the column from the start.
 
 ## Scheduled (§15 pass 2)
 
@@ -516,7 +549,7 @@ chips (all, user-created, Docker system) became owner chips that count and narro
 network — a compose project, this dashboard, standalone or Docker — with Unused in amber beside
 them. It opens on Docker's identity line, the overview's, whose verdict is the address pool nearly
 or wholly spent, else the unused networks (a press narrows the table to them), else every network
-in use. Under it `components/docker/network-band.tsx` answers what the cards never did, in three bar
+in use. Under it `components/docker/network-band.tsx` (removed) answered what the cards never did, in three bar
 readings (§10): which networks carry the traffic, read off their bridges every two seconds and
 drawn as spans of one bar in each network's colour; how much of the address pool Docker carves
 networks from is taken, one span per network sized by the blocks it holds and the first free block
@@ -525,12 +558,17 @@ the built-in pools; and who joined or left which network, from Docker's events, 
 last day. A network's colour is a lane hue (`networkHue`, slate for Docker's own) and is the
 same on its row's edge, its spans, its ticks and its chips in the containers table, which lists
 every container with each network it is on, its address there and the names it answers to, so
-"can the API reach the database" is whether two rows share a colour. The sheet became a live
+"can the API reach the database" is whether two rows share a colour. The band went in December 2026, when
+`BarReading` was retired (#722): a network's traffic is its row's, the pool is a fact on the
+identity line (*9 of 31 address blocks taken*, the pools and the next free block in its tooltip),
+and who joined or left is the Events page's and each network's own Overview's. A network's colour is
+now drawn in one place only, its name in the containers table, since the edge (0.9.1), the spans
+and the ticks are gone. The sheet became a live
 readout: four readings over the bridge's two minutes, the bridge wired to each member in the
 wiring vocabulary with a pulse while that member moves bytes, the members as a table, the settings.
 In 0.8.7 the sheet became a page (`components/docker/network-page.tsx`), on the process page's
 shape: the identity line as a project's header, the views in the address, the networks as a rail
-from `xl`. Its four tiles went the way every tile row has: members to the identity line, and
+from `xl` (until 0.9.22, *0.9.22: the network alone*, below). Its four tiles went the way every tile row has: members to the identity line, and
 received, sent and addresses taken to reading lines (`components/reading-line.tsx`) under the
 picture, with a fourth that says whether members answer by name. The picture grew a left side,
 where the network leads: out through this server, onto a card, nowhere, and to each other
@@ -544,7 +582,7 @@ on the page at all. It had no tiles to take apart; what it lacked was readings. 
 the server's identity line — the Compose mark, Docker's version, stacks deployed, services running,
 ports published — with the attention verdict at its right end, red where a service fails its check
 or exited on an error and amber for the rest, a press of which narrows the table as the chip does.
-Under it `components/docker/stack-band.tsx` is Services' band for applications, in bar readings (§10)
+Under it `components/docker/stack-band.tsx` (removed in 0.9.22) was Services' band for applications, in bar readings (§10)
 that were rows under a `ShareBar` until 0.8.5: the five stacks using the most processor and memory
 on Live's bar the size of the machine, each a sum over the stack's containers from the containers
 socket, a press narrowing the table to that stack; and Recent, the daemon's last starts, exits with
@@ -568,12 +606,37 @@ deployed, the last three only while there is one); a stack folds its containers 
 a container's state moves the moment Docker's does and the list is read again when one does, so the
 stack's own state follows within the second. Below 1280px the same rows are drawn down rather than
 across, chosen once by a media query.
+
+**The Stacks page lost its band and its cards on 9 Dec 2026** (0.9.22), at the operator's request
+that it be drawn as the Containers page had been in 0.9.2, alike but for stacks. The bar readings
+(`stack-band.tsx` (removed): the five busiest stacks and Recent) went, as the band is leaving the
+product; the busiest stacks are a sort by CPU or memory away, and a stack's events are on its own
+page and the Events page. The one-line cards became the rows of a grid read as a table
+(`stack-list.tsx`), on hairlines with no frame and a heading that holds to the top of the sheet, so
+the state, services, cores and memory are read down their columns and sorted by a press on their
+heading. What differs from Containers is what a stack is. **What is wrong is said on the row**: the
+failing service and what it did ("alertmanager killed for memory", "n8n failing its check"), the
+services down in a stack that is up, how long it has been up, when it stopped; a stack with a
+failing service is Failing, a chip and the verdict, where it read as Running. Orphans are counted
+apart in amber and are not failing. **Who it belongs to**: a deployment's stack is `jd-e<id>`, so
+it is named by its project from the fleet, as Containers names a deployment's containers, with the
+compose name under it; the dashboard's own stack says so. There is no List / By project cut — every
+stack already is a project — so the menu beside the chips narrows by kind (Deployments, Compose
+projects, This dashboard), drawn only while there are two kinds. **Choosing several** works as on
+Containers, with the stack's verbs: Deploy, Restart and Stop, each stack one call through the
+destructive budget, three at once; Stop & remove is never a bulk verb, because it asks for each
+stack's name typed. The dashboard's own stack cannot be chosen and has no compose verbs on its row,
+for the same reason its containers are left out of a bulk Stop, and since 10 Dec 2026 the
+list takes the server's word for which it is (`own` on the stack reads), which knows a dashboard by
+the data directory it mounts where its labels and images do not say so; a read-only stack (one the
+dashboard did not find a compose file for) cannot be chosen either. Memory's second line is its
+share of the host, since a stack has no limit of its own to be read against.
 Docker's Images page took the same shape on 2026-10-08, at the operator's request, because it
 had no life: four grey lines of disk figures, a notice and a column of grey cards, nothing on it
 told apart by anything but its words. It opens on Docker's identity line (the engine's version,
 how many images, the layers' size, how many are in use and untagged as facts; the registry's
 verdict at its right end, a press of which narrows the table to what is behind, beside Pull and
-Build). Under it `components/docker/image-band.tsx` asks Packages' two questions of Docker, as two
+Build). Under it `components/docker/image-band.tsx` (removed in 0.9.22) asked Packages' two questions of Docker, as two
 bar readings (§10). On disk is one bar of what Docker holds — images, build cache, containers,
 volumes, each in the colour the Docker overview's `DiskSummary` gives that kind — with the part a
 prune would give back hatched inside each span, so the reclaimable share is seen before a figure is
@@ -595,20 +658,83 @@ draws a row per layer from Docker's stream, received bytes in `--chart-2` and wr
 `--chart-4` (§10), with the raw transcript folded. Each answer's mark in the Registry strip is its
 dot in the span's colour and its count; a count alone did not say which answer it was.
 An image's detail was a sheet (`?image=`) until 2026-11-14 and is a page, `/docker/images/<id>`
-(`docker/image-page.tsx`), on a container's and a process's shape. Its identity line is the image
-as its product, its name with the registry and tag a step back, the registry's answer as its
-state, and its size, age, users and id as facts; the one command is Pull (Tag where no registry
-can serve it again) and the rest are in the menu. Under it one picture on `wire-flow`: where it
-comes from (its registry and that registry's answer, this server for a local build, a dashed ring
-for a layer with no name), the image, and the containers made from it, the line to a running one
-moving; the block keeps one height whatever the image has. The sheet's four readings went to that
-line and that picture. Its views are the underlined strip with `?tab=`: Layers is one `SplitBar`
-of the image by layer in the hue of the instruction that wrote each, over a `RankList` in build
-order with size and share (the bar per layer is gone); Containers is one-line cards; History is
-every step as a framed table; Configuration is how it runs, its names, labels and environment as
-title-and-hairline sections, each kind of reference a word with its meaning on hover rather than
-a paragraph. An instruction is one line and opens whole in a popover, a RUN's command coloured by
-`ShellWords`. From `xl` the table's list stands beside it as a rail.
+(`docker/image-page.tsx`), on a container's and a process's shape. Until 0.9.22 it had the table's
+list beside it from `xl` as a rail, a picture on `wire-flow` of where it comes from and who runs
+it, and four views (Layers, Containers, History, Configuration).
+
+**0.9.22: the image alone.** On 10 Dec 2026 the operator asked for the image's page to be
+overhauled as the container's was (*0.9.22: the container alone*, below). The page is
+`Page fill="workspace"`: the back line, the identity line, three views under a hairline, and the
+open view the full width. The rail went with its Alt+↑/↓ walk and `image-rail.tsx` (removed in
+0.9.22); the picture went with `image-picture.tsx` (removed in 0.9.22), each fact it drew now said
+where it is read. The identity line is
+the image as its product, its name, the registry's answer as its state, and its size, age and
+users as facts (the id is in Configuration and the menu copies it); the one command is Pull, Tag
+where no registry can serve it again, and the rest are in the menu with Remove last. Layers'
+count is read with the image, after the strip is drawn, so its tab holds two figures' room from
+the first paint (`countRoom`): Configuration stood about 20px further right once the count
+landed.
+
+- **Overview** is read in the page's gutter, in the order it is asked about. *Source*: the
+  registry as its mark and name with the repository, or why there is none (built on this
+  server, or a rebuild took its name); the registry's last answer coloured, with when; a tag
+  that moves; the version its publisher stamped. Its **Check** asks the registry about the
+  image's names again (`/docker/images/updates?refs=…&refresh=true`), which is how an image
+  nothing runs gets an answer at all. *Containers* is a framed table (§12) of the containers
+  made from it, each a way to its page with its project and service and its state; an image
+  nothing uses says so in one line, with what removing it frees and Remove beside it.
+  *Largest layers* is a `RankList` of the three steps that hold most of it, each opening that
+  step in Layers.
+- **Layers** is what were Layers and History, the same steps twice. It is a workbench: a table
+  of the steps (the layers that hold bytes, or every step, a filter) with the picked one read
+  whole beside it (its instruction with a RUN's command coloured by `ShellWords`, its build
+  arguments, what it adds and its share, when it was built, the name it finishes), opening on
+  the largest. On a phone the step is a page of its own with the way back. A step's
+  credentials (a build argument by its name, an ENV, ARG or LABEL value whole, a password in
+  its command) are masked until the Reveal beside the count, as Configuration's are, and the
+  Overview's Largest layers never shows them. A RUN under a SHELL step is read under that
+  shell; an exec-form RUN's last build argument is one word, since history cannot tell its
+  spaces from the command's. A history Docker could not read says so with Docker's words and a retry
+  (`historyError`), where it said the image had none.
+- **Configuration** is the container's (`image-configuration.tsx`): Settings and Inspect over the
+  view, and the reveal at the strip's end. Settings is read from the image's inspect document
+  (`GET /docker/images/<id>/raw`, masked by `maskInspect` and withheld below `system.admin` as
+  a container's is), so it and Inspect cannot disagree: how it runs, its health check, its
+  names with each kind of reference a word with its meaning on hover, the publisher's labels
+  with the rest behind their count, and its environment as every environment is drawn.
+
+`?tab=history` opens Layers with every step listed, and `?tab=containers` the Overview, so an
+old link lands on the view that holds what it named. The rows of Layers and of the containers
+are one line in every state (*List rows never grow*); nothing opens over the list.
+
+**The Images page lost its band and its frame on 10 Dec 2026** (0.9.22), at the operator's request
+that it be drawn as the Containers page had been in 0.9.2, alike but for images, keeping Reclaim
+("I like the reclaim feature … integrate it better"). The two bar readings went, as the band is
+leaving the product, and the framed table, `image-table.tsx` (removed), became the rows of a grid
+read as a table (`image-list.tsx`), on hairlines with no frame and a heading that holds to the top of
+the sheet and sorts by every column. **What the band said moved into the list.** The registry's
+answer is a column (the answer over where the image comes from) and a menu beside the chips, with
+when the registries were last asked and Check now at the toolbar's end, where the Containers page
+says its feed is live. **Reclaim is the list's own verb**: an outline button on the toolbar naming
+what it gives back, opening the overview's cleanup decision scoped to images (every unused image,
+the untagged and the build cache chosen, stopped containers offered), so each kind is still chosen
+or left as the band's per-kind Reclaim allowed. Each row says beside its name what a choice takes
+with it: the unused images' prune takes the untagged too, so those are chosen with them and cannot
+be left out alone ("with the unused"), and stopped containers chosen with them take the
+images they were made from ("and their images"). Chosen with the untagged and not the unused, they
+take any untagged image only they used, which the preview cannot count: the row's `?` and the
+overview's confirm say it as a possibility, and nothing is said beside the name. The words sit in
+the row, never in a note under the list, so ticking a box does not move the centred dialog's boxes;
+a phone gives them to a reader and the row's `?` says the whole sentence. On a phone the dialog
+leaves the item count to a reader, so the kinds' names are read whole. The preview is read again as
+the dialog opens, and the figure is Docker's own, which leaves out a layer another image shares.
+The rows it would give back say "reclaimable" under their size. What the band also showed — the
+containers' writes and the volumes' size — is the overview's disk reading; a volume is the data and
+is removed from its own page. **Choosing several** works as on Containers, with an image's verbs:
+Pull, one image after another and unconfirmed as a row's Pull is, which brings every image with an
+update up to date in two presses; and Remove, named first and paced through the destructive budget,
+leaving out the images in use (Docker refuses them) and saying so. The use chips became toggles kept
+for the tab, as every Docker list's are; they had been the page's arrangement, kept for good.
 
 ## Docker volumes (§15 pass 2)
 
@@ -618,45 +744,100 @@ It opens on Docker's identity line (the engine's version; how many volumes, the 
 how many are mounted and how many a backup job covers as facts), laid out since 0.8.7 as a
 project's header: the verdict beside the name — how many volumes a prune would delete, a press of
 which narrows the table to them — and Create volume as the one command at the far end.
-Under it `components/docker/volume-band.tsx` asks two questions the cards left to be
-added up, as two bar readings (§10). Held by is the Processes band asked of storage: the stacks and lone containers holding
-the most, as spans of one bar the size of every volume, each in the lane hue (`hueFor(name,
-LANES)`) the Stacks and Containers pages give that name, a stack taken down saying so in amber.
-Mounts is every volume by where it stands — in use in green, held by stopped containers in
-`--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`, anonymous muted — with the
-part a prune would take hatched inside each span, as the Images band hatches what a prune gives
-back, and the Prune command in the block's head naming the bytes; a prune in flight sweeps the bar.
-Each count in the strip under the Mounts bar stands after its standing's dot (the strip was bare
-figures until 0.8.7).
-A press in either narrows the table. The table's widest column is the containers that mount each volume, by
-name with their state's dot and the path they see it at, `ro` where they cannot write, each a
-link to its page; then the volume's state in the band's colour over whether a backup covers it,
-and its size as a figure in a column of figures (the bar under it against the largest went in
-0.8.7: the Held by band already draws that). The column heads sort. Container state comes from
-the containers socket, so a dot changes the moment Docker's does. Every row is one height
-(`h-16`, two lines): a volume more than two containers mount names the first and counts the rest
-on its second line, and a row with one line centres it. On a phone the row keeps the name over
-its standing and its backup in two words, the size and the menu, and nothing on it is cut.
+Under it `components/docker/volume-band.tsx` (removed in 0.9.22) asked two questions the cards left
+to be added up, as two bar readings (§10). Held by was the Processes band asked of storage: the
+stacks and lone containers holding the most, as spans of one bar the size of every volume, a stack
+taken down saying so in amber. Mounts was every volume by where it stands — in use in green, held
+by stopped containers in `--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`,
+anonymous muted — with the part a prune would take hatched inside each span and the Prune command
+in the block's head naming the bytes. A press in either narrowed the framed table under it
+(`volume-table.tsx` (removed)), whose rows were `h-16`.
+
+**The band and the frame went on 10 Dec 2026** (0.9.22), at the operator's request that the page be
+drawn as the Containers page had been in 0.9.2, alike but for volumes, and that the reclaim be kept
+and fit in better. The page is the identity line and the list, which is the page: a toolbar on the
+page's ground, then a grid read as a table (`volume-list.tsx`) whose heading row holds to the top
+of the sheet, on hairlines, with no frame and no scroll region of its own. Its columns are the
+volume (the product whose data it holds, its name with a compose prefix a step back, and whose it
+is under it), the containers that mount it by name with their state's dot and the path they see it
+at (`ro` where they cannot write; past two, the first and a count of the rest), where it stands over
+whether a backup covers it, its age from `2xl`, and its size as a figure; the headings sort and hold
+still under the pointer. Every row is one height (57px wide, 91px on a phone, ghosts too). What the
+band said went where it is read. **Who holds what** is the holder menu beside the chips, each
+holder with its bytes and count, and the list **cut by holder** (List / By holder, from `md` and
+only while there are two), each group's head its name, a link to its page, its count and bytes,
+and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
+volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
+Reclaimable and Not backed up, each with its count after its standing's dot, drawn only while there
+is one (In use always, and none over a list that could not be read); until the list lands every
+chip and the holder menu stand with no count, so a tablet's second line of them is there from the
+first paint, as the Containers toolbar's room is. A server with no volumes has no counts on the
+line, only the empty state. **Whose a volume is** follows the containers' ownership
+(`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
+`jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
+containers (a staging environment's as "shop · Staging", its leftover volumes too), though a
+`jd-e5` its own containers do not call a deployment stays a compose project; the dashboard's own
+volumes say Just Dashboard; then the compose project, then the lone container. Only the
+containers socket says that the dashboard run under another compose project's name is the
+dashboard, or that a lone container is a deployment's, so a remembered holder holds the list in its
+ghosts until the socket's first frame, its close or six seconds (`useOwnersWait`,
+`VOLUME_OWNERS_WAIT_MS`), as the Stacks list holds a remembered kind; dropped at once, it showed
+every volume and narrowed a moment later. A holder that has gone since it was chosen is no filter
+(`holderInForce`). **The reclaim is the list's own
+verb** (`useVolumeReclaim`): Reclaim at the toolbar's far end, with what it frees on its face
+("Reclaim 2.9 GB"), where Containers keeps Live; while a mouse rests on it or the keyboard is on
+it, the rows it would take are washed in amber, so what goes is seen before the dialog names it (a
+finger has no hover, and its tap's focus marks nothing, or the wash stayed after the dialog
+closed; a button taken away under the pointer takes its marks too). The verdict and the
+Reclaimable chip narrow to them, and the palette has it. Its confirmation reads the list again
+first, as the band's did. **Choosing several** works as on Containers (`volume-bulk.tsx`): from
+`xl`, for an account that may destroy, each row nothing mounts has a box (a mounted one's is
+disabled and says why, since Docker deletes only a volume nothing mounts), and a bar at the foot
+deletes what is chosen, one call at a time through the destructive budget, naming a deployment's
+volumes and pointing to its page; what fails stays chosen. A volume that mounts a folder or a share
+(`mountType`) can be chosen too, and its delete, like its row's Remove, says that Docker forgets
+it and what it mounts keeps its files (`deleteKeepsFiles`): Docker's delete unmounts it and removes
+only the empty mount point. It is the reclaim done by hand, for the reader who wants to keep some
+of what a prune would take. On a phone each row is the name and owner over its standing, backup and size,
+and nothing on it is cut.
 
 A volume is a page of its own since 0.8.7 (`/docker/volumes/[name]`, `components/docker/
-volume-page.tsx`), on the service page's shape. It was a sheet over the table (`?volume=`, which
-now redirects to the page): four readings, the mounting containers, a file browser and what
-Docker was told, in a drawer. The page opens on the volume's identity line — the product whose
-data it holds, its name, where it stands beside the name (a press opens Mounts), its size, where
-it is kept, the stack that holds it, its age and whether a backup covers it, with one command
-(Back up… where no running job covers it and the reader may write one, else Open in Files) and
-the rest behind the menu. Under it `volume-picture.tsx` draws the volume between the containers
-that mount it and the backup jobs that cover it (`WireFlow`): a stopped container's line is
-dashed, a paused job's dashed, a failed one's red, and a line moves only while its job is
-running; a volume nothing mounts or no job covers has a dashed ring there, the second the way
-to the Backups form. The hub's cell holds room for three rows and a column draws at most three,
-so the picture is one height for every volume and while it is read. Its views are the underlined
-strip with `?tab=` in the address: Files (the embedded browser, the view it opens on), Mounts
-(one-line cards, and what a prune would do when nothing mounts it), Backups (the covering jobs
-as one-line cards with their destination, schedule and last run) and Configuration (what Docker
-was told, driver options masked, and every label). From `xl` the table stands beside it as a
-rail (`volume-rail.tsx`) with the table's own search, filters and order; Alt+↑ and Alt+↓ walk it
-and the open view goes along. On a phone it is one pane, the picture as rows of marks.
+volume-page.tsx`). It was a sheet over the table (`?volume=`, which now redirects to the page),
+then a page with the table as a rail from `xl`, an Alt+↑/↓ walk, a wiring picture of who mounts
+it and where it is backed up (`WireFlow`), and four views. On 10 Dec 2026 it was given the
+container page's shape (PR #696, *A container is the whole page* in the standard): no rail and no
+walk, no picture (*No illustrations*), the volume and its views the whole width of the sheet
+(`Page fill="workspace"`). The page opens on the volume's identity line (`volume-identity.tsx`):
+the product whose data it holds, its name, where it stands beside it ("mounts not read" when the
+container listing failed — the server says so as `usersUnread` — rather than a prune it cannot be
+sure of), and only the facts that are not the expected answer: its size, where it is kept when
+that is not this server's disk, the stack that holds it, and whether a backup covers it. Back up…
+is the one command where no running job covers it and the reader may write one, and it hands the
+form the folder the files are always in: a bind volume's mountpoint is an empty folder while no
+container runs, so a job of it archived nothing. A share's, a tmpfs's, another mount's or another
+driver's volume has no folder here a job could archive, so it has no Back up… anywhere (line, row
+menu, palette, the coverage card): its backup fact says "not backed up here" (a tmpfs's "nothing to
+back up") with the reason on hover, and the counts that nag (the list's "N of M backed up", the
+Coverage head's "N of M protected" and Not backed up) leave it out rather than naming it a gap no job here can close.
+A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
+is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
+says why rather than dropping the job without a word.
+Remove, Open in
+Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
+views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
+read in the page's gutter) is one warning line where nothing mounts it — whose it was and whether a
+prune deletes it, the reason on hover — then **Mounted by**, a table of the containers that mount
+it (the name the way to the container, the path inside, read-only where it is, the state), then
+**Backups**, a table of the jobs that cover it (destination, schedule, last run), and **Contents**,
+the volume's directory walked now (`/files/usage`): its bytes and files and the largest entries
+at its top, a press opening Files. A part with nothing to say is not drawn. **Files** and
+**Configuration** (Settings and Inspect, below) are workbenches held to the window. Files
+(`volume-files-tab.tsx`) is the Files manager held inside the volume's data, as a container's
+Storage is since 0.9.22: where its files always are (`volumeFilesRoot`), a share only while a
+container uses it, and the containers that mount it in the side column, each the way to its
+Storage; a volume whose files are never on this server has no Files view. The old `?tab=mounts`
+and `?tab=backups` open the Overview. On a phone it is one pane, the tables' second columns the
+rows' second lines.
 
 The pass corrected what the page said about prunes. The cards called a volume whose only
 container was stopped one "prune would delete", and the prune dialog said a stopped stack's data
@@ -671,6 +852,26 @@ shell. The list route says what a volume's driver options mount (`mountType`) wi
 them, since a CIFS `o=` holds the share's password; the volume's page reads them from inspect
 with such values masked. The prune confirmation reads the list again before it opens, and afterwards says
 any volume Docker deleted that it did not name, or kept that it did.
+
+A volume's Configuration is one workbench since 0.9.22 (`volume-configuration.tsx`), as a
+container's is after #696: a strip with Settings and Inspect, Inspect's filter, Reveal where
+something is masked (an administrator's; below one the server already withheld it) and Edit at its
+end, over the view. It was "What Docker was told", a key/value list of the name, driver, scope,
+creation, path and every option, over every label. Settings (`volume-config-settings.tsx`) is one
+centred column: the volume's entry from its compose file at the file's line numbers, masked as a
+service's block is, with `external` beside its place when the file declares it so (a volume compose
+did not make is found in the file of a stack whose containers mount it); Storage, where its data
+lives said as words (`mountWords`: "NFS share 192.0.2.10:/exports/media", "bind of /srv/data",
+"tmpfs, 64 MB") with the raw options under them, the driver only when it is not `local`, the scope
+only when it is `global`, the whole name only for an anonymous volume the identity line shortens;
+and its own labels, with Docker's and Compose's bookkeeping (`com.docker.compose.*`, the anonymous
+marker) folded into one line under them. Inspect is the Engine's document by section in the
+container's `InspectView` (`VOLUME_INSPECT`: the volume's own fields first, then Options and
+Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a masked value.
+Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
+cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
+the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
+shows its address and user and hides only the password.
 
 ## System users (§15 pass 2)
 
@@ -823,7 +1024,7 @@ neighbours when there are more than 32), which says whether 90% is every core or
 each tile's name is keyed by its sparkline's series colour (a 2×10 bar until 0.9.1, a round dot
 since, when the operator took every colour bar out).
 
-The 0.7.0 pass took two things off it that had been saying the same figure twice: a `MetricStrip`
+The 0.7.0 pass took two things off it that had been saying the same figure twice: a strip of metrics
 of uptime, processes and cores in the header's corner (facts about the machine, now in its identity
 line; the cores were on the CPU tile as well) and a "Last hour" panel of four sparklines whose every
 value repeated the tile above it (the sparklines are in the tiles now). The Metrics page opens on the
@@ -869,9 +1070,11 @@ still going is named, then the containers that failed, then *Nothing failed* —
 the Logs page's way until 0.9.0: four `StatButton` tiles (failures, restarts, created or removed, external),
 each counting up as it lands with its shape across the window as its `TileTrend`, keyed by its
 line's colour, and each narrowing the table and the feed to what it counts. Since 0.9.0 they are
-the band every Docker page opens on (`event-band.tsx`): what happened as one bar of four kinds,
+the band every Docker page opens on (`event-band.tsx` (removed)): what happened as one bar of four kinds,
 each a press that narrows the page, and Recent, the newest of those on the window's axis, with the
-window on the band's line. The containers the
+window on the band's line. Since December 2026, when `BarReading` was retired (#722), the four kinds are
+counted chips in the containers table's head, shown only for a kind the window has, with the window
+beside them; Recent went, since the feed's first rows are the newest of the same events. The containers the
 record names are a framed table, one row each and worst first (`event-activity.tsx`): the
 container as its product with its last outcome in the corner, its state now from Docker's own
 listing (a loop shimmering, *out of memory · 25m ago*, *Removed*), its window as a lane of marks —
@@ -884,9 +1087,11 @@ exit, stop, start and restart) into another (`foldBursts`), each row its product
 the project's lane hue and who did it with the audit log's account of how that is known; a row new
 since the page opened rises. The feed is a plain section since 0.8.7 — a title, a hairline, a
 hairline between rows, scrolling with the page — where it was a framed panel with a scroll of its
-own: it is sentences, and the frame is the table's above it. An exit moments after a `kill` of the same container was asked for, and
-is read as the stop it was (`settleAskedExits`): a restart pressed here used to count as a crash
-because most programs answer SIGTERM with 143. The colours are the sanctioned ones: state hues on
+own: it is sentences, and the frame is the table's above it. An exit moments after a `kill` of the same container that ends a
+process (TERM, KILL, INT, QUIT — a reload's HUP does not), or within moments of Docker's `stop` for
+it (Docker 29 writes the stop first), with no start or other exit between, was asked for, and is
+read as the stop it was (`settleAskedExits`): a restart pressed here used to
+count as a crash because most programs answer SIGTERM with 143. The colours are the sanctioned ones: state hues on
 outcomes, `--tag-*` for kinds (created or removed in cyan, external in violet), lane hues for
 projects.
 
@@ -903,14 +1108,14 @@ containers table's), the uptime ticks, the restart policy is said as what it doe
 unless stopped"), and the id copies. The verdict at the line's end (`docker/container.ts`) is the
 one Docker's state cannot give: a container failing its health check is not "Running", and a crash
 loop is not "Restarting", the word a deliberate restart gets — the failure diagnosis tells the two
-apart. The views are the underlined strip (`tabClasses`) with Environment and Storage counting
+apart. The views are the underlined strip (`ViewTabs`) with Environment and Storage counting
 what they hold. The Overview reads in the order a reader asks: why it is not working (the failure
 notice, its evidence a column of facts, and nothing at all for a healthy container — the line
 already says it); what it is using (`container-readings.tsx`: the Overview's four readings, each a
 `LiveFigure` gliding to Docker's frame every second with its last hour as a `TileTrend` keyed by its
 series colour, memory as a `Meter` against a limit where it has one); what is wrong with it; a
-picture of how it is reached and what it keeps (`container-picture.tsx`, the runtime map's three
-lanes: each published port as where it is reached from and each network as the
+picture of how it is reached and what it keeps (`container-picture.tsx` (removed), the runtime map's three
+lanes, the runtime map itself removed on 14 Dec 2026: each published port as where it is reached from and each network as the
 name it is reached by, the container as its product, each volume, folder and tmpfs it mounts — the
 line amber where a port answers around the firewall, red where Docker's socket is mounted, dashed
 where a thing does not outlive it, pulsing while it moves traffic); the containers it runs beside
@@ -918,37 +1123,101 @@ as a live framed table (`container-company.tsx`, its project or failing that its
 the containers socket, this container the selected row); then what just happened to it
 (`container-recent.tsx`, Docker's events with a loop folded to one row) beside how it runs (the
 command coloured by `ShellWords`), and its ports and networks as framed tables. The Environment tab
-is a framed table with a filter that does not search a hidden value. The page draws every verb the
+is the variables the container was given over its image's defaults, with a filter that does not search
+a hidden value (8 Dec 2026, below). The page draws every verb the
 container has — it used to draw only the inline three, so pausing or removing it meant the list.
 
 Each of its other views then took the pass of the page it stands in for, so a reader who has learned
-that page has learned the tab. Usage is a project Runtime's (`deploy/runtime-usage.tsx`): the Metrics
-page's five readings over its chart panels, with the container's own crashes and folded restart loops as its markers,
-then the Metrics page's breakdowns of the same frame — memory as one allocation bar, quota, share,
-throttling and tasks as tiles, the limits beside the change that sets them, interfaces as a framed
-table with an in/out bar per row. Storage is the file manager's workbench, a rail of mounts drawn as
-their kinds beside the listing in one frame. Logs is the logs page's own pane. Inspect is the run
-page's Details shape, a rail of the document's sections beside the picked one in the `CODE` hues.
-Configuration is Health's, each finding a lit card on its level's wash that prepares its own change
-and the editor's head naming the edited fields in `--git-modified`. Shell is the deploy Console's,
-its strip saying the account and the directory and its first commands typing themselves in. The
-Environment tab colours each name's namespace in its lane hue and each value in its kind's code hue,
-its kinds chips that count and narrow, as the deployment Variables page's do.
+that page has learned the tab. Usage is a project Runtime's charts (`deploy/runtime-usage.tsx`),
+with the container's own crashes and folded restart loops as its markers, under four reading lines
+in place of the Runtime's tiles (8 Dec 2026, below). Storage is the Files manager held inside the
+mounts (0.9.22): the same `FileManager` as `/files`, scoped to the picked mount, so a volume is
+worked on with every Files verb rather than a smaller browser; the mounts are its sidebar and what
+the container keeps only in its own layer is a place there, *Not kept*. Logs is a deployment's Logs page (0.9.22): a
+workbench of Output and Events with no readings over it. Configuration and
+Inspect became one tab on 8 Dec 2026 (0.9.22), the operator finding they "kind of do the same thing":
+Settings reads the inspect document as a settings page (the Overview's How it runs moved there),
+Inspect is the run page's Details shape, a rail of the document's sections beside the picked one in
+the `CODE` hues, and Edit is the specification in the code editor with its edited fields in
+`--git-modified`, previewed as compose before a confirmed replacement. Shell is a workbench, its
+strip saying the account and the directory and its first commands on the keys' strip. The
+Environment tab colours each value in its kind's code hue.
+
+**Usage and Environment read for what they are opened for (8 Dec 2026).** The operator asked for
+every tab of a container's page to show what matters and hide what is useless. Usage opened on the
+Metrics page's five tiles over the charts and closed on a Breakdown of four more panels (an
+allocation bar, a quota grid of tiles, a limits block with its own form, an interface table), each
+with a paragraph, so the one figure a reader came for — is it near what it is allowed — was said
+three times a screen apart. Now `RuntimeUsage` takes the container's own `readings` in place of the
+tiles: four `ReadingLine`s, memory and processor *against their limits in words* ("684 MB of 2.0 GB
+allowed", "0.42 of 2 cores allowed", throttling as the processor's detail when the quota bites),
+how often it was killed for memory or crashed (`exitCounts`), and its processes. Limits is the
+head's one verb, a small dialog rather than a form that grew the block. A missing memory limit is
+said only where it cost something or is about to (killed for memory, or a quarter of the server),
+with the fix where the limit lives: the stack's compose file, or the dialog. The definitions are
+behind `?`s; the paragraphs are gone; the interface table stands only with two interfaces or more,
+since one is the Network chart said again. A stopped container keeps the shape: each line is the
+newest recorded row's figure with its minute, and "Not running" is the head's, once.
+
+Environment was a framed table of every variable, kind chips over it and a sentence about
+credentials, with an image's twenty defaults mixed among the three the container was given. The
+inspect handler now names the variables the image already set to the same value (`imageEnv`), and
+the tab shows what the container was given first, the image's defaults folded into one quiet line
+under them. Every row is one line in every state: a reveal puts the value in the mask's place.
+Copy hands over a `.env` with unrevealed credentials still masked, and Edit goes where the
+variables are set, the stack's compose file or the container's Configuration.
+
+**0.9.22: the container alone.** On 8 Dec 2026 the operator asked for the page again: no rail of
+the other containers ("no need for it"), no illustrations ("remove this … don't use them
+anywhere", pointing at the picture of how it is reached and what it keeps), every view with a
+clearer order and fewer words. The page is `Page fill="workspace"`: the back line, the identity
+line, the views under a hairline, and the open view the full width. The rail went with its
+Alt+↑/↓ walk, `container-rail.tsx` (removed) and the rail's columns; `container-picture.tsx` (removed) went too, and
+"how it runs" (the command, the entrypoint, the restart policy) moved to Configuration, which is
+where they are changed. The identity line lost what it said that the reader did not need: the
+registry in front of an image, the image itself when the project built it (the project already
+says so), the id (it is in Configuration and the menu copies it), and the restart policy, which
+it now names only when nothing brings the container back; a container that keeps restarting
+counts its restarts, amber from five. The Overview is the readings, what just happened — each
+event in its own words, "Started" rather than the container's name before every line — how it is
+reached as two tables (its published ports with the proxy site, the firewall's word and
+**Trace**; its networks), and the containers beside it. A published port the firewall cannot
+close is one warning line, its reason in the title, where it was a notice with a paragraph. The
+reading views (Overview, Usage, Environment) keep the page's gutter; the workbench views (Logs,
+Storage, Configuration, Shell) run to the sheet's edges and take the window under the views, as
+Files and a project's logs do. Inspect is not a tab of its own any more: it said what
+Configuration says, so it is a view inside it, and `?tab=inspect` opens it there.
+
+**0.9.22: the network alone.** On 10 Dec 2026 the operator asked for the container page's overhaul
+on a network's page. The rail, its Alt+↑/↓ walk and the wiring picture went
+(`network-rail.tsx` (removed), `network-picture.tsx` (removed), and `network-views.tsx` (removed)
+with its reading lines and one-line cards); the page
+is `Page fill="workspace"` with three views, Overview, Members and Configuration, and `?tab=inspect`
+opens Inspect inside Configuration. The identity line names who made the network (the compose
+project as a link), the driver only when it is not a bridge, and the first subnet; Docker's own
+networks, the gateway and the id are Configuration's. The Overview reads its bridge's traffic as two
+tiles (a third for addresses only on a /24 or smaller, or one nearly full), the default bridge's
+missing names as one line, what just happened to it from Docker's events — joins and leaves among
+them, kept in a ring of their own since this change, a restart loop's folded to one row — and where
+it leads as a line and a *Joined to* table. Members and Configuration are workbenches to the sheet's
+edges: the members as one table with a filter and Attach in its strip and a quiet Detach per row;
+the configuration as settings that leave out Docker's defaults, the compose project's own block of
+the file, and the Engine's whole document from `GET /docker/networks/{id}/raw`.
 
 **A stack's own page took the Services page's shape on 2026-10-08**, at the operator's request,
-because it had no life: a `MetricStrip` of three facts over a filled tab list and a column of grey
+because it had no life: a strip of metrics of three facts over a filled tab list and a column of grey
 cards that each said a state word, so a worker in a restart loop read "restarting" beside a
 database a step from its memory limit reading "running", and nothing on the page moved. Where the
 strip's figures went, and what took their place (`docker/stack-detail.tsx`):
 
 - **The identity line.** `HostIdentity` with the stack's services' products overlapping as its
   mark, the compose file, the directory, the checkout (branch, uncommitted changes in
-  `--git-modified`, how far behind), how many services run and how many ports it publishes; at its
-  end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
+  `--git-modified`, how far behind), how many services run and how many ports it publishes (0.9.22 trimmed this to what is not the
+  expected answer: see *the whole page* below); at its end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
   thing true of it, counted — *1 service failing* before *1 not created* before *All 5 running* —
   which narrows the table to those services when pressed, and the compose verb's participle
   shimmering while one runs. The deploy verbs stay beside the way back. The views are the
-  underlined strip (`tabClasses`) over Radix's tabs, the identity line's own rule giving way to it.
+  underlined strip (`ViewTabs`) over Radix's tabs, the identity line's own rule giving way to it.
 - **The services as a table of live readings** (§12), from the containers socket the containers
   page reads rather than the ten-second stack poll, so a state changes when Docker's does. A state
   is read with the event log beside it: an exit the OOM killer caused is *Out of memory*, a
@@ -959,41 +1228,93 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   colours its log lines and its sparklines), and its compose verbs are declared once per service —
   Restart and Stop inline, Recreate service and Pull & redeploy in its menu with Logs and Open a
   shell, each confirmation carrying the command as compose runs it.
-- **The band** (`docker/stack-usage-band.tsx`), bar readings (§10) like the Services page's:
+- **The band**, `docker/stack-usage-band.tsx` (removed in 0.9.22), bar readings (§10) like the Services page's:
   Processor and Memory, the stack's five heaviest services as spans of one bar the size of the
   server beside everything else in use, figures gliding to each frame and the rest counted at the
   strip's end; and Recent, the stack's events as ticks on the last day, a restart loop one tick, an
   OOM kill on the exit it caused and a passing health check only after a failing one, each service
   named in its lane.
-- **A picture of how it is reached** (`docker/stack-map.tsx`), the deployment Runtime map's shape
+- **A picture of how it is reached**, `docker/stack-map.tsx` (removed in 0.9.22), the deployment Runtime map's shape (that map removed on 14 Dec 2026)
   under a plain head: the ports it publishes on this server, its services as their products with
   their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
   service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is
   dashed and red where a port leads to a service that is not running, and amber where a database
   answers on every interface.
-- **The order and the rail (0.8.7).** The Services view reads as a container's Overview does: the
-  band, the picture, then the table, which came first until then and left the picture as the last
-  block. The Stacks list stands beside the page from `xl` (`docker/stack-rail.tsx`), and the page's
-  own side-by-side blocks wait for the width the rail leaves them (`docker/beside-rail.ts`).
+- **The Overview (0.9.22).** With the container page's overhaul (#696) the stack's Services view
+  became its Overview (`docker/stack-overview.tsx`) and the two blocks above went, `StackUsageBand`
+  (removed) and `StackMap` (removed): the band's
+  Processor and Memory are two `ReadingLine`s under *Resources* (the stack's share of the server's
+  cores and memory, each naming its heaviest service, the processor's hour summed from its
+  services'), its Recent is a list at the view's foot (`docker/stack-recent.tsx`, one line a change,
+  a stop somebody asked for never a crash), and the picture's facts are the Ports and Networks tables
+  (`docker/stack-reach.tsx`) the container page reads them in, each port traced through the proxy and
+  the firewall by the stack's own `GET /docker/stacks/{name}/routes`. The services come first, as the
+  reason the page is opened; the table lost its footer and shows its chips only while the services
+  are in more than one state. The verbs moved out of the page (`docker/stack-service-verbs.tsx`) and
+  each is one word.
+- **The order and the rail (0.8.7), and the whole page (0.9.22).** In 0.8.7 the Services view read
+  as a container's Overview did (the band, the picture, then the table), and the Stacks list stood
+  beside the page from `xl` with an Alt+↑/↓ walk. On 10 Dec 2026 the operator asked for what the
+  container page had been given two days before, and the rail, the walk and its arrows went
+  (`stack-rail.tsx` (removed)): the page is `Page fill="workspace"`, the way back, the stack's line,
+  the views under a hairline, then the open view the sheet's width. The Overview is read in the
+  page's gutter; Logs, Files and Compose are workbenches held to the window. The two paragraph
+  notices (no compose file reachable; administrator needed) became one *Read-only* fact on the line
+  with the reason on hover, and the line names the compose file only when it is not one compose
+  finds by itself and counts what runs only while something does not (services, not replica rows:
+  two replicas of web are one service running, against the services it has, not the containers the
+  server counts when it has no file to read); the ports are the Overview's table.
+  `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview
+  and History. The dashboard's own stack is *Read-only* here as it is on the Stacks list, keeping
+  only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
+  that could start it again; the server refuses its verbs and a save of its file as well
+  (`409 own_stack`), so the page withholds what would only be refused, by the server's word (`own`)
+  where nothing the page lists says so; a run it refuses says why in the run's output and in its
+  toast, and a verb run without a confirmation (Deploy, a service's Start and Create) names itself in
+  its toast's title with the reason under it, as a confirmed one does. Its Compose view reads its
+  file without Save or Restore, by a link
+  straight to it too; its mark is the dashboard's from the first read where its images say so. A
+  deployment's stack is named on its line as the Stacks list names it: the project's mark and name,
+  then *Deployment* (or *Preview*) linking to the project and the compose name it runs as.
+  Resources is left out while nothing runs rather than saying *Nothing running* twice, and comes
+  back when something starts. The Networks table, the host-network line and Recent wait for the
+  containers socket and the ports' routes (five seconds at most, and no longer than a socket that
+  closes without a frame), since the networks are read off the socket and the routes add the Ports
+  table's firewall and proxy lines under it: each landing pushed what was below it down (D11).
 - **The other views took the same vocabulary**, borrowed from the pages that did each job first:
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service
   each hunk changes, `+N −M` in the colours its lines are drawn in.
-  - *Deploy preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence over a
-    bar of the services in the colour of what happens to each — amber recreate, blue create, green
-    start, red remove, the quiet rest — then a framed table of them with why, the tag the image moves
-    to and what the service is doing now, then the diff beside the volumes. Its Group-tinted verdict
-    fence and its eyebrow sections are gone.
-  - *Compose file* (`docker/stack-compose.tsx`) is the Files editor's shape: a pane with the path
-    and the file's state (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*)
-    across the top, an outline beside the editor where each service carries its live state, and a
-    status line naming where the cursor is in the stack's terms.
-  - *Files* (`docker/stack-files.tsx`) puts what compose reads from the directory over the browser
-    as a table, with git's word for each change and a missing path's cost, and lets the browser take
-    the tab's height (`fill`); the browser's rows carry the same words after their names.
-  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a strip of time in the colour of
-    each compose file — the lanes in order of first appearance, so the versions a history holds never
-    share one — over a rail of the records and the one picked read whole.
-  - *Logs* (`docker/stack-logs.tsx`) keeps the log page's workspace and puts the services that write
-    into it over it, the way that page's rail lists its sources: lines and errors in the last hour,
-    their shape in the service's lane, a press narrowing the log to one.
+  - *Compose* (`docker/stack-compose-tab.tsx`, 0.9.22) is one workbench where three tabs were —
+    Compose file, Deploy preview and History — because they are one job: change the file, see what
+    Deploy will do with it, look back at what ran. It is a container's Configuration tab's shape: a
+    strip of *File · Preview · History* with the view's verbs at its end, the view taking the window
+    under it with no frame of its own. The draft lives above the views, so a look at Preview or
+    History keeps it, and Restore in History hands its file to File as a draft opened on its diff.
+  - *Preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence, then a framed
+    table of the services with why, the tag the image moves to and what the service is doing now,
+    rows of one height, then the diff beside the volumes. The bar of the services in the colour of
+    what happens to each was cut in 0.9.22: it repeated the table's Change column as a picture.
+  - *File* (`docker/stack-compose.tsx`) is the Files editor's shape: the path and the file's state
+    (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*) in the strip, an
+    outline beside the editor where each service carries its live state, and a status line naming
+    where the cursor is in the stack's terms. A conflict, a validation error, a restored file and a
+    save are each one line over the editor, never a block that pushes it down.
+  - *Files* (`docker/stack-files.tsx`) is the Files manager held inside the stack's directory, as a
+    container's Storage tab holds it inside the mounts (10 Dec 2026: "must feel exactly like using
+    the /files page"). The "what compose reads" table over a small browser became the manager's side
+    column, one row per path with the services that read it, *Missing* and git's word; the sizes,
+    dates and per-service sentences went, since the listing says the first two and a row's title the
+    last. A bind mount out of the directory is a place of its own rather than a closed row, because
+    it is where a service keeps what it writes; the compose file goes to the Compose view, whose
+    checks and draft the plain editor would skip.
+  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a rail of the records and the
+    one picked read whole. The strip of time in each file's colour was cut in 0.9.22 — it read as
+    decoration, not fact, beside a rail that already says when and which file.
+  - *Logs* (`docker/stack-logs.tsx`, 0.9.22) is the container's Logs workbench
+    (`docker/docker-logs-workbench.tsx`, which both pages draw): Output and Events on one strip, the
+    source picker naming the stack, each service on its own and the Docker daemon. The grid of service
+    cards it had over the log (lines, errors and a sparkline each) went: it was the metric-card row the
+    operator took off the container's Logs. A service's errors in the last hour are a count beside its
+    name in the picker's list, in the danger ink; lines are told apart by the service's name in its
+    lane colour, never a bar down the line.

@@ -52,6 +52,8 @@ import { TextContents } from "@/components/files/text-contents"
 import { renderedViewOf } from "@/components/files/rendered-text"
 import { PlayableVideo } from "@/components/files/playable-video"
 import { ListenSection } from "@/components/files/listen-section"
+import { useHeldPlace } from "@/components/files/scope-guard"
+import { linkLeadsTo } from "@/components/files/scope"
 
 export { rawUrl } from "@/components/files/media"
 
@@ -108,12 +110,18 @@ export function PreviewPanel({
   className?: string
 }) {
   const shown = entry ?? folder
+  const held = useHeldPlace()
   if (!shown) {
     return (
       <div className={cn("flex min-h-0 flex-col", className)}>
         <LoadingRows rows={3} className="p-4" />
       </div>
     )
+  }
+  // A link out of the place the manager is held in: what it is and where it
+  // leads, and nothing read through it — no head, no picture, no size there.
+  if (entry && held?.leaves(entry)) {
+    return <LeadsOut key={entry.path} entry={entry} place={held.label} className={className} />
   }
   // Keyed on the path so the fetch, the checksum and everything else about
   // one entry is thrown away by React when the selection moves, rather than
@@ -192,6 +200,48 @@ function Preview({ className, ...props }: PreviewProps) {
   )
 }
 
+function LeadsOut({
+  entry,
+  place,
+  className,
+}: {
+  entry: FileEntry
+  place: string
+  className?: string
+}) {
+  return (
+    <div
+      data-files-inspector
+      className={cn("relative flex min-h-0 flex-col overflow-auto", className)}
+    >
+      <div className="flex flex-col gap-3 border-b border-hairline p-4">
+        <FileIcon entry={entry} detail className="mx-auto mt-2 size-24" />
+        <div className="min-w-0 space-y-1 text-center">
+          <h2
+            className="line-clamp-2 text-title leading-snug font-semibold break-all"
+            title={entry.name}
+          >
+            {entry.name}
+          </h2>
+          <p className="truncate text-hint text-muted-foreground">Leads out of {place}</p>
+        </div>
+      </div>
+      <Section title="Details">
+        <DetailList size="body" className="gap-y-2.5">
+          <Detail icon={Linked} label="Links to">
+            <span className="font-mono text-xs break-all">{entry.linkTarget}</span>
+          </Detail>
+          {linkLeadsTo(entry) !== entry.linkTarget && (
+            <Detail icon={FolderOpen} label="On this server">
+              <span className="font-mono text-xs break-all">{linkLeadsTo(entry)}</span>
+            </Detail>
+          )}
+        </DetailList>
+      </Section>
+    </div>
+  )
+}
+
 /**
  * The thing, large, what it is called and what it is, and what can be done
  * with it. A picture or a video is itself; everything else is the folder or
@@ -229,7 +279,7 @@ function Hero({
           onClick={() => onView(entry)}
           title="View full screen"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image */}
           <img
             src={rawUrl(entry.path, preview.modified)}
             alt={entry.name}

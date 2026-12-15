@@ -15,10 +15,15 @@ import { ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { FormNote } from "@/components/form"
+import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
+  emptyMountpointWhy,
+  KEPT_ELSEWHERE,
   RESOURCE_KIND_GROUP,
   RESOURCE_KIND_LABEL,
   RESOURCE_KIND_ORDER,
+  whyTitle,
 } from "@/components/backups/shared"
 import { ResourceMark, resourceProducts } from "@/components/backups/marks"
 
@@ -31,14 +36,14 @@ export type CoverageFilter = "unprotected" | "all"
  * the list this block exists to empty.
  *
  * Every one of them is taken rather than read (§16): a thing a job covers
- * opens that job, and a thing nothing covers opens the form already filled in
- * for it — its paths, its SQLite file, its native dump, the containers to
- * pause. So they are lit cards, two to a row where there is the width, rather
- * than rows with an outline "Back up" at their far end that was the only part
- * of a 1,100px row that did anything.
+ * opens that job, and a thing nothing covers opens a new backup with it
+ * already picked (`/backups/new?resource=`), which brings its paths, its
+ * SQLite file, its native dump and the containers to pause. So they are lit
+ * cards, two to a row where there is the width.
  *
- * The filter and the kind live on the page, because the protection picture
- * above narrows the list to a kind when its column is pressed.
+ * No card ends in an arrow (the operator's decision, 11 Dec 2026). A card
+ * that opens a job says so with the job's name; a card nothing covers says
+ * what pressing it does, as the face of a button: Back up.
  */
 export function CoveragePanel({
   report,
@@ -49,7 +54,6 @@ export function CoveragePanel({
   onFilter,
   kind,
   onKind,
-  onProtect,
 }: {
   report: BackupResourceReport | undefined
   /** For the marks: a volume or a stack is drawn as the images its containers run. */
@@ -60,13 +64,16 @@ export function CoveragePanel({
   onFilter: (filter: CoverageFilter) => void
   kind: BackupResourceKind | "all"
   onKind: (kind: BackupResourceKind | "all") => void
-  onProtect: (resource: BackupResource) => void
 }) {
   const resources = useMemo(() => report?.resources ?? [], [report])
-  const unprotected = resources.filter((r) => !r.protected)
+  // A volume kept where no backup here reaches (a share, memory, another
+  // driver) is listed under Everything with why, and counted in neither the
+  // protected nor the not backed up: no job here could change it.
+  const coverable = resources.filter((r) => !r.elsewhere)
+  const unprotected = coverable.filter((r) => !r.protected)
   const paused = unprotected.filter((r) => r.coveredBy.some((c) => !c.enabled)).length
   const kinds = RESOURCE_KIND_ORDER.filter((k) => resources.some((r) => r.kind === k))
-  const inFilter = (r: BackupResource) => filter === "all" || !r.protected
+  const inFilter = (r: BackupResource) => filter === "all" || (!r.protected && !r.elsewhere)
   const visible = resources.filter((r) => inFilter(r) && (kind === "all" || r.kind === kind))
   const unavailable = Object.entries(report?.unavailable ?? {})
 
@@ -74,13 +81,21 @@ export function CoveragePanel({
     <Panel plain id="coverage" className="scroll-mt-6">
       <PanelHeader
         title="Coverage"
-        actions={
-          resources.length > 0 && (
-            <CoverageMeter
-              total={resources.length}
-              protectedCount={resources.length - unprotected.length}
+        count={
+          coverable.length > 0 ? (
+            <CoverageCount
+              total={coverable.length}
+              protectedCount={coverable.length - unprotected.length}
               paused={paused}
             />
+          ) : (
+            loading &&
+            !report && (
+              // The line the reading will take, held while the report is read.
+              <span aria-hidden className="invisible">
+                0 of 0 protected
+              </span>
+            )
           )
         }
       />
@@ -97,7 +112,10 @@ export function CoveragePanel({
             </FilterChip>
             {kinds.length > 1 && (
               <>
-                <span className="mx-1 h-4 shrink-0 border-l border-hairline" aria-hidden />
+                <span
+                  className="box-content h-4 w-px shrink-0 bg-hairline bg-clip-content px-1"
+                  aria-hidden
+                />
                 <FilterChip selected={kind === "all"} onClick={() => onKind("all")}>
                   All kinds
                 </FilterChip>
@@ -132,7 +150,6 @@ export function CoveragePanel({
                 index={index}
                 ids={resourceProducts(res, containers, resources)}
                 canCreate={canCreate}
-                onProtect={() => onProtect(res)}
               />
             ))}
           </ChoiceList>
@@ -150,24 +167,27 @@ export function CoveragePanel({
 /**
  * One thing on the server, drawn as its product, with the job that covers it
  * — named, with when it last took it — or the word for nothing covering it.
+ * A volume kept where no backup here reaches says so, quietly, the reason on
+ * hover, and is not pressable: a job here would archive an empty folder.
  */
 function CoverageCard({
   resource,
   ids,
   index,
   canCreate,
-  onProtect,
 }: {
   resource: BackupResource
   ids: string[]
   index: number
   canCreate: boolean
-  onProtect: () => void
 }) {
   const covering = resource.coveredBy.find((c) => c.enabled)
   const paused = resource.coveredBy.find((c) => !c.enabled)
   const job = covering ?? paused
   const path = resource.paths?.[0]
+  const kept = resource.elsewhere ? KEPT_ELSEWHERE[resource.elsewhere] : undefined
+  // A job made for the volume that takes its empty mountpoint, named on hover.
+  const empty = emptyMountpointWhy(resource.emptyBy?.map((c) => c.jobName))
   return (
     <ChoiceRow
       index={index}
@@ -180,10 +200,21 @@ function CoverageCard({
         />
       }
       title={resource.name}
-      verb={job ? `${resource.name}: open ${job.jobName}` : `Back up ${resource.name}`}
-      href={job ? `/backups/${job.jobId}` : undefined}
-      onSelect={job ? undefined : onProtect}
-      disabled={!job && !canCreate}
+      verb={
+        kept
+          ? `${resource.name}: ${kept.word}`
+          : job
+            ? `${resource.name}: open ${job.jobName}`
+            : `Back up ${resource.name}`
+      }
+      href={
+        job
+          ? `/backups/${job.jobId}`
+          : kept
+            ? undefined
+            : `/backups/new?resource=${encodeURIComponent(`${resource.kind}:${resource.id}`)}`
+      }
+      disabled={Boolean(kept) || (!job && !canCreate)}
       description={
         <>
           {RESOURCE_KIND_LABEL[resource.kind]}
@@ -196,15 +227,40 @@ function CoverageCard({
         </>
       }
       trailing={
-        covering ? (
+        kept ? (
+          <Status
+            tone="notice"
+            label={kept.word}
+            title={whyTitle(kept.why, empty)}
+            data-kept={resource.elsewhere}
+          />
+        ) : covering && resource.lastBackupAt ? (
           <Status
             state="success"
-            label={`${covering.jobName} · ${resource.lastBackupAt ? relativeTime(resource.lastBackupAt) : "no run yet"}`}
+            label={`${covering.jobName} · ${relativeTime(resource.lastBackupAt)}`}
           />
+        ) : covering ? (
+          // A job that has never landed protects nothing yet: green here said
+          // a thing was safe on the strength of a schedule.
+          <Status tone="warning" label={`${covering.jobName} · no backup yet`} />
         ) : paused ? (
           <Status tone="warning" label={`${paused.jobName} is paused`} />
+        ) : canCreate ? (
+          <span className="flex shrink-0 items-center gap-3">
+            <Status tone="warning" label="not backed up" title={empty} className="max-sm:hidden" />
+            <span
+              aria-hidden
+              data-slot="coverage-verb"
+              className={cn(
+                buttonVariants({ size: "xs", variant: "outline" }),
+                "text-foreground group-hover/choice:bg-accent",
+              )}
+            >
+              Back up
+            </span>
+          </span>
         ) : (
-          <Status tone="warning" label="not backed up" />
+          <Status tone="warning" label="not backed up" title={empty} />
         )
       }
     />
@@ -212,11 +268,12 @@ function CoverageCard({
 }
 
 /**
- * How much of the server is covered, as a bar split the way the list is: what
- * an enabled job protects in green, what only a paused job covers in amber,
- * and the rest the empty track — the list below exists to fill that track.
+ * How much of the server is covered, as the head's count: a reading in words,
+ * not a bar that grows (BarReading is retired, and a reading goes in a
+ * section head's count, standard.md). What only a paused job covers is said
+ * after it in the warning ink, and only when there is any.
  */
-function CoverageMeter({
+function CoverageCount({
   total,
   protectedCount,
   paused,
@@ -226,23 +283,11 @@ function CoverageMeter({
   paused: number
 }) {
   return (
-    <span className="flex items-center gap-3">
-      <span
-        aria-hidden
-        className="flex h-1.5 w-32 overflow-hidden rounded-full bg-meter-track sm:w-48"
-      >
-        <span
-          className="bg-success transition-[width] duration-500"
-          style={{ width: `${(protectedCount / total) * 100}%` }}
-        />
-        <span
-          className="bg-warning transition-[width] duration-500"
-          style={{ width: `${(paused / total) * 100}%` }}
-        />
-      </span>
-      <span className="numeric text-hint text-muted-foreground">
+    <>
+      <span>
         <span className="font-medium text-foreground">{protectedCount}</span> of {total} protected
       </span>
-    </span>
+      {paused > 0 && <span className="text-warning"> · {paused} paused</span>}
+    </>
   )
 }

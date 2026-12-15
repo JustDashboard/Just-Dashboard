@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { FileTree, type ConfirmRequest } from "@/components/files/file-tree"
 import { DiffView } from "@/components/diff-view"
 import { GitTools } from "@/components/terminal/git-tools"
-import { tabClasses } from "@/components/tabs"
+import { ViewControl } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Pane, PaneHeader } from "@/components/panel"
 
@@ -229,16 +229,17 @@ function TabButton({
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-current={active ? "page" : undefined}
-          onClick={onClick}
-          className={tabClasses(active, "flex-1 justify-center self-stretch")}
-        >
-          {children}
-        </button>
-      </TooltipTrigger>
+      <ViewControl
+        selected={active}
+        size="md"
+        className="h-auto flex-1 justify-center self-stretch"
+      >
+        <TooltipTrigger asChild>
+          <button type="button" aria-current={active ? "page" : undefined} onClick={onClick}>
+            {children}
+          </button>
+        </TooltipTrigger>
+      </ViewControl>
       <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   )
@@ -486,7 +487,7 @@ function InlineConfirm({ request, onClose }: { request: ConfirmRequest; onClose:
     }
     window.addEventListener("keydown", onKey, { capture: true })
     return () => window.removeEventListener("keydown", onKey, { capture: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the confirm covers the panel, so its request and onClose hold while it is open
   }, [])
   return (
     <div className="absolute inset-0 z-pane flex items-center justify-center bg-background/70 p-3 backdrop-blur-sm">

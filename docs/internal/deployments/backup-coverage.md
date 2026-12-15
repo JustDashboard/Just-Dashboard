@@ -8,7 +8,22 @@ cannot silently satisfy a linked database dependency.
 Compose normalization uses the release's source, ordered files and frozen runtime variables through
 the Docker owner; normalized output is kept internal because it can contain secrets. Bind paths pass
 through `files.Resolve`. Named volumes must inspect as local Docker volumes with a resolvable absolute
-mountpoint. Unknown, anonymous or unresolved sources block the gate rather than disappearing from coverage.
+mountpoint, and are covered at the folder their files are always in (`gateVolumeFolder`): a plain
+volume's mountpoint, a bind volume's bound folder. A job of a bind volume's mountpoint (what Back up…
+made before it read the folder) no longer satisfies the gate; the job must take the folder or a parent.
+Any volume whose folder the job does not take is named in the evidence with that folder and the way out
+("persistent volume photos keeps its files in /srv/photos, which the backup job does not take; add that
+folder to the job"), so an upgraded install's refusal says which volume and what to add; a bound folder outside the
+allowed roots is named with its volume too.
+A volume whose files are on a share, on another mount or with another driver blocks the gate rather
+than counting a job of its empty mountpoint, and the evidence's detail names the volume, where its
+files are and what can be done ("persistent volume media keeps its files on a network share, which no
+backup job here can cover; remove the backup policy or keep its files in a folder on this server"),
+whole on the hover of the project's Databases & backups evidence card, whose line cuts it. A tmpfs or ramfs volume of the application's own is memory and
+is passed over, as Compose's own `tmpfs` mounts are. A linked database's data on such a volume (memory,
+a share, another mount or driver) is not: like a database on a tmpfs mount it requires the
+connection's native dump, and the detail says so (`deployment_backup_gate_volume_test.go`). Unknown,
+anonymous or unresolved sources block the gate rather than disappearing from coverage.
 
 Backups persist `manifest_json` on each successful run with a version, resolved source paths, disjoint
 archive roots, exclusions, original destination and SHA-256 digest; since 0.8.2 also the archive's size,
@@ -19,6 +34,12 @@ the current job and the completed run: editing a job cannot make an old artifact
 imported job and its runs ([importing](../backend/git-backups-users.md#importing-what-a-destination-holds))
 are another server's: they cover nothing in the coverage report, and their dumps never answer when a
 connection here was last dumped, since the connection ids they record are that server's.
+
+The coverage report on `/backups` (`coverResource`) counts a job as covering a thing only when one
+of its sources holds every path of it and none of its exclusions leaves a path out, on the way down
+from the source included (`backups.Covers`): what a run passes over, the report does not call
+protected. It lists no connection that names no database (there is nothing a dump could take), and
+its suggested pause lists never name one of the dashboard's own containers.
 
 Full persistent-data coverage rejects any exclusion filter. Every requested path must be under a recorded
 source and present in the verified tar archive. Checking actual entries prevents a directory created after

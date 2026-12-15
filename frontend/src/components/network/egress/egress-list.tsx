@@ -1,5 +1,7 @@
 "use client"
 
+import { TONE_DOT } from "@/components/tone"
+import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { plural } from "@/lib/format"
@@ -21,10 +23,10 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbActions } from "@/components/verbs"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { EgressGroupForm } from "@/components/network/egress/egress-form"
 import { useEgressVerbs } from "@/components/network/egress/egress-verbs"
-import { DOT, EgressMark, TONE_TEXT } from "@/components/network/egress/marks"
+import { EgressMark, TONE_TEXT } from "@/components/network/egress/marks"
 import {
   egressAutomationWord,
   egressCarrying,
@@ -94,7 +96,7 @@ export function EgressListPage() {
         )
       ) : (
         <>
-          <NetworkReadWarning
+          <StaleNotice
             error={read.error}
             refresh={read.refresh}
             lastSuccess={read.lastSuccess}
@@ -306,7 +308,7 @@ function EgressRow({
             <span className="flex items-center gap-4">
               <span className="flex w-52 min-w-0 justify-start">
                 <Status
-                  tone={DOT[carrying.tone]}
+                  tone={TONE_DOT[carrying.tone]}
                   label={<span className="block truncate">{carrying.label}</span>}
                   className="max-w-full min-w-0"
                 />

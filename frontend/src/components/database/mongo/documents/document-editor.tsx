@@ -14,7 +14,7 @@ import {
   OptionRow,
 } from "@/components/form"
 import { DialogSubject, Modal } from "@/components/modal"
-import { Notice } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { EngineMark } from "@/components/database/kit"
@@ -34,7 +34,6 @@ import {
 import { scan } from "@/components/database/mongo/shell"
 import type { MongoDoc, MongoWriteError } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
-import { ReadError } from "@/components/database/kit/read-error"
 
 /**
  * A document laid out for editing: its Extended JSON, indented, every type
@@ -357,7 +356,7 @@ function EditDocument({
       )}
 
       {readError && !read ? (
-        <ReadError error={readError} onRetry={reload} />
+        <ErrorState retryable error={readError} onRetry={reload} />
       ) : !read ? (
         <LoadingRows rows={8} />
       ) : (

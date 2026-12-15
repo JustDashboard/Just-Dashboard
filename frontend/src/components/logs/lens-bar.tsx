@@ -262,10 +262,14 @@ export function LensBar({
     presentLevels(filter, levelCounts).length > 0
 
   return (
-    <div className="flex shrink-0 items-center gap-1 border-b border-hairline pr-2">
+    // Under a finger the strip is its chips' 28px line in the layout
+    // (`ChipStrip` makes its press boxes' room itself), so the bar holds the
+    // height its padding gives it under a mouse.
+    <div className="flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2">
       <ChipStrip
         bleed={false}
-        className="scroll-affordance flex-1 px-2 py-1.5 sm:flex-nowrap sm:overflow-x-auto"
+        oneLine
+        className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
       >
         {onDefaults && (
           <FilterChip
@@ -320,7 +324,12 @@ export function LensBar({
 
         <LevelChips filter={filter} onFilterChange={onFilterChange} counts={levelCounts} />
 
-        {asks && leads && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
+        {asks && leads && (
+          <span
+            aria-hidden
+            className="box-content h-4 w-px shrink-0 bg-border bg-clip-content px-1"
+          />
+        )}
 
         {lens && lens.facets.length > 0 && (
           <FieldsPopover
@@ -467,8 +476,7 @@ function FieldsPopover({
       }
       return { key, values: lines ? tally(lines, key).values.slice(0, TOP) : [] }
     })
-    // `keys` is derived from the lens, which the memo already follows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keys is derived from the lens, which the memo already follows
   }, [open, lens, lines, facets])
 
   return (

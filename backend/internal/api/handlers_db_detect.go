@@ -1778,17 +1778,6 @@ func generatePassword() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// connectionByName resolves the row a previous adopt created, so a repeat can
-// be answered with it rather than with a constraint violation.
-func (s *Server) connectionByName(ctx context.Context, name string) (*dbConnection, string, error) {
-	var id int64
-	if err := s.Store.DB.QueryRowContext(ctx,
-		`SELECT id FROM db_connections WHERE name = ?`, name).Scan(&id); err != nil {
-		return nil, "", httpx.Internal(err)
-	}
-	return s.dbConnRow(ctx, id)
-}
-
 // containerIPs is every address this container answers on, for the fallback in
 // dbx.Detect when nothing is published. The dashboard shares the host's
 // network namespace and a bridge network is routable from there, so these are

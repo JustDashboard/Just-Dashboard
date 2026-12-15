@@ -63,7 +63,7 @@ the Overview, Interfaces and the live Traffic window show a dated "live throughp
 the retained ring stays drawn; the Overview's Throughput head also counts the newest reading's age
 on the browser clock and turns stale past three sampler intervals. A later namespaces poll failure
 keeps the list with its own dated warning; a single namespace whose devices could not be read says
-so in place, and the namespace sheet, device detail, bridge and readiness reads each keep their last
+so in place, and the namespace page, device detail, bridge and readiness reads each keep their last
 answer with a dated warning. Parts of those reads that did not arrive (`Reading` state unavailable,
 not_applicable or failed) are worded as such, never as empty lists.
 Historical traffic, namespace and BGP read errors are shown explicitly. Network write controls follow
@@ -90,7 +90,13 @@ Native profile writes always request temporary apply and reconnection confirmati
 ordinary managed-network preference (the Network overview's *Managed changes* row) is off. A confirmed or recovered network decision with pending
 or failed native cleanup remains a warning, including outside Network. Further journaled changes
 remain blocked; the applying owner can explicitly retry cleanup. The warning cannot be dismissed
-until cleanup succeeds. Read accounts do not request administrator-only native profiles.
+until cleanup succeeds. A change recovered only in part (`degraded`) blocks the same way, an SSH save
+included, and boot recovery runs it again; the notice says so and offers the applying owner
+"Restore again" (the recover route), reading the status again however the restore ends, and offers
+it to any administrator who may restore once the status says `orphaned` (the owner's account is gone,
+disabled or no longer may). A change
+settled before it wrote anything (`recovered` with runtime `not_applied`) reads "not applied", never
+"restored". Read accounts do not request administrator-only native profiles.
 The route form exposes an optional preferred source and shows returned sources in the routes
 table. Policy rules include an outgoing-interface selector and validated note. The routing diagram selects
 IPv4 or IPv6 rules and family-specific table routes, starting with the browser path's family and
@@ -461,7 +467,8 @@ are dated evidence, not proof of current attachment ownership.
   magnitude, and a chart drawing twenty coarse points and a hundred fine ones at equal spacing lies about
   when things happened. A container's Usage tab is a project Runtime's `RuntimeUsage`: its Live range
   is the stats socket's last five minutes bucketed apart from the recorded ranges, never joined to
-  them, and its breakdowns read the newest frame of that same socket (`useContainerFrame`). The rate
+  them, and its reading lines and interfaces read the newest frame of that same socket
+  (`useContainerFrame`). The rate
   helper differences Docker timestamps and per-interface counters, rejects resets and gaps, and
   establishes a new baseline after reconnects; a ten-second-stale feed says so without hiding
   recorded history, and a stopped container opens no socket at all. The Overview tab's four readings
@@ -588,6 +595,7 @@ The redesigned account identity, authenticator coverage band, user cards and acc
 current `require2fa` policy. An enabled account without an authenticator is password-only under the
 optional policy and requires enrollment under the required policy; disabled accounts are excluded
 from both coverage counts and those filters. Reset-two-factor guidance follows the same distinction.
-The Profile picture labels required enrollment, and the Security sign-in picture draws a direct
-password-to-server path only when two-factor is optional. Session pictures continue to describe each
-session's recorded authentication method, independently of the current policy.
+The Profile's identity line labels required enrollment ("enrolment required" or "password only").
+Session rows continue to describe each session's recorded authentication method, independently of
+the current policy. The Profile, Security and session pictures that drew this went on 14 Dec 2026
+(issue #721).

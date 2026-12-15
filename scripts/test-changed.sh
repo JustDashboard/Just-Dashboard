@@ -33,6 +33,9 @@
 #     deploy/, .env.example and the Dockerfiles. A test names a file by its
 #     last component, as it must to run or read it, and a changed test runs
 #     as itself;
+#   - for a changed JSON file under frontend/src, data a unit test imports
+#     (the exclusion matcher's Go answers), `bun test src`, which no lint of a
+#     source file starts when the data changed alone;
 #   - for a changed page under docs/internal/frontend, `scripts/doc-names.py`,
 #     which looks up the names it writes in backticks and fails on a miss in a
 #     line the change wrote, and the frontend's doc checks
@@ -288,6 +291,7 @@ fi
 # stylesheet the token page is printed from, even when no script changed.
 frontend_docs=()
 doc_tests=
+unit_tests=
 for f in "${changed[@]}"; do
 	case $f in
 	docs/internal/frontend/*.md)
@@ -295,6 +299,7 @@ for f in "${changed[@]}"; do
 		[ -e "$f" ] && frontend_docs+=("$f")
 		;;
 	frontend/src/app/globals.css) doc_tests=1 ;;
+	frontend/src/*.json) unit_tests=1 ;;
 	esac
 done
 
@@ -420,6 +425,7 @@ if [ -n "${JD_TEST_CHANGED_PLAN:-}" ]; then
 	# Only when there are some, so a plan for a change elsewhere reads as before.
 	if [ "${#frontend_docs[@]}" -gt 0 ]; then echo "Doc names: ${frontend_docs[*]}"; fi
 	if [ -n "$doc_tests" ]; then echo "Doc checks: src/docs-catalogue.test.js"; fi
+	if [ -n "$unit_tests" ]; then echo "Unit tests: src"; fi
 	exit 0
 fi
 
@@ -470,6 +476,8 @@ if [ "${#lintable[@]}" -gt 0 ] || [ -n "$lint_all" ]; then
 		typecheck
 		bun test src scripts
 	)
+elif [ -n "$unit_tests" ]; then
+	(cd frontend && bun test src)
 elif [ -n "$doc_tests" ]; then
 	(cd frontend && bun test src/docs-catalogue.test.js)
 fi

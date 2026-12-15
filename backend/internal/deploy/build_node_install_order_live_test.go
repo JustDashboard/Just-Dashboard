@@ -140,8 +140,9 @@ func liveInstructionCached(logs []string, needle string) bool {
 
 // TestLiveNextStandaloneShipsOnlyItsServer is DS-9's measure: the same
 // standalone Next.js app built with the start command detection proposes,
-// which ships .next/standalone alone, and with next start, which ships
-// the whole application and node_modules.
+// which ships .next/standalone alone; with next start, which now ships the
+// same standalone server (#582); and with a start command that does more
+// than next start, which ships the whole application and node_modules.
 func TestLiveNextStandaloneShipsOnlyItsServer(t *testing.T) {
 	if os.Getenv("JD_DEPLOY_LIVE") != "1" {
 		t.Skip("set JD_DEPLOY_LIVE=1 on a Docker/Buildx host to measure the standalone image")
@@ -154,18 +155,22 @@ func TestLiveNextStandaloneShipsOnlyItsServer(t *testing.T) {
 	copyFrameworkFixture(t, "next-standalone", root)
 	_ = os.Remove(filepath.Join(root, "install-check.cjs"))
 	rewriteLiveManifest(t, root, false)
+	starts := []string{"node .next/standalone/server.js", "npx next start", "echo starting && npx next start"}
 	sizes := map[string]int64{}
-	for index, start := range []string{"node .next/standalone/server.js", "npx next start"} {
-		tag := prefix + "/standalone-" + stamp + ":" + []string{"standalone", "next-start"}[index]
+	for index, start := range starts {
+		tag := prefix + "/standalone-" + stamp + ":" + []string{"standalone", "next-start", "whole"}[index]
 		t.Cleanup(func() { _, _ = liveDockerOutput(context.Background(), "image", "rm", "--force", tag) })
 		result := livePrepareAndBuild(t, builder, root, tag, BuildPlanConfig{
 			Method: BuildRecipe, Recipe: "node", BuildCommand: "npm run build", StartCommand: start,
 		}, nil, nil, nil)
 		sizes[start] = result.Image.SizeBytes
 	}
-	slim, whole := sizes["node .next/standalone/server.js"], sizes["npx next start"]
-	t.Logf("standalone image %.1f MB, next start image %.1f MB", float64(slim)/1e6, float64(whole)/1e6)
+	slim, plain, whole := sizes[starts[0]], sizes[starts[1]], sizes[starts[2]]
+	t.Logf("standalone image %.1f MB, next start image %.1f MB, whole application image %.1f MB", float64(slim)/1e6, float64(plain)/1e6, float64(whole)/1e6)
 	if slim <= 0 || slim*2 > whole {
-		t.Fatalf("the standalone image (%d bytes) is not well under the next start image (%d bytes)", slim, whole)
+		t.Fatalf("the standalone image (%d bytes) is not well under the whole application's (%d bytes)", slim, whole)
+	}
+	if plain*2 > whole {
+		t.Fatalf("next start (%d bytes) did not ship the standalone server: the whole application is %d bytes", plain, whole)
 	}
 }

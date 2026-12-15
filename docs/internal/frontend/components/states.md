@@ -11,10 +11,8 @@ Empty, absent, failed, stale, notice and loading: each one designed, and each at
 `MissingPage` and `StandaloneState` for a whole route, and `DatabaseMissingPage`
 (`database/shell/missing-page.tsx`) under a database, whose rail is the nearest pages.
 
-**Deprecated, kept while they have callers:** `ReadError` (`database/kit/read-error.tsx`) and
-`NetworkReadWarning` (`network/read-warning.tsx`). Each is one call of the member named in its
-`@deprecated` line. The database pages' `ReadFailed` and the Redis pages' re-export of `ReadError`
-are gone, and so are the database home's own two copies: its blocks use `ErrorState` and `Stale`.
+Database reads use `ErrorState` with `retryable` to offer another attempt. Network polls use
+`StaleNotice` with a named reading when an earlier answer is still on screen.
 
 ## Which one
 

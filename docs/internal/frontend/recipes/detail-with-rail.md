@@ -6,9 +6,9 @@ add or edit form.
 
 **Reference:** `/processes/[pid]` (`procs/process-page.tsx`, its rail `process-rail.tsx`). Open
 it against the fixtures of `tests/browser/processes-ui.spec.ts`, at 1440 and on a 390 touch
-device. Its siblings are the container, stack, image, volume and network
-pages under `/docker`, a service and a PM2 application under `/processes`, an account and a group,
-a package, a site, a stream and a certificate, the seven Network detail pages, a port and a jail, a schedule, a backup job, and a
+device. Its siblings are the stack, image and volume pages under `/docker` (a
+container's and a network's page have no rail since 0.9.22: each is the whole page), a service and a PM2 application under `/processes`, an account and a group,
+a package, a site, a stream and a certificate, the Network detail pages (a VPN peer and a namespace among them since 0.9.22), a port and a jail, a schedule, a backup job, a preview environment and a domain's DNS record, and a
 database's account, statement, table and session.
 
 **Components:** `DetailPage`, `StepArrows`, `useSiblingSteps`, `stepCommands` and `useDetailTab`
@@ -80,7 +80,9 @@ Workspace too: it returns true when the page used the key itself (letting go of 
 - The first view is the bare address.
 - A view is written to the history at once with `replaceState`. It is never pushed, because Back
   does not step through views. It is never debounced either: a debounced write cancels a
-  navigation the router has pending, which shows up as CI-only "URL did not change" failures.
+  navigation the router has pending, which shows up as CI-only "URL did not change" failures. For
+  the same reason a view the address already says is not written again: a page that keeps its view
+  in step from an effect calls `setTab` just after a link has landed.
 - An address that changes under the page is followed, by the rules it opens on: one that names a
   view opens it, and one with no `?tab=` (a link to the bare page, Back past a view) opens the
   remembered view or the first, never the view that was on screen.
@@ -106,7 +108,10 @@ and the open view, scrolling as a whole. There is no rail and no stacked scrolli
 
 - [ ] The route is the item's own, and every view is in `?tab=`.
 - [ ] `DetailPage` is the frame. There is no hand-written Workspace with Alt+↑ commands,
-      `Page fill="xl"` or a hand-made back link.
+      `Page fill="xl"` or a hand-made back link. The one exception is a page inside a project's
+      Settings (a preview environment, a domain's DNS record): the project's header and settings
+      navigation are its frame, so it wraps its grid in a `Workspace` with `stepCommands` and puts
+      `StepArrows` at the end of its `BackLink`'s line, the same parts `DetailPage` uses.
 - [ ] The rail is a `Rail`. It keeps the list page's `data-slot`, search, filters and order, and
       its rows are links on the view on screen.
 - [ ] The rail has a designed loading state (`RailGhosts`), an empty line and an error state.
@@ -132,4 +137,4 @@ A page moving onto this shape adds a browser spec with these four checks:
    **Clear filters** brings the rest back.
 4. At 390 there is no rail, and the page does not scroll sideways.
 
-`tests/browser/container-page.spec.ts` and `processes-ui.spec.ts` are the models.
+`tests/browser/processes-ui.spec.ts` is the model.

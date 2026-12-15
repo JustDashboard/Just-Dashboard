@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { Lightning, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
@@ -23,22 +23,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { VerbActions, type Verb } from "@/components/verbs"
-import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
 import { ProjectMark } from "@/components/project-mark"
-import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
-import {
-  noProjectNode,
-  projectNode,
-  projectNodeId,
-  useFleet,
-} from "@/components/deploy/section-picture"
+import { useFleet } from "@/components/deploy/use-fleet"
 import {
   DRAIN_PRODUCT,
   drainFigure,
-  drainLine,
   drainStateWord,
-  drainTakes,
   drainsCount,
+  uncopiedProjects,
 } from "@/components/deploy/log-drain-state"
 import {
   drainEndpointProblem,
@@ -89,10 +81,6 @@ const KIND_TITLE: Record<LogDrainKind, string> = {
 function KindMark({ kind, className }: { kind: LogDrainKind; className?: string }) {
   return <ProductGlyph id={DRAIN_PRODUCT[kind]} className={className} />
 }
-
-// The drains and the formats not added yet that the picture has room for;
-// past it the rest are one "N more" node and the list names them.
-const PICTURE_TARGETS = 5
 
 const ENDPOINT_HINT: Record<LogDrainKind, string> = {
   otlp: "The OTLP base address, as an exporter takes it: /v1/logs, and /v1/traces for traces, are added unless already there.",
@@ -159,10 +147,10 @@ function draftOf(drain: LogDrain): Draft {
 
 /**
  * Log drains: where deployments' output and requests are copied while they
- * happen. The page reads as Notifications beside it does: a picture of the
- * projects, this server and each drain as the service it sends to, then a
- * one-line card per drain — where it sends and what, a dot and a word for how
- * it is doing, and the one figure that matters most. The destination's own
+ * happen. The page reads as Notifications beside it does: a one-line card per
+ * drain — where it sends and what, a dot and a word for how it is doing, and
+ * the one figure that matters most — and under them the projects no drain
+ * copies. The destination's own
  * words, when it refuses, are a press on that word away. The sheet asks for
  * the format, the address and the credential, then what to send.
  */
@@ -287,23 +275,13 @@ export function LogDrainsPage() {
 
   const editing = draft?.id ? list?.find((drain) => drain.id === draft.id) : undefined
   // A first read that failed is settled, not still on its way: the list says
-  // so with a way to try again, and the picture is not left waiting on it.
+  // so with a way to try again.
   const failed = Boolean(drains.error && !list)
+  const uncopied = list && list.length > 0 ? uncopiedProjects(list, projects) : []
 
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Log drains" />
-      {/* On the page's own ground, as Notifications' picture is. */}
-      {!failed && (
-        <div className="mx-auto w-full max-w-5xl lg:py-2">
-          <DrainsPicture
-            drains={list}
-            projects={projects}
-            loading={!list || fleet.waiting}
-            onAdd={admin ? (kind) => open(emptyDraft(kind)) : undefined}
-          />
-        </div>
-      )}
       <Panel plain>
         <PanelHeader
           title="Drains"
@@ -322,7 +300,9 @@ export function LogDrainsPage() {
             // Named, so a plain network failure offers Try again too.
             <ErrorState error={drains.error} what="the log drains" onRetry={drains.refresh} />
           ) : !list ? (
-            <ChoiceListSkeleton rows={2} />
+            // A row's host under its name, and on a phone its state over its
+            // reach and figure, as `DrainRow` draws them.
+            <ChoiceListSkeleton rows={2} lines={2} band={2} />
           ) : list.length === 0 ? (
             admin ? (
               // The empty page is the sheet's first question: which format.
@@ -343,18 +323,31 @@ export function LogDrainsPage() {
               <EmptyNote>No log drains</EmptyNote>
             )
           ) : (
-            <ChoiceList aria-label="Log drains" className="animate-rise">
-              {list.map((drain) => (
-                <DrainRow
-                  key={drain.id}
-                  drain={drain}
-                  projects={projects}
-                  wide={wide}
-                  verbs={verbsFor(drain)}
-                  onEdit={admin ? () => open(draftOf(drain)) : undefined}
-                />
-              ))}
-            </ChoiceList>
+            <>
+              <ChoiceList aria-label="Log drains" className="animate-rise">
+                {list.map((drain) => (
+                  <DrainRow
+                    key={drain.id}
+                    drain={drain}
+                    projects={projects}
+                    wide={wide}
+                    verbs={verbsFor(drain)}
+                    onEdit={admin ? () => open(draftOf(drain)) : undefined}
+                  />
+                ))}
+              </ChoiceList>
+              {/* Each row says what it carries; this is the other way round,
+                  the projects whose logs go nowhere. Under the list, so it
+                  moves nothing when the fleet lands. */}
+              {uncopied.length > 0 && (
+                <p
+                  data-testid="drains-uncopied"
+                  className="mt-3 text-hint break-words text-muted-foreground"
+                >
+                  Not copied: {uncopied.map((project) => project.name).join(", ")}
+                </p>
+              )}
+            </>
           )}
         </PanelBody>
       </Panel>
@@ -406,148 +399,6 @@ function ready(draft: Draft) {
     ) !== "credential-over-http"
   )
 }
-
-/**
- * Where the logs go: the projects on one side, this server in the middle (it
- * is what reads every container's output and every request the ingress
- * served) and a mark for each drain on the other, each the service it sends
- * to. It is Notifications' picture with records in place of messages.
- *
- * The line to a drain carries a pulse while its last delivery arrived, stands
- * amber and still while the destination refuses, dashed while it is paused.
- * The formats not added yet are their marks in dashed rings, pressed to add
- * one by an administrator; before there is any drain one ring stands where
- * the first will go, and the cards under the picture ask which format.
- * Pointing at a drain steps back the projects it does not carry.
- *
- * On a phone the list under it names every drain, so the picture is the
- * marks alone: the projects over this server over the drains.
- */
-function DrainsPicture({
-  drains,
-  projects,
-  loading,
-  onAdd,
-}: {
-  drains: LogDrain[] | undefined
-  projects: DeploymentSummary[]
-  loading: boolean
-  onAdd?: (kind: LogDrainKind) => void
-}) {
-  const list = drains ?? NO_DRAINS
-  const related = useCallback(
-    (focus: string, id: string) => {
-      const takes = (drainId: string, projectId: string) => {
-        const drain = list.find((candidate) => drainNodeId(candidate.id) === drainId)
-        const project = projects.find((candidate) => projectNodeId(candidate.id) === projectId)
-        return Boolean(drain && project && drain.enabled && drainTakes(drain, project.id))
-      }
-      return takes(focus, id) || takes(id, focus)
-    },
-    [list, projects],
-  )
-  const copying = list.filter((drain) => drain.enabled)
-  const sources: WireFlowNode[] =
-    projects.length === 0
-      ? [noProjectNode("each is copied once it deploys")]
-      : projects.map((project) => {
-          const taking = copying.filter((drain) => drainTakes(drain, project.id)).length
-          return projectNode({
-            id: project.id,
-            name: project.name,
-            deployment: project,
-            hint: taking === 0 ? "not copied" : `to ${plural(taking, "drain")}`,
-          })
-        })
-  const missing = KINDS.filter((kind) => !list.some((drain) => drain.kind === kind.kind)).slice(
-    0,
-    Math.max(0, PICTURE_TARGETS - list.length),
-  )
-  const targets: WireFlowNode[] =
-    list.length === 0
-      ? [
-          {
-            id: "drain:none",
-            placeholder: true,
-            mark: (size) => (
-              <WirePlaceholder size={size}>
-                <Plus />
-              </WirePlaceholder>
-            ),
-            title: <span className="font-normal text-muted-foreground">No drain yet</span>,
-            name: "No drain yet",
-            hint: "the first one goes here",
-            line: { state: "idle" },
-          },
-        ]
-      : [
-          ...list.map((drain): WireFlowNode => {
-            const state = drainStateWord(drain).label.toLowerCase()
-            return {
-              id: drainNodeId(drain.id),
-              mark: (size) => (
-                <WireMark
-                  tone="logo"
-                  size={size}
-                  className={cn(!drain.enabled && "opacity-50 grayscale")}
-                >
-                  <ProductGlyph id={DRAIN_PRODUCT[drain.kind]} />
-                </WireMark>
-              ),
-              eyebrow: KIND_TITLE[drain.kind],
-              title: drain.name,
-              name: `${drain.name}: ${state}`,
-              hint: state,
-              line: drainLine(drain),
-            }
-          }),
-          ...missing.map((kind): WireFlowNode => ({
-            id: `add:${kind.kind}`,
-            placeholder: true,
-            mark: (size) => <WirePlaceholder size={size} product={DRAIN_PRODUCT[kind.kind]} />,
-            eyebrow: "Not added",
-            title: <span className="text-muted-foreground">{kind.title}</span>,
-            name: kind.title,
-            hint: kind.short,
-            onPress: onAdd ? () => onAdd(kind.kind) : undefined,
-            label: `Add ${kind.title}`,
-            line: { state: "idle" },
-          })),
-        ]
-  return (
-    <WireFlow
-      className="animate-rise"
-      phone="marks"
-      loading={loading}
-      related={related}
-      start={{
-        title: "Projects copied",
-        nodes: sources,
-        max: 3,
-        more: { href: "/deploy", words: (hidden) => plural(hidden, "more project") },
-      }}
-      hub={{
-        mark: (size) => <WireHost size={size} />,
-        eyebrow: "This server",
-        title: "Deployments' logs",
-        hint:
-          copying.length === 0
-            ? "copied nowhere yet"
-            : `copied to ${plural(copying.length, "drain")}`,
-      }}
-      end={{
-        title: "Where the logs go",
-        nodes: targets,
-        max: PICTURE_TARGETS,
-        more: { words: (hidden) => plural(hidden, "more drain") },
-        loadingRows: 3,
-      }}
-    />
-  )
-}
-
-const NO_DRAINS: LogDrain[] = []
-const drainNodeId = (id: number) => `drain:${id}`
 
 /**
  * One drain on one line: the service it sends to, its name over the host and
@@ -618,7 +469,10 @@ function DrainRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          <div className="basis-full">{state}</div>
+          {/* A flex line, so the state is its own 16px: as a word in a line of
+              hint it sat on that line's baseline and made it a pixel taller
+              than the ghost row's (#660). */}
+          <div className="flex basis-full">{state}</div>
           <span className="min-w-0 flex-1 truncate">{reach}</span>
           {reading}
         </div>
@@ -649,7 +503,7 @@ function DrainStatus({ drain }: { drain: LogDrain }) {
     <Popover>
       <PopoverTrigger
         aria-label={`${word.label}: how ${drain.name} is doing`}
-        className="rounded-sm focus-ring"
+        className="flex rounded-sm focus-ring"
       >
         <Status tone={word.tone} label={word.label} />
       </PopoverTrigger>

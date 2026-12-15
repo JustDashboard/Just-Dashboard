@@ -4,13 +4,10 @@ import {
   HOUR,
   MINUTE,
   activeNow,
-  byNetwork,
   inKeyScope,
   inUserScope,
-  keyLine,
   peopleVerdict,
   sessionGuard,
-  sessionLine,
   usableKeys,
 } from "./access"
 
@@ -62,51 +59,12 @@ test("a session is open while it was seen inside two minutes", () => {
   expect(activeNow(session({ lastSeenAt: ago(3 * MINUTE) }), NOW)).toBe(false)
 })
 
-test("a session's wire says what let it in", () => {
+test("a session says what let it in", () => {
   expect(sessionGuard(session({ twoFactorPassed: false, authMethod: "password" }))).toBe("pending")
   expect(sessionGuard(session({ authMethod: "recovery" }))).toBe("recovery")
   expect(sessionGuard(session({ authMethod: undefined }))).toBe("unknown")
-  // A hub session proved a second factor on the hub: not the amber password-alone line.
+  // A hub session proved a second factor on the hub: not a password alone.
   expect(sessionGuard(session({ authMethod: "hub", twoFactorPassed: true }))).toBe("hub")
-  expect(sessionLine(session({ authMethod: "hub" }), NOW).tone).toBe("default")
-
-  expect(sessionLine(session(), NOW)).toEqual({ still: false, dashed: false, tone: "default" })
-  expect(sessionLine(session({ authMethod: "password", lastSeenAt: ago(DAY) }), NOW)).toEqual({
-    still: true,
-    dashed: false,
-    tone: "warning",
-  })
-  // Owing its code: dashed and amber, whatever else it is.
-  expect(sessionLine(session({ twoFactorPassed: false }), NOW)).toMatchObject({
-    dashed: true,
-    tone: "warning",
-  })
-})
-
-test("sessions group by the network they came in on, the tailnet first", () => {
-  const groups = byNetwork([
-    session({ id: "a", ip: "203.0.113.7" }),
-    session({ id: "b", ip: "192.168.1.20" }),
-    session({ id: "c", ip: "100.88.14.3" }),
-    session({ id: "d", ip: "100.101.7.12" }),
-  ])
-  expect(groups.map((g) => g.kind)).toEqual(["tailscale", "local", "internet"])
-  expect(groups[0].sessions.map((s) => s.id)).toEqual(["c", "d"])
-  expect(groups[0].product).toBe("tailscale")
-})
-
-test("a key's wire pulses when called today, is dashed when never called, amber near its end", () => {
-  expect(keyLine(key({ lastUsedAt: ago(2 * HOUR) }), NOW)).toEqual({
-    still: false,
-    dashed: false,
-    tone: "default",
-  })
-  expect(keyLine(key(), NOW)).toEqual({ still: true, dashed: true, tone: "default" })
-  expect(keyLine(key({ lastUsedAt: ago(3 * DAY), expiresAt: ahead(5 * DAY) }), NOW)).toEqual({
-    still: true,
-    dashed: false,
-    tone: "warning",
-  })
 })
 
 test("only keys that still open a door are usable, and the chips narrow them", () => {

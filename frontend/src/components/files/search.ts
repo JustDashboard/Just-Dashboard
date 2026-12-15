@@ -82,7 +82,14 @@ export type SearchScope = { key: "folder" | "home" | "everywhere"; label: string
 export function searchScopes(
   folder: string,
   places: Pick<FilePlaces, "home" | "roots" | "places"> | undefined,
+  within?: { path: string; label: string },
 ): SearchScope[] {
+  // Held in one place, the place is the widest there is.
+  if (within) {
+    const scopes: SearchScope[] = [{ key: "folder", label: "This folder", path: folder }]
+    if (folder !== within.path) scopes.push({ key: "home", label: within.label, path: within.path })
+    return scopes
+  }
   const home = homeFor(folder, places)
   const scopes: SearchScope[] = [{ key: "folder", label: "This folder", path: folder }]
   if (home) scopes.push({ key: "home", label: "Home", path: home })

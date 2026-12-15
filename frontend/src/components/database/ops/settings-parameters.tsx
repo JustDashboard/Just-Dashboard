@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { RotateCounterClockwise } from "@/components/icons"
 import { errorMessage, put } from "@/lib/api"
@@ -11,7 +12,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { GroupRule } from "@/components/choice-row"
-import { Disclosure, FormNote, InfoTip, OptionList, OptionRow, Statement } from "@/components/form"
+import { Disclosure, FormNote, OptionList, OptionRow, Statement } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { ErrorState, Notice } from "@/components/state"
@@ -699,7 +700,7 @@ function ParameterRow({
               {resetting ? "resets" : "unsaved"}
             </Tag>
           )}
-          <InfoTip label={`About ${parameter.name}`}>
+          <Explain label={`About ${parameter.name}`}>
             <span className="block space-y-1">
               {parameter.description && <span className="block">{parameter.description}</span>}
               <span className="block">
@@ -720,7 +721,7 @@ function ParameterRow({
                 <span className="block">Write-only: the server never sends it back.</span>
               )}
             </span>
-          </InfoTip>
+          </Explain>
         </p>
         <p
           className="truncate text-xs leading-relaxed text-muted-foreground"

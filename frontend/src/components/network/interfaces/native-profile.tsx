@@ -1,5 +1,7 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { useLayoutEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -12,9 +14,9 @@ import {
 import { useConfirm } from "@/components/confirm-dialog"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Field, FieldRow, FormSection, InfoTip, OptionRow } from "@/components/form"
+import { Field, FieldRow, FormSection, OptionRow } from "@/components/form"
 import { Status } from "@/components/status-dot"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -155,10 +157,10 @@ export function NativeProfileEditor({
         title={
           <span className="inline-flex items-center gap-2">
             Native persistent profile
-            <InfoTip label="How a native profile is applied">
+            <Explain label="How a native profile is applied">
               Native profile edits always require dashboard reconnection confirmation. Existing bond
               membership, bond mode and VRF table remain owned by the native profile.
-            </InfoTip>
+            </Explain>
           </span>
         }
         status={view && <Status tone={view.editable ? "running" : "warning"} label={view.owner} />}
@@ -178,7 +180,7 @@ export function NativeProfileEditor({
           )
         }
       >
-        <NetworkReadWarning
+        <StaleNotice
           error={profile.error}
           refresh={profile.refresh}
           lastSuccess={profile.lastSuccess}

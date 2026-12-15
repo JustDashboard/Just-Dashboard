@@ -7,7 +7,7 @@ import { bytes, clock, percent as formatPercent, plural, sharePercent } from "@/
 import type { RequestEntry, RequestFacet, RequestSummary } from "@/lib/types"
 import { agentProduct, networkOf, refererProduct } from "@/lib/clients"
 import { latencyWords } from "@/lib/latency-words"
-import { latency, latencyTone, statusClass, type StatusClass } from "@/lib/requests"
+import { latency, latencyTone, statusClass, statusWord, type StatusClass } from "@/lib/requests"
 import { NETWORK_GLYPH } from "@/components/client-mark"
 import { DimActions } from "@/components/icon-action"
 import { ProductGlyph } from "@/components/product-logo"
@@ -164,6 +164,7 @@ export function TrafficFacets({
               items={rank(summary.paths).map((p) => ({
                 key: p.value,
                 label: <RequestPath path={p.value} />,
+                shows: p.value,
                 value: p.count.toLocaleString(),
                 share: ofTotal(p.count),
                 hint: pageHint(p, latencyKnown),
@@ -235,6 +236,7 @@ export function TrafficFacets({
                 items={heaviest.map((p) => ({
                   key: p.value,
                   label: <RequestPath path={p.value} />,
+                  shows: p.value,
                   value: bytes(p.bytes ?? 0, 0),
                   share: summary.bytes > 0 ? (p.bytes ?? 0) / summary.bytes : undefined,
                   title: `Show every request to ${p.value}`,
@@ -385,7 +387,9 @@ export function TrafficFacets({
                   label: <StatusCode status={code} word />,
                   value: s.count.toLocaleString(),
                   share: ofTotal(s.count),
-                  title: `Show every ${code}`,
+                  // Named by the code and its word the row shows ("404 Not
+                  // found"), so a voice user says what they see (WCAG 2.5.3).
+                  title: `Show every ${code} ${statusWord(code)}`,
                   onClick: () => onFilterStatus(code),
                   trailing: <span aria-hidden className={cn(slot, "shrink-0")} />,
                 }
@@ -609,6 +613,7 @@ function Scanners({
                   <Place className="size-3.5 text-muted-foreground" />
                 ),
                 label: <Address ip={scanner.value} />,
+                shows: scanner.value,
                 value: (scanner.probes ?? 0).toLocaleString(),
                 title: `Only the requests from ${scanner.value}`,
                 onClick: () => onFilterClient(scanner.value),
@@ -641,6 +646,7 @@ function Scanners({
             items={summary.probes.slice(0, 6).map((probe) => ({
               key: probe.value,
               label: <RequestPath path={probe.value} />,
+              shows: probe.value,
               value: probe.count.toLocaleString(),
               title: `Show every request to ${probe.value}`,
               onClick: () => onFilterPath(probe.value),

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useRef, useState, useSyncExternalStore } from "react"
 import {
   Check,
@@ -23,13 +24,12 @@ import { useAuth } from "@/hooks/use-auth"
 import { useCopy } from "@/hooks/use-copy"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, FormNote, InfoTip } from "@/components/form"
+import { Field, FormNote } from "@/components/form"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
-import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -38,7 +38,6 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
@@ -59,14 +58,13 @@ import {
 } from "@/components/account/key-list"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { ShellWords } from "@/components/deploy/run-evidence"
+import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
 import { cn } from "@/lib/utils"
 import { RoleChoice } from "@/components/account/role-choice"
 import { ROLE_LADDER } from "@/components/account/capabilities"
 import { ROLE_HUE, ROLE_NAME, RoleTag } from "@/components/account/role"
 import { DAY, expired, expiringSoon, usableKeys } from "@/components/account/access"
-import { KeyMap } from "@/components/account/key-map"
 import {
   clientConfig,
   deploymentsWithin,
@@ -273,10 +271,10 @@ function CallExample() {
         title="Call the API"
         actions={
           <span className="flex items-center gap-2">
-            <InfoTip label="How a key is sent">
+            <Explain label="How a key is sent">
               Send the key as a bearer token on any request; this one answers what the Overview
               shows.
-            </InfoTip>
+            </Explain>
             <Button size="xs" variant="outline" onClick={() => void copy(curlExample(origin))}>
               {copied ? <Check /> : <Copy />}
               {copied ? "Copied" : "Copy"}
@@ -399,7 +397,6 @@ export function ApiKeysView({
 }) {
   const { status, can } = useAuth()
   const { confirm, dialog } = useConfirm()
-  const origin = useApiOrigin()
   const now = useNow(30_000)
   const [scope, setScope] = useState<KeyFilter>("all")
   const [query, setQuery] = useState("")
@@ -408,7 +405,7 @@ export function ApiKeysView({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [editor, setEditor] = useState<ApiToken | "new" | null>(null)
   const { data, error, loading, refresh } = keys
-  // The line, the picture and the list stand where they will, so the page does
+  // The line and the list stand where they will, so the page does
   // not jump when the keys land.
   // The loading line carries the command it will have, held still, so on a
   // phone it is the loaded line's height and nothing under it moves (D11).
@@ -424,7 +421,6 @@ export function ApiKeysView({
             </Button>
           }
         />
-        <Skeleton className="h-80 rounded-xl" />
         <LoadingRows rows={3} />
       </>
     )
@@ -571,11 +567,6 @@ export function ApiKeysView({
           </button>
         </Notice>
       )}
-      {usable.length > 0 && (
-        <Section title="Where the keys reach">
-          <KeyMap tokens={usable} origin={origin} />
-        </Section>
-      )}
       {data.length === 0 ? (
         <EmptyState
           icon={Key}
@@ -633,24 +624,30 @@ export function ApiKeysView({
                 )}
               </div>
               {usable.length > 0 && (
-                <ChipStrip role="group" aria-label="Show" className="pt-3 pb-1">
-                  {SCOPES.map(({ key, label, warn }) => {
-                    const count = candidates.filter((token) => inKeyFilter(token, key, now)).length
-                    if (key !== "all" && count === 0 && scope !== key) return null
-                    return (
-                      <FilterChip
-                        key={key}
-                        selected={scope === key}
-                        onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-                      >
-                        {label}
-                        <ChipCount className={cn(warn && count > 0 && "text-warning opacity-100")}>
-                          {count}
-                        </ChipCount>
-                      </FilterChip>
-                    )
-                  })}
-                </ChipStrip>
+                // The space is the box's: the strip's own padding is the room
+                // its chips' press boxes take under a finger (`ChipStrip`).
+                <div className="pt-3 pb-1">
+                  <ChipStrip role="group" aria-label="Show">
+                    {SCOPES.map(({ key, label, warn }) => {
+                      const count = candidates.filter((token) =>
+                        inKeyFilter(token, key, now),
+                      ).length
+                      if (key !== "all" && count === 0 && scope !== key) return null
+                      return (
+                        <FilterChip
+                          key={key}
+                          selected={scope === key}
+                          onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
+                        >
+                          {label}
+                          <ChipCount className={cn(warn && count > 0 && "text-warning")}>
+                            {count}
+                          </ChipCount>
+                        </FilterChip>
+                      )
+                    })}
+                  </ChipStrip>
+                </div>
               )}
               {usable.length === 0 ? (
                 <EmptyState
@@ -672,12 +669,12 @@ export function ApiKeysView({
                   title="Revoked or expired"
                   actions={
                     <span className="flex items-center gap-3">
-                      <InfoTip label="What these keys are">
+                      <Explain label="What these keys are">
                         These keys cannot authenticate.{" "}
                         {can("system.admin")
                           ? "Delete record removes an entry here; its audit trail is kept."
                           : "An administrator can delete inactive records; their audit trail is kept."}
-                      </InfoTip>
+                      </Explain>
                       <span className="numeric text-hint text-muted-foreground">
                         {query.trim() || mine
                           ? `${inactive.length} of ${plural(spent.length, "key")}`

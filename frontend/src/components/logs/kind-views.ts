@@ -15,7 +15,8 @@ import { unitRunsView } from "@/components/procs/unit-runs"
 export function kindViews(source: ServiceLogSource): ServiceLogsView[] {
   const target = source.id.slice(source.id.indexOf(":") + 1)
   if (source.kind === "docker") return [containerEventsView({ containerId: target })]
-  if (source.kind === "stack") return [containerEventsView({ stack: target })]
+  // One service's source is its project's events: the feed narrows by project.
+  if (source.kind === "stack") return [containerEventsView({ stack: target.split("/")[0] })]
   // The whole journal is every unit's, and runs are one unit's.
   if (source.kind === "journal" && target) return [unitRunsView(target)]
   return []

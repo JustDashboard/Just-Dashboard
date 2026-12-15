@@ -313,7 +313,10 @@ func mapJoins(b *mapBuilder, in mapInputs) {
 	}
 
 	// The folders a backup takes: a volume's or a checkout's, or one holding
-	// them, unless the job leaves that folder out.
+	// them, unless the job leaves that folder out. A volume's folder is where
+	// its files are at every moment (DataPath), as the backups coverage reads
+	// it: a bind volume's bound folder, and none for a share's or another
+	// driver's, whose mountpoint is empty while no container uses it.
 	if in.backups.Have {
 		for _, j := range in.backups.Value {
 			id := "backup:" + strconv.FormatInt(j.ID, 10)
@@ -335,7 +338,7 @@ func mapJoins(b *mapBuilder, in mapInputs) {
 			}
 			if in.volumes.Have {
 				for _, v := range in.volumes.Value {
-					if takes(v.Mountpoint) {
+					if takes(v.DataPath) {
 						b.link("volume:"+v.Name, id, "backup")
 					}
 				}

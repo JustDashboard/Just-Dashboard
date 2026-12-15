@@ -76,7 +76,7 @@ import {
   SubjectCard,
 } from "@/components/alerts/alert-parts"
 import {
-  AlertsPicture,
+  AlertsWatched,
   KindCards,
   KindTile,
   PAIRED_HEAD,
@@ -84,7 +84,12 @@ import {
   RuleSheet,
   isFiring,
 } from "@/components/alerts/kit"
-import type { AlertArea, AlertKindSpec, AlertKinds } from "@/components/alerts/kinds"
+import {
+  reaches,
+  type AlertArea,
+  type AlertKindSpec,
+  type AlertKinds,
+} from "@/components/alerts/kinds"
 
 /**
  * The host's alerts: rules over the machine's own readings — its CPU and
@@ -93,7 +98,7 @@ import type { AlertArea, AlertKindSpec, AlertKinds } from "@/components/alerts/k
  * subject starts firing and once when it comes back.
  *
  * It is the proxy's Alerts page over different readings, on purpose: the same
- * picture of what the rules watch wired through this server to each channel,
+ * lines of what the rules watch (a wiring picture until 0.9.22, #721), then
  * what is firing first because that is what a reader comes for, then the
  * rules as rows that open their form in a sheet, and beside them what was
  * told lately and a test per channel. The parts that do not know which
@@ -111,7 +116,7 @@ const KIND_ICON: Record<HostAlertKind, Icon> = {
   account_changed: Users,
 }
 
-/** What a rule watches, as the picture's left column draws it. */
+/** What a rule watches, one reading line an area. */
 const AREAS: AlertArea<HostAlertKind>[] = [
   { key: "cpu", title: "CPU", fallback: Cpu, kinds: ["cpu_high"] },
   { key: "memory", title: "Memory", fallback: Gauge, kinds: ["memory_high"] },
@@ -333,15 +338,9 @@ export function HostAlertsPage() {
   const paused = rules.filter((rule) => !rule.enabled).length
   const on = rules.length - paused
   const waiting = alerts.loading && !data
-  // A rule with no channels named tells every enabled one.
-  const told = channelList.filter(
-    (channel) =>
-      channel.enabled &&
-      rules.some(
-        (rule) =>
-          rule.enabled && (rule.channels.length === 0 || rule.channels.includes(channel.id)),
-      ),
-  ).length
+  // A rule with no channels named tells every enabled one: the rule the
+  // channels' list marks each untold one by.
+  const told = channelList.filter((channel) => reaches(rules, channel)).length
   const history = data?.history ?? []
 
   // No way back above the line: the rail names Alerts under Monitoring, as
@@ -448,28 +447,15 @@ export function HostAlertsPage() {
         <ErrorState error={alerts.error} onRetry={alerts.refresh} />
       ) : (
         <>
-          {/* On the page's own ground, as Notifications' picture is. Drawn
-              while the rules are read too, with what it watches in place, so
-              nothing under it moves when they land. */}
-          <div className="relative animate-rise py-2 lg:py-6">
-            <AlertsPicture
-              kinds={HOST_KINDS}
-              rules={rules}
-              subjects={subjects}
-              channels={channelList}
-              title={on === 0 ? "No rules on" : plural(on, "rule")}
-              reach={
-                channelList.length === 0
-                  ? "telling nobody yet"
-                  : `telling ${plural(told, "channel")}`
-              }
-              waiting={waiting}
-              onAdd={(kind) => edit({ kind })}
-              // Five of its eight sources are named nowhere else on the page
-              // until a rule watches them, so a phone keeps their words.
-              phone="stack"
-            />
-          </div>
+          {/* Read while the rules are read too, with what it watches in
+              place, so nothing under it moves when they land. */}
+          <AlertsWatched
+            kinds={HOST_KINDS}
+            rules={rules}
+            subjects={subjects}
+            waiting={waiting}
+            onAdd={(kind) => edit({ kind })}
+          />
 
           <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:gap-x-10 [&>*]:min-w-0">
             <div className="min-w-0 space-y-8">
@@ -682,6 +668,7 @@ export function HostAlertsPage() {
                   ) : (
                     <ChannelTests
                       channels={channelList}
+                      rules={data ? rules : undefined}
                       error={channels.error && !channels.data ? channels.error : undefined}
                       onRetry={channels.refresh}
                       admin={admin}

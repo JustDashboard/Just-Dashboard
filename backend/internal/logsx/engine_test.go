@@ -1063,3 +1063,41 @@ func TestIsQueryLogReadsTheNameNotTheHost(t *testing.T) {
 		}
 	}
 }
+
+// Admits answers for one key alone: whether a line holding that value there
+// can pass that key's chips, whatever else it carries. A stack skips a
+// container whose service it rules out, so a wrong "no" loses lines.
+func TestFilterAdmitsByOneKey(t *testing.T) {
+	cases := []struct {
+		fields []string
+		value  string
+		want   bool
+	}{
+		{nil, "web", true},
+		{[]string{"service:db"}, "db", true},
+		{[]string{"service:db"}, "DB", true},
+		{[]string{"service:db"}, "web", false},
+		{[]string{"service:db", "service:web"}, "web", true},
+		{[]string{"service:db", "service:web"}, "worker", false},
+		{[]string{"service:!db"}, "db", false},
+		{[]string{"service:!db"}, "web", true},
+		{[]string{"service:~wor"}, "worker", true},
+		{[]string{"service:!*"}, "web", false},
+		// Another key's chips say nothing about the service.
+		{[]string{"status:>=500"}, "web", true},
+		{[]string{"status:>=500", "service:db"}, "web", false},
+	}
+	for _, c := range cases {
+		f, err := NewFilter(Filter{Fields: c.fields})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Admits("service", c.value); got != c.want {
+			t.Errorf("%v admits service %q = %v, want %v", c.fields, c.value, got, c.want)
+		}
+	}
+	var none *Filter
+	if !none.Admits("service", "web") {
+		t.Error("no filter admits everything")
+	}
+}

@@ -64,7 +64,7 @@ export function UserAvatar({
 
   if (src && broken !== src) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
+      // eslint-disable-next-line @next/next/no-img-element -- the avatar comes from the dashboard's API, behind the session: nothing for next/image
       <img
         data-slot="user-avatar"
         src={src}

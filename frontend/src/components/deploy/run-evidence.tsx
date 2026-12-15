@@ -22,7 +22,15 @@ import {
   Terminal,
   type Icon,
 } from "@/components/icons"
-import { bytes, plural, relativeTime, shortDigest, shortSha, timestamp } from "@/lib/format"
+import {
+  duration,
+  bytes,
+  plural,
+  relativeTime,
+  shortDigest,
+  shortSha,
+  timestamp,
+} from "@/lib/format"
 import {
   CODE,
   CodeBlock,
@@ -30,7 +38,6 @@ import {
   Digest,
   DockerfilePieces,
   JsonCode,
-  ShellWords,
   dockerfileLines,
 } from "@/components/code"
 import { tokenClass } from "@/components/logs/log-text"
@@ -53,7 +60,6 @@ import {
 } from "@/components/product-logo"
 import {
   StepMark,
-  formatDuration,
   frameworkLabel,
   sourceProduct,
   type ReleaseNodeState,
@@ -537,8 +543,8 @@ function FactValue({ name, value }: { name: string; value: unknown }) {
 
 function numberText(name: string, value: number) {
   if (/bytes$/i.test(name)) return bytes(value)
-  if (/millis$|ms$/i.test(name)) return formatDuration(value / 1000)
-  if (/seconds$/i.test(name)) return formatDuration(value)
+  if (/millis$|ms$/i.test(name)) return duration(value / 1000)
+  if (/seconds$/i.test(name)) return duration(Math.max(0, Math.round(value)))
   if (name === "releaseNumber") return `#${value}`
   return value.toLocaleString()
 }
@@ -662,8 +668,7 @@ function CheckRow({ check }: { check: Json }) {
       <span className="numeric ml-auto text-hint text-muted-foreground">
         {plural(checkAttemptCount(attempts), "attempt")}
         {typeof last?.statusCode === "number" && ` · ${last.statusCode}`}
-        {typeof last?.durationMillis === "number" &&
-          ` in ${formatDuration(last.durationMillis / 1000)}`}
+        {typeof last?.durationMillis === "number" && ` in ${duration(last.durationMillis / 1000)}`}
       </span>
     </li>
   )
@@ -732,6 +737,3 @@ function CommandBlock({ argv }: { argv: string[] }) {
 function quote(word: string) {
   return /[\s"'$`\\]/.test(word) ? `'${word.replaceAll("'", "'\\''")}'` : word
 }
-
-/** @deprecated import from `@/components/code` */
-export { CODE, ShellWords }

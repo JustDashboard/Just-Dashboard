@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestParseProcStat(t *testing.T) {
@@ -775,12 +777,17 @@ func TestProcNginxProcessesPlacesAStartOnTheWallClock(t *testing.T) {
 	}
 	cmd := exec.Command(binary, "-test.run=^TestNginxStandIn$")
 	cmd.Env = append(os.Environ(), nginxStandIn+"=1")
+	hold, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	before := time.Now()
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	after := time.Now()
 	t.Cleanup(func() {
+		hold.Close()
 		cmd.Process.Kill()
 		cmd.Wait()
 	})
@@ -816,12 +823,14 @@ func TestProcNginxProcessesPlacesAStartOnTheWallClock(t *testing.T) {
 const nginxStandIn = "JD_PROXYSVC_NGINX_STAND_IN"
 
 // TestNginxStandIn is a process named nginx when the test above runs this
-// binary under that name; on its own it does nothing.
+// binary under that name; on its own it does nothing. It runs until its stdin
+// ends, which the test that started it closes, or which ends when that test's
+// process dies, so it never outlives the test.
 func TestNginxStandIn(t *testing.T) {
 	if os.Getenv(nginxStandIn) == "" {
 		return
 	}
-	time.Sleep(30 * time.Second)
+	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
 // Against the real nginx, run in a private prefix: an edit nginx has not read
@@ -982,7 +991,23 @@ func TestLivePendingKeepsTheLoadAcrossAWorkerKilled(t *testing.T) {
 	if len(killed) == 0 {
 		t.Fatal("no worker to kill")
 	}
-	time.Sleep(1100 * time.Millisecond)
+	// The kill comes once the load is older than the burst in which nginx forks
+	// a load's workers, as a crash in use does: a respawn inside togetherTicks
+	// of the load is one the start times alone would put with it, and only the
+	// error log may tell the two apart. The tick count is the kernel's
+	// boot-time clock, the one /proc dates a process's start by.
+	_, loadTicks, err := ParseGeneration(p.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the load to outlast nginx's fork of its workers", func() bool {
+		var boot unix.Timespec
+		if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &boot); err != nil {
+			t.Fatal(err)
+		}
+		now := uint64(boot.Sec)*clockTicks + uint64(boot.Nsec)*clockTicks/uint64(time.Second)
+		return now > loadTicks+togetherTicks
+	})
 	for _, pid := range killed {
 		if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 			t.Fatal(err)

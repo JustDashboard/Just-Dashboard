@@ -140,10 +140,10 @@ const serverOrigin = () => ""
  * The page opens on its identity line in every state, then the one thing
  * the state needs: setting up the App (an administrator), connecting an
  * account, reconnecting one GitHub stopped accepting, or the account's
- * access strip, toolbar and list. Filters are kept in the session under the
- * key the repository page's rail reads (`GITHUB_LIST_FILTERS_KEY`), so the
- * rail is the list the reader left. Nothing here polls: GitHub's rate limit
- * is the reader's own, so the list is read on arrival and on Refresh.
+ * access strip, toolbar and list. Filters are kept in the session
+ * (`GITHUB_LIST_FILTERS_KEY`), so coming back from a repository's page finds
+ * the list as the reader left it. Nothing here polls: GitHub's rate limit is
+ * the reader's own, so the list is read on arrival and on Refresh.
  */
 export function GitHubListPage() {
   const { can } = useAuth()

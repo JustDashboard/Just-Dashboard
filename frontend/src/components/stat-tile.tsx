@@ -19,19 +19,18 @@ import { Meter } from "@/components/meter"
  * hairline between neighbours that keeps them from running together.
  *
  * A reading is said in words first (D4): a `ReadingLine`, a fact on the
- * identity line or a node of the picture. A tile stays only in a headline set
- * that is read across as a table (§15 pass 2), and each of its tiles carries
- * a sparkline or a meter and its tone:
+ * identity line or a sentence. Since 14 Dec 2026 (#724) one headline set is
+ * left that is read across as a table, each of its tiles with a trend and its
+ * tone: the Security pages' day counts, as `StatButton`s that narrow the log
+ * (`security/day-counts.tsx`, approved by the operator on 13 Dec 2026, #717).
+ * Metrics' five readings, a container's and a network's readings, a process's,
+ * a project's Runtime, a log's Insights, a run's Railpack step, a schedule's
+ * and a service's exposure were tiles until then and are reading lines or
+ * sentences now; a project's Overview and the host's never carried any.
  *
- * - Metrics' five readings (processor, memory, load, network, disks), which a
- *   reader compares in one sweep before choosing a chart;
- * - a container's page, its readings and its usage against its quota (the
- *   Docker overview held a band of them until 0.8.7, and none since);
- * - a log lens's counts, as `StatButton`s that narrow the log.
- *
- * Every other row of tiles is a page waiting for its pass, and a project's
- * Overview and the host's carry none. A tile that is a destination is a
- * `Link` around a `StatTile`; `StatLink`, which drew that, went in 0.9.0.
+ * A new row of tiles is an exception the standard names before it is built.
+ * A tile that is a destination is a `Link` around a `StatTile`; `StatLink`,
+ * which drew that, went in 0.9.0.
  */
 export function StatTile({
   label,
@@ -146,36 +145,67 @@ export function TileBand({ center, children }: { center?: boolean; children?: Re
  * same reason a link's is an arrow — a tile that washes on hover and says
  * nothing of what a press does is a surface that only reacts. `pressed` is
  * the figure's filter being the one on screen.
+ *
+ * `over` lays an empty press over the tile instead of wrapping it, for a
+ * `label` that says every word the tile shows. A `StatTile`'s parts are
+ * blocks with no space between them, so the words a wrapping press shows run
+ * together ("Errors2") and no name can contain them (axe's
+ * `label-content-name-mismatch`, WCAG 2.5.3). The tile is hidden from the
+ * accessibility tree then, because the name already says it.
  */
 export function StatButton({
   label,
   pressed,
   onClick,
+  over,
   children,
 }: {
   label: string
   pressed?: boolean
   onClick: () => void
+  over?: boolean
   children: React.ReactNode
 }) {
+  // A column, not a block: a button centres its content vertically, so a
+  // tile with no trend beside one with a trend sat half a line lower.
+  const column =
+    "group relative flex h-full w-full min-w-0 flex-col text-left [&_[data-slot=stat-tile]>p:last-child]:pr-5"
+  const funnel = (
+    <Filter
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute right-4 bottom-4 size-3.5 text-muted-foreground",
+        pressed ? "text-foreground" : cn(rowReveal(), "peer-focus-visible:opacity-100"),
+      )}
+    />
+  )
+  if (over) {
+    return (
+      <div className={column}>
+        <div aria-hidden className="flex h-full min-w-0 flex-col">
+          {children}
+        </div>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={label}
+          aria-pressed={pressed}
+          className="peer absolute inset-0 focus-ring-inset"
+        />
+        {funnel}
+      </div>
+    )
+  }
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       aria-pressed={pressed}
-      // A column, not a block: a button centres its content vertically, so a
-      // tile with no trend beside one with a trend sat half a line lower.
-      className="group relative flex h-full w-full min-w-0 flex-col text-left focus-ring-inset [&_[data-slot=stat-tile]>p:last-child]:pr-5"
+      className={cn(column, "focus-ring-inset")}
     >
       {children}
-      <Filter
-        aria-hidden
-        className={cn(
-          "absolute right-4 bottom-4 size-3.5 text-muted-foreground",
-          pressed ? "text-foreground" : rowReveal(),
-        )}
-      />
+      {funnel}
     </button>
   )
 }

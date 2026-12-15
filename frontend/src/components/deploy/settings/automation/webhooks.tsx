@@ -173,8 +173,8 @@ function draftOf(trigger: DeploymentTrigger): WebhookDraft {
 
 /**
  * The Add and Edit sheet's state, held by the page rather than by the sheet,
- * so the picture's rings, the previews' "Turn on previews" and the section's
- * own button all open the one sheet — and so a revision bump that re-reads
+ * so the previews' "Turn on previews" and the section's own button both open
+ * the one sheet — and so a revision bump that re-reads
  * the configuration under it never empties a half-filled form.
  */
 export function useWebhookSheet(source: SourceHint) {
@@ -345,7 +345,7 @@ export function Webhooks({
   const disabled = list.filter((trigger) => !trigger.enabled).length
 
   // How many, and how many are off, as one line. Each card names its own
-  // repository, and the picture above already draws the branch that deploys
+  // repository, and the line above already names the branch that deploys
   // it by itself, so the head no longer says either. With none yet there is
   // nothing to count: the senders below are the section.
   return (
@@ -496,7 +496,7 @@ function DeliveryFact({ trigger }: { trigger: DeploymentTrigger }) {
  * One line, so the verbs stand on the card's middle: the strip, the paths and
  * the preview address were a second band under the name, which left the verbs
  * level with the name over an empty corner. The address went rather than
- * moved — the picture above and the previews' own head both draw it. The
+ * moved — the previews' own head says it. The
  * strip keeps fourteen squares' width however few it holds, so down a list
  * the strips are one column and the states end on one edge. A column too
  * narrow for that line keeps a second one for the readings and the strip, and
@@ -837,7 +837,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
       <div className="space-y-3">
         <DeliveryStrip recent={[...log].reverse()} />
         {/* The sheet's body pads 16px, not the page's 20. */}
-        <ChipStrip role="group" aria-label="Show deliveries" className="max-sm:-mx-4 max-sm:px-4">
+        <ChipStrip role="group" aria-label="Show deliveries" className="max-sm:[--strip-edge:1rem]">
           {FILTERS.map((item) => (
             <FilterChip
               key={item.key}

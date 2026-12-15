@@ -185,6 +185,7 @@ func (s *Service) PreviewPlan(ctx context.Context, plan FirewallPlan, callerIP s
 // taken back in reverse — added rules removed, removed rules written again
 // where they were — and the review says which steps did what.
 func (s *Service) ApplyPlan(ctx context.Context, plan FirewallPlan, callerIP string) (*PlanReview, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Editable })
 	if err != nil {
 		return nil, err

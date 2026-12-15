@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useMemo } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -24,7 +25,7 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { containerHref, containerWindow, trafficHref } from "./address"
 import { DetailPage, useSiblingSteps } from "@/components/detail-page"
 import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
@@ -332,7 +333,7 @@ function ContainerBody({
 
   return (
     <>
-      <NetworkReadWarning
+      <StaleNotice
         error={d ? detail.error : undefined}
         refresh={detail.refresh}
         lastSuccess={detail.lastSuccess}

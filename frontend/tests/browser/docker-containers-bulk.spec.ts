@@ -85,13 +85,15 @@ test("Restart reaches what runs, lets go of the choice, and hands the keyboard t
   await expect(nameOf(page, "shop-api")).toBeFocused()
 
   // Opened at once, the container's page is not handed this page's landing:
-  // its rail's search is the next page's first control, not the reader's.
+  // no field on the next page takes the keyboard the reader pressed Enter with.
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]+/)
-  const rail = page.locator("[data-slot=container-rail]")
-  await expect(rail).toBeVisible()
+  await expect(page.locator("[data-slot=page-context]")).toBeVisible()
+  // Fixed wait for a non-event: no field on the next page takes the keyboard.
   await page.waitForTimeout(1_000)
-  await expect(rail.getByPlaceholder("Name, image or project")).not.toBeFocused()
+  expect(
+    await page.evaluate(() => Boolean(document.activeElement?.matches("input, textarea"))),
+  ).toBe(false)
 })
 
 test("Clear and Escape let go from the bar, and the keyboard lands on the list", async ({
@@ -359,11 +361,10 @@ test("a row's wash stays while its menu is open, and a press in the menu on a ph
   const ground = () => web.evaluate((el) => getComputedStyle(el).backgroundColor)
   // The row's ground once its colour transition has run out.
   const settled = async () => {
-    for (;;) {
-      const before = await ground()
-      await page.waitForTimeout(250)
-      if ((await ground()) === before) return before
-    }
+    await web.evaluate((el) =>
+      Promise.allSettled(el.getAnimations().map((animation) => animation.finished)),
+    )
+    return ground()
   }
   // The wash the pointer gives the row, and the row at rest.
   await web.hover()
@@ -417,7 +418,8 @@ test("a big fleet is asked once about an id nobody names, environments only, a b
   // Opening a container asks nobody again: the tab knows every project answered.
   await nameOf(page, "jd-e999-r1").click()
   await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]{64}/)
-  await expect(page.locator("[data-slot=container-rail]")).toContainText("jd-e999-r1")
+  await expect(page.locator("[data-slot=page-context]")).toBeVisible()
+  // Fixed wait for a non-event: opening a container asks nobody again.
   await page.waitForTimeout(1_500)
   expect(mocks.lookups.length).toBe(projects.length)
 })
@@ -511,6 +513,8 @@ test("a fleet that keeps failing is asked again five times, then waits for the n
   // Ten minutes, a minute at a time: the waits double from five seconds to thirty.
   for (let minute = 0; minute < 10; minute++) {
     await page.clock.runFor(60_000)
+    // Fixed wait: the reads a minute of the fake clock starts are real requests; how many land is
+    // what is counted.
     await page.waitForTimeout(100)
   }
   // The first read and five more; without the cap, one every thirty seconds.
@@ -563,6 +567,43 @@ test("the dashboard under a project of another name is still left out, and is no
   )
   await dialog.getByRole("button", { name: "Stop 2" }).click()
   await expect.poll(() => [...mocks.actions].sort()).toEqual(["solo/stop", "tools-worker-1/stop"])
+})
+
+// Known to the server by the data directory its backend mounts, which
+// nothing listed says: no role label, images of its own name, a project of
+// another name. The listing carries the server's word (`own`), and the list
+// holds the dashboard to it, as the Stacks pages withhold its verbs.
+test("a dashboard only the server knows is left out of the bulk verbs too", async ({ page }) => {
+  const containers = [
+    box("ops-panel-api-1", 1, {
+      image: "registry.example.com/ops/panel:3",
+      composeStack: "ops-panel",
+      composeService: "api",
+      own: true,
+    }),
+    box("ops-panel-web-1", 2, {
+      image: "registry.example.com/ops/web:3",
+      composeStack: "ops-panel",
+      composeService: "web",
+      own: true,
+    }),
+    box("tools-worker-1", 3, { composeStack: "tools", composeService: "worker" }),
+  ]
+  const mocks = await mockBulkHost(page, { containers })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+  await expect(
+    row(page, "ops-panel-web-1").getByRole("button", {
+      name: /only the Just Dashboard containers/,
+    }),
+  ).toBeVisible()
+
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await bar(page).getByRole("button", { name: "Stop 1 container", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("left out: ops-panel-api-1, ops-panel-web-1")
+  await dialog.getByRole("button", { name: "Stop 1" }).click()
+  await expect.poll(() => mocks.actions).toEqual(["tools-worker-1/stop"])
 })
 
 // How the backend starts its siblings beside itself: to update the

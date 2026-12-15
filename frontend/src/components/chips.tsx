@@ -63,7 +63,12 @@ export function FilterChip({
 // How far the strip reaches past its box on a phone: the page's own inset, so
 // the chip cut at the edge is cut by the screen. `--page-inset` is the page's
 // gutter; until the page names it, the 20px Page draws below `md`.
-const BLEED = "max-sm:-mx-[var(--page-inset,1.25rem)] max-sm:px-[var(--page-inset,1.25rem)]"
+// `--strip-edge` names it, so the first and last chips' press boxes can reach
+// into it under a finger (globals.css); a caller that bleeds by another amount
+// names that instead of its own margin and padding, and one that pads its own
+// ends (`bleed={false}` in a bar) names the padding.
+const BLEED =
+  "max-sm:[--strip-edge:var(--page-inset,1.25rem)] max-sm:-mx-[var(--strip-edge)] max-sm:px-[var(--strip-edge)]"
 
 /**
  * A run of `FilterChip`s.
@@ -81,21 +86,44 @@ const BLEED = "max-sm:-mx-[var(--page-inset,1.25rem)] max-sm:px-[var(--page-inse
  * sources sat flush on the first certificate. The ring is drawn inside the chip
  * on a phone instead.
  *
+ * It scrolls sideways only. A scroller that scrolls one way scrolls the other
+ * too unless told not to, and under a finger a chip's 44px press box
+ * (`hit-area`) reaches 8px past its 28px face: the strip moved up and down
+ * under a thumb that swiped it along. The strip clipped that reach and still
+ * held the part below as content, 36px of scroller showing 28, so a focused
+ * chip scrolled into view could lift its row by 8px, and a chip pressed only
+ * as its face. Under a finger the strip makes the room itself, and lets a
+ * swipe start anywhere on its line (`[data-chip-strip]` in globals.css): the
+ * same 28px in the layout, 44px for every press box, and a chip's face over
+ * every neighbour's press box. It sets its own position, vertical padding and
+ * top margin there, so a strip that wants space around it, or to stick or
+ * hide, stands in a box that does.
+ *
+ * Its chips stand 6px apart; a caller that spaces them wider sets
+ * `--strip-gap`, which is what a finger's press boxes reach across, rather
+ * than a `gap-x-*` of its own.
+ *
  * `bleed={false}` keeps the strip in its box, for a strip inside a form, a
  * dialog or a pane, which has no page gutter to reach into.
+ *
+ * `oneLine` keeps it one scrolling line from `sm` up too, for a strip in a
+ * bar beside other controls (a log's lens, a statement list, the request
+ * log).
  */
 export function ChipStrip({
   bleed = true,
+  oneLine = false,
   className,
   ...props
-}: React.ComponentProps<"div"> & { bleed?: boolean }) {
+}: React.ComponentProps<"div"> & { bleed?: boolean; oneLine?: boolean }) {
   return (
     <div
+      data-chip-strip=""
       className={cn(
-        "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden",
+        "flex min-w-0 [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",
         bleed && BLEED,
-        "sm:flex-wrap sm:overflow-visible",
+        oneLine ? "sm:flex-nowrap sm:overflow-x-auto" : "sm:flex-wrap sm:overflow-visible",
         className,
       )}
       {...props}

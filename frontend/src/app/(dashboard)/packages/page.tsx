@@ -27,8 +27,8 @@ import { InstallPanel } from "@/components/packages/install-panel"
 import { upgradeDescription } from "@/components/packages/upgrade-description"
 import { PackageLogView } from "@/components/packages/log-view"
 import { OriginFact, PackageMark, VersionTo, managerProduct } from "@/components/packages/marks"
-import { SoftwareBand } from "@/components/packages/software-band"
-import { packageHref, softwareName } from "@/components/packages/inventory"
+import { SoftwareMenu } from "@/components/packages/software-menu"
+import { packageHref } from "@/components/packages/inventory"
 import { usePackageFilter } from "@/components/packages/use-package-filter"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
@@ -39,7 +39,7 @@ import { platformProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -61,8 +61,11 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * Reading register, design-system §15. The four summary tiles each moved to
  * what they describe: installed to the identity and view count, by-hand and
  * dependencies to scope chips, updates to their queue and view, and disk use
- * to the software band. Like Processes, the band answers who, and pressing a
- * software group narrows the whole inventory, including its dependencies.
+ * to the identity line's installed size and the Software menu, which lists
+ * the software groups largest first and narrows the whole inventory to one,
+ * including its dependencies. The On disk and Updates waiting band went in
+ * December 2026 with `BarReading` (#722): what is waiting is the line's
+ * verdict and the Updates view, and its upgrades are the menu's.
  */
 
 /** Rows rendered at once. See the footer below for why there is a cap at all. */
@@ -239,6 +242,12 @@ function PackagesPage({ asked }: { asked: string | null }) {
 
   const upgradeCount = data?.upgradeCount ?? 0
   const securityCount = data?.securityCount ?? 0
+  // What the inventory takes on disk, as the line's fact: the manager's own
+  // total where it reports one, or the packages' sizes summed.
+  const installedSize = Math.max(
+    (data?.packages ?? []).reduce((n, p) => n + Math.max(p.size ?? 0, 0), 0),
+    data?.totalSize ?? 0,
+  )
   const reread = () => {
     inventory.refresh()
     updates.refresh()
@@ -313,23 +322,12 @@ function PackagesPage({ asked }: { asked: string | null }) {
             }
             state={
               <>
-                {report?.rebootRequired ? (
-                  <Status verdict="warning" label="Reboot required" className="text-body" />
-                ) : securityCount > 0 ? (
-                  <Status
-                    verdict="warning"
-                    label={`${securityCount} security update${securityCount === 1 ? "" : "s"}`}
-                    className="text-body"
-                  />
-                ) : upgradeCount > 0 ? (
-                  <Status
-                    verdict="notice"
-                    label={`${upgradeCount} update${upgradeCount === 1 ? "" : "s"} waiting`}
-                    className="text-body"
-                  />
-                ) : (
-                  <Status verdict="ok" label="Up to date" className="text-body" />
-                )}
+                <UpdatesVerdict
+                  reboot={Boolean(report?.rebootRequired)}
+                  failed={Boolean(updates.error || report?.error)}
+                  security={securityCount}
+                  waiting={upgradeCount}
+                />
                 <RecentJobs kinds={["updates.", "packages."]} onOpen={console_.open} />
               </>
             }
@@ -360,6 +358,9 @@ function PackagesPage({ asked }: { asked: string | null }) {
                 <Fact className="numeric font-medium text-foreground">
                   {data.packages.length.toLocaleString()} packages
                 </Fact>
+                {installedSize > 0 && (
+                  <Fact className="numeric">{bytes(installedSize)} installed</Fact>
+                )}
                 {data.indexAge && (
                   <Fact className={cn(indexStale && "text-warning")}>
                     index refreshed {relativeTime(data.indexAge)}
@@ -383,26 +384,6 @@ function PackagesPage({ asked }: { asked: string | null }) {
             // The verbs' place, so on a phone the line holds the row they land on.
             menu={false}
             facts={<span>&nbsp;</span>}
-          />
-        )}
-
-        {(!data || data.available) && (
-          <SoftwareBand
-            inventory={data}
-            report={report}
-            error={updates.error}
-            selected={software}
-            onSelect={(key) => {
-              setSoftware(key)
-              setScope("all")
-              setFilter("")
-              choose("installed")
-            }}
-            onInspect={open}
-            onUpdates={() => choose("updates")}
-            onUpgrade={upgrade}
-            canUpgrade={Boolean(canUpgrade)}
-            busy={applying}
           />
         )}
 
@@ -477,36 +458,36 @@ function PackagesPage({ asked }: { asked: string | null }) {
               the brand underline says where you are, and the label stays
               ink. It is drawn while the inventory is still out, so the views
               land under a strip that is already there. */}
-            <nav
-              aria-label="Package views"
+            <ViewTabs
+              mode="navigation"
+              size="md"
+              label="Package views"
               className="flex gap-1 overflow-x-auto border-b border-hairline"
-            >
-              {VIEWS.map((entry) => (
-                <button
-                  key={entry.key}
-                  type="button"
-                  aria-pressed={view === entry.key}
-                  onClick={() => choose(entry.key)}
-                  className={tabClasses(view === entry.key, "h-10")}
-                >
-                  {entry.label}
-                  {data && (entry.key === "updates" || entry.key === "installed") && (
-                    <span
-                      className={cn(
-                        "numeric text-hint font-medium",
-                        entry.key === "updates" && securityCount > 0
-                          ? "text-warning"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {entry.key === "installed"
-                        ? data.packages.length.toLocaleString()
-                        : upgradeCount}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
+              value={view}
+              onValueChange={choose}
+              views={VIEWS.map((entry) => ({
+                key: entry.key,
+                label: (
+                  <>
+                    {entry.label}
+                    {data && (entry.key === "updates" || entry.key === "installed") && (
+                      <span
+                        className={cn(
+                          "numeric text-hint font-medium",
+                          entry.key === "updates" && securityCount > 0
+                            ? "text-warning"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {entry.key === "installed"
+                          ? data.packages.length.toLocaleString()
+                          : upgradeCount}
+                      </span>
+                    )}
+                  </>
+                ),
+              }))}
+            />
 
             {!data && <LoadingPanel />}
 
@@ -557,15 +538,19 @@ function PackagesPage({ asked }: { asked: string | null }) {
                       Behind <ChipCount>{upgradeCount}</ChipCount>
                     </FilterChip>
                   </div>
-                  {software && (
-                    <FilterChip
-                      selected
-                      onClick={() => setSoftware("")}
-                      aria-label="Clear software filter"
-                    >
-                      {softwareName(software)} ×
-                    </FilterChip>
-                  )}
+                  <SoftwareMenu
+                    packages={data.packages}
+                    software={software}
+                    onSoftware={(key) => {
+                      setSoftware(key)
+                      // A software group is its dependencies too, so it reads
+                      // over everything, and a search would hide some of it.
+                      if (key) {
+                        setScope("all")
+                        setFilter("")
+                      }
+                    }}
+                  />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -754,6 +739,28 @@ function PackagesPage({ asked }: { asked: string | null }) {
       </Page>
     </Workspace>
   )
+}
+
+/** What the host owes, the line's verdict: the worst of a reboot, a failed read and what waits. */
+function UpdatesVerdict(props: {
+  reboot: boolean
+  failed: boolean
+  security: number
+  waiting: number
+}) {
+  const { reboot, failed, security, waiting } = props
+  // The inventory's own count would say "Up to date" over a report that
+  // could not be read; the Updates view says why.
+  const [verdict, label] = reboot
+    ? (["warning", "Reboot required"] as const)
+    : failed
+      ? (["warning", "Could not read updates"] as const)
+      : security > 0
+        ? (["warning", `${security} security update${security === 1 ? "" : "s"}`] as const)
+        : waiting > 0
+          ? (["notice", `${waiting} update${waiting === 1 ? "" : "s"} waiting`] as const)
+          : (["ok", "Up to date"] as const)
+  return <Status verdict={verdict} label={label} className="text-body" />
 }
 
 /** A package as the software it is, then its name: the way into its page. */

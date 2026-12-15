@@ -41,15 +41,10 @@ func QueryInt(r *http.Request, name string, def, lo, hi int) (int, error) {
 	return queryInt(r.URL.Query(), name, def, lo, hi)
 }
 
-// QueryTime reads an RFC 3339 instant. ok is false when the parameter is absent
-// or empty; a value that is there and is not an instant is refused, so a time
-// filter is applied or the request fails, and is never quietly left out.
-func QueryTime(r *http.Request, name string) (at time.Time, ok bool, err error) {
-	return queryTime(r.URL.Query(), name)
-}
-
-// QueryTimeOf is QueryTime over values a helper was handed in place of the
-// request.
+// QueryTimeOf reads an RFC 3339 instant from values a helper was handed in
+// place of the request. ok is false when the parameter is absent or empty; a
+// value that is there and is not an instant is refused, so a time filter is
+// applied or the request fails, and is never quietly left out.
 func QueryTimeOf(values url.Values, name string) (at time.Time, ok bool, err error) {
 	return queryTime(values, name)
 }
@@ -106,7 +101,8 @@ func (q *QueryReader) Int(name string, def, lo, hi int) int {
 	return v
 }
 
-// Time is QueryTime, the zero time when the parameter is absent.
+// Time is QueryTimeOf over the reader's values, the zero time when the
+// parameter is absent.
 func (q *QueryReader) Time(name string) time.Time {
 	at, _, err := queryTime(q.values, name)
 	if err != nil {

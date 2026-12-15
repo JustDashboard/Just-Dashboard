@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { get, post } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
@@ -15,7 +16,7 @@ import {
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { OptionList, OptionRow } from "@/components/form"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -83,7 +84,7 @@ export function CongestionPanel({
           </div>
         )}
         {view.data && (
-          <NetworkReadWarning
+          <StaleNotice
             error={view.error}
             refresh={view.refresh}
             lastSuccess={view.lastSuccess}

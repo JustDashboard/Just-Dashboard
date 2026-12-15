@@ -1,9 +1,10 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { plural } from "@/lib/format"
 import type { ContainerTraffic, NetworkLink } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import type { LiveTraffic } from "@/components/network/use-live-traffic"
@@ -65,7 +66,7 @@ export function Bandwidth({
         />
         <PanelBody className="flex flex-col gap-6">
           {links.data && (
-            <NetworkReadWarning
+            <StaleNotice
               error={links.error}
               refresh={links.refresh}
               lastSuccess={links.lastSuccess}
@@ -73,7 +74,7 @@ export function Bandwidth({
             />
           )}
           {span === "live" && live.error && live.now > 0 && (
-            <NetworkReadWarning
+            <StaleNotice
               error={live.error}
               refresh={live.refresh}
               lastSuccess={live.lastSuccess}

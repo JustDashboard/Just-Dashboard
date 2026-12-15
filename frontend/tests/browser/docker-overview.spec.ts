@@ -184,6 +184,23 @@ test("the overview opens on the engine and its verdict, with no tiles, band, pic
   expect(reads.filter((path) => /\/api\/v1\/docker\/(networks|volumes)\//.test(path))).toEqual([])
 })
 
+// The Stacks list says Failing where a service is (crashed, killed for memory,
+// failing its check); the overview's cards read the same word, first.
+test("a compose project with a failing service reads Failing, as the Stacks list says it", async ({
+  page,
+}) => {
+  await mockDockerEngine(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  const monitoring = projects.filter({ hasText: "monitoring" })
+  await expect(monitoring.locator("[data-stack-state]")).toContainText("Failing")
+  await expect(monitoring).not.toContainText("Degraded")
+  await expect(projects.first().locator("[data-stack-state]")).toContainText("Failing")
+})
+
 // The operator, 30 Nov 2026: "remove the arrows on all of them … it's self
 // explanatory that you can click it". The compose projects' cards too.
 test("no card or row on the overview draws an arrow", async ({ page }) => {
@@ -297,6 +314,7 @@ test("the cards keep their order while the readings move", async ({ page }) => {
   const first = await settledNames(page)
   expect(first.slice(2, 4)).toEqual(["Open monitoring-prometheus", "Open shop-db"])
   for (let at = 0; at < 24; at++) {
+    // Fixed wait for a non-event: no card swaps places over a dozen frames.
     await page.waitForTimeout(100)
     expect(await names(page)).toEqual(first)
   }
@@ -359,6 +377,7 @@ test("the head says it when the readings stop arriving, and the dots stop breath
   // The last frame stays on the cards; it is the head that says it is old.
   await expect(prometheus).toContainText("890.0 MB")
   // Through the retries that follow, each opened and closed without a frame.
+  // Fixed wait for a non-event: the retries draw no frame.
   await page.waitForTimeout(6_000)
   const said = await page.evaluate(
     () =>
@@ -500,6 +519,7 @@ test("a reconnect early in a hang keeps the feed's pace", async ({ page }) => {
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
   await expect.poll(() => beats, { timeout: 15_000 }).toBe(4)
   // Three seconds into the hang the connection drops, and comes straight back.
+  // Fixed wait: the drop is timed three seconds into the hang; the time is what the test sets up.
   await page.waitForTimeout(Math.max(0, lastAt + 3_000 - Date.now()))
   await first!.close()
   await expect.poll(() => backAt, { timeout: 10_000 }).toBeGreaterThan(0)
@@ -545,6 +565,7 @@ test("a feed that beats slowly is not read as stopped", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
   await expect(card(page, "monitoring-prometheus")).toContainText("890.0 MB", { timeout: 15_000 })
+  // Fixed wait for a non-event: a slow, healthy feed is never said to have stopped.
   await page.waitForTimeout(25_000)
   expect(
     await page.evaluate(() => (window as unknown as { staleAt?: number }).staleAt),
@@ -765,6 +786,7 @@ test("Activity says it when its events stop arriving", async ({ page }) => {
   await socket!.close()
   await expect(head(page, "Activity")).toHaveText("Not updating", { timeout: 10_000 })
   // Through the retries that follow, once said it stays.
+  // Fixed wait for a non-event: "Not updating" stays through the retries.
   await page.waitForTimeout(5_000)
   const said = await page.evaluate(
     () => (window as unknown as { activitySaid: string[] }).activitySaid,
@@ -1092,7 +1114,9 @@ for (const width of [1280, 390]) {
     await expect(shop.getByRole("img", { name: /worker killed for memory/ })).toHaveCount(
       width === 390 ? 0 : 1,
     )
-    await expect(shop).toContainText("Partially running")
+    // A service killed for memory makes the project Failing, as the Stacks list says it.
+    await expect(shop).toContainText("Failing")
+    await expect(shop).not.toContainText("Partially running")
     await shop.getByRole("link", { name: "Open shop" }).click()
     await expect(page).toHaveURL(/\/docker\/stacks\/shop$/, NAVIGATION)
   })
@@ -1110,6 +1134,26 @@ test("a container the dashboard runs for a feature is drawn as the dashboard", a
   await page.goto("/docker")
   await expect(card(page, "shop-db").locator("[data-slot=dashboard-mark]")).toBeVisible()
   await expect(card(page, "shop-worker").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
+})
+
+// Known to the server by the data directory it mounts, which nothing listed
+// here says: drawn as the dashboard, as the Stacks list and its page draw it.
+test("a project the server says is the dashboard's own is drawn as the dashboard", async ({
+  page,
+}) => {
+  const stacks = DOCKER_STACKS.map((stack, i) => (i === 2 ? { ...stack, own: true } : stack))
+  await mockDockerEngine(page, { stacks })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  const named = (name: string) =>
+    projects.filter({ has: page.getByRole("link", { name: `Open ${name}` }) })
+  await expect(
+    named(DOCKER_STACKS[2].name).locator("[data-slot=dashboard-mark]:visible"),
+  ).toHaveCount(1)
+  await expect(named("shop").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
 })
 
 // Every compose-installed client has the dashboard's own project: on a phone
@@ -1293,6 +1337,76 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("the cleanup names what a choice takes with it", async ({ page }) => {
+  await mockDockerEngine(page, { disk: WORTH_A_SWEEP })
+  const category = (key: string, label: string, items: number, recommended: boolean) => ({
+    key,
+    label,
+    items,
+    reclaimable: items * 100 * MB,
+    recommended,
+    destroys: false,
+    cost: "It comes back.",
+    examples: [],
+  })
+  await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+    route.fulfill({
+      json: {
+        categories: [
+          category("unused-images", "Images no container is using", 3, false),
+          category("dangling-images", "Untagged images", 2, true),
+          category("containers", "Stopped containers", 1, true),
+        ],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const cleanup = page
+    .locator("[data-slot=panel]")
+    .filter({ has: page.getByRole("heading", { name: "Docker cleanup" }) })
+  const untagged = cleanup.getByRole("checkbox", { name: /Untagged images/ })
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeEnabled()
+  // As offered, the containers go before the untagged images' prune, so an untagged image only
+  // they use goes too. Whether there is one the preview cannot say, so the row says nothing
+  // beside its name and the confirm says it as a possibility.
+  await expect(cleanup.getByText("and their images", { exact: true })).toHaveCount(0)
+  await cleanup.getByRole("button", { name: /Reclaim/ }).click()
+  await expect(page.getByRole("dialog")).toContainText(
+    "Any untagged image only the stopped containers use goes with them.",
+  )
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await untagged.click()
+  // The unused images' prune takes the untagged too: chosen with them, and held.
+  await cleanup.getByRole("checkbox", { name: /Images no container is using/ }).click()
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeDisabled()
+  await expect(cleanup.getByText("with the unused", { exact: true })).toBeVisible()
+  // The containers go first, so the images they were made from go with the unused: said in the row.
+  await expect(cleanup.getByText("and their images", { exact: true })).toBeVisible()
+  await expect(cleanup.getByRole("button", { name: /Reclaim 600\.0 MB/ })).toBeVisible()
+  await cleanup.getByRole("button", { name: /Reclaim/ }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Untagged images")
+  await expect(dialog).toContainText(
+    "The images the stopped containers were made from go with them.",
+  )
+  await expect(dialog).not.toContainText("Any untagged image")
+  // The untagged the reader unticked go too, and the request says so rather than leaving it
+  // to the server's `prune -a`.
+  const sent: string[][] = []
+  await page.route("**/api/v1/docker/cleanup", (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    sent.push((route.request().postDataJSON() as { categories: string[] }).categories)
+    return route.fulfill({ json: { reports: [], reclaimed: 600 * MB } })
+  })
+  await dialog.getByRole("button", { name: "Remove" }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect([...sent[0]].sort()).toEqual(["containers", "dangling-images", "unused-images"])
+})
+
 test("a server with nothing on it teaches rather than reports", async ({ page }) => {
   await mockDockerEngine(page, { containers: [], stacks: [] })
   let land!: () => void
@@ -1375,4 +1489,24 @@ test("containers that cannot be read leave the page on Docker's line with a way 
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(cards(page)).toHaveCount(5)
   await expect(identity).toContainText("10 of 12 containers running")
+})
+
+// The Stacks page, its rail and the overview read the stacks in one order:
+// a stack with a failing service first, then running, stopped and never
+// deployed, each by name.
+test("the compose projects stand failing first, as the Stacks page orders them", async ({
+  page,
+}) => {
+  await mockDockerEngine(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  await expect(projects).toHaveCount(DOCKER_STACKS.length)
+  const names = () =>
+    projects.evaluateAll((all) =>
+      all.map((each) => each.querySelector("a[aria-label^='Open ']")!.getAttribute("aria-label")),
+    )
+  await expect.poll(names).toEqual(["Open monitoring", "Open shop", "Open automation", "Open blog"])
 })

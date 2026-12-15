@@ -11,7 +11,7 @@ Motion says one of four things, and nothing moves to decorate.
 | indeterminate | `jd-sweep` | `animate-sweep`, drawn by one `Sweep` (`components/loading.tsx`) | a wait that cannot say how far it has got |
 | level crossed | `jd-drill` | `animate-drill` | the rail drilling into a section and back |
 
-The library marks (`jd-beam`, `jd-beam-back`, `jd-wire`, `jd-shimmer`, `agent-caret`,
+The library marks (`jd-beam`, `jd-beam-back`, `jd-shimmer`, `agent-caret`,
 `agent-attention`, `BorderBeam`, `NumberTicker`) say *live* and *arrived* at the scale of a word or
 a wire. `animate-pulse` is a skeleton's and nothing else's.
 
@@ -100,7 +100,7 @@ containers reads as twenty things blinking for attention — `breathe` leaves th
 moves only the air around it, so the column still scans as "all green" at a glance.
 
 **Live is a claim about the data, not a decoration.** `StatusDot`'s `live` prop belongs to a row fed
-by an open socket, and `BarReading`'s to a bar fed by one. A polled figure is not live, and marking it
+by an open socket, and a `LiveFigure` to a figure fed by one. A polled figure is not live, and marking it
 so is the interface lying about how fresh its numbers are.
 
 Nothing here needs a `motion-reduce:` guard. The rule lives once at the root of `globals.css` and
@@ -137,8 +137,7 @@ above:
   fleet's in-progress rows carry the sweeping release path and the lit stage instead); the
   in-flight card on the Overview; a channel while its test is out and a
   credential while its probe runs; a candidate service during a release, a backup job taking a
-  backup (on /backups as well as on a deployment's pages, with the protection picture's wires
-  pulsing and its middle naming the job), a game command waiting on its reply; a webhook whose delivery's run is building, a
+  backup (on /backups as well as on a deployment's pages and the job's own page), a game command waiting on its reply; a webhook whose delivery's run is building, a
   schedule firing, a preview environment building; a variable being rotated, a linked database
   being tested, an engine being started from quick setup; and, on `/deploy/new`, a repository or
   an image being inspected. The shimmer lights the stage a release is at and the present
@@ -147,7 +146,7 @@ above:
   script's frame loop, because *live* lasts as long as the page is open: the beam's pulse is a band
   moved by `transform` behind a mask cut to the line (`jd-beam`), `BorderBeam`'s lap is the frame's
   edge written as transform keyframes (`lib/beam-lap.ts`) and handed to the Web Animations API
-  once, the shimmer is `jd-shimmer`, the update notice's wire `jd-wire`, and the release path's
+  once, the shimmer is `jd-shimmer`, and the release path's
   running `Segment` is `animate-sweep`. Reduced motion stills each of them in CSS. A new *live*
   mark is written the same way: an endless `motion` animation keeps a page that looks still busy
   sixty times a second (`design-system.spec.ts` counts the frames a page with wires asks for).
@@ -181,8 +180,8 @@ well, which would draw one arrival twice.
 
 The dashboard's own restarts and upgrades use the same three and nothing new: `BorderBeam` runs
 around the transcript console and around the Restart or Rebuild card while that run is in flight,
-the request path's wires pulse while this tab's own requests go down them and stand still and
-amber while a restart replaces the containers,
+the request path's two services carry an amber dot while a restart replaces the containers (its
+wires, which pulsed with this tab's own requests, went with the picture on 14 Dec 2026, issue #721),
 `TextShimmer` lights the stage it is at (`components/run-phases.tsx`, drawn with the release path's
 own `Segment`), and the transcript's new lines *arrive* — a poll's forty lines are let out over the
 next frames, all within 300 ms, each taking `animate-rise` once, so a live log reads line by line instead of jumping; scrolled
@@ -193,10 +192,8 @@ timeline took its layout from Aceternity's and Magic UI's timelines — the stic
 and not their scroll-driven gradient beam, which is a motion this section does not have.
 
 The sidebar's update notice (`components/update/update-notice.tsx`) says the same things at the
-rail's scale. Its row of two versions is a wire (`UpdateWire` in `components/update/update-art.tsx`)
-with `AnimatedBeam`'s pulse running from the installed version to the newest, drawn as a flex item
-rather than measured between two elements, so a dialog zooming in as it opens cannot leave it
-pointing at where its ends were; it goes still once the run has finished or failed. Under it, what
+rail's scale. Its two versions are said in words, "0.9.21 to 0.9.22": the wire with a pulse that
+once joined them went with the other diagrams (#721), so nothing on it moves for the versions. Under it, what
 the releases bring is a band of the change kinds' own hues whose spans draw out one after another
 as the notice lands (*arrived*, once). While an update runs, `BorderBeam` runs round the notice, the
 stage it is at is the update's own three `Segment`s with its name in `TextShimmer`, and an update

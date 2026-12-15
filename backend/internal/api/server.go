@@ -428,6 +428,20 @@ func (s *Server) Start(ctx context.Context) error {
 	if err := s.startDeployEngine(ctx); err != nil {
 		return err
 	}
+	// Shared container ports follow their containers from here on: a sweep
+	// of what a restart left, then a pass after each container start, stop
+	// or removal (handlers_docker_tailnet_shares.go).
+	if s.modules.tailnetShares != nil {
+		var events <-chan dockerx.Event
+		stop := func() {}
+		if s.modules.dockerEvents != nil {
+			events, stop = s.modules.dockerEvents.Subscribe()
+		}
+		s.keep(background, "tailnet shares", func(ctx context.Context) {
+			defer stop()
+			s.modules.tailnetShares.Run(ctx, events)
+		})
+	}
 	// After the engine, so a window a restart interrupted is settled by a
 	// watcher that can already ask the engine for its rollback.
 	s.modules.rollbackWatcher.Start(ctx)

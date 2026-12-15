@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Field } from "@/components/form"
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get, post } from "@/lib/api"
 import { wakeDeviceProblem, type WakeDevice } from "@/lib/network/diagnostics"
-import { NetworkReadWarning } from "../read-warning"
+
 import type { ToolRun } from "./use-tool-run"
 
 /**
@@ -54,7 +55,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
   return (
     <section aria-label="Saved devices" className="space-y-3 border-t border-hairline pt-4">
       <h3 className="eyebrow">Saved devices</h3>
-      <NetworkReadWarning
+      <StaleNotice
         error={devices.data ? devices.error : undefined}
         refresh={devices.refresh}
         lastSuccess={devices.lastSuccess}

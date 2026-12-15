@@ -1,0 +1,561 @@
+"use client"
+
+import { Fragment, useState } from "react"
+import { del } from "@/lib/api"
+import { relativeTime } from "@/lib/format"
+import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
+import type { CrowdSecView } from "@/lib/types"
+import { useAuth } from "@/hooks/use-auth"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { useConfirm } from "@/components/confirm-dialog"
+import { Panel, PanelHeader } from "@/components/panel"
+import { SearchInput } from "@/components/search-input"
+import { EmptyNote } from "@/components/state"
+import { Status } from "@/components/status-dot"
+import { Tag } from "@/components/tag"
+import { Button } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  blocklistLine,
+  detections,
+  filterDecisions,
+  originGroup,
+  releaseEach,
+  originWords,
+  releaseWords,
+  scopeWord,
+  untilWords,
+  type Decision,
+  type OriginFilter,
+} from "@/components/security/crowdsec-model"
+import { pullAge } from "@/components/security/enforcement"
+import { YOUR_ADDRESS } from "@/components/security/logins-reading"
+
+/** Past this many rows a table is a wall; the rest is one press away. */
+export const ROWS_SHOWN = 50
+
+/** A cell that keeps to one line and cuts its words: rows never grow. */
+const ONE_LINE = "max-w-0 truncate"
+
+const ORIGIN_CHIPS: { id: OriginFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "here", label: "This server" },
+  { id: "manual", label: "By hand" },
+  { id: "lists", label: "Lists" },
+]
+
+/**
+ * Deletes an address's decisions, one request each, and says what came of
+ * them in one toast: a decision already gone is not a failure. Resolves to
+ * "reported" so the confirm dialog adds no "completed" of its own.
+ */
+export async function releaseDecisions(
+  ids: readonly (number | string)[],
+  value: string,
+  confirm: string | undefined,
+): Promise<"reported"> {
+  const { released, gone, error } = await releaseEach(ids, (id) =>
+    del(`/security/crowdsec/decisions/${encodeURIComponent(String(id))}`, { confirm }),
+  )
+  // A refusal is the dialog's to show; what was released before or after it
+  // is said here, so it is not taken for nothing having happened.
+  if (error !== undefined) {
+    if (released > 0) notify.success(releaseWords(value, released, gone))
+    throw error
+  }
+  const words = releaseWords(value, released, gone)
+  if (released === 0) notify.info(words)
+  else notify.success(words)
+  return "reported"
+}
+
+/** Releasing a decision re-admits the address: an administrator's, and marked destructive. */
+export function useRelease(onChanged: () => void) {
+  const { can } = useAuth()
+  const { confirm, dialog } = useConfirm()
+  const allowed = can("system.admin") && can("destructive")
+  const release = (decision: Pick<Decision, "id" | "value">) =>
+    confirm({
+      title: `Release ${decision.value}`,
+      confirmLabel: "Release",
+      description: (
+        <p>
+          The decision is deleted and the address may connect again at the bouncers&apos; next pull.
+          If it misbehaves again, CrowdSec decides about it again.
+        </p>
+      ),
+      action: async (c) => {
+        try {
+          return await releaseDecisions([decision.id], decision.value, c)
+        } finally {
+          onChanged()
+        }
+      },
+    })
+  return { allowed, release, dialog }
+}
+
+/**
+ * The decisions in force: what is decided about, what kind, from whom, why,
+ * until when, and the release. Read down its columns; the community blocklist
+ * and the subscribed lists, thousands of addresses, are the one line above it
+ * rather than rows.
+ */
+export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChanged: () => void }) {
+  const [origin, setOrigin] = useState<OriginFilter>("all")
+  const [query, setQuery] = useState("")
+  const [all, setAll] = useState(false)
+  const { allowed, release, dialog } = useRelease(onChanged)
+  const decisions = view.decisions
+  const shown = filterDecisions(decisions, origin, query)
+  const rows = all ? shown : shown.slice(0, ROWS_SHOWN)
+  const counts = {
+    all: decisions.length,
+    here: decisions.filter((d) => originGroup(d.origin) === "here").length,
+    manual: decisions.filter((d) => originGroup(d.origin) === "manual").length,
+    lists: decisions.filter((d) => originGroup(d.origin) === "lists").length,
+  }
+  const lists = blocklistLine(view)
+  if (decisions.length === 0 && !lists) {
+    return (
+      <Panel framed data-slot="crowdsec-decisions">
+        <PanelHeader title="Decisions" count={0} />
+        <EmptyNote className="px-5 pb-4">Nothing is banned.</EmptyNote>
+      </Panel>
+    )
+  }
+  return (
+    <Panel framed data-slot="crowdsec-decisions">
+      {dialog}
+      <PanelHeader
+        title="Decisions"
+        count={view.decisionsCapped ? `newest ${decisions.length}` : decisions.length}
+        actions={
+          decisions.length > 8 ? (
+            <SearchInput
+              dense
+              clearable
+              aria-label="Search the decisions"
+              placeholder="Address, scenario, country"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              // On a phone the count shares the search's line, as on the
+              // blocked list; a full-width field left it alone above.
+              containerClassName="w-56 max-sm:w-40"
+            />
+          ) : undefined
+        }
+      />
+      {(counts.manual > 0 || counts.lists > 0) && (
+        // The space below is the box's: the strip's own padding is the room
+        // its chips' press boxes take under a finger (`ChipStrip`).
+        <div className="pb-3">
+          <ChipStrip role="group" className="px-5" aria-label="Who decided">
+            {ORIGIN_CHIPS.filter((chip) => chip.id === "all" || counts[chip.id] > 0).map((chip) => (
+              <FilterChip
+                key={chip.id}
+                selected={origin === chip.id}
+                onClick={() => setOrigin(chip.id)}
+              >
+                {chip.label}
+                <ChipCount>{counts[chip.id]}</ChipCount>
+              </FilterChip>
+            ))}
+          </ChipStrip>
+        </div>
+      )}
+      {lists && (
+        <p data-slot="blocklist-line" className="px-5 pb-3 text-hint text-muted-foreground">
+          {lists}
+        </p>
+      )}
+      {rows.length > 0 ? (
+        <Table aria-label="Decisions in force">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Decided about</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead className="hidden lg:table-cell">From</TableHead>
+              <TableHead className="hidden lg:table-cell">Scenario</TableHead>
+              <TableHead className={cn(!allowed && "pr-5")}>Until</TableHead>
+              {allowed && (
+                <TableHead className="pr-5">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((d) => {
+              const scope = scopeWord(d.scope)
+              const yours = view.yours?.includes(d.id)
+              return (
+                <TableRow key={d.id} data-decision={d.id}>
+                  {/* Until the scenario has a column the value takes what
+                      Type, Until and Release leave, so an IPv4 address is
+                      whole on one line: a third of the table, beside a
+                      tablet's open sidebar, cut one. There the marks lead a
+                      second line with where the decision came from (that
+                      column is a desk's), the reader's own address first;
+                      at a desk they stand beside the value, and one with no
+                      room there goes under it rather than being cut. */}
+                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-mono text-ellipsis whitespace-normal lg:w-1/3">
+                    <DecisionValue value={d.value} />
+                    {scope && (
+                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="default">
+                        {scope}
+                      </Tag>
+                    )}
+                    {yours && (
+                      <Tag className="ml-2 align-middle font-sans max-lg:hidden" tone="danger">
+                        {YOUR_ADDRESS}
+                      </Tag>
+                    )}
+                    <DecisionMarks
+                      words={[
+                        ...(yours ? [YOUR_ADDRESS] : []),
+                        ...[scope, originWords(d.origin)].filter((word): word is string =>
+                          Boolean(word),
+                        ),
+                      ]}
+                      yours={!!yours}
+                    />
+                  </TableCell>
+                  <TableCell className="py-2.5 whitespace-nowrap">
+                    {d.type}
+                    {d.simulated && (
+                      <span
+                        className="text-muted-foreground"
+                        title="Recorded and sent to no bouncer"
+                      >
+                        {" "}
+                        · simulated
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground lg:table-cell">
+                    {originWords(d.origin)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "hidden py-2.5 font-mono text-muted-foreground lg:table-cell",
+                      ONE_LINE,
+                    )}
+                    title={d.scenario}
+                  >
+                    {d.scenario}
+                  </TableCell>
+                  <TableCell
+                    className={cn("numeric py-2.5 whitespace-nowrap", !allowed && "pr-5")}
+                    title={d.until}
+                  >
+                    {untilWords(d.until)}
+                  </TableCell>
+                  {allowed && (
+                    <TableCell className="py-2 pr-5 text-right">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        aria-label={`Release ${d.value}`}
+                        onClick={() => release(d)}
+                      >
+                        Release
+                      </Button>
+                    </TableCell>
+                  )}
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      ) : (
+        <EmptyNote className="px-5 pb-4">
+          {decisions.length === 0
+            ? "Nothing of this server's own is banned."
+            : "No decision matches."}
+        </EmptyNote>
+      )}
+      {(shown.length > rows.length || view.decisionsCapped) && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-hairline px-5 py-2.5 text-hint text-muted-foreground">
+          {shown.length > rows.length && (
+            <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+              Show all {shown.length}
+            </Button>
+          )}
+          {view.decisionsCapped && (
+            <span data-slot="decisions-cap">
+              The read stops at the newest {decisions.length}; more of this server&apos;s are in
+              force.
+            </span>
+          )}
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+/**
+ * A phone's second line under a decision's value: the reader's own address
+ * first, then the scope and where it came from. Every word is read whole:
+ * each mark moves to a line of its own rather than being cut, which only a
+ * narrow column with a long list's name needs, so a row is one height unless
+ * one of its marks wraps. A bare decision keeps the line, blank.
+ */
+function DecisionMarks({ words, yours }: { words: string[]; yours: boolean }) {
+  return (
+    <span
+      data-slot="decision-marks"
+      className="block font-sans text-hint break-words text-muted-foreground lg:hidden"
+    >
+      {words.length === 0
+        ? "\u00a0"
+        : words.map((word, index) => (
+            <Fragment key={index}>
+              {index > 0 && " · "}
+              <span
+                className={cn(
+                  "inline-block max-w-full",
+                  yours && index === 0 && "text-destructive",
+                )}
+              >
+                {word}
+              </span>
+            </Fragment>
+          ))}
+    </span>
+  )
+}
+
+/**
+ * A decision's value, read whole: an address is never cut to an ellipsis. An
+ * IPv4 address never breaks. A range may break before its prefix length, and
+ * an IPv6 address, too long for a phone's column or a third of a tablet's,
+ * after its colons, onto lines of their own. The text is the value as it is,
+ * so a copy or a search reads it so.
+ */
+function DecisionValue({ value }: { value: string }) {
+  if (!/[:/]/.test(value)) return <span className="whitespace-nowrap">{value}</span>
+  const parts = value.split(/(?<=:)|(?=\/)/)
+  return (
+    <span data-slot="decision-value" className="whitespace-normal">
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+/** What this server's own scenarios caught: when, what, from where, how much, and what it led to. */
+export function AlertsTable({ view }: { view: CrowdSecView }) {
+  const [all, setAll] = useState(false)
+  const caught = detections(view.alerts)
+  if (caught.length === 0) return null
+  const rows = all ? caught : caught.slice(0, 20)
+  return (
+    <Panel framed data-slot="crowdsec-alerts">
+      <PanelHeader title="Alerts" count={caught.length} />
+      <Table aria-label="Alerts this server raised">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-5">When</TableHead>
+            <TableHead>Scenario</TableHead>
+            <TableHead>Source</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">Events</TableHead>
+            <TableHead className="pr-5">Decision</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((a) => {
+            const source = a.source.ip || a.source.value || "—"
+            return (
+              <TableRow key={a.id}>
+                <TableCell
+                  className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground"
+                  title={a.createdAt}
+                >
+                  {relativeTime(a.createdAt)}
+                </TableCell>
+                <TableCell className={cn("py-2.5 font-mono", ONE_LINE, "w-2/5")} title={a.scenario}>
+                  {a.scenario}
+                </TableCell>
+                <TableCell className={cn("py-2.5", ONE_LINE)}>
+                  <span className="font-mono">{source}</span>
+                  {a.source.country && (
+                    <span className="text-muted-foreground"> · {a.source.country}</span>
+                  )}
+                </TableCell>
+                <TableCell className="numeric hidden py-2.5 text-right sm:table-cell">
+                  {a.eventsCount}
+                </TableCell>
+                <TableCell className="py-2.5 pr-5 whitespace-nowrap text-muted-foreground">
+                  {a.decisions > 0 ? (a.type ?? "ban") : "none"}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      {caught.length > rows.length && (
+        <div className="border-t border-hairline px-5 py-2.5">
+          <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+            Show all {caught.length}
+          </Button>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+/** Each bouncer: what it enforces, when it last pulled, whether its key holds. */
+export function BouncersTable({ view }: { view: CrowdSecView }) {
+  if (view.bouncers.length === 0) return null
+  const evidence = new Map((view.enforcement?.bouncers ?? []).map((b) => [b.name, b]))
+  return (
+    <Panel framed data-slot="crowdsec-bouncers">
+      <PanelHeader title="Bouncers" count={view.bouncers.length} />
+      <Table aria-label="Bouncers">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-5">Name</TableHead>
+            <TableHead>Enforces</TableHead>
+            <TableHead className="pr-5">Last pull</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {view.bouncers.map((b) => {
+            const e = evidence.get(b.name)
+            const kind = e?.kind === "firewall" ? "every port" : e?.kind === "proxy" ? "HTTP" : "—"
+            const pulled =
+              b.revoked || !b.valid ? (
+                <Status tone="danger" label="key revoked" />
+              ) : e && e.pullAgeSeconds >= 0 ? (
+                <Status
+                  tone={e.fresh ? "running" : "warning"}
+                  label={`${pullAge(e.pullAgeSeconds)} ago`}
+                />
+              ) : b.lastPull ? (
+                relativeTime(b.lastPull)
+              ) : (
+                <Status tone="warning" label="never" />
+              )
+            return (
+              <TableRow key={b.name}>
+                <TableCell
+                  className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/2")}
+                  title={b.name}
+                >
+                  {b.name}
+                </TableCell>
+                <TableCell className="py-2.5 whitespace-nowrap text-muted-foreground">
+                  {kind}
+                </TableCell>
+                <TableCell className="py-2.5 pr-5 whitespace-nowrap">{pulled}</TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </Panel>
+  )
+}
+
+/** What the engine reads, as configured, and what it has read since it started. */
+export function AcquisitionTable({ view }: { view: CrowdSecView }) {
+  const acquisition = view.acquisition ?? []
+  if (acquisition.length === 0) return null
+  return (
+    <Panel framed data-slot="crowdsec-acquisition">
+      <PanelHeader title="Reads" count={acquisition.length} />
+      <Table aria-label="What CrowdSec reads">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-5">Source</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead className="pr-5 text-right">Lines read</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {acquisition.map((a, index) => (
+            <TableRow key={`${a.file}-${index}`} title={a.file}>
+              <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-3/5")}>
+                {a.source === "file" ? a.target : `${a.source} ${a.target}`.trim()}
+                {a.exists === false && (
+                  <span className="font-sans text-muted-foreground"> · no such file</span>
+                )}
+              </TableCell>
+              <TableCell className="py-2.5 font-mono whitespace-nowrap text-muted-foreground">
+                {a.type ?? "—"}
+              </TableCell>
+              <TableCell className="numeric py-2.5 pr-5 text-right whitespace-nowrap">
+                {a.read ? (
+                  <span title={`${a.parsed} parsed, ${a.unparsed} not parsed`}>
+                    {a.lines.toLocaleString("en")}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {a.parsed.toLocaleString("en")} parsed
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">nothing yet</span>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Panel>
+  )
+}
+
+/** Hub items that are not as the hub has them; nothing where every one is. */
+export function HubTable({ view }: { view: CrowdSecView }) {
+  const items = view.hub?.attention ?? []
+  if (items.length === 0) return null
+  return (
+    <Panel framed data-slot="crowdsec-hub">
+      <PanelHeader title="Hub items" count={items.length} />
+      <Table aria-label="Hub items to look at">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-5">Item</TableHead>
+            <TableHead>Kind</TableHead>
+            <TableHead className="pr-5">State</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((item) => (
+            <TableRow key={`${item.kind}/${item.name}`}>
+              <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/2")}>
+                {item.name}
+              </TableCell>
+              <TableCell className="py-2.5 text-muted-foreground">{item.kind}</TableCell>
+              <TableCell className="py-2.5 pr-5 whitespace-nowrap">
+                {item.status === "outdated" ? (
+                  <Status tone="warning" label="out of date" />
+                ) : (
+                  <span
+                    title="Edited by hand: an upgrade leaves it alone"
+                    className="text-muted-foreground"
+                  >
+                    edited by hand
+                  </span>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Panel>
+  )
+}

@@ -117,10 +117,16 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   model you chose. Its chats
   are yours alone, saved encrypted on the server.
 - The session cookie stays the dashboard's. It is `__Host-jd_session` — HttpOnly, SameSite=Strict,
-  Secure and sent to no other name — and the previews and tailnet-only apps the dashboard publishes on
-  its own tailnet name, or a deployment on the dashboard's own domain, are never sent it: browsers send
+  Secure and sent to no other name — and the previews, tailnet-only apps and container ports the dashboard
+  publishes on its own tailnet name, or a deployment on the dashboard's own domain, are never sent it: browsers send
   a cookie to every port of its name, so the dashboard's proxy takes it out before the app sees the
   request. Upgrading signs nobody out.
+- A container port bound to `127.0.0.1` stays on this server unless an administrator shares it on the
+  tailnet from the Docker pages. A share is served by Tailscale on this server's tailnet name alone,
+  never funnelled to the internet, is audited, and is withdrawn while the container it follows is not
+  running, so its address never reaches a container that took the port after it. A deployment that asks
+  for a password or admits only named people on its tailnet address is never shared, since a share
+  reaches the container past that check.
 - Linking to a just-dashboard.com account is optional and outbound only. A command from the site runs
   only if its signature verifies against the key pinned at link time and its kind is within the scope
   you chose; linking is a browser-session action for an administrator, or root at the terminal.

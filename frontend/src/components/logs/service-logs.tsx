@@ -50,6 +50,12 @@ export type ServiceLogSource = Omit<LogSource, "rotated"> & {
   rotated?: boolean
   product?: string
   described?: boolean
+  /**
+   * The errors it wrote in the last hour, said beside its name in the picker
+   * where the page counts them: which of a stack's services is shouting,
+   * before a line is read.
+   */
+  errors?: number
 }
 
 /**
@@ -232,6 +238,17 @@ function detectedOf(described: unknown): string | undefined {
 
 function productOf(source: ServiceLogSource) {
   return source.product ?? lensFor(source.lens)?.product
+}
+
+/** A source as the picker names it: its product's mark, then its name. */
+function SourceName({ source }: { source: ServiceLogSource }) {
+  const product = productOf(source)
+  return (
+    <>
+      {product && <ProductGlyph id={product} />}
+      <span className="min-w-0 truncate">{source.label}</span>
+    </>
+  )
 }
 
 /**
@@ -540,18 +557,28 @@ export function ServiceLogs(props: ServiceLogsProps) {
           aria-label={props.pickerLabel ?? "Log source"}
           className="h-7 max-w-72 min-w-0 gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
         >
-          <SelectValue placeholder="Choose a source" />
+          {/* Drawn here rather than copied from the item, so the item's
+              count of errors stays in the list and out of the trigger. */}
+          <SelectValue placeholder="Choose a source">
+            {given ? <SourceName source={given} /> : undefined}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {sources.map((s) => {
-            const product = productOf(s)
-            return (
-              <SelectItem key={s.id} value={s.id}>
-                {product && <ProductGlyph id={product} />}
-                {s.label}
-              </SelectItem>
-            )
-          })}
+          {sources.map((s) => (
+            <SelectItem key={s.id} value={s.id}>
+              <SourceName source={s} />
+              {s.errors ? (
+                <span
+                  title={`${s.errors.toLocaleString()} ${s.errors === 1 ? "error" : "errors"} in the last hour`}
+                  className="numeric ml-auto text-hint font-medium text-destructive"
+                >
+                  <span className="sr-only">, </span>
+                  {s.errors.toLocaleString()}
+                  <span className="sr-only"> {s.errors === 1 ? "error" : "errors"}</span>
+                </span>
+              ) : null}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     ) : undefined

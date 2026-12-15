@@ -101,8 +101,7 @@ function QuestionImages({ images }: { images: AgentImage[] }) {
               className="block cursor-zoom-in overflow-hidden rounded-md border border-hairline focus-ring"
               onClick={() => setOpen(at)}
             >
-              {/* A thumbnail as a data address: nothing for Next to optimise. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail as a data address: nothing for Next to optimise */}
               <img
                 src={image.thumb}
                 alt=""

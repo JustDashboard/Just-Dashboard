@@ -70,6 +70,8 @@ export type ContainerVerb = {
    */
   progressive?: string
   danger?: boolean
+  /** Drawn where it always is, not pressable for now: a command already running on the row. */
+  disabled?: boolean
 }
 
 /**
@@ -107,7 +109,7 @@ const CALM = 3
  * do not all meet the same refill. The 429 comes before anything runs, so the
  * same call is safe to send again. `onRefused` hears of each refusal.
  */
-async function paced(call: () => Promise<unknown>, onRefused: () => void) {
+export async function paced(call: () => Promise<unknown>, onRefused: () => void) {
   const until = Date.now() + BUDGET_PATIENCE_MS
   for (;;) {
     try {
@@ -295,6 +297,10 @@ export function useContainerVerbs({
     const verbs: ContainerVerb[] = []
     const running = container.state === "running"
     const paused = container.state === "paused"
+    // A crash loop between two of its starts: Docker answers Start with 304
+    // and does nothing, while Stop ends the loop and Restart begins it again
+    // at once, so a restarting container is offered what a running one is.
+    const restarting = container.state === "restarting"
 
     if (can("service.control")) {
       if (paused) {
@@ -306,7 +312,7 @@ export function useContainerVerbs({
           inline: true,
           run: () => void act(container, "unpause", "Resuming").catch(() => undefined),
         })
-      } else if (!running) {
+      } else if (!running && !restarting) {
         verbs.push({
           key: "start",
           progressive: "Starting",
@@ -318,7 +324,7 @@ export function useContainerVerbs({
       }
     }
 
-    if (running && can("destructive")) {
+    if ((running || restarting) && can("destructive")) {
       verbs.push({
         key: "restart",
         progressive: "Restarting",
@@ -473,9 +479,12 @@ export function ContainerRowActions({
   verbs,
   reveal = true,
   dim,
+  menuLabel,
   className,
 }: {
   verbs: ContainerVerb[]
+  /** The overflow menu's name, where a row names what it is for ("More actions for shop"). */
+  menuLabel?: string
   /** A row that shares its last column with something else hides these until the pointer arrives. */
   reveal?: boolean
   /**
@@ -496,6 +505,7 @@ export function ContainerRowActions({
         <IconAction
           key={verb.key}
           label={verb.label}
+          disabled={verb.disabled}
           className={cn(verb.danger && "text-destructive")}
           onClick={(event) => {
             event.stopPropagation()
@@ -505,7 +515,7 @@ export function ContainerRowActions({
           <verb.icon />
         </IconAction>
       ))}
-      {rest.length > 0 && <ContainerMenu verbs={rest} />}
+      {rest.length > 0 && <ContainerMenu verbs={rest} label={menuLabel} />}
     </Wrapper>
   )
 }
@@ -519,11 +529,13 @@ export function ContainerMenu({
   verbs,
   align,
   disabled,
+  label = "More actions",
 }: {
   verbs: ContainerVerb[]
   align?: "start" | "end"
   /** A command is already in flight; every verb here would collide with it. */
   disabled?: boolean
+  label?: string
 }) {
   return (
     <DropdownMenu>
@@ -531,7 +543,7 @@ export function ContainerMenu({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="More actions"
+          aria-label={label}
           onClick={(event) => event.stopPropagation()}
           className="[&_svg:not([class*='size-'])]:size-3.5"
         >
@@ -544,7 +556,7 @@ export function ContainerMenu({
             {verb.danger && i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={verb.danger ? "destructive" : "default"}
-              disabled={disabled}
+              disabled={disabled || verb.disabled}
               onSelect={(event) => {
                 event.preventDefault()
                 verb.run()

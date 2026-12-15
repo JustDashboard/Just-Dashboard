@@ -5,8 +5,6 @@ import { ArrowCircleUp } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { installSentence } from "@/lib/update-offer"
 import { useSelfUpdate } from "@/hooks/use-self-update"
-import { LogoGlyph } from "@/components/logo"
-import { UpdateWire } from "@/components/update/update-art"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 
@@ -24,8 +22,9 @@ import { Button } from "@/components/ui/button"
  * breaking notes and what the updater does was too much to read for a yes or
  * a no; all of that is on the Version page, where the notice's *View patch
  * notes* goes. The one thing its sentence adds is for a fork: that what is
- * about to be installed is the head of a branch and not a tagged release. What is left is the picture: the installed version wired to
- * the newest, the way the sidebar notice draws it, on the dialog's own ground.
+ * about to be installed is the head of a branch and not a tagged release.
+ * What is drawn is the two versions in words, *Installed* and *Latest*, the
+ * way the sidebar notice says them: no marks joined by a line (#721).
  *
  * No phrase to type: the route is destructive, but installing an update is
  * not one of the unrecoverable acts that require one (security invariant 3).
@@ -75,40 +74,13 @@ export function UpdateDialog({
         </>
       }
     >
-      <div
-        aria-hidden
-        className="grid grid-cols-start-main-end items-center gap-x-3 gap-y-2 px-5 py-6"
-      >
-        <VersionMark />
-        <UpdateWire />
-        <VersionMark next />
+      {/* Hidden from a screen reader: the description already says both
+          versions, and saying them twice is noise. */}
+      <dl aria-hidden className="grid grid-cols-2 gap-3 px-5 py-4" data-slot="update-versions">
         <VersionLabel label="Installed" version={report.version} />
-        <span />
         <VersionLabel label="Latest" version={target} next />
-      </div>
+      </dl>
     </Modal>
-  )
-}
-
-/**
- * The dashboard's mark at either end of the wire: the installed version a
- * tile of plain ground with the J in grey, the newest one ringed and lit in
- * the brand's tint the way the rack is drawn for the server the reader is on.
- */
-function VersionMark({ next = false }: { next?: boolean }) {
-  return next ? (
-    <span aria-hidden className="flex shrink-0 rounded-tile-lg border border-rule-brand p-[2px]">
-      <span className="flex size-[2.375rem] items-center justify-center rounded-tile-md bg-wash-brand text-brand">
-        <LogoGlyph className="h-5 w-auto" />
-      </span>
-    </span>
-  ) : (
-    <span
-      aria-hidden
-      className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-hairline bg-background text-muted-foreground"
-    >
-      <LogoGlyph className="h-5 w-auto" />
-    </span>
   )
 }
 
@@ -122,18 +94,18 @@ function VersionLabel({
   next?: boolean
 }) {
   return (
-    <span className={next ? "grid justify-items-end" : "grid justify-items-start"}>
-      <span className="eyebrow">{label}</span>
-      <span
+    <div className="grid gap-0.5">
+      <dt className="eyebrow">{label}</dt>
+      <dd
         className={
           next
             ? "numeric text-base leading-tight font-semibold"
-            : "numeric text-sm leading-tight text-muted-foreground"
+            : "numeric text-base leading-tight text-muted-foreground"
         }
       >
         {version}
-      </span>
-    </span>
+      </dd>
+    </div>
   )
 }
 

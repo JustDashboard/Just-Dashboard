@@ -9,7 +9,7 @@ import { phaseLabel, updateHasNews, useSelfUpdate } from "@/hooks/use-self-updat
 import { useUpdateHistory } from "@/hooks/use-update-history"
 import { LogoGlyph } from "@/components/logo"
 import { Segment } from "@/components/deploy/run-pipeline"
-import { KindBand, UpdateWire } from "@/components/update/update-art"
+import { KindBand } from "@/components/update/update-art"
 import { useUpdateDialog } from "@/components/update/update-dialog"
 import { updatePhases } from "@/components/update/update-progress"
 import { RAIL_NOTICE_LINK, RailNotice } from "@/components/rail-notice"
@@ -37,8 +37,8 @@ import { Spinner } from "@/components/loading"
  *
  * When it does speak it is the account card's container — the same edge and
  * ground as the card under it, tinted green or red only once a run has
- * finished — and the life is in what it draws, not behind it: the installed
- * version wired to the newest with a pulse running toward it, and a band of
+ * finished — and the life is in what it says, not behind it: the installed
+ * version and the newest in words ("0.9.21 to 0.9.22"), and a band of
  * everything the releases between them bring, in the kinds' own colours.
  * While it installs, the beam runs round the card and the stage is lit; when
  * an install watched here succeeds, paper. The coloured washes the sign-in
@@ -174,12 +174,14 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
                     ? "Updated"
                     : "New version"}
             </p>
-            <p className="flex min-w-0 items-center gap-2">
-              <span className="numeric text-xs text-muted-foreground">
+            {/* The two versions said, "0.9.21 to 0.9.22": no line joins them
+                (no diagrams, #721). The stage of a run is said below. */}
+            <p className="min-w-0 text-xs text-muted-foreground" data-slot="update-versions">
+              <span className="numeric">
                 {run && mode !== "available" ? run.fromVersion : report.version}
-              </span>
-              <UpdateWire tone={tone} still={mode === "success" || mode === "failed"} />
-              <span className="numeric text-sm leading-tight font-semibold">
+              </span>{" "}
+              to{" "}
+              <span className="numeric text-sm leading-tight font-semibold text-foreground">
                 {run && mode !== "available" ? run.toVersion : target}
               </span>
             </p>

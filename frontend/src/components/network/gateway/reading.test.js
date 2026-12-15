@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test"
 import {
-  counters,
   forwardRequest,
   forwardTitle,
-  grown,
   hostPort,
   ownerOf,
   sourcesWord,
@@ -72,22 +70,6 @@ test("an owner's word names the product and the device", () => {
     name: "WireGuard",
     device: "wg0",
   })
-})
-
-test("only a counter that went up is a wire that moves", () => {
-  const before = counters([forward({ id: 1, packets: 10 }), forward({ id: 2, packets: 50 })], [])
-  const after = counters(
-    [
-      forward({ id: 1, packets: 10 }),
-      forward({ id: 2, packets: 90 }),
-      forward({ id: 3, packets: 5 }),
-    ],
-    [],
-  )
-  // 1 is idle, 2 grew, 3 is new and has no past to grow from.
-  expect([...grown(before, after)]).toEqual(["forward:2"])
-  // A counter that fell was reset by the table being loaded again.
-  expect(grown({ "forward:1": 100 }, { "forward:1": 3 }).size).toBe(0)
 })
 
 test("an entry's readiness reads installed apart from reachable", async () => {

@@ -642,8 +642,21 @@ func cgroupOf(dir, mount string) InspectCgroup {
 			out.CPULimit = float64(q) / float64(p)
 		}
 	}
+	// A limit past anything the machine has limits nothing, and is how a
+	// Docker limit is lifted in place (dockerx/limits.go: 4 EiB of memory,
+	// a quota of every core), so it reads as none rather than as a limit.
+	if out.MemoryLimit >= unlimitedMemory {
+		out.MemoryLimit = 0
+	}
+	if out.CPULimit >= float64(runtime.NumCPU()) {
+		out.CPULimit = 0
+	}
 	return out
 }
+
+// unlimitedMemory is where a memory.max stops being a limit: no server has a
+// pebibyte of memory.
+const unlimitedMemory = 1 << 50
 
 // limitsOf reads /proc/<pid>/limits, whose columns are laid out under a
 // header rather than separated: a limit's name holds spaces of its own.

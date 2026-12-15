@@ -497,6 +497,8 @@ export type NetworkPath = {
 export type NetworkChangeStatus = {
   id: string
   phase:
+    /** An SSH change whose apply has not reached its write yet. */
+    | "begun"
     | "prepared"
     | "runtime_applied"
     | "persisted"
@@ -1013,7 +1015,8 @@ export type WGPeer = {
   hasConfig: boolean
   /** A device's own AllowedIPs as last generated here; absent when unknown. */
   clientRoutes?: string[]
-  createdAt?: string
+  /** Unix seconds; zero when unknown. */
+  createdAt?: number
   transport?: WGTransport
   quota?: WGQuota
 }
@@ -2043,7 +2046,6 @@ export type ProtectionSetting = {
   /** The dashboard keeps a value for boot. */
   setHere: boolean
   value: string
-  atRecommended: boolean
 }
 
 /** A set of kernel values for a kind of host, staged like hand-edited ones. */
@@ -2254,5 +2256,11 @@ export type ShapingView = { devices: ShapeDevice[]; bbr: BBRState; qdiscs: strin
 export type NetworkConfirmationView = {
   available: boolean
   owned: boolean
+  /**
+   * The account that applied the unsettled change can no longer restore it
+   * (gone, disabled or no longer an administrator who may), so any
+   * administrator who may can.
+   */
+  orphaned?: boolean
   change: NetworkChangeStatus | null
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -84,7 +85,7 @@ import { useNow } from "@/hooks/use-now"
 import { CertLife } from "@/components/proxy/expiry-status"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
-import { TLSChainPicture } from "@/components/proxy/tls-chain-picture"
+import { TLSChain } from "@/components/proxy/tls-chain"
 import { TLSDNSPanel } from "@/components/proxy/tls-dns"
 import { TLSServedBy } from "@/components/proxy/tls-served-by"
 import { useTLSFixes } from "@/components/proxy/tls-fix-sheet"
@@ -92,7 +93,7 @@ import { RequestTester, TLSTools } from "@/components/proxy/request-tester"
 import { TLSResponseHeaders } from "@/components/proxy/tls-http-audit"
 import { Button } from "@/components/ui/button"
 import { IconAction } from "@/components/icon-action"
-import { Disclosure, Field, FieldRow, InfoTip } from "@/components/form"
+import { Disclosure, Field, FieldRow } from "@/components/form"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
@@ -123,8 +124,8 @@ import { saveText } from "@/lib/download"
  *
  * It opens on the target as the section's other destinations open on theirs:
  * an identity line with the host and port, the grade as a word in its
- * verdict's colour and what answered, then a picture of the way the scan got
- * there (`tls-chain-picture.tsx`), each step in its verdict's colour. The four
+ * verdict's colour and what answered, then the way the scan got there as a
+ * run of lines (`tls-chain.tsx`), each step in its verdict's colour. The four
  * readings were tiles over the form, "—" before a scan; each now stands on the
  * step it belongs to — the certificate's days on the leaf, the protocol on what
  * answered, the trust on the root.
@@ -491,10 +492,8 @@ function TLSReport() {
         )}
       </form>
 
-      <TLSChainPicture
+      <TLSChain
         nodes={nodes}
-        moving={busy}
-        arrived={scan ? `${scan.domain}:${scan.port}@${scan.checkedAt}` : undefined}
         products={chainProducts(scan, nodes)}
         extra={
           // The leaf's term as a meter, its place held while there is none.
@@ -593,11 +592,11 @@ function TLSReport() {
                   title={
                     <>
                       Protocol versions{" "}
-                      <InfoTip label="How each version is asked">
+                      <Explain label="How each version is asked">
                         Each version is asked for on a connection of its own, so the answer is the
                         server&rsquo;s. &ldquo;refused&rdquo; is the server saying no;
                         &ldquo;unknown&rdquo; is no answer to stand behind, and the row says why.
-                      </InfoTip>
+                      </Explain>
                     </>
                   }
                 />
@@ -1179,10 +1178,10 @@ function GradeChecks({ checks }: { checks: GradeCheck[] }) {
         title={
           <>
             How this grade was reached{" "}
-            <InfoTip label="How the grade is worked out">
+            <Explain label="How the grade is worked out">
               The grade is the lowest cap among the rules that failed, and A+ when none did. A rule
               the scan could not judge caps nothing; a missing header never lowers the letter.
-            </InfoTip>
+            </Explain>
           </>
         }
       />
@@ -1871,10 +1870,10 @@ function PreloadPanel({
         title={
           <>
             HSTS preload{" "}
-            <InfoTip label="What preloading does">
+            <Explain label="What preloading does">
               Browsers use HTTPS for a preloaded domain and every name under it before the first
               visit. Coming off the list takes months.
-            </InfoTip>
+            </Explain>
           </>
         }
         actions={

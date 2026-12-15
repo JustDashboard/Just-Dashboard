@@ -123,6 +123,8 @@ function AddressRow({
     <RailRow
       item={address}
       name={address}
+      // The row cuts a long address short; the link's name says it whole.
+      shows={address}
       title={address}
       current={current}
       href={href}

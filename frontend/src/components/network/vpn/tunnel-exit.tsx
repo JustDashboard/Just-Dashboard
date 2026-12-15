@@ -1,8 +1,9 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import type { WGFamilyState, WGInterface } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Switch } from "@/components/ui/switch"
@@ -28,12 +29,12 @@ export function TunnelExit({ tunnel, control }: { tunnel: WGInterface; control: 
       <PanelHeader
         title="Internet exit"
         actions={
-          <InfoTip label="What these readings prove">
+          <Explain label="What these readings prove">
             Rules and a fresh route from the first client address are local evidence, and the
             translation count is measured use of this exit since its rules were loaded. Public
             endpoint, provider reachability and another client&rsquo;s source policy remain
             untested.
-          </InfoTip>
+          </Explain>
         }
       />
       <PanelBody flush>

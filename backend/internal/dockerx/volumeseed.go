@@ -35,7 +35,7 @@ func (c *Client) PathOwnership(ctx context.Context, id, target string) (PathOwne
 	if err := validContainerPath(target); err != nil {
 		return PathOwner{}, err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return PathOwner{}, err
 	}
@@ -83,7 +83,7 @@ func (c *Client) WriteContainerTree(ctx context.Context, id, base, relative stri
 	if mode <= 0 {
 		mode = 0o644
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (c *Client) DigestContainerFile(ctx context.Context, id, target string, lim
 	if err := validContainerPath(target); err != nil {
 		return "", 0, err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return "", 0, err
 	}

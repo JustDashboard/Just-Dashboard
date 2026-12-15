@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CodeBracket, Eye } from "@/components/icons"
 import { bytes, plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -12,6 +12,9 @@ import { IconAction } from "@/components/icon-action"
 import { baseOf, mediaKind, parentOf, rawUrl } from "@/components/files/media"
 import { TextHead } from "@/components/files/preview-bits"
 import { HighlightedCode } from "@/components/files/code-highlight"
+import { staysIn, useHeldPlace, type HeldPlace } from "@/components/files/scope-guard"
+import { refusalOf } from "@/components/files/scope"
+import { notify } from "@/lib/toast"
 import {
   indentJson,
   parseDelimited,
@@ -36,6 +39,9 @@ import {
  * one difference: a reference with no scheme is another file. A link to one
  * opens it in Files, a picture beside it is drawn through `GET /files/raw` and
  * its allowlist, and a picture from another site is named and not fetched.
+ * Held in a place (a container's mount), a reference out of it is this
+ * server's file, not the container's: its picture is named and not fetched,
+ * and its link says it leads out.
  */
 
 /** The view this preview gets, or nothing for lines that are only lines. */
@@ -156,8 +162,20 @@ function MarkdownFile({
   onOpenPath?: (path: string, folder: boolean) => void
   stage?: boolean
 }) {
-  const files = useMemo<MarkdownFiles>(
-    () => ({
+  const held = useHeldPlace()
+  const { judged, ask } = useHeldPictures(held)
+  const files = useMemo<MarkdownFiles>(() => {
+    const within = (ref: string) => {
+      const target = resolveRef(path, ref)
+      return target && (!held || held.holds(target.path)) ? target : null
+    }
+    const refuse = (place: HeldPlace, out: string, leadsTo: string | null) => {
+      const { title, description } = refusalOf(baseOf(out), place, leadsTo)
+      notify.warning(title, { description })
+    }
+    return {
+      // The address is the Files page's, which follows a link out where it
+      // leads: a Ctrl-click goes there, a click here says it leads out.
       href: (ref) => {
         const target = resolveRef(path, ref)
         if (!target) return undefined
@@ -167,17 +185,29 @@ function MarkdownFile({
         return `/files?${query}`
       },
       open: (ref) => {
-        const target = resolveRef(path, ref)
-        if (target) onOpenPath?.(target.path, target.folder)
+        const target = within(ref)
+        if (target && !held) return onOpenPath?.(target.path, target.folder)
+        if (target && held) {
+          // Inside by its words, it may still run through a link that leads out.
+          void staysIn(held, target.path).then((stays) =>
+            stays ? onOpenPath?.(target.path, target.folder) : refuse(held, target.path, null),
+          )
+          return
+        }
+        const out = resolveRef(path, ref)
+        if (out && held) refuse(held, out.path, out.path)
       },
       image: (ref) => {
-        const target = resolveRef(path, ref)
+        const target = within(ref)
         if (!target || target.folder || mediaKind(baseOf(target.path)) !== "image") return undefined
-        return rawUrl(target.path)
+        if (!held) return rawUrl(target.path)
+        // Drawn once the server has said it stays in; named if it does not.
+        ask(target.path)
+        const stays = judged.get(target.path)
+        return stays === undefined ? null : stays ? rawUrl(target.path) : undefined
       },
-    }),
-    [path, onOpenPath],
-  )
+    }
+  }, [path, onOpenPath, held, judged, ask])
   return (
     <Markdown
       source={text}
@@ -186,6 +216,56 @@ function MarkdownFile({
       className={cn(stage && "mx-auto w-full max-w-3xl")}
     />
   )
+}
+
+/** How many of a rendered file's pictures are asked about at once. */
+const PICTURES_AT_ONCE = 4
+
+/**
+ * Held in a place, which of a rendered file's pictures the server finds inside
+ * it (`staysIn`). A picture asks while the file is drawn; the asking is done
+ * once the drawing is, a path once, a few at a time in the order they are
+ * drawn, each few answered together: a file of hundreds of pictures is
+ * neither hundreds of requests at once ahead of the page's own nor the file
+ * drawn again for every answer.
+ */
+function useHeldPictures(held: HeldPlace | null) {
+  const [judged, setJudged] = useState<{ held: HeldPlace | null; map: Map<string, boolean> }>({
+    held,
+    map: new Map(),
+  })
+  const wanted = useRef(new Set<string>())
+  const asked = useRef(new Set<string>())
+  // The place still being asked about: the asking for one gone stops.
+  const asking = useRef<HeldPlace | null>(null)
+  if (judged.held !== held) setJudged({ held, map: new Map() })
+  useEffect(() => {
+    asked.current = new Set()
+    asking.current = held
+    return () => {
+      asking.current = null
+    }
+  }, [held])
+  useEffect(() => {
+    const paths = [...wanted.current].filter((path) => !asked.current.has(path))
+    wanted.current.clear()
+    if (!held || paths.length === 0) return
+    for (const path of paths) asked.current.add(path)
+    void (async () => {
+      for (let at = 0; at < paths.length && asking.current === held; at += PICTURES_AT_ONCE) {
+        const some = paths.slice(at, at + PICTURES_AT_ONCE)
+        const stays = await Promise.all(some.map((path) => staysIn(held, path)))
+        setJudged((now) => {
+          if (now.held !== held) return now
+          const map = new Map(now.map)
+          some.forEach((path, index) => map.set(path, stays[index]))
+          return { held, map }
+        })
+      }
+    })()
+  })
+  const ask = useMemo(() => (path: string) => void wanted.current.add(path), [])
+  return { judged: judged.map, ask }
 }
 
 /**

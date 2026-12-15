@@ -7,7 +7,7 @@
 Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
 backed up, behind one login that lives on your private network.
 
-**Version 0.9.21** · Free and self-hosted · AGPL-3.0
+**Version 0.9.22** · Free and self-hosted · AGPL-3.0
 
 [![Install](https://img.shields.io/badge/Install-CAE9FF?style=for-the-badge&logoColor=141414)](#install)
 [![Features](https://img.shields.io/badge/Features-1f2328?style=for-the-badge)](FEATURES.md)
@@ -84,10 +84,12 @@ the run, and anyone can repeat it.
 | **Arch Linux** | Rolling |
 | **Manjaro** | Rolling |
 
-- **One list is missing on the newest releases.** Debian 13, Ubuntu 26.04, Kali, Parrot, deepin and
-  openSUSE no longer keep the server's record of failed sign-in attempts, so that list under Security →
-  Logins is unavailable there. Signing in to the dashboard, the login history and the rest of the run
-  worked.
+- **One list was missing on the newest releases in this run.** Debian 13, Ubuntu 26.04, Kali,
+  Parrot, deepin and openSUSE no longer keep the server's own file of failed sign-in attempts, so
+  the failed sign-in list under Security → Logins was unavailable there. Since this run, the
+  dashboard reads those attempts from the system journal or the auth log instead; that reading has
+  not been through this run yet. Signing in to the dashboard, the login history and the rest of the
+  run worked.
 - **What the run did not do:** deploy an app, create a database or change anything else on the server,
   or set up access through Tailscale.
 - **How the machines were made:** each was the release's official image booting its own systemd, with its

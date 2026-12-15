@@ -1,0 +1,4 @@
+1024 SHA256:aSugqFn5CcPFc9N38/UOc5KXDmiZ0OQIPaOm86Bmz8o root@web-1 (DSA)
+256 SHA256:txxJvmeA2I7fbRtcEzAAQofowDLc0o0Spqw4yjBqvbw root@web-1 (ECDSA)
+256 SHA256:l3uJ//QRAG8+Pe48mryY7U6p9qvA07z7I3sNpXMNtnI root@web-1 (ED25519)
+3072 SHA256:qgbKRLttro78pr6E8wL1ke6EVYVwFpuypWqjSJoXsns root@web-1 (RSA)

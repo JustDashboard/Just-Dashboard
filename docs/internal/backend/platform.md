@@ -19,16 +19,18 @@ again. A job inverts that — `context.Background()`, a ring buffer with a seque
 `Subscribe(id, after)` resuming from what the client already has — so closing the tab leaves the work
 running and the transcript complete.
 
-- `Manager.Start(spec, run)` returns immediately; the API answers `202`. `StartExclusive(prefix, …)`
-  starts nothing while a job of that kind family runs and returns that job instead, checked and started
-  under one lock. The `certbot.` family also takes certbot's turn (`proxysvc.HoldCertbot`, wrapped
-  around every runner by `api.startCertbotJob`): a job that finds a deployment run ordering a
-  certificate starts as before and waits in its own console, naming the run, as the run's certificate
-  step waits for a job — one certbot across the dashboard, with certbot's own lock left to arbitrate
-  only against what the dashboard does not run (see the certificate step in
-  [`deployments/implementation.md`](../deployments/implementation.md)). `Emitter` gives runners `Status`, `Line`, `Run`/`RunEnv` through
-  `hostexec.CommandOnHost`, and `RunCmd` for a command the caller built on the side it chose. A slow subscriber is skipped rather than allowed to stall
-  the command — the buffer is the record, the channel only the tail.
+- `Manager.Start(spec, run)` returns immediately with the job as it began, running however fast its
+  runner is, and `api.startJob` answers `202` with it. `StartExclusive(prefix, …)` starts nothing
+  while a job of that kind family runs and returns that job instead, checked and started under one
+  lock; when it does start one, it answers as `Start` does. The `certbot.` family also takes
+  certbot's turn (`proxysvc.HoldCertbot`, wrapped around every runner by `api.startCertbotJob`): a
+  job that finds a deployment run ordering a certificate starts as before and waits in its own
+  console, naming the run, as the run's certificate step waits for a job — one certbot across the
+  dashboard, with certbot's own lock left to arbitrate only against what the dashboard does not run
+  (see the certificate step in [`deployments/implementation.md`](../deployments/implementation.md)).
+  `Emitter` gives runners `Status`, `Line`, `Run`/`RunEnv` through `hostexec.CommandOnHost`, and
+  `RunCmd` for a command the caller built on the side it chose. A slow subscriber is skipped rather
+  than allowed to stall the command — the buffer is the record, the channel only the tail.
 - **`RunDetached` is for work that must finish even if the dashboard does not** — today every package
   install, upgrade and removal (`api.runPackageCommand`). A child of the backend lives in its container's
   cgroup and dies when the container stops, and an apt upgrade that configures docker-ce stops it:
@@ -72,8 +74,11 @@ A copy of a managed database (`prepareCopy`) hands `psql -c` the role and passwo
 settings in `PGOPTIONS`, and its MySQL ping takes root's password from `MYSQL_PWD`. One known exception,
 still to change: the legacy `mongo` shell (gone since MongoDB 6.0, used only where `mongosh` is missing)
 cannot read its environment and gets the new account's password in its `--eval` script. `dockerx.RedactEnv` masks
-credential-shaped container env, because that is where deployments keep secrets and container detail is
-not a `system.admin` route.
+credential-shaped container env (by name, or a URL's password in the value), because that is where deployments keep secrets and container detail is
+not a `system.admin` route. Below `system.admin` a command line and a label are read by the same rules
+(`dockerx/redact_command.go`: a credential flag's value, a credential-named `KEY=value`, a named client's
+password flag, a URL's password, a credential-named label), on containers, images, processes, services,
+crontabs and port owners.
 
 **Agent mode** (`JD_AGENT_MODE` / `-agent`) swaps the human login surface for mutual TLS: no password
 route, no session, no 2FA. `httpx.HubOnly` admits only the enrolled hub's certificate. Two routes answer
@@ -635,9 +640,10 @@ unavailable one costs only itself, under the package `jd_host_tool_package` name
 a minimal or container image may not. Where setup adds `wtmpdb`, `jd_enable_login_record` also installs
 `libpam-wtmpdb` (a recommendation apt was told to skip, without which no login is written) and enables
 `wtmpdb-update-boot.service` (which Kali presets off), so the history starts at once. Those releases,
-and Kali, have no `lastb` either, so Security's failed-login
-record (`/logins/failed`, `/logins/attackers`) answers `503 login_history_unavailable` there; reading
-sshd's failures from the journal instead is not built yet. `gh` comes through `jd_install_gh`:
+and Kali, have no `lastb` either, and sshd no longer writes btmp there, so Security reads the failed
+attempts from sshd's own lines in the journal or the auth log
+([observability-security.md](observability-security.md#the-login-record)); only a host with none of
+them answers `503 login_history_unavailable`, naming what it tried. `gh` comes through `jd_install_gh`:
 GitHub's signed apt repository on Debian and Ubuntu (their packaged gh is years behind on an LTS release;
 the image uses the same repository), the distribution's package on dnf, yum and zypper with GitHub's RPM
 repository as the fallback, and `github-cli` on apk and pacman. Failures are named and warned about, never

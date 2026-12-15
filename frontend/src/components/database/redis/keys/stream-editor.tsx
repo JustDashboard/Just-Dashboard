@@ -14,9 +14,9 @@ import { IconAction, RowActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Fact, FactLine } from "@/components/fact-line"
-import { EmptyNote, EmptyState } from "@/components/state"
+import { ErrorState, EmptyNote, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -47,7 +47,7 @@ import type { KeyEditorProps } from "@/components/database/redis/keys/key-pane"
 import { MemberDialog } from "@/components/database/redis/keys/member-dialog"
 import { MemberTable, type MemberColumn } from "@/components/database/redis/keys/member-table"
 import { useMembers } from "@/components/database/redis/keys/members"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { entryMoment, localMoment } from "@/components/database/redis/ttl"
 import type { RedisBytes, RedisRow, RedisStreamGroup } from "@/components/database/redis/types"
 
@@ -73,22 +73,26 @@ export function StreamEditor(props: KeyEditorProps) {
     view === "groups" ? 10_000 : 0,
     [redis.target.id, redis.target.db, bytesId(name), epoch],
   )
-  const tab = (id: View, label: string, count?: number) => (
-    <button
-      type="button"
-      aria-pressed={view === id}
-      onClick={() => setView(id)}
-      className={tabClasses(view === id, "h-10")}
-    >
-      {label}
-      {count !== undefined && <ChipCount>{count.toLocaleString()}</ChipCount>}
-    </button>
-  )
   const tabs = (
-    <div role="group" aria-label="What of the stream is shown" className="-ml-3 flex self-stretch">
-      {tab("entries", "Entries")}
-      {tab("groups", "Consumer groups", info.data?.groups.length)}
-    </div>
+    <ViewTabs
+      mode="buttons"
+      label="What of the stream is shown"
+      className="-ml-3 self-stretch"
+      value={view}
+      onValueChange={setView}
+      views={[
+        { key: "entries", label: "Entries" },
+        {
+          key: "groups",
+          label: (
+            <>
+              Consumer groups
+              {info.data && <ChipCount>{info.data.groups.length.toLocaleString()}</ChipCount>}
+            </>
+          ),
+        },
+      ]}
+    />
   )
   return view === "entries" ? (
     <Entries {...props} tabs={tabs} onStream={info.refresh} />
@@ -645,7 +649,7 @@ function Groups({
       </EditorStrip>
       <div className="min-h-0 flex-1 overflow-auto">
         {info.error && !stream ? (
-          <ReadError error={info.error} onRetry={info.refresh} className="m-3" />
+          <ErrorState retryable error={info.error} onRetry={info.refresh} className="m-3" />
         ) : !stream ? (
           <LoadingRows rows={4} className="p-3" />
         ) : (
@@ -871,7 +875,7 @@ function Pending({
     }
   }
   if (pending.error && !pending.data) {
-    return <ReadError error={pending.error} onRetry={pending.refresh} />
+    return <ErrorState retryable error={pending.error} onRetry={pending.refresh} />
   }
   if (!pending.data) return <LoadingRows rows={2} />
   const entries = pending.data.entries

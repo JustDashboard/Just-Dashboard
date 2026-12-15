@@ -82,6 +82,45 @@ export type PortExposure = {
   summary: string
 }
 
+/** Whether this server can put a port on its tailnet (`GET /docker/tailnet-shares`). */
+export type TailnetShareStatus = {
+  available: boolean
+  /** Why it cannot, in a sentence. */
+  detail?: string
+  hostname?: string
+  https: boolean
+}
+
+/**
+ * A container's loopback publication served on the tailnet: tailscaled serves
+ * `port` of the node's name and forwards it, through the dashboard's front, to
+ * `upstreamPort` on 127.0.0.1. It follows its container across restarts and
+ * releases, and is off the tailnet (`published` false, `error` saying why)
+ * while no container publishes `containerPort`.
+ */
+export type TailnetShare = {
+  id: number
+  port: number
+  url: string
+  upstreamPort: number
+  containerId: string
+  containerName: string
+  containerPort: number
+  published: boolean
+  error?: string
+  createdBy: string
+  createdAt?: string
+}
+
+export type TailnetShares = { status: TailnetShareStatus; shares: TailnetShare[] }
+
+/** A reverse-proxy site forwarding to a published port: its name and where it answers. */
+export type PortSite = {
+  name: string
+  url?: string
+  tls?: boolean
+}
+
 /** One published port traced from the container out to the firewall. */
 export type PortRoute = {
   hostIp?: string
@@ -92,9 +131,12 @@ export type PortRoute = {
   scope: PortScope
   label: string
   binding: string
+  /** The first proxy site forwarding to it, which `reasoning` names. */
   vhost?: string
   url?: string
   tls?: boolean
+  /** Every enabled proxy site forwarding to it, the first being `vhost`. */
+  sites?: PortSite[]
   firewall: {
     known: boolean
     backend?: string
@@ -152,10 +194,23 @@ export type Container = {
    * the exit, and the flag answers after a restart of the dashboard.
    */
   oomKilled?: boolean
+  /**
+   * One of the dashboard's own, as the server decides it and refuses its
+   * stack's compose verbs: it also knows the dashboard by the data directory
+   * its backend mounts, which nothing else here carries. Sent only when true,
+   * by the containers list and its live feed (`dashboardProjects` reads it).
+   */
+  own?: boolean
 }
 
 export type ContainerDetail = Container & {
   env: string[]
+  /**
+   * The names in `env` the image already sets to the same value: its
+   * defaults, as against what the container was given. Absent when the image
+   * could not be read; below system.admin a credential is never named here.
+   */
+  imageEnv?: string[]
   mounts: {
     type: string
     name?: string
@@ -164,6 +219,11 @@ export type ContainerDetail = Container & {
     mode: string
     rw: boolean
   }[]
+  /**
+   * Where the memory mounts given as `--tmpfs` (compose's `tmpfs:`) sit.
+   * Docker keeps them apart from `mounts`; absent when there are none.
+   */
+  tmpfs?: string[]
   networkMode: string
   networkDetails: {
     name: string
@@ -257,7 +317,22 @@ export type DockerVolume = {
   inUse: boolean
   /** What a local volume's driver options mount (nfs, cifs, bind); a prune skips such a volume. */
   mountType?: string
+  /**
+   * The folder holding its files at every moment: a plain local volume's
+   * mountpoint, or the folder a bind volume binds. Absent where they are on
+   * this server only while a container uses it (a share, another driver).
+   */
+  dataPath?: string
+  /**
+   * Where its files are kept when no folder here holds them at every moment
+   * (`dataPath` absent): a share, memory, another filesystem the volume
+   * mounts, or another driver. A backup is not offered of its mountpoint,
+   * which is an empty folder whenever no container uses it.
+   */
+  elsewhere?: VolumeKeptElsewhere
 }
+
+export type VolumeKeptElsewhere = "share" | "memory" | "mount" | "driver"
 
 export type DockerNetwork = {
   id: string
@@ -279,8 +354,13 @@ export type DockerNetwork = {
   usedBy: string[]
   /** The host device a bridge network is carried on: `docker0`, `br-1a2b3c4d5e6f`. */
   bridge?: string
-  /** The host's own address on it, which its containers route through. */
+  /**
+   * The host's own address on it, which its containers route through: the
+   * IPv4 pool's on a network with both families, whichever the Engine lists
+   * first. `gateway6` is the IPv6 pool's.
+   */
   gateway?: string
+  gateway6?: string
   /**
    * Each attached container's address, from the same listing as `usedBy`. The
    * listing has no aliases; a network's own inspect (`members`) does.
@@ -341,6 +421,8 @@ export type ComposeService = {
   ports: ContainerPort[]
   /** Declared by the compose file with no container behind it. */
   missing?: boolean
+  /** A job that ran and exited 0 with nobody asking it to: done, not down. */
+  finished?: boolean
 }
 
 /**
@@ -349,7 +431,8 @@ export type ComposeService = {
  * containers Docker labelled. `running/total` used to count containers on both
  * sides of the slash, so a stack that existed only as a file read "0/0 up".
  */
-export type StackState = "running" | "partial" | "degraded" | "stopped" | "not-deployed" | "unknown"
+export type StackState =
+  "running" | "partial" | "degraded" | "stopped" | "finished" | "not-deployed" | "unknown"
 
 export type ComposeStack = {
   name: string
@@ -370,6 +453,19 @@ export type ComposeStack = {
   state: StackState
   /** The sentence: "Running · 4/4 services", "Not deployed · 3 services defined". */
   summary: string
+  /**
+   * The dashboard's own stack, as the server decides it and refuses its
+   * compose verbs: it also knows a dashboard by the data directory it mounts,
+   * which no listing here carries. Sent only when true, by the list and
+   * detail reads.
+   */
+  own?: boolean
+  /**
+   * The name the folder's own compose file gives the project, where the stack
+   * runs under another (`-p`): `docker compose up` there without it starts a
+   * second copy.
+   */
+  namedInFile?: string
 }
 
 export type StackDetail = ComposeStack & {
@@ -521,7 +617,8 @@ export type DockerEvent = {
 export type DockerEventFeed = {
   events: DockerEvent[]
   listening: boolean
-  since: string
+  /** Where the record starts; absent before the stream has been followed. */
+  since?: string | null
   buffered: number
 }
 
@@ -586,6 +683,8 @@ export type ImageDetail = {
     comment?: string
     tags: string[]
   }[]
+  /** Why Docker's history of the image could not be read, where it could not. */
+  historyError?: string
   usedBy: { id: string; name: string; state: string; stack?: string; service?: string }[]
   /** What the reference is, and therefore what can be done with it. */
   kind: "tag" | "digest" | "id" | "dangling" | "unknown"
@@ -608,6 +707,8 @@ export type VolumeUser = {
 
 export type VolumeDetail = DockerVolume & {
   usedBy: VolumeUser[]
+  /** The containers could not be listed: `usedBy` is empty because nobody looked. */
+  usersUnread?: boolean
   options?: Record<string, string>
 }
 
@@ -618,6 +719,11 @@ export type NetworkMember = {
   ipv6?: string
   mac?: string
   aliases: string[]
+  /**
+   * The names the network's DNS answers for it, as Docker 25 and later say
+   * them (its name, aliases, short id and hostname); absent on an older Engine.
+   */
+  dnsNames?: string[]
   state?: string
   stack?: string
   /** Its own inspect failed, so its aliases are unknown rather than none. */
@@ -629,10 +735,21 @@ export type NetworkMember = {
   dashboard?: boolean
 }
 
+/** A swarm service's task on an overlay, running on another node: on the network, not on this server. */
+export type RemoteTask = {
+  name: string
+  service?: string
+  ipv4?: string
+  /** The address of the node it runs on. */
+  node?: string
+}
+
 export type NetworkDetail = DockerNetwork & {
   options?: Record<string, string>
   members: NetworkMember[]
   system: boolean
+  /** A swarm overlay's service tasks on other nodes. */
+  remote?: RemoteTask[]
 }
 
 /**
@@ -711,6 +828,11 @@ export type DeployPreview = {
   volumesKept: string[]
   diff: DiffLine[]
   diffAgainst?: string
+  /**
+   * The stack's other compose files that changed since that deploy, each
+   * with its own diff: a stack started from several files runs all of them.
+   */
+  files?: { path: string; diff: DiffLine[] }[]
   summary: string
   /** What this cannot know. Compose makes the final call. */
   caveats: string[]
@@ -776,6 +898,8 @@ export type ContainerSpec = {
   workingDir?: string
   user?: string
   stopSignal?: string
+  /** How long a stop waits before it kills; -1 waits as long as it takes. */
+  stopTimeoutSeconds?: number
   privileged?: boolean
   capAdd?: string[]
   capDrop?: string[]
@@ -815,6 +939,7 @@ export type HealthSpec = {
 
 export type ResourceLimits = {
   memoryMb?: number
+  /** Memory and swap together; -1 beside a memory limit is unlimited swap. */
   memorySwapMb?: number
   cpus?: number
   pidsLimit?: number
@@ -829,4 +954,13 @@ export type CreateResult = {
   started: boolean
 }
 
-export type SpecPreview = { run: string; compose: string }
+export type SpecPreview = {
+  run: string
+  compose: string
+  /**
+   * Each setting the running container has that a replacement from this
+   * specification will not carry, in plain words ("network aliases"); empty
+   * or absent when nothing is lost.
+   */
+  dropped?: string[]
+}

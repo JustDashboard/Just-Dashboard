@@ -9,7 +9,8 @@ import { PreviewHeader } from "@/components/git/preview-header"
 import type { PreviewContext } from "@/components/git/preview-panel"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { TabsContent } from "@/components/ui/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 
 export function ConflictPreview({
@@ -104,53 +105,44 @@ function ConflictEditor({
     })
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <div
-        role="tablist"
-        aria-label="Conflict versions"
-        className="flex shrink-0 items-center border-b border-hairline px-2"
+      <ViewTabs
+        label="Conflict versions"
+        size="sm"
+        className="px-2"
+        value={side}
+        onValueChange={setSide}
+        views={[
+          { key: "ours", label: "Current" },
+          { key: "theirs", label: "Incoming" },
+          { key: "base", label: "Base" },
+        ]}
       >
-        {(
-          [
-            ["ours", "Current"],
-            ["theirs", "Incoming"],
-            ["base", "Base"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={side === key}
-            key={key}
-            className={tabClasses(side === key, "h-9")}
-            onClick={() => setSide(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {conflict.operation === "rebase" && (
-        <p className="px-3 py-2 text-hint text-muted-foreground">
-          During a rebase, Current is the new base and Incoming is the commit being replayed.
-        </p>
-      )}
-      <div className="max-h-48 min-h-16 shrink-0 overflow-auto border-b border-hairline">
-        {!version.present ? (
-          <p className="p-3 text-hint text-muted-foreground">This version has no file.</p>
-        ) : version.mode === "160000" ? (
-          <p className="p-3 font-mono text-hint">
-            Submodule commit {version.object}. Choosing it records this commit in the parent
-            repository; update the submodule checkout afterward.
-          </p>
-        ) : version.binary ? (
-          <p className="p-3 text-hint text-muted-foreground">
-            This version cannot be edited as text. Choose a complete version below.
-          </p>
-        ) : (
-          <pre className="p-3 font-mono text-xs whitespace-pre">
-            {version.content || "(empty file)"}
-          </pre>
-        )}
-      </div>
+        <TabsContent value={side}>
+          {conflict.operation === "rebase" && (
+            <p className="px-3 py-2 text-hint text-muted-foreground">
+              During a rebase, Current is the new base and Incoming is the commit being replayed.
+            </p>
+          )}
+          <div className="max-h-48 min-h-16 shrink-0 overflow-auto border-b border-hairline">
+            {!version.present ? (
+              <p className="p-3 text-hint text-muted-foreground">This version has no file.</p>
+            ) : version.mode === "160000" ? (
+              <p className="p-3 font-mono text-hint">
+                Submodule commit {version.object}. Choosing it records this commit in the parent
+                repository; update the submodule checkout afterward.
+              </p>
+            ) : version.binary ? (
+              <p className="p-3 text-hint text-muted-foreground">
+                This version cannot be edited as text. Choose a complete version below.
+              </p>
+            ) : (
+              <pre className="p-3 font-mono text-xs whitespace-pre">
+                {version.content || "(empty file)"}
+              </pre>
+            )}
+          </div>
+        </TabsContent>
+      </ViewTabs>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
         <span className="eyebrow min-w-0 flex-1">Result</span>
         {canEdit && (

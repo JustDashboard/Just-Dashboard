@@ -40,12 +40,21 @@ const RANK: Record<ContextKind, number> = {
   "not-backed-up": 99,
 }
 
+/**
+ * A volume no container uses gives way to a fact about something that runs:
+ * a folder a container binds is not "unused" because a bind volume nobody
+ * mounts names it too (the details pane still says both).
+ */
+function rank(fact: ContextFact) {
+  return fact.kind === "volume" && fact.names.length < 2 ? RANK.bind + 0.5 : RANK[fact.kind]
+}
+
 /** The fact a row or a tile says: the most telling of the entry's own. */
 export function rowFact(facts: ContextFact[] | undefined): ContextFact | undefined {
   let best: ContextFact | undefined
   for (const fact of facts ?? []) {
     if (fact.from || fact.kind === "not-backed-up") continue
-    if (!best || RANK[fact.kind] < RANK[best.kind]) best = fact
+    if (!best || rank(fact) < rank(best)) best = fact
   }
   return best
 }

@@ -298,7 +298,7 @@ const host: DriftReport = {
   ],
 }
 
-test("the page opens on the host rather than tiles, and its verdict and picture narrow the comparisons", async ({
+test("the page opens on the host rather than tiles, and its verdict and domain chips narrow the comparisons", async ({
   page,
 }) => {
   await mockNetwork(page, [], { overrides: { "/network/drift": host } })
@@ -331,7 +331,10 @@ test("the page opens on the host rather than tiles, and its verdict and picture 
   await expect(table.getByText("links.batch", { exact: true })).toBeVisible()
   await verdict.click()
 
-  await page.getByRole("button", { name: "Show kernel objects in the comparisons" }).click()
+  // Where the saved configuration goes was a wiring picture until 0.9.22 (#721); the
+  // domains are the table's chips.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await table.getByRole("button", { name: /^Kernel \d+$/ }).click()
   await expect(table.getByText("net.ipv4.ip_forward", { exact: true })).toBeVisible()
   await expect(table.getByText("links.batch", { exact: true })).toHaveCount(0)
   await expect(table.getByRole("button", { name: "Show every domain" })).toBeVisible()

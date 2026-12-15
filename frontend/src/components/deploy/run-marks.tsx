@@ -1,12 +1,12 @@
 "use client"
 
 import { Clock, GitBranch, GitPullRequest, Key, Link, Servers, type Icon } from "@/components/icons"
-import { plural, relativeTime } from "@/lib/format"
+import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { DeploymentEngineRun } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { InitialsMark, UserAvatar } from "@/components/user-avatar"
-import { OutcomeStrip, type OutcomeTone } from "@/components/outcome-strip"
+import { RunStrip, type OutcomeTone } from "@/components/outcome-strip"
 import { ProductLogo, gitProviderProduct, hostProduct } from "@/components/product-logo"
 import {
   RUN_LABELS,
@@ -121,21 +121,14 @@ function outcomeTone(state: string): OutcomeTone {
   return "muted"
 }
 
-/**
- * A project's last runs as the shared outcome strip. Takes them newest first —
- * the order the run list and `DeploymentSummary.recentRuns` arrive in — and
- * draws them oldest first, reading left to right into the present. Slice
- * before passing: the strip draws every run it is given.
- */
-export function RunStrip({ runs }: { runs: StripRun[] }) {
-  const ordered = [...runs].reverse()
-  const items = ordered.map((run) => ({
-    key: String(run.id),
-    tone: outcomeTone(run.state),
-    title: `${runTitle(run)} · ${RUN_LABELS[run.state] ?? humanize(run.state)} · ${relativeTime(run.endedAt ?? run.requestedAt)}`,
-  }))
-  const failed = items.filter((item) => item.tone === "danger").length
+export function DeploymentRuns({ runs }: { runs: StripRun[] }) {
   return (
-    <OutcomeStrip label={`Last ${plural(items.length, "run")}: ${failed} failed`} items={items} />
+    <RunStrip
+      items={runs.map((run) => ({
+        key: String(run.id),
+        tone: outcomeTone(run.state),
+        title: `${runTitle(run)} · ${RUN_LABELS[run.state] ?? humanize(run.state)} · ${relativeTime(run.endedAt ?? run.requestedAt)}`,
+      }))}
+    />
   )
 }

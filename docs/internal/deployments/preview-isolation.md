@@ -433,7 +433,10 @@ open, isolated, serving that release, and the release's commit carries the pull 
 administrator approval (a fork's preview is refused in words that say it is a fork's and why). Staging
 runs it with staging's frozen plan and variables; none of the preview's own variables, and none of the
 production values a dashboard preview copied in, reach staging, and no staging release task that runs
-in the dashboard's shell is allowed to run against the pull request's checkout. Promoting takes an
+in the dashboard's shell is allowed to run against the pull request's checkout. A preview runs no
+release task, but staging's image tasks run in its image once promoted, so a preview's Node recipe build
+keeps their tools and, for a standalone Next.js server, the whole application, as it does for a volume
+staging or production mounts inside `/app` ([staging and promotion](staging-promotion.md#promotion)). Promoting takes an
 administrator (`system.admin`, a deploy key included) on top of the route's `service.control`, because
 it is the second place the approved code meets real configuration; approving the commit stays a
 person's in the dashboard.

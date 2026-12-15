@@ -133,20 +133,28 @@ export function useAddressLineVerbs({
  * The page's own reading tiles as presses into its log section: a figure in
  * the grid opens the lines it counts, narrowed in the pane further down, the
  * way every reading is a press away from its lines. Each press is an ask of
- * its own, so the same figure pressed again asks again.
+ * its own, so the same figure pressed again asks again; a press with no
+ * reading asks for every line, which is how a pressed figure lets its
+ * narrowing go.
+ *
+ * `drop` forgets the ask once its pane has taken it, for a page whose pane
+ * is drawn again each time its view opens: a pane takes the ask it is handed
+ * as it mounts, and would narrow a log the reader had since cleared.
  */
 export function useReadingPress() {
   const [ask, setAsk] = useState<ServiceLogsProps["ask"]>()
-  const press = useCallback(
-    (reading: LensReading) =>
-      setAsk((prev) => ({
-        key: String(Number(prev?.key ?? 0) + 1),
-        fields: reading.fields ?? {},
-        levels: reading.levels ?? [],
-      })),
-    [],
-  )
-  return [ask, press] as const
+  // Counted apart from the ask, so one asked after a drop is still new.
+  const asked = useRef(0)
+  const press = useCallback((reading?: LensReading) => {
+    asked.current += 1
+    setAsk({
+      key: String(asked.current),
+      fields: reading?.fields ?? {},
+      levels: reading?.levels ?? [],
+    })
+  }, [])
+  const drop = useCallback(() => setAsk(undefined), [])
+  return [ask, press, drop] as const
 }
 
 /**

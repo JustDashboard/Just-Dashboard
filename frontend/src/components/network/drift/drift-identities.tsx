@@ -1,6 +1,6 @@
 "use client"
 
-import { InfoTip } from "@/components/form"
+import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import type { DriftReport } from "@/lib/network/drift"
 import { ShortDigest } from "@/components/network/drift/marks"
@@ -34,9 +34,9 @@ export function DriftIdentities({ report }: { report: DriftReport }) {
               <dt className="text-muted-foreground">Journal phase</dt>
               <dd className="flex items-center gap-1.5">
                 {report.change.phase.replaceAll("_", " ")}
-                <InfoTip label="Why a candidate can differ">
+                <Explain label="Why a candidate can differ">
                   A recovered candidate can differ from the restored saved configuration.
-                </InfoTip>
+                </Explain>
               </dd>
             </>
           )}

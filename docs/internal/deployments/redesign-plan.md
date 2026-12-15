@@ -206,7 +206,7 @@ tokens; see `docs/internal/frontend/design-system.md` §11):
   the right, with dashed rings an administrator presses to add a kind not yet set up — the first
   few in the picker's order, until the column holds five, since ten rings stood taller than the
   rest of the picture — drawn on the page's own ground rather than in a frame; the cards under it
-  are the list.
+  are the list. The picture was taken out on 14 Dec 2026 (issue #721): the page opens on the cards.
 - **Projects:** cards land one after another, a card whose run is in progress carries a light
   around its frame and a seven-dot release path beside its state; the in-progress rows carry the
   same dots. **New project:** "Start with something ready" is a bento of the five other ways in.
@@ -406,15 +406,16 @@ redesigned every page of the section, and every sheet, dialog and menu on them, 
   offered, whichever tab was used last); the archive draws each project as what it deployed, at a step of opacity, with
   its source and how many variables deleting it would lose, and deleting one asks for its name and
   lists what goes and what stays on the server.
-- **Credentials** opens on the GitHub App's own section — its state, its picture, its setup a
+- **Credentials** opens on the GitHub App's own section — its state, its picture (taken out on
+  14 Dec 2026, issue #721, for the App's facts in words), its setup a
   three-segment path rather than numbered circles and each installed account drawn as its GitHub
   picture — with no tiles over it: the count and the hosts are the Saved credentials header's. A
   credential is a one-line card drawn as the host it signs in to, naming the projects that read
   through it before its kind and saying "never used" in amber; its sheet opens on
   the four kinds as cards or, when editing, on the credential, draws the host's product as it is
   typed, and names a pasted token by its prefix or a key by its first line, warning on a mismatch
-  or a public key. **Notifications** opens on the picture of where an outcome goes, draws each
-  channel as its service there and on its card — one line, with how its last message went and its
+  or a public key. **Notifications** opened on the picture of where an outcome goes until 14 Dec
+  2026 (issue #721), and draws each channel as its service on its card — one line, with how its last message went and its
   last fourteen attempts — orders failing channels first, lists the recent messages across every
   channel beside the cards under what was delivered and what failed in the last day, and opens a
   channel's own sheet of attempts grouped by day, each linked to the run it announced. A signed webhook's
@@ -476,7 +477,7 @@ redesigned every page of the section, and every sheet, dialog and menu on them, 
   discards the edits in another. Since 0.7.1 no form carries its own Save: one bar floats at the
   foot of the content area while anything on the page holds an edit, and saves each dirty form in
   order (`components/settings/save-bar.tsx`). General's sections are Name, Source and Automatic deployment,
-  the last with its picture and the commit-status switch. Build and Runtime opened on readings drawn
+  the last with its picture (a line of facts since 14 Dec 2026, issue #721) and the commit-status switch. Build and Runtime opened on readings drawn
   from the draft and the live release until 2026-10-03, when every settings page's row of figures
   was removed; Runtime still draws each limit against the last hour's peak and says a blue/green
   strategy the plan cannot run before it is deployed, and Build picks its builder and package
@@ -484,8 +485,8 @@ redesigned every page of the section, and every sheet, dialog and menu on them, 
   list first, its counts on chips, with the editor and the `.env` import as sheets; the import
   says what each name will do before anything is written. Domains, Storage and Databases opened on
   four readings each (until 2026-10-03); Add domain shows the record to create and, for an
-  administrator, whether it already points here. Automation opens on a picture of what deploys the
-  project, with webhooks, schedules and previews as cards that open their own sheets: a
+  administrator, whether it already points here. Automation opens on one line saying what deploys the
+  project (a picture of it until 14 Dec 2026, issue #721), with webhooks, schedules and previews as cards that open their own sheets: a
   webhook's deliveries, a schedule's past firings and next five runs, a pull request's review
   with a fork warning. Danger zone is one frame of acts in lifecycle order — stop, archive (or,
   new here, restore), remove what it made, delete — whose removal plan loads as soon as the

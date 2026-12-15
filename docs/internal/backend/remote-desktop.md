@@ -18,8 +18,11 @@ A session draws the computer one of two ways, switched in its header and kept in
   by a bridge on this server and played in the page ([Stream mode](#stream-mode)).
 
 A computer opened without a mode in its address opens in its own default (`defaultSessionMode`):
-Stream for a Mac paired with Sunshine, Control for everything else. The address and the column's
-switch choose; a held session keeps whichever it has.
+Stream for a Mac paired with Sunshine (`streamPaired`, below), Control for everything else, a Mac
+whose pairing never finished or whose bridge is not running included. It is decided on the first
+reading of the computer only (`settledMode`): `streamPaired` is read on every poll, and a bridge slow
+to answer once would otherwise move a session between modes under the reader. The address and the
+column's switch choose; a held session keeps whichever it has.
 
 **What a session says of itself.** Each mode measures itself once a second and shows the figures in
 the column's *Live* block and the header (`lib/remote-desktop-stats.ts`). Control wraps the tunnel the
@@ -117,7 +120,13 @@ a container removed by hand reads as missing.
 - **Files.** The volume is guacd's home. Each Windows session shares `/home/guacd/<computer id>` as a
   drive named *Just Dashboard*: a file sent from the page lands there, and a file the computer puts
   in the drive's `Download` folder arrives in the browser as a download. guacd creates only the last
-  folder of a drive path, which is why each computer's folder sits directly in its home.
+  folder of a drive path, which is why each computer's folder sits directly in its home. Nothing in
+  guacd removes one, so the dashboard does (`drives.go`): removing a computer takes its folder away
+  while the engine runs, and `UpgradeEngine` at start sweeps the folders whose computer is gone
+  (`SweepDrives`; folders listed before computers, one with a session open or opening kept, at most
+  1,024 a start, a longer listing read up to its last whole line). Both run an explicit argv in the dashboard's own running guacd as its user (`find` over
+  the home, `rm -rf --` one folder), and the path is made from a computer's id alone (`drivePath`
+  refuses anything that is not 32 lower-case hex), never from a request's text.
 - **Install** is a job (`remote-desktop.install`, started exclusive of another): pull, verify the
   digest, network, volume, container, start, then wait for guacd to answer a `select rdp` with its
   `args`. Starting a stopped engine is the same command. **Remove** stops and removes the container,
@@ -144,7 +153,7 @@ browser ──HTTPS / WebSocket──▶ backend ──HTTP 127.0.0.1──▶ M
   guacd (`bridgeSpec`): container `just-dashboard-remote-stream`, labelled
   `io.justdashboard.remote-desktop=stream`, on the engine's network, its 8080 published on
   `127.0.0.1` from 4823, volume `just-dashboard-remote-stream-data` for its pairings, the same
-  hardening with 1 GiB. Its `config.json` is copied into the container before its first start
+  hardening with 1 GiB. Its config file (`bridgeConfig`) is copied into the container before its first start
   (`bridgeSeed`): the URL prefix the proxy serves it at, the account header it trusts, pairing as
   *Just Dashboard*.
 - **The picture goes over WebRTC on the tailnet, else over the dashboard's own connection.** On a
@@ -158,7 +167,7 @@ browser ──HTTPS / WebSocket──▶ backend ──HTTP 127.0.0.1──▶ M
   tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48): only such a browser can reach the block,
   and any other would wait out a failed connection first. The page then asks the bridge for
   `auto`, WebRTC with the WebSocket as its fallback. WebRTC carries the picture over UDP with no
-  jitter buffer (`playoutDelayHint` 0), so a lost packet costs that packet rather than stalling
+  jitter buffer (the receiver's playout delay hint is 0), so a lost packet costs that packet rather than stalling
   the frames behind it the way TCP does; the signalling still rides the authenticated WebSocket,
   so a tailnet device without a dashboard session gets nothing from the ports. Off a tailnet the
   picture rides the dashboard's own HTTPS connection (`websocket`), and the column says what that
@@ -291,8 +300,38 @@ for up to ten minutes. `Service.Stream` reads where it got to. The session page 
 keeps it over the Control screen when the reader goes there to type it into Sunshine (the computer is
 usually far away, and Control reaches its Sunshine page). Recent Sunshine versions list the waiting
 request by the name Moonlight always pairs under, `roth`, which the page says. A computer whose
-address changes is paired again (the `UPDATE` clears `stream_host_id` when `host` changes), as is
-one the bridge no longer knows (reinstalled, or the host removed there).
+address changes is paired again (the `UPDATE` clears `stream_host_id` when `host` changes, and
+`Service.Update` tells the bridge to forget the old host and drops a PIN still waiting for it), as is
+one the bridge no longer knows (reinstalled, or the host removed there). Removing a computer
+(`Service.Delete`) takes its host off the bridge too, with the client certificate its pairing left
+there; both are a tidy-up after the record changed, so the edit or removal stands whatever the
+bridge does. The host is kept on a list (`forgotten`) until the bridge has taken it: a bridge that is
+stopped or does not answer is asked again the next time it lists its hosts, and one carrying a stream
+when the last stream closes, since a host taken from under a stream ends it. A host a computer names
+again is dropped from the list untaken (a bridge installed again numbers hosts from the start). The
+list is in memory, so the dashboard's own bridge (the container; `hostOwner`) is also checked for
+hosts no computer names, at the first answer after start and then every ten minutes
+(`bridgeSweepEvery`, `bridge_hosts.go`), from a read of the computers even when none is paired: a host left by a restart, or by a pairing whose request
+failed after the bridge added it, is taken there, never while a stream is open. The bridge's list is
+read before the computers, and nothing is taken while a host is being added and not yet saved as a
+computer's (`addStreamHost`). A bridge `JD_REMOTE_DESKTOP_BRIDGE` names is never checked this way:
+it may carry computers the operator paired there, so only the hosts this dashboard forgot are taken
+off it, and one forgotten just before a restart stays there. A host added by hand through the own
+bridge's page under the proxy is named by no computer either, and goes at the next check.
+
+A removal is refused while the computer has a session open or opening: `Connect` counts a session
+from before its first read of the computer, and `Delete` marks the computer while it removes it, so a
+session that starts during a removal is refused rather than left open to a computer that is gone.
+
+**Paired is read off the bridge.** `stream_host_id` is saved when pairing starts, so it does not say
+the PIN was ever typed: a pairing refused or abandoned left a computer whose card offered Stream and
+opened on the pairing step. The overview and `Service.View` read the bridge's host list once
+(`streamPairings`, beside the port probes, two seconds at most) and set each computer's
+`streamPaired` from it; a bridge that is not running, or does not answer, pairs nothing. The list is
+shared: reads at the same moment wait on one question to the bridge, an answer is used for five
+seconds (dropped at once when this dashboard pairs, unpairs or forgets a host, and not kept at all
+when such a change lands while the read is on its way), and a bridge that did not answer is left
+alone for thirty, so a hung bridge costs one poll the wait rather than every one.
 
 **Sunshine is probed by asking it, not by connecting** (`probeSunshine`): a `GET /serverinfo` on
 47989 with three seconds to answer, which is the bridge's own first request for a new host. A
@@ -341,9 +380,17 @@ after a successful handshake and closed when the relay ends; rows go with their 
 reads the last 14 days.
 
 The overview (`Service.Overview`) joins each computer with the tailnet device it matches — by the
-node id it was added from, else by address, MagicDNS name or host name — and probes its port: a
+node id it was added from, else by how surely its address names one: a tailnet address or full
+MagicDNS name, then a MagicDNS short name, then a device's host name, case and a trailing dot aside.
+The tailnet numbers MagicDNS names apart and not host names, so a name two devices share at one
+level names neither (`matchPeer`) — and probes its port: a
 device the tailnet reports offline is not dialled at all; every other one gets one TCP connect with
-a 1.5 s timeout, whose time is shown as the computer's round trip.
+a 1.5 s timeout, whose time is shown as the computer's round trip. Its tailnet carries `running`
+beside `installed` (tailscaled up and logged in): installed and stopped, it knows no device and
+reaches none, and the page says the server is off the tailnet rather than "over Tailscale". The page
+offers a tailnet device as not added unless a computer was added from it, the backend matched one
+to it, or a computer's address names it by the same rule (`peerNamed`), so two devices sharing a
+host name are not both taken by a computer that is one of them.
 
 ## Routes
 
@@ -359,7 +406,7 @@ All under `/api/v1/remote-desktop`, inside the authenticated group.
 | `POST` | `/computers` | `system.admin` | Adds a computer | `remote_desktop.computer.add` (address, account, never the password) |
 | `GET` | `/computers/{id}` | `system.admin` | One computer with its probe | — |
 | `PUT` | `/computers/{id}` | `system.admin` | Edits it | `remote_desktop.computer.update` |
-| `DELETE` | `/computers/{id}` | `destructive` through `s.destructive` | Forgets it and its history; `409` while it is in a session | `remote_desktop.computer.delete` |
+| `DELETE` | `/computers/{id}` | `destructive` through `s.destructive` | Forgets it, its history, its drive folder and its host on the stream bridge; `409` while a session to it is open or opening ("… before removing this computer") | `remote_desktop.computer.delete` |
 | `GET` | `/computers/{id}/session` | `terminal`, browser session only (`RequireSession`) | The WebSocket the screen travels on | `remote_desktop.session.open`, `.refused`, `.close` |
 | `GET` | `/stream` | `system.admin` | The stream bridge's status | — |
 | `POST` | `/stream` | `system.admin` | Starts the bridge's install job (`remote-desktop.stream.install`), `202` with the job | `remote_desktop.stream.install` |
@@ -378,14 +425,30 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
 - `protocol_test.go`, `service_test.go`: the reader against every chunking, code-point lengths and
   malformed input; computers' validation and sealing; peer matching and skipped probes; the
   handshake against a fake guacd, whose `connect` values must line up with its `args`; the relay's
-  UUID first, whole-instruction frames, echoed pings that never reach guacd; refusals; the history.
+  UUID first, whole-instruction frames, echoed pings that never reach guacd; refusals; the history;
+  a computer in a session refused removal in words that name the computer, not the engine.
+- `drives_test.go`, `pairings_test.go`: a drive folder named by an id alone and anything else refused;
+  the engine's folder list read back into ids only, bounded and linear over 10 MB of junk, and a
+  listing past its limit read up to its last whole line rather than refused; a removed
+  computer's folder taken while the engine runs and swept at the next start otherwise, a saved or
+  busy computer's kept; a session opening holds off a removal and a removal a session; a bridge that
+  hangs asked once by six reads at once and not again in its quiet; a read from before a pairing
+  change not kept; a forgotten host kept through an open stream and a stopped bridge and taken
+  after, and kept when a computer names it again; the own bridge losing the hosts no computer names
+  (not again before `bridgeSweepEvery`, not while a stream is open, not while a host is being
+  added, and with no computer paired), and a bridge elsewhere keeping every host the dashboard did not forget; a
+  device matched by its surest name, a shared host name naming none. Opt-in with the live tests:
+  `TestLiveDriveFoldersAreListedAndRemovedInTheEngine` lists and removes folders in the real guacd,
+  a link named as an id removed without following it.
 - `stream_test.go`: the bridge's seeded configuration, its WebRTC held to the published block and
   the tailnet address as its host candidate (and left alone without one); pairing against a fake bridge (the PIN at
   once, the bridge handed the address resolved here, a second press joining the waiting pairing,
   paired when Sunshine takes it, every request as the dashboard's account); a refused PIN that can
   start again without adding the host twice; a host the bridge lost being forgotten; a closed
   Sunshine port refused before anything is added; a Sunshine that accepts and never answers
-  reported as stuck, and never handed to the bridge; a moved computer unpaired.
+  reported as stuck, and never handed to the bridge; a moved computer unpaired; the overview's
+  `streamPaired` false while the PIN waits and through a stopped bridge, true once Sunshine took
+  it; a removed or moved computer's host taken off the bridge with no pairing left waiting.
 - `handlers_remote_desktop_test.go`: the routes round-trip without the password, are refused to a
   limited account, validate a probe's address and refuse an install without Docker. The bridge's
   proxy sends the dashboard's account whatever the browser claims and never its cookie, replaces the
@@ -400,8 +463,14 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
   path unless `gfx` is on, and VNC keeps no `gfx`; reading a computer warms the path to a relayed
   peer once a minute and never to a direct one. `netx` pings only a tailnet address.
 - `lib/remote-desktop.test.js`, `lib/remote-desktop-stats.test.js`: the display size at one pixel
-  per pixel unless sharp, the path in a word, a paired Mac's default mode, the frame queue of three;
-  the tunnel meter's frames sent, drawn and lag, and the video meter's frames, delay and drops.
+  per pixel unless sharp, the path in a word, a paired Mac's default mode (paired, not merely given
+  a host) decided once on the first reading, the tailnet's desktops not added yet (a computer added
+  by a device's address or any of its names takes it, and only it when two devices share a host
+  name), the tailnet on, off or absent, the frame queue of three; the tunnel meter's frames sent,
+  drawn and lag, and the video meter's frames, delay and drops.
+  `components/remote-desktop/computer-reading.test.js`: a card's words (the state's line, the round
+  trip and its path, the ways in naming Stream once paired, the sign-in and what it lacks, a Mac's
+  account included).
 - `live_test.go`, opt-in: `JD_REMOTE_DESKTOP_LIVE=1 go test ./internal/remotedesk -run Live -v`
   installs the real engine, starts a throwaway XFCE desktop over VNC and one over RDP on its network,
   opens a session to each and waits for the first frame (`img` and `sync`), then removes the engine
@@ -409,8 +478,12 @@ logged when it opens, before the upgrade, so a crash mid-session still leaves th
   installs the real bridge under its own name with its seeded configuration, makes it again once it
   has an address to publish WebRTC on (its block read back, the range in its env), and reads its
   stream page and account under the dashboard's prefix and header.
-- `frontend/tests/browser/remote-desktop.spec.ts` mocks the API and the tunnel: the overview, the
-  install, the add flow's instructions, port watch and saved input, a session drawing what the
+- `frontend/tests/browser/remote-desktop.spec.ts` mocks the API and the tunnel: the overview (cards
+  with no picture, arrow or Connect button, the tailnet's desktops under them and beside them on a
+  wide screen, a server off the
+  tailnet, a failed later read said as *Not updating*, an account that is not an administrator, a
+  paired Mac's menu opening Control, a saved password forgotten from Edit), the install, the add
+  flow's instructions, port watch and saved input, a session drawing what the
   tunnel sends, a download, a refusal in the reader's words, removal, a Mac asking for its account
   answered from the page and saved, and no size update before the first frame. Stream: pairing
   shows the PIN, keeps it over Control (which opens only then) until Sunshine takes it, then frames

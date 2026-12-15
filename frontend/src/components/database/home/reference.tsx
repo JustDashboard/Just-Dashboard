@@ -1,18 +1,19 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
-import { bytes, duration, plural, relativeTime, timestamp } from "@/lib/format"
+import { bytes, compactCount, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { Container, DbAccess, DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
-import { Field, FormFact, FormFacts, FormNote, InfoTip } from "@/components/form"
+import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip, type Outcome } from "@/components/outcome-strip"
 import { ProductGlyph } from "@/components/product-logo"
@@ -29,7 +30,6 @@ import { Block } from "@/components/database/home/blocks"
 import { EmptyNote } from "@/components/state"
 import { nameHue } from "@/components/database/home/kinds"
 import { read, record } from "@/components/database/home/read"
-import { compact } from "@/components/database/home/readings"
 import type {
   DbBackups,
   DbServerDatabase,
@@ -45,8 +45,7 @@ import { SectionLink } from "@/components/section-link"
 
 /**
  * What a database runs as, where it is reachable from and what is kept of it:
- * one line each, directly under the picture that draws the same three things
- * as nodes and beams. A line is a mark, what the thing is in a word or a name,
+ * one line each, where the home opens, under its identity line. A line is a mark, what the thing is in a word or a name,
  * and one run of facts after it, with the way to the page that changes them
  * at its end. None of them dials the database, so a stopped one keeps them
  * all.
@@ -393,7 +392,7 @@ export function ReachableFrom() {
           ) : (
             <span className="min-w-0 truncate">{exposure.word}</span>
           )}
-          <InfoTip label={`What “${exposure.word}” means`}>{exposure.sentence}</InfoTip>
+          <Explain label={`What “${exposure.word}” means`}>{exposure.sentence}</Explain>
           {stale && <Stale error={stale} />}
         </>
       }
@@ -454,7 +453,7 @@ export function ReachableFrom() {
  * The dumps kept of this database, read every thirty seconds — and every two
  * while one is being taken, since a dump in flight is not in the list and the
  * list is the only place its end shows. The read dials no database, so it is
- * made for a stopped server too; the picture above and the line below share it.
+ * made for a stopped server too.
  */
 export function useBackups(enabled: boolean) {
   const { id } = useDatabase()
@@ -661,7 +660,7 @@ function CardGrid({ children }: { children: React.ReactNode }) {
  * the same credentials, the other name — and a new one can be made.
  *
  * It runs the page's width as cards (§16): each is a database, drawn as its
- * engine, and the ones that are places to go have the lit edge and the arrow.
+ * engine, and the ones that are places to go have the lit edge.
  * One with no connection yet keeps its card, quieter, with the verb that
  * gives it one; every card carries the mark, so the names start on one line.
  */
@@ -1022,7 +1021,7 @@ export function Keyspaces({ server }: { server: PollState<RedisServer> }) {
                     href={href("data", { db: String(space.db) })}
                     verb={`Browse the keys of database ${space.db}`}
                     title={<span className="font-mono text-xs">db {space.db}</span>}
-                    description={`${plural(space.keys, "key")} · ${compact(space.expires)} with an expiry`}
+                    description={`${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} with an expiry`}
                     trailing={space.db === data.db ? <Tag>this one</Tag> : undefined}
                   />
                 ))}

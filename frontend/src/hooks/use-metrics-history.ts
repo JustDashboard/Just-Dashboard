@@ -55,9 +55,7 @@ export function useMetricsHistory(win: MetricsWindow): HistoryState {
       if (!params) return Promise.resolve(undefined)
       return get<MetricsHistory>("/system/metrics/history", params, signal)
     },
-    // Compared by value: rebuilding the parameter object every render would
-    // otherwise restart the poll on every parent re-render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compared by value: a new object each render would restart the poll
     [signature],
   )
 
@@ -107,7 +105,7 @@ export function useStorageHistory(win: MetricsWindow): StorageState {
       if (!params) return Promise.resolve(undefined)
       return get<StorageHistory>("/system/metrics/storage", params, signal)
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compared by value, as the history read above
     [signature],
   )
 
@@ -148,7 +146,7 @@ export function useGPUHistory(win: MetricsWindow, present: boolean) {
       if (!params) return Promise.resolve(undefined)
       return get<GPUHistory>("/system/metrics/gpus", params, signal)
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compared by value, as the history read above
     [signature],
   )
 
@@ -191,7 +189,7 @@ export function useMetricEvents(win: MetricsWindow): MetricEvent[] {
   const fetcher = useCallback(
     (signal: AbortSignal) =>
       get<MetricEvent[]>("/system/metrics/events", { ...params, limit: 120 }, signal),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compared by value, as the history read above
     [signature],
   )
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -39,7 +40,7 @@ import {
 import { useSessionState } from "@/lib/view-state"
 import { PhoneState, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
-import { NetworkReadWarning } from "./read-warning"
+
 import { useRunActions } from "./run-actions"
 import { RetentionDialog, retentionWords } from "./run-retention"
 
@@ -206,7 +207,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
         }
       />
       {poll.data && (
-        <NetworkReadWarning
+        <StaleNotice
           error={poll.error}
           refresh={poll.refresh}
           lastSuccess={poll.lastSuccess}

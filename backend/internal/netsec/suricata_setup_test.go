@@ -204,6 +204,52 @@ func TestApplySuricataInterfaceTestsRestartsAndRestores(t *testing.T) {
 			t.Fatalf("calls=%q", *calls)
 		}
 	})
+	// Suricata resolving the old interface after the write (an include, a
+	// second entry) is a move that did not happen: put back, said, and
+	// nothing restarted.
+	t.Run("still captures on the old one", func(t *testing.T) {
+		plan, err := planOnHost(t, h, iface)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.dump = "default-log-dir = /var/log/suricata/\ndefault-rule-path = /var/lib/suricata/rules\naf-packet.0.interface = eth0\n"
+		defer func() { h.dump = "" }()
+		calls := longHost(t, h, nil, nil)
+		err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+		if err == nil || !strings.Contains(err.Error(), "would still capture on eth0") {
+			t.Fatalf("err = %v", err)
+		}
+		if got, _ := os.ReadFile(yamlPath); string(got) != original {
+			t.Fatal("the file was not put back")
+		}
+		if strings.Join(*calls, "\n") != "suricata -T -c "+yamlPath {
+			t.Fatalf("calls=%q", *calls)
+		}
+	})
+	// The new interface named beside the old one is Suricata capturing on
+	// both; nothing read back is not taken for a move. Each is put back and
+	// said in words of its own.
+	for _, c := range []struct{ name, dump, words string }{
+		{"captures on both", "default-log-dir = /var/log/suricata/\ndefault-rule-path = /var/lib/suricata/rules\naf-packet.0.interface = " + iface + "\naf-packet.1.interface = eth0\n", "would still capture on " + iface + ", eth0"},
+		{"nothing read back", "default-log-dir = /var/log/suricata/\ndefault-rule-path = /var/lib/suricata/rules\n", "could not be read back"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			plan, err := planOnHost(t, h, iface)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.dump = c.dump
+			defer func() { h.dump = "" }()
+			longHost(t, h, nil, nil)
+			err = New().ApplySuricataInterface(t.Context(), plan, &recordingLines{})
+			if err == nil || !strings.Contains(err.Error(), c.words) || strings.Contains(err.Error(), "on :") {
+				t.Fatalf("err = %v", err)
+			}
+			if got, _ := os.ReadFile(yamlPath); string(got) != original {
+				t.Fatal("the file was not put back")
+			}
+		})
+	}
 	t.Run("rejected by suricata -T", func(t *testing.T) {
 		plan, err := planOnHost(t, h, iface)
 		if err != nil {
@@ -281,4 +327,15 @@ func TestUpdateRulesAndStartReportWhatTheHostDid(t *testing.T) {
 	if err := New().StartSuricata(t.Context(), &recordingLines{}); err == nil {
 		t.Fatal("a Suricata that stopped again was reported running")
 	}
+}
+
+// hostCandidates are the host's interfaces that are up.
+func hostCandidates() []string {
+	out := []string{}
+	for _, h := range hostInterfaces() {
+		if h.Up {
+			out = append(out, h.Name)
+		}
+	}
+	return out
 }

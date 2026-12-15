@@ -1,9 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowLeft, CheckCircle, Clock, CrossCircle, GitMerge, Slash } from "@/components/icons"
-import { ChipStrip, FilterChip } from "@/components/chips"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { CheckCircle, Clock, Copy, CrossCircle, GitHubMark, Slash } from "@/components/icons"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { PullStateMark, PullStateWord } from "@/components/git/pull-state"
@@ -11,23 +10,38 @@ import { Markdown } from "@/components/markdown"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Segments } from "@/components/segments"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LoadingRows } from "@/components/loading"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
+import {
+  RepoDetailBody,
+  RepoDetailEmpty,
+  RepoDetailHead,
+  RepoListBody,
+  RepoListRow,
+  RepoListWorkbench,
+  RepoRowLabels,
+  useAddressFilter,
+  useListPick,
+} from "@/components/github/repo/list-workbench"
 import {
   AbilityButton,
   LabelTag,
-  OnGitHub,
-  ShowMore,
-  useOpenParam,
+  useActReason,
   usePages,
+  useReadAgain,
   useRepo,
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
-import { plural, relativeTime, timestamp } from "@/lib/format"
+import { useBelow } from "@/lib/breakpoints"
+import { copyText } from "@/lib/clipboard"
+import { useNow } from "@/hooks/use-now"
+import { ago, plural, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   GitHubCheck,
@@ -39,12 +53,16 @@ import type {
 } from "@/lib/github-types"
 
 type PullFilter = "open" | "closed" | "merged" | "all"
-const FILTERS: { key: PullFilter; label: string }[] = [
-  { key: "open", label: "Open" },
-  { key: "closed", label: "Closed" },
-  { key: "merged", label: "Merged" },
-  { key: "all", label: "All" },
+const FILTERS: { value: PullFilter; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "closed", label: "Closed" },
+  { value: "merged", label: "Merged" },
+  { value: "all", label: "All" },
 ]
+
+/** How long apart, and how many times, a request GitHub has not yet worked out is asked again. */
+const SETTLE_MS = 3_000
+const SETTLE_TRIES = 5
 
 const asPull = (pull: GitHubPull) => ({
   state: pull.state,
@@ -53,280 +71,188 @@ const asPull = (pull: GitHubPull) => ({
 })
 
 /**
- * The repository's pull requests by state, each a card that opens the
- * request in place of the list (`&pull=<n>` in the address, so Back returns
- * to the list and a link opens the request).
+ * The repository's pull requests by state, the list beside the one read
+ * (`?pull=<n>` in the address, so a link opens it and Back steps back
+ * through what was read). An address to a closed or merged one opens it
+ * whatever the list's filter: the detail reads it by its number.
  */
-export function RepoPulls() {
-  const [open, setOpen] = useOpenParam("pull")
-  const number = open && /^\d+$/.test(open) ? Number(open) : null
-  if (number !== null) return <PullDetail number={number} onBack={() => setOpen(null)} />
-  return <PullList onOpen={(n) => setOpen(String(n))} />
-}
-
-function PullList({ onOpen }: { onOpen: (number: number) => void }) {
-  const { path } = useRepo()
-  const [filter, setFilter] = useState<PullFilter>("open")
+export function RepoPullsWorkbench() {
+  const { path, round } = useRepo()
+  const now = useNow(60_000)
+  const [filter, setFilter] = useAddressFilter<PullFilter>(
+    "state",
+    "open",
+    FILTERS.map((f) => f.value),
+  )
+  const pick = useListPick("pull")
   const pages = usePages<GitHubPull, GitHubPullPage>(
     path("/pulls"),
     { state: filter },
     (p) => p.pulls,
+    { round, keepRows: true },
   )
+  const first = pages.items[0]?.number
+  const showing = pick.number ?? (pick.desk ? first : undefined)
+  const label = FILTERS.find((f) => f.value === filter)!.label
   return (
-    <Panel plain aria-label="Pull requests">
-      <PanelHeader title="Pull requests" />
-      <PanelBody flush className="space-y-3">
-        <ChipStrip aria-label="Which pull requests">
-          {FILTERS.map((f) => (
-            <FilterChip key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
-              {f.label}
-            </FilterChip>
-          ))}
-        </ChipStrip>
-        {pages.error && pages.items.length === 0 ? (
-          <ErrorState error={pages.error} onRetry={pages.reload} retryable />
-        ) : pages.loading && pages.items.length === 0 ? (
-          <ChoiceListSkeleton rows={4} />
-        ) : pages.items.length === 0 ? (
-          <EmptyNote>
-            {filter === "all" ? "No pull requests yet." : `No ${filter} pull requests.`}
-          </EmptyNote>
-        ) : (
-          <ChoiceList data-slot="github-pulls">
-            {pages.items.map((pull) => (
-              <ChoiceRow
-                key={pull.number}
-                leading={<PullStateMark pull={asPull(pull)} />}
-                verb={`Open pull request #${pull.number}`}
-                title={
-                  <>
-                    <span className="numeric text-muted-foreground">#{pull.number}</span>{" "}
-                    {pull.title}
-                  </>
-                }
-                description={
-                  <>
-                    {pull.author} ·{" "}
-                    <span className="font-mono">
-                      {pull.head.ref} → {pull.base.ref}
-                    </span>{" "}
-                    · <span className="numeric">{relativeTime(pull.updatedAt)}</span>
-                  </>
-                }
-                trailing={
-                  <span className="flex items-center gap-1.5 max-sm:hidden">
-                    {pull.draft && <Tag>draft</Tag>}
-                    {pull.labels.slice(0, 2).map((label) => (
-                      <LabelTag key={label.name} label={label} />
-                    ))}
+    <RepoListWorkbench
+      name="Pull requests"
+      sideKey="github.repo.pulls.list"
+      slot="github-pulls"
+      opened={pick.number}
+      head={
+        <Segments
+          label="Which pull requests"
+          value={filter}
+          options={FILTERS}
+          onChange={setFilter}
+        />
+      }
+      stale={
+        <Stale
+          form="strip"
+          error={pages.stale}
+          subject="the pull requests"
+          onRetry={pages.reload}
+        />
+      }
+      list={
+        <RepoListBody
+          pages={pages}
+          label={filter === "all" ? "Pull requests" : `${label} pull requests`}
+          empty={filter === "all" ? "No pull requests yet." : `No ${filter} pull requests.`}
+        >
+          {pages.items.map((pull) => (
+            <RepoListRow
+              key={pull.number}
+              current={pull.number === showing}
+              onOpen={() => pick.open(pull.number)}
+              kind="Pull request"
+              mark={<PullStateMark pull={asPull(pull)} />}
+              number={pull.number}
+              title={pull.title}
+              time={ago(Date.parse(pull.updatedAt), now)}
+              meta={
+                <>
+                  {pull.author} ·{" "}
+                  <span className="font-mono">
+                    {pull.head.ref} → {pull.base.ref}
                   </span>
-                }
-                onSelect={() => onOpen(pull.number)}
-              />
-            ))}
-          </ChoiceList>
-        )}
-        <ShowMore pages={pages} />
-      </PanelBody>
-    </Panel>
+                </>
+              }
+              trailing={
+                <>
+                  <RepoRowLabels labels={pull.labels} />
+                  {pull.draft && <Tag>draft</Tag>}
+                </>
+              }
+            />
+          ))}
+        </RepoListBody>
+      }
+      detail={
+        showing !== undefined && showing !== null ? (
+          <PullDetail
+            key={showing}
+            number={showing}
+            round={round}
+            onBack={pick.back}
+            onChanged={() => {
+              pick.keep(showing)
+              pages.reload()
+            }}
+          />
+        ) : (
+          <RepoDetailEmpty reading={pages.loading && pages.items.length === 0 && !pages.error} />
+        )
+      }
+    />
   )
 }
 
-/** Back to a view's list, from a request or an issue opened in its place. */
-export function BackToList({ label, onBack }: { label: string; onBack: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onBack}
-      className="inline-flex items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-    >
-      <ArrowLeft aria-hidden className="size-3" />
-      {label}
-    </button>
-  )
-}
-
-function PullDetail({ number, onBack }: { number: number; onBack: () => void }) {
-  const { repo, path, confirm, refresh } = useRepo()
+function PullDetail({
+  number,
+  round,
+  onBack,
+  onChanged,
+}: {
+  number: number
+  round: number
+  onBack: () => void
+  /** The request changed state, so the list's row may have too. */
+  onChanged: () => void
+}) {
+  const { repo, path, refresh } = useRepo()
+  // GitHub works out whether a request merges only once it is asked, and
+  // says null until it has: it is asked again a few seconds apart, a few
+  // times, rather than "still being worked out" standing until a refresh.
+  const [settle, setSettle] = useState({ at: 0, tries: 0, again: false })
   const read = usePoll(
     (signal) => get<GitHubPullDetail>(path(`/pulls/${number}`), undefined, signal),
-    0,
+    settle.again ? SETTLE_MS : 0,
     [repo.fullName, number],
   )
+  // The page's Refresh reads it again with the request kept in the pane.
+  useReadAgain(round, read.refresh)
   const [merging, setMerging] = useState(false)
   const pull = read.data
+  if (pull && read.lastSuccess !== undefined && read.lastSuccess !== settle.at) {
+    const unsettled = pull.state === "open" && pull.mergeable === null
+    const tries = unsettled ? settle.tries + 1 : 0
+    setSettle({ at: read.lastSuccess, tries, again: unsettled && tries <= SETTLE_TRIES })
+  }
+  const head = (verbs?: React.ReactNode) => (
+    <RepoDetailHead
+      back={onBack}
+      backLabel="Back to the pull requests"
+      state={pull ? <PullStateWord pull={asPull(pull)} /> : undefined}
+      number={number}
+      title={pull?.title}
+      failed={!pull && Boolean(read.error)}
+    >
+      {verbs}
+    </RepoDetailHead>
+  )
   if (!pull) {
     return (
-      <div className="space-y-4">
-        <BackToList label="Pull requests" onBack={onBack} />
-        {read.error ? (
-          <ErrorState error={read.error} onRetry={read.refresh} retryable />
-        ) : (
-          <LoadingRows />
-        )}
-      </div>
+      <>
+        {head()}
+        <RepoDetailBody label={`Pull request #${number}`}>
+          {read.error ? (
+            <ErrorState error={read.error} onRetry={read.refresh} retryable />
+          ) : (
+            <LoadingRows rows={4} />
+          )}
+        </RepoDetailBody>
+      </>
     )
   }
-  const open = pull.state === "open"
-  const mergeHeld = pull.draft
-    ? "A draft cannot be merged. Mark it ready on GitHub first."
-    : pull.mergeable === false
-      ? "GitHub says it cannot be merged as it stands: resolve its conflicts first."
-      : pull.mergeMethods.length === 0
-        ? "This repository allows no merge method."
-        : undefined
-  const setState = (state: "open" | "closed") =>
-    confirm({
-      title: state === "closed" ? `Close #${pull.number}` : `Reopen #${pull.number}`,
-      confirmLabel: state === "closed" ? "Close" : "Reopen",
-      description:
-        state === "closed" ? (
-          <p>Closes the pull request without merging it. It can be reopened.</p>
-        ) : (
-          <p>Reopens the pull request for review and merging.</p>
-        ),
-      action: async () => {
-        await post<GitHubPull>(path(`/pulls/${pull.number}/state`), { state })
-        read.refresh()
-      },
-    })
   return (
-    <div className="flex min-w-0 flex-col gap-6 pb-6" data-slot="github-pull">
-      <BackToList label="Pull requests" onBack={onBack} />
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-base font-semibold">
-            <span className="numeric text-muted-foreground">#{pull.number}</span> {pull.title}
-          </h2>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-hint text-muted-foreground">
-            <PullStateWord pull={asPull(pull)} />
-            <span>
-              {pull.author} wants <span className="font-mono text-foreground">{pull.head.ref}</span>{" "}
-              in <span className="font-mono text-foreground">{pull.base.ref}</span>
-            </span>
-            <span className="numeric" title={timestamp(pull.updatedAt)}>
-              updated {relativeTime(pull.updatedAt)}
-            </span>
-          </p>
+    <>
+      {head(
+        <PullVerbs
+          pull={pull}
+          onMerge={() => setMerging(true)}
+          onChanged={() => {
+            read.refresh()
+            onChanged()
+          }}
+        />,
+      )}
+      <RepoDetailBody label={`Pull request #${pull.number}`}>
+        <div className="flex min-w-0 flex-col gap-6" data-slot="github-pull">
+          <PullFacts pull={pull} />
+          <div className="min-w-0">
+            {pull.body.trim() ? (
+              <Markdown source={pull.body} repoUrl={repo.htmlUrl} sameTab />
+            ) : (
+              <p className="text-body text-muted-foreground">No description.</p>
+            )}
+          </div>
+          <PullChecks pull={pull} />
+          <PullReviews pull={pull} />
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {open && (
-            <AbilityButton
-              ability="merge"
-              size="sm"
-              disabledReason={mergeHeld}
-              onClick={() => setMerging(true)}
-            >
-              <GitMerge className="size-3.5" />
-              Merge
-            </AbilityButton>
-          )}
-          {pull.state !== "merged" && (
-            <AbilityButton
-              ability="pulls"
-              size="sm"
-              variant="outline"
-              onClick={() => setState(open ? "closed" : "open")}
-            >
-              {open ? "Close" : "Reopen"}
-            </AbilityButton>
-          )}
-          <OnGitHub href={pull.htmlUrl} />
-        </div>
-      </div>
-
-      <p className="numeric text-body" data-slot="github-pull-size">
-        <span className="text-success">+{pull.additions}</span>{" "}
-        <span className="text-destructive">−{pull.deletions}</span> ·{" "}
-        {plural(pull.changedFiles, "file")} · {plural(pull.commits, "commit")} ·{" "}
-        {pull.mergeable === null
-          ? "GitHub is still working out whether it merges cleanly"
-          : pull.mergeable
-            ? "merges cleanly"
-            : "has conflicts"}
-      </p>
-
-      <div className="min-w-0">
-        {pull.body.trim() ? (
-          <Markdown source={pull.body} repoUrl={repo.htmlUrl} />
-        ) : (
-          <p className="text-body text-muted-foreground">No description.</p>
-        )}
-      </div>
-
-      <Panel plain aria-label="Checks">
-        <PanelHeader
-          title="Checks"
-          count={pull.checks.length > 0 ? pull.checks.length : undefined}
-        />
-        <PanelBody flush>
-          {!pull.checksReadable ? (
-            <EmptyNote>{pull.checksMessage ?? "GitHub did not say."}</EmptyNote>
-          ) : pull.checks.length === 0 ? (
-            <EmptyNote>No checks ran on its head.</EmptyNote>
-          ) : (
-            <ul className="divide-y divide-hairline" data-slot="github-checks">
-              {pull.checks.map((check, index) => (
-                <li
-                  key={`${check.name}-${index}`}
-                  className="flex min-w-0 items-center gap-2.5 py-2"
-                >
-                  <CheckMark check={check} />
-                  <span className="min-w-0 flex-1 truncate text-body">{check.name}</span>
-                  {check.detailsUrl && (
-                    <a
-                      href={check.detailsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-hint text-brand hover:underline"
-                    >
-                      Details
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
-
-      <Panel plain aria-label="Reviews">
-        <PanelHeader
-          title="Reviews"
-          count={pull.reviews.length > 0 ? pull.reviews.length : undefined}
-        />
-        <PanelBody flush>
-          {pull.reviews.length === 0 ? (
-            <EmptyNote>Nobody has reviewed it yet.</EmptyNote>
-          ) : (
-            <ul className="divide-y divide-hairline" data-slot="github-reviews">
-              {pull.reviews.map((review) => (
-                <li key={review.id} className="flex min-w-0 items-center gap-2.5 py-2 text-body">
-                  <ForgeFace login={review.author} provider="github" size="md" />
-                  <span className="min-w-0 flex-1 truncate">{review.author}</span>
-                  <span
-                    className={
-                      review.state === "APPROVED"
-                        ? "text-success"
-                        : review.state === "CHANGES_REQUESTED"
-                          ? "text-destructive"
-                          : "text-muted-foreground"
-                    }
-                  >
-                    {REVIEW_WORD[review.state]}
-                  </span>
-                  {review.submittedAt && (
-                    <span className="numeric text-hint text-muted-foreground">
-                      {relativeTime(review.submittedAt)}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
-
+      </RepoDetailBody>
       {merging && (
         <MergeDialog
           pull={pull}
@@ -334,11 +260,218 @@ function PullDetail({ number, onBack }: { number: number; onBack: () => void }) 
           onMerged={() => {
             setMerging(false)
             read.refresh()
+            onChanged()
             refresh()
           }}
         />
       )}
-    </div>
+    </>
+  )
+}
+
+/**
+ * Merge, the command, held with its reason; Close or Reopen beside it on a
+ * desk and in the `⋯` on a phone, where the head has room for one word; and
+ * the way to it on GitHub, in the same tab.
+ */
+function PullVerbs({
+  pull,
+  onMerge,
+  onChanged,
+}: {
+  pull: GitHubPullDetail
+  onMerge: () => void
+  onChanged: () => void
+}) {
+  const { path, confirm } = useRepo()
+  const phone = useBelow("sm")
+  const stateReason = useActReason("pulls")
+  const open = pull.state === "open"
+  const mergeHeld = pull.draft
+    ? "A draft cannot be merged. Mark it ready on GitHub first."
+    : pull.mergeable === false
+      ? "It has conflicts with its base. Resolve them first."
+      : pull.mergeMethods.length === 0
+        ? "This repository allows no merge method."
+        : undefined
+  const setState = () =>
+    confirm({
+      title: open ? `Close #${pull.number}` : `Reopen #${pull.number}`,
+      confirmLabel: open ? "Close" : "Reopen",
+      description: open ? (
+        <p>Closes it without merging. It can be reopened.</p>
+      ) : (
+        <p>Opens it again for review and merging.</p>
+      ),
+      action: async () => {
+        await post<GitHubPull>(path(`/pulls/${pull.number}/state`), {
+          state: open ? "closed" : "open",
+        })
+        onChanged()
+      },
+    })
+  const canChangeState = pull.state !== "merged"
+  const verbs: VerbSpec[] = [
+    ...(phone && canChangeState
+      ? [
+          {
+            key: "state",
+            label: open ? "Close" : "Reopen",
+            icon: Slash,
+            run: setState,
+            disabled: Boolean(stateReason),
+            reason: stateReason,
+          },
+        ]
+      : []),
+    { key: "github", label: "Open on GitHub", icon: GitHubMark, href: pull.htmlUrl },
+    {
+      key: "copy",
+      label: "Copy link",
+      icon: Copy,
+      run: () => void copyText(pull.htmlUrl, "Link copied"),
+    },
+  ]
+  return (
+    <>
+      {open && (
+        <AbilityButton ability="merge" size="sm" disabledReason={mergeHeld} onClick={onMerge}>
+          Merge
+        </AbilityButton>
+      )}
+      {canChangeState && !phone && (
+        <AbilityButton ability="pulls" size="sm" variant="outline" onClick={setState}>
+          {open ? "Close" : "Reopen"}
+        </AbilityButton>
+      )}
+      <VerbMenu verbs={verbs} label={`More for #${pull.number}`} />
+    </>
+  )
+}
+
+/** Who wants what where, its size, and whether it merges: the facts not in the head. */
+function PullFacts({ pull }: { pull: GitHubPullDetail }) {
+  const now = useNow(60_000)
+  return (
+    <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
+      {/* A branch name has no spaces to break at (a bot's runs past a phone's
+          width), so it breaks anywhere rather than being cut at the line's edge. */}
+      <Fact className="wrap-anywhere">
+        <span className="text-foreground">{pull.author}</span> wants{" "}
+        <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
+        <span className="font-mono text-foreground">{pull.base.ref}</span>
+      </Fact>
+      <Fact className="numeric" data-slot="github-pull-size">
+        <span className="text-success">+{pull.additions}</span>{" "}
+        <span className="text-destructive">−{pull.deletions}</span>
+      </Fact>
+      <Fact className="numeric">{plural(pull.changedFiles, "file")}</Fact>
+      <Fact className="numeric">{plural(pull.commits, "commit")}</Fact>
+      {pull.state === "open" && (
+        <Fact>
+          {pull.mergeable === null ? (
+            "still being worked out"
+          ) : pull.mergeable ? (
+            <span className="text-success">merges cleanly</span>
+          ) : (
+            <span className="text-destructive">has conflicts</span>
+          )}
+        </Fact>
+      )}
+      <Fact className="numeric" title={timestamp(pull.updatedAt)}>
+        updated {ago(Date.parse(pull.updatedAt), now)}
+      </Fact>
+      {/* A row draws its labels only on a list widened past its default, so
+          the request read says them. */}
+      {pull.labels.length > 0 && (
+        <Fact>
+          <span className="inline-flex items-center gap-1 align-middle">
+            {pull.labels.map((label) => (
+              <LabelTag key={label.name} label={label} />
+            ))}
+          </span>
+        </Fact>
+      )}
+    </FactLine>
+  )
+}
+
+/** The checks on its head, one row each; a line where GitHub would not say. */
+function PullChecks({ pull }: { pull: GitHubPullDetail }) {
+  if (pull.checksReadable && pull.checks.length === 0) return null
+  return (
+    <Panel plain aria-label="Checks">
+      <PanelHeader
+        level={3}
+        title="Checks"
+        count={pull.checks.length > 0 ? pull.checks.length : undefined}
+      />
+      <PanelBody flush>
+        {!pull.checksReadable ? (
+          <EmptyNote dense className="text-left">
+            {pull.checksMessage ?? "GitHub did not say."}
+          </EmptyNote>
+        ) : (
+          <ul className="divide-y divide-hairline" data-slot="github-checks">
+            {pull.checks.map((check, index) => (
+              <li key={`${check.name}-${index}`} className="flex h-10 min-w-0 items-center gap-2.5">
+                <CheckMark check={check} />
+                <span className="min-w-0 flex-1 truncate text-body">{check.name}</span>
+                {check.detailsUrl && (
+                  <a
+                    href={check.detailsUrl}
+                    rel="noopener noreferrer"
+                    className="shrink-0 rounded-sm text-hint text-brand focus-ring hover:underline"
+                  >
+                    Details
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </PanelBody>
+    </Panel>
+  )
+}
+
+/** Who reviewed it and what they said; nothing while nobody has. */
+function PullReviews({ pull }: { pull: GitHubPullDetail }) {
+  const now = useNow(60_000)
+  if (pull.reviews.length === 0) return null
+  return (
+    <Panel plain aria-label="Reviews">
+      <PanelHeader level={3} title="Reviews" count={pull.reviews.length} />
+      <PanelBody flush>
+        <ul className="divide-y divide-hairline" data-slot="github-reviews">
+          {pull.reviews.map((review) => (
+            <li key={review.id} className="flex h-10 min-w-0 items-center gap-2.5 text-body">
+              <ForgeFace login={review.author} provider="github" size="md" />
+              <span className="min-w-0 flex-1 truncate">{review.author}</span>
+              <span
+                className={
+                  review.state === "APPROVED"
+                    ? "text-success"
+                    : review.state === "CHANGES_REQUESTED"
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                }
+              >
+                {REVIEW_WORD[review.state]}
+              </span>
+              {review.submittedAt && (
+                <span
+                  className="numeric shrink-0 text-hint text-muted-foreground"
+                  title={timestamp(review.submittedAt)}
+                >
+                  {ago(Date.parse(review.submittedAt), now)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </PanelBody>
+    </Panel>
   )
 }
 
@@ -430,8 +563,8 @@ function MergeDialog({
       }
     >
       <div className="space-y-4">
-        <p className="text-body">
-          Merges <span className="font-mono">{pull.head.ref}</span> at{" "}
+        <p className="text-body wrap-anywhere">
+          <span className="font-mono">{pull.head.ref}</span> at{" "}
           <span className="font-mono">{pull.head.sha.slice(0, 7)}</span> into{" "}
           <span className="font-mono">{pull.base.ref}</span>.
         </p>

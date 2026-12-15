@@ -179,8 +179,10 @@ Every task is remembered by name (`safego.Tasks`); a name is a fixed phrase, nev
 says so as a warning, because a task that is restarted after every panic otherwise fails without a
 sound. Everything `Server.Start` and the modules' `Start` functions launch goes through `safego`, and
 `TestStartFunctionsStartSupervisedGoroutines` (`internal/safego/boot_test.go`) fails on a function
-named `Start…` that starts a goroutine with a bare `go`, except the per-request ones it lists with
-their reasons. Other goroutines a request handler starts for itself (a log follower, a probe's
+whose name begins with `start`, in any case, that starts a goroutine with a bare `go`, except the
+ones it lists, each with its reason. Among them are a hub restore and restore test, whose work runs
+under `Try` and fails their job, and a process socket reading, which runs under `Try` and ends as
+`unavailable`. Other goroutines a request handler starts for itself (a log follower, a probe's
 fan-out, a terminal's reader) are not covered by that rule: a panic in one still ends the process.
 
 A loop's pass that returns an error is reported, never assigned to blank. `safego.Passes` (one per
@@ -740,8 +742,9 @@ Every service rotates its logs through the shared `x-logging` block (`json-file`
 MB), and carries the shared `x-dashboard` label, `io.just-dashboard.role=dashboard`, which is how
 the Containers page knows the dashboard's own containers whatever the project is called or a tag has
 moved to, and leaves them out of its bulk Stop, Restart and Remove; the Stacks pages read it too, to
-draw the project as the dashboard. It grants nothing: no other code reads it, and a container that
-claims it falsely is only left out of those verbs. A change of label recreates the services on the
+draw the project as the dashboard, and the backend's stack routes refuse that project's compose
+verbs and a save of its file (`refuseDashboardsOwnStack`). It grants nothing: a container that
+claims it falsely is only left out of those verbs or refused them. A change of label recreates the services on the
 next `up`. An update recreates the backend and the frontend anyway; the proxy, whose pinned image
 and configuration did not change, is recreated once, by the release that brought the label. The
 backend stays root and privileged, because managing the host is what it is for. The frontend and the

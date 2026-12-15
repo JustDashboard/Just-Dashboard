@@ -62,7 +62,13 @@ type Busy = { verb: Verb; done: number; total: number }
  * with the bar still up: the containers it was on, whether they were
  * removed, and the verb that ran.
  */
-type HandBack = { ids: string[]; removed: boolean; verb?: BulkAction }
+export type HandBack = {
+  ids: string[]
+  removed: boolean
+  verb?: string
+  /** The list the rows are in, by its `data-slot`: the containers', unless said. */
+  list?: string
+}
 
 /** How long a landing is watched for the list taking it away (a Remove's rows go with the next frame). */
 const SETTLE_MS = 10_000
@@ -330,7 +336,7 @@ export function useContainerChoice({
 }
 
 /** Whether the keyboard is on the bar, which the bar closing would leave on nothing. */
-function focusInBar() {
+export function focusInBar() {
   return document.activeElement?.closest("[data-slot=floating-bar]") != null
 }
 
@@ -343,7 +349,7 @@ function focusInBar() {
  * dialog has gone, the keyboard goes where the reader was working
  * (`landingFor`).
  */
-function useHandBack(open: boolean, busy: boolean) {
+export function useHandBack(open: boolean, busy: boolean) {
   const handBackRef = useRef<HandBack | null>(null)
   const wasOpen = useRef(open)
   const wasBusy = useRef(busy)
@@ -413,7 +419,7 @@ function land(back: HandBack, until: number, watch: Watch) {
  * every container (after a Remove, whose rows are about to go); and where the
  * list has gone, `fallbackLanding`.
  */
-function landingFor({ ids, removed, verb }: HandBack): HTMLElement | null {
+function landingFor({ ids, removed, verb, list: slot }: HandBack): HTMLElement | null {
   const bar = document.querySelector("[data-slot=floating-bar]")
   if (bar && verb) {
     // Its own verb if it still reaches something, else Clear: the first
@@ -423,7 +429,7 @@ function landingFor({ ids, removed, verb }: HandBack): HTMLElement | null {
       bar.querySelector<HTMLElement>('button[data-verb="clear"]:not(:disabled)')
     if (again) return again
   }
-  const list = document.querySelector("[data-slot=container-list]")
+  const list = document.querySelector(`[data-slot=${slot ?? "container-list"}]`)
   if (list) {
     if (!removed) {
       const wanted = new Set(ids)

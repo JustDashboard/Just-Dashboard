@@ -1002,10 +1002,6 @@ func TestLiveMongoAggregation(t *testing.T) {
 		if err != nil || limited.Returned != 10 || !limited.HasMore || !limited.Grid.Truncated {
 			t.Errorf("limited run: %+v, %v", limited, err)
 		}
-		old, err := MongoAggregate(ctx, client, db, coll, pipeline, 0)
-		if err != nil || old.RowCount != 3 {
-			t.Errorf("the original entry point: %+v, %v", old, err)
-		}
 	})
 
 	t.Run("preview shows each stage's output and never writes", func(t *testing.T) {
@@ -1898,10 +1894,6 @@ func TestLiveMongoViewsOverCredentials(t *testing.T) {
 		},
 		"the first browser's export": func(coll string) error {
 			_, _, err := MongoExport(ctx, client, db, coll, MongoFindOptions{}, ExportJSON, &bytes.Buffer{}, 10)
-			return err
-		},
-		"the first browser's count": func(coll string) error {
-			_, err := MongoCount(ctx, client, db, coll, ``)
 			return err
 		},
 		"a dry run of an update": func(coll string) error {

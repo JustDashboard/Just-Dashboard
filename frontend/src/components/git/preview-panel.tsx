@@ -1,5 +1,6 @@
 "use client"
 
+import { PromptDialog } from "@/components/prompt-dialog"
 import { useEffect, useState } from "react"
 import {
   ClockRewind,
@@ -41,7 +42,7 @@ import { RebasePreview } from "@/components/git/rebase-preview"
 import { SubmodulePreview, LFSPreview, PatchPreview } from "@/components/git/extras-preview"
 import { ForgePreview } from "@/components/git/forge-preview"
 import { BlamePreview, RecoveryPreview, CommitSignature } from "@/components/git/inspect-panels"
-import { NameDialog } from "@/components/git/name-dialog"
+
 import { SourceBranch, SourceCommit, SourceMerge } from "@/components/git/glyphs"
 import { AuthorMark } from "@/components/git/marks"
 import { RefTags } from "@/components/git/ref-tags"
@@ -655,7 +656,9 @@ function CommitPreview({
         )}
       </div>
 
-      <NameDialog
+      <PromptDialog
+        refusal="git refused"
+        mono
         open={naming === "branch"}
         onOpenChange={(o) => !o && setNaming(null)}
         title="Branch from this commit"
@@ -663,14 +666,16 @@ function CommitPreview({
         hint="Letters, digits, dots, dashes and slashes. You switch to it straight away."
         placeholder="fix/the-thing"
         facts={[{ label: "from", value: sha.slice(0, 7), mono: true }]}
-        confirmLabel="Create and switch"
+        verb="Create and switch"
         onSubmit={async (name) => {
           await ctx.run(`Created ${name}`, () =>
             post<GitResult>("/git/branch", { ref: name, from: sha }, { query: q }),
           )
         }}
       />
-      <NameDialog
+      <PromptDialog
+        refusal="git refused"
+        mono
         open={naming === "tag"}
         onOpenChange={(o) => !o && setNaming(null)}
         title="Tag this commit"
@@ -683,7 +688,7 @@ function CommitPreview({
           hint: "With a message the tag records who made it and when — what a release wants. Leave it empty for a plain marker.",
           placeholder: "Release notes, or what this point is",
         }}
-        confirmLabel="Create tag"
+        verb="Create tag"
         onSubmit={async (name, message) => {
           await ctx.run(`Tagged ${name}`, () =>
             post<GitResult>("/git/tag", { name, ref: sha, message }, { query: q }),

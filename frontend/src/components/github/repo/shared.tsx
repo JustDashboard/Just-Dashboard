@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ArrowUpRight } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { RowsSkeleton } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -12,7 +11,7 @@ import { get } from "@/lib/api"
 import { githubRepoApi } from "@/lib/github"
 import type { GitHubAbility, GitHubLabel, GitHubRepositoryDetail } from "@/lib/github-types"
 import { cn } from "@/lib/utils"
-import { labelColour, reasonFor } from "@/components/github/repo/model"
+import { labelColour, reasonFor, type RepoTab } from "@/components/github/repo/model"
 
 /**
  * What every view of one repository shares: the connection it is read
@@ -27,6 +26,16 @@ export type RepoContextValue = {
   path: (suffix?: string) => string
   /** Reads the repository again: after a change, its abilities and settings may differ. */
   refresh: () => void
+  /**
+   * Bumped each time the reader asks the page to read everything again (its
+   * Refresh key), so a view reads its own lists again too.
+   */
+  round: number
+  /**
+   * Opens another view of the page, with that view's own place in the
+   * address (`{ pull: "12" }`): a step Back returns from.
+   */
+  openView: (view: RepoTab, params?: Record<string, string>) => void
   confirm: (request: ConfirmRequest) => void
   /** Why this dashboard account may not change things here (`service.control`), if it may not. */
   controlReason?: string
@@ -43,6 +52,14 @@ export function useRepo(): RepoContextValue {
   if (!value) throw new Error("useRepo outside a GitHub repository page")
   return value
 }
+
+/**
+ * The address's parameters a view keeps its place in beside `tab` (the pull
+ * request or issue open, the branch or workflow picked, the state and label
+ * a list of requests or issues is filtered by). They belong to one view, so
+ * the page drops them when the reader moves to another.
+ */
+export const REPO_VIEW_PARAMS = ["pull", "issue", "branch", "workflow", "state", "label"] as const
 
 export function repoPathOf(connection: number, fullName: string) {
   return (suffix = "") => githubRepoApi(connection, fullName, suffix)
@@ -69,6 +86,22 @@ export function useOpenParam(name: string): [string | null, (value: string | nul
     [name, pathname, router],
   )
   return [value, set]
+}
+
+/**
+ * Reads again when the page's Refresh bumps `round`, keeping what is drawn
+ * until the new answer lands (`usePoll`'s own `refresh`). A read that had
+ * `round` among its deps was a new resource each time: its answer was
+ * dropped and its ghosts drawn again for a moment, and everything under it
+ * moved twice.
+ */
+export function useReadAgain(round: number, refresh: () => void) {
+  const seen = useRef(round)
+  useEffect(() => {
+    if (seen.current === round) return
+    seen.current = round
+    refresh()
+  }, [round, refresh])
 }
 
 /**
@@ -144,26 +177,6 @@ export function useActReason(
   )
 }
 
-/** The link that opens a thing on GitHub, as a small outline button. */
-export function OnGitHub({
-  href,
-  label = "GitHub",
-  className,
-}: {
-  href: string
-  label?: string
-  className?: string
-}) {
-  return (
-    <Button asChild size="sm" variant="outline" className={className}>
-      <a href={href} target="_blank" rel="noreferrer">
-        <ArrowUpRight className="size-3.5" />
-        {label}
-      </a>
-    </Button>
-  )
-}
-
 /** A label as GitHub draws it: its own colour as the word's, nothing filled. */
 export function LabelTag({ label }: { label: GitHubLabel }) {
   const colour = labelColour(label.color)
@@ -191,12 +204,22 @@ export function LabelTag({ label }: { label: GitHubLabel }) {
  * reader asks for it again, by `reload` or by the page's own Refresh
  * bumping `round`, and so are the pages Show more adds to that reading.
  * Anything else is read from wherever the server answers it.
+ *
+ * With `keepRows`, a list read again (a refresh, a re-read, a reload after an
+ * act) that fails keeps the rows it had, and says so in `stale`, as every
+ * live list on the dashboard keeps its last reading rather than giving way to
+ * a red box (`components/stale.tsx`). A list read afresh for a new filter,
+ * or one with no rows yet, still fails as `error`.
  */
 export function usePages<T, P extends { hasMore: boolean }>(
   path: string | null,
   query: Record<string, string | number | undefined>,
   pick: (page: P) => T[],
-  { kept = false, round = 0 }: { kept?: boolean; round?: number } = {},
+  {
+    kept = false,
+    round = 0,
+    keepRows = false,
+  }: { kept?: boolean; round?: number; keepRows?: boolean } = {},
 ) {
   const key = path === null ? null : JSON.stringify([path, query])
   const [state, setState] = useState<{
@@ -210,6 +233,8 @@ export function usePages<T, P extends { hasMore: boolean }>(
     last?: P
     /** Read past the server's memory, so the pages after it are too. */
     bypassed?: boolean
+    /** Why the rows are the last reading: the read again after them failed (`keepRows`). */
+    stale?: Error
   }>({ key: null, items: [], page: 0, hasMore: false, loading: true })
   // Which list a reload was asked for, so a filter changed after it is read
   // as usual rather than past the server's memory.
@@ -239,31 +264,50 @@ export function usePages<T, P extends { hasMore: boolean }>(
           signal,
         )
         const items = pickRef.current(answer)
-        setState((held) => ({
-          key,
-          items: fresh ? items : [...held.items, ...items],
-          page,
-          hasMore: answer.hasMore,
-          loading: false,
-          last: answer,
-          bypassed: bypass,
-        }))
+        // A later page (Show more, which no change of list aborts) belongs
+        // to the list it was asked for: landing after the reader moved to
+        // another (a workflow, a state chip), it was added under the old key
+        // to the new list's rows, and the new list read as loading for good.
+        setState((held) =>
+          !fresh && held.key !== key
+            ? held
+            : {
+                key,
+                items: fresh ? items : [...held.items, ...items],
+                page,
+                hasMore: answer.hasMore,
+                loading: false,
+                last: answer,
+                bypassed: bypass,
+                // A page more under a last reading adds to it; only the first
+                // page read again makes the rows current.
+                stale: fresh ? undefined : held.stale,
+              },
+        )
       } catch (error) {
         if (signal?.aborted) return
         // A first page that failed leaves nothing of the list before it: its
-        // total and its notices were another filter's.
-        setState((held) => ({
-          ...held,
-          key,
-          items: fresh ? [] : held.items,
-          last: fresh ? undefined : held.last,
-          bypassed: fresh ? false : held.bypassed,
-          loading: false,
-          error: error as Error,
-        }))
+        // total and its notices were another filter's. The same list read
+        // again keeps its rows where it was asked to.
+        setState((held) =>
+          !fresh && held.key !== key
+            ? held
+            : fresh && keepRows && held.key === key && held.items.length > 0
+              ? { ...held, loading: false, stale: error as Error }
+              : {
+                  ...held,
+                  key,
+                  items: fresh ? [] : held.items,
+                  last: fresh ? undefined : held.last,
+                  bypassed: fresh ? false : held.bypassed,
+                  loading: false,
+                  error: error as Error,
+                  stale: fresh ? undefined : held.stale,
+                },
+        )
       }
     },
-    [path, key],
+    [path, key, keepRows],
   )
 
   const bypass = kept && ask.n > 0 && ask.key === key
@@ -277,9 +321,13 @@ export function usePages<T, P extends { hasMore: boolean }>(
   const current = state.key === key
   return {
     items: current ? state.items : [],
+    /** How many pages are shown: more than one once the reader asked for more. */
+    page: current ? state.page : 0,
     hasMore: current && state.hasMore,
     loading: state.loading || !current,
     error: current ? state.error : undefined,
+    /** The read again that failed, while the rows drawn are the last reading (`keepRows`). */
+    stale: current ? state.stale : undefined,
     last: current ? state.last : undefined,
     more: () => void read(state.page + 1, false, kept && Boolean(state.bypassed)),
     reload: () => setAsk((held) => ({ n: held.n + 1, key })),

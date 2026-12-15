@@ -34,6 +34,10 @@ var (
 	ErrNotARepo     = errors.New("not a git repository")
 	ErrOutsideRoots = errors.New("path is outside the configured git roots")
 	ErrInvalidRef   = errors.New("ref contains characters that are not allowed")
+	// ErrRemoteMismatch is a remote change refused because the remote is not
+	// set to the address the caller read (SetRemoteURL's was): a conflict
+	// with what is there, not a malformed request.
+	ErrRemoteMismatch = errors.New("the remote is not set to the address read")
 )
 
 // safeRef is what a branch, tag or commit-ish may contain. git itself allows

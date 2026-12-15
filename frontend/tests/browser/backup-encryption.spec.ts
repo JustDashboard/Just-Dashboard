@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { risen } from "./risen"
 import { jobs, mockWorkbench, run } from "./workbench-fixture"
 
 /**
  * Encrypted backups: a job seals what it writes to the server's backup key,
  * which the Backups page draws with what depends on it and offers to export
  * behind a confirmation; a sealed run says so on the rail, in its inspector
- * and on its download; and the job form encrypts what leaves the server
+ * and on its download; and a new backup encrypts what leaves the server
  * unless the operator says otherwise.
  */
 
@@ -220,49 +221,80 @@ test("a sealed run says so on the rail, in its inspector and on its download", a
   await expect(page.getByRole("menuitem", { name: "Download archive", exact: true })).toBeVisible()
 })
 
-test("the job form encrypts what leaves the server unless the operator says not to", async ({
+test("a new backup encrypts what leaves the server unless the operator says not to", async ({
   page,
 }) => {
+  // A new backup made from start to finish, then edited on its own page.
+  test.slow()
   await mockEncryption(page)
-  await page.goto("/backups")
-  await page.getByRole("button", { name: "New backup", exact: true }).first().click()
-  const dialog = page.getByRole("dialog", { name: "New backup" })
-  const option = dialog.getByRole("switch", {
-    name: "Encrypt archives with this server's backup key",
-  })
+  await page.goto("/backups/new")
+  const flow = page.locator("[data-slot=flow-panel]")
+  const foot = page.locator("[data-slot=flow-actions]")
+  await flow.getByRole("textbox", { name: "Or a folder", exact: true }).fill("/etc/nginx")
+  await flow.getByRole("button", { name: "Add", exact: true }).click()
+  await foot.getByRole("button", { name: "Continue", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where should the copies go?")
+  const kind = (name: RegExp) =>
+    flow.getByRole("radiogroup", { name: "Destination" }).getByRole("radio", { name })
+  const option = flow.getByRole("switch", { name: "Encrypt with this server's backup key" })
+  // A folder on this server is written in the clear unless asked.
   await expect(option).not.toBeChecked()
-  await dialog.getByRole("combobox", { name: "Destination" }).click()
-  await page.getByRole("option", { name: "Amazon S3 or any S3-compatible bucket" }).click()
+  await kind(/^S3 bucket/).click()
   await expect(option).toBeChecked()
   // A choice the operator made holds when the destination changes again.
   await option.click()
-  await dialog.getByRole("combobox", { name: "Destination" }).click()
-  await page.getByRole("option", { name: "Backblaze B2" }).click()
+  await kind(/^Backblaze B2 A B2 bucket/).click()
   await expect(option).not.toBeChecked()
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Offsite configuration")
-  await dialog.getByRole("textbox", { name: "Sources (one per line)" }).fill("/etc/nginx")
-  await dialog.getByRole("textbox", { name: "Bucket", exact: true }).fill("operator-config")
+  // ...except "not encrypted" said of this server's own disk, which is not
+  // carried to a place somebody else holds.
+  await kind(/^This server/).click()
+  await option.click()
+  await option.click()
+  await expect(option).not.toBeChecked()
+  await kind(/^Backblaze B2 A B2 bucket/).click()
+  await expect(option).toBeChecked()
+  await option.click()
+  await flow.getByRole("textbox", { name: "Bucket", exact: true }).fill("operator-config")
+  await flow
+    .getByRole("textbox", { name: "Endpoint", exact: true })
+    .fill("s3.us-west-004.backblazeb2.com")
+  // Backblaze has no role to sign in as: a new bucket comes with its keys.
+  await expect(foot).toContainText("Backblaze B2 needs an access key and its secret.")
+  await flow.getByRole("textbox", { name: "Access key ID", exact: true }).fill("fixture-b2-key")
+  await flow.getByLabel("Secret access key", { exact: true }).fill("fixture-b2-secret")
+  await expect(page.getByRole("region", { name: "This backup" })).toContainText("Not encrypted")
+  await foot.getByRole("button", { name: "Continue", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("When should it run?")
+  await flow.getByRole("textbox", { name: "Name", exact: true }).fill("Offsite configuration")
   const created = page.waitForRequest(
     (request) => request.url().endsWith("/api/v1/backups/") && request.method() === "POST",
   )
-  await dialog.getByRole("button", { name: "Create", exact: true }).click()
+  await foot.getByRole("button", { name: "Create backup", exact: true }).click()
   expect((await created).postDataJSON()).toMatchObject({ targetKind: "b2", encrypt: false })
+  await expect(page).toHaveURL(/\/backups\/2$/)
 
-  await page.goto("/backups/2")
   await page
     .locator("[data-slot='host-identity']")
     .getByRole("button", { name: /^More actions for/ })
     .click()
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  const edit = page.getByRole("dialog", { name: "Edit Databases nightly" })
+  await expect(page).toHaveURL(/\/backups\/2\/edit$/)
   await expect(
-    edit.getByRole("switch", { name: "Encrypt archives with this server's backup key" }),
+    page.getByRole("switch", { name: "Encrypt with this server's backup key" }),
   ).toBeChecked()
+  await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("15")
   const saved = page.waitForRequest(
     (request) => request.url().endsWith("/api/v1/backups/2") && request.method() === "PUT",
   )
-  await edit.getByRole("button", { name: "Save", exact: true }).click()
-  expect((await saved).postDataJSON()).toMatchObject({ encrypt: true, expectedRevision: 1 })
+  await page
+    .getByRole("region", { name: "Save changes" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click()
+  expect((await saved).postDataJSON()).toMatchObject({
+    encrypt: true,
+    retention: 15,
+    expectedRevision: 1,
+  })
 })
 
 test("a page whose jobs all write in the clear has no key to show", async ({ page }) => {
@@ -339,7 +371,10 @@ test("at 390px neither page scrolls sideways", async ({ page }) => {
   expect(await noSidewaysScroll(page)).toBe(false)
   await page.goto("/backups/2")
   // On a phone a run is opened from the list, in its place.
-  await page.getByRole("button", { name: /^Run \d+,/ }).first().click()
+  await page
+    .getByRole("button", { name: /^Run \d+,/ })
+    .first()
+    .click()
   await expect(page.getByRole("region", { name: "Encryption" })).toContainText(RECIPIENT)
   expect(await noSidewaysScroll(page)).toBe(false)
 })
@@ -409,11 +444,9 @@ test("encrypted backups, for the pull request @shots", async ({ page }) => {
     .getByRole("button", { name: /^More actions for/ })
     .click()
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
-  const edit = page.getByRole("dialog", { name: "Edit Databases nightly" })
-  const option = edit.getByRole("switch", {
-    name: "Encrypt archives with this server's backup key",
-  })
-  await option.scrollIntoViewIfNeeded()
-  await settled(edit)
+  await expect(page).toHaveURL(/\/backups\/2\/edit$/)
+  const option = page.getByRole("switch", { name: "Encrypt with this server's backup key" })
+  await option.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await risen(page)
   await shot("job-form-encrypt-1440.png")
 })

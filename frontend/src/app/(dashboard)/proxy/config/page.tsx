@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, FileText, ListOrdered, Play, RefreshClockwise } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
-import { plural } from "@/lib/format"
+import { ago, plural } from "@/lib/format"
 import type { ProxyConfigFiles, ProxyEffectiveConfig } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -27,14 +27,14 @@ import { useProxy } from "@/components/proxy/proxy-context"
 import { ConfigEditor, type EditorView } from "@/components/proxy/config-editor"
 import { ConfigFilesView } from "@/components/proxy/config-files"
 import { ConfigHistoryView } from "@/components/proxy/config-history"
-import { ConfigPicture } from "@/components/proxy/config-picture"
+import { ConfigReach } from "@/components/proxy/config-reach"
 import { EffectiveConfigView } from "@/components/proxy/config-search"
 import { ConfigSettingsView } from "@/components/proxy/settings-panel"
 import { ConfigLintView } from "@/components/proxy/lint-panel"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { MissingThing } from "@/components/missing-thing"
 import type { ConfigTest } from "@/components/proxy/test-result"
-import { testedLabel, warningCount } from "@/components/proxy/config-test"
+import { warningCount } from "@/components/proxy/config-test"
 import { folderOf, includeMap, readCount, unreadCount } from "@/components/proxy/config-tree"
 
 const VIEWS = [
@@ -64,8 +64,9 @@ export default function ProxyConfigPage() {
  * directory, what it holds, what nginx reads of it and the last config test,
  * with Test config as the line's command — and then on the directory as
  * nginx walks it: the main file, the folders it includes, the folders their
- * files include, and the folders it reads nothing in. Under the picture is
- * every file by folder.
+ * files include, and the folders it reads nothing in, each a row that says
+ * where nginx reaches it from (a wiring picture until 0.9.22, #721). Under
+ * them is every file by folder.
  *
  * An administrator has four more views, each in the address as `?tab=`:
  * what nginx loads (searchable), its server-wide settings as a settings
@@ -164,7 +165,7 @@ function ConfigurationPage() {
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
   }
 
-  // The list's search, shared with the picture: pressing a folder narrows
+  // The list's search, shared with the folders over it: pressing one narrows
   // the list to it.
   const [query, setQuery] = useSessionState("proxy.config.query", "")
 
@@ -279,7 +280,7 @@ function ConfigurationPage() {
             <LoadingRows rows={6} />
           ) : (
             <>
-              <FilesPicture
+              <FilesReach
                 tree={tree}
                 onFolder={(folder) => setQuery(folder ? `${folder}/` : "")}
                 onOpenMain={() => openFile(tree.main)}
@@ -332,8 +333,8 @@ function ConfigurationPage() {
   )
 }
 
-/** The picture of the directory, worked out once per answer. */
-function FilesPicture({
+/** What nginx reads of the directory, worked out once per answer. */
+function FilesReach({
   tree,
   onFolder,
   onOpenMain,
@@ -345,7 +346,7 @@ function FilesPicture({
   const map = useMemo(() => includeMap(tree.files, tree.root, tree.main), [tree])
   if (map.reached.length === 0 && map.unread.length === 0) return null
   return (
-    <ConfigPicture
+    <ConfigReach
       map={map}
       root={tree.root}
       main={tree.main}
@@ -492,7 +493,7 @@ function TestFact({ test, now }: { test: ConfigTest; now: number }) {
   const last = test.last
   if (!last) return <span>no test since the dashboard started</span>
   const at = Date.parse(last.checkedAt)
-  const when = testedLabel(at, Math.max(now, at))
+  const when = `tested ${ago(at, Math.max(now, at))}`
   const warnings = warningCount(last.validation)
   if (!last.validation.valid) return <Status tone="danger" label={`test fails · ${when}`} />
   if (warnings > 0) {

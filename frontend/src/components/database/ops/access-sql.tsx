@@ -13,12 +13,11 @@ import {
   grantSummary,
   grantsByAccount,
   isOwnAccount,
-  signsIn,
   type AccountShow,
 } from "@/components/database/ops/access-model"
 import { NewAccount } from "@/components/database/ops/access-new"
 import { ChangePassword } from "@/components/database/ops/access-password"
-import { AccountMark, AccountName, SignInPicture } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName } from "@/components/database/ops/access-parts"
 import { QuietWord, TAGS_BESIDE_FROM, TagsUnder } from "@/components/database/ops/access-row"
 import type {
   DbGrants,
@@ -179,19 +178,6 @@ export function SqlAccess() {
 
   return (
     <SectionFrame section="access">
-      {data?.supported && (
-        <SignInPicture
-          accounts={list.map((role) => ({
-            key: accountKey(role),
-            name: role.name,
-            host: role.host,
-            sessions: role.connections,
-            signsIn: signsIn(role),
-            own: isOwnAccount(role, conn),
-            admin: role.superuser,
-          }))}
-        />
-      )}
       <Panel plain aria-label="Accounts" ref={frame}>
         <PanelHeader
           title="Accounts"
@@ -215,25 +201,29 @@ export function SqlAccess() {
             </>
           }
         />
-        <ChipStrip role="group" aria-label="Filter accounts" className="px-1 py-2">
-          {(
-            [
-              ["", "All accounts", counts.all],
-              ["admins", "Administrators", counts.admins],
-              ["sessions", "Signed in now", counts.sessions],
-              ["blocked", "Cannot sign in", counts.blocked],
-            ] as const
-          ).map(([key, label, count]) => (
-            <FilterChip
-              key={key}
-              selected={show === key}
-              onClick={() => select({ show: key || null })}
-            >
-              {label}
-              {data?.supported && <ChipCount>{count}</ChipCount>}
-            </FilterChip>
-          ))}
-        </ChipStrip>
+        {/* The space is the box's: the strip's own padding is the room its
+            chips' press boxes take under a finger (`ChipStrip`). */}
+        <div className="py-2">
+          <ChipStrip role="group" aria-label="Filter accounts" className="px-1">
+            {(
+              [
+                ["", "All accounts", counts.all],
+                ["admins", "Administrators", counts.admins],
+                ["sessions", "Signed in now", counts.sessions],
+                ["blocked", "Cannot sign in", counts.blocked],
+              ] as const
+            ).map(([key, label, count]) => (
+              <FilterChip
+                key={key}
+                selected={show === key}
+                onClick={() => select({ show: key || null })}
+              >
+                {label}
+                {data?.supported && <ChipCount>{count}</ChipCount>}
+              </FilterChip>
+            ))}
+          </ChipStrip>
+        </div>
         <PanelBody>
           {!data ? (
             roles.error ? (

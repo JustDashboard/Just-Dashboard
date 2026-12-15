@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +38,12 @@ func (s *Server) mountSecurityIntrusionRoutes(r chi.Router) {
 			s.destructive(r, func(r chi.Router) {
 				r.Method(http.MethodDelete, "/decisions/{id}", s.handle(s.handleCrowdSecDelete))
 			})
+			// The fixes the view offers for what it finds, each a job: hub
+			// items brought up to date, and a service's log read (its
+			// collection installed, an acquisition file written, the
+			// configuration tested before the reload).
+			r.Method(http.MethodPost, "/hub/upgrade", s.handle(s.handleCrowdSecHubUpgrade))
+			r.Method(http.MethodPost, "/logs/{service}", s.handle(s.handleCrowdSecReadLog))
 		})
 	})
 	// Every engine's refused addresses folded by address. Each list is
@@ -54,6 +62,8 @@ func (s *Server) mountSecurityIntrusionRoutes(r chi.Router) {
 		r.Method(http.MethodPost, "/rules/update", s.handle(s.handleSuricataRulesUpdate))
 		r.Method(http.MethodPost, "/interface", s.handle(s.handleSuricataInterface))
 		r.Method(http.MethodPost, "/start", s.handle(s.handleSuricataStart))
+		// A signature's rule, looked up in the loaded rule files.
+		r.Method(http.MethodGet, "/rules/{sid}", s.handle(s.handleSuricataRule))
 	})
 }
 
@@ -88,7 +98,17 @@ func (s *Server) handleSecurityBlocks(w http.ResponseWriter, r *http.Request) er
 		decisions, csRead = list, installed && err == nil
 	}()
 	wg.Wait()
-	httpx.JSON(w, http.StatusOK, netsec.MergeBlocks(f2b, decisions, csRead, fw))
+	view := netsec.MergeBlocks(f2b, decisions, csRead, fw)
+	if f2b != nil && f2b.Running && len(f2b.Jails) > 0 {
+		names := make([]string, 0, len(f2b.Jails))
+		for _, j := range f2b.Jails {
+			if j.CurrentlyBan > 0 {
+				names = append(names, j.Name)
+			}
+		}
+		view.AddBanTimes(s.modules.netsec.Fail2banBanTimes(ctx, names))
+	}
+	httpx.JSON(w, http.StatusOK, view)
 	return nil
 }
 
@@ -98,6 +118,19 @@ func (s *Server) handleCrowdSec(w http.ResponseWriter, r *http.Request) error {
 	view, err := s.modules.netsec.CrowdSec(ctx)
 	if err != nil {
 		return httpx.Internal(err)
+	}
+	// A decision covering the reader's own address is worth saying first:
+	// where a bouncer enforces it, the next request from there is dropped.
+	view.Yours = netsec.DecisionsCovering(view.Decisions, s.networkClient(r))
+	if !view.Installed && s.modules.docker != nil {
+		if list, err := s.modules.docker.ListContainers(ctx, false); err == nil {
+			for _, c := range list {
+				if strings.Contains(c.Image, "crowdsecurity/crowdsec") {
+					view.Container = c.Name
+					break
+				}
+			}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, view)
 	return nil
@@ -151,34 +184,79 @@ func (s *Server) handleCrowdSecDelete(w http.ResponseWriter, r *http.Request) er
 	}
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
+	// The audit names what was released, not only its number: the decision
+	// is read before it is gone. The read has a deadline of its own, so a
+	// slow list leaves the release its time; a decision it does not find is
+	// audited by its number.
+	lookup, done := context.WithTimeout(ctx, 10*time.Second)
+	var list []netsec.CrowdSecDecision
+	if installed, l, err := crowdsecReleaseLookup(s, lookup); installed && err == nil {
+		list = l
+	}
+	done()
+	target, detail := decisionAudit(id, list)
+	// Set before the release, so a release that is refused or finds the
+	// decision gone is audited under the same name as one that worked.
+	httpx.SetAudit(r, "crowdsec.decision.delete", target, detail)
 	out, err := s.modules.netsec.DeleteDecision(ctx, id)
 	if err != nil {
-		if errors.Is(err, netsec.ErrCrowdSecMissing) {
+		switch {
+		case errors.Is(err, netsec.ErrCrowdSecMissing):
 			return httpx.Err(http.StatusServiceUnavailable, "crowdsec_unavailable", err.Error())
+		case errors.Is(err, netsec.ErrDecisionGone):
+			detail["result"] = "gone"
+			httpx.SetAudit(r, "crowdsec.decision.delete", target, detail)
+			return httpx.Err(http.StatusConflict, "decision_gone", err.Error())
 		}
 		return httpx.Refused(err)
 	}
-	httpx.SetAudit(r, "crowdsec.decision.delete", strconv.Itoa(id), nil)
 	httpx.JSON(w, http.StatusOK, map[string]string{"output": out})
 	return nil
+}
+
+// crowdsecReleaseLookup reads the decisions a release is audited from. A
+// test stands in for it to see the deadline the handler gives it.
+var crowdsecReleaseLookup = func(s *Server, ctx context.Context) (bool, []netsec.CrowdSecDecision, error) {
+	return s.modules.netsec.CrowdSecBans(ctx, 10000)
+}
+
+// decisionAudit is the audit entry's target and detail for a release: the
+// decision's value, scope, origin and scenario where the list read before the
+// release holds it, and its number otherwise.
+func decisionAudit(id int, list []netsec.CrowdSecDecision) (string, map[string]any) {
+	detail := map[string]any{"id": id}
+	for _, d := range list {
+		if d.ID == int64(id) {
+			detail["value"], detail["scope"], detail["origin"], detail["scenario"] = d.Value, d.Scope, d.Origin, d.Scenario
+			return d.Value, detail
+		}
+	}
+	return strconv.Itoa(id), detail
+}
+
+// eveLogPath is the log roots' check for eve.json, which is a log and so is
+// read as every log is: only inside JD_LOG_ROOTS. Its links are resolved
+// once, and that resolved path is the one judged and handed back, so the
+// reader opens the path that was judged; it takes every level of it without
+// following a link (netsec's tailFile). Judging the path and then resolving
+// it again let a link swapped in between (the account that owns
+// /var/log/suricata can) lead the read outside the roots.
+func (s *Server) eveLogPath(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// Not written yet: judged as named, and read as named once it is.
+		resolved = path
+	}
+	if err := s.modules.logs.AllowResolved(path, resolved); err != nil {
+		return "", err
+	}
+	return resolved, nil
 }
 
 func (s *Server) handleSuricata(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 20*time.Second)
 	defer cancel()
-	// eve.json is a log, so it is read as every log is: only inside JD_LOG_ROOTS,
-	// by the check the log viewer uses. The path handed back is the one the
-	// check resolved, so a link swapped in between is not what gets opened.
-	allow := func(path string) (string, error) {
-		if err := s.modules.logs.Allow(path); err != nil {
-			return "", err
-		}
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			return resolved, nil
-		}
-		return path, nil
-	}
-	view, err := s.modules.netsec.Suricata(ctx, allow)
+	view, err := s.modules.netsec.Suricata(ctx, s.eveLogPath)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -188,10 +266,27 @@ func (s *Server) handleSuricata(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) handleSuricataRulesUpdate(w http.ResponseWriter, r *http.Request) error {
 	httpx.SetAudit(r, "suricata.rules.update", "", nil)
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.rules", Title: "Updating Suricata's rules", Timeout: 12 * time.Minute},
+	return s.startEngineJob(w, r, "suricata.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.rules", Title: "Updating Suricata's rules", Timeout: 12 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.UpdateSuricataRules(ctx, out)
 		})
+}
+
+// startEngineJob starts one of an engine's jobs unless another of the same
+// engine's is running. Each ends in a reload or a restart of the engine, and
+// a rule update reloading into an interface move's restart, or two
+// acquisition writes each testing the other's half-written configuration,
+// leave the engine in neither state; a second press, a second tab or a
+// second administrator is told what holds it instead.
+func (s *Server) startEngineJob(w http.ResponseWriter, r *http.Request, engine string, spec jobs.Spec, run jobs.Runner) error {
+	spec.StartedBy = httpx.MustPrincipal(r).Username()
+	job, ok := s.modules.jobs.StartExclusive(engine, spec, run)
+	if !ok {
+		httpx.AuditFailed(r)
+		return httpx.Err(http.StatusConflict, "engine_busy",
+			fmt.Sprintf("%s is already running (started by %s). Wait for it to finish.", job.Title, job.StartedBy))
+	}
+	httpx.JSON(w, http.StatusAccepted, job)
 	return nil
 }
 
@@ -210,20 +305,60 @@ func (s *Server) handleSuricataInterface(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return httpx.Refused(err)
 	}
-	httpx.SetAudit(r, "suricata.interface", plan.Interface, map[string]any{"previous": plan.Previous})
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.interface", Title: "Moving Suricata's capture to " + plan.Interface,
+	httpx.SetAudit(r, "suricata.interface", plan.Interface, map[string]any{"previous": plan.Previous, "file": plan.File})
+	return s.startEngineJob(w, r, "suricata.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.interface", Title: "Moving Suricata's capture to " + plan.Interface,
 		Target: plan.Interface, Timeout: 6 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.ApplySuricataInterface(ctx, plan, out)
 		})
-	return nil
 }
 
 func (s *Server) handleSuricataStart(w http.ResponseWriter, r *http.Request) error {
 	httpx.SetAudit(r, "suricata.start", "", nil)
-	s.startJob(w, r, jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.start", Title: "Starting Suricata", Timeout: 3 * time.Minute},
+	return s.startEngineJob(w, r, "suricata.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "suricata.start", Title: "Starting Suricata", Timeout: 3 * time.Minute},
 		func(ctx context.Context, out jobs.Emitter) error {
 			return s.modules.netsec.StartSuricata(ctx, out)
 		})
+}
+
+func (s *Server) handleCrowdSecHubUpgrade(w http.ResponseWriter, r *http.Request) error {
+	httpx.SetAudit(r, "crowdsec.hub.upgrade", "", nil)
+	return s.startEngineJob(w, r, "crowdsec.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.hub", Title: "Upgrading CrowdSec's hub items", Timeout: 10 * time.Minute},
+		func(ctx context.Context, out jobs.Emitter) error {
+			return s.modules.netsec.UpgradeCrowdSecHub(ctx, out)
+		})
+}
+
+// handleCrowdSecReadLog's job outlasts its steps (a collection install of up
+// to five minutes, crowdsec -t and the reload two each), so a slow hub ends
+// as the step's own failure rather than as the job cut off halfway.
+func (s *Server) handleCrowdSecReadLog(w http.ResponseWriter, r *http.Request) error {
+	service := chi.URLParam(r, "service")
+	if !netsec.CrowdSecLogService(service) {
+		return httpx.BadRequest("no log of that service is known to the page")
+	}
+	httpx.SetAudit(r, "crowdsec.log.read", service, nil)
+	return s.startEngineJob(w, r, "crowdsec.", jobs.Spec{Capability: auth.CapSystemAdmin, Kind: "crowdsec.log", Title: "Having CrowdSec read the " + service + " log",
+		Target: service, Timeout: 10 * time.Minute},
+		func(ctx context.Context, out jobs.Emitter) error {
+			return s.modules.netsec.ReadCrowdSecLog(ctx, service, out)
+		})
+}
+
+func (s *Server) handleSuricataRule(w http.ResponseWriter, r *http.Request) error {
+	sid, err := strconv.Atoi(chi.URLParam(r, "sid"))
+	if err != nil || sid < 1 {
+		return httpx.BadRequest("invalid signature id")
+	}
+	ctx, cancel := timeoutCtx(r, 30*time.Second)
+	defer cancel()
+	rule, err := s.modules.netsec.SuricataRule(ctx, sid)
+	if err != nil {
+		if errors.Is(err, netsec.ErrRuleNotFound) {
+			return httpx.Err(http.StatusNotFound, "rule_not_found", err.Error())
+		}
+		return httpx.Refused(err)
+	}
+	httpx.JSON(w, http.StatusOK, rule)
 	return nil
 }

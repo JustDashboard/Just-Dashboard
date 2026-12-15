@@ -1,0 +1,201 @@
+{
+ "acquisition": {
+  "file:/var/log/test/auth.log": {
+   "parsed": 8,
+   "pour": 27,
+   "reads": 8
+  }
+ },
+ "alerts": {
+  "crowdsecurity/ssh-bf": 1,
+  "manual 'ban' from 'localhost'": 2,
+  "manual 'captcha' from 'localhost'": 1,
+  "manual test": 1
+ },
+ "appsec-challenge": {
+  "funnel": {},
+  "reasons": {}
+ },
+ "appsec-challenge-infra": {},
+ "appsec-engine": {},
+ "appsec-rule": {},
+ "bouncers": {},
+ "decisions": {
+  "crowdsecurity/ssh-bf": {
+   "crowdsec": {
+    "ban": 1
+   }
+  },
+  "manual 'ban' from 'localhost'": {
+   "cscli": {
+    "ban": 2
+   }
+  },
+  "manual 'captcha' from 'localhost'": {
+   "cscli": {
+    "captcha": 1
+   }
+  },
+  "manual test": {
+   "cscli": {
+    "ban": 1
+   }
+  }
+ },
+ "lapi": {
+  "/v1/alerts": {
+   "GET": 5,
+   "POST": 5
+  },
+  "/v1/allowlists/check/:ip_or_range": {
+   "GET": 3
+  },
+  "/v1/decisions/stream": {
+   "GET": 1
+  },
+  "/v1/heartbeat": {
+   "GET": 1
+  },
+  "/v1/usage-metrics": {
+   "POST": 1
+  },
+  "/v1/watchers/login": {
+   "POST": 10
+  }
+ },
+ "lapi-bouncer": {
+  "jd-test-firewall-bouncer": {
+   "/v1/decisions/stream": {
+    "GET": 1
+   }
+  }
+ },
+ "lapi-decisions": {},
+ "lapi-machine": {
+  "localhost": {
+   "/v1/alerts": {
+    "GET": 5,
+    "POST": 5
+   },
+   "/v1/allowlists/check/:ip_or_range": {
+    "GET": 3
+   },
+   "/v1/heartbeat": {
+    "GET": 1
+   }
+  }
+ },
+ "parsers": {
+  "child-crowdsecurity/sshd-logs": {
+   "hits": 88,
+   "parsed": 8,
+   "unparsed": 80
+  },
+  "child-crowdsecurity/syslog-logs": {
+   "hits": 16,
+   "parsed": 8,
+   "unparsed": 8
+  },
+  "crowdsecurity/cdn-whitelist": {
+   "hits": 1,
+   "parsed": 1
+  },
+  "crowdsecurity/dateparse-enrich": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/geoip-enrich": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/google-special-crawlers-whitelist": {
+   "hits": 1,
+   "parsed": 1
+  },
+  "crowdsecurity/public-dns-allowlist": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/rdns": {
+   "hits": 1,
+   "parsed": 1
+  },
+  "crowdsecurity/seo-bots-whitelist": {
+   "hits": 1,
+   "parsed": 1
+  },
+  "crowdsecurity/sshd-logs": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/syslog-logs": {
+   "hits": 8,
+   "parsed": 8
+  },
+  "crowdsecurity/whitelists": {
+   "hits": 8,
+   "parsed": 8
+  }
+ },
+ "scenarios": {
+  "crowdsecurity/ssh-bf": {
+   "curr_count": 1,
+   "instantiation": 2,
+   "overflow": 1,
+   "pour": 8
+  },
+  "crowdsecurity/ssh-bf_user-enum": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 1
+  },
+  "crowdsecurity/ssh-slow-bf": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 8
+  },
+  "crowdsecurity/ssh-slow-bf_user-enum": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 1
+  },
+  "crowdsecurity/ssh-time-based-bf": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 8
+  },
+  "crowdsecurity/ssh-time-based-bf_user-enum": {
+   "curr_count": 1,
+   "instantiation": 1,
+   "pour": 1
+  }
+ },
+ "stash": {},
+ "whitelists": {
+  "crowdsecurity/cdn-whitelist": {
+   "CDN provider": {
+    "hits": 1
+   }
+  },
+  "crowdsecurity/google-special-crawlers-whitelist": {
+   "Google special crawlers ip range": {
+    "hits": 1
+   }
+  },
+  "crowdsecurity/public-dns-allowlist": {
+   "public DNS server": {
+    "hits": 8
+   }
+  },
+  "crowdsecurity/seo-bots-whitelist": {
+   "good bots (search engine crawlers)": {
+    "hits": 1
+   }
+  },
+  "crowdsecurity/whitelists": {
+   "private ipv4/ipv6 ip/ranges": {
+    "hits": 8
+   }
+  }
+ }
+}

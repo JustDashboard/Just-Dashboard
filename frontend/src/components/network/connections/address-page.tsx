@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -31,13 +32,13 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { addressVerbs } from "@/components/security/address-verbs"
 import { useSecurity } from "@/components/security/security-context"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { BlockDialog } from "@/components/network/connections/block-dialog"
 import { AddressRail } from "@/components/network/connections/address-rail"
 import {
   AddressLive,
   AddressPast,
-  AddressPicture,
+  AddressSummary,
 } from "@/components/network/connections/address-views"
 import { AddressMark } from "@/components/network/connections/rows"
 import {
@@ -313,7 +314,8 @@ function AddressMain({
             command={command}
             menu={<VerbMenu verbs={lookups} label={`Actions for ${address}`} />}
           />
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={listError}
             refresh={refreshList}
             lastSuccess={listLastSuccess}
@@ -354,8 +356,8 @@ function AddressMain({
         </Tabs>
       ) : (
         // Without the detail's capability the summary is all there is of the
-        // address: its picture, and no views to choose between.
-        <AddressPicture
+        // address: its summary, and no views to choose between.
+        <AddressSummary
           address={address}
           peer={peer}
           listed={list !== undefined}
@@ -392,7 +394,7 @@ function oldestSocket(detail: ConnectionDetail | undefined) {
  * for the tailnet), and after it what it holds now — its sockets, the
  * established ones and how long the oldest has been seen — with its standing
  * beside the name: blocked with when the block ends, connected, or gone from
- * the table. What it reached is the picture under the line.
+ * the table. What it reached is the summary under the line.
  */
 function AddressIdentity({
   address,

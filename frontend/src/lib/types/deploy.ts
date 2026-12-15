@@ -230,7 +230,7 @@ export type DeploymentFailureCause = {
  * `set_runtime` replace the field with `value`; `add_variable` creates the
  * variable in `scope`; `variable_scope` adds `scope` to an existing one;
  * `review` opens a field whose right value the output cannot prove;
- * `dns_record` opens a domain's DNS record sheet on Domains settings.
+ * `dns_record` opens a domain's DNS record page beside Domains settings.
  */
 export type DeploymentCauseFix = {
   kind:
@@ -3487,19 +3487,23 @@ export type VulnerabilityFinding = {
   path?: string
   /**
    * For a package under node_modules: whether the application runs it (named in
-   * `dependencies`, or needed by one that is) or only a development tool brought it.
+   * `dependencies`, or needed by one that is), a tool its start command runs
+   * needs it, or only a development tool brought it.
    */
-  dependency?: "direct" | "indirect" | "development"
+  dependency?: "direct" | "indirect" | "start" | "development"
   /** The dependency the application names that brought it in. */
   via?: string
-  /** Whose it is: the application's, a development tool's shipped with it, or a base's. */
+  /**
+   * Whose it is: the application's, a tool's its start command runs, a development
+   * tool's shipped with it, or a base's.
+   */
   origin?: VulnerabilityOrigin
   /** What the reader can do: upgrade the package, or rebuild to pick up a fix. */
   action?: "upgrade" | "rebuild"
 }
 
 /** Whose a finding is (`imagescan.FindingOrigin`). */
-export type VulnerabilityOrigin = "app" | "development" | "base"
+export type VulnerabilityOrigin = "app" | "start" | "development" | "base"
 
 /** One image a scan read: the release's own, or a base it was pinned on. */
 export type ImageScanTarget = {
@@ -4009,6 +4013,12 @@ export type RequestEntry = {
   release?: string
   /** The edge rule that decided this request instead of the application. */
   edgeRule?: string
+  /**
+   * The site that answered, in the record read across every site
+   * (`GET /proxy/requests`): its name as `/proxy/sites/<name>` takes it.
+   * Absent on one route's own record.
+   */
+  site?: string
 }
 
 /** One header as the proxy recorded it; a credential's value is withheld. */
@@ -4209,6 +4219,23 @@ export type DeploymentRequests = {
   coverage: RequestCoverage
   /** The kept history, where the server reports it beside the coverage rather than in it. */
   history?: RequestHistory
+  /**
+   * Every site considered for the record read across all of them
+   * (`GET /proxy/requests`), with the ones that keep no record and why.
+   * Absent on one route's own record.
+   */
+  sites?: RequestSite[]
+}
+
+/** One site's part in the record read across every site. */
+export type RequestSite = {
+  /** Its name as `/proxy/sites/<name>` takes it. */
+  site: string
+  engine: "nginx" | "caddy-ingress"
+  status: "available" | "unavailable"
+  reason?: string
+  /** How many of the window's matching requests it answered. */
+  requests: number
 }
 
 /** A project's last hour on a card: alive, failing, and a line to draw. */

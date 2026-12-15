@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { Fact } from "@/components/fact-line"
 import { ArrowRight, Key, Location, Play, Plus, RefreshClockwise } from "@/components/icons"
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, post } from "@/lib/api"
@@ -25,7 +26,7 @@ import {
   type ExternalEnrollment,
   type ExternalVantage,
 } from "@/lib/network/external"
-import { ExternalPicture } from "@/components/network/external/external-picture"
+import { ExternalServices } from "@/components/network/external/external-services"
 import { ExternalSources } from "@/components/network/external/external-sources"
 import { CheckReading, ExternalChecks } from "@/components/network/external/external-checks"
 import {
@@ -49,9 +50,10 @@ type Sheet = "check" | "enroll" | "compare" | null
  * measurements, checks without evidence — over a paragraph, the check form,
  * a framed table, two compare pickers and the sources with the enrol form
  * folded under them. The counts are the identity line's facts and the lists'
- * own counts now; the page opens on the picture of sources, the internet and
- * the approved services with each line's last outcome; the forms are sheets
- * opened from the one command and the sections' verbs.
+ * own counts now; the page opens on the approved services with each one's
+ * last outcome (a wiring picture of sources, the internet and services until
+ * 0.9.22, #721); the forms are sheets opened from the one command and the
+ * sections' verbs.
  */
 export function ExternalChecksPage() {
   const { can } = useAuth()
@@ -246,7 +248,8 @@ export function ExternalChecksPage() {
         <ErrorState error={readError} onRetry={refresh} retryable />
       ) : (
         <>
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={readError}
             refresh={refresh}
             lastSuccess={checks.lastSuccess}
@@ -256,13 +259,7 @@ export function ExternalChecksPage() {
               <p role="alert">{error}</p>
             </Notice>
           )}
-          <ExternalPicture
-            vantages={allVantages}
-            checks={rows}
-            loading={loading}
-            onSource={(v) => checkFrom(v)}
-            onEnroll={() => open("enroll")}
-          />
+          <ExternalServices vantages={allVantages} checks={rows} loading={loading} />
           <ExternalChecks
             checks={rows}
             vantages={allVantages}

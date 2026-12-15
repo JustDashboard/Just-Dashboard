@@ -19,7 +19,7 @@ import (
 // volume, and it is the one place a walk of the host's filesystem cannot
 // follow: the layer's directory is the storage driver's own business.
 func (c *Client) ChangedFiles(ctx context.Context, id string) ([]string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (c *Client) ContainerFileHead(ctx context.Context, id, target string, n int
 	if err := validContainerPath(target); err != nil {
 		return nil, 0, time.Time{}, err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, 0, time.Time{}, err
 	}

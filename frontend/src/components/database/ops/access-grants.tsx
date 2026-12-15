@@ -10,7 +10,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { StatusDot } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -470,28 +470,27 @@ export function GrantsMatrix({
         />
         <PanelBody className="space-y-3 pt-3">
           <ServerGrants privileges={server} superuser={detail.superuser} />
-          <div
-            role="group"
-            aria-label="Grants by level"
+          <ViewTabs
+            mode="buttons"
+            size="sm"
+            label="Grants by level"
             className="flex min-w-0 gap-4 overflow-x-auto border-b border-hairline"
-          >
-            {objectLevels.map((one) => (
-              <button
-                key={one.level}
-                type="button"
-                aria-pressed={one.level === level.level}
-                onClick={() => {
-                  setView(one.level)
-                  setScope("")
-                  setTable("")
-                }}
-                className={cn(tabClasses(one.level === level.level, "h-9"), "gap-1.5")}
-              >
-                {LEVEL_WORD[one.level].tab}
-                <ChipCount>{heldCount(one.level)}</ChipCount>
-              </button>
-            ))}
-          </div>
+            value={level.level}
+            onValueChange={(next) => {
+              setView(next)
+              setScope("")
+              setTable("")
+            }}
+            views={objectLevels.map((one) => ({
+              key: one.level,
+              label: (
+                <>
+                  {LEVEL_WORD[one.level].tab}
+                  <ChipCount>{heldCount(one.level)}</ChipCount>
+                </>
+              ),
+            }))}
+          />
 
           {scoped && scopes.length > 1 && (
             <ChipStrip role="group" aria-label={byDatabase ? "Which database" : "Which schema"}>
@@ -869,8 +868,7 @@ function GrantsReview({
   const [failure, setFailure] = useState<string>()
   const planned = useMemo(
     () => plan({ grantOption, future }),
-    // The plan is a function of the two options; the changes do not move while this is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the plan is a function of the two options and does not move while this is open
     [grantOption, future],
   )
   const whole = planned.some(
@@ -912,8 +910,7 @@ function GrantsReview({
     return () => {
       cancelled = true
     }
-    // `path` is derived from the role and the connection, which do not change here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- path is fixed by the role and connection; planKey is derived from planned
   }, [planned])
 
   const revokes = planned.filter((one) => one.action === "revoke").length

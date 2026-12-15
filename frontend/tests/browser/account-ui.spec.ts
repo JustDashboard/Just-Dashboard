@@ -4,10 +4,10 @@ import { risen } from "./risen"
 
 /**
  * The account pages after their 0.7.5 pass, against a mocked API: no page
- * opens on tiles; the profile wires everything signed in as the account into
- * its face, sessions are drawn as the path each takes to the server, keys as
- * what holds them wired through their role, users by their faces on cards
- * that chips narrow, and Security opens on what a sign-in passes.
+ * opens on tiles or a wired picture; the profile lists everything signed in
+ * as the account, sessions are rows drawn as the browser and network each
+ * came from, keys as what holds them, users by their faces on cards that
+ * chips narrow, and Security opens on its identity line and its sections.
  *
  * The 0.8.7 pass brought Profile, Security and API keys to the deployment
  * pages' shape: the profile and the factors are sections of one centred
@@ -208,15 +208,17 @@ test("the profile opens on the account's identity line and what is signed in as 
   // The verdict stands beside the name, as a project's state does.
   await expect(page.locator("[data-slot=host-identity]")).toHaveAttribute("data-layout", "project")
 
-  // The four tiles went; what they counted is the picture's two sides.
+  // The four tiles went, and the wired picture after them: what they
+  // counted is two short lists, each the way to its page.
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  // The picture is a WireFlow: each side a column named by its heading, and
-  // the heading the way to the side's page.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   const signedIn = page.getByRole("region", { name: "Sessions" })
   for (const logo of ["chrome", "safari", "curl"]) {
     await expect(signedIn.locator(`img[src="/logos/${logo}.svg"]`)).toBeVisible()
   }
-  await expect(signedIn.getByRole("link", { name: /^Sessions 3/ })).toHaveAttribute(
+  await expect(signedIn).toContainText("this device")
+  await expect(signedIn).toContainText("203.0.113.7")
+  await expect(signedIn.getByRole("link", { name: "All sessions" })).toHaveAttribute(
     "href",
     "/account/sessions",
   )
@@ -225,7 +227,7 @@ test("the profile opens on the account's identity line and what is signed in as 
   // Maria's grafana key is hers, not something signed in as this account.
   await expect(keyring.locator('img[src="/logos/grafana.svg"]')).toHaveCount(0)
   await expect(keyring).toContainText("never used")
-  // Each key carries its role over its name, as Configuration's nodes carry theirs.
+  // Each key says its role beside when it was used.
   await expect(keyring).toContainText("Limited")
 
   // The ladder lights up to this account's role and says what each adds.
@@ -260,7 +262,7 @@ test("the profile opens on the account's identity line and what is signed in as 
   )
   expect(boxes[1]).toEqual(boxes[0])
   expect(boxes[0].width).toBeLessThanOrEqual(768)
-  // No sentence under the picture or a field.
+  // No sentence under a section or a field.
   await expect(column.locator("p.text-hint")).toHaveCount(0)
   await expect(page.getByText(/cropped to a square/)).toHaveCount(0)
 
@@ -314,32 +316,24 @@ test("sessions are the browser, the system and the network each came from", asyn
       .getByRole("button", { name: "Sign out other sessions" }),
   ).toBeEnabled()
 
-  // Every session is the path it takes: the networks between them and the server.
-  const networks = page.getByRole("group", { name: "Networks" })
-  await expect(networks).toContainText("Tailscale")
-  // Written lower case and set with a capital, as a sentence would start.
-  await expect(networks).toContainText("local network")
-  await expect(networks).toContainText("internet")
-  // Each session is drawn as Configuration's nodes are: what it is doing
-  // over its name, its address and what let it in under it.
-  const drawn = page.getByRole("group", { name: "Sessions" })
-  await expect(drawn).toContainText("owes a code")
-  await expect(drawn).toContainText("this device")
-  await expect(drawn).toContainText("203.0.113.7")
-  await expect(page.getByRole("group", { name: "Networks" })).toContainText("Tailnet")
+  // No wired picture of the networks: each row says its own network,
+  // address and what let it in.
+  await expect(page.getByRole("group", { name: "Networks" })).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Sessions" })).toHaveCount(0)
+  await expect(script).toContainText("203.0.113.7")
+  await expect(script).toContainText("second factor pending")
   // The rows carry no lifetime line: when a session was seen is its words.
   await expect(phone.getByRole("img", { name: /^Signed in .* expires/ })).toHaveCount(0)
 })
 
-test("keys are drawn as what holds them, wired through their role", async ({ page }) => {
+test("keys are drawn as what holds them, with no picture of where they reach", async ({ page }) => {
   await mockAccount(page)
   await page.goto("/account/keys")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
-  const map = page.getByRole("group", { name: "Keys" })
-  await expect(map.locator('img[src="/logos/github.svg"]')).toBeVisible()
-  await expect(page.getByRole("group", { name: "Roles" })).toContainText("Limited")
-  await expect(page.getByRole("group", { name: "Roles" })).toContainText("no key")
+  await expect(page.getByRole("heading", { name: "Where the keys reach" })).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Keys" })).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Roles" })).toHaveCount(0)
 
   // The tiles' counts are chips now, and a chip narrows the list.
   const chips = page.getByRole("group", { name: "Show" })
@@ -428,10 +422,8 @@ test("users are cards drawn by their faces, under the line that counts them", as
 test("security is a form with its state under each head", async ({ page }) => {
   await mockAccount(page, session(false, false))
   await page.goto("/account/security")
-  // The picture says it first: the second factor is a ring nobody stands in.
-  const path = page.getByRole("list", { name: "What a sign-in passes" })
-  await expect(path).toContainText("Not enrolled")
-  await expect(path).toContainText("a password alone gets in")
+  // No picture of a sign-in's path: the Two-factor section's facts say it.
+  await expect(page.getByRole("list", { name: "What a sign-in passes" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Two-factor" })).toBeVisible()
   // The state is the head's one line of facts; the verb is under it and why behind its ⓘ.
   const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
@@ -675,24 +667,23 @@ test("required enrollment remains visible when only non-administrators need a fa
   ).toContainText("2")
 })
 
-test("profile and sign-in pictures distinguish required enrollment from a password-only path", async ({
+test("profile and security distinguish required enrollment from a password-only path", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   for (const required of [false, true]) {
     await mockAccount(page, session(required, false))
     await page.goto("/account")
+    const line = page.locator("[data-slot=host-identity]")
     await expect(
-      page.getByText(required ? "enrolment required" : "password only", { exact: true }).first(),
+      line.getByText(required ? "enrolment required" : "password only", { exact: true }),
     ).toBeVisible()
-    if (required) await expect(page.getByText("password only", { exact: true })).toHaveCount(0)
+    if (required) await expect(line.getByText("password only", { exact: true })).toHaveCount(0)
     await page.goto("/account/security")
-    const path = page.getByRole("list", { name: "What a sign-in passes" })
-    await expect(path).toContainText("Not enrolled")
-    await expect(path).toContainText(
-      required ? "must enrol before completing sign-in" : "a password alone gets in",
+    const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
+    await expect(twoFactor).toContainText("your password is the only factor")
+    await expect(twoFactor).toContainText(
+      required ? "required on this install" : "optional on this install",
     )
-    // Only an optional second factor has a wire bypassing the empty authenticator.
-    await expect(path.locator("..").locator(":scope > svg")).toHaveCount(required ? 3 : 4)
   }
 })

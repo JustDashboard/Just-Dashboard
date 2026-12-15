@@ -90,6 +90,3 @@ export const ROLE_SUMMARY: Record<Role, string> = {
 
 /** The roles from the one that only looks up, each adding to the one before it. */
 export const ROLE_LADDER: Role[] = ["readonly", "limited", "admin"]
-
-/** @deprecated import from `@/components/account/role`, where `RoleTag` draws them. */
-export { ROLE_HUE, ROLE_MARK, ROLE_NAME } from "@/components/account/role"

@@ -1,0 +1,484 @@
+import { expect, test, type Page } from "@playwright/test"
+import { mockStackDetail, PREVIEW } from "./stack-detail-fixture"
+
+/**
+ * A stack's Compose tab (`/docker/stacks/<name>?tab=compose`), over `shop`:
+ * the compose file, what deploying it would do and what earlier deploys ran,
+ * as one workbench with a strip of three views — what were the Compose file,
+ * Deploy preview and History tabs.
+ */
+
+// Monaco takes a while to come up on a busy machine, and most of these open it.
+test.describe.configure({ timeout: 90_000 })
+
+const tab = (page: Page) => page.locator("[data-slot=stack-compose]")
+const strip = (page: Page) => tab(page).locator("[data-slot=pane-header]").first()
+const view = (page: Page, name: string | RegExp) => strip(page).getByRole("radio", { name })
+
+async function edit(page: Page, from: string, to: string) {
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await page.evaluate(
+    ([a, b]) => {
+      type Editor = { getValue(): string; setValue(v: string): void }
+      const editor = (
+        window as unknown as { monaco: { editor: { getEditors(): Editor[] } } }
+      ).monaco.editor.getEditors()[0]
+      editor.setValue(editor.getValue().replace(a, b))
+    },
+    [from, to],
+  )
+}
+
+test("Compose is one workbench: a strip of File, Preview and History over a view held to the window", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  await expect(view(page, "File")).toBeChecked({ timeout: 15_000 })
+  await expect(view(page, "Preview")).toBeVisible()
+  const history = view(page, /^History/)
+  const before = (await history.boundingBox())!.width
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  // The records have loaded by now; the strip did not move for them.
+  await expect(history).toHaveText("History")
+  expect((await history.boundingBox())!.width).toBe(before)
+  // The tab runs to the bottom of the page and the page itself does not scroll.
+  const box = (await tab(page).boundingBox())!
+  expect(box.height).toBeGreaterThan(400)
+  expect(
+    await page.evaluate(() => {
+      const root = document.scrollingElement!
+      return root.scrollHeight - root.clientHeight
+    }),
+  ).toBeLessThanOrEqual(1)
+  // No frame of its own: the sheet is the frame.
+  const frame = await tab(page).evaluate((el) => {
+    const style = getComputedStyle(el)
+    return [style.borderTopWidth, style.borderRadius]
+  })
+  expect(frame).toEqual(["0px", "0px"])
+})
+
+test("File: the outline jumps to a service, and an edit survives a look at Preview and History", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  const outline = page.getByRole("navigation", { name: "Outline" })
+  await expect(outline.getByRole("button", { name: /^web/ })).toBeVisible({ timeout: 15_000 })
+  for (const service of ["web", "api", "worker", "db", "cache", "search"]) {
+    await expect(outline.getByRole("button", { name: new RegExp(`^${service}`) })).toBeVisible()
+  }
+  await expect(strip(page).getByText("Saved", { exact: true })).toBeVisible()
+  await expect(strip(page).getByText("compose.yaml")).toBeVisible()
+  await expect(strip(page).getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
+
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await outline.getByRole("button", { name: /^db/ }).click()
+  await expect(page.locator("[data-slot='pane-footer']").getByText("services · db")).toBeVisible()
+
+  // The outline's rows are one height, services and sections alike.
+  const heights = await outline
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
+  expect(new Set(heights).size).toBe(1)
+
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+  await expect(strip(page).getByRole("button", { name: "Save", exact: true })).toBeVisible()
+  // The page marks the draft on its own view strip.
+  await expect(page.getByRole("tab", { name: /^Compose/ })).toContainText("Unsaved")
+  await strip(page)
+    .getByRole("button", { name: /^Review/ })
+    .click()
+  await expect(
+    page.getByRole("region", { name: "Changes" }).getByRole("region", { name: "db" }),
+  ).toContainText("# pinned")
+
+  await view(page, "Preview").click()
+  await expect(page.getByRole("heading", { name: /^Deploy will/ })).toBeVisible()
+  await view(page, /^History/).click()
+  await expect(page.getByRole("list", { name: "Deployments" })).toBeVisible()
+  await view(page, "File").click()
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+  // Back where it was left: the draft, still under review.
+  await expect(page.getByRole("region", { name: "Changes" })).toContainText("# pinned")
+})
+
+test("File: Validate answers for the draft, in the strip and on a phone in a line", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+  const sent = page.waitForRequest("**/api/v1/docker/stacks/shop/validate")
+  await strip(page).getByRole("button", { name: "Validate", exact: true }).click()
+  // What is validated is the draft, and the answer is said over "Unsaved".
+  expect((await sent).postDataJSON().content).toContain("# pinned")
+  await expect(strip(page).getByText("Valid · 6 services")).toBeVisible()
+  await expect(strip(page).getByText("Unsaved changes")).toHaveCount(0)
+  // The draft is still marked unsaved where the page marks it.
+  await expect(page.getByRole("tab", { name: /^Compose/ })).toContainText("Unsaved")
+  // An edit takes the answer back: it was for the text before it.
+  await edit(page, "# pinned", "# pinned too")
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+
+  // A phone's strip has no room for the status; the answer is a line over the file.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await strip(page).getByRole("button", { name: "Validate", exact: true }).click()
+  await expect(tab(page).getByRole("status")).toHaveText("Valid. Compose reads 6 services.")
+  await expect(tab(page).getByRole("status")).toBeVisible()
+})
+
+test("Preview says it reads the file on disk while the File view holds an unsaved draft", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  const note = page.getByText("The file on disk, not your unsaved draft")
+  await view(page, "Preview").click()
+  await expect(page.getByRole("heading", { name: /^Deploy will/ })).toBeVisible()
+  await expect(note).toHaveCount(0)
+
+  await view(page, "File").click()
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  await view(page, "Preview").click()
+  await expect(note).toBeVisible()
+
+  // On a phone the note is a line of its own, not a wrap after a separator,
+  // and a moved image keeps its repository and new tag whole: the old tag
+  // gives way, as the row's Why already says the image changed.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const against = page.getByText("Against the last deploy, 2 days ago")
+  await expect(note).toBeVisible()
+  expect((await note.boundingBox())!.x).toBeCloseTo((await against.boundingBox())!.x, 0)
+  const worker = page.locator("li[data-change]").filter({ hasText: "worker" })
+  await expect(worker.getByText("3.11-slim")).toBeHidden()
+  for (const part of ["python", "3.12-slim"]) {
+    const cut = await worker
+      .getByText(part, { exact: true })
+      .evaluate((el) => el.scrollWidth > el.clientWidth)
+    expect(cut, `${part} is cut`).toBe(false)
+  }
+})
+
+test("File: a save says it is not deployed yet in one line, and Deploy takes the strip", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  const writes: Record<string, unknown>[] = []
+  await page.route("**/api/v1/docker/stacks/shop/config", (route) => {
+    if (route.request().method() === "GET") return route.fallback()
+    writes.push(route.request().postDataJSON())
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ validation: { valid: true, services: ["web"] }, revision: "saved" }),
+    })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+  await edit(page, "QUEUE_CONCURRENCY: 4", "QUEUE_CONCURRENCY: 8")
+  await strip(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect.poll(() => writes.length).toBe(1)
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toContainText(
+    "Not deployed yet.",
+  )
+  await strip(page).getByRole("button", { name: "Deploy", exact: true }).click()
+  await expect.poll(() => mocks.runs).toEqual(["up"])
+})
+
+test("File: a file changed on disk keeps the draft until the current file is reviewed", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let revision = "opened"
+  let content = "name: shop\nservices:\n  web:\n    image: nginx:old\n"
+  const writes: Record<string, unknown>[] = []
+  await page.route("**/api/v1/docker/stacks/shop/config", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ path: "/srv/shop/compose.yaml", content, revision }),
+      })
+    const body = route.request().postDataJSON()
+    writes.push(body)
+    if (body.expectedRevision !== revision)
+      return route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "content_conflict", message: "Changed on disk" } }),
+      })
+    content = body.content
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ validation: { valid: true, services: ["web"] }, revision: "saved" }),
+    })
+  })
+  await page.goto("/docker/stacks/shop?tab=compose")
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await page.locator(".monaco-editor").click()
+  await page.keyboard.press("Control+End")
+  await page.keyboard.insertText("# MY DRAFT")
+  revision = "external"
+  content = "name: shop\nservices:\n  web:\n    image: nginx:native\n"
+  await strip(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Your draft is kept" })).toBeVisible()
+  await expect(page.locator(".monaco-editor")).toContainText("MY DRAFT")
+  expect(writes[0].expectedRevision).toBe("opened")
+  await page.getByRole("button", { name: "Review current file", exact: true }).click()
+  await expect(page.getByText("nginx:native", { exact: false })).toBeVisible()
+  await strip(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes[1].expectedRevision).toBe("external")
+})
+
+test("Preview says what Deploy will do to each service in rows of one height, and deploys", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // The old Deploy preview address lands on this view.
+  await page.goto("/docker/stacks/shop?tab=preview")
+
+  await expect(view(page, "Preview")).toBeChecked()
+  await expect(
+    page.getByRole("heading", { name: "Deploy will recreate 2 services and create 1" }),
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText("No volume removed")).toBeVisible()
+  await expect(page.getByText("Against the last deploy, 2 days ago")).toBeVisible()
+  // The bar that drew the same list again is gone.
+  await expect(page.locator("[role=img][aria-label*='Recreate']")).toHaveCount(0)
+
+  const rows = page.locator("tr[data-change]")
+  expect(await rows.evaluateAll((r) => r.map((row) => row.getAttribute("data-change")))).toEqual([
+    "recreate",
+    "recreate",
+    "create",
+    "unchanged",
+    "unchanged",
+    "unchanged",
+  ])
+  const heights = await rows.evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height))
+  expect(new Set(heights).size).toBe(1)
+  const worker = rows.filter({ hasText: "worker" })
+  await expect(worker.getByText("3.11-slim")).toBeVisible()
+  await expect(worker.getByText("3.12-slim")).toBeVisible()
+  await expect(worker.getByText("environment", { exact: true })).toBeVisible()
+
+  const changes = page.getByRole("region", { name: "Compose file changes" })
+  await expect(changes.getByRole("region", { name: "api" })).toContainText("mem_limit: 1g")
+  await expect(changes.getByRole("region", { name: "worker" })).toContainText("QUEUE_CONCURRENCY")
+  await expect(page.getByRole("region", { name: "Volumes" })).toContainText("shop_pgdata")
+
+  await strip(page).getByRole("button", { name: "Deploy", exact: true }).click()
+  await expect.poll(() => mocks.runs).toEqual(["up"])
+})
+
+test("Preview heads each file that changed by its name where the stack runs more than one", async ({
+  page,
+}) => {
+  await mockStackDetail(page, {
+    preview: {
+      ...PREVIEW,
+      files: [
+        {
+          path: "/srv/shop/compose.prod.yaml",
+          diff: [
+            { kind: "same", text: "  api:", section: "api" },
+            { kind: "removed", text: "    replicas: 2", section: "api" },
+            { kind: "added", text: "    replicas: 3", section: "api" },
+          ],
+        },
+      ],
+    },
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=preview")
+
+  const changes = page.getByRole("region", { name: "Compose file changes" })
+  await expect(changes.getByRole("heading", { name: "compose.yaml", exact: true })).toBeVisible({
+    timeout: 15_000,
+  })
+  const prod = changes.getByRole("region", { name: "compose.prod.yaml" })
+  await expect(prod.getByRole("heading", { name: "compose.prod.yaml" })).toBeVisible()
+  await expect(prod).toContainText("replicas: 3")
+  await expect(changes.getByRole("region", { name: "compose.yaml", exact: true })).toContainText(
+    "mem_limit: 1g",
+  )
+  // The count over the panel is every file's: 4 + 1 added, 2 + 1 removed.
+  await expect(changes.locator("[data-slot=panel-header]")).toContainText("+5")
+  await expect(changes.locator("[data-slot=panel-header]")).toContainText("−3")
+})
+
+test("Preview offers no Deploy where deploying would change nothing", async ({ page }) => {
+  await mockStackDetail(page, {
+    preview: {
+      project: "shop",
+      action: "up",
+      services: [
+        { name: "web", change: "unchanged", reason: "As it runs.", fields: [], inferred: false },
+      ],
+      recreate: 0,
+      start: 0,
+      unchanged: 1,
+      create: 0,
+      remove: 0,
+      volumesRemoved: [],
+      volumesKept: [],
+      diff: [],
+      summary: "Nothing is expected to change.",
+      caveats: [],
+    },
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=preview")
+  await expect(page.getByRole("heading", { name: "Deploy would change nothing" })).toBeVisible({
+    timeout: 15_000,
+  })
+  await expect(page.getByText("Against what runs now")).toBeVisible()
+  await expect(strip(page).getByRole("button", { name: "Deploy", exact: true })).toHaveCount(0)
+})
+
+test("History reads a deployment against the file now, and Restore opens it in File as a draft", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // The old History address lands on this view.
+  await page.goto("/docker/stacks/shop?tab=history")
+
+  await expect(view(page, /^History/)).toBeChecked({ timeout: 15_000 })
+  const rail = page.getByRole("list", { name: "Deployments" })
+  await expect(rail.getByRole("button")).toHaveCount(6)
+  const heights = await rail
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
+  expect(new Set(heights).size).toBe(1)
+  await expect(page.getByRole("heading", { name: /^Restarted/ })).toBeVisible()
+  // The newest record ran the worker on 3.11; the file on disk has moved on.
+  await expect(page.getByRole("region", { name: "Since then" })).toContainText("python:3.12-slim")
+  await expect(page.getByText("every image still here")).toBeVisible()
+
+  // An older one lost an image; its file goes into the editor, unsaved.
+  await rail.getByRole("button", { name: /Recreated/ }).click()
+  await expect(page.getByText("api is no longer on this server")).toBeVisible()
+  await page.getByRole("button", { name: "Restore", exact: true }).click()
+  await expect(view(page, "File")).toBeChecked()
+  await expect(page.getByText(/^The file from the deployment/)).toBeVisible()
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+  // It opens on its differences from the file on disk.
+  await expect(page.getByRole("region", { name: "Changes" })).toContainText("node:20-alpine")
+})
+
+test("Restore asks before it replaces an unsaved edit, and the restored file keeps the save's guard", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  // The file on disk once something else changed it.
+  const disk: { changed?: string } = {}
+  await page.route("**/api/v1/docker/stacks/shop/config", async (route) => {
+    if (route.request().method() !== "GET" || disk.changed === undefined) return route.fallback()
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        path: "/srv/shop/compose.yaml",
+        content: disk.changed,
+        revision: "r2",
+      }),
+    })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  const onDisk = await page.evaluate(() => {
+    type Editor = { getValue(): string }
+    const editor = (
+      window as unknown as { monaco: { editor: { getEditors(): Editor[] } } }
+    ).monaco.editor.getEditors()[0]
+    return editor.getValue().replace("  # pinned", "")
+  })
+  await view(page, /^History/).click()
+  const rail = page.getByRole("list", { name: "Deployments" })
+  await rail.getByRole("button", { name: /Recreated/ }).click()
+  await page.getByRole("button", { name: "Restore", exact: true }).click()
+
+  // The edit is the reader's work: Restore asks, and keeping it changes nothing.
+  const dialog = page.getByRole("dialog", { name: "Replace your draft" })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(view(page, /^History/)).toBeChecked()
+  await view(page, "File").click()
+  await strip(page)
+    .getByRole("button", { name: /^Review/ })
+    .click()
+  await expect(page.getByRole("region", { name: "Changes" })).toContainText("# pinned")
+
+  await view(page, /^History/).click()
+  await rail.getByRole("button", { name: /Recreated/ }).click()
+  await page.getByRole("button", { name: "Restore", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Replace your draft" })
+    .getByRole("button", { name: "Replace" })
+    .click()
+  await expect(view(page, "File")).toBeChecked()
+  await expect(page.getByRole("region", { name: "Changes" })).toContainText("node:20-alpine")
+  await expect(page.getByRole("region", { name: "Changes" })).not.toContainText("# pinned")
+
+  // The file changes on disk while the reader is on the Overview: back in
+  // Compose the restored draft is held against the file it was made over, as
+  // an edit is, rather than quietly taking the new file's revision.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  disk.changed = onDisk.replace("\n  db:\n", "\n  db:  # elsewhere\n")
+  await page.getByRole("tab", { name: /^Compose/ }).click()
+  await expect(page.getByText("Changed on disk.")).toBeVisible()
+})
+
+test("on a phone each view is one pane over a bar at the foot", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  const bar = page.getByRole("navigation", { name: "Compose file" })
+  await expect(bar).toBeVisible()
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole("navigation", { name: "Outline" })).toBeHidden()
+  await bar.getByRole("button", { name: "Outline" }).click()
+  await expect(bar.getByRole("button", { name: "Outline" })).toHaveAttribute("aria-current", "page")
+  await page
+    .getByRole("navigation", { name: "Outline" })
+    .getByRole("button", { name: /^db/ })
+    .click()
+  await expect(bar.getByRole("button", { name: "File" })).toHaveAttribute("aria-current", "page")
+  await expect(page.locator(".monaco-editor")).toBeVisible()
+
+  await view(page, /^History/).click()
+  const history = page.getByRole("navigation", { name: "History" })
+  const rail = page.getByRole("list", { name: "Deployments" })
+  await expect(rail).toBeVisible()
+  await rail.getByRole("button", { name: /Recreated/ }).click()
+  await expect(history.getByRole("button", { name: "Record" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
+  await expect(rail).toBeHidden()
+  await page.getByRole("button", { name: "Back to the deployments" }).click()
+  await expect(rail).toBeVisible()
+
+  await view(page, "Preview").click()
+  await expect(page.locator("li[data-change]").first()).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0)
+})

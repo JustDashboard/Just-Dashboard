@@ -1,0 +1,1 @@
+{"level":"fatal","msg":"No configuration for Central API (CAPI) in '/etc/crowdsec/config.yaml'","time":"2026-12-11T12:30:51Z"}

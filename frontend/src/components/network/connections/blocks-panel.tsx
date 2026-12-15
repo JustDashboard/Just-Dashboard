@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { del } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -11,7 +12,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { ErrorState } from "@/components/state"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useConfirm } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { addressHref } from "@/components/network/connections/model"
@@ -71,12 +72,7 @@ export function BlocksPanel({
       />
       <PanelBody flush>
         {blocks && (
-          <NetworkReadWarning
-            error={error}
-            refresh={refresh}
-            lastSuccess={lastSuccess}
-            reading="blocks"
-          />
+          <StaleNotice error={error} refresh={refresh} lastSuccess={lastSuccess} reading="blocks" />
         )}
         {!blocks && error ? (
           <ErrorState error={error} onRetry={refresh} />

@@ -163,6 +163,25 @@ describe("which fact a row says", () => {
     expect(rowFact([{ ...volume, from: "/x" }])).toBeUndefined()
     expect(rowFact(undefined)).toBeUndefined()
   })
+
+  test("a volume no container uses gives way to a container's bind of the same folder", () => {
+    const unused = { kind: "volume", source: "docker", names: ["photos"], state: "unused" }
+    const bind = {
+      kind: "bind",
+      source: "docker",
+      names: ["immich", "/photos"],
+      state: "running",
+    }
+    expect(phrase(rowFact([unused, bind]), NOW)).toBe("Bind mount of immich")
+    expect(rowFact([bind, unused])).toBe(bind)
+    // A volume a container uses still says it before the bind, and an
+    // unused one still says itself where it is the only fact.
+    expect(rowFact([bind, volume])).toBe(volume)
+    expect(rowFact([unused])).toBe(unused)
+    expect(rowFact([unused, { kind: "backup-target", source: "backups", names: ["b"] }])).toBe(
+      unused,
+    )
+  })
 })
 
 describe("what an entry inherits from the folder on screen", () => {

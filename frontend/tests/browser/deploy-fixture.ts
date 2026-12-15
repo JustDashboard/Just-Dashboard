@@ -2015,6 +2015,23 @@ function containerStats(id: string, name: string, cpu: number, memUsage: number)
   }
 }
 
+/**
+ * A showcase container's stats frame at `at`, for its socket's URL. The fixture
+ * sends one; the README's Runtime frame keeps sending them, so its feed reads
+ * live rather than waiting or stale when the picture is taken.
+ */
+export function showcaseStatsFrame(url: string, at: number) {
+  const database = url.includes(DB_CONTAINER)
+  const stats = database
+    ? containerStats(DB_CONTAINER, "api-production-postgres", 3.1, 96_000_000)
+    : containerStats(API_CONTAINER, "api-production-r20", 12.4, 210_000_000)
+  return JSON.stringify({
+    type: "stats",
+    ts: at,
+    data: { ...stats, ts: new Date(at).toISOString() },
+  })
+}
+
 const showcaseVolumes: VolumeDetail[] = [
   {
     name: "api-data",
@@ -2264,6 +2281,7 @@ export function vulnerableScanReading(
       rebuildable: true,
       origins: {
         app: { critical: 0, high: 0, medium: 2, low: 5, unknown: 0 },
+        start: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         development: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         base: { critical: 1, high: 2, medium: 2, low: 4, unknown: 0 },
       },
@@ -2368,6 +2386,7 @@ export function toolingScanReading(): ImageScanReading {
       ],
       origins: {
         app: counts({}),
+        start: counts({}),
         development: counts({ critical: 3, high: 54, medium: 84, low: 8 }),
         base: counts({ high: 10, medium: 20, low: 4 }),
       },
@@ -2407,6 +2426,7 @@ export function cleanScanReading(
       },
       origins: {
         app: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+        start: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         development: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
         base: { critical: 0, high: 0, medium: 1, low: 3, unknown: 0 },
       },

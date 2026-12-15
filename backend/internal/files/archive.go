@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,46 @@ func (s *Service) Compress(w io.Writer, baseDir string, members []string, format
 	}
 }
 
+// walkArchive walks root as an archive holds it: links as links, a Trash
+// folder left out. WalkDir and not Walk, because Walk opens a folder to read
+// its names without O_DIRECTORY, which a pipe swapped in for the folder
+// holds waiting for a writer.
+func walkArchive(root string, fn func(path string, info os.FileInfo) error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if skipTrashFolder(root, path, info) {
+			return filepath.SkipDir
+		}
+		return fn(path, info)
+	})
+}
+
+// openMember opens a regular file the walk found, for its bytes: without
+// following a link or waiting on a pipe swapped in since the walk looked,
+// and only while what opened is still the file it found. nil leaves the
+// member out.
+func openMember(path string, walked os.FileInfo) (*os.File, os.FileInfo) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil
+	}
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(walked, opened) {
+		f.Close()
+		return nil, nil
+	}
+	return f, opened
+}
+
+// A member's bytes are its size when it was opened and no more: a log that
+// grows meanwhile no longer overruns its tar header (which failed the whole
+// download), and a file that never ends is read no further than it said.
 func writeTarGz(w io.Writer, baseDir string, paths []string) error {
 	gz := gzip.NewWriter(w)
 	defer gz.Close()
@@ -93,11 +134,10 @@ func writeTarGz(w io.Writer, baseDir string, paths []string) error {
 	defer tw.Close()
 
 	for _, root := range paths {
-		if err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-			if err == nil && skipTrashFolder(root, path, info) {
-				return filepath.SkipDir
-			}
-			if err != nil {
+		if err := walkArchive(root, func(path string, info os.FileInfo) error {
+			// tar has no form for a socket and refused the whole archive
+			// over one; tar(1) leaves it out, and so does this.
+			if info.Mode()&os.ModeSocket != 0 {
 				return nil
 			}
 			rel, err := filepath.Rel(baseDir, path)
@@ -108,6 +148,14 @@ func writeTarGz(w io.Writer, baseDir string, paths []string) error {
 			if info.Mode()&os.ModeSymlink != 0 {
 				link, _ = os.Readlink(path)
 			}
+			// A pipe or a device is held as the entry it is, and never read.
+			var f *os.File
+			if info.Mode().IsRegular() {
+				if f, info = openMember(path, info); f == nil {
+					return nil
+				}
+				defer f.Close()
+			}
 			hdr, err := tar.FileInfoHeader(info, link)
 			if err != nil {
 				return err
@@ -116,15 +164,10 @@ func writeTarGz(w io.Writer, baseDir string, paths []string) error {
 			if err := tw.WriteHeader(hdr); err != nil {
 				return err
 			}
-			if !info.Mode().IsRegular() {
+			if f == nil {
 				return nil
 			}
-			f, err := os.Open(path)
-			if err != nil {
-				return nil
-			}
-			defer f.Close()
-			_, err = io.Copy(tw, f)
+			_, err = io.Copy(tw, io.LimitReader(f, hdr.Size))
 			return err
 		}); err != nil {
 			return err
@@ -138,18 +181,20 @@ func writeZip(w io.Writer, baseDir string, paths []string) error {
 	defer zw.Close()
 
 	for _, root := range paths {
-		if err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-			if err == nil && skipTrashFolder(root, path, info) {
-				return filepath.SkipDir
-			}
-			if err != nil || !info.Mode().IsRegular() {
+		if err := walkArchive(root, func(path string, info os.FileInfo) error {
+			if !info.Mode().IsRegular() {
 				return nil
 			}
 			rel, err := filepath.Rel(baseDir, path)
 			if err != nil {
 				return err
 			}
-			hdr, err := zip.FileInfoHeader(info)
+			f, opened := openMember(path, info)
+			if f == nil {
+				return nil
+			}
+			defer f.Close()
+			hdr, err := zip.FileInfoHeader(opened)
 			if err != nil {
 				return err
 			}
@@ -159,12 +204,7 @@ func writeZip(w io.Writer, baseDir string, paths []string) error {
 			if err != nil {
 				return err
 			}
-			f, err := os.Open(path)
-			if err != nil {
-				return nil
-			}
-			defer f.Close()
-			_, err = io.Copy(out, f)
+			_, err = io.Copy(out, io.LimitReader(f, opened.Size()))
 			return err
 		}); err != nil {
 			return err
@@ -290,7 +330,9 @@ func (w *extractWriter) Write(p []byte) (int, error) {
 // extractTar and extractZip record in made each folder and file they create,
 // rather than replace, for handDown.
 func extractTar(src, dest string, compressed bool, budget *extractBudget, made *[]string) ([]string, error) {
-	f, err := os.Open(src)
+	// A pipe named like an archive held the extraction lock, and with it
+	// every other extraction, waiting for a writer.
+	f, _, err := openRegular(src, src)
 	if err != nil {
 		return nil, err
 	}
@@ -366,11 +408,15 @@ func extractTar(src, dest string, compressed bool, budget *extractBudget, made *
 }
 
 func extractZip(src, dest string, budget *extractBudget, made *[]string) ([]string, error) {
-	zr, err := zip.OpenReader(src)
+	f, st, err := openRegular(src, src)
 	if err != nil {
 		return nil, err
 	}
-	defer zr.Close()
+	defer f.Close()
+	zr, err := zip.NewReader(f, st.Size())
+	if err != nil {
+		return nil, err
+	}
 
 	written := []string{}
 	for _, entry := range zr.File {

@@ -372,9 +372,9 @@ func TestALongKindReportsItsJobInTheHeartbeat(t *testing.T) {
 	if res := send(t, e, ulid(2), "test.long", `{}`); res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` {
 		t.Fatalf("a second while one runs = %+v (%s)", res, res.Data)
 	}
-	job, ok := e.svc.RunningJob(t.Context(), "test.long")
-	if !ok || job.ID != ulid(1) {
-		t.Fatalf("running job = %+v %v", job, ok)
+	job, ok, err := e.svc.RunningJob(t.Context(), "test.long")
+	if err != nil || !ok || job.ID != ulid(1) {
+		t.Fatalf("running job = %+v %v %v", job, ok, err)
 	}
 	var kept map[string]string
 	if ok, err := job.ResumeState(&kept); !ok || err != nil || kept["run"] != "r-"+ulid(1) {
@@ -394,7 +394,7 @@ func TestALongKindReportsItsJobInTheHeartbeat(t *testing.T) {
 	if res := send(t, e, ulid(3), "test.long", `{}`); res.Status != "succeeded" {
 		t.Fatalf("after the first finished = %+v", res)
 	}
-	j3, _ := e.svc.RunningJob(t.Context(), "test.long")
+	j3, _, _ := e.svc.RunningJob(t.Context(), "test.long")
 	if err := j3.Fail(t.Context(), "unsafe", "it would lock %s out", "root"); err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,10 @@ func TestAJobRunningAtStartIsSettledByItsKindOrFailed(t *testing.T) {
 	// A kind with no Resume: failed, with the reason the spec gives.
 	e.restart()
 	e.svc.Start(t.Context())
-	waitFor(t, "the job to be failed", func() bool { _, running := e.svc.RunningJob(t.Context(), "test.long"); return !running })
+	waitFor(t, "the job to be failed", func() bool {
+		_, running, err := e.svc.RunningJob(t.Context(), "test.long")
+		return err == nil && !running
+	})
 	jobs, _ := e.svc.jobsFor(t.Context(), st.ServerID)
 	if len(jobs) != 1 || jobs[0].State != JobFailed || jobs[0].Error != errRestarted {
 		t.Fatalf("jobs = %+v", jobs)
@@ -686,6 +689,28 @@ func TestARunningJobIsListedWhateverFinishedAfterIt(t *testing.T) {
 	}
 	if jobs[0].CommandID != ulid(maxJobsListed+2) {
 		t.Fatalf("not newest first: %+v", jobs[0])
+	}
+}
+
+// RunningJob says when it could not look, rather than read that as no job
+// running.
+func TestRunningJobSaysWhenItCouldNotLook(t *testing.T) {
+	e := newProtocol2Env(t)
+	st := e.link(accountlink.ScopeMaintain)
+	ctx := t.Context()
+	if _, err := e.svc.StartJob(ctx, accountlink.CommandContext{ID: ulid(1), Kind: "test.long", ServerID: st.ServerID}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if j, ok, err := e.svc.RunningJob(ctx, "test.long"); err != nil || !ok || j.ID != ulid(1) {
+		t.Fatalf("RunningJob = %v %v %v", j, ok, err)
+	}
+	if _, ok, err := e.svc.RunningJob(ctx, "test.slow"); err != nil || ok {
+		t.Fatalf("RunningJob of a kind with none = %v %v", ok, err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, ok, err := e.svc.RunningJob(gone, "test.long"); err == nil || ok {
+		t.Fatalf("RunningJob that could not look = %v %v", ok, err)
 	}
 }
 

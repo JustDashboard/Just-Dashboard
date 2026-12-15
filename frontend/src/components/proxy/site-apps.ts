@@ -1,36 +1,21 @@
-import { hueFor, LANES } from "@/lib/hue"
 import { containerProduct, processProduct, unitProduct } from "@/components/product-logo"
 import type {
-  Certificate,
   Listener,
   SiteTrafficReading,
   SiteUpstreamHealth,
   SitesTraffic,
   VHost,
 } from "@/lib/types"
-import { siteCert, type SiteChip } from "./site-filters"
-import { isPlain } from "./site-order"
+import type { SiteChip } from "./site-filters"
 
 /**
  * The Sites page's readings of the whole host, as pure functions of the
  * listing and the reads other parts of the proxy own: what each site hands
- * its requests to, drawn as the product it is; who carries the last hour's
- * traffic; how long each certificate has left; and the one verdict the
- * identity line ends on. Each read may be missing — its endpoint belongs to
+ * its requests to, drawn as the product it is; what each carried in the last
+ * hour; and the one verdict the identity line ends on. Each read may be missing — its endpoint belongs to
  * another part of the proxy — and a missing read draws nothing rather than
  * a reading of zero.
  */
-
-/**
- * The lanes a site can take: no red or amber, which are states, and no
- * slate, which is the muted "everything else" span on the traffic bar.
- */
-const SITE_HUES = LANES.filter((hue) => hue !== "var(--tag-slate)")
-
-/** The colour a site has everywhere on the page: its hour bar, its span, its dot. */
-export function siteHue(name: string): string {
-  return hueFor(name.toLowerCase(), SITE_HUES)
-}
 
 /** Where nginx connects for an upstream URL, the port filled in from its scheme. */
 export function upstreamEndpoint(url: string): { host: string; port: number } | undefined {
@@ -149,89 +134,6 @@ export function siteTraffic(
   if (!Array.isArray(traffic?.sites)) return undefined
   const reading = traffic.sites.find((s) => s.site === v.name)
   return reading?.status === "available" ? reading : undefined
-}
-
-export type TrafficShare = { vhost: VHost; reading: SiteTrafficReading }
-
-/**
- * Who carried the last hour, busiest first, and what is left over: the sites
- * that served nothing, and the enabled ones whose log could not be read —
- * which are neither quiet nor busy, and are counted apart.
- */
-export function trafficShares(
-  hosts: VHost[],
-  traffic: SitesTraffic | undefined,
-): { busy: TrafficShare[]; total: number; quiet: number; unread: number } | undefined {
-  if (!Array.isArray(traffic?.sites)) return undefined
-  const busy: TrafficShare[] = []
-  let quiet = 0
-  let unread = 0
-  for (const vhost of hosts) {
-    const reading = siteTraffic(vhost, traffic)
-    if (!reading) {
-      if (vhost.enabled && vhost.kind === "nginx") unread++
-    } else if (reading.requests > 0) {
-      busy.push({ vhost, reading })
-    } else {
-      quiet++
-    }
-  }
-  busy.sort(
-    (a, b) => b.reading.requests - a.reading.requests || a.vhost.name.localeCompare(b.vhost.name),
-  )
-  return { busy, total: busy.reduce((sum, s) => sum + s.reading.requests, 0), quiet, unread }
-}
-
-/** How loud a site's share of failed requests is: 5% of them is an outage for someone. */
-export function errorTone(rate: number): "danger" | "warning" | undefined {
-  if (rate >= 0.05) return "danger"
-  if (rate >= 0.01) return "warning"
-  return undefined
-}
-
-export type CertRow = { vhost: VHost; cert: Certificate }
-
-/**
- * Every enabled site on TLS whose certificate the inventory read, soonest to
- * end first; the sites proxying an application in plain text; and those on
- * TLS whose certificate the inventory does not have — Caddy's own, or one
- * outside the directories it reads — which have no expiry to show.
- */
-export function certRows(
-  hosts: VHost[],
-  certs: Certificate[] | undefined,
-): { rows: CertRow[]; plain: VHost[]; unknown: number; tls: number } {
-  const rows: CertRow[] = []
-  let unknown = 0
-  const tls = hosts.filter((v) => v.tls && v.enabled)
-  for (const vhost of tls) {
-    const cert = siteCert(vhost, certs)
-    if (cert && !cert.error) rows.push({ vhost, cert })
-    else unknown++
-  }
-  rows.sort((a, b) => a.cert.daysLeft - b.cert.daysLeft || a.vhost.name.localeCompare(b.vhost.name))
-  return { rows, plain: hosts.filter(isPlain), unknown, tls: tls.length }
-}
-
-/** How a certificate's days read: red once it has ended, amber in its last fortnight. */
-export function certTone(cert: Certificate): "danger" | "warning" | undefined {
-  if (cert.expired || cert.daysLeft < 0) return "danger"
-  if (cert.expiring || cert.daysLeft < 14) return "warning"
-  return undefined
-}
-
-/** How many certificates are valid, due for renewal or expired: the spans of the block's bar. */
-export function certCounts(rows: readonly CertRow[]): {
-  valid: number
-  due: number
-  expired: number
-} {
-  const counts = { valid: 0, due: 0, expired: 0 }
-  for (const { cert } of rows) {
-    const tone = certTone(cert)
-    counts[tone === "danger" ? "expired" : tone === "warning" ? "due" : "valid"] += 1
-  }
-  return counts
 }
 
 export type SitesVerdict = {

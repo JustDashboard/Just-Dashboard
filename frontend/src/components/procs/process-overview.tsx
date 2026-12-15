@@ -2,15 +2,7 @@
 
 import { useMemo } from "react"
 import Link from "next/link"
-import {
-  ArrowRight,
-  Copy,
-  Cpu,
-  FolderOpen,
-  Globe,
-  NetworkDevice,
-  Warning,
-} from "@/components/icons"
+import { Copy, Cpu, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { bytes, compactCount, duration, percent, plural, timestamp } from "@/lib/format"
 import type { ProcessInspect, ProcessLink, ProcessRow, ProcessTree } from "@/lib/types"
@@ -18,7 +10,6 @@ import { cn } from "@/lib/utils"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
-import { WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
 import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
@@ -52,12 +43,12 @@ import {
   reach,
   uncontrollable,
 } from "@/components/procs/shared"
-import { WiringPicture, type PictureNode } from "@/components/procs/wiring-picture"
+import { Neighbours, type NeighbourNode } from "@/components/neighbours"
 
-/** Kinds of child drawn in the picture before the rest fold into a count. */
+/** Kinds of child listed under Where it runs before the rest fold into a count. */
 const CHILDREN_DRAWN = 4
 
-/** Where the picture's folded children are listed, for a press on them to scroll to. */
+/** Where the folded children are listed, for a press on them to scroll to. */
 const CHILDREN_LIST = "process-children"
 
 /** A process's children by program, busiest program first, as `Tree` already orders them. */
@@ -71,9 +62,6 @@ function childGroups(children: ProcessLink[]): ProcessLink[][] {
   return [...groups.values()]
 }
 
-/** Below this a child is idle and its line is still. */
-const BUSY = 1
-
 export type OverviewProps = {
   process: ProcessRow
   gone?: "exited" | "replaced"
@@ -85,9 +73,9 @@ export type OverviewProps = {
 }
 
 /**
- * Shows the list under the picture: glided to, or at once when motion is
+ * Shows the list of every child: glided to, or at once when motion is
  * reduced, and with the keyboard, so the next Tab goes into the list and not
- * on along the picture.
+ * on along Where it runs.
  */
 function showChildren() {
   scrollIntoViewRespectingMotion(document.getElementById(CHILDREN_LIST), { focus: true })
@@ -96,7 +84,7 @@ function showChildren() {
 /**
  * The process's Overview, one scroll in the order it is asked about: what is
  * wrong, what it is using now, where it sits — what supervises it, what
- * started it, what it started and what it listens on, as one wired picture —
+ * started it, what it started and what it listens on, as two lists —
  * the command as it was run, who it runs as and how it is scheduled, and
  * where its memory goes.
  */
@@ -107,11 +95,11 @@ export function ProcessOverview(props: OverviewProps) {
     <div className="flex min-w-0 flex-col gap-8 pb-6">
       <ProcessNotices {...props} />
       <ProcessReadings process={row} memTotal={memTotal} />
-      <ProcessPicture {...props} />
+      <ProcessWhere {...props} />
       {(childGroups(children).length > CHILDREN_DRAWN ||
         childGroups(children).some((group) => group.length > 1)) && (
-        // Focusable by script only: a press on the folded children in the
-        // picture takes the keyboard here with the scroll (`showChildren`).
+        // Focusable by script only: a press on the folded children in
+        // Where it runs takes the keyboard here with the scroll (`showChildren`).
         <div id={CHILDREN_LIST} tabIndex={-1} className="scroll-mt-4 outline-none">
           <Section
             title={
@@ -251,75 +239,58 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
 }
 
 /**
- * Where the process sits, drawn the way the container page draws how a
- * container is reached (`docker/container-picture`): on the left what
- * supervises it — the unit, the PM2 application or the container that would
- * start it again — and its parent; the process in the middle as the product
- * it is, with its state in the mark's corner; on the right what it started and
- * every socket it listens on.
- *
- * A child's line pulses while it is busy, a port's while connections are open
- * on it; a supervisor's line is the brand's, because that is where the remedy
- * for a runaway child usually is — killing a worker that gunicorn or PM2
- * starts again at once is the loop this exists to break. Every node opens
- * what it is: a parent or a child its own page, the supervisor its page, a
- * port the Network tab. Narrower than `lg` the lanes stack and the lines are
- * not drawn, so each node says in words what it is.
+ * Where the process sits: above it what supervises it — the unit, the PM2
+ * application or the container that would start it again — and its parent;
+ * below it what it started, every socket it listens on and the files it
+ * holds. The supervisor comes first, because that is where the remedy for a
+ * runaway child usually is — killing a worker that gunicorn or PM2 starts
+ * again at once is the loop this exists to break. Every row opens what it is:
+ * a parent or a child its own page, the supervisor its page, a port the
+ * Network tab.
  */
-function ProcessPicture({ process: row, gone, tree, inspect, onOpen, onTab }: OverviewProps) {
+function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: OverviewProps) {
   const ancestors = useMemo(() => tree?.ancestors ?? [], [tree])
   const children = useMemo(() => tree?.children ?? [], [tree])
   const live = !gone && row.state !== "zombie"
 
   const above = useMemo(() => {
-    const nodes: PictureNode[] = []
+    const nodes: NeighbourNode[] = []
     const href = managerHref(row)
-    if (href) nodes.push(supervisorNode(row, href, live))
+    if (href) nodes.push(supervisorNode(row, href))
     const parent = ancestors.at(-1)
     if (parent) {
       const chain = ancestors.slice(0, -1)
       nodes.push({
-        ...linkNode(parent, "Its parent", live, onOpen),
+        ...linkNode(parent, "Its parent", onOpen),
         hint: (
           <span className="numeric">
             PID {parent.pid}
-            {chain.length > 0 && (
-              <span className="text-faint">
-                {" "}
-                · under {chain.map((link) => link.name).join(" › ")}
-              </span>
-            )}
+            {chain.length > 0 && <> · under {chain.map((link) => link.name).join(" › ")}</>}
           </span>
         ),
-        wire: { tone: "default", dashed: !live, carries: false },
       })
     } else if (row.ppid === 0) {
       nodes.push({
         id: "top",
-        mark: (
-          <WireMark tone="logo" size="md">
-            <ProductGlyph id="linux" />
-          </WireMark>
-        ),
+        icon: <ProductGlyph id="linux" />,
         eyebrow: "Started by",
         title: "The kernel",
-        hint: "The top of its tree",
-        wire: { tone: "default", dashed: true, carries: false },
+        hint: "the top of its tree",
       })
     }
     return nodes
-  }, [row, ancestors, live, onOpen])
+  }, [row, ancestors, onOpen])
 
   const below = useMemo(() => {
     // Forty gunicorn workers are one thing to the reader, so the copies of a
-    // program it started are one node, and the list under the picture has
-    // each of them.
+    // program it started are one row, and the list under this one has each
+    // of them.
     const groups = childGroups(children)
-    const nodes: PictureNode[] = groups.slice(0, CHILDREN_DRAWN).map((group) => {
+    const nodes: NeighbourNode[] = groups.slice(0, CHILDREN_DRAWN).map((group) => {
       const link = group[0]
       if (group.length === 1) {
         return {
-          ...linkNode(link, "Started by it", live, onOpen),
+          ...linkNode(link, "Started by it", onOpen),
           hint: (
             <span className="numeric">
               PID {link.pid} ·{" "}
@@ -329,24 +300,20 @@ function ProcessPicture({ process: row, gone, tree, inspect, onOpen, onTab }: Ov
               · {bytes(link.rss)}
             </span>
           ),
-          wire: {
-            tone: link.state === "zombie" ? "danger" : "default",
-            dashed: !live || link.state === "zombie",
-            carries: live && link.cpuPercent >= BUSY,
-          },
+          tone: link.state === "zombie" ? "danger" : undefined,
         }
       }
       const cpu = group.reduce((n, l) => n + (l.cpuReady === false ? 0 : l.cpuPercent), 0)
       const rss = group.reduce((n, l) => n + l.rss, 0)
       const pids = group.map((l) => l.pid).sort((a, b) => a - b)
       return {
-        ...linkNode(link, "Started by it", live, onOpen),
+        ...linkNode(link, "Started by it", onOpen),
         id: `group:${link.name}`,
         title: (
-          <span className="block truncate">
+          <>
             {link.name}{" "}
             <span className="numeric font-normal text-muted-foreground">× {group.length}</span>
-          </span>
+          </>
         ),
         hint: (
           <span className="numeric">
@@ -359,36 +326,26 @@ function ProcessPicture({ process: row, gone, tree, inspect, onOpen, onTab }: Ov
         ),
         open: showChildren,
         label: `Show the ${group.length} ${link.name} processes it started`,
-        wire: {
-          tone: group.some((l) => l.state === "zombie") ? "danger" : "default",
-          dashed: !live,
-          carries: live && cpu >= BUSY,
-        },
+        tone: group.some((l) => l.state === "zombie") ? "danger" : undefined,
       }
     })
     if (groups.length > CHILDREN_DRAWN) {
       const rest = groups.slice(CHILDREN_DRAWN).reduce((n, group) => n + group.length, 0)
       nodes.push({
         id: "more",
-        mark: (
-          <WirePlaceholder size="md">
-            <Cpu />
-          </WirePlaceholder>
-        ),
+        icon: <Cpu aria-hidden />,
         eyebrow: "Started by it",
         title: `${plural(rest, "more process", "more processes")}`,
-        hint: "Listed under the picture",
+        hint: "listed under Started by it",
         open: showChildren,
         label: "Show every process it started",
-        wire: { tone: "default", dashed: true, carries: false },
       })
     }
     const connections = row.connections ?? 0
     const listening = row.listening ?? []
     if (listening.length > 0) {
-      // One node for every socket it listens on: nginx on 80 and 443, over
-      // IPv4 and IPv6, is one way in, and four nodes of it pushed the
-      // picture past the window.
+      // One row for every socket it listens on: nginx on 80 and 443, over
+      // IPv4 and IPv6, is one way in.
       const ports = [...new Set(listening.map((port) => port.port))].sort((a, b) => a - b)
       const protos = [
         ...new Set(listening.map((port) => port.proto.replace(/6$/, "").toUpperCase())),
@@ -397,14 +354,10 @@ function ProcessPicture({ process: row, gone, tree, inspect, onOpen, onTab }: Ov
       const local = listening.every((port) => reach(port.address) === "this machine only")
       nodes.push({
         id: "ports",
-        mark: (
-          <WireMark tone={open ? "warning" : "logo"} size="md">
-            {open ? <Warning aria-hidden /> : <Globe aria-hidden />}
-          </WireMark>
-        ),
+        icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
         eyebrow: `Listens · ${protos.join(" and ")}`,
         title: (
-          <span className="block truncate font-mono">
+          <span className="font-mono">
             {ports
               .slice(0, 4)
               .map((port) => `:${port}`)
@@ -417,37 +370,24 @@ function ProcessPicture({ process: row, gone, tree, inspect, onOpen, onTab }: Ov
         hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "open connection")}`,
         open: () => onTab("network"),
         label: `Show what it listens on and its ${plural(connections, "connection")}`,
-        wire: {
-          tone: open ? "warning" : "default",
-          dashed: !live,
-          carries: live && connections > 0,
-        },
+        tone: open ? "warning" : undefined,
       })
     }
     if ((row.listening ?? []).length === 0 && connections > 0) {
       nodes.push({
         id: "connections",
-        mark: (
-          <WireMark tone="logo" size="md">
-            <NetworkDevice aria-hidden />
-          </WireMark>
-        ),
+        icon: <NetworkDevice aria-hidden />,
         eyebrow: "Connected",
         title: plural(connections, "open connection"),
-        hint: "It listens on nothing; these are its own",
+        hint: "it listens on nothing; these are its own",
         open: () => onTab("network"),
         label: "Show its connections",
-        wire: { tone: "default", dashed: !live, carries: live },
       })
     }
     if (live && !uncontrollable(row) && inspect?.files.ready && inspect.files.files > 0) {
       nodes.push({
         id: "files",
-        mark: (
-          <WireMark tone={inspect.files.deleted ? "warning" : "logo"} size="md">
-            <FolderOpen aria-hidden />
-          </WireMark>
-        ),
+        icon: <FolderOpen aria-hidden />,
         eyebrow: "Holds open",
         title: plural(inspect.files.files, "file"),
         hint:
@@ -456,93 +396,27 @@ function ProcessPicture({ process: row, gone, tree, inspect, onOpen, onTab }: Ov
             : `${plural(inspect.files.total, "descriptor")} in all`,
         open: () => onTab("files"),
         label: "Show its open files",
-        wire: {
-          tone: inspect.files.deleted ? "warning" : "default",
-          dashed: !live,
-          carries: false,
-        },
+        tone: inspect.files.deleted ? "warning" : undefined,
       })
     }
     return nodes
   }, [children, row, live, inspect, onOpen, onTab])
 
-  const product = processProduct(row.name)
-  const kind = uncontrollable(row)
-
   return (
-    <WiringPicture
+    <Neighbours
       title="Where it runs"
-      left={{
-        title: "Above it",
-        nodes: above,
-        empty: (
-          <WireNode
-            align="end"
-            mark={
-              <WirePlaceholder size="md">
-                <Cpu />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">Reading its parents…</span>}
-          />
-        ),
-      }}
+      left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
       right={{
         title: "Below and around it",
         nodes: below,
-        empty: (
-          <WireNode
-            mark={
-              <WirePlaceholder size="md">
-                <Cpu />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">Nothing under it</span>}
-            hint="It has started no process and listens on no port"
-          />
-        ),
-      }}
-      center={{
-        mark: (
-          <>
-            <WireMark tone="logo" size="lg">
-              {hasProductLogo(product) ? (
-                <ProductGlyph id={product} />
-              ) : kind === "kernel" ? (
-                <ProductGlyph id="linux" />
-              ) : (
-                <Cpu aria-hidden />
-              )}
-            </WireMark>
-            <span
-              aria-hidden
-              className="absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-full bg-background"
-            >
-              <StatusDot
-                state={gone ? "stopped" : processStateTone(row.state)}
-                live={!gone && row.state === "running"}
-              />
-            </span>
-          </>
-        ),
-        eyebrow: `PID ${row.pid}`,
-        title: <span className="block truncate">{row.name}</span>,
-        hint: (
-          <span className="numeric">
-            {gone
-              ? gone
-              : kind === "zombie"
-                ? "exited"
-                : `${row.cpuReady === false ? "measuring" : `${percent(row.cpuPercent)} CPU`} · ${bytes(row.rss)}`}
-          </span>
-        ),
+        empty: "Nothing: it has started no process and listens on no port",
       }}
     />
   )
 }
 
 /** The process's supervisor as the product it runs, opening its page. */
-function supervisorNode(row: ProcessRow, href: string, live: boolean): PictureNode {
+function supervisorNode(row: ProcessRow, href: string): NeighbourNode {
   const name = ownerName(row)
   const product =
     row.manager === "systemd"
@@ -558,58 +432,34 @@ function supervisorNode(row: ProcessRow, href: string, live: boolean): PictureNo
         : "Docker container · runs it"
   return {
     id: "owner",
-    mark: (
-      <WireMark tone="logo" size="md">
-        {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu aria-hidden />}
-      </WireMark>
-    ),
+    icon: hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu aria-hidden />,
     eyebrow,
-    title: <span className="block truncate">{name}</span>,
-    hint: (
-      <span className="inline-flex items-center gap-1">
-        Open {managerName(row.manager) === "Container" ? "the container" : name}
-        <ArrowRight aria-hidden className="size-3" />
-      </span>
-    ),
+    title: name,
     href,
     label: `Open ${name}`,
-    wire: { tone: "default", dashed: !live, carries: false },
   }
 }
 
 function linkNode(
   link: ProcessLink,
   eyebrow: string,
-  live: boolean,
   onOpen: (pid: number) => void,
-): PictureNode {
+): NeighbourNode {
   const product = processProduct(link.name)
   return {
     id: `pid:${link.pid}`,
-    mark: (
-      <span className="relative flex">
-        <WireMark tone="logo" size="md">
-          {hasProductLogo(product) ? (
-            <ProductGlyph id={product} />
-          ) : link.pid === 1 ? (
-            <ProductGlyph id="systemd" />
-          ) : (
-            <Cpu aria-hidden />
-          )}
-        </WireMark>
-        <span
-          aria-hidden
-          className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background"
-        >
-          <StatusDot state={processStateTone(link.state)} />
-        </span>
-      </span>
+    icon: hasProductLogo(product) ? (
+      <ProductGlyph id={product} />
+    ) : link.pid === 1 ? (
+      <ProductGlyph id="systemd" />
+    ) : (
+      <Cpu aria-hidden />
     ),
+    dot: <StatusDot state={processStateTone(link.state)} />,
     eyebrow,
-    title: <span className="block truncate">{link.name}</span>,
+    title: link.name,
     open: () => onOpen(link.pid),
     label: `Open ${link.name} (${link.pid})`,
-    wire: { tone: "default", dashed: !live, carries: false },
   }
 }
 

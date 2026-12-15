@@ -23,7 +23,7 @@ type HostPortBinding struct {
 // its configuration says a port is spoken for; a binding left for Docker to
 // choose names no port and is left out.
 func (c *Client) HostPortBindings(ctx context.Context) ([]HostPortBinding, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

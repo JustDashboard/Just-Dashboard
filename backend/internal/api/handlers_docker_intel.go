@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 )
@@ -26,6 +27,10 @@ import (
 // Expensive and therefore explicitly asked for: it runs `du` inside the
 // container. The result is cached in the client for ten minutes; `refresh=true`
 // takes the walk again, which is what "analyze again" after a cleanup means.
+//
+// With `path` (repeated), it sizes those paths instead — the ones the Storage
+// tab lists as not kept — and only those `docker diff` names as written
+// (dockerx.MeasureWrittenPaths). Asked for by a press each time, so uncached.
 func (s *Server) handleWritableLayer(w http.ResponseWriter, r *http.Request) error {
 	refresh, err := httpx.QueryBool(r, "refresh")
 	if err != nil {
@@ -33,7 +38,12 @@ func (s *Server) handleWritableLayer(w http.ResponseWriter, r *http.Request) err
 	}
 	ctx, cancel := timeoutCtx(r, 2*time.Minute)
 	defer cancel()
-	report, err := s.modules.docker.AnalyzeWritableLayer(ctx, httpx.URLParam(r, "id"), refresh)
+	var report *dockerx.WritableLayerReport
+	if paths := r.URL.Query()["path"]; len(paths) > 0 {
+		report, err = s.modules.docker.MeasureWrittenPaths(ctx, httpx.URLParam(r, "id"), paths)
+	} else {
+		report, err = s.modules.docker.AnalyzeWritableLayer(ctx, httpx.URLParam(r, "id"), refresh)
+	}
 	if err != nil {
 		return s.dockerErr(err)
 	}
@@ -70,21 +80,28 @@ func (s *Server) handleStackPreview(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	if len(stack.ConfigFiles) == 0 {
-		return httpx.BadRequest("stack %q has no compose file this dashboard can read, so there is nothing to compare", name)
-	}
-	current, err := dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	current, err := s.stackComposeFile(stack)
 	if err != nil {
-		return httpx.Wrap(http.StatusInternalServerError, "read_failed", err)
+		return err
 	}
 	previous, _ := s.modules.dockerDeploys.Latest(r.Context(), stack.Name)
+	if previous != nil && s.withheldRecordFile(previous) {
+		// Its lines would reach the reader as the diff.
+		previous.Config, previous.OtherFiles = "", nil
+	} else if previous != nil {
+		previous.OtherFiles = s.readableRecordFiles(previous.OtherFiles)
+	}
 
 	action := r.URL.Query().Get("action")
 	if action == "" {
 		action = "up"
 	}
+	ctx, cancel := timeoutCtx(r, 45*time.Second)
+	defer cancel()
+	facts := s.previewFacts(ctx, stack, httpx.MustPrincipal(r).Can(auth.CapSystemAdmin))
+	facts.Others, facts.Unread = s.stackOtherFiles(stack)
 	httpx.JSON(w, http.StatusOK,
-		s.modules.docker.PreviewDeploy(r.Context(), stack, current, previous, action))
+		s.modules.docker.PreviewDeploy(ctx, stack, current.Content, previous, action, facts))
 	return nil
 }
 
@@ -128,7 +145,13 @@ func (s *Server) handleStackDeployment(w http.ResponseWriter, r *http.Request) e
 		*dockerx.StackDeployment
 		Restorable bool     `json:"restorable"`
 		Missing    []string `json:"missing"`
+		// Withheld says the file was recorded from a folder outside
+		// JD_FILE_ROOTS, so it is not sent: Files would not read it either.
+		Withheld bool `json:"withheld,omitempty"`
 	}{StackDeployment: record, Restorable: true, Missing: []string{}}
+	if s.withheldRecordFile(record) {
+		record.Config, out.Withheld = "", true
+	}
 	for service, digest := range record.ImageDigests {
 		if digest == "" {
 			continue

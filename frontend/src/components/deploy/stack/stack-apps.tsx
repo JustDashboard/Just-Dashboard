@@ -80,7 +80,6 @@ export function StackApps({
                 key={service.name}
                 // A launcher's row is read, and its one verb is the Open beside it.
                 disabled
-                arrow={false}
                 verb={service.title}
                 leading={<ProductLogo id={serviceProduct(service)} size="sm" />}
                 title={service.title}

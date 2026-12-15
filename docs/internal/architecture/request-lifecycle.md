@@ -281,10 +281,10 @@ the mount site is only the conversion.
   field names itself in `error.field`, a missing body is `a JSON body is required`, and a body past
   the limit is `413 body_too_large` naming the limit rather than a `400`. No Go type or struct name
   reaches the client.
-- Read a query parameter that is a flag, a number or a time with `httpx.QueryBool`/`QueryBoolOr`,
-  `QueryInt` and `QueryTime`, or with a `httpx.Query(r)` reader when a handler fills a struct of
-  options (ask its `Err()` before using what it read). A flag is `1`, `0`, `true` or `false` in any
-  case on every route; a value that is there and cannot be read (`?preview=yes`, `?limit=abc`,
+- Read a query parameter that is a flag or a number with `httpx.QueryBool`/`QueryBoolOr` and
+  `QueryInt`, a time with the reader's `Time` (or `QueryTimeOf` over values a helper was handed), or
+  with a `httpx.Query(r)` reader when a handler fills a struct of options (ask its `Err()` before
+  using what it read). A flag is `1`, `0`, `true` or `false` in any case on every route; a value that is there and cannot be read (`?preview=yes`, `?limit=abc`,
   `?since=tomorrow`, a flag given twice) is `400 bad_request` with `error.field` naming the
   parameter, never the default. The rule exists because the default was the change: a preview spelled
   the way a handler did not expect ran what it was meant to show. `requirePreviewFlag` applies it to
@@ -448,7 +448,7 @@ the [route table](../backend/databases.md#routes).
   `JD_LOG_ROOTS` itself: the live file passing says nothing about where `app.log.1` leads. The reads the
   service logs added sit at `read` beside their siblings: `GET /logs/source`, `GET
   /databases/{id}/logs/sources` and `/querylog`, `GET /proxy/sites/{name}/requests` with `/stream` and
-  `/export`, `agent=` and `referer=` on a deployment's request routes, and `container=`/`stack=` on `GET
+  `/export` (and `GET /proxy/requests`, every site's record as one window), `agent=` and `referer=` on a deployment's request routes, and `container=`/`stack=` on `GET
   /docker/events` and its socket (refused with a 400 before the upgrade). The per-feature log reads they
   replaced — `/docker/containers/{id}/logs` and its `/stream`, `/docker/stacks/{name}/logs/stream`,
   `/systemd/{name}/journal` and its `/stream`, and `/pm2/{name}/logs/stream` — are gone, so no second
@@ -457,7 +457,8 @@ the [route table](../backend/databases.md#routes).
   until the complete resolved Compose model has a shared policy. Stack details evaluate Compose only for
   administrators; other accounts retain static YAML service names without interpolation or includes. `GET
   /docker/stacks/{name}/run?action=…` also derives destructive capability and confirmation from the
-  action using the same `composeIsDestructive` set the POST routes use. That socket is the one place a
+  action using the same `composeIsDestructive` set the POST routes use, after refusing (`400`, audited
+  as `docker.stack.run`) an action Compose is not run for (`KnownComposeAction`). That socket is the one place a
   phrase may arrive as a query parameter (`RequireTypedConfirmationWS`) — a browser cannot set a header
   on a WS handshake, and `wsx`'s origin check replaces what the header guarded.
 - **Deployment reads.** Two deployment reads open to every account answer more for an administrator. A

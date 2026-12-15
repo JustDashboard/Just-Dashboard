@@ -198,6 +198,7 @@ function statTiles(page: Page) {
   return page.locator("[data-slot=stat-tile]").count()
 }
 
+/** The wired picture of the link the page drew until 0.9.22: gone, its words are the sections'. */
 const picture = (page: Page) =>
   page.getByRole("group", { name: "How this server connects to just-dashboard.com" })
 
@@ -234,12 +235,9 @@ test("not linked: three scopes that name what they share, observe chosen, and a 
     scopes.getByText(/install a dashboard update, set the automatic-update policy/),
   ).toBeVisible()
 
-  // The link drawn before it exists: the four kinds of data, the server and the site, unlinked.
-  for (const kind of ["System", "Readings", "Containers", "Backups"]) {
-    await expect(picture(page).getByText(kind, { exact: true })).toBeVisible()
-  }
-  await expect(picture(page).getByText("Not linked", { exact: true })).toBeVisible()
-  await expect(picture(page).getByText("Counts only")).toHaveCount(2)
+  // No picture of the link: what it would carry is the list under the scopes.
+  await expect(picture(page)).toHaveCount(0)
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
 
   // What would leave, for the scope in question, and what never does.
   const sends = page.locator("section", { hasText: "What this server will send" })
@@ -249,8 +247,6 @@ test("not linked: three scopes that name what they share, observe chosen, and a 
   await expect(sends.getByText(/project names/)).toHaveCount(0)
   await scopeCard(page, "Operate").click()
   await expect(sends.getByText("At Operate")).toBeVisible()
-  // The picture follows the card picked.
-  await expect(picture(page).getByText("Counts and names")).toHaveCount(2)
   await expect(
     sends.getByText("Container, stack, backup-job and last-deployed project names"),
   ).toBeVisible()
@@ -391,13 +387,13 @@ test("linked: the link's state, what is shared as it was sent, the policy and th
   await expect(page.getByText("alice@example.com").first()).toBeVisible()
   await expect(page.getByText("Operate scope")).toBeVisible()
 
-  // When and by whom is the identity line's; the picture carries what the heartbeat last said.
+  // When and by whom is the identity line's; what the heartbeat last said is the shared
+  // list's, and no picture says it again.
   await expect(page.getByText(/linked 3d .*by operator/)).toBeVisible()
-  await expect(picture(page).getByText("Ubuntu 24.04")).toBeVisible()
-  await expect(picture(page).getByText("12 running")).toBeVisible()
-  await expect(picture(page).getByText("atlas", { exact: true })).toBeVisible()
-  await expect(picture(page).getByText("alice@example.com")).toBeVisible()
-  await expect(picture(page).getByText("Heartbeat just now")).toBeVisible()
+  await expect(picture(page)).toHaveCount(0)
+  const shares = page.locator("section", { hasText: "What this server shares" }).first()
+  await expect(shares.getByText("Ubuntu 24.04")).toBeVisible()
+  await expect(shares.getByText("atlas", { exact: true })).toBeVisible()
 
   // The heartbeat and the last command are rows with their state at the far end, not tiles.
   expect(await statTiles(page)).toBe(0)
@@ -484,7 +480,7 @@ test("linked: a failed exchange is a warning on the link, not a dead page", asyn
   await expect(
     activity.locator("[data-slot=row]", { hasText: "Install a dashboard update" }),
   ).toContainText("Refused")
-  await expect(picture(page).getByText("Not reaching the site")).toBeVisible()
+  await expect(picture(page)).toHaveCount(0)
 })
 
 test("linked: a scope change is a choice and then a command, and can be dropped", async ({
@@ -575,7 +571,6 @@ test("the page does not scroll sideways, in any state, on a phone or a wide scre
       world.link = state
       await page.goto("/dashboard/link")
       await expect(page.locator("[data-slot=page]")).toHaveClass(/animate-rise/)
-      await expect(picture(page)).toBeVisible()
       await expect(page.locator("[data-slot=choice-card], [data-slot=well]").first()).toBeVisible()
       expect(await scrollsSideways(page), `${name} at ${width}`).toBe(false)
       await page.screenshot({

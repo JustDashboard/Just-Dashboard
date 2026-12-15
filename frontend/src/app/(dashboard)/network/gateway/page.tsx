@@ -1,12 +1,14 @@
 "use client"
 
+import { Explain } from "@/components/explain"
+import { StaleNotice } from "@/components/stale"
 import { Fact, FactLine } from "@/components/fact-line"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import { useCallback, useEffect, useState } from "react"
 import { Plus, RefreshClockwise, Router, Wrench } from "@/components/icons"
 import { get } from "@/lib/api"
-import { bytes, calendarDate, plural, relativeTime } from "@/lib/format"
+import { bytes, calendarDate, compactCount, plural, relativeTime } from "@/lib/format"
 import type {
   CounterTotal,
   GatewayForward,
@@ -16,7 +18,7 @@ import type {
 } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Section } from "@/components/section"
@@ -37,9 +39,6 @@ import {
   PolicyEvidence,
   useAdmissionRepair,
 } from "@/components/network/gateway/notices"
-import { GatewayPicture, GatewayPictureLoading } from "@/components/network/gateway/picture"
-import { compact } from "@/components/network/gateway/reading"
-import { useGrowth } from "@/components/network/gateway/use-growth"
 import { ChoiceListSkeleton } from "@/components/choice-row"
 
 type Sheet = { kind: "forward"; forward?: GatewayForward } | { kind: "nat"; entry?: GatewayNAT }
@@ -60,31 +59,23 @@ const FIRST_VISIT: Shape = { forwards: 2, nat: 1 }
  * repair of the dashboard's own admission rules and the refresh are behind
  * the menu.
  *
- * Then the picture of it: every forward as a public port arriving on the
- * left, this server in the middle and the target on the right drawn as the
- * product that usually answers on that port, then each NAT entry as a private
- * network on its way out through a device. A wire carries while its entry's
- * packet counter is growing (the gateway is read every five seconds, and that
- * is the only honest "alive" a firewall counter can give) and is dashed where
- * the entry is switched off.
+ * Then the forwards and the NAT entries as lit cards, each with its state as a word in a column of
+ * its own and opening the editor it is changed in; what each kind has carried is its section's own
+ * total, at the head's far end. A firewall that will not let the gateway write (firewalld, or
+ * another table that drops forwarded traffic) is said above them with the rule to add, and the
+ * commands are off. The reverse proxy, TCP and UDP streams and certificates are not here: they are
+ * lit cards into Proxy & TLS, where their engine lives.
  *
- * Then the forwards and the NAT entries as lit cards, each with its state as
- * a word in a column of its own and opening the editor it is changed in; what
- * each kind has carried is its section's own total, at the head's far end. A
- * firewall that will not let the gateway write (firewalld, or another table
- * that drops forwarded traffic) is said above the picture with the rule to
- * add, and the commands are off. The reverse proxy, TCP and UDP streams and
- * certificates are not here: they are lit cards into Proxy & TLS, where their
- * engine lives.
- *
- * It opened on a block of sentences about policy, and under the picture stood
- * four tiles and a paragraph about counters. The sentences are behind the
+ * It opened on a block of sentences about policy, then a picture of each
+ * forward and NAT entry wired through this server (until 0.9.22, #721: the
+ * cards say the same port, target and way out), and under it stood four
+ * tiles and a paragraph about counters. The sentences are behind the
  * admission word and each row's state word; the tiles' figures are the
  * identity's facts and the sections' totals; and the paragraph is the ⓘ
  * beside those totals.
  *
- * The page has its shape before the first read lands: the line, the picture
- * grey, and each section's head over as many grey rows as it held last time.
+ * The page has its shape before the first read lands: the line, and each
+ * section's head over as many grey rows as it held last time.
  */
 export default function NetworkGatewayPage() {
   const { can } = useAuth()
@@ -94,7 +85,6 @@ export default function NetworkGatewayPage() {
     5_000,
   )
   const links = usePoll<NetworkLink[]>((signal) => get("/network/links", undefined, signal), 30_000)
-  const moved = useGrowth(gateway.data)
   const [sheet, setSheet] = useState<Sheet>()
   const [shape, setShape] = useViewState<Shape>("network.gateway.shape", FIRST_VISIT)
   const openForward = useCallback(
@@ -211,7 +201,8 @@ export default function NetworkGatewayPage() {
         menu={<VerbMenu verbs={verbs} label="Gateway actions" />}
       />
       {view && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={gateway.error}
           refresh={gateway.refresh}
           lastSuccess={gateway.lastSuccess}
@@ -223,25 +214,6 @@ export default function NetworkGatewayPage() {
         <ErrorState error={gateway.error!} onRetry={gateway.refresh} />
       ) : (
         <>
-          <Panel plain>
-            <PanelHeader title="Where traffic goes" />
-            <PanelBody>
-              {view ? (
-                <GatewayPicture
-                  view={view}
-                  links={devices}
-                  moved={moved}
-                  onForward={() => openForward()}
-                  onShare={() => openNAT()}
-                  onOpenForward={openForward}
-                  onOpenNAT={openNAT}
-                />
-              ) : (
-                <GatewayPictureLoading rows={Math.max(1, shape.forwards + shape.nat)} />
-              )}
-            </PanelBody>
-          </Panel>
-
           <Panel plain>
             <PanelHeader title="Port forwards">
               <Carried
@@ -344,7 +316,7 @@ export default function NetworkGatewayPage() {
 
 /**
  * The line of facts as one block. On a phone it wraps, so it holds two lines
- * of room there from the start and the picture under it does not move when
+ * of room there from the start and the sections under it do not move when
  * the read lands.
  */
 const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-9"
@@ -387,17 +359,17 @@ function Carried({
       ) : (
         <>
           <span className="truncate">
-            {count} · {compact(packets ?? 0)} packets · {bytes(carried ?? 0)} since load
-            {since && ` · ${compact(all)} since ${calendarDate(since)}`}
+            {count} · {compactCount(packets ?? 0)} packets · {bytes(carried ?? 0)} since load
+            {since && ` · ${compactCount(all)} since ${calendarDate(since)}`}
           </span>
           {view?.counters && view.loaded && (
-            <InfoTip label="About these counters">
+            <Explain label="About these counters">
               Live counters belong to table generation {view.counters.generation}
               {view.counters.observedAt
                 ? `, last recorded ${relativeTime(view.counters.observedAt)}`
                 : ", not yet recorded"}
               . Totals carry across reloads. {view.counters.gap}
-            </InfoTip>
+            </Explain>
           )}
         </>
       )}

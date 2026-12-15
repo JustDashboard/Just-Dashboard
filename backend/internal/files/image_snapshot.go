@@ -23,6 +23,11 @@ func (s *Service) ImageSnapshot(path string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	// Looked at before the open too, which a device may answer with an act
+	// of its own.
+	if st, err := os.Stat(full); err == nil && !st.IsDir() && !st.Mode().IsRegular() {
+		return nil, "", contentguard.ErrConflict
+	}
 	f, err := os.OpenFile(full, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, "", err

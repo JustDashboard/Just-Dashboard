@@ -6,8 +6,7 @@ How a page says a few facts about a thing: in a line of words under its name, in
 **Members:** `FactLine`, `Fact`, `facts` (`components/fact-line.tsx`); `DetailList`, `Detail`
 (`components/detail-list.tsx`); `FormFacts`, `FormFact` (`components/form.tsx`, the forms family).
 **Deprecated, kept until their callers move:** `FactsLine` (`database/workbench/facts-line.tsx`,
-now drawn through `FactLine`), the re-export in `deploy/fact-line.tsx`, and `Metric`/`MetricStrip`,
-which now draw as `FormFact`/`FormFacts`.
+now drawn through `FactLine`).
 
 ## Which one
 
@@ -104,8 +103,7 @@ is `DetailList ruled`.
   `deploy-history.spec.ts` and `deploy-deployments-page.spec.ts` read a `FactLine` by its facts'
   titles.
 - `eslint-rules/retired-apis.mjs` (`fact-dot`) refuses an import of the old separate dot and of the
-  old product fact. `Metric` and `MetricStrip` are not linted; they go when their one caller
-  (`network/tools/probe-evidence.tsx`) moves.
+  old product fact. Probe measurements use `FormFacts` and `FormFact`. The retired-name rule guards their old exports.
 
 ## Related
 

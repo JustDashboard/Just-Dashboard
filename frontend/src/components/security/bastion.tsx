@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useRef, useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { Check, Copy, Plus } from "@/components/icons"
@@ -7,7 +8,7 @@ import { get } from "@/lib/api"
 import { useCopy } from "@/hooks/use-copy"
 import { usePoll } from "@/hooks/use-poll"
 import type { NetworkOverview, VPNView } from "@/lib/types"
-import { Field, FieldRow, InfoTip } from "@/components/form"
+import { Field, FieldRow } from "@/components/form"
 import { SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Well } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -20,9 +21,8 @@ import { Input } from "@/components/ui/input"
 
 /**
  * The five directives that decide whether this server can be somebody's
- * jump host. They are drawn in their own section, under the preset that sets
- * four of them, and are left out of the other groups so each is on the page
- * once.
+ * jump host. They lead the Forwarding section, under the preset that sets
+ * four of them.
  */
 export const JUMP_KEYS = [
   "allowtcpforwarding",
@@ -75,8 +75,9 @@ export function jumpProfiled(value: (key: string) => string | undefined) {
 }
 
 /**
- * Using this server as a jump host: the section of the SSH settings that
- * holds the five directives and the preset that sets four of them.
+ * Forwarding, the section of the SSH settings that decides whether this
+ * server can be a jump host: the five directives (and X11 forwarding after
+ * them) under the preset that sets four of them.
  *
  * The rows are drawn by the SSH page's own setting rows, so they stage into
  * the same draft and save bar as every other directive, and the preset only
@@ -84,12 +85,18 @@ export function jumpProfiled(value: (key: string) => string | undefined) {
  * What the head says about whether jumping works follows the draft.
  */
 export function JumpHostSection({
+  id,
   value,
   edited,
   profiled,
   rows,
   onPreset,
+  count,
 }: {
+  /** The section's element id, a scroll target. */
+  id?: string
+  /** How many directives it holds, at its head as every other section's count. */
+  count?: React.ReactNode
   /** A directive's value as the page holds it: the draft over the saved one. */
   value: (key: string) => string | undefined
   edited: boolean
@@ -101,7 +108,8 @@ export function JumpHostSection({
   const allowed = JUMPS.includes(forwarding)
   return (
     <SettingSection
-      title="Jump host"
+      id={id}
+      title="Forwarding"
       state={
         <Status
           tone={allowed ? "running" : forwarding === "remote" ? "notice" : "stopped"}
@@ -117,11 +125,12 @@ export function JumpHostSection({
       status={settingStatus({ dirty: edited })}
       actions={
         <>
-          <InfoTip label="What the profile sets">
+          {count}
+          <Explain label="What the profile sets">
             Allows TCP forwarding, which is what <span className="font-mono">ssh -J</span> rides on,
             and refuses agent forwarding, gateway ports and tunnel devices, none of which a machine
             that only relays connections needs. Staged here; nothing changes until it is applied.
-          </InfoTip>
+          </Explain>
           <Button type="button" size="xs" variant="outline" onClick={onPreset} disabled={profiled}>
             Use it as a jump host
           </Button>
@@ -368,7 +377,7 @@ function Generator({
       {!allowed ? (
         <Notice tone="warning" title="Jumping through this server is refused">
           sshd closes the channel <span className="font-mono">ssh -J</span> opens while
-          AllowTcpForwarding is not yes, local or all. Allow it under Jump host, or use the preset,
+          AllowTcpForwarding is not yes, local or all. Allow it under Forwarding, or use the preset,
           and apply.
         </Notice>
       ) : targets.length === 0 ? (

@@ -39,6 +39,21 @@ export function stackSource(project: string) {
 }
 
 /**
+ * Every container of one compose service, merged by time: its replicas, and
+ * the one a redeploy left beside its replacement.
+ */
+export function stackServiceSource(project: string, service: string) {
+  return `stack:${project}/${service}`
+}
+
+/** The service a stack source is narrowed to, if it is one service's. */
+export function stackServiceOf(id: string) {
+  if (!id.startsWith("stack:")) return undefined
+  const slash = id.indexOf("/")
+  return slash < 0 ? undefined : id.slice(slash + 1)
+}
+
+/**
  * One PM2 process of one daemon. The account and the name are escaped
  * because either may hold a slash, which the id uses to separate its parts;
  * the numeric id is what tells two processes of the same name apart.

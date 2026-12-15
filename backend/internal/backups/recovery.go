@@ -49,36 +49,36 @@ func (p *RecoveryPlan) Validate() error {
 		imageDigest = digest
 	}
 	if !validSHA256(imageDigest) || strings.ContainsAny(p.Image, " \t\r\n\x00") {
-		return errors.New("recovery image must be an immutable sha256 image ID or repository digest")
+		return errors.New("the recovery check needs its image named by digest (sha256:…, or name@sha256:…), so the same image runs every time")
 	}
 	if len(p.Command) == 0 || len(p.Command) > 64 || strings.TrimSpace(p.Command[0]) == "" {
-		return errors.New("recovery check needs an executable and at most 63 arguments")
+		return errors.New("the recovery check needs a command to run, with at most 63 arguments")
 	}
 	for _, arg := range p.Command {
 		if len(arg) > 4096 || strings.ContainsRune(arg, 0) {
-			return errors.New("recovery check argument is invalid")
+			return errors.New("an argument of the recovery check is longer than 4096 characters or holds a null character")
 		}
 	}
 	if strings.TrimSpace(p.SchemaVersion) == "" || len(p.SchemaVersion) > 128 || strings.ContainsAny(p.SchemaVersion, "\x00\r\n") {
-		return errors.New("recovery check needs its application schema version")
+		return errors.New("the recovery check needs the version of the data it checks, on one line of at most 128 characters")
 	}
 	if !validSHA256(p.ExpectedOutputDigest) {
-		return errors.New("recovery check needs the SHA-256 digest of its expected canary output")
+		return errors.New("the recovery check needs the output it prints when the data is good")
 	}
 	if p.ExpectedOutputDigest == "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" {
-		return errors.New("recovery check needs nonempty canary output")
+		return errors.New("the output the recovery check prints when the data is good cannot be empty")
 	}
 	if p.TimeoutSeconds == 0 {
 		p.TimeoutSeconds = 60
 	}
 	if p.TimeoutSeconds < 1 || p.TimeoutSeconds > 300 {
-		return errors.New("recovery check timeout must be between 1 and 300 seconds")
+		return errors.New("the recovery check's time limit must be between 1 and 300 seconds")
 	}
 	if p.MaxBytes == 0 {
 		p.MaxBytes = 16 << 30
 	}
 	if p.MaxBytes < 1 || p.MaxBytes > 1<<40 {
-		return errors.New("recovery extraction limit must be between 1 byte and 1 TiB")
+		return errors.New("the recovery check's unpacking limit must be between 1 byte and 1 TiB")
 	}
 	return nil
 }

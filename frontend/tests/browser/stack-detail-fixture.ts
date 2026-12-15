@@ -325,15 +325,97 @@ const LOOP = [
   }).flat(),
 ]
 
+/**
+ * Somebody pressed Restart on web twelve minutes ago: Docker's kill, the exit
+ * 143 the server calls an error, and the start after it. A stop that was
+ * asked for, not a crash.
+ */
+const PRESSED = [
+  { ...event(12 * MIN, "web", "kill", "info", "web was sent SIGTERM"), signal: "15" },
+  event(12 * MIN - SEC, "web", "die", "error", "web exited with code 143", "143"),
+  event(12 * MIN - 3 * SEC, "web", "start", "info", "web started"),
+]
+
 /** Newest first, as the feed answers. */
 export const EVENTS = [
   ...LOOP,
+  ...PRESSED,
   event(14 * MIN, "db", "health_status: unhealthy", "error", "db is failing its health check"),
   event(13 * MIN, "db", "health_status: healthy", "info", "db passed its health check"),
   event(26 * MIN, "api", "start", "info", "api started"),
   event(26 * MIN + 2 * SEC, "api", "die", "info", "api exited with code 0", "0"),
   event(3 * DAY + 4 * HOUR, "web", "start", "info", "web started"),
 ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+
+/** One published binding of the stack's, as `/docker/stacks/shop/routes` traces it. */
+function traced(
+  service: string,
+  hostIp: string,
+  hostPort: number,
+  containerPort: number,
+  reach: "server-only" | "proxied" | "external",
+  over: object = {},
+) {
+  const all = hostIp === "0.0.0.0"
+  return {
+    service,
+    hostIp,
+    hostPort,
+    containerPort,
+    protocol: "tcp",
+    public: all,
+    scope: all ? "all" : "loopback",
+    label: all ? "Every interface" : "This server only",
+    binding: "",
+    firewall: {
+      known: true,
+      backend: "ufw",
+      enabled: true,
+      verdict: "allowed",
+      dockerBypass: all,
+    },
+    reach,
+    reasoning: "",
+    inferred: false,
+    ...over,
+  }
+}
+
+/**
+ * The stack's ports traced: web on every interface (443 behind the proxy as
+ * well, 80 straight from anywhere), the API on loopback behind its site.
+ */
+export const ROUTES = [
+  traced("web", "0.0.0.0", 80, 80, "external"),
+  traced("web", "0.0.0.0", 443, 443, "external", {
+    vhost: "shop.example.com",
+    sites: [{ name: "shop.example.com", url: "https://shop.example.com", tls: true }],
+  }),
+  traced("api", "127.0.0.1", 3000, 3000, "proxied", {
+    vhost: "api.shop.example.com",
+    url: "https://api.shop.example.com",
+    sites: [{ name: "api.shop.example.com", url: "https://api.shop.example.com", tls: true }],
+  }),
+]
+
+/** Docker's networks, the two the stack is on among them: the backend one internal. */
+export const NETWORKS = [
+  { name: "shop_frontend", driver: "bridge", internal: false },
+  { name: "shop_backend", driver: "bridge", internal: true },
+  { name: "bridge", driver: "bridge", internal: false },
+].map((n, index) => ({
+  id: `n${index}`.padEnd(64, "0"),
+  scope: "local",
+  attachable: false,
+  ipv6: false,
+  created: iso(41 * DAY),
+  labels: {},
+  subnets: [],
+  containers: 0,
+  usedBy: [],
+  membersKnown: true,
+  ...n,
+}))
 
 export const HOST = {
   hostname: "atlas",
@@ -381,6 +463,8 @@ services:
     ports: ["80:80", "443:443"]
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
+      - /srv/media:/usr/share/nginx/media:ro
+      - \${CERTS_DIR}/live:/etc/letsencrypt:ro
     depends_on: [api]
     networks: [frontend]
   api:
@@ -587,6 +671,33 @@ export const FILES = [
   gid: 1000,
 }))
 
+const entryAt = (path: string, isDir: boolean, size: number, ago: number) => ({
+  name: path.split("/").pop(),
+  path,
+  size,
+  mode: isDir ? "drwxr-xr-x" : "-rw-r--r--",
+  modeOctal: isDir ? "0755" : "0644",
+  isDir,
+  isSymlink: false,
+  modified: iso(ago),
+  owner: "deploy",
+  group: "deploy",
+  uid: 1000,
+  gid: 1000,
+})
+
+/**
+ * Folders under and beside the stack's directory, as the Files view lists
+ * them: the web server's config, and the media folder bind-mounted from
+ * outside the directory.
+ */
+export const NESTED: Record<string, ReturnType<typeof entryAt>[]> = {
+  [`/srv/${STACK}/nginx`]: [entryAt(`/srv/${STACK}/nginx/default.conf`, false, 1_204, 9 * DAY)],
+  "/srv/media": [entryAt("/srv/media/banner.png", false, 48_211, 3 * DAY)],
+}
+const MEDIA = entryAt("/srv/media", true, 4096, 3 * DAY)
+const STACK_DIR = entryAt(`/srv/${STACK}`, true, 4096, 2 * DAY)
+
 /** What the checkout says has changed in the stack's directory. */
 export const GIT_STATUS = {
   repo: { path: `/srv/${STACK}`, name: STACK, branch: "main" },
@@ -658,16 +769,17 @@ function logSearch(params: URLSearchParams) {
         : LINES_AN_HOUR
   const values = Object.entries(counts).map(([value, count]) => ({ value, count }))
   const total = values.reduce((sum, v) => sum + v.count, 0)
-  const histogram = Array.from({ length: 12 }, (_, i) => ({
-    start: iso((12 - i) * 5 * MIN),
-    total: 0,
-    counts: Object.fromEntries(
-      Object.entries(counts).map(([name, count], k) => [
-        name,
-        Math.round((count / 12) * (1 + Math.sin(i / 2 + k) * 0.6)),
-      ]),
-    ),
-  }))
+  const histogram = Array.from({ length: 12 }, (_, i) => {
+    const each = Object.entries(counts).map(([name, count], k) => [
+      name,
+      Math.round((count / 12) * (1 + Math.sin(i / 2 + k) * 0.6)),
+    ])
+    return {
+      start: iso((12 - i) * 5 * MIN),
+      total: each.reduce((sum, [, n]) => sum + Number(n), 0),
+      counts: Object.fromEntries(each),
+    }
+  })
   return {
     lines: [],
     scanned: total,
@@ -704,6 +816,7 @@ export async function mockStackDetail(
     live?: boolean
     preview?: object
     deployments?: object[]
+    routes?: object[]
   } = {},
 ): Promise<StackDetailMocks> {
   const mocks: StackDetailMocks = { runs: [] }
@@ -729,7 +842,10 @@ export async function mockStackDetail(
   })
   await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, () => {})
   await page.routeWebSocket(/\/api\/v1\/logs\/stream/, (socket) => {
-    socket.send(JSON.stringify({ type: "logs", data: LOG_LINES, ts: Date.now() }))
+    // One service's source (`stack:shop/<service>`) is that service's lines.
+    const service = new URL(socket.url()).searchParams.get("source")?.split("/")[1]
+    const lines = service ? LOG_LINES.filter((line) => line.source === service) : LOG_LINES
+    socket.send(JSON.stringify({ type: "logs", data: lines, ts: Date.now() }))
   })
   await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/[^/]+\/run/, (socket) => {
     const url = new URL(socket.url())
@@ -755,6 +871,8 @@ export async function mockStackDetail(
     if (path === "/docker/events") {
       return json(route, { listening: true, since: iso(41 * DAY), buffered: 1, events: EVENTS })
     }
+    if (path === `/docker/stacks/${STACK}/routes`) return json(route, options.routes ?? ROUTES)
+    if (path === "/docker/networks/") return json(route, NETWORKS)
     if (path === `/docker/stacks/${STACK}/preview`) return json(route, options.preview ?? PREVIEW)
     if (path === `/docker/stacks/${STACK}/deployments`)
       return json(route, options.deployments ?? DEPLOYMENTS)
@@ -768,17 +886,50 @@ export async function mockStackDetail(
       return json(route, {
         path: dir,
         parent: `/srv`,
-        entries: dir === `/srv/${STACK}` ? FILES : [],
+        entries: dir === `/srv/${STACK}` ? FILES : (NESTED[dir] ?? []),
         roots: ["/"],
       })
     }
     if (path === "/files/stat") {
-      const entry = FILES.find((f) => f.path === url.searchParams.get("path"))
+      const at = url.searchParams.get("path")
+      const entry = [STACK_DIR, ...FILES, MEDIA, ...Object.values(NESTED).flat()].find(
+        (f) => f.path === at,
+      )
       if (entry) return json(route, entry)
       return route.fulfill({
         status: 404,
         contentType: "application/json",
         body: JSON.stringify({ error: { code: "not_found", message: "Not found" } }),
+      })
+    }
+    if (path === "/files/places")
+      return json(route, { home: "/root", roots: ["/"], places: [], bookmarks: [], colours: {} })
+    if (path === "/files/preview") {
+      // The folder the manager stands in, read as a folder; a file as text.
+      const at = url.searchParams.get("path") ?? ""
+      const inside = at === `/srv/${STACK}` ? FILES : NESTED[at]
+      if (inside)
+        return json(route, {
+          path: at,
+          name: at.split("/").pop(),
+          modified: iso(2 * DAY),
+          modeOctal: "0755",
+          kind: "dir",
+          size: 0,
+          editable: false,
+          childCount: inside.length,
+          dirCount: inside.filter((e) => e.isDir).length,
+          fileCount: inside.filter((e) => !e.isDir).length,
+        })
+      return json(route, {
+        path: at,
+        name: at.split("/").pop(),
+        modified: iso(2 * DAY),
+        modeOctal: "0644",
+        kind: "text",
+        size: 12,
+        editable: true,
+        content: "# example\n",
       })
     }
     if (path === "/git/status") return json(route, GIT_STATUS)

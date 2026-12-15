@@ -1,10 +1,10 @@
 # Readings
 
-A reading in words, a figure that moves, a band, a rank, a share and a chart (D4, D10).
+A reading in words, a figure that moves, a rank, a share and a chart (D4, D10).
 
-**Members:** `ReadingLine`, `ReadingLines`, `ReadingMark`, `NoReading` (`reading-line.tsx`);
+**Members:** `ReadingLine`, `ReadingLines`, `ReadingMark`, `ReadingLevel`, `NoReading` (`reading-line.tsx`);
 `StatTile`, `StatGrid`, `StatButton`, `TileBand` (`stat-tile.tsx`); `Meter`, `utilisationTone`
-(`meter.tsx`); `BarReading` (`bar-reading.tsx`, its arithmetic in `bar-reading-model.ts`);
+(`meter.tsx`);
 `RankList`, `RankSkeleton`, `SplitBar` (`rank-list.tsx`); `Sparkline`, `TileTrend`
 (`sparkline.tsx`); `LiveFigure`, `LiveBytes`, `LandedFigures`, `HUE`, `CoreBars`, `SeriesKey`,
 `StreamState` (`live-figure.tsx`); `ChartPanel` (`chart-panel.tsx`) and `components/metrics/`.
@@ -14,11 +14,11 @@ A reading in words, a figure that moves, a band, a rank, a share and a chart (D4
 | You are saying | Use | Not |
 | --- | --- | --- |
 | One reading the page is opened for, in words | `ReadingLine` with a `ReadingMark` | a `StatTile` row |
-| A run of figures read across as a table, in a sanctioned headline set | `StatGrid` of `StatTile`s | tiles on a project's or the host's Overview |
+| A run of figures read across as a table, only the Security day counts | `StatGrid` of `StatTile`s | tiles on any other page |
 | A figure whose press narrows what is under it | `StatButton` | a tile wrapped in a button by hand |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
-| A band between the identity line and the table | `BarReading`, which is retiring: build no new band (a reading goes in a section head's count, a card's columns or a `ReadingLine`) | a bar with rows under it |
+| What a band between the identity line and the table used to say | a section head's count, the identity line's facts, a card's columns or a `ReadingLine`; a band's press is a chip or a menu in the list's toolbar | a band of bars (`BarReading` was removed in #722) |
 | The heaviest few, ranked | `RankList` (a `SplitBar` over it for the proportion) | `BarList`, bars that grow row to row |
 | A reading's last hour | `TileTrend`; in a table cell `Sparkline` | a chart in a tile |
 | A figure fed by a socket | `LiveFigure` / `LiveBytes` | a number re-rendered every frame |
@@ -49,11 +49,28 @@ once the reading is past a line; `success` is not a reading's worry and draws as
 
 **States.** Every state is one height: the third line holds its place with no hint, and a reading
 that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place.
+The reading and its detail are each held to one line of their own type (`h-[1.375em]`, since
+0.9.22): an address in the mono face sat on its own baseline and grew a line a pixel, so what a row
+holds is cut at its end rather than making the line taller. Anything set inline in a row (the
+Overview's core bars) is held to the words' height. A reading with no line across its window yet
+(a host that has just started sampling, a limit with no history) puts `ReadingLevel` where the
+trend goes: a named `Meter` at the trend's height, what a tile's `meter` was, so the line keeps
+its place when the trend lands.
 
 **Phone.** The trend hides below `sm`; the words wrap no further than the line's three rows.
 
 **Accessibility.** The link's or button's name is `label`; the mark and the trend are decoration
-(the trend carries its own `label` as an image).
+(the trend carries its own `label` as an image). A named link is laid over the line as the button
+is, never wrapped round it: round the reading and its detail it held words "CPU on Metrics" does
+not, which fails label in name (WCAG 2.5.3) however they are hidden, since axe reads the visible
+words and ignores `aria-hidden`. The reading and its detail are the link's description, and the
+eyebrow is `aria-hidden` under a named link or button whose label says its words (`nameSays` in
+`lib/label-words.ts`); a label that leaves them out, or an eyebrow drawn by a component, keeps it
+readable rather than lose it. The `label` starts with the eyebrow's words ("Traffic on Logs" over
+"Traffic"): the press is empty, so axe no longer checks it. A link with no `label` wraps the line,
+and its words are its name. `onPress` takes a `label` by type, since the laid-over button holds
+no words; a caller the type does not reach is named by the eyebrow and the reading
+(`aria-labelledby`), never by none. **Enforced by** `reading-line.test.js`.
 
 **Example.** `components/procs/pm2-app-overview.tsx` (`AppReadings`), the database home's
 activity lines (`database/home/activity-lines.tsx`), and with `action` the control center's lines of
@@ -72,8 +89,11 @@ what protects the databases (`database/fleet/fleet-protection.tsx`).
 </ReadingLine>
 ```
 
-A log lens's readings are `LensReadingLine` (`components/logs/lens-reading-line.tsx`): a
-`ReadingLine` whose press narrows the log to the lines it counts.
+Inside a log's own pane, a log lens's readings are `LensReadingLine`s
+(`components/logs/lens-reading-line.tsx`, run by `LensReadings` above a `ServiceLogs` that asks
+for its readings): a `ReadingLine` whose press narrows the log to the lines it counts. A page that
+opens on a lens's counts as its headline draws them as tiles instead (the Security day counts,
+below).
 
 ## StatTile, StatGrid and StatButton
 
@@ -81,18 +101,34 @@ A log lens's readings are `LensReadingLine` (`components/logs/lens-reading-line.
 then a meter or a trend, then at most one hint. `StatGrid` runs them with a hairline between and
 nothing around them.
 
-**Use when** the page is the sanctioned headline set, Metrics' five readings (processor, memory,
-load, network, disks), and each tile carries a sparkline or a meter and its tone. The Docker
-overview held one too until its tiles became facts on its identity line (2026-10-08); since 0.9.2 it
-draws neither tiles nor a band, only lists.
+**Use when** the page is the one sanctioned headline set left, the Security day counts
+(`security/day-counts.tsx`, `DayCounts`, 13 Dec 2026, #717), the `stat-grid` lint rule's one home
+beside `stat-tile.tsx` itself. Every other set became reading lines or sentences on 14 Dec 2026
+(#724): Metrics' five readings, a container's Resources, a Docker network's Traffic (lines led by
+their key dot and words, no glyph mark, as the network page's own decision of 10 Dec 2026 keeps
+it), a process's readings, a project's Runtime, a log's Insights, a run's Railpack step, a cron
+job's and a timer's page and a service's exposure (*No row of tiles on a reading page* in the
+standard). The Docker overview's tiles went earlier, to facts on its identity line (2026-10-08).
+The day counts are sshd's and fail2ban's last 24 hours, a plain
+section, its title and hairline over four `StatButton`s in a `StatGrid` with no frame round them
+(D6), each figure in its count's hue over the day's trend and each a press that opens the log
+narrowed to its lines. A count of nothing is a plain 0 with no hue and no trend, and a quiet day
+keeps its four tiles at the height they have when they count something: they are the figures the
+page is opened for, and nothing happening is one of their answers. While the log is found they
+wait as the same tiles, a dash over an empty band (`DayCountsWaiting`). They were a table whose
+figures were body text, and the operator asked for the important things larger.
 
-A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
-audience). A log lens's counts are `LensReadingLine`s now, and Docker's Events draws a band
-(`EventBand`), not tiles.
+A figure whose press narrows what is under it is a `StatButton` on the Security day counts; a
+log's Insights narrows its errors and warnings from reading lines with a pressed toggle over each
+(`PressedLine` in `logs/insights.tsx`, the way `LensReadingLine` does). Where the page draws the press's state, the pressed tile pressed
+again lets the narrowing go: sshd passes `DayCounts` the count its Log's own filter is narrowed to,
+so a tile is drawn pressed only where the Log took it, and fail2ban's tiles are plain presses. A log
+pane's own lens readings are `LensReadingLine`s (above), and Docker's Events counts its four
+outcomes as chips in its containers table's head, not tiles.
 
 **Not** on a project's Overview or the host's (the operator's rule: a logo, a sentence, one
-picture), and not as the row of bare grey tiles that opens a page (D4). Every other tile row is a
-page waiting for its pass (PRM-29). A tile that is a destination is a `Link` around a `StatTile`;
+picture), and not as a row of tiles on any other page (D4, *No row of tiles on a reading page*).
+A new set is an exception the standard names first. A tile that is a destination is a `Link` around a `StatTile`;
 `StatLink`, which drew that, went in 0.9.0.
 
 **Props.** `label`, `value`, `trailing` (a unit or a delta beside the figure), `meter` (0–100) or
@@ -100,7 +136,11 @@ page waiting for its pass (PRM-29). A tile that is a destination is a `Link` aro
 when `label` is a node (a series key beside the word) or the bar measures something the label does
 not say: Metrics' Disk I/O figure is a rate, and its bar is "Disk busy". A tile's bar without a name
 is decoration, hidden from a screen reader. `StatGrid dense` sets two to a row on a phone; `framed`
-restores a box. `StatButton` adds `pressed` and the revealed funnel.
+restores a box. `StatButton` adds `pressed` and the revealed funnel. Its `label` starts with the
+words the tile shows, then says what a press does (label in name). `over` lays an empty press over
+the tile instead of wrapping it, and hides the tile behind it. The Logs insights use it because a
+`StatTile`'s parts are blocks with no space between them, so a wrapping press's words run together
+("Errors2") and no name can contain them.
 
 **Example.** `app/(dashboard)/metrics/page.tsx`.
 
@@ -140,8 +180,7 @@ the track showing past it), `legend`:
   is `picked`; pressing it again is the caller's to clear.
 
 **Use when** the reading is parts of one whole: a table's bytes, a database's keys by type, traffic
-by country, in and out. **Not** for a list of the heaviest few (`RankList`) or a band
-(`BarReading`). The four bars that were drawn by hand beside it (the schema's `Composition`, the
+by country, in and out. **Not** for a list of the heaviest few (`RankList`). The four bars that were drawn by hand beside it (the schema's `Composition`, the
 home's `TypeBar`, Redis's `TypeComposition` with `legend="pick"`, a table's `Split`) are callers
 of it now, and the metrics page's own bar against the busiest is `ScaledPair`, the shared bar
 with `total`.
@@ -179,16 +218,30 @@ A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch
 `sharePercent` from `lib/format.ts` ("<1%", "42%", ">99%"), the one way the product says a share;
 the `percent` this file used to export is a deprecated name for it.
 
-**Enforced by** `rank-list.test.js` (the share column) and `format.test.js` (`sharePercent`).
+A row with `href` or `onClick` is pressed by its name. With a `title` ("Open caddy, process
+3301") the title is the press's name, and the link or button is laid over the name and the hint
+(`data-slot="rank-press"`) rather than wrapped round them, so the name holds no words it does not
+say (WCAG 2.5.3, label in name). The row's name under the press is `aria-hidden` where the title
+says every word of it (`nameSays` in `lib/label-words.ts`), and read after it otherwise; the hint
+is always read after it, since no title says it. A name drawn by a component (`<PatternText>`,
+`<RequestPath>`, `<Address>`) has words that are not known until it runs, so it stays readable
+unless the row gives `shows`, the exact words the component draws (a log pattern, a request path). The title starts with or holds the row's name
+("Build failed, show the failed deployments", "Show every 404 Not found"), never one name for
+every row. The press covers the words, so a tip of their own (a command line, a whole pattern)
+is out of the pointer's reach: the row's `tip` is shown where it must say more than the title. It
+stands on the box round the press, and the press then has no title, so the pointer over the press
+shows it while a screen reader does not hear it as the press's description (the name and the hint
+a second time). `nameSays` compares whole words in the order shown, the words of each element
+together (a name and its PID in two spans are two runs, each found in the title, in order), and
+keeps the signs that change
+a figure ("45%", "×3", "-12", "1.5", "/api"), so "45%" under a title saying "45 MB" stays readable;
+a node of symbols alone ("—") is never hidden. Without a `title` the press wraps them and they are its name.
 
-## BarReading
+A row whose press toggles something under the list (Traffic's program and who it talks to) gives
+`pressed`: the press says it with `aria-pressed` and the row keeps the accent wash, as `SplitBar`'s
+picked legend entry does. A row with `href` never takes it.
 
-**Retiring** (30 Nov 2026, the standard's *BarReading is leaving*): build nothing new on it. The
-bands that exist keep it until the product-wide removal, which is its own job. The order that
-holds between frames (`settleOrder`, `sameOrder`) is `lib/settle-order.ts`'s, which
-`bar-reading-model.ts` re-exports until then.
-
-The band's block, one height in every state; the rules are below under *The bar reading*.
+**Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
 
 ## Sparkline and TileTrend
 
@@ -315,59 +368,26 @@ rather than assembling its own recharts tree — adding a measurement should mea
   plan add up to the whole. The figure beside it is the step's own, which is what "slowest first"
   orders by.
 
-### The bar reading
+### No band
 
-A band, the blocks between a page's identity line and its table, draws each block as one `BarReading`
-(`components/bar-reading.tsx`; its logic and tests are `bar-reading-model.ts` and
-`bar-reading-model.test.js`): a head, a bar, one fixed-height readout line and one strip of marks,
-the same height in every state. **No rows under a bar in a band.** The bands over the Docker,
-Processes, Packages, Proxy and Database pages were a bar with a list under it, the five heaviest
-things as rows and a sentence where there were none yet. Each poll reordered the rows; a block grew
-from a sentence to five lines when its first reading landed, which pushed the table under it down the
-page; and the rows repeated that table's columns. No new band is built on this component, which is
-retiring; what a band would have listed is the table's. Scheduled's hour chart and the Overview's Storage are not shares
-of one bar and keep their own shapes.
+There is no band between a page's identity line and its table. The bands over the Docker,
+Processes, Packages, Proxy, Metrics, Network and Database pages were each a block of
+`BarReading`s: a bar of the five heaviest things, a readout line and a strip of marks. The operator
+took the component out of the product (30 Nov 2026; the last bands went in #722, 14 Dec 2026),
+because each band said again what the line, the list's columns and its chips already said. What a
+band said goes where the reading belongs:
 
-- **The line holds one part.** At rest that is the heaviest, or the part the table is narrowed to, or
-  the first given on a `ticks` or `fixed` reading, so those lead with the one worth reading: Recent's
-  newest, Certificates' soonest to end, the worst standing. Hovering a span or a mark, or focusing a
-  mark, puts that part on the line and fades the other spans; off the block it returns. A sliver too
-  narrow to point at is still reached by its mark, which is also how a keyboard reaches any part. A
-  touch press previews first and acts on the second, because a tap has no hover. The line rises when
-  its part changes (§11), and its figures have landed already, so reading another part shows its
-  value rather than counting up to it (`LandedFigures`).
-- **A press is the part's.** `press` narrows the table, and `pressed` keeps that part on the line and
-  lit; `press.opens` or `href` opens its page, from the span, the mark or the line alike. `control` is
-  a part's own verb, drawn on the line while it is the part there, as a kind's Reclaim is on Images.
-- **Order holds between polls** (`settleOrder`): a part must pass the one above it by 25% before they
-  change places, so neighbours within a rounding of each other stop swapping and a mark stays where
-  it was pointed at. `fixed` keeps the order given: standings, kinds, newest first.
-- **`trail`** draws the part's readings since the page opened as a sparkline on the line, only for
-  readings that move. A flat trail or one under three readings draws nothing: the line already
-  says the part's figure, and a trail is there to show it moving.
-- **`live` is reserved for socket-fed figures** (§11's rule) and draws a breathing cap at the end of
-  the filled bar. The container socket's bands carry it; a polled reading has a trail and no cap, even
-  beside a head figure that is live.
-- **`ticks`** makes the bar an axis, each part a tick at its `at`: Recent is a day (`timeAt`, anything
-  older on the far end where it can still be reached), the proxy overview's Certificates ninety days.
-- **`hatch`** draws the share of a span a prune would take, hatched inside it. **`working`** sweeps the
-  bar while work on what it draws runs, a registry check or a prune.
-- **`message`** fills the line and the strip, two lines at most: no reading yet, nothing to say, a
-  failed read. What needs more goes under the block. **`note`**, at the strip's end, holds what the
-  strip leaves out or a control for the whole block. **At most six marks**; a part past them keeps its
-  span and is read under the pointer.
-- **A mark is bare**: the part's picture alone, drawn a little larger than the glyph a caller passes
-  (`scale-115`), with no rule under it. **One rule for what scales: a mark's picture, never its
-  words.** The picture is the mark's outermost graphic: a glyph, an image, a dot (a live one too), or
-  a tile, which scales whole with its logo inside it so the logo keeps its margin. Words beside a
-  dot, and a count drawn as a mark (`proxy/site-band.tsx`), keep the strip's hint size. Until 0.8.6 each mark sat on a short rule in its part's
-  colour, which made the strip read as a row of tabs; it was removed at the operator's request. The
-  colour is the span's alone: the line has no colour bar before its name (removed in 0.9.1, see
-  [*No colour bars*](../standard.md#the-operators-decisions)), and a pointed or pressed mark takes
-  the row's hover or accent ground.
-- **A band must not mount, unmount or change columns as data lands, and its page renders it during
-  load.** Whether a block is drawn is decided by what the host is, never by what a read has said so
-  far, so a page whose readings land does not move.
+- **A total** is a fact on the identity line (Packages' installed size, PM2's memory, Services'
+  changes in the last day) or a section head's count.
+- **The heaviest few** are the list's columns and its sort, or a `RankList` with its share column
+  where there is no list to sort (Network › Traffic's programs and containers).
+- **A press that narrowed the list** is a chip that counts and narrows (Docker › Events' outcomes),
+  or a menu in the list's toolbar when there are many choices (Packages' Software, Volumes' Holder).
+- **A split of one whole** is said in words, as `ReadingLine`s (Metrics' memory) or a line of
+  exact counts (Network › IPAM's pools).
+
+The order that holds a ranked list still between polls is `settleOrder` in
+`lib/settle-order.ts`: a part must pass the one above it by 25% before they change places.
 
 ## Charts
 

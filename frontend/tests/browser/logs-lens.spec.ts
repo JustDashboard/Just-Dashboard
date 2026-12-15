@@ -221,13 +221,11 @@ test("Insights ranks the window's values and a press narrows it in place", async
   // errors and warnings among them, its busiest minute and the clients that
   // spoke. The measure's tail is the block under the chart, not a tile that
   // said its p95 a second time. The lens's own readings stay the chips' counts.
-  const tiles = page
-    .locator("[data-slot=stat-grid]")
-    .filter({ hasText: "Errors" })
-    .locator("[data-slot=stat-tile]")
+  const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(tiles.filter({ hasText: "Errors" })).toContainText("2")
-  await expect(tiles.filter({ hasText: "Warnings" })).toContainText("None")
+  await expect(tiles.filter({ hasText: "Warnings" })).toContainText("Nothing to look at")
   await expect(tiles.filter({ hasText: "Client" })).toContainText("busiest 172.18.0.5")
   await expect(tiles.filter({ hasText: "p95" })).toHaveCount(0)
 
@@ -255,7 +253,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
   await expect(page.getByRole("button", { name: "Clear the user filter" })).toBeVisible()
 })
 
-test("a filter changes Insights' figures in place, and its tiles keep their lines in a row", async ({
+test("a filter changes Insights' figures in place, and its readings are one height", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 })
@@ -270,24 +268,15 @@ test("a filter changes Insights' figures in place, and its tiles keep their line
     await route.fallback()
   })
   await page.goto(`${pgLog}&mode=insights`)
-  const tiles = page
-    .locator("[data-slot=stat-grid]")
-    .filter({ hasText: "Errors" })
-    .locator("[data-slot=stat-tile]")
+  const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   await risen(page)
-  // Every tile's name and hint stand in one row: each keeps its picture line,
-  // a flat one where there is nothing to draw, as the request record's do.
-  const lines = await tiles.evaluateAll((all) =>
-    all.map((tile) => [
-      tile.firstElementChild!.getBoundingClientRect().top,
-      tile.lastElementChild!.getBoundingClientRect().bottom,
-    ]),
+  // Every reading is one line's height, with its picture or without one, so
+  // a figure landing moves nothing under it.
+  const heights = await tiles.evaluateAll((all) =>
+    all.map((line) => line.getBoundingClientRect().height),
   )
-  for (const [top, bottom] of lines) {
-    expect(Math.abs(top - lines[0][0])).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(bottom - lines[0][1])).toBeLessThanOrEqual(0.5)
-  }
+  for (const height of heights) expect(Math.abs(height - heights[0])).toBeLessThanOrEqual(0.5)
   // A list's figures end on its head's right edge.
   // The facet is a section under a plain section head; the head's right edge is the header's.
   const events = page
@@ -321,6 +310,54 @@ test("a filter changes Insights' figures in place, and its tiles keep their line
   )
 })
 
+test("each pattern row in the table is titled by its own pattern, as the ranked lines are", async ({
+  page,
+}) => {
+  await mockLensLogs(page)
+  await page.goto(`${pgLog}&mode=insights`)
+  const patterns = page
+    .getByRole("heading", { name: "Patterns", exact: true })
+    .locator("xpath=ancestor::section[1]")
+  // Four patterns are a table; one title for every row said none of their words.
+  const rows = patterns.locator("tbody tr")
+  await expect(rows).toHaveCount(4)
+  await expect(rows.first()).toHaveAttribute(
+    "title",
+    "checkpoint starting: time: show its lines in History",
+  )
+  const titles = await rows.evaluateAll((all) => all.map((row) => row.getAttribute("title")))
+  expect(new Set(titles).size).toBe(4)
+  expect(titles).toContain("deadlock detected: show its lines in History")
+  // What a screen reader is given is Chrome's tree, not Playwright's reckoning
+  // (which names a row by its cells): there the title is the focusable row's
+  // name, read once, with no description to repeat it, and the tip on the
+  // pattern's own words is not read at all.
+  await rows.first().evaluate((row) => row.setAttribute("data-probe", "row"))
+  await rows
+    .first()
+    .locator("td span[title]")
+    .first()
+    .evaluate((tip) => tip.setAttribute("data-probe", "tip"))
+  const cdp = await page.context().newCDPSession(page)
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1 })
+  const read = async (probe: string) => {
+    const { nodeId } = await cdp.send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: `[data-probe=${probe}]`,
+    })
+    const { nodes } = await cdp.send("Accessibility.getPartialAXTree", {
+      nodeId,
+      fetchRelatives: false,
+    })
+    return { name: nodes[0].name?.value, description: nodes[0].description?.value }
+  }
+  expect(await read("row")).toEqual({
+    name: "checkpoint starting: time: show its lines in History",
+    description: undefined,
+  })
+  expect(await read("tip")).toEqual({ name: "", description: undefined })
+})
+
 test("a log whose lines carry no time or level says so rather than nothing", async ({ page }) => {
   await mockLensLogs(page)
   await page.route("**/api/v1/logs/search?**", (route) => {
@@ -345,12 +382,13 @@ test("a log whose lines carry no time or level says so rather than nothing", asy
     })
   })
   await page.goto(`${pgLog}&mode=insights`)
-  const busiest = page.locator("[data-slot=stat-tile]").filter({ hasText: "Busiest" })
+  const readings = page.getByTestId("insights-readings")
+  const busiest = readings.locator("[data-slot=reading-line]").filter({ hasText: "Busiest" })
   // Matched lines with no time have no column to be busiest: that is not
   // "nothing in the window".
   await expect(busiest).toContainText("these lines carry no time")
-  // No tile has a picture to draw, so none keeps a line for one.
-  await expect(page.locator("[data-slot=stat-tile] .h-9")).toHaveCount(0)
+  // No reading has a picture to draw, so none draws an empty one.
+  await expect(readings.getByRole("img")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Events over time" })).toHaveCount(0)
   // A level list of one "other" said nothing, and so did a chip of it.
   await expect(page.getByRole("heading", { name: "Levels", exact: true })).toHaveCount(0)

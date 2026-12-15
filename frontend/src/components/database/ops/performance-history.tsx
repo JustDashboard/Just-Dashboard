@@ -1,16 +1,17 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Clock } from "@/components/icons"
 import { ApiError } from "@/lib/api"
-import { relativeTime, timestamp } from "@/lib/format"
+import { compactCount, relativeTime, timestamp } from "@/lib/format"
 import { LATENCY_SHARE, latencyHead } from "@/lib/latency-words"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { InfoTip } from "@/components/form"
+
 import { ChartPanel } from "@/components/chart-panel"
 import type { Series } from "@/components/metrics/metric-chart"
 import { Sparkline } from "@/components/sparkline"
@@ -32,7 +33,6 @@ import {
 import { HistoryRange } from "@/components/database/home/activity"
 import { highest, roundTicks } from "@/components/database/home/charts"
 import { statementVerb } from "@/components/database/home/kinds"
-import { compact } from "@/components/database/home/readings"
 import { DEFAULT_RETENTION_HOURS, HISTORY_RANGES } from "@/components/database/home/use-samples"
 import { EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
@@ -186,10 +186,10 @@ export function StatementHistoryView() {
                 <span title={timestamp(listed.firstAt)}>, from {relativeTime(listed.firstAt)}</span>
               )}
             </TitleFact>
-            <InfoTip label="How these figures are made">
+            <Explain label="How these figures are made">
               A row&apos;s trend is its time across the window, and its share is of all the
               statement time recorded in it. {historyMethod(engine, listed).join(" ")}
-            </InfoTip>
+            </Explain>
           </TitleAside>
         )}
       </PanelHeader>
@@ -274,7 +274,7 @@ export function StatementHistoryView() {
                           </TableCell>
                           {counted && (
                             <TableCell className="numeric px-2 py-2 text-right">
-                              {compact(entry.calls)}
+                              {compactCount(entry.calls, { exactBelow: 10_000 })}
                             </TableCell>
                           )}
                           <TableCell className="numeric px-2 py-2 text-right">
@@ -287,7 +287,7 @@ export function StatementHistoryView() {
                           )}
                           {returned && (
                             <TableCell className="numeric px-2 py-2 text-right text-muted-foreground">
-                              {compact(entry.rows)}
+                              {compactCount(entry.rows, { exactBelow: 10_000 })}
                             </TableCell>
                           )}
                           {read && (
@@ -295,7 +295,7 @@ export function StatementHistoryView() {
                               {entry.rowsRead === undefined ? (
                                 <NoFigure />
                               ) : (
-                                compact(entry.rowsRead)
+                                compactCount(entry.rowsRead, { exactBelow: 10_000 })
                               )}
                             </TableCell>
                           )}
@@ -364,7 +364,7 @@ const ROWS: Series[] = [
   { key: "returned", label: "Returned", color: "var(--chart-2)" },
   { key: "read", label: "Examined", color: "var(--chart-5)" },
 ]
-const count = (value: number) => compact(value)
+const count = (value: number) => compactCount(value, { exactBelow: 10_000 })
 const timeTick = (value: number) => (value === 0 ? "0" : millis(value))
 /** One gutter for the four charts, as wide as the widest label any of them prints. */
 const AXIS_WIDTH = 56
@@ -411,7 +411,7 @@ export function StatementRecorded({
             {data && data.resets.length > 0 && ". A mark on the time axis is a reset"}
           </span>
           {data && (
-            <InfoTip label="How these figures are made">{historyMethod(engine, data)[0]}</InfoTip>
+            <Explain label="How these figures are made">{historyMethod(engine, data)[0]}</Explain>
           )}
         </p>
         <HistoryRange
@@ -455,7 +455,8 @@ function RecordedFigures({
   const each = entry.calls > 0 ? entry.rows / entry.calls : undefined
   const examined =
     entry.rowsRead !== undefined && entry.rows > 0 ? entry.rowsRead / entry.rows : undefined
-  const ratio = (value: number) => (value >= 10 ? compact(value) : value.toFixed(1))
+  const ratio = (value: number) =>
+    value >= 10 ? compactCount(value, { exactBelow: 10_000 }) : value.toFixed(1)
   return (
     <FigureLine>
       <span>

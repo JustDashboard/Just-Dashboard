@@ -291,11 +291,15 @@ for (const width of [1280, 390]) {
     await expect(identity.getByRole("button", { name: "Check now" })).toBeVisible()
     await expect(page.locator("[data-slot='stat-grid'], [data-slot='stat-tile']")).toHaveCount(0)
 
-    const picture = page.getByRole("group", { name: "The way a visitor arrives" })
-    await expect(picture).toContainText("Edge")
-    await expect(picture).toContainText("cloudflared")
-    await expect(picture).toContainText("Caddy ingress")
-    await expect(picture).toContainText("shop.example.com")
+    // The way in was a wiring picture until 0.9.22 (#721): three reading lines now, the hostnames
+    // the list's.
+    await expect(page.locator("[data-slot='wire-flow'], [data-slot='wire-marks']")).toHaveCount(0)
+    const way = page.getByRole("region", { name: "The way a visitor arrives" })
+    await expect(way.locator("[data-slot='reading-line']")).toHaveCount(3)
+    await expect(way).toContainText("Cloudflare edge")
+    await expect(way).toContainText("4 connections")
+    await expect(way).toContainText("cloudflared")
+    await expect(way).toContainText("Caddy ingress")
 
     // A hostname with its record refused is the same height as one without.
     const rows = page
@@ -338,9 +342,9 @@ test("not connected, the page draws what a tunnel wires before its one form", as
   await page.route("**/api/v1/proxy/tunnel", (route) => json(route, disconnectedTunnel))
   await page.goto("/proxy/tunnel")
   await expect(page.locator("[data-slot='host-identity']")).toContainText("not connected")
-  const picture = page.getByRole("group", { name: "What a tunnel wires" })
-  await expect(picture).toContainText("Deployment domains")
-  await expect(picture).toContainText("cloudflared")
+  const way = page.getByRole("region", { name: "What a tunnel wires" })
+  await expect(way).toContainText("not connected")
+  await expect(way).toContainText("dials out from here, so no port opens")
   // One form at a time: the choice swaps it.
   await expect(page.getByRole("form")).toHaveCount(1)
   await page.getByRole("radio", { name: "Paste a token" }).click()

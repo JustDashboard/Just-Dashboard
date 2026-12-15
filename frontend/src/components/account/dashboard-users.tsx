@@ -165,8 +165,8 @@ function UserCard({
           {user.mustChangePassword && " · chooses a new password at next sign-in"}
         </>
       }
-      // The switch is an inline control, so it stands before the arrow and
-      // the menu after it: → then ⋯, the order every card ends in.
+      // The switch is an inline control, so it stands before the menu: the
+      // control, then ⋯, the order every card ends in.
       trailing={
         <>
           {wide && readings}

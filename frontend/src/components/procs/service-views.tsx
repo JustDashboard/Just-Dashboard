@@ -30,7 +30,7 @@ import type {
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { EnvironmentTable } from "@/components/docker/container-tables"
+import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -38,7 +38,6 @@ import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import { ProductLogo, processProduct, unitProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
-import { StatGrid, StatTile } from "@/components/stat-tile"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -451,8 +450,9 @@ function UnitFileText({ content }: { content: string }) {
 
 /**
  * The environment its unit file gives it (`Environment=`), in the container
- * page's table — credential-shaped values hidden until revealed, and masked
- * by the server for anyone below system.admin — then the files it reads more
+ * page's rows (`EnvironmentSection`) — credential-shaped values hidden until
+ * revealed, and masked by the server for anyone below system.admin, one line
+ * each — then the files it reads more
  * from and the variables it passes through or drops. What its main process
  * actually holds, those files included, is on that process's page.
  */
@@ -469,13 +469,11 @@ export function ServiceEnvironment({
   const unset = words(p.UnsetEnvironment)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-8 pb-6">
-      <div className="flex min-h-0 min-w-0 flex-col gap-3">
-        {env.length > 0 ? (
-          <EnvironmentTable env={env} />
-        ) : (
-          <EmptyNote>Its unit file sets no variable of its own.</EmptyNote>
-        )}
-      </div>
+      <EnvironmentSection
+        env={env}
+        label="Set by its unit file"
+        empty="Its unit file sets no variable of its own."
+      />
       {(files.length > 0 || pass.length > 0 || unset.length > 0 || unit.mainPid) && (
         <Section title="Also read">
           <DetailList>
@@ -605,51 +603,40 @@ export function ServiceSecurity({
           </EmptyNote>
         ) : (
           <>
-            <StatGrid columns={4} dense data-testid="service-exposure">
-              <StatTile
-                label="Exposure"
-                tone={tone === "danger" ? "danger" : tone === "warning" ? "warning" : "default"}
-                value={
-                  <span
-                    className={cn(
-                      tone === "running" && "text-success",
-                      tone === "warning" && "text-warning",
-                      tone === "danger" && "text-destructive",
-                    )}
-                  >
-                    {score?.toFixed(1)}
-                  </span>
-                }
-                trailing={`of 10 · ${VERDICT_WORDS[security.verdict ?? ""] ?? security.verdict?.toLowerCase() ?? ""}`}
-                meter={score !== undefined ? score * 10 : undefined}
-                meterLabel="Exposure out of 10"
-                hint="lower is better"
-              />
-              <StatTile
-                label="Open"
-                tone={open.length > 0 ? "warning" : "default"}
-                value={open.length}
-                trailing="settings"
-                hint="that would lower it"
-              />
-              <StatTile
-                label="Applied"
-                value={applied.length}
-                trailing="settings"
-                hint="already in place"
-              />
-              <StatTile
-                label="Runs as"
-                value={
-                  <span className="font-mono text-lg">
-                    {p.User || (p.DynamicUser === "yes" ? "dynamic" : "root")}
-                  </span>
-                }
-                hint={
-                  p.NoNewPrivileges === "yes" ? "cannot gain privileges" : "may gain privileges"
-                }
-              />
-            </StatGrid>
+            {/* The score, what would lower it and who it runs as, said as two
+                sentences over the settings they count: they were four
+                `StatTile`s, and a service's page carries no row of tiles
+                (§15 pass 2). The list under them is the detail. */}
+            <div data-testid="service-exposure" className="flex min-w-0 flex-col gap-1">
+              <p className="text-body">
+                Exposure{" "}
+                <span
+                  className={cn(
+                    "numeric font-medium",
+                    tone === "running" && "text-success",
+                    tone === "warning" && "text-warning",
+                    tone === "danger" && "text-destructive",
+                  )}
+                >
+                  {score?.toFixed(1)} of 10
+                </span>
+                , {VERDICT_WORDS[security.verdict ?? ""] ?? security.verdict?.toLowerCase() ?? ""}
+                <span className="text-muted-foreground"> (lower is better)</span>.{" "}
+                <span className={cn("numeric", open.length > 0 && "text-warning")}>
+                  {plural(open.length, "setting")}
+                </span>{" "}
+                would lower it; <span className="numeric">{applied.length}</span>{" "}
+                {applied.length === 1 ? "is" : "are"} already in place.
+              </p>
+              <p className="text-body">
+                Runs as{" "}
+                <span className="font-mono">
+                  {p.User || (p.DynamicUser === "yes" ? "dynamic" : "root")}
+                </span>
+                , and{" "}
+                {p.NoNewPrivileges === "yes" ? "cannot gain privileges" : "may gain privileges"}.
+              </p>
+            </div>
             <ul aria-label="Security settings" className="-mx-2 flex min-w-0 flex-col">
               {shown.map((check) => (
                 <li

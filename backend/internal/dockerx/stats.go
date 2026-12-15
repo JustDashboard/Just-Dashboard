@@ -97,7 +97,7 @@ type NetworkCounters struct {
 
 // StatsStream follows one container's stats until the context ends.
 func (c *Client) StatsStream(ctx context.Context, id string, out chan<- ContainerStats) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ type containerLimits struct {
 }
 
 func (c *Client) resourceLimitsOf(ctx context.Context, id string) containerLimits {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return containerLimits{}
 	}
@@ -165,14 +165,7 @@ func (c *Client) resourceLimitsOf(ctx context.Context, id string) containerLimit
 	if err != nil || insp.HostConfig == nil {
 		return containerLimits{}
 	}
-	out := containerLimits{memory: insp.HostConfig.Memory}
-	switch {
-	case insp.HostConfig.NanoCPUs > 0:
-		out.cpus = float64(insp.HostConfig.NanoCPUs) / 1e9
-	case insp.HostConfig.CPUQuota > 0 && insp.HostConfig.CPUPeriod > 0:
-		out.cpus = float64(insp.HostConfig.CPUQuota) / float64(insp.HostConfig.CPUPeriod)
-	}
-	return out
+	return containerLimits{memory: memoryLimitOf(insp.HostConfig), cpus: c.cpuLimit(ctx, insp.HostConfig)}
 }
 
 // StatsSampler turns Docker's cheap one-shot stats into current utilisation.
@@ -274,7 +267,7 @@ func (c *Client) applyHostCapacity(ctx context.Context, out []ContainerStats) {
 // nothing to difference against yet; the caller either primes the sampler or
 // accepts one blank frame.
 func (s *StatsSampler) Sample(ctx context.Context, ids []string) ([]ContainerStats, error) {
-	cli, err := s.client.api()
+	cli, err := s.client.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +306,7 @@ func (s *StatsSampler) Sample(ctx context.Context, ids []string) ([]ContainerSta
 // batch also folds in the disk-usage walk, which on a cold cache takes
 // seconds that a question about one container's memory should not wait for.
 func (c *Client) MemoryInUse(ctx context.Context, id string) (int64, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return 0, err
 	}

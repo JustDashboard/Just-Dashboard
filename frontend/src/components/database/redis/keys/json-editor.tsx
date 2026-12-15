@@ -21,9 +21,9 @@ import { CodeEditor } from "@/components/code-editor"
 import { Field, FormFact } from "@/components/form"
 import { IconAction, RowActions } from "@/components/icon-action"
 import { PaneFooter } from "@/components/panel"
-import { EmptyState } from "@/components/state"
+import { ErrorState, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -40,7 +40,6 @@ import {
 } from "@/components/database/kit/json-doc"
 import type { KeyEditorProps } from "@/components/database/redis/keys/key-pane"
 import { MemberDialog } from "@/components/database/redis/keys/member-dialog"
-import { ReadError } from "@/components/database/kit/read-error"
 
 /** How many entries of one object or array are drawn before the rest are asked for. */
 const PAGE = 100
@@ -202,24 +201,20 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
       }
     : undefined
 
-  const tab = (id: "tree" | "text", label: string) => (
-    <button
-      type="button"
-      aria-pressed={view === id}
-      onClick={() => setView(id)}
-      className={tabClasses(view === id, "h-10")}
-    >
-      {label}
-    </button>
-  )
-
   return (
     <>
       <EditorStrip className="py-0">
-        <div role="group" aria-label="How the document is read" className="-ml-3 flex self-stretch">
-          {tab("tree", "Tree")}
-          {tab("text", "Text")}
-        </div>
+        <ViewTabs
+          mode="buttons"
+          label="How the document is read"
+          className="-ml-3 self-stretch"
+          value={view}
+          onValueChange={setView}
+          views={[
+            { key: "tree", label: "Tree" },
+            { key: "text", label: "Text" },
+          ]}
+        />
         <form
           className="flex items-center gap-1.5"
           onSubmit={(event) => {
@@ -273,7 +268,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
       </EditorStrip>
 
       {read.error && !read.data ? (
-        <ReadError error={read.error} onRetry={read.refresh} className="m-3" />
+        <ErrorState retryable error={read.error} onRetry={read.refresh} className="m-3" />
       ) : !read.data ? (
         <LoadingRows rows={6} className="p-3" />
       ) : json?.tooLarge ? (

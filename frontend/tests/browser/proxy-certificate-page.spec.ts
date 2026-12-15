@@ -253,11 +253,11 @@ test("a row opens the certificate's page, with the sheet's contents as views", a
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity).toContainText("wide.example.com")
   await expect(identity).toContainText("60d left")
-  // The picture: who signed it, the certificate, who serves it.
-  const picture = page.locator("[data-slot='certificate-picture']")
-  await expect(picture).toContainText("Signed by")
-  await expect(picture.getByRole("link", { name: "Open site a.wide.example.com" })).toBeVisible()
-  await expect(picture.getByRole("link", { name: "Open stream mail" })).toBeVisible()
+  // Who signed it and who serves it were a picture until 0.9.22 (#721): the issuer is on the
+  // line, and Used by names each site and stream as a link.
+  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "a.wide.example.com", exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "stream mail", exact: true })).toBeVisible()
   await expect(page.getByText("CN=wide.example.com")).toBeVisible()
 
   const views = page.getByRole("tablist", { name: "Views of wide.example.com" })
@@ -276,7 +276,9 @@ test("a row opens the certificate's page, with the sheet's contents as views", a
   // The rail is the list, the one on screen filled, and Alt+↓ walks it
   // carrying the view.
   const rail = page.getByRole("navigation", { name: "Certificates" })
-  await expect(rail.locator("[aria-current='page']")).toContainText("wide.example.com")
+  await expect(rail.locator("[aria-current='page']").locator("..")).toContainText(
+    "wide.example.com",
+  )
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).not.toHaveURL(/wide\.example\.com/)
   await expect(page).toHaveURL(/tab=files/)

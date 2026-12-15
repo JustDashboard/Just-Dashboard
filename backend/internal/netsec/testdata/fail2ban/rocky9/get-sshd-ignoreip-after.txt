@@ -1,0 +1,2 @@
+These IP addresses/networks are ignored:
+`- 192.0.2.0/24

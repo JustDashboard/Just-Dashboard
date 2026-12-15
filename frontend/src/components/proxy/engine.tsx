@@ -17,7 +17,7 @@ import {
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { duration, plural } from "@/lib/format"
+import { ago, duration, plural } from "@/lib/format"
 import type {
   EngineAction,
   Job,
@@ -60,7 +60,6 @@ import {
 } from "@/components/proxy/engine-lifecycle"
 import { warningCount } from "@/components/proxy/config-test"
 import { loadProofText, provenLive } from "@/components/proxy/load-proof"
-import { updatedLabel } from "@/components/proxy/freshness"
 
 /**
  * The engine itself: whether it is running, and the three things done to it.
@@ -684,7 +683,7 @@ function MenuVerb({ verb }: { verb: Verb }) {
 function PageAge({ at, refreshing }: { at: number | undefined; refreshing: boolean }) {
   const now = useNow(1000, at !== undefined && !refreshing)
   if (refreshing) return "reading…"
-  return at === undefined ? null : updatedLabel(at, now).toLowerCase()
+  return at === undefined ? null : `updated ${ago(at, now, { units: 2 })}`
 }
 
 /**

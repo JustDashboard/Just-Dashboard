@@ -1,5 +1,6 @@
 "use client"
 
+import { ErrorState } from "@/components/state"
 import { useMemo } from "react"
 import Link from "next/link"
 import { Copy, Fullscreen, SettingsGear, SidebarRightClose, Sparkles } from "@/components/icons"
@@ -17,7 +18,7 @@ import {
 } from "@/components/assistant/agent/chat"
 import type { AgentSession } from "@/components/assistant/agent/sessions"
 import { AssistantProtected } from "@/components/database/assistant"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
   ERROR_QUESTION,
@@ -68,8 +69,7 @@ export function QueryAssistant({
   const { statement, result, failed, plan } = context
   const attachable = useMemo(
     () => queryAttachables({ statement, result, failed, plan }),
-    // The failure and the plan are rebuilt by the editor each render; their words are what count.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the failure and plan are rebuilt each render; their words are what count
     [statement, result, failed?.sql, failed?.error, plan?.sql, plan?.text],
   )
 
@@ -115,7 +115,7 @@ export function QueryAssistant({
     body = <AssistantProtected className="m-3" />
   } else if (!view) {
     body = settings.error ? (
-      <ReadError error={settings.error} onRetry={settings.refresh} className="m-3" />
+      <ErrorState retryable error={settings.error} onRetry={settings.refresh} className="m-3" />
     ) : (
       <div aria-hidden className="space-y-3 p-3">
         <Skeleton className="h-3 w-40" />

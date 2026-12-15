@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { mockKeys } from "./api-keys-fixture"
 import { mockCommandSearch } from "./command-search-fixture"
 import { backupJob, mockFleet } from "./database-fleet-fixture"
-import { mockNewProject, mockProject } from "./deploy-fixture"
+import { mockNewProject, mockProject, now, showcaseStatsFrame } from "./deploy-fixture"
 import { mockDockerEngine } from "./docker-engine-fixture"
 import { mockHost, user as operator } from "./host-fixture"
 import { mockHostLogs } from "./host-logs-fixture"
@@ -10,13 +10,14 @@ import { PG, mockLensLogs } from "./logs-lens-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockOverview } from "./overview-fixture"
 import { mockHost as mockPackagesHost } from "./packages-fixture"
-import { mockShowcase, scan } from "./proxy-fixtures"
+import { mockOverview as mockProxyOverview, mockShowcase, scan } from "./proxy-fixtures"
 import { mockRemoteDesktop, overview as remoteOverview } from "./remote-desktop-fixture"
 import { mockIntrusion } from "./security-intrusion-fixture"
 import { mockServerMap } from "./server-map-fixture"
 import { mockStacks } from "./stacks-fixture"
 import { mockSystemUsers } from "./system-users-fixture"
 import { jobs, mockWorkbench } from "./workbench-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The README pictures (`docs/readme/`), taken from the fixtures the other
@@ -60,21 +61,10 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 })
 
-/** Waits for the network to go quiet and for every finite animation to finish. */
+/** Waits for the network to go quiet and for the page to come to rest. */
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {})
-  await page.waitForTimeout(1500)
-  await page
-    .waitForFunction(
-      () =>
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .every((a) => a.playState !== "running"),
-      undefined,
-      { timeout: 10_000 },
-    )
-    .catch(() => {})
+  await stillFrame(page)
 }
 
 async function shot(page: Page, name: string) {
@@ -84,7 +74,7 @@ async function shot(page: Page, name: string) {
       "[data-sonner-toaster]{display:none!important}*{caret-color:transparent!important}:focus-visible{outline:none!important;box-shadow:none!important}",
   })
   await page.mouse.move(0, 0)
-  await page.waitForTimeout(300)
+  await stillFrame(page)
   await page.screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -174,9 +164,11 @@ const frames: { name: string; take: (page: Page) => Promise<void> }[] = [
   {
     name: "proxy",
     take: async (page) => {
-      await mockShowcase(page)
-      await proxyTraffic(page)
+      // The overview's own host: nine sites with their hour, the upstream
+      // check and the certificates, which the showcase's three do not fill.
+      await mockProxyOverview(page)
       await page.goto("/proxy")
+      await expect(page.locator("[data-site-reading=hour]").first()).toContainText("req/h")
     },
   },
   {
@@ -277,7 +269,24 @@ const frames: { name: string; take: (page: Page) => Promise<void> }[] = [
     name,
     take: async (page: Page) => {
       await mockProject(page, { showcase: true })
+      // The fixture's one stats frame goes stale before the page settles, and
+      // Runtime then says so beside its range: a frame a second keeps it live.
+      if (name === "deployment-runtime")
+        await page.routeWebSocket(
+          /\/api\/v1\/docker\/containers\/[^/]+\/stats\/stream/,
+          (socket) => {
+            // On the showcase's clock, which starts 150 s after the fixture's `now`.
+            const start = Date.now()
+            const at = () => Date.parse(now) + 150_000 + (Date.now() - start)
+            const send = () => socket.send(showcaseStatsFrame(socket.url(), at()))
+            const timer = setInterval(send, 1000)
+            socket.onClose(() => clearInterval(timer))
+            send()
+          },
+        )
       await page.goto(path)
+      if (name === "deployment-runtime")
+        await expect(page.getByText(/Waiting for Docker|Readings stale|Connecting/)).toHaveCount(0)
     },
   })),
   {

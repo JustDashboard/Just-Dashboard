@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import type { ContainerDetail } from "@/lib/types"
@@ -8,7 +9,7 @@ import { useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { Pane, PaneFooter } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
@@ -175,10 +176,10 @@ function DockerConsole() {
               Inside <span className="font-mono text-muted-foreground">{service.name}</span>
               {number !== undefined && <span className="numeric"> · release #{number}</span>}
             </span>
-            <InfoTip label="What this shell reaches">
+            <Explain label="What this shell reaches">
               Commands run inside the container, not on the host. The next release replaces this
               container, and this shell and anything written in it go with it.
-            </InfoTip>
+            </Explain>
           </p>
           <div className="flex shrink-0 items-center gap-1">
             <Button size="xs" variant="ghost" asChild>

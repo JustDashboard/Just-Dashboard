@@ -9,8 +9,8 @@ its kind), with its filter in mono, what it kept, when it was asked for and its 
 a page of its own, `/network/captures/[id]` (`capture-page.tsx`, on the process page's shape, with
 the list as a rail from `xl`): its identity line carries **Download PCAP** once there is an
 artifact, **Stop capture** while it runs, and Export redacted support and Delete behind the menu;
-**Overview** draws the interface, the filter and the file as one picture (`capture-picture.tsx`, on
-`WireFlow`), its lines carrying while it captures, with the related saved run under it; **Facts**
+**Overview** reads the interface, the filter and the file as three reading lines
+(`capture-readings.tsx`; a wiring picture until 0.9.22), with the related saved run under it; **Facts**
 holds the whole record, its limitations and the native summary. The old `?capture=<id>` address is
 replaced with the capture's page. The existing quick packet summary remains in Tools and does not
 retain a PCAP; its

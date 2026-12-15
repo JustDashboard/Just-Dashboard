@@ -137,6 +137,11 @@ func (s *Server) handleDeploymentRemoveManaged(w http.ResponseWriter, r *http.Re
 		// tells discovery to leave that server alone from now on.
 		detail["ignoredServers"] = remover.ignored
 	}
+	if len(remover.byLabel) > 0 {
+		// A stack compose could not take down, or the network it left,
+		// removed by its project's label: which containers and networks.
+		detail["takenDownByLabel"] = remover.byLabel
+	}
 	if err == nil {
 		httpx.SetAudit(r, "deploy.resources.remove", strconv.FormatInt(projectID, 10), detail)
 		httpx.JSON(w, http.StatusOK, execution)

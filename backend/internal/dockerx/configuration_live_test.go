@@ -20,7 +20,7 @@ func TestLiveAdvisorRestartPolicyPreservesRunningContainer(t *testing.T) {
 		host = "unix:///var/run/docker.sock"
 	}
 	c := New(host)
-	cli, err := c.api()
+	cli, err := c.api(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestLiveAdvisorReviewedHealthAndLogRemedyRecreatesOnlyOwnedFixture(t *testi
 		host = "unix:///var/run/docker.sock"
 	}
 	c := New(host)
-	cli, err := c.api()
+	cli, err := c.api(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

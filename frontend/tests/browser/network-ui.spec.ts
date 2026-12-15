@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { loaded, mockNetwork, type Mutation } from "./network-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The Network section against a mocked API (`network-fixture.ts`): every page
@@ -35,7 +36,7 @@ test.describe("screenshots", () => {
           await mockNetwork(page)
           await page.goto(path)
           await loaded(page)
-          await page.waitForTimeout(1500)
+          await stillFrame(page)
           const name = path.replace(/^\/network\/?/, "") || "overview"
           await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
           for (let part = 1; part <= 6; part++) {
@@ -50,7 +51,7 @@ test.describe("screenshots", () => {
               return true
             })
             if (!moved) break
-            await page.waitForTimeout(300)
+            await stillFrame(page)
             await page.screenshot({ path: `${dir}/${name}-${width}-scroll-${part}.png` })
           }
         })
@@ -187,14 +188,17 @@ test("a new VLAN sends exactly what the create route takes", async ({ page }) =>
 test("the routing page lights the rule that answers this browser", async ({ page }) => {
   await mockNetwork(page)
   await page.goto("/network/routing")
-  await expect(page.getByText("5270 · your replies (inferred)")).toBeVisible()
-  await expect(page.getByText("table 52 · answers you (inferred)")).toBeVisible()
+  // The answering rule is the lit row of the rules (a wiring picture until 0.9.22, #721).
+  const answering = page.locator("[data-answers]")
+  await expect(answering).toHaveCount(1)
+  await expect(answering).toContainText("5270")
+  await expect(answering).toContainText("your replies (inferred)")
   // Forwarding needed by something cannot be switched off from here.
   await page.getByRole("tab", { name: "Forwarding" }).click()
   await expect(page.getByRole("switch", { name: "IPv4 forwarding" })).toBeDisabled()
 })
 
-test("a peer opens its sheet and shows its QR code again", async ({ page }) => {
+test("a peer opens its page and shows its QR code again", async ({ page }) => {
   await mockNetwork(page, [], {
     overrides: {
       "/network/vpn/wireguard/wg0/peers/1/config": {
@@ -206,7 +210,8 @@ test("a peer opens its sheet and shows its QR code again", async ({ page }) => {
   })
   await page.goto("/network/vpn")
   await page.getByRole("button", { name: "Open Ana's phone" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Show QR code" }).click()
+  await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/1$/)
+  await page.getByRole("button", { name: "Show QR code" }).click()
   await expect(page.getByRole("img", { name: /QR code for Ana's phone/ })).toBeVisible()
 })
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { compact } from "@/components/database/home/readings"
+import { compactCount } from "@/lib/format"
 import { gauge, sqlSample } from "@/components/database/home/samples"
 import { useSamples } from "@/components/database/home/use-samples"
 import { BlockedState, SectionFrame } from "@/components/database/kit"
@@ -24,11 +24,11 @@ import type { DbServerStats } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { usePoll } from "@/hooks/use-poll"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { capitalize } from "@/components/database/kit/figures"
 
 type View =
@@ -157,15 +157,6 @@ function Answering() {
     if (former) router.replace(former)
   }, [former, router])
 
-  // On a phone the strip is wider than the page and scrolls sideways: the
-  // view on screen is kept in sight in it.
-  const strip = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    strip.current
-      ?.querySelector('[aria-pressed="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [view])
-
   const samples = stats.samples
   const answer = stats.answer
   const unread = stats.error && samples.length === 0 ? stats.error : undefined
@@ -209,28 +200,28 @@ function Answering() {
       <div className="min-w-0 space-y-6">
         {/* A strip of pressed buttons, not a landmark: these are readings of
             one page, and the rail is where the product navigates. */}
-        <div
-          ref={strip}
-          role="group"
-          aria-label="Performance views"
+        <ViewTabs
+          mode="buttons"
+          size="md"
+          label="Performance views"
           className="flex [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline [&::-webkit-scrollbar]:hidden"
-        >
-          {views.map((entry) => {
+          value={view}
+          onValueChange={open}
+          views={views.map((entry) => {
             const figure = count(entry.id)
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                aria-pressed={view === entry.id}
-                onClick={() => open(entry.id)}
-                className={tabClasses(view === entry.id, "h-10")}
-              >
-                {entry.label}
-                {figure !== undefined && <ChipCount>{compact(figure)}</ChipCount>}
-              </button>
-            )
+            return {
+              key: entry.id,
+              label: (
+                <>
+                  {entry.label}
+                  {figure !== undefined && (
+                    <ChipCount>{compactCount(figure, { exactBelow: 10_000 })}</ChipCount>
+                  )}
+                </>
+              ),
+            }
           })}
-        </div>
+        />
         {view === "overview" ? (
           <OverviewView
             samples={samples}

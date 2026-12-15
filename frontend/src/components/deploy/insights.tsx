@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useViewState } from "@/lib/view-state"
 import { get } from "@/lib/api"
-import { dayAt, plural, relativeTime, weekdayAt } from "@/lib/format"
+import { duration, dayAt, plural, relativeTime, weekdayAt } from "@/lib/format"
 import { latencyWords } from "@/lib/latency-words"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -16,10 +16,10 @@ import { RankList } from "@/components/rank-list"
 import { Rocket } from "@/components/icons"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
-import { formatDuration } from "@/components/deploy/vocabulary"
+
 import { causeTitle } from "@/components/deploy/failure-cause"
 import { deliveryFacts, deliveryLead } from "@/components/deploy/delivery-model"
-import { Fact, FactLine } from "@/components/deploy/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { WireMark, WireNode } from "@/components/wire/wire"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -57,7 +57,7 @@ const STACK: Outcome[] = ["failed", "cancelled", "succeeded"]
 // than every run listed under it — "2m" for 95 seconds did.
 function seconds(value: number) {
   if (!value) return "—"
-  if (value < 3600) return formatDuration(value)
+  if (value < 3600) return duration(Math.max(0, Math.round(value)))
   if (value < 86400) return `${(value / 3600).toFixed(1)}h`
   return `${(value / 86400).toFixed(1)}d`
 }
@@ -301,8 +301,9 @@ export function Insights({
           <OnlyFailure
             type={onFailureClick ? "button" : undefined}
             onClick={onFailureClick && (() => onFailureClick(data.topFailures[0].code))}
+            // Named by the cause and its count it shows, so a voice user says
+            // what they see (WCAG 2.5.3); what a press does is its tip.
             title={onFailureClick ? "Show the failed deployments" : undefined}
-            aria-label={onFailureClick ? "Show the failed deployments" : undefined}
             className={cn(
               "flex min-w-0 items-baseline gap-2 rounded-sm px-2 py-1.5 text-left text-body",
               onFailureClick && "focus-ring-inset transition-colors hover:bg-row-hover",
@@ -325,7 +326,11 @@ export function Insights({
             mono: false,
             value: `×${failure.count}`,
             share: data.failed > 0 ? failure.count / data.failed : undefined,
-            title: onFailureClick ? "Show the failed deployments" : undefined,
+            // The press's name starts with the cause the row shows: one name
+            // for every row said none of their words (WCAG 2.5.3).
+            title: onFailureClick
+              ? `${causeTitle(failure.code)}, show the failed deployments`
+              : undefined,
             onClick: onFailureClick && (() => onFailureClick(failure.code)),
           }))}
         />

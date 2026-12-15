@@ -90,6 +90,39 @@ func (s *OrchestrationStore) LiveTailnetAllow(ctx context.Context, environmentID
 	return snapshot.Plan.Tailnet.Allow, nil
 }
 
+// LiveAccessRule says how the environment's live release keeps visitors out
+// before they reach its container — a password on one of its domains, or a
+// tailnet address that admits only the people it names — in a sentence, or
+// "" when it does not. A tailnet share forwards straight to the container's
+// loopback port, past both, so the Docker pages refuse one for such an
+// environment (internal/tailnetshare).
+func (s *OrchestrationStore) LiveAccessRule(ctx context.Context, environmentID int64) (string, error) {
+	live, err := s.LiveRelease(ctx, environmentID)
+	if errors.Is(err, ErrArtifactMissing) || errors.Is(err, ErrEnvironmentNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	snapshot, err := decodeReleaseRuntimeSnapshot(live)
+	if err != nil {
+		return "", err
+	}
+	return accessRule(snapshot), nil
+}
+
+func accessRule(snapshot runtimeReleaseSnapshot) string {
+	if snapshot.Plan.Tailnet.IdentityAware() {
+		return "this deployment's tailnet address admits only the people it names, and a share would let everyone on the tailnet in"
+	}
+	for _, domain := range snapshot.Domains {
+		if domain.Protection != nil {
+			return "this deployment asks for a password on " + domain.Hostname + ", and a share would reach it without one"
+		}
+	}
+	return ""
+}
+
 // tailnetAddressFor is the environment's tailnet address: a preview's, made
 // with its approval, or a tailnet-only environment's, made the first time a
 // release of it is published. An environment that is neither has none.

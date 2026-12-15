@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Tabs as TabsPrimitive } from "radix-ui"
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useHubSession } from "@/components/network/hub-session"
 import { DNSLog } from "@/components/network/dns/dns-log"
 import { engineHref } from "@/components/network/dns/engine-views"
@@ -63,10 +64,10 @@ const noHash = () => ""
  * views, named in the address (`?tab=`), because it does four jobs and keeps
  * a log:
  *
- * - **Resolver**, the resolver as it is now: the chain a name goes down, drawn
- *   on `WireFlow`, with what resolved has counted on its node and under the
- *   picture; what answers on port 53; each link's own scope; the certificates
- *   the upstreams present; who owns the file programs read.
+ * - **Resolver**, the resolver as it is now: the chain a name goes down, as
+ *   reading lines (a wiring picture until 0.9.22, #721), the upstream in use
+ *   marked on its line; what answers on port 53; each link's own scope; the
+ *   certificates the upstreams present; who owns the file programs read.
  * - **Lookups**, one small workbench for the three questions asked of a name.
  * - **Settings**, the upstreams, DNS over TLS, DNSSEC, the cache and the
  *   host's own records as one column of sections with one floating Save.
@@ -259,7 +260,8 @@ export function DNSPage() {
           menu={<VerbMenu verbs={verbs} label="DNS actions" />}
         />
         {data && (
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={dns.error}
             refresh={dns.refresh}
             lastSuccess={dns.lastSuccess}

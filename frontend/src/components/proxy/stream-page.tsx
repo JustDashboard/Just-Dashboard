@@ -13,7 +13,6 @@ import type {
   StreamSpec,
   StreamStatus,
   StreamTraffic,
-  StreamTrafficSummary,
   StreamWindow,
 } from "@/lib/types"
 import {
@@ -25,9 +24,9 @@ import {
   saveBlocked,
   stateLabel,
   stateStatus,
+  streamEngineReading,
   streamMatchesFilter,
   streamMatchesQuery,
-  streamOutage,
   streamsLive,
   type StreamFilter,
 } from "@/lib/streams"
@@ -52,7 +51,6 @@ import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
 import { StreamForm, StreamSettings } from "@/components/proxy/stream-form"
-import { StreamPicture } from "@/components/proxy/stream-picture"
 import { StreamRail } from "@/components/proxy/stream-rail"
 import {
   STREAM_TABS,
@@ -99,8 +97,10 @@ function dotTone(stream: StreamEntry): DotTone {
  * the port as the service its number is, its name, what kind of forward it
  * is, where it goes and who may reach it, its state at the end — and its
  * verbs above it; then its views as the view strip, with the view in
- * the address (`?tab=`). The Overview draws the forward (port, nginx, the
- * servers behind it) and what it carried as reading lines; Clients ranks who
+ * the address (`?tab=`). The Overview says what it carried as reading lines,
+ * and last whether nginx reads it and from which file (the forward, port
+ * through nginx to the servers behind it, was a wiring picture over them
+ * until 0.9.22, #721; the line says where it goes); Clients ranks who
  * connected, with the rule that turns one away a press from it; Connected
  * now lists the TCP sockets nginx holds; Settings is the form, as a settings
  * column with one floating save bar.
@@ -238,13 +238,6 @@ function StreamMain({
     [name],
     { enabled: readable && tab === "connections" },
   )
-  // The hour of every stream, for whether the picture's line moves.
-  const summaries = usePoll<Record<string, StreamTrafficSummary>>(
-    (signal) => get("/proxy/streams/traffic", undefined, signal),
-    60_000,
-    [],
-    { enabled: readable && tab === "overview" },
-  )
 
   const canCreate = admin && Boolean(status) && !saveBlocked(status!)
   const verbs = useStreamVerbs({
@@ -327,7 +320,6 @@ function StreamMain({
   const tested = verbs.tests[stream.name]
   const window = windowRead(traffic, name, span)
   const views = STREAM_TABS.filter((key) => key !== "settings" || admin)
-  const engineTone: DotTone = streamOutage(status!) ? "danger" : !live ? "warning" : "running"
   const settingsHref = admin && !stream.paused ? streamHref(name, "settings") : undefined
 
   const onSaved = (res: StreamResult) => {
@@ -399,18 +391,17 @@ function StreamMain({
         <TabsContent value="overview" className="pt-6">
           {tab === "overview" && readable && (
             <div className="flex min-w-0 flex-col gap-8">
-              <StreamPicture
-                streams={[stream]}
-                summaries={summaries.data}
-                engineTone={engineTone}
-                engineHint={<span className="font-mono">{status!.dir}</span>}
-                current={stream.name}
-              />
               {window && <LogState traffic={window} settingsHref={settingsHref} />}
               {traffic.error && !window && (
                 <ErrorState error={traffic.error} onRetry={traffic.refresh} />
               )}
-              <StreamReadings name={name} traffic={window} span={span} error={traffic.error} />
+              <StreamReadings
+                name={name}
+                traffic={window}
+                span={span}
+                error={traffic.error}
+                engine={{ ...streamEngineReading(status!, stream), path: stream.path }}
+              />
               <StreamTimeline traffic={window} />
             </div>
           )}

@@ -423,7 +423,7 @@ func npmSlug(raw, fallback string) string {
 	if len(slug) > 56 {
 		slug = strings.TrimRight(slug[:56], ".-_")
 	}
-	if slug == "" || !siteNameRe.MatchString(slug) || isBackupFile(slug) || strings.HasPrefix(slug, deploymentRoutePrefix) {
+	if slug == "" || !siteNameRe.MatchString(slug) || isBackupFile(slug) || reservedRouteName(slug) {
 		return fallback
 	}
 	return slug

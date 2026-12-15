@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/gorilla/websocket"
 )
@@ -174,6 +175,30 @@ func TestDockerEventsNarrowToAContainerOrAStack(t *testing.T) {
 	}
 }
 
+// The kinds are read as they are written: a space after a comma or a capital
+// still names the kind, so "kinds=network, " asks about networks alone and a
+// join answers it, as "kinds=network" does.
+func TestEventKindsAreReadAsWritten(t *testing.T) {
+	join := dockerx.Event{Type: "network", Action: "connect", Name: "proxy", Container: eventsWebID}
+	start := dockerx.Event{Type: "container", Action: "start", Name: "shop-web-1", ID: eventsWebID}
+	for raw, want := range map[string][2]bool{ // the join, the start
+		"network":            {true, false},
+		"network, ":          {true, false},
+		" Network ":          {true, false},
+		"NETWORK,":           {true, false},
+		"container, network": {false, true},
+		"Container":          {false, true},
+	} {
+		f, err := eventFilterFrom(url.Values{"kinds": {raw}})
+		if err != nil {
+			t.Fatalf("kinds=%q: %v", raw, err)
+		}
+		if got := [2]bool{f.Match(join), f.Match(start)}; got != want {
+			t.Errorf("kinds=%q answers the join and the start = %v, want %v", raw, got, want)
+		}
+	}
+}
+
 // The stream answers the same question: the buffered past of one container,
 // then only what happens to it — another container's exit a moment earlier
 // never reaches the page.
@@ -254,5 +279,41 @@ func TestDockerEventStreamOpensWithItsPastEvenWhenEmpty(t *testing.T) {
 	kind, data := readFrame(t, conn)
 	if kind != "events" || string(data) != "[]" {
 		t.Fatalf("the first frame = %s %s, want events []", kind, data)
+	}
+}
+
+// The dashboard's own labels an event carries are a namespace anyone can
+// label a container under: below system.admin they are read as labels are,
+// on the list and on the stream, and an administrator reads them whole.
+func TestDockerEventsWithholdTheirLabelsBelowAnAdministrator(t *testing.T) {
+	s := testServer(t)
+	at := time.Now().Add(-time.Minute)
+	labelled := shopContainerEvent(at, "start", eventsWebID, "shop-web-1",
+		"io.just-dashboard.environment-id", "7", "io.just-dashboard.webhook.token", "s3cret-owner")
+	serveFakeEventEngine(t, s, labelled)
+	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "reader", auth.RoleReadOnly)}
+
+	if body := admin.do(http.MethodGet, "/api/v1/docker/events", "", nil).Body.String(); !strings.Contains(body, "s3cret-owner") {
+		t.Fatalf("an administrator lost the label: %s", body)
+	}
+	rec := reader.do(http.MethodGet, "/api/v1/docker/events", "", nil)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "s3cret-owner") ||
+		!strings.Contains(rec.Body.String(), `"environment-id":"7"`) {
+		t.Fatalf("readonly events: %d %s", rec.Code, rec.Body)
+	}
+
+	srv := httptest.NewServer(s.Routes())
+	defer srv.Close()
+	stream := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/docker/events/stream"
+	conn, _, err := websocket.DefaultDialer.Dial(stream, http.Header{"Cookie": {reader.cookie}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if kind, data := readFrame(t, conn); kind != "events" || strings.Contains(string(data), "s3cret-owner") ||
+		!strings.Contains(string(data), `"environment-id":"7"`) {
+		t.Fatalf("readonly stream: %s %s", kind, data)
 	}
 }

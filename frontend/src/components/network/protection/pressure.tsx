@@ -1,12 +1,12 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo } from "react"
 import { relativeTime } from "@/lib/format"
 import type { Conntrack, PressureCount, ProtectionPressure } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 import { Warning } from "@/components/icons"
-import { BarReading, type ReadingPart } from "@/components/bar-reading"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { ErrorState, Notice } from "@/components/state"
@@ -14,7 +14,6 @@ import { StatusDot } from "@/components/status-dot"
 import { ChartPanel } from "@/components/chart-panel"
 import type { Series } from "@/components/metrics/metric-chart"
 import { Skeleton } from "@/components/ui/skeleton"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { levelTone, seriesRows } from "@/components/network/protection/reading"
 
 const TABLE_SERIES: Series[] = [
@@ -26,14 +25,6 @@ const DROP_SERIES: Series[] = [
   { key: "conntrack:early_drop", label: "Early-dropped", color: "var(--chart-4)" },
   { key: "conntrack:insert_failed", label: "Failed inserts", color: "var(--chart-2)" },
 ]
-/** The states the band draws, each on a chart hue of its own; the rest are one muted span. */
-const STATE_HUES = [
-  "var(--chart-1)",
-  "var(--chart-3)",
-  "var(--chart-2)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-] as const
 const whole = (v: number) => Math.round(v).toLocaleString()
 
 /**
@@ -65,20 +56,20 @@ const RANKS: {
 /**
  * Why the connection table is filling, not only how full it is.
  *
- * It opens on the table as a band: what it tracks against what it can, split
- * by the states that fill it (a table half full of `SYN_RECV` reads as one
- * before any sentence says so), in its level's colour when it runs short.
- * Then the last day of its count against its maximum and the kernel's own
+ * It opens on the table's head: what it tracks against what it can, in its
+ * level's colour when it runs short. Which states fill it (a table half full
+ * of `SYN_RECV` reads as one before any sentence says so) is By state, with
+ * the sources, ports and protocols. Then the last day of its count against its maximum and the kernel's own
  * refusals when it was full, recorded every minute; what it holds now by
  * state, source, destination port and protocol, read over netlink and
  * bounded; and last what those shares point at. The causes are indications:
  * a SYN flood and a crowd of slow clients look alike from here.
  *
  * It ended on a paragraph of four sentences. Its figures are the line under
- * the band, the basis is behind the ⓘ, and a read that came up short is a
+ * the head, the basis is behind the ⓘ, and a read that came up short is a
  * notice.
  *
- * Every block has its height before the read lands: the band is drawn from
+ * Every block has its height before the read lands: the head is drawn from
  * the page's own reading of the table, and the charts, lists and findings
  * stand grey where they will be.
  */
@@ -105,19 +96,6 @@ export function ConnectionTable({
     [pressure?.series],
   )
   const b = pressure?.breakdown
-  const states = (b?.byState ?? []).slice(0, STATE_HUES.length)
-  const named = states.reduce((n, s) => n + s.count, 0)
-  const parts: ReadingPart[] = states.map((s, place) => ({
-    key: s.key,
-    value: s.count,
-    color: STATE_HUES[place],
-    mark: (
-      <span aria-hidden className="size-2 rounded-full" style={{ background: STATE_HUES[place] }} />
-    ),
-    name: s.key,
-    figure: `${s.count.toLocaleString()} · ${Math.round(s.share * 100)}%`,
-    label: `${s.key} ${s.count.toLocaleString()}`,
-  }))
   const tone = levelTone(table.level)
 
   if (!pressure && read.error)
@@ -130,47 +108,37 @@ export function ConnectionTable({
   return (
     <div className="flex min-w-0 flex-col gap-8" aria-label="Connection table pressure">
       <div className="min-w-0 space-y-2">
-        <BarReading
-          title="Connection table"
-          label="How full the connection table is"
-          list="States that fill the table"
-          fixed
-          parts={parts}
-          capacity={table.available ? table.max : undefined}
-          rest={table.available ? Math.max(table.count - named, 0) : 0}
-          restLabel="Other states"
-          free="Free"
-          format={whole}
-          figure={
-            <span className="numeric flex h-7 items-center gap-1 text-hint text-muted-foreground">
-              {table.available ? (
-                <>
-                  <span
-                    className={
-                      tone === "danger"
-                        ? "font-medium text-destructive"
-                        : tone === "warning"
-                          ? "font-medium text-warning"
-                          : "font-medium text-foreground"
-                    }
-                  >
-                    {table.percent}% full
-                  </span>
-                  · {table.count.toLocaleString()} of {table.max.toLocaleString()}
-                </>
-              ) : (
-                "connection tracking is not loaded"
-              )}
-            </span>
-          }
-          message={
-            !pressure ? (
-              <TextShimmer>Reading the table…</TextShimmer>
-            ) : parts.length === 0 ? (
-              "Nothing is tracked."
-            ) : undefined
-          }
-        />
+        {/* How full the table is, from the page's own reading, so it is
+            there before the breakdown lands. It was a band of the states
+            that fill it until December 2026, when `BarReading` was retired
+            (#722): the states are By state's, under the charts. */}
+        <div data-slot="table-reading">
+          <PanelHeader
+            title="Connection table"
+            actions={
+              <span className="numeric text-hint text-muted-foreground">
+                {table.available ? (
+                  <>
+                    <span
+                      className={
+                        tone === "danger"
+                          ? "font-medium text-destructive"
+                          : tone === "warning"
+                            ? "font-medium text-warning"
+                            : "font-medium text-foreground"
+                      }
+                    >
+                      {table.percent}% full
+                    </span>{" "}
+                    · {table.count.toLocaleString()} of {table.max.toLocaleString()}
+                  </>
+                ) : (
+                  "connection tracking is not loaded"
+                )}
+              </span>
+            }
+          />
+        </div>
         <p className="numeric flex min-h-5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
           {pressure && b ? (
             <>
@@ -180,7 +148,7 @@ export function ConnectionTable({
               <span>{b.unreplied.toLocaleString()} never answered</span>
               <span>{b.assured.toLocaleString()} assured</span>
               <span>read {relativeTime(pressure.checkedAt)}</span>
-              <InfoTip label="How the table is read">{pressure.basis}</InfoTip>
+              <Explain label="How the table is read">{pressure.basis}</Explain>
             </>
           ) : (
             <Skeleton className="h-3 w-72 max-w-full" />

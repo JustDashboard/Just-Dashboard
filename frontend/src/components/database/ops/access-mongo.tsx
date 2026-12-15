@@ -1,5 +1,6 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useConfirm } from "@/components/confirm-dialog"
 import { generatePassword } from "@/lib/password"
 import { read } from "@/components/database/home/read"
@@ -18,13 +19,7 @@ import {
   useRoles,
   userTags,
 } from "@/components/database/ops/access-mongo-parts"
-import {
-  AccountMark,
-  AccountName,
-  SecretField,
-  SecretShown,
-  SignInPicture,
-} from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName, SecretShown } from "@/components/database/ops/access-parts"
 import { QuietWord, TAGS_BESIDE_FROM, TagsUnder } from "@/components/database/ops/access-row"
 import type { MongoRoleRef, MongoUser, MongoUsers } from "@/components/database/ops/access-types"
 import { accountHref } from "@/components/database/ops/account-address"
@@ -39,7 +34,7 @@ import { Cross, Key, Trash, UserPlus } from "@/components/icons"
 import { Panel, PanelBody } from "@/components/panel"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -113,35 +108,21 @@ export function MongoAccess() {
 
   return (
     <SectionFrame section="access">
-      {view === "users" && (
-        <SignInPicture
-          noun="user"
-          accounts={list.map((user) => ({
-            key: `${user.db}.${user.user}`,
-            name: user.user,
-            host: user.db,
-            signsIn: true,
-            own: user.self,
-            admin: user.superuser,
-          }))}
-        />
-      )}
       <Panel plain aria-label="Accounts" ref={frame}>
         {/* The views of the page as a strip on the panel's own hairline, its commands at the end. */}
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-hairline">
-          <div role="group" aria-label="Accounts view" className="flex gap-4">
-            {(["users", "roles"] as const).map((one) => (
-              <button
-                key={one}
-                type="button"
-                aria-pressed={view === one}
-                onClick={() => goto("access", { view: one === "users" ? null : one })}
-                className={tabClasses(view === one, "h-10")}
-              >
-                {one === "users" ? "Users" : "Roles"}
-              </button>
-            ))}
-          </div>
+          <ViewTabs
+            mode="buttons"
+            size="md"
+            label="Accounts view"
+            className="flex gap-4"
+            value={view}
+            onValueChange={(next) => goto("access", { view: next === "users" ? null : next })}
+            views={(["users", "roles"] as const).map((one) => ({
+              key: one,
+              label: one === "users" ? "Users" : "Roles",
+            }))}
+          />
           <div className="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
             <Stale poll={users} />
             {readOnly && <ProtectedTag />}

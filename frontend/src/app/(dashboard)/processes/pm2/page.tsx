@@ -4,14 +4,13 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import { Fact, FactLine } from "@/components/fact-line"
-import { ChartActivity, Cross, Plus } from "@/components/icons"
+import { ChartActivity, Plus } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, duration, percent, plural, relativeTime } from "@/lib/format"
 import type { PM2Daemon, PM2Inventory, PM2Process } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
@@ -41,11 +40,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
-import { PM2Band } from "@/components/procs/pm2-band"
 import { PM2FactsLine, PM2Idle, PM2Missing, PM2Unanswered } from "@/components/procs/pm2-missing"
 import { PM2ScaleDialog } from "@/components/procs/pm2-scale-dialog"
 import { PM2StartDialog } from "@/components/procs/pm2-start-dialog"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
+import { busyOrder } from "@/components/procs/busy-order"
+import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
+import { PM2AppMenu } from "@/components/procs/pm2-app-menu"
 import {
   useDaemonVerbs,
   usePM2Control,
@@ -58,6 +59,7 @@ import {
   pm2AppHref,
   pm2LegacyHref,
   pm2Matches,
+  pm2Ordered,
   pm2Positions,
   type PM2StateFilter,
 } from "@/components/procs/pm2-facts"
@@ -104,13 +106,15 @@ export default function PM2Page() {
  * several accounts each daemon is a row of its own under the line, and the
  * line carries the worst verdict.
  *
- * Then what it takes: `PM2Band`, the applications as spans of one bar the
- * size of the machine, by processor and by memory. It replaced four tiles
- * (§15 pass 2 names the exit): Online and Not running are the state chips in
- * the table's head, which count *and* narrow; Restarts summed every
- * application's counter, so the one crash-looping worker hid in a number —
- * now it is the table's first row, its unstable restarts in red; and Memory
- * is the band's figure, said with who holds it.
+ * What they take of the machine is the table's: each application's processor
+ * and memory in its columns, and the memory they hold together in its foot.
+ * It was `PM2Band`, the applications as spans of one bar the size of the
+ * machine, until December 2026, when `BarReading` was retired (#722). The
+ * band had replaced four tiles (§15 pass 2 names the exit): Online and Not
+ * running are the state chips in the table's head, which count *and* narrow;
+ * Restarts summed every application's counter, so the one crash-looping
+ * worker hid in a number — now it is the table's first row, its unstable
+ * restarts in red.
  *
  * Then the table, each application drawn as what runs it (§14) — Node, Bun or
  * Python by the interpreter PM2 reports, a glyph for a binary — its CPU and
@@ -119,17 +123,15 @@ export default function PM2Page() {
  * rising when it moves, and an application that just arrived rising into
  * place. A row opens the application's own page (`pm2-app-page`).
  *
- * The line and the band are drawn while the list is being read, so the page
- * has its shape before it has its data.
+ * The line is drawn while the list is being read, so the page has its shape
+ * before it has its data.
  */
 function PM2Applications() {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  const { snapshot } = useMetrics()
   const [query, setQuery] = useSessionState(PM2_FILTER_KEYS.query, "")
   const [state, setState] = useSessionState<PM2StateFilter>(PM2_FILTER_KEYS.state, "")
-  const [appFilter, setAppFilter] = useSessionState(PM2_FILTER_KEYS.app, "")
   const [scaling, setScaling] = useState<PM2Process | null>(null)
   const [starting, setStarting] = useSessionState("processes.pm2.starting", false)
   const inventory = usePoll((signal) => get<PM2Inventory>("/pm2/", undefined, signal), POLL)
@@ -163,12 +165,24 @@ function PM2Applications() {
     }),
     [processes],
   )
-  const chosenApp = apps.find((a) => a.key === appFilter)
+  const [rememberedOrder, setOrder] = useSessionState(PM2_FILTER_KEYS.order, "")
+  const order = busyOrder(rememberedOrder)
+  const [rememberedApp, setApp] = useSessionState(PM2_FILTER_KEYS.app, "")
+  // An application that has gone since it was chosen is no filter.
+  const app = apps.some((each) => each.key === rememberedApp) ? rememberedApp : ""
   const matching = useMemo(
-    () => processes.filter((p) => pm2Matches(p, { query, state, app: appFilter })),
-    [processes, query, state, appFilter],
+    () =>
+      pm2Ordered(
+        processes.filter((p) => pm2Matches(p, { query, state, app })),
+        order,
+      ),
+    [processes, query, state, app, order],
   )
-  const inspection = useInspectionOrder(matching, pm2Key, JSON.stringify([query, state, appFilter]))
+  const inspection = useInspectionOrder(
+    matching,
+    pm2Key,
+    JSON.stringify([query, state, app, order]),
+  )
   const visible = inspection.rows
 
   // `?app=` is where an application opened before it had a page of its own:
@@ -222,10 +236,7 @@ function PM2Applications() {
         {inventory.error ? (
           <PM2Unanswered error={inventory.error} onRetry={inventory.refresh} />
         ) : (
-          <>
-            <PM2Band apps={[]} snapshot={snapshot} selected="" onSelect={() => {}} loading />
-            <LoadingPanel />
-          </>
+          <LoadingPanel />
         )}
       </Page>
     )
@@ -256,8 +267,8 @@ function PM2Applications() {
           setQuery("")
           return true
         }
-        if (appFilter) {
-          setAppFilter("")
+        if (app) {
+          setApp("")
           return true
         }
         if (state) {
@@ -341,8 +352,6 @@ function PM2Applications() {
           </Panel>
         )}
 
-        <PM2Band apps={apps} snapshot={snapshot} selected={appFilter} onSelect={setAppFilter} />
-
         {/* Framed, because it is a table: the grid owns a scroll region and the
           edge is what says so (§2). Everything above it stays plain. */}
         <Panel framed>
@@ -402,18 +411,16 @@ function PM2Applications() {
               placeholder="Name, script or account"
               containerClassName="sm:w-64"
             />
-            {appFilter && (
-              <ChipStrip aria-label="Application">
-                <FilterChip
-                  selected
-                  aria-label={`Showing ${chosenApp?.name ?? appFilter.split("/").slice(1).join("/")} only; press to show every application`}
-                  onClick={() => setAppFilter("")}
-                >
-                  {chosenApp?.name ?? appFilter.split("/").slice(1).join("/")}
-                  <Cross aria-hidden className="size-3" />
-                </FilterChip>
-              </ChipStrip>
+            {apps.length > 1 && (
+              <PM2AppMenu
+                apps={apps}
+                app={app}
+                total={processes.length}
+                several={daemons.length > 1}
+                onApp={setApp}
+              />
             )}
+            <BusyOrderMenu order={order} onOrder={setOrder} usual="Crashing first" />
           </PanelToolbar>
           <PanelBody flush>
             {processes.length === 0 ? (

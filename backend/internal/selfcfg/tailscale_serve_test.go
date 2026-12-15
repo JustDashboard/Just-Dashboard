@@ -213,7 +213,8 @@ func TestPublishWithdrawsItsOwnMappingWhenTheSchemeChanged(t *testing.T) {
 func TestPublishChecksItsNumbersBeforeArgv(t *testing.T) {
 	for _, c := range []struct{ port, upstream, previous int }{
 		{20999, 3000, 0},
-		{22000, 3000, 0},
+		{23000, 3000, 0}, // one past the shares' range, which follows the previews'
+
 		{21003, 0, 0},
 		{21003, 65536, 0},
 		{21003, 3000, -1},

@@ -25,7 +25,7 @@ type ContainerLiveness struct {
 // ContainerLiveness reads the container's state from one inspect and nothing
 // else: no log, no health output.
 func (c *Client) ContainerLiveness(ctx context.Context, id string) (ContainerLiveness, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return ContainerLiveness{}, err
 	}
@@ -46,7 +46,7 @@ func (c *Client) ContainerLiveness(ctx context.Context, id string) (ContainerLiv
 // output is deliberately excluded because application health commands often
 // echo connection strings or tokens and deployment evidence never needs it.
 func (c *Client) ContainerHealth(ctx context.Context, id string) (string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -78,7 +78,7 @@ func (c *Client) ExecCheck(
 	if len(command) == 0 {
 		return -1, nil, errors.New("check command is empty")
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return -1, nil, err
 	}

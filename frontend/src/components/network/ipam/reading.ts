@@ -81,31 +81,5 @@ export function poolOwners(pool: IPAMPool, view: IPAMView): string[] {
   return [...owners].sort((a, b) => Number(!ownerProduct(a)) - Number(!ownerProduct(b)))
 }
 
-/**
- * A pool's band, in blocks: what the planner holds, what native owners hold
- * outside the planner's holdings (the union less the planned, so a block both
- * hold is counted once), and what is free. The counts are exact strings; the
- * band's spans need only their shares, which a float keeps.
- */
-export function poolBand(use: {
-  totalBlocks: string
-  reservedBlocks: string
-  unavailableBlocks: string
-  candidateBlocks: string
-}) {
-  const total = BigInt(use.totalBlocks)
-  const planned = BigInt(use.reservedBlocks)
-  const unavailable = BigInt(use.unavailableBlocks)
-  const observedOnly = unavailable > planned ? unavailable - planned : BigInt(0)
-  return {
-    total,
-    planned,
-    observedOnly,
-    free: BigInt(use.candidateBlocks),
-    share: (part: bigint) =>
-      total === BigInt(0) ? 0 : Number((part * BigInt(1_000_000)) / total) / 1_000_000,
-  }
-}
-
 /** An exact count with its thousands marked: "65,536". */
 export const exact = (value: bigint | string) => BigInt(value).toLocaleString("en-US")

@@ -1,5 +1,7 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -9,7 +11,7 @@ import { IconAction } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
 import { Bone } from "@/components/bone"
 import { Fact } from "@/components/fact-line"
-import { InfoTip } from "@/components/form"
+
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
@@ -47,11 +49,11 @@ import {
   useCaptureActions,
   useCaptureLinks,
 } from "./captures"
-import { CapturePicture } from "./capture-picture"
+import { CaptureReadings } from "./capture-readings"
 import { interfaceMark, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 import { ItemRail } from "./item-rail"
-import { NetworkReadWarning } from "./read-warning"
+
 import { runHref } from "./saved-runs"
 import { decodeSegment } from "@/lib/route-params"
 
@@ -62,8 +64,9 @@ const BACK = { href: "/network/captures", label: "Packet captures" }
 
 /**
  * One packet capture, as a place of its own (the process page's shape):
- * a way back, the capture's line with its one command, the picture of what
- * it listened to and where the packets went, and the seventeen facts the
+ * a way back, the capture's line with its one command, three lines of what
+ * it listened to and where the packets went (a wiring picture until 0.9.22,
+ * #721), and the seventeen facts the
  * old pane listed behind a second view. From `xl` the list stands beside it,
  * and Alt+↑ and Alt+↓ walk it with the view kept.
  */
@@ -297,7 +300,7 @@ function CaptureMain({
             router.push("/network/captures")
           }}
         />
-        <NetworkReadWarning
+        <StaleNotice
           error={poll.error}
           refresh={poll.refresh}
           lastSuccess={poll.lastSuccess}
@@ -429,7 +432,7 @@ function CaptureOverview({ run, links }: { run: CaptureRun; links?: NetworkLink[
           The record becomes cancelled after its runner returns from process-group cleanup.
         </Notice>
       )}
-      <CapturePicture run={run} links={links} />
+      <CaptureReadings run={run} links={links} />
       {run.request.incidentRunId && <RelatedRun id={run.request.incidentRunId} capture={run} />}
     </div>
   )
@@ -458,16 +461,16 @@ function RelatedRun({ id, capture }: { id: string; capture: CaptureRun }) {
       <PanelHeader
         title="Related saved run"
         actions={
-          <InfoTip label="What connects them">
+          <Explain label="What connects them">
             The reference and the start times connect the two. They do not show the same flow or the
             cause of an incident.
-          </InfoTip>
+          </Explain>
         }
       />
       <PanelBody className="space-y-2">
         {diagnostic ? (
           <>
-            <NetworkReadWarning
+            <StaleNotice
               error={poll.error}
               refresh={poll.refresh}
               lastSuccess={poll.lastSuccess}

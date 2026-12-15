@@ -34,8 +34,10 @@ type stackMember struct {
 
 // stackMembers is every container of a compose project, stopped ones and
 // replicas included: a stack's history is in the containers that exited too,
-// and the container list is the only record that has them all.
-func (s *Server) stackMembers(ctx context.Context, project string) ([]stackMember, error) {
+// and the container list is the only record that has them all. A service
+// narrows it to that service's containers — every replica, and the one a
+// redeploy left exited beside its replacement.
+func (s *Server) stackMembers(ctx context.Context, project, service string) ([]stackMember, error) {
 	containers, err := s.modules.docker.ListContainers(ctx, true)
 	if err != nil {
 		return nil, s.dockerErr(err)
@@ -45,17 +47,23 @@ func (s *Server) stackMembers(ctx context.Context, project string) ([]stackMembe
 		if c.ComposeStack != project {
 			continue
 		}
-		service := c.ComposeSvc
-		if service == "" {
-			service = c.Name
+		name := c.ComposeSvc
+		if name == "" {
+			name = c.Name
+		}
+		if service != "" && name != service {
+			continue
 		}
 		members = append(members, stackMember{
 			container: c,
-			service:   service,
+			service:   name,
 			lens:      logsx.DetectLens(logsx.LensTarget{Kind: logsx.KindDocker, Image: s.containerImage(ctx, c)}),
 		})
 	}
 	if len(members) == 0 {
+		if service != "" {
+			return nil, httpx.Err(http.StatusNotFound, "not_found", "No container of the compose project "+project+" runs the service "+service+".")
+		}
 		return nil, httpx.Err(http.StatusNotFound, "not_found", "No container belongs to the compose project "+project+".")
 	}
 	return members, nil
@@ -167,6 +175,33 @@ func (s *Server) stackSources(ctx context.Context, containers []dockerx.Containe
 	return out
 }
 
+// stackServiceSource describes one service of a stack as a source of its
+// own: named by the service, read through the lens its containers share (the
+// database's own, where the whole stack has none in common), and counted in
+// containers, which is what tells a replicated service from a plain one.
+func (s *Server) stackServiceSource(ctx context.Context, project, service string, members []stackMember) logsx.Source {
+	images := []string{}
+	running := false
+	for _, m := range members {
+		if image := s.containerImage(ctx, m.container); !slices.Contains(images, image) {
+			images = append(images, image)
+		}
+		running = running || m.container.State == "running"
+	}
+	detail := fmt.Sprintf("%s · %d containers", project, len(members))
+	if len(members) == 1 {
+		detail = project + " · 1 container"
+	}
+	status := "exited"
+	if running {
+		status = "running"
+	}
+	return logsx.Source{
+		ID: "stack:" + project + "/" + service, Label: service, Kind: logsx.KindStack,
+		Detail: detail, Status: status, Images: images, Lens: stackLens(members, nil),
+	}
+}
+
 // containerImage is the reference a container's image was created from. The
 // container list already trades a moved tag's `sha256:` id for the name in the
 // container's own config, but passes an id printed bare — twelve or sixty-four
@@ -218,8 +253,8 @@ func bareImageID(ref string) bool {
 // stamp into one collector, so a stack's search is one answer — one limit,
 // one histogram, one set of facets — rather than N answers that cannot be
 // added up. Line numbers count the merged lines.
-func (s *Server) searchStack(ctx context.Context, project string, opts logsx.SearchOptions) (*logsx.SearchResult, error) {
-	members, err := s.stackMembers(ctx, project)
+func (s *Server) searchStack(ctx context.Context, project, service string, opts logsx.SearchOptions) (*logsx.SearchResult, error) {
+	members, err := s.stackMembers(ctx, project, service)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +262,11 @@ func (s *Server) searchStack(ctx context.Context, project string, opts logsx.Sea
 	if err != nil {
 		return nil, err
 	}
-	c.NextFile("stack:"+project, false, nil)
+	name := "stack:" + project
+	if service != "" {
+		name += "/" + service
+	}
+	c.NextFile(name, false, nil)
 	whole := stackLens(members, c.Filter())
 	c.SetLens(whole)
 	logOpts := containerSearchOptions(opts)
@@ -242,6 +281,14 @@ func (s *Server) searchStack(ctx context.Context, project string, opts logsx.Sea
 	readable := 0
 	for i, m := range members {
 		streams[i] = c.NewStream(m.lens)
+		// Every line of a container carries its service, so a filter that
+		// names other services rules the whole container out: its log is not
+		// read at all, rather than read in full to keep none of it. On a stack
+		// of a dozen chatty services, narrowed to one, that is most of the work.
+		if !c.Filter().Admits("service", m.service) {
+			readable++
+			continue
+		}
 		ch, closer, err := s.modules.docker.Logs(ctx, m.container.ID, logOpts)
 		if err != nil {
 			unavailable(i, err)
@@ -307,7 +354,7 @@ var stackRejoin = 2 * time.Second
 // line; a redeploy's replacement, from the newest line its service sent; one
 // that was stopped when the socket opened. The socket ends — and the page says
 // the stream ended — once nothing in the stack is running.
-func (s *Server) followStack(ctx context.Context, project string, members []stackMember, f *logsx.Filter, n int, out chan<- logsx.Line) {
+func (s *Server) followStack(ctx context.Context, project, service string, members []stackMember, f *logsx.Filter, n int, out chan<- logsx.Line) {
 	whole := stackLens(members, f)
 	streams := make([]*logsx.Stream, len(members))
 	for i, m := range members {
@@ -317,6 +364,10 @@ func (s *Server) followStack(ctx context.Context, project string, members []stac
 	ins := make([]<-chan dockerx.LogLine, len(members))
 	closers := []io.Closer{}
 	for i, m := range members {
+		// A service the filter rules out sends nothing, so it is not read.
+		if !f.Admits("service", m.service) {
+			continue
+		}
 		ch, closer, err := s.modules.docker.Logs(ctx, m.container.ID, dockerx.LogOptions{
 			Tail: fmt.Sprint(n), Timestamps: true,
 		})
@@ -409,7 +460,7 @@ func (s *Server) followStack(ctx context.Context, project string, members []stac
 					fl = &follow{member: m, stream: f.Stream(m.lens), newest: services[m.service]}
 					follows[m.container.ID] = fl
 				}
-				if fl == nil || fl.live || fl.refused || m.container.State != "running" {
+				if fl == nil || fl.live || fl.refused || m.container.State != "running" || !f.Admits("service", m.service) {
 					continue
 				}
 				after := fl.newest
@@ -458,7 +509,7 @@ func (s *Server) followStack(ctx context.Context, project string, members []stac
 					services[fl.member.service] = fl.newest
 				}
 			case <-tick.C:
-				if current, err := s.stackMembers(ctx, project); err == nil {
+				if current, err := s.stackMembers(ctx, project, service); err == nil {
 					join(current)
 				}
 				if live() == 0 {

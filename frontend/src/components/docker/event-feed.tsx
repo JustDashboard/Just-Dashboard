@@ -300,15 +300,18 @@ export function EventSource({ event, className }: { event: DockerEvent; classNam
       label="Where this event came from"
       entry={{ title: heading, body: <div className="space-y-1.5">{why}</div> }}
     >
+      {/* Named by what it shows first, then what a press tells: a name that
+          left out the source's words could not be said by a voice user who
+          reads them off the screen (WCAG 2.5.3). */}
       <button
         type="button"
-        aria-label="Where this event came from"
         className={cn(
           "flex max-w-full min-w-0 cursor-help items-center gap-1.5 rounded-sm text-xs whitespace-nowrap focus-ring",
           className,
         )}
       >
         {label}
+        <span className="sr-only">, where this event came from</span>
       </button>
     </Explain>
   )

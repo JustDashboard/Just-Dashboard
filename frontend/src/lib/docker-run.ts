@@ -385,7 +385,8 @@ export function parseDockerRun(input: string): ParsedRun {
         spec.limits.memoryMb = parseSizeMb(value)
         break
       case "--memory-swap":
-        spec.limits.memorySwapMb = parseSizeMb(value)
+        // -1 is unlimited swap beside the memory limit, as the server takes it.
+        spec.limits.memorySwapMb = value.trim() === "-1" ? -1 : parseSizeMb(value)
         break
       case "--cpus":
         spec.limits.cpus = Number(value) || undefined

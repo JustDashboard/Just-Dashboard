@@ -87,7 +87,7 @@ type NetworkDependencies struct {
 // NetworkDependencies reads a network's dependents. extra names containers
 // to inspect besides the members — the one a connect would attach.
 func (c *Client) NetworkDependencies(ctx context.Context, id string, extra ...string) (*NetworkDependencies, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,11 @@ func (c *Client) NetworkDependencies(ctx context.Context, id string, extra ...st
 	}
 	wanted := map[string]bool{}
 	for memberID := range insp.Containers {
-		wanted[memberID] = true
+		// A load balancer's or a sandbox-less endpoint is no container to
+		// read; asking for one only marks it unread or stale.
+		if isContainerKey(memberID) {
+			wanted[memberID] = true
+		}
 	}
 	for _, ref := range extra {
 		if ref != "" {
@@ -132,8 +136,9 @@ func (c *Client) NetworkDependencies(ctx context.Context, id string, extra ...st
 		refs = append(refs, ref)
 	}
 	sort.Strings(refs)
-	for _, ref := range refs {
-		detail, err := cli.ContainerInspect(ctx, ref)
+	reads := inspectMembers(ctx, cli, refs)
+	for n, ref := range refs {
+		detail, err := reads[n].detail, reads[n].err
 		if err != nil {
 			if cerrdefs.IsNotFound(err) {
 				d.missing[ref] = true

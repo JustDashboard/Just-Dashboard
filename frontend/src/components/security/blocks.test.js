@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { asPrefix, heldBy, heldSentence, sourceLabel } from "./blocks"
+import { asPrefix, covers, heldBy, heldSentence, isBanValue, sourceLabel } from "./blocks"
 
 const view = {
   distinct: 3,
@@ -57,4 +57,36 @@ test("the dialog sentence names every engine already refusing the address", () =
   expect(heldSentence("198.51.100.4", view)).toBeUndefined()
   expect(sourceLabel(view.entries[2].sources[0])).toBe("CrowdSec #18 (community)")
   expect(asPrefix("2001:db8::1")).toBe("2001:db8::1/128")
+})
+
+test("an address is covered by itself and by any range it sits in, IPv6 too", () => {
+  expect(covers("100.64.0.0/10", "100.110.34.9")).toBe(true)
+  expect(covers("100.110.34.9", "100.110.34.9")).toBe(true)
+  expect(covers("2001:db8::/32", "2001:db8::7")).toBe(true)
+  expect(covers("203.0.113.0/24", "100.110.34.9")).toBe(false)
+  expect(covers("2001:db8::/32", "100.110.34.9")).toBe(false)
+  expect(covers("203.0.11", "100.110.34.9")).toBe(false)
+  expect(covers("", "100.110.34.9")).toBe(false)
+})
+
+test("an IPv4 address written in IPv6 is the IPv4 address it is", () => {
+  // A dual-stack listener reports the reader as ::ffff:a.b.c.d.
+  expect(covers("100.64.0.0/10", "::ffff:100.110.34.9")).toBe(true)
+  expect(covers("::ffff:100.110.34.9", "100.110.34.9")).toBe(true)
+  expect(covers("::ffff:100.64.0.0/106", "100.110.34.9")).toBe(true)
+  expect(covers("203.0.113.0/24", "::ffff:100.110.34.9")).toBe(false)
+  expect(asPrefix("::FFFF:192.0.2.6")).toBe("192.0.2.6/32")
+  expect(isBanValue("::ffff:192.0.2.0/64")).toBe(false)
+  expect(heldBy("::ffff:203.0.113.9", view).same?.value).toBe("203.0.113.9")
+})
+
+test("a ban takes an address or a range, and nothing half-typed", () => {
+  expect(isBanValue("203.0.113.9")).toBe(true)
+  expect(isBanValue(" 198.51.100.0/24 ")).toBe(true)
+  expect(isBanValue("2001:db8::7")).toBe(true)
+  expect(isBanValue("2001:db8::/32")).toBe(true)
+  expect(isBanValue("203.0.113")).toBe(false)
+  expect(isBanValue("not-an-address")).toBe(false)
+  expect(isBanValue("203.0.113.0/33")).toBe(false)
+  expect(isBanValue("")).toBe(false)
 })

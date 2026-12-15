@@ -5,7 +5,8 @@ import { risen } from "./risen"
 
 /**
  * The Protection page as the overhaul left it: it opens on its identity line
- * and a picture rather than on four tiles, its views are in the address, a row
+ * and the connection table's reading rather than on four tiles (a wiring
+ * picture stood there until 0.9.22, #721), its views are in the address, a row
  * is one height whatever it carries, the page has its shape before its read
  * lands, and nothing it could do was lost on the way. What its forms send is
  * checked in `network-gateway.spec.ts`, beside the gateway's.
@@ -51,7 +52,7 @@ const sameHeight = (height: number, other: number) =>
 
 const section = (page: Page, id: string) => page.locator(`#${id}`)
 const rows = (page: Page, id: string) => section(page, id).getByRole("listitem")
-const picture = (page: Page) => page.locator("[data-slot=protection-picture]")
+const table = (page: Page) => page.locator("[data-slot=protection-table]")
 const identity = (page: Page) => page.getByRole("region", { name: "About protection" })
 
 /** A list with everything a row used to hang under itself. */
@@ -76,7 +77,7 @@ const bare = {
   nextRefresh: null,
 }
 
-test("it opens on its identity line and its picture, not on tiles", async ({ page }) => {
+test("it opens on its identity line and the table's reading, not on tiles", async ({ page }) => {
   await open(page)
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
@@ -90,12 +91,13 @@ test("it opens on its identity line and its picture, not on tiles", async ({ pag
   await expect(line).toContainText("52,123 dropped since load")
   await expect(line).toContainText("2,518 refused")
   await expect(line.getByRole("button", { name: "New blocklist" })).toBeVisible()
-  // The line is the first thing on the page and the picture is the next block.
+  // The line is the first thing on the page and the table's reading the next block.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   const lineBox = await box(page, line)
-  const pictureBox = await box(page, picture(page))
+  const tableBox = await box(page, table(page))
   const lists = await box(page, section(page, "blocklists"))
-  expect(lineBox.y).toBeLessThan(pictureBox.y)
-  expect(pictureBox.y).toBeLessThan(lists.y)
+  expect(lineBox.y).toBeLessThan(tableBox.y)
+  expect(tableBox.y).toBeLessThan(lists.y)
   // What each tile's hint said is on its section's own line.
   await expect(section(page, "blocklists")).toContainText(
     "15,654 networks in 3 lists · 3.1 MB dropped since load",
@@ -105,43 +107,22 @@ test("it opens on its identity line and its picture, not on tiles", async ({ pag
   )
 })
 
-test("the picture draws who is refused, the filter and what gets through", async ({ page }) => {
+test("the table's fullness is a reading, and the sections say who is refused and what gets through", async ({
+  page,
+}) => {
   await open(page)
-  const refused = page.getByRole("region", { name: "Refused" })
-  const through = page.getByRole("region", { name: "Gets through" })
-  await expect(refused.getByText("China and Russia")).toBeVisible()
-  await expect(refused.getByText("9,843 networks · 48.2k dropped")).toBeVisible()
-  await expect(refused.getByText("fetch failed")).toBeVisible()
-  await expect(refused.getByText("switched off")).toBeVisible()
-  await expect(through.getByText("22/tcp")).toBeVisible()
-  await expect(through.getByText("10 a minute per address · 2.5k refused")).toBeVisible()
-  await expect(through.getByText("120 let through")).toBeVisible()
-  await expect(through.getByText("5 addresses")).toBeVisible()
-  await expect(through.getByText("yours among them")).toBeVisible()
-  await expect(picture(page).getByText("Filter in force")).toBeVisible()
-  // The connection table's fullness moved from its tile onto this server's node.
+  // The connection table's fullness moved from its tile onto the line under the identity.
   await expect(page.getByRole("meter", { name: "Connection table fullness" })).toHaveAttribute(
     "aria-valuenow",
     "18",
   )
-  // A node opens what it names.
-  await refused.getByRole("button", { name: "Open Spamhaus DROP" }).click()
-  await expect(page.getByRole("dialog")).toContainText("Spamhaus DROP")
-  await page.keyboard.press("Escape")
-  await through.getByRole("button", { name: "Open Website" }).click()
-  await expect(page.getByRole("dialog").getByLabel("Ports")).toHaveValue("443")
-  await page.keyboard.press("Escape")
-  await expect(through.getByRole("link", { name: "Exceptions" })).toHaveAttribute(
-    "href",
-    "#exceptions",
-  )
-  await expect(through.getByRole("link", { name: "Never refused" })).toHaveAttribute(
-    "href",
-    "#never-refused",
-  )
+  await expect(table(page)).toContainText("18% full")
+  // Who is refused and what gets through are the lists' and limits' own rows.
+  await expect(section(page, "blocklists")).toContainText("China and Russia")
+  await expect(section(page, "limits")).toContainText("22/tcp")
 })
 
-test("the picture says when the table is not loaded and the reader is not trusted", async ({
+test("the page says when the table is not loaded and the reader is not trusted", async ({
   page,
 }) => {
   await open(page, "/network/protection", {
@@ -149,37 +130,7 @@ test("the picture says when the table is not loaded and the reader is not truste
   })
   await expect(identity(page)).toContainText("Not loaded")
   await expect(page.getByText("Protection is not loaded into the kernel")).toBeVisible()
-  await expect(picture(page).getByText("Not loaded")).toBeVisible()
-  await expect(picture(page).getByText("yours is not among them")).toBeVisible()
-})
-
-test("the picture draws three lists and counts the rest, and one limit when there are many", async ({
-  page,
-}) => {
-  const lists = Array.from({ length: 9 }, (_, i) => ({
-    ...protection.blocklists[1],
-    id: 20 + i,
-    name: `Feed ${i + 1}`,
-  }))
-  const limits = Array.from({ length: 5 }, (_, i) => ({
-    ...protection.limits[0],
-    id: 30 + i,
-    name: `Service ${i + 1}`,
-    ports: String(8000 + i),
-  }))
-  await open(page, "/network/protection", { data: withView({ blocklists: lists, limits }) })
-  const refused = page.getByRole("region", { name: "Refused" })
-  await expect(refused.getByRole("listitem")).toHaveCount(4)
-  await expect(refused.getByRole("link", { name: "6 more lists" })).toHaveAttribute(
-    "href",
-    "#blocklists",
-  )
-  const through = page.getByRole("region", { name: "Gets through" })
-  await expect(through.getByRole("listitem")).toHaveCount(4)
-  await expect(through.getByText("4 more limits")).toBeVisible()
-  // The list under the picture still holds every one.
-  await expect(rows(page, "blocklists")).toHaveCount(9)
-  await expect(rows(page, "limits")).toHaveCount(5)
+  await expect(page.getByText("Your own address is not trusted")).toBeVisible()
 })
 
 for (const width of [1280, 390]) {
@@ -265,13 +216,11 @@ for (const width of [1280, 390]) {
         return json(route, protection)
       })
       await page.goto("/network/protection")
-      await page.waitForSelector("[data-slot=protection-picture][data-loading]")
-      // The waiting picture is the shared one's own, not grey nodes of this page's.
-      await expect(page.locator("[data-slot=wire-flow]")).toHaveAttribute("data-loading", "true")
+      await page.waitForSelector("[data-slot=protection-table][data-loading]")
       const parts = {
         line: identity(page),
         tabs: page.getByRole("tablist", { name: "Views of protection" }),
-        picture: picture(page),
+        table: table(page),
         lists: section(page, "blocklists").getByRole("heading"),
         firstRow: section(page, "blocklists").locator("li").first(),
       }
@@ -302,7 +251,7 @@ for (const width of [1280, 390]) {
       await mockNetwork(page, [], { overrides })
       await page.route("**/api/v1/network/protection", () => new Promise(() => {}))
       await page.reload()
-      await page.waitForSelector("[data-slot=protection-picture][data-loading]")
+      await page.waitForSelector("[data-slot=protection-table][data-loading]")
       // The notice over the trusted addresses is not known before the read:
       // every heading down to it is in its place.
       for (const [i, heading] of headings.entries()) {
@@ -310,7 +259,7 @@ for (const width of [1280, 390]) {
       }
     })
 
-    test("the picture is one height whatever the server has", async ({ page }) => {
+    test("the table's reading is one height whatever the server has", async ({ page }) => {
       const heights: number[] = []
       const many = Array.from({ length: 9 }, (_, i) => ({
         ...protection.blocklists[1],
@@ -325,9 +274,9 @@ for (const width of [1280, 390]) {
       ]) {
         await page.unrouteAll({ behavior: "ignoreErrors" })
         await open(page, "/network/protection", { data: withView(view) })
-        heights.push((await box(page, picture(page))).height)
+        heights.push((await box(page, table(page))).height)
       }
-      expect(new Set(heights).size, `picture heights ${heights.join(", ")}`).toBe(1)
+      expect(new Set(heights).size, `reading heights ${heights.join(", ")}`).toBe(1)
     })
 
     test("nothing is wider than the page", async ({ page }) => {
@@ -371,32 +320,6 @@ test("the views are in the address", async ({ page }) => {
   // An address that names no view opens the overview.
   await page.goto("/network/protection?tab=nonsense")
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
-})
-
-test("on a wide page the picture is rows of nodes, no taller than they are", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await open(page)
-  const flow = page.locator("[data-slot=wire-flow]")
-  await expect(flow).toHaveAttribute("data-form", "rows")
-  // The 18rem frame that holds a column a side at one height is left off:
-  // it stood empty over and under the rows.
-  const drawn = await box(page, picture(page))
-  expect(drawn.height).toBeLessThan(288)
-  // A node's line is what its entry counted, whole; how the entry is set is
-  // the line's title and in its row under the picture.
-  const refused = page.getByRole("region", { name: "Refused" })
-  const line = refused.getByText("48.2k dropped")
-  await expect(line).toHaveAttribute("title", "9,843 networks · 48.2k dropped")
-  await expect(line.getByText("9,843 networks")).toBeHidden()
-  expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-
-  // The next visit waits on as many nodes, so it is the same height unread.
-  await page.unrouteAll({ behavior: "ignoreErrors" })
-  await mockNetwork(page, [], { overrides })
-  await page.route("**/api/v1/network/protection", () => new Promise(() => {}))
-  await page.reload()
-  await page.waitForSelector("[data-slot=protection-picture][data-loading]")
-  expect((await box(page, picture(page))).height).toBe(drawn.height)
 })
 
 test("the kernel's settings are one column of rows at one height, saved by one bar", async ({
@@ -671,14 +594,6 @@ test("with nothing made, each section says so and offers the next step", async (
     data: withView({ blocklists: [], limits: [], exceptions: [] }),
   })
   await expect(identity(page)).toContainText("Nothing in force")
-  await expect(picture(page).getByText("Nothing in force")).toBeVisible()
-  // The picture's rings open the forms that make one.
-  await page.getByRole("button", { name: "New blocklist from the picture" }).click()
-  await expect(page.getByRole("dialog")).toContainText("New blocklist")
-  await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "New limit from the picture" }).click()
-  await expect(page.getByRole("dialog")).toContainText("New rate limit")
-  await page.keyboard.press("Escape")
   for (const [id, sentence, step] of [
     ["blocklists", "No network is blocked", "Block a country, a feed or addresses"],
     ["limits", "No port is limited", "Limit a port"],
@@ -709,7 +624,7 @@ test("a first read that fails says so on the line and offers the retry", async (
   await expect(identity(page)).toContainText("In force")
 })
 
-test("the connection table has its band before its breakdown lands", async ({ page }) => {
+test("the connection table has its head before its breakdown lands", async ({ page }) => {
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await mockNetwork(page, [], { overrides })
@@ -719,12 +634,12 @@ test("the connection table has its band before its breakdown lands", async ({ pa
   })
   await page.goto("/network/protection?tab=table")
   const view = page.getByLabel("Connection table pressure")
-  const band = view.locator("[data-slot=bar-reading]")
-  // The band is drawn from the page's own reading of the table.
-  await expect(band).toContainText("18% full")
-  await expect(band).toContainText("11,796 of 65,536")
+  const head = view.locator("[data-slot=table-reading]")
+  // The head is drawn from the page's own reading of the table.
+  await expect(head).toContainText("18% full")
+  await expect(head).toContainText("11,796 of 65,536")
   const parts = {
-    band,
+    head,
     charts: view.getByRole("heading", { name: "Tracked connections, last day" }),
     ranks: view.getByRole("region", { name: "By state", exact: true }),
     findings: view.getByRole("heading", { name: "What the shares point at" }),
@@ -738,7 +653,7 @@ test("the connection table has its band before its breakdown lands", async ({ pa
   for (const [name, part] of Object.entries(parts)) {
     expect((await box(page, part)).y, `${name} moved`).toBe(before[name])
   }
-  // What the closing paragraph said is the line under the band and a tip.
+  // What the closing paragraph said is the line under the head and a tip.
   await expect(view.getByText("6,100 never answered")).toBeVisible()
   await view.getByRole("button", { name: "How the table is read" }).hover()
   await expect(page.getByRole("tooltip")).toContainText("Read from the kernel's connection table")

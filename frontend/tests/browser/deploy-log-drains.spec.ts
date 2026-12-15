@@ -95,7 +95,7 @@ test("an empty page offers the three formats, and a drain is added with its seal
 test("a first read that fails settles the page on the failure, with Try again", async ({
   page,
 }) => {
-  // The list said it had failed while the picture over it kept loading, and a
+  // The list said it had failed while the section over it kept loading, and a
   // plain network failure offered no way to ask again, as on Secret stores.
   await mockProject(page)
   let refuse = true
@@ -112,9 +112,15 @@ test("a first read that fails settles the page on the failure, with Try again", 
   const list = page.getByRole("list", { name: "Log drains" })
   await expect(list.locator("[data-slot=choice-row]", { hasText: "Local Loki" })).toBeVisible()
   await expect(failure).toHaveCount(0)
-  const picture = page.locator("[data-slot=wire-flow]")
-  await expect(picture).toBeVisible()
-  await expect(picture).not.toHaveAttribute("data-loading")
+  // No picture over the list, and every project is copied, so nothing is said under it.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByTestId("drains-uncopied")).toHaveCount(0)
+})
+
+test("the projects no running drain copies are named under the list", async ({ page }) => {
+  await withDrains(page, [{ ...healthy, projects: [99] }])
+  await page.goto("/deploy/drains")
+  await expect(page.getByTestId("drains-uncopied")).toHaveText("Not copied: api-production")
 })
 
 test("a failing drain says what the destination answered, and its verbs reach the server", async ({

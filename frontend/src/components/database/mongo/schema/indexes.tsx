@@ -12,7 +12,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { DialogSubject, Modal } from "@/components/modal"
-import { EmptyNote, EmptyState } from "@/components/state"
+import { ErrorState, EmptyNote, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -33,7 +33,6 @@ import { CreateIndexDialog } from "@/components/database/mongo/schema/index-dial
 import type { MongoIndex } from "@/components/database/mongo/types"
 import type { Workbench } from "@/components/database/mongo/workbench"
 import { ShareCell } from "@/components/database/ops/performance-words"
-import { ReadError } from "@/components/database/kit/read-error"
 
 const KEY_MARK: Record<string, string> = { asc: "↑", desc: "↓" }
 
@@ -277,7 +276,7 @@ export function IndexesView({
         className="min-h-0 flex-1 overflow-auto outline-none"
       >
         {poll.error && !indexes ? (
-          <ReadError error={poll.error} onRetry={poll.refresh} className="m-4" />
+          <ErrorState retryable error={poll.error} onRetry={poll.refresh} className="m-4" />
         ) : !indexes ? (
           <LoadingRows rows={4} className="p-4" />
         ) : indexes.length === 0 ? (

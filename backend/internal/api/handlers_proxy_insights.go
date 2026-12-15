@@ -28,6 +28,10 @@ func (s *Server) mountProxyInsightRoutes(r chi.Router) {
 	// and only from under /var/log/nginx. Readable by every account, like a
 	// deployment's request record.
 	r.Method(http.MethodGet, "/traffic", s.handle(s.handleSiteTrafficSummary))
+	// Every site's request record answered as one window, read by the same
+	// workspace a site's /sites/{name}/requests is (handlers_proxy_edge_requests.go).
+	// A read over records every account may read one at a time.
+	r.Method(http.MethodGet, "/requests", s.handle(s.handleEdgeRequests))
 	r.Method(http.MethodGet, "/traffic/{name}", s.handle(s.handleSiteTraffic))
 	r.Method(http.MethodGet, "/traffic/{name}/tail", s.handle(s.handleSiteTrafficTail))
 	r.Method(http.MethodGet, "/traffic/{name}/export", s.handle(s.handleSiteTrafficExport))

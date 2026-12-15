@@ -30,7 +30,7 @@ the route every other feature takes.
 | --- | --- | --- |
 | Sidebar entry | `frontend/src/components/shell/nav.ts` | `NAV`, group "Protection": `{ title: "Backups", href: "/backups" }`. `SECTION_KEYS` in `frontend/src/lib/sidebar-sections.ts` is what lets an account hide it |
 | Page route | `frontend/src/app/(dashboard)/backups/page.tsx` | The list page; `[job]/page.tsx` beside it is one job. A page file holds state, polling and composition |
-| Components | `frontend/src/components/backups/` | `job-form.tsx`, `job-card.tsx`, `import-dialog.tsx`; pure logic as `import-model.ts` with `import-model.test.js` beside it |
+| Components | `frontend/src/components/backups/` | `new-backup.tsx` (the three-step flow), `edit-backup.tsx` (a job's settings), `job-what.tsx`, `job-where.tsx`, `job-when.tsx` (the fields both use), `job-card.tsx`, `import-dialog.tsx`; pure logic as `job-draft.ts` and `import-model.ts`, each with its `.test.js` beside it |
 | Types | `frontend/src/lib/types/backups.ts` | `BackupJob`, `BackupResourceReport`: the API's shapes, written by hand, imported from `@/lib/types` |
 | API call | `frontend/src/lib/api.ts` | `get<BackupJob[]>("/backups/")` inside `usePoll`; `post`, `put` and `del` for changes. Paths are relative to `/api/v1` |
 | Route mount | `backend/internal/api/routes.go` | `Routes` calls `mountBackupRoutes`, which is at the top of `handlers_backups.go` |
@@ -69,9 +69,9 @@ Two things Backups does not show. A feature with logic worth sharing has a modul
 
 ### File groups inside `api`
 
-About 290 source files and their tests, in one package. The prefix says the area. The counts here
-and below were taken on 26 Nov 2026: they give a group's size, and a file or two more since is not
-a mistake.
+314 source files, with 382 test files beside them, in one package (counted on 13 Dec 2026). The
+prefix says the area. The group counts below were taken on 26 Nov 2026: they give a group's size,
+and a few files more since is not a mistake.
 
 | Files | Count | Area |
 | --- | --- | --- |
@@ -265,8 +265,8 @@ Each is a checklist. The linked document owns the rule; this only says which fil
 3. Decide the page's shape first ([`../frontend/patterns/registers.md`](../frontend/patterns/registers.md))
    and open its recipe in [`../frontend/recipes/`](../frontend/recipes/README.md): each has a
    skeleton. A page is `Page` and `PageContext`, opens on `IdentityHeader` (verbs through
-   `IdentityVerbs`), and is built from `WireFlow` for its picture, `ReadingLine` for its
-   readings (not `BarReading`, which is retiring), `Panel plain` with `PanelHeader` for its sections,
+   `IdentityVerbs`), and is built from its facts in words (no picture: the standard's *No
+   illustrations*), `ReadingLine` for its readings, `Panel plain` with `PanelHeader` for its sections,
    `ListToolbar` and `ChoiceList` of `ChoiceRow` for its lists, `DetailPage` and `Rail` for an
    item's page, `SettingsColumn` with `SettingForm` and `SettingSection` for settings,
    `FlowHeader`, `FlowPanel` and `FlowActions` for a flow, `WorkbenchHeader`, `Pane` and

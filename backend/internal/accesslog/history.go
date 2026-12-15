@@ -213,20 +213,32 @@ type windowCache struct {
 
 type cachedWindow struct {
 	window Window
-	at     time.Time
+	// sources is a merged answer's account of each record (merge.go).
+	sources []SourceAnswer
+	at      time.Time
 }
 
 func (c *windowCache) get(key string, now time.Time) (Window, bool) {
+	hit, ok := c.lookup(key, now)
+	return hit.window, ok
+}
+
+func (c *windowCache) lookup(key string, now time.Time) (cachedWindow, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	hit, ok := c.answers[key]
 	if !ok || now.Sub(hit.at) >= windowCacheFor || now.Before(hit.at) {
-		return Window{}, false
+		return cachedWindow{}, false
 	}
-	return hit.window, true
+	return hit, true
 }
 
 func (c *windowCache) put(key string, window Window, now time.Time) {
+	c.keep(key, cachedWindow{window: window, at: now})
+}
+
+func (c *windowCache) keep(key string, entry cachedWindow) {
+	now := entry.at
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.answers == nil {
@@ -246,7 +258,7 @@ func (c *windowCache) put(key string, window Window, now time.Time) {
 		}
 		delete(c.answers, oldest)
 	}
-	c.answers[key] = cachedWindow{window: window, at: now}
+	c.answers[key] = entry
 }
 
 // forget drops a route's answers.

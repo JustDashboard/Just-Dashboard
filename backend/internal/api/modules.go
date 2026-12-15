@@ -57,6 +57,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/storehealth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/sysinfo"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/tailnetgate"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/tailnetshare"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/term"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
@@ -262,6 +263,10 @@ type moduleSet struct {
 	// tailnet publishes preview environments on this host's Tailscale node
 	// through `tailscale serve`; the executor and the preview route share it.
 	tailnet deploy.TailnetPublisher
+	// tailnetShares puts containers' loopback publications on the tailnet
+	// from the Docker pages, and follows each to its container; nil in agent
+	// mode or without Docker and the proxy.
+	tailnetShares *tailnetshare.Service
 	// tailnetGate is the route a tailnet-only deployment's gate asks about
 	// every request (handlers_tailnet_whois.go).
 	tailnetGate *tailnetgate.Handler
@@ -451,6 +456,10 @@ func (s *Server) initModules() {
 	// runs.
 	s.modules.netsec.UseHistory(s.Store.DB)
 	s.modules.netsec.UseOwnedFirewall(ownedFirewall{net: s.modules.network})
+	// A network change, or a recovery the network module runs, can change
+	// what the firewall says without going through netsec: its kept status
+	// (RecentStatus) is dropped then too.
+	s.modules.network.OnFirewallChange(s.modules.netsec.FirewallChanged)
 	s.modules.ipam = netipam.New(s.Store, s.ipamInventory)
 	s.modules.jobs = jobs.New(s.Log)
 	// Package commands run as units of the host's systemd, so the Docker
@@ -465,13 +474,18 @@ func (s *Server) initModules() {
 	s.modules.captures = netcapture.New(s.Store.DB, s.modules.jobs, s.modules.captureNative.Capture)
 
 	databaseDumper := &backupDatabaseDumper{server: s}
+	backupStaging := filepath.Join(s.Cfg.DataDir, "staging")
 	s.modules.backupStore = backups.NewStore(s.Store, s.Sealer, s.modules.files).
-		WithDatabaseValidator(databaseDumper.DescribeDatabase)
+		WithDatabaseValidator(databaseDumper.DescribeDatabase).
+		WithStaging(backupStaging).
+		// Where docker-compose.yml mounts the server's whole tree, so a save
+		// can tell the server's folders from the container's own.
+		WithHostRoot(backupHostRoot)
 	s.modules.backupRunner = backups.NewRunner(s.modules.backupStore,
-		filepath.Join(s.Cfg.DataDir, "staging"), s.Log).
+		backupStaging, s.Log).
 		WithRecoveryChecker(&backupRecoveryChecker{server: s}).
 		WithDatabaseDumper(databaseDumper).
-		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker}).
+		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, own: s.dashboardsOwnContainers}).
 		WithVolumeProvisioner(&backupVolumeProvisioner{docker: s.modules.docker}).
 		WithSQLiteSnapshotter(func(ctx context.Context, source, directory string) (string, error) {
 			dump, err := dbx.Dump(ctx, dbx.DriverSQLite, source, "", directory)
@@ -539,6 +553,7 @@ func (s *Server) initModules() {
 			s.Audit.Record(ctx, audit.Entry{Actor: "system", Action: "deploy.preview.quarantine." + phase, Target: strconv.FormatInt(environmentID, 10), Success: success})
 		}, func(err error) { s.Log.Warn("preview isolation needs attention", "error", err) })
 	s.modules.tailnet = tailnetPublisher{serve: selfcfg.NewTailnetServe()}
+	s.initTailnetShares()
 	s.modules.rehearser = &migrationRehearser{server: s}
 	s.modules.dataCopies = newDataCopyOwner(s, s.modules.rehearser)
 	s.modules.previewBranches = newPreviewBranchOwner(s, s.modules.rehearser)

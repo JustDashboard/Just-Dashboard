@@ -184,6 +184,27 @@ checkout two versions back under images one version back. A checkout somebody ha
 images kept since, stay where they are and the plan says so. With no `:previous` image it changes
 nothing.
 
+When a `:previous` backend image is kept, `rollback` first asks it whether it knows `--ssh-downgrade`
+(one that does reads `00-` itself, and nothing below happens), then what it calls itself (`jd version`),
+and runs `--ssh-downgrade --check VERSION` with the running image (`compose run backend`). For 0.9.21 or
+earlier, which read only `sshd_config.d/99-just-dashboard.conf`, it refuses while an SSH change is
+unsettled, when `sshd -T` cannot read the files, or when there is no sshd whose `sshd -t` could check
+the move, and otherwise says, in the plan, that it stops the backend and moves the dashboard's sshd
+lines from `00-` back into `99-` ([sshd](../backend/observability-security.md#sshd) says how the move
+is checked). After the question, it stops the backend, so nothing saved before the recreate can put
+`00-` back, and runs the move before the checkout or any image changes; a refusal there starts the
+backend again and changes nothing else. A later step that fails leaves `99-`, which this version moves
+forward again at its next SSH change: when git refuses the checkout, the backend is started again (the
+images are still this version's, and the message says the lines moved only when the step moved some),
+when an image cannot be tagged back the message says the backend is stopped and to run `rollback` again
+to finish, and when the recreate fails it says the backend may still be stopped. Every message names
+`manage.sh restart` when the backend could not be started again, and an interrupt from the stop to
+the recreate (the trap is set just before the stop, since docker goes on stopping the backend after an
+interrupted `compose stop`) says the backend may be stopped and how to finish, and exits with the
+signal's status (130, 143 or 129). A running image from before the command answers
+`flag provided but not defined`, and the rollback says it could not check and goes on. With no
+`:previous` image, the rebuild it suggests names the same move to run first by hand.
+
 Both ask before changing anything and refuse without a terminal unless `--yes` is appended. git runs
 as the owner of the checkout (`runuser`), so nothing in `.git` ends up owned by root.
 `JD_HOST_DATA_DIR` moves the data directory for the tests only.

@@ -1,16 +1,17 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { percent, relativeTime, timestamp } from "@/lib/format"
+import { compactCount, percent, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { FormFact, InfoTip } from "@/components/form"
+import { FormFact } from "@/components/form"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
@@ -24,7 +25,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { compact } from "@/components/database/home/readings"
 import { EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
 import { statementHref } from "@/components/database/ops/performance-address"
@@ -205,10 +205,10 @@ export function StatementsView() {
                 <span title={timestamp(data.since)}> from {relativeTime(data.since)}</span>
               )}
             </TitleFact>
-            <InfoTip label="What a statement's text is">
+            <Explain label="What a statement's text is">
               The text is a shape: every value in it is replaced before it leaves the server, and a
               statement&apos;s plan is asked for with values put back in.
-            </InfoTip>
+            </Explain>
           </TitleAside>
         )}
         {narrow && filterBox}
@@ -298,7 +298,7 @@ export function StatementsView() {
                             {shareWords(statement.share)}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
-                            {compact(statement.calls)}
+                            {compactCount(statement.calls, { exactBelow: 10_000 })}
                           </TableCell>
                           <TableCell className="numeric px-2 py-2 text-right">
                             {millis(statement.meanMs)}
@@ -314,7 +314,7 @@ export function StatementsView() {
                           )}
                           {counted && (
                             <TableCell className="numeric px-2 py-2 text-right text-muted-foreground">
-                              {compact(statement.rows)}
+                              {compactCount(statement.rows, { exactBelow: 10_000 })}
                             </TableCell>
                           )}
                           {cached && (

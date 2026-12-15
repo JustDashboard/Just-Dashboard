@@ -1,9 +1,10 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useRouter } from "next/navigation"
 import { ArrowRight, Bridge, Copy, Globe, Layers, Trash, type Icon } from "@/components/icons"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -140,7 +141,7 @@ export function IPAMReservations({
                       {wide && (
                         <Status tone={STATE_TONE[row.state]} label={reservationState[row.state]} />
                       )}
-                      <InfoTip label={`About the plan for ${row.resource}`}>
+                      <Explain label={`About the plan for ${row.resource}`}>
                         {row.detail ||
                           "No native configuration has been applied by this reservation."}
                         {row.nativeId && (
@@ -148,7 +149,7 @@ export function IPAMReservations({
                             Observed owner ID: {row.nativeId}
                           </span>
                         )}
-                      </InfoTip>
+                      </Explain>
                       {/* Where a row with somewhere to go draws its arrow, so
                           every row's state ends on one edge. */}
                       {!link && <span aria-hidden className="size-3.5 shrink-0" />}
@@ -215,11 +216,11 @@ export function IPAMCoverageTable({
         }
         actions={
           limitations.length > 0 && (
-            <InfoTip label="What the plan cannot vouch for">
+            <Explain label="What the plan cannot vouch for">
               {limitations.map((detail, i) => (
                 <p key={i}>{detail}</p>
               ))}
-            </InfoTip>
+            </Explain>
           )
         }
       />

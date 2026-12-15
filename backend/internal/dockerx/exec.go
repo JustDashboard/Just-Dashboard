@@ -20,6 +20,12 @@ type ExecSession struct {
 	ID     string
 	Conn   io.ReadWriteCloser
 	client *Client
+	// startedFrom and startedBy bound when the exec's process began, in the
+	// boot clock's ticks /proc counts a start in: no earlier than the request
+	// that created it, no later than the first answer that named its PID.
+	// startedBy is 0 when no answer did, and then Close hangs nothing up
+	// (exec_hangup.go).
+	startedFrom, startedBy uint64
 }
 
 var ErrNoShell = errors.New("no usable shell found in container (tried bash, sh)")
@@ -27,7 +33,7 @@ var ErrNoShell = errors.New("no usable shell found in container (tried bash, sh)
 // Exec starts a shell. When no command is given it probes for bash and falls
 // back to sh, which is the behaviour operators expect from a "connect" button.
 func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string, rows, cols uint) (*ExecSession, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -38,6 +44,7 @@ func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string,
 		}
 		cmd = []string{shell}
 	}
+	opened := bootTicks()
 	created, err := cli.ContainerExecCreate(ctx, id, container.ExecOptions{
 		AttachStdin:  true,
 		AttachStdout: true,
@@ -54,15 +61,16 @@ func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string,
 	if err != nil {
 		return nil, err
 	}
-	sess := &ExecSession{ID: created.ID, Conn: att.Conn, client: c}
+	sess := &ExecSession{ID: created.ID, Conn: att.Conn, client: c, startedFrom: opened}
 	if rows > 0 && cols > 0 {
 		sess.Resize(ctx, rows, cols)
 	}
+	sess.startedBy = execStartedBy(ctx, cli, created.ID)
 	return sess, nil
 }
 
 func (c *Client) detectShell(ctx context.Context, id string) (string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -109,7 +117,7 @@ func (c *Client) ExecPipe(ctx context.Context, id, user string, cmd, env []strin
 	if len(cmd) == 0 {
 		return -1, errors.New("exec command is empty")
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return -1, err
 	}
@@ -171,11 +179,18 @@ func (c *Client) ExecPipe(ctx context.Context, id, user string, cmd, env []strin
 }
 
 func (s *ExecSession) Resize(ctx context.Context, rows, cols uint) error {
-	cli, err := s.client.api()
+	cli, err := s.client.api(ctx)
 	if err != nil {
 		return err
 	}
 	return cli.ContainerExecResize(ctx, s.ID, container.ResizeOptions{Height: rows, Width: cols})
 }
 
-func (s *ExecSession) Close() error { return s.Conn.Close() }
+// Close ends the session as closing a terminal window ends one: the
+// connection goes, and the shell's terminal session is hung up when the
+// dashboard can tell for certain which processes are its (exec_hangup.go).
+func (s *ExecSession) Close() error {
+	err := s.Conn.Close()
+	s.hangUp()
+	return err
+}

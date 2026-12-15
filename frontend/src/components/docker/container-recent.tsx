@@ -2,12 +2,17 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { ArrowRight } from "@/components/icons"
-import { get } from "@/lib/api"
 import { clock, relativeTime, timestamp } from "@/lib/format"
-import { dedupeEvents, foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
-import type { ContainerDetail, DockerEvent, DockerEventFeed } from "@/lib/types"
+import {
+  dedupeEvents,
+  foldRestarts,
+  ownWords,
+  settleAskedExits,
+  spanWords,
+  type EventEntry,
+} from "@/lib/docker-events"
+import type { ContainerDetail, DockerEvent } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { usePoll } from "@/hooks/use-poll"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
@@ -17,6 +22,7 @@ import { Tag } from "@/components/tag"
 import { EventMark, EventWho } from "@/components/docker/event-marks"
 import { containerProduct } from "@/components/product-logo"
 import { listeningAgo } from "@/components/docker/words"
+import { useContainerEvents } from "@/components/docker/use-container-events"
 
 /** As many as the block shows; the Events view beside the logs has the rest. */
 const SHOWN = 6
@@ -36,16 +42,12 @@ export function ContainerRecent({
   detail,
   onEvents,
 }: {
-  detail: Pick<ContainerDetail, "id" | "image" | "labels">
+  detail: Pick<ContainerDetail, "id" | "name" | "image" | "labels">
   /** Opens the logs on their Events view, where every event is. */
   onEvents: () => void
 }) {
   const scope = useMemo(() => ({ container: detail.id }), [detail.id])
-  const feed = usePoll<DockerEventFeed>(
-    (signal) => get<DockerEventFeed>("/docker/events", { ...scope, limit: 200 }, signal),
-    30_000,
-    [detail.id],
-  )
+  const feed = useContainerEvents(detail.id)
   const [live, setLive] = useState<DockerEvent[]>([])
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type !== "events") return
@@ -55,7 +57,9 @@ export function ContainerRecent({
 
   const entries = useMemo(
     () =>
-      foldRestarts(dedupeEvents([...(feed.data?.events ?? []), ...live]))
+      // An exit that answered a stop or a restart is the stop it was, as the
+      // Logs tab's Events reads it (`settleAskedExits`).
+      foldRestarts(settleAskedExits(dedupeEvents([...(feed.data?.events ?? []), ...live])))
         // An exec is a health probe or somebody's shell: not something that happened to it.
         .filter((entry) => entry.kind === "loop" || !entry.event.action.startsWith("exec_"))
         .slice(0, SHOWN),
@@ -97,6 +101,7 @@ export function ContainerRecent({
               key={entry.key}
               entry={entry}
               product={product}
+              name={detail.name}
               arrived={arrived.has(entry.key)}
             />
           ))}
@@ -109,10 +114,13 @@ export function ContainerRecent({
 function RecentRow({
   entry,
   product,
+  name,
   arrived,
 }: {
   entry: EventEntry
   product: string
+  /** The container's name, left off the front of each sentence. */
+  name: string
   arrived: boolean
 }) {
   const loop = entry.kind === "loop" ? entry : undefined
@@ -121,7 +129,7 @@ function RecentRow({
   const oom = entry.kind === "event" ? entry.oom : undefined
   const title = loop
     ? `Restarted ×${loop.times} in ${spanWords(Date.parse(loop.until) - Date.parse(loop.since))}`
-    : (oom ?? event).message
+    : ownWords((oom ?? event).message, name)
   const at = loop ? loop.until : event.time
   const exit = loop ? loop.exitCode : event.exitCode
   return (
@@ -140,13 +148,18 @@ function RecentRow({
       <div className="flex shrink-0 items-center gap-2">
         {(oom || loop?.oom) && <Tag tone="danger">out of memory</Tag>}
         {exit && exit !== "0" && (
-          <Tag tone="danger" mono>
+          // Red only for an exit nobody asked for: a stop's 143 is its answer.
+          <Tag tone={event.level === "error" ? "danger" : "default"} mono>
             exit {exit}
           </Tag>
         )}
-        <span className="max-sm:hidden">
-          <EventWho event={event} />
-        </span>
+        {/* Who did it only when somebody did: Docker acting on its own
+            (a restart policy, a health check) is every other row. */}
+        {event.trigger && (
+          <span className="max-sm:hidden">
+            <EventWho event={event} />
+          </span>
+        )}
       </div>
     </li>
   )

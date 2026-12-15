@@ -1,10 +1,11 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
+
 import { Fact, FactLine } from "@/components/fact-line"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import {
   Globe,
@@ -15,7 +16,7 @@ import {
   Warning,
 } from "@/components/icons"
 import { get } from "@/lib/api"
-import { bytes, calendarDate, plural } from "@/lib/format"
+import { bytes, calendarDate, compactCount, plural } from "@/lib/format"
 import type {
   ProtectionBlocklist,
   ProtectionLimit,
@@ -30,7 +31,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos, hasProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -48,9 +49,8 @@ import {
   type KernelDraft,
 } from "@/components/network/protection/kernel"
 import { LimitList, LimitModal } from "@/components/network/protection/limits"
-import { ProtectionPicture, pictureRows } from "@/components/network/protection/picture"
+import { TableReading } from "@/components/network/protection/table-reading"
 import { ConnectionTable } from "@/components/network/protection/pressure"
-import { compact } from "@/components/network/gateway/reading"
 import {
   limitProduct,
   protectionTotals,
@@ -67,7 +67,7 @@ type Editor =
 /**
  * The line of facts as one block. On a phone it wraps to two lines once the
  * counters have a few digits, so it holds two lines of room there from the
- * start and the picture under it does not move when the read lands.
+ * start and the sections under it do not move when the read lands.
  */
 const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-9"
 
@@ -86,12 +86,14 @@ const FIRST_VISIT: Shape = { lists: 3, limits: 2, exceptions: 1, trusted: 4 }
  * It opened on four tiles with nothing above them. It opens on what it is
  * about now: the identity line says how many lists and limits there are and
  * what they have dropped and refused since the table was loaded, with New
- * blocklist as its command, and under it the picture draws who is refused,
- * this server's filter and what gets through (`protection/picture.tsx`). Each
- * tile's figure went where it is said better: the dropped and refused totals
- * to that line and to their sections' heads, the networks blocked to the
- * blocklists' head, and the connection table onto the picture's own node,
- * with a view of its own for why it is filling.
+ * blocklist as its command, and under it how full the connection table is
+ * (`protection/table-reading.tsx`). Each tile's figure went where it is said
+ * better: the dropped and refused totals to that line and to their sections'
+ * heads, the networks blocked to the blocklists' head, and the connection
+ * table to its own line, with a view of its own for why it is filling. A
+ * wiring picture of who is refused and what gets through stood under the
+ * line until 0.9.22 (#721); the sections under it name the same lists,
+ * limits, exceptions and trusted addresses.
  *
  * Three views, in the address (`?tab=`): the lists, limits, exceptions and
  * the addresses nothing may refuse; the connection table, an administrator's
@@ -104,7 +106,7 @@ const FIRST_VISIT: Shape = { lists: 3, limits: 2, exceptions: 1, trusted: 4 }
  * row, and the set is listed so it can be read rather than taken on trust.
  *
  * The page has its shape before its read lands: the line, the tabs, the
- * picture at its one height and each section's head stand where they will,
+ * table's line and each section's head stand where they will,
  * with as many grey rows as the lists held last time.
  */
 export default function NetworkProtectionPage() {
@@ -259,7 +261,8 @@ export default function NetworkProtectionPage() {
           menu={<VerbMenu verbs={verbs} label="Protection actions" />}
         />
         {view && (
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={protection.error}
             refresh={protection.refresh}
             lastSuccess={protection.lastSuccess}
@@ -276,34 +279,24 @@ export default function NetworkProtectionPage() {
           <ErrorState error={protection.error!} onRetry={protection.refresh} retryable />
         ) : (
           <Tabs value={tab} onValueChange={setTab} className="gap-0">
-            <TabsPrimitive.List
-              aria-label="Views of protection"
-              className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline [&::-webkit-scrollbar]:hidden"
-            >
-              {views.map((v) => (
-                <TabsPrimitive.Trigger
-                  key={v.key}
-                  value={v.key}
-                  className={tabClasses(tab === v.key, "h-10")}
-                >
-                  {v.label}
-                  {v.key === "kernel" && staged > 0 && (
-                    <ChipCount className="text-git-modified">{staged}</ChipCount>
-                  )}
-                </TabsPrimitive.Trigger>
-              ))}
-            </TabsPrimitive.List>
+            <ViewTabs
+              label="Views of protection"
+              views={views.map((v) => ({
+                ...v,
+                label: (
+                  <>
+                    {v.label}
+                    {v.key === "kernel" && staged > 0 && (
+                      <ChipCount className="text-git-modified">{staged}</ChipCount>
+                    )}
+                  </>
+                ),
+              }))}
+              value={tab}
+            />
 
             <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 pt-2 md:gap-8">
-              <ProtectionPicture
-                view={view}
-                rows={pictureRows(shape.lists, shape.limits)}
-                writable={admin}
-                onNewList={newList}
-                onNewLimit={newLimit}
-                onOpenList={(list) => setEditor({ kind: "list", list })}
-                onOpenLimit={(limit) => setEditor({ kind: "limit", limit })}
-              />
+              <TableReading view={view} />
 
               <Panel plain id="blocklists" className="scroll-mt-6">
                 <PanelHeader title="Blocklists">
@@ -314,7 +307,7 @@ export default function NetworkProtectionPage() {
                         {plural(totals.listsOn, "list")} · {bytes(totals.droppedBytes)} dropped
                         since load
                         {totals.droppedSince &&
-                          ` · ${compact(totals.droppedEver)} packets since ${calendarDate(totals.droppedSince)}`}
+                          ` · ${compactCount(totals.droppedEver)} packets since ${calendarDate(totals.droppedSince)}`}
                       </>
                     )}
                   </SectionFact>
@@ -382,7 +375,7 @@ export default function NetworkProtectionPage() {
                       <>
                         {totals.limitsOn} in force · {bytes(totals.refusedBytes)} refused since load
                         {totals.refusedSince &&
-                          ` · ${compact(totals.refusedEver)} packets since ${calendarDate(totals.refusedSince)}`}
+                          ` · ${compactCount(totals.refusedEver)} packets since ${calendarDate(totals.refusedSince)}`}
                       </>
                     )}
                   </SectionFact>

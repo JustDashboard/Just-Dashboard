@@ -170,30 +170,6 @@ export function ownerOf(owner: string) {
   return { product, name, device }
 }
 
-/** A counter as a short figure: 1.2k, 4.8M. Under a thousand it is the number. */
-/** @deprecated use compactCount from lib/format */
-export function compact(n: number) {
-  return compactCount(n)
-}
-
-/**
- * The entries whose packet counter grew between two reads of the gateway,
- * keyed `forward:<id>` and `nat:<id>`. A counter that fell was reset by the
- * table being loaded again, and an entry with no earlier reading has not
- * grown — nothing is moving on the strength of a figure that has no past.
- */
-export function grown(before: Record<string, number>, after: Record<string, number>) {
-  return new Set(Object.keys(after).filter((key) => key in before && after[key] > before[key]))
-}
-
-/** Every entry's packet counter, under the key `grown` compares by. */
-export function counters(forwards: GatewayForward[], nat: GatewayNAT[]) {
-  return Object.fromEntries([
-    ...forwards.map((f) => [`forward:${f.id}`, f.packets] as const),
-    ...nat.map((n) => [`nat:${n.id}`, n.packets] as const),
-  ])
-}
-
 /** An entry's installed state as a short word and the tone it is read in. */
 export function readinessWord(r: EntryReadiness | undefined): { label: string; tone: Tone } {
   if (!r) return { label: "Unknown", tone: "default" }
@@ -258,7 +234,7 @@ export function totalWord(total: CounterTotal | undefined, since: (iso: string) 
   if (!total) return undefined
   const reloads =
     total.resets > 0 ? `, across ${total.resets} reload${total.resets === 1 ? "" : "s"}` : ""
-  return `${compact(total.packets)} packets${total.since ? ` since ${since(total.since)}` : ""}${reloads}`
+  return `${compactCount(total.packets)} packets${total.since ? ` since ${since(total.since)}` : ""}${reloads}`
 }
 
 /** A target check's result as a sentence head. */

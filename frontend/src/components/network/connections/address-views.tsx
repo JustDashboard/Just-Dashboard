@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { InOut } from "@/components/in-out"
 import { useMemo } from "react"
 import { ClockRewind, FirewallCheck, Route, Servers, type Icon } from "@/components/icons"
@@ -32,7 +33,7 @@ import {
 import { Status } from "@/components/status-dot"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { toolHref } from "@/components/security/address-verbs"
 import {
   Select,
@@ -41,9 +42,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { WireFlow, type WireLine } from "@/components/wire/wire-flow"
+import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import {
-  beat,
   reached,
   socketState,
   stateWords,
@@ -56,18 +56,16 @@ const endpoint = (addr: string, port: number) =>
   addr.includes(":") ? `[${addr}]:${port}` : `${addr}:${port}`
 
 /**
- * One address and what it holds, as a picture: the address on its network,
- * this server with the ports it was reached on, and the programs holding its
- * sockets. It is what the summary folded of the address — the transports and
- * the far end's ports on the address, the states of its sockets under the
- * ports — which the list's row once carried as a third and fourth line. The
- * wire moves while a connection is established, is red and still for a
- * blocked address, and dashed for one that holds no socket now.
+ * One address and what it holds, as three lines: the address with its
+ * transports and the far end's ports, this server with the ports it was
+ * reached on and the states of its sockets, and the programs holding them.
+ * It is what the summary folded of the address, which the list's row once
+ * carried as a third and fourth line. A wiring picture until 0.9.22 (#721).
  *
  * Every role reads this; it is all a role without the detail's capability
  * has of the address.
  */
-export function AddressPicture({
+export function AddressSummary({
   address,
   peer,
   listed,
@@ -83,54 +81,43 @@ export function AddressPicture({
 }) {
   const network = networkOf(address)
   const Glyph = NETWORK_GLYPH[network.kind]
-  const line: WireLine = block
-    ? { state: "danger" }
-    : peer
-      ? { state: "up", moving: peer.established > 0, duration: beat(peer.established) }
-      : { state: "idle" }
   const programs = peer ? (peer.processes.length > 0 ? peer.processes : [reached(peer)]) : []
   const states = peer && stateWords(peer)
   const transports = peer && transportWords(peer)
+  const product = programs.length === 1 ? processProduct(programs[0]) : undefined
+  const waiting = <NoReading>Reading the connections…</NoReading>
   return (
     <section aria-label="Where it connects" className="min-w-0">
-      <WireFlow
-        // As a column a side, the hub's cell keeps room for the words that
-        // hang under its mark, and the same room above it is empty: the
-        // picture gives some back. As one row it is as tall as those words,
-        // which are the ports alone for one address and a service and two
-        // lines of states for the next, so it is held at the height of the
-        // longest and the views under it stand in one place from one address
-        // to the next and while the list is read.
-        className="animate-rise lg:data-[form=column]:-mt-8 lg:data-[form=rows]:min-h-[10.25rem]"
-        loading={!listed}
-        // A narrow hub column: its words hang centred under the mark and may
-        // run past it, while the address beside the rail needs its line whole.
-        hubShare={0.3}
-        start={{
-          title: "The address",
-          loadingRows: 1,
-          nodes: [
-            {
-              id: "address",
-              mark: (
-                <WireMark tone={block ? "danger" : "logo"} shape="square" size="md">
-                  {network.product ? <ProductGlyph id={network.product} /> : <Glyph aria-hidden />}
-                </WireMark>
-              ),
-              // The transports where the summary kept them; the network is
-              // on the line above the picture, and stands in where it did not.
-              eyebrow: transports?.protocols ?? network.label,
-              title: <span className="font-mono break-all">{address}</span>,
-              name: address,
-              hint: transports?.ports && <span className="numeric">{transports.ports}</span>,
-              line,
-            },
-          ],
-        }}
-        hub={{
-          mark: <WireHost />,
-          eyebrow: "This server",
-          title: !peer ? (
+      <ReadingLines>
+        <ReadingLine
+          mark={
+            <WireMark tone={block ? "danger" : "logo"} size="md">
+              {network.product ? <ProductGlyph id={network.product} /> : <Glyph aria-hidden />}
+            </WireMark>
+          }
+          name={transports?.protocols ?? network.label}
+          hint={
+            block ? (
+              <span className="text-destructive">blocked</span>
+            ) : (
+              transports?.ports && <span className="numeric">{transports.ports}</span>
+            )
+          }
+        >
+          <span className="font-mono">{address}</span>
+        </ReadingLine>
+        <ReadingLine
+          mark={<WireHost size="sm" />}
+          name="This server"
+          hint={
+            peer && (
+              <span className="numeric">{[peer.service, states].filter(Boolean).join(" · ")}</span>
+            )
+          }
+        >
+          {!listed ? (
+            waiting
+          ) : !peer ? (
             "Not connected"
           ) : peer.ports.length > 0 ? (
             <span className="font-mono">
@@ -138,52 +125,32 @@ export function AddressPicture({
             </span>
           ) : (
             plural(peer.count, "socket")
-          ),
-          hint: peer && (
-            <>
-              {peer.service && <span className="block">{peer.service}</span>}
-              {states && <span className="numeric block">{states}</span>}
-            </>
-          ),
-          // The hub's words hang under its mark, and an address with a
-          // column of programs is still a short picture: the cell keeps the
-          // room they need (`WireFlow` leaves this off where the sides are
-          // rows). Stacked down a phone it stands on the edge the other marks
-          // stand on.
-          className: "max-lg:justify-start lg:py-20",
-        }}
-        end={{
-          title: "What it reached",
-          loadingRows: 1,
-          // A program is its mark and its name.
-          loadingLines: { eyebrow: false, hint: 0 },
-          empty: "Nothing reached now",
-          nodes: programs.map((name) => {
-            const product = processProduct(name)
-            return {
-              id: `program:${name}`,
-              mark: (
-                <WireMark tone="logo" shape="square" size="md">
-                  {hasProductLogo(product) ? (
-                    <ProductGlyph id={product} />
-                  ) : (
-                    <Servers aria-hidden />
-                  )}
-                </WireMark>
-              ),
-              title: name,
-              name,
-              line,
-            }
-          }),
-        }}
-      />
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={
+            <WireMark tone={programs.length > 0 ? "logo" : "neutral"} size="md">
+              {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Servers aria-hidden />}
+            </WireMark>
+          }
+          name="What it reached"
+          hint={programs.length > 1 ? plural(programs.length, "program") : undefined}
+        >
+          {!listed ? (
+            waiting
+          ) : programs.length === 0 ? (
+            <span className="text-muted-foreground">Nothing reached now</span>
+          ) : (
+            programs.join(", ")
+          )}
+        </ReadingLine>
+      </ReadingLines>
     </section>
   )
 }
 
 /**
- * An address's live view, for an administrator: the picture of what it
+ * An address's live view, for an administrator: the summary of what it
  * reached, then every live tuple with how long it has been seen, its byte
  * counters and TCP's round trip; the tuples seen closing in the last fifteen
  * minutes; and the layers it crosses — what the firewall says about it, the
@@ -218,14 +185,14 @@ export function AddressLive({
 
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-6">
-      <AddressPicture address={address} peer={peer} listed={listed} block={block} range={range} />
+      <AddressSummary address={address} peer={peer} listed={listed} block={block} range={range} />
 
       {!d && detail.error ? (
         <ErrorState error={detail.error} onRetry={detail.refresh} retryable />
       ) : (
         <>
           {d && (
-            <NetworkReadWarning
+            <StaleNotice
               error={detail.error}
               refresh={detail.refresh}
               lastSuccess={detail.lastSuccess}
@@ -608,7 +575,7 @@ export function AddressPast({
         )}
       </div>
       {report.data && (
-        <NetworkReadWarning
+        <StaleNotice
           error={report.error}
           refresh={report.refresh}
           lastSuccess={report.lastSuccess}

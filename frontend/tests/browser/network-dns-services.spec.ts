@@ -84,7 +84,7 @@ async function openInventory(page: Page, on = "Changes") {
 async function openChange(page: Page) {
   await openInventory(page)
   await shown(page)
-    .getByRole("button", { name: "Read DNS change change-fixture", exact: true })
+    .getByRole("button", { name: /, read DNS change change-fixture$/ })
     .click()
   await expect(
     shown(page).getByRole("button", { name: "Apply reviewed native change", exact: true }),

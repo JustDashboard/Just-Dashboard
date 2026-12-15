@@ -1,5 +1,6 @@
 "use client"
 
+import { duration } from "@/lib/format"
 import type { DeploymentStep, DeploymentStepState } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Sweep } from "@/components/loading"
@@ -7,7 +8,6 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
   RELEASE_GROUPS,
   StepMark,
-  formatDuration,
   groupedState,
   stageName,
   stepStateLabel,
@@ -133,7 +133,7 @@ export function ReleasePipeline({
 /** How long a stage took, what became of it when it has no clock, or nothing yet. */
 function stageReading(state: ReleaseNodeState, seconds: number | undefined) {
   if (state === "absent") return "—"
-  if (seconds !== undefined) return formatDuration(seconds)
+  if (seconds !== undefined) return duration(Math.max(0, Math.round(seconds)))
   return state === "pending" ? "" : stepStateLabel(state).toLowerCase()
 }
 

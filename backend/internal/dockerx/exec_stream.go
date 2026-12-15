@@ -28,7 +28,7 @@ func (c *Client) ExecStream(ctx context.Context, id string, cmd []string, user s
 	if len(cmd) == 0 {
 		return -1, errors.New("exec command is empty")
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return -1, err
 	}
@@ -123,7 +123,7 @@ func (c *Client) CopyArchive(ctx context.Context, id, dir string, archive io.Rea
 	if err := validContainerPath(dir); err != nil {
 		return err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}

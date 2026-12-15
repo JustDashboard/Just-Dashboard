@@ -821,7 +821,7 @@ test("the listening count opens every socket, not the port a link opened a momen
   await expect(page).toHaveURL(/\/proxy\/ports\?q=:22$/)
   await expect(rowsOf(page)).toHaveCount(1)
 
-  // The tab now remembers `:22`; the count on the picture's hub asks for the whole list anyway.
+  // The tab now remembers `:22`; the rail's Listening ports asks for the whole list anyway.
   await page.goBack()
   await page.getByRole("link", { name: "Listening ports" }).click()
   await expect(page.getByLabel("Search sockets")).toHaveValue("")
@@ -1089,30 +1089,24 @@ test("the identity line is where it will stay while the list is read", async ({ 
   expect(loaded?.height).toBe(loading?.height)
 })
 
-test("the picture wires each network to what listens there, a database the internet reaches in red", async ({
-  page,
-}) => {
+test("the list says who reaches what, a database the internet reaches in red", async ({ page }) => {
   await mockHost(page)
   await page.goto("/proxy/ports")
-  const picture = page.locator("[data-slot='ports-picture']")
-  const networks = picture.getByRole("list", { name: "Who can reach it" })
-  for (const name of ["The internet", "The tailnet", "Docker's networks", "Only this server"]) {
-    await expect(networks.getByRole("button", { name })).toBeVisible()
-  }
-  const listens = picture.getByRole("list", { name: "What listens" })
-  await expect(listens.getByText("redis-server", { exact: true })).toHaveClass(/text-destructive/)
-  // The wire to it is red; nobody is connected anywhere, so no wire moves.
-  await expect(picture.locator("path.stroke-destructive").first()).toBeAttached()
+  // Each network wired to what listens there was a picture until 0.9.22 (#721); the reach
+  // column and its chips say it.
+  await expect(page.locator("[data-slot='ports-picture'], [data-slot='wire-flow']")).toHaveCount(0)
+  const redis = rowsOf(page).filter({ hasText: "redis-server" })
+  await expect(redis.locator(".text-destructive").first()).toBeVisible()
 
-  // A network narrows the list as its chip does; pressed again, it lets go.
-  await networks.getByRole("button", { name: "The tailnet" }).click()
+  // A chip narrows the list; All lets go.
+  await chip(page, "Private networks").click()
   await expect(rowsOf(page)).toHaveCount(2)
   await expect(page).toHaveURL(/reach=private/)
-  await networks.getByRole("button", { name: "The tailnet" }).click()
+  await chip(page, "All").click()
   await expect(rowsOf(page)).toHaveCount(7)
 
   // A program's port opens its page.
-  await listens.getByRole("link", { name: ":6379" }).click()
+  await redis.getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-6379$/)
 })
 
@@ -1126,25 +1120,21 @@ test("a port pressed straight after a filter still opens its page", async ({ pag
     await route.continue()
   })
   await page.goto("/proxy/ports")
-  const picture = page.locator("[data-slot='ports-picture']")
-  await picture.getByRole("button", { name: "The tailnet" }).click()
+  await chip(page, "Private networks").click()
   await expect(rowsOf(page)).toHaveCount(2)
   await expect(page).toHaveURL(/reach=private/)
 
   // The filter let go and the port pressed inside the quarter-second the page
   // waits before it writes its view to the address. That write, landing while
   // the navigation was on its way, used to cancel it.
-  await expect(picture.getByRole("link", { name: ":6379" })).toBeVisible()
-  await page.evaluate(async () => {
-    const picture = document.querySelector("[data-slot='ports-picture']")!
-    const press = (selector: string, text: string) =>
-      [...picture.querySelectorAll<HTMLElement>(selector)]
-        .find((el) => el.textContent?.includes(text))!
-        .click()
-    press("button", "The tailnet")
+  const name = (await chip(page, "All").textContent()) ?? ""
+  await page.evaluate(async (name) => {
+    ;[...document.querySelectorAll<HTMLElement>("button")]
+      .find((el) => el.textContent === name)!
+      .click()
     await new Promise((resolve) => setTimeout(resolve, 60))
-    press("a", ":6379")
-  })
+    document.querySelector<HTMLElement>("a[href='/proxy/ports/tcp-6379']")!.click()
+  }, name)
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-6379$/)
   // The view was written before the page was left, so Back finds it let go.
   await page.goBack()
@@ -1225,9 +1215,9 @@ test("a port's page: its views in the address, the list beside it, and the next 
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("0.0.0.0, ::")).toBeVisible()
   await expect(identity.getByText("Every interface")).toHaveClass(/text-warning/)
-  await expect(page.getByRole("list", { name: "The way to this port" })).toContainText(
-    "The internet",
-  )
+  // The way to the port was a picture until 0.9.22 (#721); Reach says where it answers.
+  await expect(page.locator("[data-slot='port-path']")).toHaveCount(0)
+  await expect(page.getByText("Where it answers")).toBeVisible()
 
   await page.getByRole("tab", { name: /^Clients/ }).click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-22\?tab=clients$/)

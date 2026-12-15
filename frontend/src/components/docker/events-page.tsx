@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useCallback, useMemo, useState } from "react"
 import { ChartActivity, CheckCircle, ClockRewind, Cross, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -14,17 +15,17 @@ import {
   isFailure,
   outcomeOf,
   settleAskedExits,
-  spanWords,
   type EventEntry,
 } from "@/lib/docker-events"
 import type { Container, DockerEvent, DockerEventFeed } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { socketReading } from "@/components/deploy/request-marks"
-import { InfoTip } from "@/components/form"
+
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
@@ -40,9 +41,25 @@ import { Workspace } from "@/components/workspace/workspace"
 import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
 import { ActivityTable, OutcomeKey, type Span } from "@/components/docker/event-activity"
 import { EventFeed } from "@/components/docker/event-feed"
-import { EventBand, READING_LABEL, type EventReading } from "@/components/docker/event-band"
 
 const HOUR = 3_600_000
+
+/** The four readings, each a question its chip narrows the page to. */
+type EventReading = "failures" | "restarts" | "changes" | "external"
+
+const READING_LABEL: Record<EventReading, string> = {
+  failures: "Failures",
+  restarts: "Restarts",
+  changes: "Created or removed",
+  external: "External",
+}
+
+const READING_TITLE: Record<EventReading, string> = {
+  failures: "Exits that failed, out-of-memory kills and failing health checks",
+  restarts: "Containers that came back after exiting",
+  changes: "Containers, images, volumes and networks made or removed",
+  external: "Actions nothing in this dashboard or compose explains",
+}
 
 /** The windows the page reads over; "All" is everything the dashboard has kept. */
 const WINDOWS = [
@@ -86,13 +103,13 @@ function isExternal(event: DockerEvent) {
  * then Docker's version, the host, how long the dashboard has been listening
  * and how much it has kept.
  *
- * Then the band every Docker page opens on (`EventBand`), with the window the
- * page reads over on its line: what happened as one bar of four kinds, each a
- * press that narrows the page to what it counts — exits that failed,
- * comebacks, objects made or removed, and actions nothing in this dashboard or
- * compose explains — and Recent, the newest of those on the window's axis.
- *
- * Then the containers the record names as a table, one row each, worst first:
+ * Then the containers the record names as a table, under a head that carries
+ * the window the page reads over and what happened as four chips, each
+ * counting what it narrows the page to — exits that failed, comebacks,
+ * objects made or removed, and actions nothing in this dashboard or compose
+ * explains. They were a band of two bar readings (Outcomes, Recent) until
+ * December 2026, when `BarReading` was retired (#722); the newest of them
+ * are the feed's first rows. The table is one row each, worst first:
  * the container as its product, its state now from Docker's listing, its
  * window as a lane of marks in each outcome's hue with a restart loop as a
  * red band, its failures and comebacks, and who last acted on it. A row
@@ -172,7 +189,6 @@ export function EventsPage() {
       // The reading's count is what its filter shows, unhealthy checks with it.
       failures: failureCount(activity),
       failed,
-      flagged: activity.filter((row) => row.failures > 0 || row.unhealthy > 0),
       restarts: back.size,
       looping: activity.filter((row) => row.looping),
       changes: inWindow.filter((e) => outcomeOf(e) === "changed"),
@@ -180,11 +196,12 @@ export function EventsPage() {
     }
   }, [activity, back, inWindow])
 
-  // What Recent draws: the window's failures, comebacks and actions nothing explains.
-  const notable = useMemo(
-    () => inWindow.filter((e) => isFailure(e) || back.has(e) || isExternal(e)),
-    [inWindow, back],
-  )
+  const readingCounts: Record<EventReading, number> = {
+    failures: tally.failures,
+    restarts: tally.restarts,
+    changes: tally.changes.length,
+    external: tally.external.length,
+  }
 
   const rows = useMemo(
     () =>
@@ -358,54 +375,6 @@ export function EventsPage() {
           <EmptyState {...quietReading(since, to, listening)} />
         ) : (
           <>
-            <EventBand
-              counts={{
-                failures: tally.failures,
-                restarts: tally.restarts,
-                changes: tally.changes.length,
-                external: tally.external.length,
-              }}
-              hints={{
-                failures:
-                  tally.flagged.length > 0
-                    ? tally.flagged
-                        .slice(0, 3)
-                        .map((row) =>
-                          row.oom
-                            ? `${row.name} out of memory`
-                            : row.failures > 0
-                              ? row.name
-                              : `${row.name} unhealthy`,
-                        )
-                        .join(" · ")
-                    : "every exit was clean",
-                restarts: restartHint(tally.looping, activity),
-                changes: changeHint(tally.changes),
-                external:
-                  tally.external.length > 0
-                    ? `${[...new Set(tally.external.map((e) => e.name))].slice(0, 3).join(", ")}`
-                    : "everything is explained",
-              }}
-              reading={reading}
-              onReading={toggleReading}
-              notable={notable}
-              from={from}
-              to={to}
-              words={win.words}
-              selected={container}
-              onContainer={selectContainer}
-              // The window the whole page reads over, on the first reading's
-              // line, as Runtime's is (PGH-27); the header keeps its verdict.
-              windowPicker={
-                <WindowPicker
-                  label="Window"
-                  windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
-                  value={win.value}
-                  onChange={setRange}
-                />
-              }
-            />
-
             {/* Framed, because it is a table: the grid owns a scroll region and
                 the edge is what says so (§2). */}
             <Panel
@@ -418,8 +387,23 @@ export function EventsPage() {
                 // In words, as the Events head under it counts: a bare figure
                 // before the key read as part of it, "8 ● Failed".
                 count={plural(rows.length, "container")}
-                actions={<OutcomeKey className="max-md:hidden" />}
-              />
+                actions={
+                  <span className="flex items-center gap-4">
+                    <OutcomeKey className="max-md:hidden" />
+                    {/* The window the whole page reads over, on the first
+                        head under the line, as Runtime's is on its first
+                        reading (PGH-27); the line keeps its verdict. */}
+                    <WindowPicker
+                      label="Window"
+                      windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
+                      value={win.value}
+                      onChange={setRange}
+                    />
+                  </span>
+                }
+              >
+                <ReadingChips counts={readingCounts} reading={reading} onReading={toggleReading} />
+              </PanelHeader>
               <PanelBody flush>
                 {rows.length === 0 ? (
                   <EmptyState
@@ -553,12 +537,12 @@ export function EventsPage() {
                 <span className="text-faint">·</span>
                 <span className="flex items-center gap-1 whitespace-nowrap">
                   in memory
-                  <InfoTip label="How long this record is kept">
+                  <Explain label="How long this record is kept">
                     Docker keeps no record of what it did. The dashboard listens and keeps the
                     newest 2,000 events in its own memory, so a restart of the dashboard starts the
                     record again. Everything the dashboard itself did is also in the audit log,
                     which survives a restart.
-                  </InfoTip>
+                  </Explain>
                 </span>
               </PanelFooter>
             </Panel>
@@ -622,40 +606,53 @@ function Verdict({
   )
 }
 
-function restartHint(
-  looping: ReturnType<typeof containerActivity>,
-  activity: ReturnType<typeof containerActivity>,
-) {
-  const loop = looping[0]
-  if (loop) {
-    const folded = foldRestarts(loop.events)[0]
-    if (folded?.kind === "loop") {
-      return `${loop.name} ×${folded.times} in ${spanWords(
-        Date.parse(folded.until) - Date.parse(folded.since),
-      )}`
-    }
-  }
-  const back = activity.filter((row) => row.restarts > 0)
-  if (back.length === 0) return "nothing came back after exiting"
-  return back
-    .slice(0, 3)
-    .map((row) => `${row.name} ×${row.restarts}`)
-    .join(" · ")
-}
-
-function changeHint(changes: DockerEvent[]) {
-  if (changes.length === 0) return "nothing was created or removed"
-  const count = (test: (e: DockerEvent) => boolean) => changes.filter(test).length
-  const pulled = count((e) => e.action === "pull")
-  const created = count((e) => e.action === "create")
-  const removed = count((e) => e.action === "destroy" || e.action === "delete")
-  return [
-    pulled > 0 && `${pulled} pulled`,
-    created > 0 && `${created} created`,
-    removed > 0 && `${removed} removed`,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+/**
+ * The four readings as chips in the containers' head, each counting what it
+ * narrows the page to. A kind with nothing in the window has no chip, unless
+ * it is the one chosen, so the reader can let it go.
+ */
+function ReadingChips({
+  counts,
+  reading,
+  onReading,
+}: {
+  counts: Record<EventReading, number>
+  reading: EventReading | ""
+  onReading: (reading: EventReading) => void
+}) {
+  const kinds = (Object.keys(READING_LABEL) as EventReading[]).filter(
+    (kind) => counts[kind] > 0 || reading === kind,
+  )
+  if (kinds.length === 0) return null
+  return (
+    // Wrapped on a phone rather than scrolled sideways, as the Networks
+    // page's owner chips are: four chips are two short lines, and a scrolled
+    // strip cut the last one off at the panel's edge. Not out of the gutter
+    // (`bleed={false}`: the panel's head has none to reach into), so no
+    // chip's press box reaches into one either; the lines 16px apart, so the
+    // 44px press boxes a finger gets meet rather than overlap, and the
+    // strip's own vertical room is left to it, where its press boxes live.
+    <ChipStrip
+      role="group"
+      aria-label="Outcome"
+      bleed={false}
+      className="mr-auto max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+    >
+      {kinds.map((kind) => (
+        <FilterChip
+          key={kind}
+          selected={reading === kind}
+          title={READING_TITLE[kind]}
+          onClick={() => onReading(kind)}
+        >
+          {READING_LABEL[kind]}
+          <ChipCount className={cn(kind === "failures" && counts[kind] > 0 && "text-destructive")}>
+            {counts[kind]}
+          </ChipCount>
+        </FilterChip>
+      ))}
+    </ChipStrip>
+  )
 }
 
 /**

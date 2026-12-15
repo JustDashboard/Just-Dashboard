@@ -10,6 +10,7 @@ import type {
 } from "@/lib/types"
 import { sentence, terminalLabel } from "@/components/deploy/vocabulary"
 import { PACKAGE_MANAGER_LABELS } from "@/components/deploy/deployment-defaults"
+import { recordHref } from "@/components/deploy/settings/dns-record-model"
 
 /**
  * Every cause the server can name, in a few words — the same vocabulary as
@@ -270,11 +271,11 @@ export function fixTarget(
 ): { href: string; label: string } | undefined {
   const base = `/deploy/${projectId}/settings`
   const field = fix.field
-  // A domain's missing record, which saved DNS credentials can write: the
-  // Domains settings open on its sheet, whose button is the same words.
+  // A domain's missing record, which saved DNS credentials can write: its
+  // record page, whose button is the same words.
   if (fix.kind === "dns_record" && field.startsWith("domains.")) {
-    const record = new URLSearchParams({ record: fix.value || field.slice("domains.".length) })
-    return { href: `${base}/domains?${record}`, label: "Create the record" }
+    const name = fix.value || field.slice("domains.".length)
+    return { href: recordHref(projectId, name), label: "Create the record" }
   }
   if (field.startsWith("variables.")) {
     const name = field.slice("variables.".length)

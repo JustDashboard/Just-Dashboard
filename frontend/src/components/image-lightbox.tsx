@@ -220,7 +220,7 @@ function Picture({ image, missingNote }: { image: LightboxImage; missingNote: st
         {/* A data address or our own route, already sized. Zooming is the
             pointer's for now: a keyboard reads the picture at the size it
             fits (audit FE-15, left open). */}
-        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- a data address or our own route; zoom is the pointer's (FE-15) */}
         <img
           src={shown}
           alt={image.alt}
@@ -267,7 +267,7 @@ function Picture({ image, missingNote }: { image: LightboxImage; missingNote: st
         {shown && (
           // A data address or our own route, already sized; zooming is the
           // pointer's for now, as on the zoomed picture above.
-          // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+          // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- a data address or our own route; zoom is the pointer's (FE-15)
           <img
             ref={picture}
             src={shown}

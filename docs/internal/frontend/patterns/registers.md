@@ -84,6 +84,7 @@ the reader through it.
 | `/databases/[id]/import` — bring a database over from another server | **Flow** | A sequence with an outcome: which server it is on now, how it should come over, and — for a replication — when to cut over, ending in a database here. The spine is taken from the import the server keeps, so a reload, or the next day, finds it where it was. |
 | A database's Data, Query, Schema, Diagram and Logs | Reading, as a workbench | The reader works rather than scrolls, so the page is one surface held to the window, on the sheet's edges with no frame of its own (`<Page fill>` through `SectionFrame`, which takes the fact from the engine registry). A workbench is a layout of this register (§2), not a third one: same grounds, same type ladder, no flow panel. |
 | The server map (`/map`), and the databases map (`/databases/map`) on the same canvas with one diagram for each database | Reading, as a workbench | The reader arrives to find out what each thing the server runs is made of and wired to. One surface held to the window (`<Page fill="workspace">`), the rail of systems, a canvas and its inspector side by side on the sheet's edges with hairlines between them, the way a database's Diagram is. Each system is its own diagram in a hairlined frame on a ground a step up from the canvas's, and its boxes are the product's own vocabulary — a `ProductLogo` tile, the name, a `Status` dot and word, the eyebrow voice for the kind — given, at the operator's request in 0.8.2, a workflow editor's wiring and an outline per kind: the deployment is the large card, where traffic arrives is rounded on its left like a trigger, a database is a cylinder, a volume a disk, a web container wears a browser's bar, a proxy is cut to a gateway's point, and what hangs under a box (its checkout, its logs, a certificate) is a round sub-node on a dashed line from a labelled port. No shadow, glow or gradient comes with them: the outline is a border and a step of ground, a state is a `rule-*` edge and the dot, and the chosen box's lines are the brand's blue with the §2 pulse travelling them where both ends are up. *Open* in the inspector is the surface's one command face, as is the button a tap floats on a phone, where the canvas is alone and edge to edge, and *Deploy a project* on a server with nothing to draw. No toolbar or minimap: the inspector's toggle and full screen float on the canvas, beside the panel they work. |
+| `/backups/new` — a new backup | **Flow** | Three questions with an outcome: what to back up, where the copies go, when it runs, ending in the one command that creates the job. Each is one focused surface with a default that works, and the column beside it says what the answers add up to. A job's settings (`/backups/[job]/edit`) are a reading page: a settings column under the save bar. |
 | `/databases/new` — add a database | **Flow** | A question with an outcome: which database, started here or connected, ending in the one command that does it. The section's other flow page is Import. |
 | Any page with a run of *choices* on it | either | The register is about the page; the lit choice is about the thing. A reading page with a picker on it — the generators on a database's Generate page — gets the edge on that picker and changes in no other way. |
 | `/deploy/new` — Configure | **Flow** | Step two of three, ending in the one command that creates the project. Each of its four screens is the run page's rail and inspector before the run: the plan read down a rail beside the one focused surface holding the step's fields. |
@@ -141,9 +142,10 @@ Each of these is bought against a specific failure, and each is the smallest thi
   kind — twenty-two repositories, a page of image tags. The split is load-bearing: a three-column
   grid of twenty-two 13px names is a wall, and a flat row is the listing this register exists to stop
   a decision from looking like. Both keep §12's shape — the title is a real `<button>` carrying the
-  verb in its accessible name, the surrounding press is a convenience for the pointer — and add the
-  two things a reading row does not have: an arrow that is always drawn, and an edge that answers the
-  pointer.
+  verb in its accessible name, the surrounding press is a convenience for the pointer — and add
+  the thing a reading row does not have: an edge that answers the pointer. They drew an arrow at the
+  end too until the operator took it off every card and row (the standard's *No arrow on a card*,
+  14 Dec 2026).
 - **The lit edge.** `ui/spotlight-border.tsx` turns a card's whole one-pixel border from its own
   `--border` to `--flow-lit` while the pointer is on the card, with `transition-colors` and nothing
   else; a selected card keeps its full `--brand` edge. It began as Magic UI's `magic-card` with the
@@ -197,8 +199,8 @@ reading page is revamped:
   and since 0.9.2 the overview names five containers as cards you open (`ChoiceRow`, with the lit
   edge): five are entered rather than read down columns, and the table of every container is
   `/docker/containers`'s;
-- a **figure** is still a `StatTile` (§15 pass 2) in either register, with two pages excepted: a
-  project's Overview, below, and since 0.8.7 the host's (§15).
+- a **figure** is a `ReadingLine` or a sentence (§15 pass 2) in either register; since 14 Dec 2026
+  (#724) the one row of `StatTile`s left is the Security pages' day counts.
 
 A page that is mostly readings with one run of choices in it takes the edge on that one run. That is
 the honest answer to "use it everywhere": everywhere something is picked.
@@ -251,8 +253,9 @@ a new block on this page takes it too:
   lines and the sleeping block's strip keep one height and one place whether there is a reading or not
   (`deploy-rollback-watch.spec.ts` and `deploy-sleep.spec.ts` measure both at 1280 and 390).
 
-The Deployments tab's history and every other page but the host Overview keep `StatTile`: this is
-the two Overviews' register of speech, not a retirement of the figure.
+The Overviews' register of speech became every reading page's on 14 Dec 2026 (#724): the last rows
+of `StatTile`s (Metrics, a container's, a network's, a process's, Runtime, a log's Insights) are
+reading lines too, and only the Security pages' day counts keep tiles.
 
 ### What register B does not get
 

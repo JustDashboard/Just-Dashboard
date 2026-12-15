@@ -208,6 +208,10 @@ func (j *changeJournal) save() error {
 	return writeChangeJournal(filepath.Join(j.Paths.Dir, recoveryFile), append(b, '\n'), 0o600)
 }
 
+// Settled says the change is finished: confirmed, saved or put back. Until
+// then its watchdog may still restore the files it snapshotted.
+func (c *ChangeStatus) Settled() bool { return changeTerminal(c.Phase) }
+
 func changeTerminal(phase string) bool {
 	return phase == "saved" || phase == "confirmed" || phase == "recovered" || phase == "boot_degraded"
 }
@@ -359,12 +363,6 @@ func (s *Service) installRecoveryBinary(ctx context.Context) error {
 // cannot recover a later change because the random journal ID must match.
 func RecoverNetwork(ctx context.Context, dir, id string) error {
 	return recoverNetwork(ctx, dir, id, false)
-}
-
-// RecoverNetworkBoot runs after native network owners have restored their
-// devices, but before the dashboard's ordinary boot restoration begins.
-func RecoverNetworkBoot(ctx context.Context, dir, id string) error {
-	return recoverNetwork(ctx, dir, id, true)
 }
 
 func recoverNetwork(ctx context.Context, dir, id string, boot bool) error {

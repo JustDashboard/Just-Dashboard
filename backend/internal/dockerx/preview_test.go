@@ -42,7 +42,7 @@ func previewFor(t *testing.T, before, after string, running ...ComposeService) *
 	if before != "" {
 		prev = &StackDeployment{Config: before, CreatedAt: time.Now().Add(-time.Hour)}
 	}
-	return (&Client{}).PreviewDeploy(context.Background(), st, after, prev, "up")
+	return (&Client{}).PreviewDeploy(context.Background(), st, after, prev, "up", PreviewFacts{})
 }
 
 func TestPreviewNamesOnlyWhatChanged(t *testing.T) {

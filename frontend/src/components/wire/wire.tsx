@@ -6,12 +6,10 @@ import { cn } from "@/lib/utils"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 
 /**
- * The parts of a wiring picture: two or more things and the lines between
- * them, drawn with `ui/animated-beam` from the marks' own positions. The
- * Credentials page draws the GitHub App this way, the run page draws the
- * release path, the overview draws the way a request reaches the project and
- * Notifications draws where an outcome goes — one vocabulary, so a reader who
- * has understood one of them has understood the others.
+ * Marks and the parts they stand in. Since #721 the only picture drawn with
+ * them is a project Overview's chain (`deploy/project-wiring.tsx`), with its
+ * lines from `ui/animated-beam`; everywhere else they are marks and tiles in
+ * rows and lines, which is not a diagram.
  *
  * A node is a mark with a name and a line of detail beside it. `align` says
  * which side of the mark the text sits on when the picture is wide, so the
@@ -194,9 +192,7 @@ export function WireHost({
     <span
       className={cn(
         "flex shrink-0 border border-rule-brand bg-background",
-        // The large frame is concentric with the tile-lg mark inside its 3px
-        // and so a step past the ladder.
-        // eslint-disable-next-line design-system/tokens
+        // eslint-disable-next-line design-system/tokens -- concentric with the tile-lg mark inside its 3px, a step past the ladder
         size === "lg" && "rounded-[1.125rem] p-[3px]",
         size === "md" && "rounded-tile-lg p-[2px]",
         size === "sm" && "rounded-xl p-[2px]",
@@ -232,8 +228,7 @@ const GLYPH_SIZE = { lg: "[&>svg]:size-5", md: "[&>svg]:size-4", sm: "[&>svg]:si
  * product names — the ring holds that mark faded and grey, at the size it will
  * have once it exists, with a + in its corner: "add Slack" is read before a
  * word is, where a ring holding only a + said "add something". The dashed
- * line and the + still say it is not added; `WireLink` brings its colour back
- * under the pointer.
+ * line and the + still say it is not added.
  */
 export function WirePlaceholder({
   size = "lg",
@@ -274,59 +269,5 @@ export function WirePlaceholder({
         </span>
       )}
     </span>
-  )
-}
-
-// Under the pointer a placeholder's faded product takes its colour back: the
-// answer to hover is colour, never movement (§11).
-const LINK =
-  "rounded-full focus-ring transition-colors hover:text-foreground hover:[&_img]:opacity-100 hover:[&_img]:grayscale-0 focus-visible:[&_img]:opacity-100 focus-visible:[&_img]:grayscale-0"
-
-/** A wrapper that is a link when there is somewhere to go. */
-export function WireLink({
-  href,
-  label,
-  onClick,
-  children,
-}: {
-  href?: string
-  label: string
-  onClick?: () => void
-  children: React.ReactNode
-}) {
-  if (onClick)
-    return (
-      <button type="button" onClick={onClick} aria-label={label} className={LINK}>
-        {children}
-      </button>
-    )
-  if (!href) return <>{children}</>
-  return (
-    <a href={href} target="_blank" rel="noreferrer" aria-label={label} className={LINK}>
-      {children}
-    </a>
-  )
-}
-
-/** A caption written along a line, above or below it. */
-export function WireLabel({
-  lit,
-  className,
-  children,
-}: {
-  lit: boolean
-  className?: string
-  children: React.ReactNode
-}) {
-  return (
-    <p
-      className={cn(
-        "absolute inset-x-0 text-center text-micro font-medium tracking-[0.06em] whitespace-nowrap uppercase",
-        lit ? "text-brand" : "text-muted-foreground",
-        className,
-      )}
-    >
-      {children}
-    </p>
   )
 }

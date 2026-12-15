@@ -598,7 +598,7 @@ function Picture({ label, src }: { label: string; src?: string }) {
       </figcaption>
       <div className="flex min-h-0 flex-1 items-center justify-center p-3">
         {src ? (
-          // eslint-disable-next-line @next/next/no-img-element
+          // eslint-disable-next-line @next/next/no-img-element -- a file's bytes from the dashboard's API, behind the session: nothing for next/image
           <img src={src} alt={label} className="max-h-full max-w-full object-contain" />
         ) : (
           <span className="text-hint text-muted-foreground">No file here now</span>

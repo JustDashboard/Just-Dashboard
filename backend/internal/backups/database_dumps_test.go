@@ -142,14 +142,14 @@ func TestBackupCapturesNativeDatabaseDumpsBesideFilesAndRestoresThem(t *testing.
 func TestBackupFailsWhenADatabaseDumpFails(t *testing.T) {
 	dumper := &fakeDumper{
 		content: map[int64]string{7: "ok"}, failOn: 9,
-		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres"}, 9: {ID: 9, Name: "crm", Driver: "postgres"}},
+		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop"}, 9: {ID: 9, Name: "crm", Driver: "postgres", Database: "crm"}},
 	}
 	_, runner, job := dumpFixture(t, dumper, []int64{7, 9})
 	run, err := runner.Execute(t.Context(), job.ID, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.Status != StatusFailed || !strings.Contains(run.Log, "database dump for connection 9 failed: pg_dump: connection refused") {
+	if run.Status != StatusFailed || !strings.Contains(run.Log, "the dump of crm (connection 9) failed: pg_dump: connection refused") {
 		t.Fatalf("a failed dump did not fail the run: %+v", run)
 	}
 	if run.Manifest != nil && run.Manifest.Complete {
@@ -224,7 +224,7 @@ func TestNativeDumpOnlyJobRunsAndRestoresWithoutFilesystemSources(t *testing.T) 
 }
 
 func TestBackupJobRefusesUnknownOrDuplicateDatabaseDumps(t *testing.T) {
-	dumper := &fakeDumper{described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop"}}}
+	dumper := &fakeDumper{described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop"}}}
 	db, err := storetest.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestBackupJobRefusesUnknownOrDuplicateDatabaseDumps(t *testing.T) {
 func TestLastDatabaseDumpsIsTheNewestRunHoldingEachDump(t *testing.T) {
 	dumper := &fakeDumper{
 		content:   map[int64]string{7: "PGDMP shop rows", 9: "PGDMP crm rows"},
-		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres"}, 9: {ID: 9, Name: "crm", Driver: "mysql"}},
+		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop"}, 9: {ID: 9, Name: "crm", Driver: "mysql", Database: "crm"}},
 	}
 	s, runner, job := dumpFixture(t, dumper, []int64{7, 9})
 	ctx := t.Context()
@@ -321,7 +321,7 @@ func TestLastDatabaseDumpsIsTheNewestRunHoldingEachDump(t *testing.T) {
 func TestLatestDatabaseDumpIsTheNewestSuccessfulRunHoldingIt(t *testing.T) {
 	dumper := &fakeDumper{
 		content:   map[int64]string{7: "PGDMP shop rows", 9: "PGDMP crm rows"},
-		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres"}, 9: {ID: 9, Name: "crm", Driver: "mysql"}},
+		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop"}, 9: {ID: 9, Name: "crm", Driver: "mysql", Database: "crm"}},
 	}
 	s, runner, job := dumpFixture(t, dumper, []int64{7, 9})
 	ctx := t.Context()

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
 	"github.com/pquerna/otp/totp"
@@ -104,6 +106,7 @@ func newClient(t *testing.T) (*client, *Server) {
 // nginx. A module that is simply absent must produce information, not a 500.
 func TestSecurityReadRoutesSurviveABareHost(t *testing.T) {
 	c, _ := newClient(t)
+	bareHostForTest(t)
 	for _, path := range []string{
 		"/api/v1/security/services",
 		"/api/v1/firewall/",
@@ -244,6 +247,10 @@ func TestSecurityDestructiveRoutesDoNotRequirePhrases(t *testing.T) {
 		// worth papering over with a bigger budget.
 		t.Run(tc.path, func(t *testing.T) {
 			c, _ := newClient(t)
+			// A bare host: on this machine these reset its firewall, denied
+			// its inbound traffic, changed its sshd and revoked a
+			// certificate, as far as the test's privileges reached.
+			bareHostForTest(t)
 			w := c.do(tc.method, tc.path, tc.body, nil)
 			if w.Code == http.StatusPreconditionRequired || w.Code == http.StatusPreconditionFailed {
 				t.Fatalf("route asked for a phrase: %d %s", w.Code, w.Body.String())
@@ -264,9 +271,15 @@ func TestRecoverableSecurityRoutesDoNotDemandAPhrase(t *testing.T) {
 		{http.MethodDelete, "/api/v1/proxy/streams/example", ``},
 		{http.MethodDelete, "/api/v1/proxy/auth-files/staging", ``},
 		{http.MethodPost, "/api/v1/ssh-sessions/4242/disconnect", `{}`},
+		// The same login named by logind's id, for one whose leader has gone.
+		{http.MethodPost, "/api/v1/ssh-sessions/logind/c4242/disconnect", `{}`},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			c, _ := newClient(t)
+			// The session list is a stand-in: on this machine's own, a login
+			// whose leader happened to be 4242, or named c4242, would have
+			// been ended.
+			bareHostForTest(t)
 			w := c.do(tc.method, tc.path, tc.body, nil)
 			if w.Code == http.StatusPreconditionRequired || w.Code == http.StatusPreconditionFailed {
 				t.Fatalf("route asked for a typed phrase: %d %s", w.Code, strings.TrimSpace(w.Body.String()))
@@ -280,6 +293,8 @@ func TestRecoverableSecurityRoutesDoNotDemandAPhrase(t *testing.T) {
 // notice. Discovered by a test that ran a table of them against one session.
 func TestDestructiveRoutesShareATighterBudget(t *testing.T) {
 	c, _ := newClient(t)
+	// Sixty deletes of rule 1: never against this machine's firewall.
+	bareHostForTest(t)
 	limited := false
 	for i := 0; i < 60; i++ {
 		w := c.do(http.MethodDelete, "/api/v1/firewall/rules/1", "", nil)
@@ -302,16 +317,13 @@ func TestDestructiveRoutesShareATighterBudget(t *testing.T) {
 // has to hold at the HTTP layer rather than only in the package.
 func TestSSHApplyRefusesACertainLockout(t *testing.T) {
 	c, _ := newClient(t)
+	// A stand-in sshd, not this machine's: the guard is what refuses.
+	boundaryHostFromDistroForTest(t, "ubuntu-24.04")
 	w := c.do(http.MethodPost, "/api/v1/ssh/config",
 		`{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`,
 		map[string]string{"X-Confirm": "change ssh"})
-	// Either the guard refused it (409) or this machine has no sshd at all
-	// (400). What must never happen is the change going through.
-	if w.Code != http.StatusConflict && w.Code != http.StatusBadRequest {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "would_lock_you_out") {
 		t.Fatalf("got %d: %s", w.Code, w.Body.String())
-	}
-	if w.Code == http.StatusConflict && !strings.Contains(w.Body.String(), "would_lock_you_out") {
-		t.Fatalf("refused for the wrong reason: %s", w.Body.String())
 	}
 }
 
@@ -321,6 +333,7 @@ func TestSSHApplyRefusesACertainLockout(t *testing.T) {
 // so nothing here can reach a real sshd.
 func TestPendingSSHApplyNeedsAnAdministratorSession(t *testing.T) {
 	c, s := newClient(t)
+	boundaryHostForTest(t, "", nil)
 	body := `{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`
 	if w := c.do(http.MethodPost, "/api/v1/ssh/config", body,
 		map[string]string{"X-JD-Network-Apply": "later"}); w.Code != http.StatusBadRequest {
@@ -344,6 +357,51 @@ func TestPendingSSHApplyNeedsAnAdministratorSession(t *testing.T) {
 	})
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "session_required") {
 		t.Fatalf("token pending apply=%d %s", w.Code, w.Body.String())
+	}
+}
+
+// A pending SSH change's watchdog restores its snapshot unless confirmed, so
+// an immediate save written on top of it would be undone with it after its
+// job said done: it is refused while that change waits. The body is one the
+// lockout guard refuses too, so nothing here can reach a real sshd.
+func TestImmediateSSHApplyWaitsForAPendingSSHChange(t *testing.T) {
+	c, s := newClient(t)
+	original := s.modules.network
+	t.Cleanup(func() { s.modules.network = original })
+	dir := t.TempDir()
+	paths := netx.Paths{Dir: filepath.Join(dir, "network"), Sysctl: filepath.Join(dir, "sysctl"), Unit: filepath.Join(dir, "unit")}
+	if err := os.MkdirAll(paths.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.modules.network = netx.New(netx.Options{Paths: paths})
+	body := `{"settings":{"passwordauthentication":"no","pubkeyauthentication":"no"}}`
+	for _, tc := range []struct {
+		phase, subsystem string
+		refused          bool
+		says             string
+	}{
+		{"awaiting_confirmation", "sshd", true, "waiting for confirmation"},
+		{"begun", "sshd", true, "being applied or put back"},
+		{"prepared", "sshd", true, "being applied or put back"},
+		{"recovering", "sshd", true, "being applied or put back"},
+		// Put back only in part, the host restores it again at every boot,
+		// so the way out is the restore, and the refusal says where.
+		{"degraded", "sshd", true, "Restore it again from the notice"},
+		{"confirmed", "sshd", false, ""},
+		{"recovered", "sshd", false, ""},
+		{"awaiting_confirmation", "", false, ""},
+	} {
+		j := map[string]any{"id": "ssh-one", "phase": tc.phase, "subsystem": tc.subsystem, "generation": strings.Repeat("a", 64),
+			"updatedAt": time.Now(), "watchdog": "armed", "ownerUserId": int64(7), "expiresAt": time.Now().Add(time.Minute),
+			"paths": paths, "files": []any{}, "commands": []any{}}
+		b, _ := json.Marshal(j)
+		if err := os.WriteFile(filepath.Join(paths.Dir, "change.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w := c.do(http.MethodPost, "/api/v1/ssh/config", body, map[string]string{"X-Confirm": "change ssh"})
+		if refused := strings.Contains(w.Body.String(), "ssh_change_pending"); refused != tc.refused || (refused && (w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), tc.says))) {
+			t.Fatalf("%s/%q: %d %s", tc.phase, tc.subsystem, w.Code, w.Body.String())
+		}
 	}
 }
 
@@ -440,6 +498,7 @@ func TestSiteSpecRoundTripsThroughTheAPI(t *testing.T) {
 // failing in a way the UI renders as broken.
 func TestCertbotReportsItselfUnavailable(t *testing.T) {
 	c, _ := newClient(t)
+	bareHostForTest(t)
 	w := c.do(http.MethodGet, "/api/v1/certificates/certbot", "", nil)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Skipf("certbot appears to be installed here (%d)", w.Code)
@@ -532,6 +591,8 @@ func TestUpdatesReportIsHonestAboutTheManager(t *testing.T) {
 // delete. What the host's firewall then says is its own business; a machine
 // with none answers 501 and that is a complete answer.
 func TestFirewallRuleEditIsMountedAndNeedsNoPhrase(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
 	c, _ := newClient(t)
 	w := c.do(http.MethodPut, "/api/v1/firewall/rules/2", `{"action":"allow","port":"8443","protocol":"tcp"}`, nil)
 	switch w.Code {
@@ -558,6 +619,7 @@ func TestFirewallRuleEditIsMountedAndNeedsNoPhrase(t *testing.T) {
 // the list was simply always empty.
 func TestSessionListAndDisconnectCoexist(t *testing.T) {
 	c, _ := newClient(t)
+	loginsBareHost(t)
 	// Both spellings, because the page asks without the trailing slash and chi
 	// routes a mounted subrouter's "/" for either.
 	for _, path := range []string{"/api/v1/ssh-sessions", "/api/v1/ssh-sessions/"} {
@@ -571,9 +633,13 @@ func TestSessionListAndDisconnectCoexist(t *testing.T) {
 		}
 	}
 	// And the sibling still answers rather than having been displaced in turn.
-	w := c.do(http.MethodPost, "/api/v1/ssh-sessions/4242/disconnect", "{}", nil)
-	if w.Code == http.StatusNotFound {
-		t.Fatal("the disconnect route is not mounted")
+	// Process 1 is refused before anything on the host is read or signalled,
+	// so the route's own 400 proves it is mounted without ending a real login
+	// (an unknown pid now answers 404 session_not_found, which would read the
+	// same as an unmounted route).
+	w := c.do(http.MethodPost, "/api/v1/ssh-sessions/1/disconnect", "{}", nil)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("the disconnect route did not answer for itself: %d %s", w.Code, strings.TrimSpace(w.Body.String()))
 	}
 }
 
@@ -582,6 +648,7 @@ func TestSessionListAndDisconnectCoexist(t *testing.T) {
 // admin gets either the summary or the honest "no record on this host".
 func TestFailedLoginSummaryIsAdminOnly(t *testing.T) {
 	s := testServer(t)
+	loginsBareHost(t)
 	viewer := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "viewer", auth.RoleReadOnly)}
 	if w := viewer.do(http.MethodGet, "/api/v1/logins/attackers", "", nil); w.Code != http.StatusForbidden {
 		t.Fatalf("readonly read the attackers summary: %d %s", w.Code, w.Body.String())
@@ -610,6 +677,7 @@ func TestFailedLoginSummaryIsAdminOnly(t *testing.T) {
 // GET, so asking is never audited as a change.
 func TestAccessBoundaryAndItsCheckAreReads(t *testing.T) {
 	c, _ := newClient(t)
+	boundaryHostForTest(t, "", nil)
 	w := c.do(http.MethodGet, "/api/v1/security/boundary", "", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("boundary=%d %s", w.Code, w.Body.String())
@@ -630,15 +698,73 @@ func TestAccessBoundaryAndItsCheckAreReads(t *testing.T) {
 // A ban that refuses a network the allowlist admits is refused until the
 // request says the operator saw it. The refusal comes before fail2ban is
 // asked anything, so no host is touched.
+// A jail's name in the address never names one of fail2ban's own sections
+// ([DEFAULT] in the drop-in would set every jail) or starts with a dash or a
+// dot, and is refused by every fail2ban mutation before the host's client is
+// run: this machine may have one.
+func TestFail2banMutationsRefuseAReservedJailBeforeTheHost(t *testing.T) {
+	// The boundary is read here: never this machine's sshd, ss or Tailscale.
+	boundaryHostForTest(t, "", nil)
+	c, _ := newClient(t)
+	routes := map[string]string{
+		"ban":       `{"ip":"203.0.113.9"}`,
+		"unban":     `{"ip":"203.0.113.9"}`,
+		"config":    `{"params":{"bantime":600}}`,
+		"ignore":    `{"ip":"203.0.113.9","add":true}`,
+		"journal":   `{}`,
+		"unban-all": `{}`,
+	}
+	for _, jail := range []string{"DEFAULT", "includes", "-x", ".hidden"} {
+		for route, body := range routes {
+			w := c.do(http.MethodPost, "/api/v1/fail2ban/"+jail+"/"+route, body, nil)
+			if w.Code < 400 || w.Code >= 500 || !strings.Contains(w.Body.String(), "invalid jail name") {
+				t.Errorf("%s %s = %d %s", jail, route, w.Code, strings.TrimSpace(w.Body.String()))
+			}
+		}
+	}
+}
+
+// A journal switch that failed but was kept (written, the jail still not
+// running) is audited with the file it wrote, not as a bare failure that
+// reads as nothing changed; so is one put back, and one left written because
+// it could not be put back. One refused before its write names no file.
+func TestJournalSwitchAuditNamesAFileItKept(t *testing.T) {
+	const file = "/etc/fail2ban/jail.d/99-just-dashboard.local"
+	for undo, want := range map[string]string{netsec.JournalPutBack: "put_back", netsec.JournalLeft: "written_not_put_back"} {
+		got := journalAudit(&netsec.JournalResult{File: file, Reloaded: true, Undo: undo}, errors.New("sshd did not reload onto the journal"))
+		if got["result"] != want || got["file"] != file {
+			t.Errorf("%s: %v", undo, got)
+		}
+	}
+	kept := journalAudit(&netsec.JournalResult{File: "/etc/fail2ban/jail.d/99-just-dashboard.local", Restarted: true}, errors.New("written, but sshd is not running"))
+	if kept["result"] != "written_not_running" || kept["file"] != "/etc/fail2ban/jail.d/99-just-dashboard.local" || kept["restarted"] != true {
+		t.Errorf("kept: %v", kept)
+	}
+	refused := journalAudit(nil, errors.New("no python3-systemd"))
+	if _, ok := refused["file"]; ok || refused["result"] != "failed" {
+		t.Errorf("refused: %v", refused)
+	}
+	done := journalAudit(&netsec.JournalResult{File: "/etc/fail2ban/jail.d/99-just-dashboard.local", Reloaded: true}, nil)
+	if _, ok := done["result"]; ok || done["reloaded"] != true {
+		t.Errorf("done: %v", done)
+	}
+}
+
 func TestABanInsideTheAllowlistNeedsAcknowledgement(t *testing.T) {
 	s := testServer(t)
 	_, office, _ := net.ParseCIDR("10.20.0.0/16")
 	s.Cfg.AllowedCIDRs = append(s.Cfg.AllowedCIDRs, office)
 	c := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	boundaryHostForTest(t, "", nil)
 	w := c.do(http.MethodPost, "/api/v1/fail2ban/sshd/ban", `{"ip":"10.20.4.4"}`, nil)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") ||
 		!strings.Contains(w.Body.String(), "10.20.0.0/16") {
 		t.Fatalf("unacknowledged ban=%d %s", w.Code, w.Body.String())
+	}
+	// A network is a jail's to ban too, and is judged the same way.
+	w = c.do(http.MethodPost, "/api/v1/fail2ban/sshd/ban", `{"ip":"10.20.0.0/24"}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") {
+		t.Fatalf("unacknowledged network ban=%d %s", w.Code, w.Body.String())
 	}
 	w = c.do(http.MethodPost, "/api/v1/security/crowdsec/decisions", `{"value":"10.20.0.0/24","duration":"4h"}`, nil)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") {

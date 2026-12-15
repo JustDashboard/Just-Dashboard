@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { percent, plural, relativeTime, timestamp } from "@/lib/format"
+import { duration, percent, plural, relativeTime, timestamp } from "@/lib/format"
 import { perMinute } from "@/lib/requests"
 import { cn } from "@/lib/utils"
 import type {
@@ -25,13 +25,12 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { ProjectMark } from "@/components/project-mark"
 import { useProjectStart, useProjectVerbs } from "@/components/deploy/project-verbs"
 import { MiniReleasePath } from "@/components/deploy/run-pipeline"
-import { RunActorMark, RunStrip } from "@/components/deploy/run-marks"
+import { RunActorMark, DeploymentRuns } from "@/components/deploy/run-marks"
 import {
   ProjectStatus,
   RUN_LABELS,
   WORKLOAD_LABELS,
   deploymentURL,
-  formatDuration,
   hostOf,
   operationLabel,
   projectState,
@@ -184,7 +183,7 @@ export function runClock(
 ) {
   return work?.queuePosition
     ? `Queue ${work.queuePosition}`
-    : formatDuration(runDurationSeconds(run, now))
+    : duration(runDurationSeconds(run, now))
 }
 
 /**
@@ -498,7 +497,7 @@ export function ProjectCard({
                 <InFlight deployment={deployment} work={work} now={now} />
               ) : (
                 <>
-                  {recent.length > 0 && <RunStrip runs={recent.slice(0, 14)} />}
+                  {recent.length > 0 && <DeploymentRuns runs={recent.slice(0, 14)} />}
                   <LastActivity deployment={deployment} />
                 </>
               )}

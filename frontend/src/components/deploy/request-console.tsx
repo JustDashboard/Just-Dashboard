@@ -116,6 +116,7 @@ export function RequestConsole({
   outputFor,
   traceLink,
   renderInline,
+  originOf,
   selected,
   onSelect,
   paging,
@@ -160,6 +161,12 @@ export function RequestConsole({
    * that is open.
    */
   renderInline?: (entry: RequestEntry) => React.ReactNode
+  /**
+   * Which site answered, in a record read across several: a column after the
+   * time at a desk, and the first of a phone row's facts. A record of one
+   * route gives none, and the rows have no such column.
+   */
+  originOf?: (entry: RequestEntry) => string | undefined
   /**
    * The request the page's inspector shows. Given `onSelect`, a
    * row is pressed to inspect it beside the list rather than to open under
@@ -284,6 +291,9 @@ export function RequestConsole({
               // pressed against the band's top edge.
               <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
                 <span className="w-16 shrink-0">Time</span>
+                {/* The origin's column, as wide as its cells: without it every
+                    heading after Time stood one column to the left of its figures. */}
+                {originOf && <span className="hidden w-44 shrink-0 md:block">Site</span>}
                 <span className="w-12 shrink-0">Method</span>
                 <span className="w-9 shrink-0 text-right">Code</span>
                 {latencyKnown && <span className="w-20 shrink-0 text-right">Took</span>}
@@ -349,6 +359,15 @@ export function RequestConsole({
                       >
                         {clock(entry.time)}
                       </span>
+                      {originOf && (
+                        <span
+                          data-slot="request-origin"
+                          title={originOf(entry)}
+                          className="hidden w-44 shrink-0 truncate text-muted-foreground md:block"
+                        >
+                          {originOf(entry) ?? "—"}
+                        </span>
+                      )}
                       <MethodWord
                         method={entry.method}
                         plain={plain}
@@ -398,6 +417,9 @@ export function RequestConsole({
                           className="pl-12 font-sans text-hint text-muted-foreground"
                         >
                           <Fact className="numeric shrink-0">{clock(entry.time)}</Fact>
+                          {originOf?.(entry) && (
+                            <Fact className="min-w-0 truncate">{originOf(entry)}</Fact>
+                          )}
                           <Fact>
                             <MethodWord method={entry.method} plain={plain} className="shrink-0" />
                           </Fact>

@@ -53,13 +53,13 @@ for (const admin of [false, true]) {
     })
     await page.goto("/docker/stacks")
     await expect(
-      page.getByRole("link", { name: "Open permission-test", exact: true }),
+      page.getByRole("button", { name: "permission-test", exact: true }).first(),
     ).toBeVisible()
     await expect(page.getByRole("button", { name: "Create stack", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
     // A stack is a page of its own, so its controls are checked there.
-    await page.getByRole("link", { name: "Open permission-test", exact: true }).click()
+    await page.getByRole("button", { name: "permission-test", exact: true }).first().click()
     await page.waitForURL(/\/docker\/stacks\/permission-test$/)
     const panel = page.getByRole("main")
     await expect(panel.locator("[data-workspace-item='worker']")).toBeVisible()
@@ -69,22 +69,24 @@ for (const admin of [false, true]) {
     // A service's compose verbs are in its row's menu, and only for administrators.
     await panel.getByRole("button", { name: "More actions for web", exact: true }).click()
     await expect(page.getByRole("menuitem", { name: "Logs", exact: true })).toBeVisible()
-    await expect(page.getByRole("menuitem", { name: "Recreate service", exact: true })).toHaveCount(
+    await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
     await page.keyboard.press("Escape")
-    await expect(panel.getByRole("button", { name: "Create it", exact: true })).toHaveCount(
+    await expect(panel.getByRole("button", { name: "Create", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
-    if (!admin) await expect(panel.getByText("Administrator access required")).toBeVisible()
-    await panel.getByRole("tab", { name: "Compose file", exact: true }).click()
+    // Why the page holds no compose verb is the line's Read-only fact, on hover.
+    const readOnly = panel.locator("[data-slot=host-identity]").getByTitle(/Only an administrator/)
+    if (admin) await expect(readOnly).toHaveCount(0)
+    else await expect(readOnly).toHaveText("Read-only")
+    await panel.getByRole("tab", { name: "Compose", exact: true }).click()
     await expect(panel.getByText(stack.configPath, { exact: true })).toBeVisible()
-    await expect(panel.getByRole("button", { name: "Check", exact: true })).toHaveCount(
+    await expect(panel.getByRole("button", { name: "Validate", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
-    await expect(panel.getByRole("button", { name: "Save", exact: true })).toHaveCount(
-      admin ? 1 : 0,
-    )
+    // Save is drawn only over a draft, and only an administrator's editor takes one.
+    await expect(panel.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
     expect(mutations).toEqual([])
   })
 }

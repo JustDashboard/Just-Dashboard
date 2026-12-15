@@ -340,7 +340,9 @@ func (iw *indexWalker) walk(root string) error {
 		if iw.skipped(dir.path) {
 			continue
 		}
-		f, err := os.Open(dir.path)
+		// O_DIRECTORY: a pipe swapped in for a folder answers at once
+		// rather than holding the walk waiting for a writer.
+		f, err := os.OpenFile(dir.path, os.O_RDONLY|unix.O_DIRECTORY, 0)
 		if err != nil {
 			continue
 		}

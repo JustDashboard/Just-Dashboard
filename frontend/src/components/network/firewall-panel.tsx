@@ -1,5 +1,7 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -26,7 +28,7 @@ import { lensFor, type LensReading } from "@/lib/log/lenses"
 import type { FirewallRule, FirewallStatus, LogLine } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { ConfirmDialog, useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
-import { InfoTip } from "@/components/form"
+
 import { Address } from "@/components/security/marks"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { PageContext } from "@/components/page"
@@ -36,12 +38,11 @@ import { Fact } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { AddRuleDialog, EditRuleDialog, type RuleHandoff } from "@/components/security/rule-form"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import {
-  FirewallPicture,
-  FirewallPictureLoading,
+  FirewallLogReadings,
   type FirewallCounts,
-} from "@/components/network/firewall-picture"
+} from "@/components/network/firewall-log-readings"
 import { firewallProduct } from "@/components/network/firewall-words"
 import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
 import { MissingThing } from "@/components/missing-thing"
@@ -97,19 +98,18 @@ type PanelProps = {
 /**
  * What may reach this machine, and the controls that change it.
  *
- * The page opens on the firewall as a project's page opens on the project:
- * its name on the mark of the filter it drives, whether it is enforcing beside it, the switch that
- * decides that and Add rule at the line's end, Reset and Refresh behind the
- * menu. Then the rules folded by where they lead (`firewall-picture.tsx`),
- * with what the log says the rules did on the nodes that did it; the ways in
- * a change may never take away; the rules in the order the firewall reads
- * them; the defaults they fall through to, as one settings section whose
- * edits are staged and saved together by the page's one save bar; how the
- * host is filtered; what was changed from here; and the firewall's own log.
+ * The page opens on the firewall as a project's page opens on the project: its name on the mark of
+ * the filter it drives, whether it is enforcing beside it, the switch that decides that and Add
+ * rule at the line's end, Reset and Refresh behind the menu. Then what the log says the rules did,
+ * as two lines that narrow the log (`firewall-log-readings.tsx`); the ways in a change may never
+ * take away; the rules in the order the firewall reads them; the defaults they fall through to, as
+ * one settings section whose edits are staged and saved together by the page's one save bar; how
+ * the host is filtered; what was changed from here; and the firewall's own log.
  *
- * Seven tiles stood under the picture. The rule count is the identity's
- * allow and deny; the three defaults are the Defaults section and the
- * picture's last node; and the three counts from the log are on the picture.
+ * Seven tiles stood under a picture of the inbound path (gone in 0.9.22, #721:
+ * the Rules table says the same ports in the order they are read). The rule
+ * count is the identity's allow and deny; the three defaults are the
+ * Defaults section; and the three counts from the log are its two lines.
  * The defaults were four selects in a column beside the rules, each sending
  * its change the moment it was picked.
  *
@@ -252,16 +252,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
             </>
           }
         />
-        {failed && error ? (
-          <ErrorState error={error} onRetry={refresh} />
-        ) : (
-          <Panel plain>
-            <PanelHeader title="Inbound" />
-            <PanelBody>
-              <FirewallPictureLoading />
-            </PanelBody>
-          </Panel>
-        )}
+        {failed && error && <ErrorState error={error} onRetry={refresh} />}
       </>
     )
   }
@@ -269,7 +260,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
     return (
       <>
         {header}
-        <NetworkReadWarning
+        <StaleNotice
           error={error}
           refresh={refresh}
           lastSuccess={lastSuccess}
@@ -354,7 +345,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
       ? [{ key: "reset", label: "Reset", icon: RotateCounterClockwise, run: reset, danger: true }]
       : []),
   ]
-  // What the log says the rules did, for the nodes that did it. Not while
+  // What the log says the rules did, as the lines under the identity. Not while
   // logging is off, when every figure would be a zero that means "not
   // recorded" rather than "nothing happened".
   const counts = silent ? undefined : firewallCounts(readings, firewallLog.error, press)
@@ -371,7 +362,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
       }}
     >
       {header}
-      <NetworkReadWarning
+      <StaleNotice
         error={error}
         refresh={refresh}
         lastSuccess={lastSuccess}
@@ -444,15 +435,9 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
         }
       />
 
-      {/* The rules folded by where they lead, before the rules in the order
-          the firewall reads them: what can reach this machine is the
-          question the page is opened with. */}
-      <Panel plain>
-        <PanelHeader title="Inbound" />
-        <PanelBody>
-          <FirewallPicture status={status} counts={counts} />
-        </PanelBody>
-      </Panel>
+      {/* What the rules did, before the rules themselves: absent while the
+          firewall is not logging, when every figure would be a zero. */}
+      {counts && <FirewallLogReadings status={status} counts={counts} />}
 
       {caps.readOnlyReason && (
         <Notice icon={LockClosed} title={`${status.backend} can be read here, not changed`}>
@@ -493,10 +478,10 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
                   changes and it is never the reason somebody opened this
                   page, so it is the note on the list it protects. */}
               {writable && (
-                <InfoTip label="About the lock-out guard">
+                <Explain label="About the lock-out guard">
                   Your current address is protected from lockout. Address-specific deny rules take
                   priority over allow rules.
-                </InfoTip>
+                </Explain>
               )}
             </span>
           }
@@ -878,7 +863,7 @@ const LOG_LEVELS = ["off", "low", "medium", "high", "full"]
 const FIREWALLD_LOG_LEVELS = ["off", "low", "full"]
 
 /**
- * The firewall log's three counts over its window, as the picture's nodes say
+ * The firewall log's three counts over its window, as its two lines say
  * them: what was refused and from how many addresses, and what a rate limit
  * turned away. A press on either narrows the log to the lines it counts. A
  * log that could not be read has no figures, and says so in their place.
@@ -1120,9 +1105,9 @@ function FirewallDefaults({
                   >
                     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       {row.label}
-                      <InfoTip label={`About the ${row.label.toLowerCase()} default`}>
+                      <Explain label={`About the ${row.label.toLowerCase()} default`}>
                         {row.why}
-                      </InfoTip>
+                      </Explain>
                     </span>
                     {row.editable ? (
                       <Segments

@@ -232,8 +232,7 @@ export function useAssistantDraft({
     // cascading render. The cleanup drops a save nobody is waiting for any more.
     const timer = setTimeout(saveKept, 0)
     return () => clearTimeout(timer)
-    // `saveKept` reads the page through refs when it runs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveKept reads the page through refs when it runs
   }, [engaged, pending, created, idle, draftId])
 
   // Presses that read the source again, waiting for the assistant to be done.
@@ -273,8 +272,7 @@ export function useAssistantDraft({
       void run(actions)
     }, 0)
     return () => clearTimeout(timer)
-    // `run` reads the page through refs when it runs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run reads the page through refs when it runs, as the timer reads mutatingRef
   }, [engaged, pending, saving, running, idle, deferred, created])
 
   /**

@@ -1,5 +1,6 @@
 "use client"
 
+import { duration } from "@/lib/format"
 import { useState } from "react"
 import { Connection, Globe, Heart, Plus, Terminal, Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -20,7 +21,7 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group"
 import { Textarea } from "@/components/ui/textarea"
-import { formatDuration } from "@/components/deploy/vocabulary"
+
 import { Segments } from "@/components/segments"
 
 export type Check = DeploymentConfiguration["checks"][number]
@@ -271,7 +272,7 @@ export function HealthChecks({
                       trailing={
                         <>
                           <span className="numeric w-28 text-right text-hint whitespace-nowrap text-muted-foreground max-sm:hidden">
-                            gives up ~{formatDuration(givesUpAfter(check))}
+                            gives up ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
                           </span>
                           <Status
                             tone={error ? "danger" : check.required ? "running" : "stopped"}
@@ -423,7 +424,9 @@ function CheckEditor({
 
       <p className="min-w-0 font-mono text-xs break-words text-muted-foreground">
         <span className="text-muted-foreground">{checkSummary(check, port)}</span> · gives up after{" "}
-        <span className="whitespace-nowrap">~{formatDuration(givesUpAfter(check))}</span>
+        <span className="whitespace-nowrap">
+          ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
+        </span>
       </p>
 
       {kind === "http" && (

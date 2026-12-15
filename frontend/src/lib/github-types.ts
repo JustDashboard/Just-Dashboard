@@ -405,13 +405,18 @@ export type GitHubInvitation = {
   id: number
   invitee: string
   role: string
-  createdAt: string
+  /** Left out when GitHub gave no time (`omitzero`). */
+  createdAt?: string
   inviter?: string
   expired?: boolean
 }
 export type GitHubCollaborators = {
   collaborators: GitHubCollaborator[]
   readable: boolean
+  /**
+   * Why GitHub would not list them (`readable` false), or, when it did, that
+   * the list stops short ("Only the first 3000 collaborators are shown.").
+   */
   message?: string
   invitations: GitHubInvitation[]
   invitationsReadable: boolean

@@ -4,6 +4,7 @@ import nextTs from "eslint-config-next/typescript"
 import jsxA11y from "eslint-plugin-jsx-a11y"
 
 import designSystem from "./eslint-rules/design-system.mjs"
+import directives from "./eslint-rules/directives.mjs"
 import retiredApis, { RETIRED_IDS } from "./eslint-rules/retired-apis.mjs"
 
 /*
@@ -17,62 +18,23 @@ const NOT_YET = [
     why: "A file WP-45 owns in wave 5, which moves it onto the shared components on its own branch.",
     files: {
       "src/app/(dashboard)/system-users/page.tsx": ["animate-pulse-status"],
-      "src/components/bar-reading.tsx": ["sweep"],
       "src/components/database/generate/index.tsx": ["list-skeleton"],
       "src/components/database/workbench/chrome.tsx": ["container-arbitrary"],
       "src/components/deploy/build-console.tsx": ["sweep"],
       "src/components/deploy/settings/domains.tsx": ["container-arbitrary"],
       "src/components/map/nodes.tsx": ["radius-arbitrary", "status-dot"],
-      "src/components/procs/cron-job-parts.tsx": ["stat-grid"],
       "src/components/procs/cron-jobs.tsx": ["status-dot", "toggle-group"],
       "src/components/procs/pm2-scale-dialog.tsx": ["icon-button"],
-      "src/components/procs/process-detail.tsx": ["stat-grid"],
       "src/components/procs/process-table.tsx": ["media-literal"],
       "src/components/procs/schedule-band.tsx": ["animate-pulse-status"],
-      "src/components/procs/service-views.tsx": ["stat-grid"],
-      "src/components/procs/timer-parts.tsx": ["stat-grid"],
       "src/components/shell/app-sidebar.tsx": ["status-dot"],
     },
-  },
-  {
-    why: "A view strip still drawn with tabClasses: moving it onto ViewTabs changes the roles and keys its page's specs read, so each moves with its page (A11Y-02).",
-    ids: ["tab-strip"],
-    files: [
-      "src/app/(dashboard)/network/protection/page.tsx",
-      "src/app/(dashboard)/packages/page.tsx",
-      "src/components/assistant/assistant-page.tsx",
-      "src/components/database/connect/index.tsx",
-      "src/components/database/mongo/aggregations/pipeline-view.tsx",
-      "src/components/database/mongo/documents/index.tsx",
-      "src/components/database/mongo/explain.tsx",
-      "src/components/database/ops/access-grants.tsx",
-      "src/components/database/ops/access-mongo.tsx",
-      "src/components/database/ops/performance.tsx",
-      "src/components/database/redis/console/index.tsx",
-      "src/components/database/redis/keys/json-editor.tsx",
-      "src/components/database/redis/keys/stream-editor.tsx",
-      "src/components/database/redis/keys/string-editor.tsx",
-      "src/components/deploy/new-project.tsx",
-      "src/components/docker/network-page.tsx",
-      "src/components/files/quick-open.tsx",
-      "src/components/git/clone-dialog.tsx",
-      "src/components/git/conflict-preview.tsx",
-      "src/components/logs/log-workspace.tsx",
-      "src/components/logs/request-records.tsx",
-      "src/components/proxy/certs-panel.tsx",
-      "src/components/proxy/config-editor.tsx",
-      "src/components/proxy/request-tester.tsx",
-      "src/components/proxy/site-logs.tsx",
-      "src/components/security/intrusion-panels.tsx",
-      "src/components/shell/command-palette.tsx",
-      "src/components/terminal/workspace-tools.tsx",
-    ],
   },
   {
     why: "A raw single ToggleGroup still to become Segments (PRM-07).",
     ids: ["toggle-group"],
     files: [
-      "src/app/(dashboard)/files/page.tsx",
+      "src/components/files/file-manager-strip.tsx",
       "src/app/(dashboard)/metrics/page.tsx",
       "src/components/account/api-keys.tsx",
       "src/components/database/fleet/mcp-server-dialog.tsx",
@@ -131,21 +93,13 @@ const NOT_YET = [
     ids: ["media-literal"],
     files: [
       "src/components/database/data/index.tsx",
-      "src/components/docker/beside-rail.ts",
-      "src/components/docker/container-detail.tsx",
       "src/components/docker/container-storage-tab.tsx",
       "src/components/docker/network-views.tsx",
       "src/components/docker/stack-preview.tsx",
-      "src/components/docker/stack-usage-band.tsx",
       "src/components/network/routing/bgp.tsx",
       "src/components/network/routing/route-tables.tsx",
       "src/components/network/vpn/tailnet-machines.tsx",
     ],
-  },
-  {
-    why: "A row of tiles still to be said in words (PRM-29).",
-    ids: ["stat-grid"],
-    files: ["src/components/deploy/run-railpack.tsx", "src/components/deploy/runtime-usage.tsx"],
   },
 ]
 
@@ -171,6 +125,14 @@ function notYet(table) {
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // A disable that silences nothing fails the lint rather than warning, so one left behind by a
+  // fix goes with it instead of hiding the next real finding on that line (#729).
+  // And one that does not say why fails it too: the reason follows ` -- ` on the directive.
+  {
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+    plugins: { directives },
+    rules: { "directives/reason": "error" },
+  },
   {
     plugins: { "design-system": designSystem, "retired-apis": retiredApis },
     rules: {

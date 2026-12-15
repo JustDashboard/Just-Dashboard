@@ -56,7 +56,6 @@ import { NewMark, PortChanges } from "@/components/proxy/port-changes"
 import { addressLine, ProcessMark, ReachWord } from "@/components/proxy/port-marks"
 import { ProxyWords, proxyWords } from "@/components/proxy/ports-proxy"
 import { PortClients, PortOwner, PortReach } from "@/components/proxy/port-views"
-import { PortPath } from "@/components/proxy/port-path"
 import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
 import { useProxy } from "@/components/proxy/proxy-context"
 import type { Reading } from "@/components/proxy/freshness"
@@ -77,8 +76,8 @@ const BACK = { href: "/proxy/ports", label: "Ports" }
  * (`DetailPage`): the way back with the arrows, the identity line — the
  * owner as its product, the port and who holds it, where it answers as the
  * state, the socket's verbs at its end (`IdentityVerbs`) — and its views as
- * the view strip under it: Reach (the path to it drawn, then why),
- * Owner, Clients, History.
+ * the view strip under it: Reach (where it answers and why; the path to it
+ * was a wiring picture until 0.9.22, #721), Owner, Clients, History.
  *
  * What the sheet did well, the list beside the thing being read, is the rail
  * from `xl`: the list's own search, reach, protocol and sort, so the next
@@ -161,8 +160,7 @@ function useRail(all: Socket[]) {
         visibleSockets(all, { terms: parseQuery(query), reach, proto, hide: range }),
         sort,
       ),
-    // `sort` is rebuilt each render from its string.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sort is rebuilt each render from sortValue, which is listed
     [all, query, reach, proto, range, sortValue],
   )
   return {
@@ -337,12 +335,7 @@ function PortMain({
       <ViewTabList label={`Views of port ${socket.port}`} value={tab} views={views} sticky />
 
       <TabsContent value="reach" className="space-y-8 pt-6">
-        {tab === "reach" && (
-          <>
-            <PortPath socket={socket} />
-            <PortReach socket={socket} admin={admin} />
-          </>
-        )}
+        {tab === "reach" && <PortReach socket={socket} admin={admin} />}
       </TabsContent>
       <TabsContent value="owner" className="pt-6">
         {tab === "owner" && <PortOwner socket={socket} />}

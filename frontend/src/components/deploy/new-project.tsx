@@ -16,7 +16,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -340,19 +340,7 @@ export function NewProject({
       })
   }, [rememberedDraftId, draftId, setFlow])
 
-  // Only the strip moves, sideways: `scrollIntoView` would also scroll the page
-  // to the strip, which is the one thing this must not do on arrival.
-  const strip = useRef<HTMLDivElement>(null)
   const choosing = !flow || linkArrived || requestedStep === "source"
-  useEffect(() => {
-    const row = strip.current
-    const chosen = row?.querySelector<HTMLElement>(`[data-source="${tab}"]`)
-    if (!row || !chosen) return
-    const edge = row.getBoundingClientRect()
-    const box = chosen.getBoundingClientRect()
-    if (box.left < edge.left) row.scrollLeft -= edge.left - box.left + 20
-    else if (box.right > edge.right) row.scrollLeft += box.right - edge.right + 20
-  }, [tab, choosing, resuming])
 
   if (resuming) return <PageState back={BACK} title="New project" />
   if (resumeError)
@@ -399,39 +387,30 @@ export function NewProject({
               }
               steps={<FlowSteps steps={CREATION_STEPS} current={0} />}
             />
-            {/* A group of pressed buttons, not a tablist: a tablist must own
-              tabs, and these are five toggles for one answer. On a phone the
-              five do not fit, so the strip runs to the screen's edge and
-              scrolls there, and the source cut off at the edge is what says
-              there are more — `ChipStrip`'s answer, since the scroll shade
-              is drawn in the page's own ground and cannot show on it. The
-              chosen one is brought into view, so a link that arrives on
-              Database does not open on a strip that hides it. */}
-            <div
-              ref={strip}
-              role="group"
-              aria-label="Project source"
-              className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline max-sm:-mx-5 max-sm:px-5 [&::-webkit-scrollbar]:hidden"
-            >
-              {TABS.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  data-source={option.key}
-                  aria-pressed={tab === option.key}
-                  onClick={() => setTab(option.key)}
-                  className={tabClasses(tab === option.key, "h-11")}
-                >
-                  <option.icon
-                    aria-hidden
-                    className={
-                      tab === option.key ? "size-3.5 text-brand" : "size-3.5 text-muted-foreground"
-                    }
-                  />
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <ViewTabs
+              mode="buttons"
+              size="lg"
+              label="Project source"
+              className="shrink-0 gap-1 border-b border-hairline max-sm:-mx-5 max-sm:px-5"
+              value={tab}
+              onValueChange={setTab}
+              views={TABS.map((option) => ({
+                key: option.key,
+                label: (
+                  <>
+                    <option.icon
+                      aria-hidden
+                      className={
+                        tab === option.key
+                          ? "size-3.5 text-brand"
+                          : "size-3.5 text-muted-foreground"
+                      }
+                    />
+                    {option.label}
+                  </>
+                ),
+              }))}
+            />
             {tab !== "database" && <AssistSwitch checked={assist} onCheckedChange={setAssist} />}
             <div className="min-w-0 xl:min-h-0 xl:flex-1">
               {tab === "git" && (

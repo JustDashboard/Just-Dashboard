@@ -3,8 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -32,6 +36,10 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 		// What the daemon did while nobody was watching.
 		r.Method(http.MethodGet, "/events", s.handle(s.handleDockerEvents))
 		r.Method(http.MethodGet, "/events/stream", s.handle(s.handleDockerEventStream))
+
+		// A loopback publication opened from another machine over Tailscale
+		// (handlers_docker_tailnet_shares.go).
+		s.mountTailnetShareRoutes(r)
 
 		r.Route("/containers", func(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleContainerList))
@@ -102,6 +110,7 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			// first — otherwise "updates" is read as an image id.
 			r.Method(http.MethodGet, "/updates", s.handle(s.handleImageUpdates))
 			r.Method(http.MethodGet, "/{id}", s.handle(s.handleImageDetail))
+			r.Method(http.MethodGet, "/{id}/raw", s.handle(s.handleImageRaw))
 			r.Group(func(r chi.Router) {
 				r.Use(httpx.RequireCapability(auth.CapServiceControl))
 				r.Method(http.MethodGet, "/pull", s.handle(s.handleImagePull))
@@ -117,6 +126,7 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 		r.Route("/volumes", func(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleVolumeList))
 			r.Method(http.MethodGet, "/{name}", s.handle(s.handleVolumeInspect))
+			r.Method(http.MethodGet, "/{name}/raw", s.handle(s.handleVolumeRaw))
 			r.Group(func(r chi.Router) {
 				r.Use(httpx.RequireCapability(auth.CapServiceControl))
 				r.Method(http.MethodPost, "/", s.handle(s.handleVolumeCreate))
@@ -135,6 +145,8 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			// nothing; the mutations below refuse what they block.
 			r.Method(http.MethodGet, "/prune", s.handle(s.handleNetworkPrunePreview))
 			r.Method(http.MethodGet, "/{id}", s.handle(s.handleNetworkInspect))
+			// The Engine's own inspect document, for the page's Inspect view.
+			r.Method(http.MethodGet, "/{id}/raw", s.handle(s.handleNetworkRaw))
 			r.Method(http.MethodGet, "/{id}/removal", s.handle(s.handleNetworkRemovalPreview))
 			r.Method(http.MethodGet, "/{id}/connect", s.handle(s.handleNetworkConnectPreview))
 			r.Method(http.MethodGet, "/{id}/disconnect", s.handle(s.handleNetworkDisconnectPreview))
@@ -157,6 +169,9 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleStackList))
 			r.Method(http.MethodGet, "/{name}", s.handle(s.handleStackDetail))
 			r.Method(http.MethodGet, "/{name}/config", s.handle(s.handleStackConfig))
+			// Where each published port of the stack is reached from, as a
+			// container's routes say it for one container.
+			r.Method(http.MethodGet, "/{name}/routes", s.handle(s.handleStackRoutes))
 			// What a deploy would do, and what the last few did. Read-only:
 			// the preview changes nothing and the history is a record.
 			r.Method(http.MethodGet, "/{name}/preview", s.handle(s.handleStackPreview))
@@ -206,6 +221,14 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 	})
 }
 
+// dockerMissing is Docker not having the object asked about.
+func dockerMissing(raw string) error {
+	return httpx.Err(http.StatusNotFound, "not_found",
+		"Docker does not have that object.").
+		Because("It may have been removed since this page last loaded — by a compose deploy, a cleanup, or somebody in a shell.", raw).
+		Retry()
+}
+
 // dockerErr turns a daemon error into something a person can act on.
 //
 // Docker's own messages are precise and frequently unreadable — "invalid
@@ -228,11 +251,17 @@ func (s *Server) dockerErr(err error) error {
 			Because("The socket is not there, or this process cannot read it. On most hosts that is the daemon being stopped, or the dashboard's container not having /var/run/docker.sock mounted.", raw).
 			Retry()
 
-	case strings.Contains(lower, "no such"):
-		return httpx.Err(http.StatusNotFound, "not_found",
-			"Docker does not have that object.").
-			Because("It may have been removed since this page last loaded — by a compose deploy, a cleanup, or somebody in a shell.", raw).
+	// Ours, not the daemon's: a replacement of the container is under way,
+	// waiting on its stop or its start, and a second one would read it set
+	// aside under its parking name.
+	case errors.Is(err, dockerx.ErrBeingReplaced):
+		return httpx.Err(http.StatusConflict, "being_replaced",
+			"That container is being replaced already.").
+			Because("Another replacement of it, from this page, a database page or another tab, has not finished. Wait for it, then look again.", raw).
 			Retry()
+
+	case strings.Contains(lower, "no such"):
+		return dockerMissing(raw)
 
 	case strings.Contains(lower, "invalid reference format"):
 		return httpx.Err(http.StatusBadRequest, "invalid_reference",
@@ -264,6 +293,14 @@ func (s *Server) dockerErr(err error) error {
 			"Docker refused the operation.").
 			Because("Either the daemon's own permissions, or a registry asking for credentials this dashboard does not hold.", raw)
 
+	// The Engine says "No such container" of most objects but "network X not
+	// found" of a network, which read as Docker refusing (a 502) on every
+	// network route until the error's kind was asked as well. Asked after the
+	// refusals: a registry's "pull access denied … does not exist" comes back
+	// as the same kind, and is a refusal to say, not a missing object.
+	case cerrdefs.IsNotFound(err):
+		return dockerMissing(raw)
+
 	case strings.Contains(lower, "context deadline exceeded"), strings.Contains(lower, "timeout"):
 		return httpx.Err(http.StatusGatewayTimeout, "timeout",
 			"Docker did not answer in time.").
@@ -287,6 +324,11 @@ func (s *Server) handleDockerInfo(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// The daemon's labels and a mirror's or a proxy's address are read as a
+	// container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		dockerx.WithholdInfo(&info)
+	}
 	httpx.JSON(w, http.StatusOK, info)
 	return nil
 }
@@ -308,6 +350,14 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 	list, err := s.modules.docker.ListContainers(r.Context(), all)
 	if err != nil {
 		return s.dockerErr(err)
+	}
+	list = s.markDashboardsOwnContainers(list)
+	// A command line and a label carry credentials as the environment does
+	// (`--requirepass`, Traefik's basic auth users), and the listing is every
+	// container's at once; below system.admin they are withheld here, as the
+	// detail withholds them (dockerx.WithheldContainer).
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		list = dockerx.WithheldContainers(list)
 	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
@@ -332,11 +382,39 @@ func (s *Server) handleContainerInspect(w http.ResponseWriter, r *http.Request) 
 	// narrowing that is a decision about the product, not about this
 	// handler. The decision, and what narrowing it would take, are in
 	// docs/internal/security/invariants.md ("What a role is").
-	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		detail.Env = dockerx.RedactEnv(detail.Env)
+	//
+	// Which variables the image already set is read from the image under the
+	// container, cached per image id. A failed read leaves the split out and
+	// every variable reads as the container's own, which is what the page
+	// showed before it knew.
+	imageEnv, err := s.modules.docker.ImageEnv(r.Context(), detail.ImageID)
+	if err != nil {
+		imageEnv = nil
 	}
+	envView(detail, imageEnv, httpx.MustPrincipal(r).Can(auth.CapSystemAdmin))
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil
+}
+
+// envView splits a container's environment into what its image set and what
+// it was given, then redacts it for a principal below system.admin. The split
+// compares the real values, so it runs first; below admin a credential is
+// never named as the image's, since that would say its hidden value equals the
+// image's hidden one. Below admin the command line, the entrypoint, the
+// arguments, the labels and the annotations are read for credentials too
+// (dockerx.WithholdDetail): `--requirepass` is the environment's password
+// one field over.
+func envView(detail *dockerx.ContainerDetail, imageEnv []string, admin bool) {
+	if imageEnv != nil {
+		detail.ImageEnv = dockerx.ImageEnvKeys(detail.Env, imageEnv)
+	}
+	if !admin {
+		detail.Env = dockerx.RedactEnv(detail.Env)
+		if detail.ImageEnv != nil {
+			detail.ImageEnv = dockerx.KeysNotRedacted(detail.ImageEnv, detail.Env)
+		}
+		dockerx.WithholdDetail(detail)
+	}
 }
 
 // statsMaxAge is how old the shared sampler's previous reading may be and
@@ -424,15 +502,23 @@ func (s *Server) handleContainerStatsHistory(w http.ResponseWriter, r *http.Requ
 		return httpx.Err(http.StatusServiceUnavailable, "metrics_history_disabled",
 			"metrics history is not being recorded on this host (JD_METRICS_RETENTION=0)")
 	}
-	name := s.containerName(r.Context(), httpx.URLParam(r, "id"))
-	if name == "" {
+	ref := httpx.URLParam(r, "id")
+	if ref == "" {
 		return httpx.BadRequest("a container id or name is required")
+	}
+	// By its name, as the history is kept, and by its id, so a rename does
+	// not start the chart again. One that no longer exists cannot be
+	// inspected; its history is exactly what someone asking about it wants,
+	// so the reference is read as its name.
+	name, id := ref, ""
+	if detail, err := s.modules.docker.Inspect(r.Context(), ref); err == nil && detail.Name != "" {
+		name, id = detail.Name, detail.ID
 	}
 	from, to, points, err := historyWindow(r)
 	if err != nil {
 		return err
 	}
-	series, err := s.modules.metrics.ContainerRange(r.Context(), name, from, to, points)
+	series, err := s.modules.metrics.ContainerRange(r.Context(), name, id, from, to, points)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -472,20 +558,6 @@ func (s *Server) handleContainerSparklines(w http.ResponseWriter, r *http.Reques
 	return nil
 }
 
-// containerName resolves an id to the name the history is keyed by, and passes
-// anything it cannot resolve through unchanged — a container that no longer
-// exists cannot be inspected, and its history is exactly what someone asking
-// about it wants.
-func (s *Server) containerName(ctx context.Context, ref string) string {
-	if ref == "" {
-		return ""
-	}
-	if detail, err := s.modules.docker.Inspect(ctx, ref); err == nil && detail.Name != "" {
-		return detail.Name
-	}
-	return ref
-}
-
 // handleContainerStream is the `docker stats`-equivalent feed backing the
 // container table: one shared sampling loop, all running containers.
 func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) error {
@@ -501,6 +573,9 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 
 	updates, unsubscribe := s.modules.docker.SubscribeContainers()
 	defer unsubscribe()
+	// The listing's rule: every reader's update is the same value, so a
+	// reader below system.admin is sent a copy with the credentials withheld.
+	admin := httpx.MustPrincipal(r).Can(auth.CapSystemAdmin)
 	for {
 		select {
 		case <-ctx.Done():
@@ -513,9 +588,14 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 				conn.SendError(update.Err.Error())
 				return nil
 			}
-			var data any = update.Containers
-			if update.Kind == "stats" {
-				data = update.Stats
+			var data any = update.Stats
+			if update.Kind != "stats" {
+				// Which are the dashboard's, said on a copy (the listing's rule).
+				list := s.markDashboardsOwnContainers(update.Containers)
+				if !admin {
+					list = dockerx.WithheldContainers(list)
+				}
+				data = list
 			}
 			if err := conn.Send(update.Kind, data); err != nil {
 				return nil
@@ -719,6 +799,14 @@ func (s *Server) handleImageList(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// An image's labels are read as a container's are (dockerx.MaskLabels).
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		withheld := make([]dockerx.Image, len(list))
+		for i := range list {
+			withheld[i] = dockerx.WithheldImage(list[i])
+		}
+		list = withheld
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -771,6 +859,24 @@ func (s *Server) handleImageRemove(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	// Forcing is how an id several names point at is removed whole. Docker's
+	// force also takes an image a stopped container was made from, which
+	// leaves that container unable to start again, so a forced removal is
+	// refused here while any container uses the image, whoever asks: the
+	// page reads that again before it forces, but its answer can be a
+	// moment old, and an API client need not have asked at all.
+	if force {
+		users, err := s.modules.docker.ImageUsers(r.Context(), id)
+		if err != nil {
+			return s.dockerErr(err)
+		}
+		if len(users) > 0 {
+			return httpx.Err(http.StatusConflict, "in_use", fmt.Sprintf(
+				"%d %s made from this image, so it is not removed; remove %s first",
+				len(users), pluralWord(len(users), "container was", "containers were"),
+				pluralWord(len(users), "it", "them")))
+		}
+	}
 	name := s.imageName(r.Context(), id)
 	res, err := s.modules.docker.RemoveImage(r.Context(), id, force, true)
 	if err != nil {
@@ -808,6 +914,12 @@ func (s *Server) handleVolumeList(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// Labels are read below system.admin as a container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for i := range list {
+			list[i].Labels = dockerx.MaskLabels(list[i].Labels)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -816,6 +928,13 @@ func (s *Server) handleVolumeInspect(w http.ResponseWriter, r *http.Request) err
 	v, err := s.modules.docker.VolumeDetail(r.Context(), httpx.URLParam(r, "name"))
 	if err != nil {
 		return s.dockerErr(err)
+	}
+	// A volume's driver options carry what a container's labels can: a CIFS
+	// or SSHFS share's `o` holds its password. Below system.admin they and
+	// the labels are read as a container's labels are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		v.Options = dockerx.MaskLabels(v.Options)
+		v.Labels = dockerx.MaskLabels(v.Labels)
 	}
 	httpx.JSON(w, http.StatusOK, v)
 	return nil
@@ -865,6 +984,12 @@ func (s *Server) handleNetworkList(w http.ResponseWriter, r *http.Request) error
 		self = s.selfProject(containers)
 	}
 	s.annotateNetworkOwners(r.Context(), list, self)
+	// Labels are read below system.admin as a container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for i := range list {
+			list[i].Labels = dockerx.MaskLabels(list[i].Labels)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -888,8 +1013,42 @@ func (s *Server) handleNetworkInspect(w http.ResponseWriter, r *http.Request) er
 	for i := range n.Members {
 		n.Members[i].Dashboard = self != "" && n.Members[i].Stack == self
 	}
+	// Labels and driver options are read below system.admin as a
+	// container's labels are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		n.Labels = dockerx.MaskLabels(n.Labels)
+		n.Options = dockerx.MaskLabels(n.Options)
+	}
 	httpx.JSON(w, http.StatusOK, n)
 	return nil
+}
+
+// handleNetworkRaw is a network's escape hatch, as handleContainerRaw is a
+// container's: the Engine's inspect document as it is, which the page reads
+// both as settings and whole, so the two never disagree about a field.
+func (s *Server) handleNetworkRaw(w http.ResponseWriter, r *http.Request) error {
+	doc, err := s.modules.docker.NetworkRaw(r.Context(), httpx.URLParam(r, "id"))
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		redactRawNetwork(doc)
+	}
+	httpx.JSON(w, http.StatusOK, doc)
+	return nil
+}
+
+// redactRawNetwork withholds what may carry a credential in a network's
+// inspect document, as the typed inspect withholds it (handleNetworkInspect):
+// its labels, its driver's options and its address driver's options, each
+// read as labels (dockerx.MaskLabels). A swarm network's verbose services and
+// a member's name or addresses carry none, and are left as they are.
+func redactRawNetwork(doc map[string]any) {
+	rawLabels(doc, "Labels")
+	rawLabels(doc, "Options")
+	if ipam, ok := doc["IPAM"].(map[string]any); ok {
+		rawLabels(ipam, "Options")
+	}
 }
 
 func (s *Server) handleNetworkRemove(w http.ResponseWriter, r *http.Request) error {
@@ -938,27 +1097,57 @@ func (s *Server) imageName(ctx context.Context, id string) string {
 func shortID(id string) string { return dockerx.ShortID(id) }
 
 func (s *Server) handleStackList(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.modules.docker.ListStacks(r.Context(), s.Cfg.ComposeRoots)
+	// One listing of the containers for the stacks and the word on which is
+	// the dashboard's own: a read, so a snapshot serves both.
+	ctx := s.modules.docker.WithReadSnapshot(r.Context())
+	list, err := s.listStacks(ctx)
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	s.markDashboardsOwnStacks(ctx, list)
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
+
+// listStacks is every stack, with the jobs among their containers that ran
+// and are done settled from the event log (dockerx.SettleFinishedJobs), so
+// the list and a stack's page say the same of a migration that ran once.
+// The log is read only when some service has exited.
+func (s *Server) listStacks(ctx context.Context) ([]dockerx.ComposeStack, error) {
+	stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots)
+	if err != nil || s.modules.dockerEvents == nil {
+		return stacks, err
+	}
+	for _, st := range stacks {
+		for _, svc := range st.Services {
+			if svc.State == "exited" {
+				dockerx.SettleFinishedJobs(stacks, s.modules.dockerEvents.Find(stackEventsRead,
+					dockerx.EventFilter{Kinds: []string{"container"}}))
+				return stacks, nil
+			}
+		}
+	}
+	return stacks, nil
+}
+
+// stackEventsRead is how many of the log's newest container events settle
+// the stacks' finished jobs: the whole ring.
+const stackEventsRead = 2000
 
 func (s *Server) handleStackConfig(w http.ResponseWriter, r *http.Request) error {
 	stack, err := s.findStack(r, httpx.URLParam(r, "name"))
 	if err != nil {
 		return err
 	}
-	if len(stack.ConfigFiles) == 0 {
-		return httpx.ErrNotFound
-	}
-	content, err := dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	file, err := s.stackComposeFile(stack)
 	if err != nil {
-		return httpx.Wrap(http.StatusInternalServerError, "read_failed", err)
+		return err
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"path": stack.ConfigFiles[0], "content": content, "revision": contentguard.Revision(content)})
+	// files is every file compose reads for the stack, in order, of which
+	// path is the first and the one the editor opens: a stack started with
+	// several -f files says so rather than looking like one file.
+	httpx.JSON(w, http.StatusOK, map[string]any{"path": file.Path, "files": stack.ConfigFiles,
+		"content": file.Content, "revision": contentguard.Revision(file.Content)})
 	return nil
 }
 
@@ -967,7 +1156,7 @@ func (s *Server) findStack(r *http.Request, name string) (*dockerx.ComposeStack,
 }
 
 func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.ComposeStack, error) {
-	stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots)
+	stacks, err := s.listStacks(ctx)
 	if err != nil {
 		return nil, s.dockerErr(err)
 	}
@@ -979,6 +1168,39 @@ func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.Compose
 	return nil, httpx.ErrNotFound
 }
 
+// findStackByFolder is the stack a page address kept from before 0.9.22
+// names: a folder found on disk listed then by its own name (My.Blog) and
+// lists now by the one compose gives its project (myblog). Only the stack's
+// page reads it, to land on the stack and move to its name; an action, a log
+// or a site's restart names a stack exactly, as the list does, so a folder's
+// name is never a second name to act on a stack by. Exactly one stack may be
+// that folder.
+func (s *Server) findStackByFolder(ctx context.Context, name string) (*dockerx.ComposeStack, error) {
+	stacks, err := s.listStacks(ctx)
+	if err != nil {
+		return nil, s.dockerErr(err)
+	}
+	for i := range stacks {
+		if stacks[i].Name == name {
+			return &stacks[i], nil
+		}
+	}
+	var found *dockerx.ComposeStack
+	for i := range stacks {
+		if stacks[i].WorkingDir == "" || filepath.Base(stacks[i].WorkingDir) != name {
+			continue
+		}
+		if found != nil {
+			return nil, httpx.ErrNotFound
+		}
+		found = &stacks[i]
+	}
+	if found == nil {
+		return nil, httpx.ErrNotFound
+	}
+	return found, nil
+}
+
 func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		if err := requireComposeAdmin(r); err != nil {
@@ -988,6 +1210,11 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 		stack, res, err := s.runStackAction(r.Context(), httpx.MustPrincipal(r).Username(), name, action,
 			r.URL.Query().Get("service"), func() error { return httpx.RequireTypedConfirmation(w, r, name) })
 		if err != nil {
+			if ownStackRefusal(err) {
+				// The middleware records the refusal; this says what it was.
+				httpx.SetAudit(r, "docker.stack."+string(action), name,
+					map[string]any{"refused": "the dashboard's own stack"})
+			}
 			return err
 		}
 		httpx.SetAudit(r, "docker.stack."+string(action), name,
@@ -1016,8 +1243,16 @@ func (s *Server) runStackAction(ctx context.Context, actor, name string, action 
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := s.refuseDashboardsOwnStack(ctx, stack); err != nil {
+		return nil, nil, err
+	}
 	if !stack.Managed {
 		return nil, nil, httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
+	}
+	if service != "" && !dockerx.ValidComposeService(service) {
+		// Refused before anything is written down: it reaches compose's argv
+		// after the verb, where one starting with a dash is an option.
+		return nil, nil, httpx.BadRequest("%q is not a compose service name", service)
 	}
 	// One answer to "which of these interrupts a running service", shared
 	// with the streaming runner so the socket cannot become a way around
@@ -1031,11 +1266,21 @@ func (s *Server) runStackAction(ctx context.Context, actor, name string, action 
 			return nil, nil, err
 		}
 	}
+	project := dockerx.StackProject(stack)
+	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
+		// What the containers' labels record does not check out; nothing
+		// runs, and the reason is the reader's to fix on disk.
+		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+	}
 	// Written down before it is replaced, for the same reason the
 	// streaming runner does it: after the deploy the previous state is
 	// gone and there is nothing left to roll back to.
 	s.recordStackDeploymentAs(ctx, actor, stack, string(action))
-	res, err := s.modules.docker.RunCompose(ctx, stack.WorkingDir, action, service)
+	res, err := s.modules.docker.RunCompose(ctx, project, action, service)
+	if errors.Is(err, dockerx.ErrComposeProject) {
+		// A file that went between the check and the run.
+		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+	}
 	if err != nil {
 		return nil, nil, httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}

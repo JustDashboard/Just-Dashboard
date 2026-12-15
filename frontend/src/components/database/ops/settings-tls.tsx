@@ -1,14 +1,8 @@
 "use client"
 
-import { useRef, useState } from "react"
-import {
-  Download,
-  LockClosed,
-  LockOpen,
-  RefreshClockwise,
-  ShieldCheck,
-  Trash,
-} from "@/components/icons"
+import { Explain } from "@/components/explain"
+import { useState } from "react"
+import { Download, RefreshClockwise, ShieldCheck, Trash } from "@/components/icons"
 import { downloadUrl, errorMessage, get, post, put } from "@/lib/api"
 import { calendarDate } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -18,18 +12,15 @@ import { CopyValue } from "@/components/copy"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import { SettingPicture } from "@/components/settings/setting-picture"
-import { WireHost, WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
-import { Field, FormFact, FormNote, InfoTip } from "@/components/form"
+import { Field, FormFact, FormNote } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Status } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { read } from "@/components/database/home/read"
-import { EngineGlyph, EngineMark } from "@/components/database/kit"
+import { EngineMark } from "@/components/database/kit"
 import { useAsk } from "@/components/database/ops/settings-ask"
 import { usePendingReport } from "@/components/database/ops/settings-pending"
 import {
@@ -50,13 +41,10 @@ import { useDatabase } from "@/components/database/shell/database-context"
  * authority, and the few things that change it: turning it on or off, refusing
  * plain text, and replacing the certificate before it ends.
  *
- * It opens on the connection drawn with its lock: this dashboard, the
- * certificate between, the server's port. The lock is closed and green while
- * the port speaks TLS and a ring while it does not, and the three captions
- * carry what a sentence and a list of facts did: whether the dashboard checks
- * the certificate, how long it has left, and what the port accepts. A state
- * that could not be read is the same picture with its lock unknown and Try
- * again at the head, not a notice where the section should be.
+ * It opens on the connection's facts: whether this dashboard checks the
+ * certificate, how long the certificate has left, and what the port accepts.
+ * A state that could not be read is the same rows with the certificate
+ * unknown and Try again at the head, not a notice where the section should be.
  *
  * Whether plain text is still accepted is a field: two segments, held as a
  * draft and saved by the page's bar. Turning TLS on or off and renewing the
@@ -254,7 +242,7 @@ export function TransportSecuritySection() {
       }
     >
       {admin ? (
-        <TlsPicture tls={data} error={data ? undefined : tlsRead.error} now={now} />
+        <TlsFacts tls={data} error={data ? undefined : tlsRead.error} now={now} />
       ) : (
         <FormNote>
           The certificate and the connection string are an administrator&rsquo;s to read and to
@@ -291,23 +279,6 @@ export function TransportSecuritySection() {
 
       {data?.enabled && (
         <>
-          <DetailList className="animate-rise gap-y-2.5">
-            <Detail label="Names" className="font-mono wrap-anywhere">
-              {namesLine(data.names)}
-            </Detail>
-            {data.authority && (
-              <Detail label="Authority" className="wrap-anywhere">
-                {data.authority.subject}
-                <span className="ml-2 font-mono text-muted-foreground">
-                  {shortFingerprint(data.authority.fingerprint)}
-                </span>
-                <span className="ml-2 text-muted-foreground">
-                  ends {calendarDate(data.authority.notAfter)}
-                </span>
-              </Detail>
-            )}
-          </DetailList>
-
           {applicationsWords(data.applications) && (
             <FormNote data-slot="tls-applications">
               <span className="font-medium text-foreground">Linked applications.</span>{" "}
@@ -320,10 +291,10 @@ export function TransportSecuritySection() {
             <div className="grid gap-2">
               <p className="flex items-center gap-1.5 text-body font-medium">
                 From another machine
-                <InfoTip label="How another machine connects">
+                <Explain label="How another machine connects">
                   With the certificate checked. Save the CA certificate as{" "}
                   <span className="font-mono">{data.client.caFile}</span> and replace the password.
-                </InfoTip>
+                </Explain>
               </p>
               {data.client.url && <PasteLine label="Connection string" text={data.client.url} />}
               <PasteLine label="Command" text={data.client.command} />
@@ -345,7 +316,7 @@ export function TransportSecuritySection() {
 
   return (
     <>
-      {/* One form in every state, so the picture is not drawn again when the read lands. */}
+      {/* One form in every state, so the section is not drawn again when the read lands. */}
       <SettingForm
         name="Encryption in transit"
         onSave={() => change(require ? "require" : "allow")}
@@ -367,11 +338,12 @@ export function TransportSecuritySection() {
 }
 
 /**
- * The connection with its lock: this dashboard, the certificate, the server's
- * port. One shape in every state (read, being read, unreadable, not held
+ * The connection in three facts: whether this dashboard checks the
+ * certificate, how long the certificate has left, and what the port accepts.
+ * The three rows stand in every state (read, being read, unreadable, not held
  * here) so the section does not change height when the read lands.
  */
-function TlsPicture({
+function TlsFacts({
   tls,
   error,
   now,
@@ -380,109 +352,69 @@ function TlsPicture({
   error: Error | undefined
   now: number
 }) {
-  const { conn, engine, summary, status } = useDatabase()
-  const container = useRef<HTMLDivElement>(null)
-  const hostMark = useRef<HTMLDivElement>(null)
-  const lockMark = useRef<HTMLDivElement>(null)
-  const serverMark = useRef<HTMLDivElement>(null)
+  const { conn } = useDatabase()
   const on = Boolean(tls?.enabled)
-  const running = status.state === "running"
   const port = tls?.port ?? conn.port
-  const line = { still: !on || !running, dashed: !on }
+  const waiting = <Skeleton className="inline-block h-3 w-28 align-middle" />
   return (
-    <SettingPicture
-      label="How the connection is encrypted"
-      containerRef={container}
-      className="py-4"
-      lines={
+    <DetailList
+      aria-label="How the connection is encrypted"
+      data-slot="tls-facts"
+      className="gap-y-2.5"
+    >
+      <Detail label="This dashboard">
+        {!tls
+          ? error
+            ? "Connects to it"
+            : waiting
+          : !on
+            ? "Connects in plain text"
+            : tls.verified
+              ? "Checks the certificate, always uses TLS"
+              : "Does not check the certificate, always uses TLS"}
+      </Detail>
+      <Detail label="Certificate" className="wrap-anywhere">
+        {error ? (
+          <>
+            <span role="status">Could not be read</span>: {errorMessage(error)}
+          </>
+        ) : !tls ? (
+          waiting
+        ) : on ? (
+          <>
+            {certificateLife(tls, now)}
+            {tls.notAfter && ` · ends ${calendarDate(tls.notAfter)}`}
+            {tls.renewedAt && ` · renewed ${calendarDate(tls.renewedAt)}`}
+          </>
+        ) : tls.supported ? (
+          "None"
+        ) : (
+          "Not held here: the dashboard does not hold it"
+        )}
+      </Detail>
+      <Detail label="Port">
+        <span className="font-mono">:{port || "?"}</span>
+        {tls && <span className="text-muted-foreground"> {portWords(tls)}</span>}
+      </Detail>
+      {tls?.enabled && (
         <>
-          <AnimatedBeam containerRef={container} fromRef={hostMark} toRef={lockMark} {...line} />
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={lockMark}
-            toRef={serverMark}
-            delay={0.6}
-            {...line}
-          />
+          <Detail label="Names" className="font-mono wrap-anywhere">
+            {namesLine(tls.names)}
+          </Detail>
+          {tls.authority && (
+            <Detail label="Authority" className="wrap-anywhere">
+              {tls.authority.subject}
+              <span className="ml-2 font-mono text-muted-foreground">
+                {shortFingerprint(tls.authority.fingerprint)}
+              </span>
+              <span className="ml-2 text-muted-foreground">
+                ends {calendarDate(tls.authority.notAfter)}
+              </span>
+            </Detail>
+          )}
         </>
-      }
-      start={[
-        <WireNode
-          key="dashboard"
-          nodeRef={hostMark}
-          align="end"
-          mark={<WireHost size="md" />}
-          eyebrow="This dashboard"
-          title={
-            !tls
-              ? "Connects to it"
-              : !on
-                ? "Connects in plain text"
-                : tls.verified
-                  ? "Checks the certificate"
-                  : "Does not check the certificate"
-          }
-          hint={on ? "always uses TLS" : undefined}
-        />,
-      ]}
-      middle={
-        <WireNode
-          nodeRef={lockMark}
-          align="center"
-          mark={
-            on ? (
-              <WireMark size="md" tone="success" className="animate-rise">
-                <LockClosed />
-              </WireMark>
-            ) : (
-              <WirePlaceholder size="md">{error ? <LockClosed /> : <LockOpen />}</WirePlaceholder>
-            )
-          }
-          eyebrow="Certificate"
-          title={
-            error ? (
-              <span role="status">Could not be read</span>
-            ) : !tls ? (
-              <Skeleton className="my-1 h-3 w-20 lg:mx-auto" />
-            ) : on ? (
-              certificateLife(tls, now)
-            ) : tls.supported ? (
-              "None"
-            ) : (
-              "Not held here"
-            )
-          }
-          hint={
-            error ? (
-              <span className="wrap-anywhere">{errorMessage(error)}</span>
-            ) : on && tls?.notAfter ? (
-              <>
-                ends {calendarDate(tls.notAfter)}
-                {tls.renewedAt && (
-                  <span className="block">renewed {calendarDate(tls.renewedAt)}</span>
-                )}
-              </>
-            ) : tls && !tls.supported ? (
-              "the dashboard does not hold it"
-            ) : undefined
-          }
-        />
-      }
-      end={
-        <WireNode
-          nodeRef={serverMark}
-          align="start"
-          mark={
-            <WireMark size="md" tone="logo">
-              <EngineGlyph engine={engine} />
-            </WireMark>
-          }
-          eyebrow={`${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`}
-          title={<span className="font-mono text-xs">:{port || "?"}</span>}
-          hint={tls ? portWords(tls) : undefined}
-        />
-      }
-    />
+      )}
+    </DetailList>
   )
 }
 

@@ -17,6 +17,7 @@ import type { EntryHandlers } from "@/components/files/entry-handlers"
 import { mediaKind } from "@/components/files/media"
 import { useDropTarget } from "@/components/files/dnd"
 import { EntryContextPhrase } from "@/components/files/server-context"
+import { useLeavesPlace } from "@/components/files/scope-guard"
 
 export { isArchive, type RowCaps } from "@/components/files/file-actions"
 
@@ -77,6 +78,10 @@ export const FileRow = memo(function FileRow({
   const [focusedControls, setFocusedControls] = useState<boolean | null>(null)
   // A viewport update must not replace the button the keyboard is on.
   const fullControls = focusedControls ?? (near || active)
+  // No download reads through a link out of the place the manager is held
+  // in (`scope-guard.ts`). It stays a drop target, so a drop on it is refused
+  // in words rather than landing in the folder around it.
+  const away = useLeavesPlace()(entry)
   const drop = useDropTarget({
     dir: entry.isDir ? entry.path : null,
     onDropPaths: caps.write ? handlers.onDropPaths : undefined,
@@ -170,18 +175,13 @@ export const FileRow = memo(function FileRow({
             >
               <span className="truncate">{entry.name}</span>
             </button>
-            {entry.isSymlink && (
-              <p className="truncate font-mono text-hint text-muted-foreground">
-                → {entry.linkTarget}
-                {entry.linkBroken && <span className="ml-1 text-destructive">broken</span>}
-              </p>
-            )}
           </div>
+          {entry.isSymlink && <LinkTarget entry={entry} />}
           <EntryContextPhrase path={entry.path} />
         </div>
       </TableCell>
       <TableCell className="numeric text-right font-mono whitespace-nowrap text-muted-foreground">
-        {entry.isDir ? "—" : bytes(entry.size)}
+        {entry.isDir || away ? "—" : bytes(entry.size)}
       </TableCell>
       <TableCell
         className={cn("whitespace-nowrap text-muted-foreground", COLUMN.modified)}
@@ -195,7 +195,14 @@ export const FileRow = memo(function FileRow({
       <TableCell className={cn("font-mono text-muted-foreground", COLUMN.mode)}>
         {entry.modeOctal}
       </TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {/* No padding of its own: a file's 32px buttons in the cell's 12px
+          above and below made it 16px taller than a folder's row, which has
+          none. The name cell's mark is what sets every row's height. */}
+      <TableCell
+        className="py-0"
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
         <RowActions className="justify-end">
           {!entry.isDir && (
             <>
@@ -219,7 +226,7 @@ export const FileRow = memo(function FileRow({
                   {media ? <Eye className="size-3.5" /> : <Pencil className="size-3.5" />}
                 </IconAction>
               )}
-              {fullControls ? (
+              {away ? null : fullControls ? (
                 <IconAction label="Download" asChild>
                   <a href={downloadUrl("/files/download", { path: entry.path })} download>
                     <Download />
@@ -239,3 +246,22 @@ export const FileRow = memo(function FileRow({
     </TableRow>
   )
 })
+
+/**
+ * Where a link leads, after its name and in the same line, as the context
+ * phrase is (`EntryContextPhrase`): no width of its own, cut before the name
+ * is, so a link's row is every other row's height rather than a line taller.
+ * A broken link says so however little room is left.
+ */
+function LinkTarget({ entry }: { entry: FileEntry }) {
+  return (
+    <span
+      data-link-target
+      title={entry.linkTarget}
+      className="flex w-0 min-w-0 grow items-center gap-1.5 overflow-hidden font-mono text-hint leading-none text-muted-foreground"
+    >
+      <span className="truncate">→ {entry.linkTarget}</span>
+      {entry.linkBroken && <span className="shrink-0 font-sans text-destructive">broken</span>}
+    </span>
+  )
+}

@@ -54,7 +54,7 @@ a name and a state is a `RowList` ([`list-row.md`](list-row.md)).
 | `TableRow` | `onActivate` | The whole row is the pointer's target for its primary action. A press on a control inside the row is left to that control. Enter and Space work on a row that is a stop itself. |
 | `SortHead` | `label`, `active`, `descending`, `onSort` | A head that orders the rows: `aria-sort` on the `th` (`none` on the columns not in use), the words a `type="button"` with the focus ring, one chevron on the column in use. |
 | `SortHead` | `align` | `"right"` for a column of figures: the chevron goes before the words, so the words keep the figures' edge. |
-| `SortHead` | `after`, `secondary`, `className` | Something beside the button and not in it (an `InfoTip`); the phone rule; the `th`'s width. |
+| `SortHead` | `after`, `secondary`, `className` | Something beside the button and not in it (an `Explain`); the phone rule; the `th`'s width. |
 | `SortButton`, `sortState` | as `SortHead` | The head's button alone, and the `aria-sort` word for the head it sits in, for a list laid out as a grid and read as a table (`role="columnheader"`). One button, so a grid's heads are not a sixth hand copy of it. |
 | `INTERACTIVE` | | The selector of what in a row has a press of its own (links, buttons, fields, labels, boxes, menu items of every kind). A row that opens on a press, `TableRow`'s or one laid out by hand, leaves a press inside one of these to it, and a press from outside the row's own elements too: React hands a portalled menu's or dialog's clicks up through the row, and a press on its label, separator or padding is no press on the row. |
 
@@ -225,7 +225,9 @@ trail stays a table. The volumes were cards from 2026-09-23 and became a table a
 at the operator's request: a volume's card said "1 container" and not which, so the question every
 volume is opened with took a click, and "which is largest, unmounted or not backed up" is asked of a
 column. A row that opens a page but is read down its columns is a table of readings with a
-destination on its name, as Processes, Packages and Services are, and it keeps its frame (§2).
+destination on its name, as Processes, Packages and Services are, and it kept its frame (§2) until
+0.9.22, when the table became the page as the Containers list is (`docker/volume-list.tsx`: one
+column template, no frame, its heading held to the sheet's top, a phone's rows drawn down).
 The images were cards from 2026-09-23 and became a table again on 2026-10-08
 at the operator's request, on the Processes, Packages and Services tables' precedent: a row that
 opens a sheet but is read down its columns — which image is largest, oldest, unused or behind — is
@@ -257,7 +259,7 @@ storage page's mounts (from 480px) and Automation's webhooks, schedules, approva
 **Wide, a lit card is one line** — the Notifications channel card is the reference. The mark, the
 name over one truncating line of its secondary facts joined with " · ", and at its far end the state
 word and the outcome strip, the strip in a fixed `w-27.5` column so that down a list the strips are
-one column and the states end on one edge, then the arrow and the verbs on the card's middle. A
+one column and the states end on one edge, then the verbs on the card's middle. A
 second band under the name — a strip, a preview address, a run's trigger — left the card two or
 three lines tall with the verbs level with the name over an empty corner, and 0.7.1 took it off
 every deployment card that had one: webhooks, schedules, approvals and previews; linked databases,
@@ -307,8 +309,9 @@ service on `/docker/stacks/<name>` opens its container, so it had been a lit car
 one holds the memory — and six cards put each reading in a different place and offered nothing to
 read down. So the services are one framed table (`docker/stack-services-table.tsx`): fixed columns
 for state, CPU (the last hour beside this second's share), memory (against the limit, amber past
-85%), network from 1536 and ports, the service taking what is left, and the compose verbs in a
-`DimActions` column. The row still opens its container through `onActivate` and the name's
-`RowLink`; what it gave up is the lit edge, because a table of readings answers the pointer with
-the row wash (§16). Below 1280 the same row is drawn down instead of across with nothing dropped,
-chosen once by `useMediaQuery`.
+85%) and ports, the service taking what is left, and the compose verbs in a `DimActions` column
+(the network column went with the Overview in 0.9.22). The row still opens its container through
+`onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
+answers the pointer with the row wash (§16). In a column narrower than `TABLE_WIDTH` (64rem: the fixed columns and room
+for a name) the same row is drawn down instead of across with nothing dropped, chosen once by
+`useColumnWidth`, because beside the stacks rail a 1440 window leaves the page about 800 pixels.

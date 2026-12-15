@@ -70,7 +70,7 @@ export function usePoll<T>(
   // A different resource must never borrow the previous resource's rows or
   // permissions while it loads. Refreshes of the same resource retain data.
   // Callers supply a fixed-length list of resource identity dependencies.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- deps is the caller's fixed-length identity list
   const resource = useMemo(() => ({}), deps)
   const [result, setResult] = useState<{
     resource: object

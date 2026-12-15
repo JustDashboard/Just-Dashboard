@@ -48,7 +48,9 @@ A change that weakens any of these has to say so explicitly.
      route has that removes data;
    - the options of an import, where replacing a table's contents is destructive, and the target of
      a restore, where a database to be created needs `system.admin`;
-   - `api.authoriseSpec` for a container spec that is privileged or mounts a host path;
+   - `api.authoriseSpec` for a container spec that is privileged or mounts a host path, and for a
+     replacement that keeps what its container had of the host (`KeptSettings.WidensHostAccess`, GPUs),
+     which no request can name and the server copies from that container exactly;
    - `api.authoriseNetworkSpec` for manual Docker network creation: custom drivers and driver options
      require `system.admin`, reserved ownership labels are refused, and explicit pools may not contain
      the observed dashboard client address;
@@ -237,11 +239,14 @@ A change that weakens any of these has to say so explicitly.
    `api/routes_gates_test.go` lists it, and `TestEveryMutatingRouteIsAuditedAndGated` fails on any other
    mutating route outside an `AuditMutations` group.
 6. Client-supplied paths go through `files.Resolve` — including the ones that do not look like file
-   operations (bind-mount source, build context, a new stack's directory). Host commands go through
-   `hostexec` with an argv, never a shell string. Request-defined shell source is confined to two kinds,
-   deliberately. The first is command text an administrator stored for their own project: pipelines they
-   wrote, read back from the store when the project deploys, never anything a request supplies to be run
-   then. These are all of them, each `/bin/sh -c` over the stored text:
+   operations (bind-mount source, build context, a new stack's directory). Host commands run with an
+   explicit argv, never a request-built shell string, and through `hostexec` when the binary lives
+   on the host. A few process starts outside it (in `selfupdate`, `dockerx`, `gitx` and others,
+   counted as SEC-07 in the 26 Nov 2026 audit) start their programs directly, each with an explicit
+   argv too. Request-defined shell source is confined to two kinds, deliberately. The first is
+   command text an administrator stored for their own project: pipelines they wrote, read back from
+   the store when the project deploys, never anything a request supplies to be run then. These are
+   all of them, each `/bin/sh -c` over the stored text:
 
    - **A legacy project's `preCommand` and `postCommand`** (`deploy.Deployer.shell`). Written by
      `POST /deploy` and `PUT /deploy/{id}` under `system.admin`, in a session or with an ordinary key; a
@@ -284,7 +289,11 @@ A change that weakens any of these has to say so explicitly.
    apt command that must first finish an interrupted dpkg run is wrapped in the constant
    `updates.finishDpkgScript`, with the command and its validated arguments as positional arguments. `dockerx` invokes the `docker` binary in three places
    (compose, the streaming runner, `Build`) because the Engine API has no equivalent; all three build argv
-   explicitly. A database dump that is a SQL script is replayed by `dbx` over the dashboard's own
+   explicitly. A stack's compose argv names its project, files and env files from its containers'
+   labels (`dockerx.ComposeProject`), each checked first — a valid project name, an absolute folder,
+   every file a regular file under 8 MiB — and refused rather than run when one does not check out; a
+   service a verb names must be a name compose accepts (`dockerx.ValidComposeService`), so a value that
+   starts with `-` never reaches the argv as a flag. A database dump that is a SQL script is replayed by `dbx` over the dashboard's own
    connection (`dump_script.go`) and never piped to `psql` or `mysql`: each of those runs a shell for a
    line of what it is fed (`\!`, `system`), which would make an uploaded dump that second shell. A
    major-version upgrade runs the servers' own clients inside their own containers through
@@ -344,6 +353,20 @@ A change that weakens any of these has to say so explicitly.
    reached by, and a browser sends a cookie to every port of its name, so the front, and a deployment
    route serving the dashboard's own name, take the dashboard's cookies out of the request
    ([the dashboard's session cookie](../deployments/tailnet-apps.md#the-dashboards-session-cookie)).
+   A container port shared on the tailnet from the Docker pages is the same arrangement on a range
+   of its own, **22000–22999** (`selfcfg.TailnetSharePortMin`/`Max`, `internal/tailnetshare`): an
+   administrator's choice per port, audited as `docker.tailnet.share`, offered only for a TCP
+   publication on `127.0.0.1` of a running container outside the dashboard's own stack, and never
+   for a deployment whose live release keeps visitors out at its front (a password on a domain, or a
+   tailnet address for named people only), which the share would go round; never
+   funnelled, and mapped to a front on loopback (`just-dashboard-share-<id>.conf`) that drops the
+   dashboard's cookies before the container sees the request. A share follows its container across
+   restarts and releases and is withdrawn while no container it follows publishes the port, so the
+   address never reaches a container that took the port after it, or while the container it follows
+   is one it may not share any more; the Security page's **previews** boundary check holds the
+   share range to the same as the previews'; its start-up sweep withdraws only
+   a plain loopback mapping in its own range that no share vouches for
+   ([tailnet shares](../backend/tailnet-shares.md)).
    The second exception is Remote Desktop's stream bridge: on a server on a tailnet it publishes a
    block of 20 UDP ports from 40000 on the **tailnet address only**, for WebRTC
    ([Stream mode](../backend/remote-desktop.md#stream-mode)). Nothing is sent on them without a
@@ -861,10 +884,19 @@ Typed confirmation is reserved for eight deletion operations:
   project's name. Archiving a project is reversible and uses ordinary confirmation.
 - Dropping an entire database (`DELETE /databases/{id}/database`) requires the database name.
 - Taking down a Docker Compose stack requires the stack name, through both the HTTP and WebSocket
-  actions. The other Compose actions use ordinary confirmation.
+  actions. The other Compose actions use ordinary confirmation. The dashboard's own stack is refused
+  every Compose action and a save of its file before any confirmation is asked for (`409 own_stack`,
+  audited as a failed attempt), whatever the caller, the runner as an error frame on its socket; its
+  updater and Restart the dashboard run Compose themselves, not through these routes. The runner holds
+  the action its query names to the ones Compose is run for before it names an audit entry, so an
+  unknown one is refused (`400`) and audited as `docker.stack.run`, never under the request's name.
 - Removing a managed Compose stack from an archived deployment's removal plan requires that stack's
   name. The same plan presents volumes, paths, containers, and other managed resources with ordinary
-  confirmation.
+  confirmation. The remover acts only on a deployment's own project name (`jd-e<id>`) and refuses one
+  under which any container lacks that deployment's labels, so a stack started by hand under the same
+  name is never taken down with it. Where compose cannot read the project, it is taken down by its
+  labels, and only the networks compose made for it (`com.docker.compose.network`) go, never one
+  made by hand under its name; volumes stay.
 - Deleting a Git checkout from the server (`POST /git/repository/delete`) requires the checkout's
   directory name, because the uncommitted files, stashes and unpushed branches it holds exist nowhere
   else. Its preview (`GET /git/removal`) counts them first, and a root, the dashboard's own install,
@@ -929,7 +961,67 @@ them as one:
 
 The redactions below `system.admin` (a container's environment in `handleContainerInspect`, the
 dashboard's own environment on the process page) raise the cost of reading a secret off a page. They do
-not keep it from a role, and must not be described as if they did.
+not keep it from a role, and must not be described as if they did. A variable is hidden by its name or,
+since 0.9.22, by its value whatever the name, read as a command line holding a credential
+(`dockerx.IsSecretEnv`: a URL's password in `REDIS_URL` or a broker's address, `REDIS_ARGS=--requirepass
+x`, `JAVA_OPTS=-D…password=x`, a JSON value's password field); the container's raw inspect and its replacement specification hide the same ones. The
+same handler's `imageEnv` (which variables the image set to the same value) is computed from the real
+values before redaction, and below `system.admin` never names a variable it hid (`KeysNotRedacted`), so it
+says nothing about a hidden value.
+
+Since 0.9.22 the same readers get command lines and labels the same way, with the same placeholder
+(`dockerx.RedactedEnvValue`), from one file of rules (`dockerx/redact_command.go`):
+
+- **Command lines.** A command line is a container's command, entrypoint, arguments and health check,
+  an image's command and entrypoint (its history and build triggers are read as below), a process's command line and argv, a service's `Exec*`
+  properties and unit-file lines (and a mount's `What`/`Options`), a crontab's jobs and comments, a
+  scheduled item on the server map, a process's name, or a port owner's command line. In one, these
+  are withheld:
+  - the value of a flag named for a credential (`--requirepass x`, `--password=x`,
+    `-Dspring.datasource.password=x`);
+  - a `KEY=value` whose key is one (`PGPASSWORD=x`, `-e TOKEN=x`);
+  - a named client's password flag (`redis-cli -a`, `mysql -px`, `sshpass -p`, the part of
+    `curl -u` after the colon), with the client named anywhere in the same argv, even in the other
+    half Docker keeps apart (entrypoint and command, path and arguments);
+  - a header that carries a credential (`-H "Authorization: Bearer x"` keeps the scheme, `Cookie:`,
+    `X-Api-Key:`) and a JSON or YAML field named for one (`{"password":"x"}`, `password: x`).
+- **An image's history and build triggers.** A history line is read as the instruction it
+  records (`withholdHistory`, `dockerx/redact_history.go`), oldest first: an ENV or ARG value is
+  withheld whole by `IsSecretEnv`, a LABEL's as a label is, and a RUN's build arguments
+  (`|2 A=… B=…`) whole up to the shell that runs its command (the one an earlier SHELL step set, or
+  the default); in exec form the last argument is one word, since Docker's record cannot tell its
+  spaces from the command's. Any other line is a command line. An ONBUILD trigger (`Config.OnBuild`
+  and `ContainerConfig.OnBuild` on the raw inspect) is read by the Dockerfile's rules
+  (`dockerx.MaskBuildTrigger`): an ENV, ARG or LABEL value runs to the first space outside quotes
+  and not escaped, and the old `ENV NAME value` form's value is everything after the name; any
+  other trigger is a command line. Read as command lines, both kept a credential's words after the
+  first (`ENV SECRET_PHRASE=correct horse battery`).
+- **Labels.** A label, an annotation or a log option named for a credential (by any dotted part:
+  `…basicauth.users`, `splunk-token`) is withheld whole; any other is read as a command line. A
+  volume's and a network's labels and options (a CIFS `password=`; in a network's raw inspect its
+  IPAM options too), an inline mount's driver options,
+  the events' `owner` labels and the daemon's own labels (`/docker/info`) are read as labels.
+- **Everywhere.** A URL's password is withheld wherever it sits, with or without a scheme
+  (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`, a CIFS share's UNC
+  `device=//user:pw@server/share`), from the colon after the user to the word's last `@`. A
+  crontab's variables are withheld as a container's environment is.
+- **Left as they are.** A `$VAR` or `${VAR}` reference is never withheld. Neither is a flag that names
+  where a credential is kept (`--password-file`), an image digest (`nginx@sha256:…`), an address
+  (`mailto:`, `sip:`), a Windows drive's path (`C:\app\node_modules\@types`) or an empty password.
+
+`sh -c '…'` is read as one more line, word by word at whitespace and quotes; nothing is expanded or
+unescaped. Process search runs on the withheld text, so it cannot test a guess, and a crontab's
+revision is the withheld text's hash for the same reason, as is a masked unit file's size. Every rule
+is linear in the length of what it reads: a process's argv is anyone's to write, and the list reads
+every one each few seconds. Creating or replacing a container refuses a specification that still
+carries the placeholder in its environment, command, entrypoint, health check, labels or log options
+(`dockerx.MaskedField`), and saving a crontab refuses one holding it (`dockerx.HoldsMask`), so a
+reader's copy cannot write the placeholder over the real value. The frontend's on-screen masks for an administrator (`container-env.ts`) run the
+same lists. `dockerx/testdata/credentials.json` pins the two together: `redact_command_test.go` and
+`container-env.test.js` both read it. A compose file read whole (`/stacks/{name}/config`, a recorded
+deployment's file at `/stacks/{name}/deployments/{id}` and the deploy preview's diff), a file under
+Files and a log line are not rewritten. As above, none of this keeps a secret from a role that
+can read the file it came from.
 
 **Where the operator is told.** The Roles section of `SECURITY.md`, and the sentences shown wherever a
 role is handed out or read: the new-user and new-key forms, the picker on each account's card and the
@@ -957,7 +1049,9 @@ promise.
    in every home, and every program or library root runs. A `limited` that is less than root writes
    only inside roots the operator names for it, which means file roots per role instead of one
    `JD_FILE_ROOTS`.
-4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config`, a
+4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config` (since
+   0.9.22 read through `files.Read`, so inside `JD_FILE_ROOTS` like any other file, as are the
+   stack's other files a deploy's preview diffs, a recorded one left out once outside them), a
    deployment run's log, the Git and Logs pages within their own roots, and a backup download each
    return what a file holds without going through the Files routes. Each needs the same answer, or
    the refusal in 1 is decoration.

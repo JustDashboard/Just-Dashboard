@@ -15,7 +15,7 @@ import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Row, RowList } from "@/components/row-list"
 import { Status, StatusDot } from "@/components/status-dot"
-import { InfoTip } from "@/components/form"
+
 import { Explain } from "@/components/explain"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -204,7 +204,7 @@ function SizingBody({ sizing, product }: { sizing: EnvironmentSizing; product?: 
           name="Memory"
           glyph={Layers}
           hue={HUE.mem}
-          rule={<InfoTip label="How the memory suggestion is worked out">{MEMORY_RULE}</InfoTip>}
+          rule={<Explain label="How the memory suggestion is worked out">{MEMORY_RULE}</Explain>}
           verdict={memory.verdict}
           suggestion={mib(memory.suggestedMb)}
           current={memory.limitMb > 0 ? memoryLimit(memory.limitMb) : undefined}
@@ -219,7 +219,7 @@ function SizingBody({ sizing, product }: { sizing: EnvironmentSizing; product?: 
           name="CPU"
           glyph={Cpu}
           hue={HUE.cpu}
-          rule={<InfoTip label="How the CPU suggestion is worked out">{CPU_RULE}</InfoTip>}
+          rule={<Explain label="How the CPU suggestion is worked out">{CPU_RULE}</Explain>}
           verdict={cpu.verdict}
           suggestion={cores(cpu.suggested)}
           current={cpu.limit > 0 ? cpuLimit(cpu.limit) : undefined}

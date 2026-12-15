@@ -3,20 +3,23 @@ import { DATABASE_SURFACES, mockDatabases } from "./database-fixture"
 import { answerSystemUsers, mockSystemUsers } from "./system-users-fixture"
 import { mockProject } from "./deploy-fixture"
 import { mockStackProject, mockStackSources, stackState } from "./deploy-stack-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { SHIFT_BUDGET, watchShifts } from "./layout-shift"
 import { mockWorkbench } from "./workbench-fixture"
-import { mockProxy, mockShowcase } from "./proxy-fixtures"
+import { mockOverview as mockProxyOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { mockIntrusion } from "./security-intrusion-fixture"
+import { mockLogins } from "./security-logins-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
+import { FILE_VOLUMES, mockVolumeFiles } from "./docker-volume-files-fixture"
 import { IMAGES, mockImages } from "./docker-images-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
 import { mockDNSServicePage } from "./network-dns-services-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
+import { mockContainerStorage } from "./container-storage-fixture"
 import { mockStackDetail } from "./stack-detail-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { mockStacks } from "./stacks-fixture"
@@ -152,6 +155,8 @@ const SURFACES = [
   "/packages",
   "/security",
   "/backups",
+  // A new backup's three questions: the flow register, on an empty server.
+  "/backups/new",
   "/deploy",
   "/deploy?view=archived",
   "/deploy/notifications",
@@ -562,7 +567,17 @@ const ITEM_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = 
   ["/databases/1/performance/tables/public.orders", (page) => mockDatabases(page, LABELLED)],
   ["/databases/1/performance/sessions/52", (page) => mockDatabases(page, LABELLED)],
   ["/github/northwind/api?account=1", (page) => mockGitHubRepo(page)],
+  // Its Commits workbench: the branches beside the picked branch's history.
+  ["/github/northwind/api?account=1&tab=commits", (page) => mockGitHubRepo(page)],
+  // Its Actions workbench: the workflows beside their runs, the run verbs drawn.
+  ["/github/northwind/api?account=1&tab=actions&workflow=701", (page) => mockGitHubRepo(page)],
+  // Its Access, as a role that has acts held (each with its ⓘ) and as an admin's people.
+  ["/github/acme-labs/design-system?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=access", (page) => mockGitHubRepo(page)],
+  ["/github/northwind/api?account=1&tab=settings", (page) => mockGitHubRepo(page)],
   ["/github", (page) => mockGitHubPage(page)],
+  // A backup job's settings: three sections under the save bar, a page to read and change.
+  ["/backups/1/edit", (page) => mockWorkbench(page)],
   // A stack project's page, with something for the person to do on it, so
   // its notices, its service cards and its accounts are all drawn.
   ["/deploy/7/stack", (page) => mockStackProject(page, { state: stackState("action_required") })],
@@ -675,6 +690,59 @@ for (const [label, viewport] of [
 }
 
 /**
+ * A new backup is §17's flow page, three questions in `?step=`: each step is
+ * walked with a server that has things to pick and places in use, its folds
+ * open, and held to the rules with one foreground and one brand command.
+ */
+for (const [label, viewport] of [
+  ["", { width: 1280, height: 900 }],
+  [" at a phone's width", { width: 390, height: 844 }],
+] as const) {
+  test(`a new backup keeps the rules at every step${label}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(viewport)
+    await mockWorkbench(page)
+    await page.goto("/backups/new?resource=proxy%3Acaddy")
+    const asked = page.getByRole("heading", { level: 1 })
+    for (const [step, question, fold] of [
+      ["what", "What do you want to back up?", /^Options/],
+      ["where", "Where should the copies go?", null],
+      ["when", "When should it run?", /^Recovery check/],
+    ] as const) {
+      await expect(asked, step).toHaveText(question)
+      if (fold) await page.getByRole("button", { name: fold }).click()
+      await page.waitForLoadState("networkidle")
+      await risen(page)
+      const what = `/backups/new at ${step}${label}`
+      expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
+      expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
+      expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+      const seen = await registers(page)
+      expectOneRegister(what, seen)
+      expect(seen.registers, `${what} is a flow page`).toEqual(["flow"])
+      expect(seen.panels, `${what} has its one foreground`).toBe(1)
+      await expect(
+        page.locator("[data-slot=page] [data-slot=button][data-variant=default]:visible"),
+        `${what} has one brand command`,
+      ).toHaveCount(1)
+      expect(await headings(page).then((all) => all.filter((h) => h.level === 1).length)).toBe(1)
+      const sideways = await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll("[data-slot=page]")]
+          .map((el) => el.parentElement ?? el)
+          .some((el) => el.scrollWidth > el.clientWidth + 1),
+      )
+      expect(sideways, `${what} scrolls sideways`).toBe(false)
+      if (step !== "when") {
+        await page
+          .locator("[data-slot=flow-actions]")
+          .getByRole("button", { name: "Continue", exact: true })
+          .click()
+      }
+    }
+  })
+}
+
+/**
  * The reveal rule's touch clause. A cluster shown only on `group-hover` is
  * permanently invisible on a device that has no hover, which is how five of
  * these ended up unreachable on a phone.
@@ -727,6 +795,8 @@ test("a centred row sets every item's text on its centre line, with a project", 
     await page.goto(path)
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
+    // As above: a count that has just landed (Build's "2 reach the build") is mid-rise.
+    await risen(page)
     expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
   }
 })
@@ -805,8 +875,8 @@ test("reduced motion is honoured globally", async ({ page }) => {
  * dashboard is all day. So it is the browser's own animation of `transform`,
  * which runs off the main thread, and no script's: until 0.8.6 a JavaScript
  * frame loop rewrote a gradient sixty times a second on every page with a
- * wire on it, and a page that looked still was never idle. The page here has
- * wires pulsing and asks for no animation frames at all.
+ * wire on it, and a page that looked still was never idle. The project Overview
+ * here has its chain pulsing and asks for no animation frames at all.
  */
 test("a wire pulses as the browser's animation, and its page asks for no frames", async ({
   page,
@@ -820,26 +890,10 @@ test("a wire pulses as the browser's animation, and its page asks for no frames"
       return request(callback)
     }
   })
-  await mockShell(page)
-  // A session seen this minute: its line to the account is one that pulses.
-  const seen = new Date().toISOString()
-  await page.route("**/api/v1/account/sessions", (route) =>
-    json(route, [
-      {
-        id: "session-1",
-        userId: 1,
-        authMethod: "passkey",
-        twoFactorPassed: true,
-        ip: "100.64.0.7",
-        userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/141.0 Safari/537.36",
-        createdAt: seen,
-        lastSeenAt: seen,
-        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-        current: true,
-      },
-    ]),
-  )
-  await page.goto("/account")
+  // The project Overview's chain is the one wiring picture left (§2), and a live release's
+  // line to its runtime pulses.
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7")
   const pulse = page.locator("[data-slot=beam-pulse] rect").first()
   await expect(pulse).toBeAttached()
   const moves = await pulse.evaluate((band) =>
@@ -859,11 +913,11 @@ test("a wire pulses as the browser's animation, and its page asks for no frames"
   expect(moves).toEqual([{ name: "jd-beam", endless: true, moves: ["transform"] }])
 
   // What arrives with the page (a rise, a figure counting up) has arrived.
-  await risen(page)
-  await page.waitForTimeout(1500)
+  await stillFrame(page)
   await page.evaluate(() => {
     ;(window as unknown as { frames: number }).frames = 0
   })
+  // Fixed wait: it is the window the idle frames are counted in.
   await page.waitForTimeout(1000)
   const frames = await page.evaluate(() => (window as unknown as { frames: number }).frames)
   // The loop asked for sixty a second. A poll landing in the second may ask for a few.
@@ -1197,6 +1251,9 @@ const ARRIVING: [path: string, mock: (page: Page) => Promise<unknown>][] = [
   ["/deploy/credentials", mockShell],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/security/intrusion", (page) => mockIntrusion(page)],
+  ["/security/ssh", (page) => mockIntrusion(page)],
+  ["/security", (page) => mockLogins(page)],
+  ["/security/logins", (page) => mockLogins(page)],
   [
     "/network/firewall",
     // With a way in to preserve: the block that lists them is not on the page
@@ -1405,7 +1462,9 @@ test("the certificates' Source strip stands clear of the first card on a phone",
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
   await page.goto("/proxy/certificates")
-  const strip = page.locator("[aria-label=Source]").first()
+  // The chips, not the strip: on a phone the strip pads 8px past their line
+  // for their press boxes, drawn over what is beside it (`ChipStrip`).
+  const strip = page.locator("[aria-label=Source]").first().getByRole("button").first()
   const card = page.locator("[data-slot=cert-list] > li").first()
   await expect(card).toBeVisible()
   await risen(page)
@@ -1449,6 +1508,11 @@ const IDENTITY_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][
   ["/packages", (page) => mockPackages(page)],
   ["/packages/nginx", (page) => mockPackages(page)],
   ["/security/intrusion/jails/sshd", (page) => mockIntrusion(page)],
+  ["/security/ssh", (page) => mockIntrusion(page)],
+  // Every Security page opens on an identity line, the overview's included.
+  ["/security", (page) => mockLogins(page)],
+  ["/security/intrusion", (page) => mockIntrusion(page)],
+  ["/security/logins", (page) => mockLogins(page)],
   ["/proxy", (page) => mockShowcase(page)],
   ["/proxy/certificates", (page) => mockProxy(page, { included: true })],
   ["/network/interfaces/ens3", (page) => mockNetwork(page)],
@@ -1626,7 +1690,11 @@ test("no page fades its words with opacity", async ({ page }) => {
  * heading inside one put a level in the page's outline that no section
  * stands under, and split the list a screen reader reads as one.
  */
-for (const [path, mock] of IDENTITY_SURFACES.slice(2, 8)) {
+// The detail pages with a rail: a container's page, a stack's and a jail's
+// have had none since 0.9.22.
+for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
+  ([path]) => !path.startsWith("/security/intrusion/jails/"),
+)) {
   test(`${path}'s rail holds no heading`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)
@@ -1646,9 +1714,9 @@ for (const [path, mock] of IDENTITY_SURFACES.slice(2, 8)) {
 }
 
 /**
- * A page has its final shape while it loads (D11): a band is a `BarReading`
- * drawn before its reading lands, and a list's rows are ghosts at the row's
- * own box (`ChoiceListSkeleton`). The layout-shift budget above lets a page
+ * A page has its final shape while it loads (D11): a strip of views is drawn
+ * before its reading lands, and a list's rows are ghosts at the row's own box
+ * (`ChoiceListSkeleton`). The layout-shift budget above lets a page
  * move by a fiftieth of the window; this is the stricter rule for the two
  * things the operator watches, read as places, not only as heights. On
  * `/proxy` a band once kept its height and moved 93px, because the block over
@@ -1660,20 +1728,21 @@ for (const [path, mock] of IDENTITY_SURFACES.slice(2, 8)) {
  *
  * `today` names what a page still does wrong, at both widths or at one: the
  * test is expected to fail until the fix lands, and then fails until the line
- * is taken out. What fails today: on a phone the drains' and secret stores'
- * ghosts are one line where their rows carry a second band (`band` on
- * `ChoiceListSkeleton`), and a `WireFlow` drawn as `marks` waits 15px shorter
- * than it lands, which moves the list under it; Notifications' picture waits
- * 4px short at a desk. On `/proxy/ports` the picture lands over the list and
- * moves it down. (`/proxy` was here until 0.9.1: its band moved 12px at a
- * desk and 13px on a phone, because a grey block of another height stood in
- * for the route picture, which now waits as itself.)
+ * is taken out. Nothing fails today. Until 0.9.22 four pages did (#660): on a
+ * phone the drains' and secret stores' ghosts were one line where their rows
+ * carry a second band (`band` on `ChoiceListSkeleton`), and the drains',
+ * stores' and channels' pictures waited 15px short on a phone, their hub
+ * without its line of detail (`loadingLines` on the hub); and `/proxy/ports`
+ * waited without its picture, list head and toolbar, which landed over the
+ * list and moved it 350px down. (`/proxy` was here until 0.9.1: its band moved
+ * 12px at a desk and 13px on a phone, because a grey block of another height
+ * stood in for the route picture, which now waits as itself.)
  */
 type Holding = {
   path: string
   mock: (page: Page) => Promise<unknown>
-  /** What is read off the page: the first band, or the first row (a ghost standing for one). */
-  part: "band" | "row"
+  /** What is read off the page: the strip of views, or the first row (a ghost standing for one). */
+  part: "views" | "row"
   hold?: RegExp
   /** What still fails, at both widths or at one. */
   today?: string | { desk?: string; phone?: string }
@@ -1685,11 +1754,6 @@ const SHELL_READS =
 /** Docker's reads but the engine's answer, which the section waits on before it draws. */
 const DOCKER_READS = /^\/docker\/(?!ping)/
 
-const GHOST_ROW =
-  "on a phone a ghost row is one line where its row is two (ChoiceListSkeleton band)"
-const MARKS =
-  'on a phone the picture\'s marks wait 15px shorter than they land (WireFlow phone="marks")'
-
 const HOLDING: Holding[] = [
   { path: "/docker", mock: (page) => mockDockerHost(page), part: "row", hold: DOCKER_READS },
   {
@@ -1698,39 +1762,27 @@ const HOLDING: Holding[] = [
     part: "row",
     hold: DOCKER_READS,
   },
-  { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "band", hold: DOCKER_READS },
-  { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "band", hold: DOCKER_READS },
-  { path: "/packages", mock: (page) => mockPackages(page), part: "band" },
+  { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "row", hold: DOCKER_READS },
+  { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "row", hold: DOCKER_READS },
+  // Its band went with `BarReading` (#722); the views stand under the line.
+  { path: "/packages", mock: (page) => mockPackages(page), part: "views" },
   {
+    // Its first block is the sites' cards since 0.9.22 (the band is gone): the
+    // ghosts stand where the cards land, and stay there while the upstream
+    // check and the hour reach the cards after the sites do.
     path: "/proxy",
-    mock: (page) => mockShowcase(page),
-    part: "band",
-    hold: /^\/(proxy\/(vhosts|streams|alerts)|certificates\/|ports)/,
-  },
-  {
-    path: "/deploy/drains",
-    mock: (page) => mockSections(page),
+    mock: (page) => mockProxyOverview(page),
     part: "row",
-    today: { phone: `${GHOST_ROW}, and ${MARKS}` },
+    hold: /^\/(proxy\/(vhosts|streams|alerts|upstreams|traffic)|certificates\/|ports)/,
   },
-  {
-    path: "/deploy/secret-stores",
-    mock: (page) => mockSections(page),
-    part: "row",
-    today: { phone: `${GHOST_ROW}, and ${MARKS}` },
-  },
+  { path: "/deploy/drains", mock: (page) => mockSections(page), part: "row" },
+  { path: "/deploy/secret-stores", mock: (page) => mockSections(page), part: "row" },
   {
     path: "/deploy/notifications",
     mock: (page) => mockProject(page, { showcase: true }),
     part: "row",
-    today: { phone: MARKS },
   },
-  {
-    path: "/proxy/ports",
-    mock: (page) => mockProxy(page, { included: true }),
-    part: "row",
-    today: "a block lands over the list and moves it 350 to 440px down",
-  },
+  { path: "/proxy/ports", mock: (page) => mockProxy(page, { included: true }), part: "row" },
 ]
 
 /** Holds the page's GET reads (or those `hold` names) until the returned function is called. */
@@ -1748,14 +1800,14 @@ async function holdReads(page: Page, hold?: RegExp) {
   return release
 }
 
-/** Where the first band, or the first row or the ghost standing for it, is on the page. */
+/** Where the strip of views, or the first row or the ghost standing for it, is on the page. */
 const placeOf = (page: Page, part: Holding["part"]) =>
   page.evaluate((part) => {
     const selector =
-      part === "band"
-        ? "[data-slot=bar-reading]"
-        : // A list of cards, or the Containers list's rows and their ghosts.
-          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item]"
+      part === "views"
+        ? "nav[aria-label$=' views']"
+        : // A list of cards, or the Containers, Stacks or Volumes list's rows and their ghosts.
+          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item], [data-slot=volume-ghosts] > *, [data-slot=volume-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(
       (node) => node.getClientRects().length > 0,
     )
@@ -1770,7 +1822,12 @@ const placeOf = (page: Page, part: Holding["part"]) =>
  * and image count land after the list, and wrapped the line under the reader
  * until the Docker line became one line that leaves facts off from the end.
  */
-const TABLET_HOLDING = new Set(["/docker", "/docker/containers"])
+const TABLET_HOLDING = new Set([
+  "/docker",
+  "/docker/containers",
+  "/docker/stacks",
+  "/docker/volumes",
+])
 
 for (const [label, viewport] of [
   ["", { width: 1280, height: 800 }],
@@ -1796,6 +1853,8 @@ for (const [label, viewport] of [
       release()
       await expect(page.locator("[data-slot=choice-list-skeleton]")).toHaveCount(0)
       await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
+      await expect(page.locator("[data-slot=stack-ghosts]")).toHaveCount(0)
+      await expect(page.locator("[data-slot=volume-ghosts]")).toHaveCount(0)
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
       await risen(page)
       expect(await placeOf(page, part), `${path}'s ${part} moved as its reads landed`).toEqual(
@@ -2209,6 +2268,118 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockProject(page, { showcase: true }),
     (page) => page.locator("[data-slot=request-list-end]"),
   ],
+  // The proxy overview's Logs pane, as tall as the window at the page's foot (0.9.22).
+  [
+    "/proxy",
+    (page) => mockProxyOverview(page),
+    (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=request-origin]"),
+  ],
+  [
+    "/proxy?tab=errors",
+    (page) => mockProxyOverview(page),
+    (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=finding-list] > li"),
+  ],
+  // A container's workbench views run to the sheet's edges under its views.
+  [
+    `/docker/containers/${N8N}?tab=logs`,
+    (page) => mockContainerPage(page),
+    (page) => page.getByRole("tab", { name: /^Events/ }),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=mounts`,
+    async (page) => {
+      await mockContainerPage(page)
+      await mockContainerStorage(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=configure`,
+    (page) => mockContainerPage(page),
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=shell`,
+    (page) => mockContainerPage(page),
+    (page) => page.locator(".xterm-scrollable-element"),
+  ],
+  // A stack's workbench views too (0.9.22).
+  [
+    "/docker/stacks/shop?tab=logs",
+    (page) => mockStackDetail(page),
+    (page) => page.getByRole("tab", { name: /^Events/ }),
+  ],
+  [
+    "/docker/stacks/shop?tab=files",
+    (page) => mockStackDetail(page),
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  ["/docker/stacks/shop?tab=compose", (page) => mockStackDetail(page), editor],
+  // A network's workbench views run to the sheet's edges under its views, as a container's do.
+  [
+    "/docker/networks/shop_backend?tab=members",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=member-row]").getByText("shop-db-1"),
+  ],
+  // Over nothing too: the empty state is the pane's, with no box of its own.
+  [
+    "/docker/networks/old-staging?tab=members",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=network-members]").getByText("Nothing attached"),
+  ],
+  [
+    "/docker/networks/shop_backend?tab=configuration",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=settings-column]").getByText("Subnet", { exact: true }),
+  ],
+  [
+    "/docker/networks/shop_backend?tab=inspect",
+    (page) => mockNetworkPage(page),
+    (page) => page.getByRole("button", { name: /^IPAM/ }),
+  ],
+  // And a volume's, as a container's do.
+  [
+    "/docker/volumes/shop_uploads?tab=files",
+    async (page) => {
+      await mockVolumes(page, { volumes: FILE_VOLUMES })
+      await mockJobs(page)
+      await mockVolumeFiles(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  [
+    "/docker/volumes/shop_uploads?tab=configuration",
+    async (page) => {
+      await mockVolumes(page)
+      await mockJobs(page)
+    },
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
+  ],
+  // An image's too.
+  [
+    `/docker/images/${IMAGES[0].id.replace(/^sha256:/, "")}?tab=layers`,
+    (page) => mockImages(page),
+    (page) => page.locator("[data-slot=image-step]").getByText("adds 28.9 MB"),
+  ],
+  [
+    `/docker/images/${IMAGES[0].id.replace(/^sha256:/, "")}?tab=configuration`,
+    (page) => mockImages(page),
+    (page) => page.getByRole("heading", { name: "Names", exact: true }),
+  ],
+  // sshd's Log: a framed pane on the gutter, held to the window, which keeps
+  // the gutter's room on every side rather than run along the sheet
+  // (*A page's views share one frame*, 13 Dec 2026).
+  [
+    "/security/ssh?tab=log",
+    (page) => mockIntrusion(page),
+    (page) => page.getByLabel("Log lines").getByText(/Failed password for root/),
+  ],
+  // A GitHub repository's Actions: its workflows beside their runs.
+  [
+    "/github/northwind/api?account=1&tab=actions",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-runs] [data-run='9101']"),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
@@ -2250,6 +2421,23 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     "/databases/5/schema",
     mockLoadedDatabases,
     (page) => page.locator("[data-slot=collection-rail]").getByText("orders"),
+  ],
+  [
+    "/github/northwind/api?account=1&tab=commits",
+    (page) => mockGitHubRepo(page),
+    (page) =>
+      page.locator("[data-slot=github-commits]").getByText("Bill annual plans on the renewal date"),
+  ],
+  // A repository's Pull requests and Issues: the list beside the one read.
+  [
+    "/github/northwind/api?account=1&tab=pulls",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-pull]").getByText("Invoices go out as"),
+  ],
+  [
+    "/github/northwind/api?account=1&tab=issues",
+    (page) => mockGitHubRepo(page),
+    (page) => page.locator("[data-slot=github-issue]").getByText("for a GBP refund"),
   ],
 ]
 

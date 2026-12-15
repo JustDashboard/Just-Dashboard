@@ -117,6 +117,35 @@ func composePortOverride(raw []byte) ([]byte, error) {
 	return append([]byte(composePortsHeader+fingerprint+"\n"), raw...), nil
 }
 
+// currentPortOverride says whether the next compose run in dir reads the
+// dashboard's port override: it is there, it is the dashboard's, and it was
+// made for the ports the stack's files publish now. runComposePorts drops
+// one that is not before it runs, so a command that only reads, as
+// ServiceHashes does, adds the override exactly when a run would. It changes
+// nothing.
+func currentPortOverride(ctx context.Context, dir string, base, environment []string, override string) bool {
+	if stat, err := os.Lstat(override); err != nil || !stat.Mode().IsRegular() {
+		return false
+	}
+	raw, err := ReadComposeFile(override)
+	if err != nil || !strings.HasPrefix(raw, composePortsHeader) {
+		return false
+	}
+	command := hostexec.CommandInDir(ctx, dir, "docker", append(append([]string{}, base...), "config", "--format", "json")...)
+	command.Env = environment
+	output := &boundedComposeBuffer{limit: 8 << 20}
+	command.Stdout = output
+	if command.Run() != nil {
+		return false
+	}
+	current, err := composePortFingerprint(output.Bytes())
+	if err != nil {
+		return false
+	}
+	lines := strings.SplitN(raw, "\n", 3)
+	return len(lines) >= 2 && lines[1] == current
+}
+
 // runComposePorts retries only failed starts caused by host port allocation.
 // The generated override is retained so subsequent stops, starts and recovery
 // refer to the same configuration. Docker's inspection remains the address source.
@@ -224,47 +253,4 @@ func runComposePorts(ctx context.Context, dir string, base, action, environment 
 		}
 	}
 	return -1, errors.New("Compose ports remained unavailable")
-}
-
-// Explicit base files let the generated override coexist with Compose's normal
-// default-file discovery instead of replacing the operator's configuration.
-func composePortBase(dir string, environment []string) ([]string, error) {
-	base := []string{"compose", "--project-directory", dir}
-	configured := ""
-	for _, entry := range environment {
-		if strings.HasPrefix(entry, "COMPOSE_FILE=") {
-			configured = strings.TrimPrefix(entry, "COMPOSE_FILE=")
-		}
-	}
-	files := []string{}
-	if configured != "" {
-		files = filepath.SplitList(configured)
-	} else {
-		for _, name := range []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"} {
-			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-				files = append(files, name)
-				break
-			}
-		}
-		if len(files) == 0 {
-			return nil, errors.New("no Compose configuration found")
-		}
-		prefix := "compose.override"
-		if strings.HasPrefix(files[0], "docker-compose") {
-			prefix = "docker-compose.override"
-		}
-		for _, suffix := range []string{".yml", ".yaml"} {
-			if _, err := os.Stat(filepath.Join(dir, prefix+suffix)); err == nil {
-				files = append(files, prefix+suffix)
-				break
-			}
-		}
-	}
-	for _, file := range files {
-		if !filepath.IsAbs(file) {
-			file = filepath.Join(dir, file)
-		}
-		base = append(base, "-f", file)
-	}
-	return base, nil
 }

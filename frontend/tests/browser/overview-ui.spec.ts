@@ -177,6 +177,7 @@ test("a reading several components need is asked for once on load", async ({ pag
     page.locator('[data-slot="host-identity"]').getByText("atlas", { exact: true }),
   ).toBeVisible()
   await expect.poll(() => asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
+  // Fixed wait for a non-event: nothing is asked a second time.
   await page.waitForTimeout(1000)
   expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(1)
   expect(asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
@@ -196,7 +197,7 @@ test("each reading is a sentence that carries its last hour", async ({ page }) =
   // Every core from the same frame, beside the figure they add up to. The figure is the link's
   // description, outside its name, so the picture is read there rather than as an image of its own.
   await expect(cpu.locator("[aria-label='4 cores, the busiest at 31%']")).toBeVisible()
-  await expect(cpu).toHaveAccessibleDescription(/4 cores, the busiest at 31%/)
+  await expect(cpu.getByRole("link")).toHaveAccessibleDescription(/4 cores, the busiest at 31%/)
 
   const lines = page.locator("[data-slot=resources] [data-slot=reading-line]")
   // A live figure keeps its unit with a no-break space (`\s` matches it).
@@ -211,8 +212,10 @@ test("each reading is a sentence that carries its last hour", async ({ page }) =
   await risen(page)
   const boxes = await lines.evaluateAll((all) => all.map((line) => line.getBoundingClientRect()))
   expect(new Set(boxes.map((box) => box.height)).size).toBe(1)
-  await expect(lines.first()).toHaveAttribute("href", "/metrics")
-  await expect(lines.first()).toHaveAccessibleName("CPU on Metrics")
+  // The link is laid over the line, so its name holds no words the line shows
+  // beside the measure's (WCAG 2.5.3).
+  await expect(lines.first().getByRole("link")).toHaveAttribute("href", "/metrics")
+  await expect(lines.first().getByRole("link")).toHaveAccessibleName("CPU on Metrics")
 })
 
 test("no metric card is left on the page", async ({ page }) => {

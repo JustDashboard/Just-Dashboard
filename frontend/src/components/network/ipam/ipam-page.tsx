@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useState } from "react"
 import { Fact } from "@/components/fact-line"
@@ -12,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, post } from "@/lib/api"
@@ -198,7 +199,7 @@ export function AddressPlanningPage() {
         <ErrorState error={view.error} onRetry={view.refresh} retryable />
       ) : (
         <>
-          <NetworkReadWarning
+          <StaleNotice
             error={view.error}
             refresh={view.refresh}
             lastSuccess={view.lastSuccess}

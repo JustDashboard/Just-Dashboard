@@ -1,24 +1,26 @@
 # Security & backups
 
-A verdict on how exposed the host is, and a map of everything that is not backed up yet.
+A verdict on how exposed the host is, and a list of everything that is not backed up yet.
 
-<a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview drawing the ways in, from the internet through the firewall to the shell"></a>
+<a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview: what needs attention with the button that fixes it, each layer of protection as a table row, and the access boundary"></a>
 
 <p align="center"><sub><b>Security</b> — exposure, SSH, logins and who is attacking</sub></p>
 
 ## Security
 
 - A verdict on the host: exposure, SSH, logins and who is attacking
-- fail2ban, CrowdSec and Suricata where they run
+- fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
+- CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
+- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="../readme/security-intrusion.png"><img src="../readme/security-intrusion.png" alt="Intrusion prevention drawn as the internet, this server and its three engines, with fail2ban's readings and jails"></a>
+<a href="../readme/security-intrusion.png"><img src="../readme/security-intrusion.png" alt="Intrusion prevention: the three engines as cards, each with what it holds as a figure, and every blocked address with who holds it, why and until when"></a>
 <p align="center"><b>Intrusion</b><br><sub>What is blocked, by which engine, and why</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH daemon drawn with its ways in and its login readings"></a>
+<a href="../readme/security-ssh.png"><img src="../readme/security-ssh.png" alt="The SSH page: what is wrong, the last day's logins and attempts as coloured figures, and how a login gets in as a table"></a>
 <p align="center"><b>SSH</b><br><sub>Who knocks, how they get in, and what is allowed</sub></p>
 </td>
 </tr>
@@ -26,13 +28,17 @@ A verdict on how exposed the host is, and a map of everything that is not backed
 
 ## Backups
 
+- A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
-- A coverage map of everything that is *not* backed up yet
+- A list of everything that is *not* backed up yet, each Docker volume backed up from where its files are (a bind volume from the folder it binds), and a volume on a network share or in memory named as not backed up here rather than counted as a gap
 - What the Files page has deleted stays out: no backup copies its Trash
+- A destination can be tried before the job is saved, and a new job can write where another already does without typing its keys again
+- A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead
+- The dashboard's own containers are never paused, and forgetting a database connection takes it off the backups that dump it
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again
 - Backup partners through a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub): two of your servers keep each other's backups over the tailnet, each in an SFTP-only account the other cannot leave, always encrypted so the keeper cannot read them; with app moves also on, the hub can move an app to the server keeping its backups, data and all: the backup key goes encrypted over the partner link itself, so the hub never holds it
 
-<a href="../readme/backups.png"><img src="../readme/backups.png" alt="Backups drawn as what is covered flowing to each destination, with every job below"></a>
+<a href="../readme/backups.png"><img src="../readme/backups.png" alt="Backups: how the jobs stand, every job, and what on the server no job covers"></a>
 
 <p align="center"><sub><b>Backups</b> — what is covered, and what is not</sub></p>
 

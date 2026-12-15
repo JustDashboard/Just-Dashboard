@@ -1,9 +1,10 @@
 "use client"
 
+import { FormFact, FormFacts } from "@/components/form"
 import Link from "next/link"
 import { FindingList } from "@/components/finding-list"
 import { findingNavigation } from "@/lib/finding-destinations"
-import { Detail, DetailList, Metric, MetricStrip } from "@/components/detail-list"
+import { Detail, DetailList } from "@/components/detail-list"
 import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -80,11 +81,13 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
       )}
 
       {Boolean(result.metrics?.length) && (
-        <MetricStrip aria-label="Measurements">
+        <FormFacts className="text-xs" aria-label="Measurements">
           {result.metrics!.map((metric) => (
-            <Metric key={metric.key} label={metric.label} value={formatMetric(metric)} />
+            <FormFact key={metric.key} label={metric.label}>
+              <span className="numeric">{formatMetric(metric)}</span>
+            </FormFact>
           ))}
-        </MetricStrip>
+        </FormFacts>
       )}
 
       {Boolean(result.facts?.length) && (

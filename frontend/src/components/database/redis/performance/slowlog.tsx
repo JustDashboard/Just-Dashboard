@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/confirm-dialog"
 import { FormFact } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyState } from "@/components/state"
+import { ErrorState, EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import {
@@ -26,7 +26,7 @@ import { bytesLabel } from "@/components/database/redis/bytes"
 import { micros } from "@/components/database/redis/performance/samples"
 import { argsAfterCommand } from "@/components/database/redis/performance/slowlog-line"
 import { Fig, TitleAside, TitleFact } from "@/components/database/ops/performance-words"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { Redis } from "@/components/database/redis/use-redis"
 import { useBreakpoint } from "@/lib/breakpoints"
 
@@ -47,7 +47,8 @@ export function SlowlogView({ redis }: { redis: Redis }) {
   // is what the row is about; the address stays on the command's tooltip.
   const roomy = useBreakpoint("sm")
 
-  if (log.error && !log.data) return <ReadError error={log.error} onRetry={log.refresh} />
+  if (log.error && !log.data)
+    return <ErrorState retryable error={log.error} onRetry={log.refresh} />
   if (!log.data) return <LoadingPanel plain rows={6} />
   const data = log.data
 

@@ -158,6 +158,10 @@ test("runtime services link to the exact Docker containers and stacks", async ({
     await list.screenshot({ path: testInfo.outputPath(`runtime-${width}.png`) })
   }
 
+  // No map over the lists: which container a domain's requests land on is
+  // said in words under the domains.
+  await expect(page.getByTestId("domains-reach")).toHaveText("Requests reach web-live")
+
   const containerLink = page.getByRole("link", { name: "web-live", exact: true })
   await containerLink.focus()
   await expect(containerLink).toBeFocused()
@@ -312,7 +316,7 @@ test("the overview reads in sentences, with no metric tile anywhere in it", asyn
   await expect(page.getByRole("heading", { name: "Delivery" })).toBeVisible()
   await expect(page.locator('[data-slot="reading-line"]')).toHaveCount(4)
   await expect(page.getByRole("link", { name: "CPU on Runtime" })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Requests on Logs", exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Traffic on Logs", exact: true })).toBeVisible()
   await expect(page.getByTestId("insights-daily")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Release history" })).toHaveCount(0)
   await expect(page.locator('[data-slot="stat-tile"]')).toHaveCount(0)
@@ -365,7 +369,11 @@ test("the deployments tab reports delivery figures with their basis and window",
   // A reason for failing narrows the list below to the failed runs, and each
   // status chip counts what it would show.
   await expect(page.getByRole("button", { name: /^All/ })).toHaveText(/All\s*1/)
-  await page.getByRole("button", { name: "Show the failed deployments" }).first().click()
+  // Each cause's press is named by the cause it shows (WCAG 2.5.3).
+  await page
+    .getByRole("button", { name: /, show the failed deployments$/ })
+    .first()
+    .click()
   await expect(page.getByRole("button", { name: /^Failed/ })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -475,7 +483,9 @@ test("a window nothing succeeded in draws no release time, and a lone cause no b
     .getByRole("heading", { name: "Why releases failed" })
     .locator("xpath=ancestor::header[1]/..")
   await expect(failures.locator("[data-slot=bar-list]")).toHaveCount(0)
-  const cause = failures.getByRole("button", { name: "Show the failed deployments" })
+  // Named by the words it shows, its press said in its tip.
+  const cause = failures.getByRole("button", { name: /^Build failed/ })
+  await expect(cause).toHaveAttribute("title", "Show the failed deployments")
   await expect(cause).toHaveText(/Build failed\s*×2/)
   await cause.click()
   await expect(page.getByRole("button", { name: /^Failed/ })).toHaveAttribute(
@@ -1512,7 +1522,7 @@ test("overview, logs and runtime read cleanly at phone and desktop widths", asyn
     await page.goto("/deploy/7")
     await expect(page.getByRole("heading", { name: "Production", exact: true })).toBeVisible()
     // The four live readings under the picture, each a way to the page with the rest.
-    for (const reading of ["Requests on Logs", "Failing requests on Logs", "CPU on Runtime"])
+    for (const reading of ["Traffic on Logs", "Errors on Logs", "CPU on Runtime"])
       await expect(page.getByRole("link", { name: reading, exact: true })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -1712,7 +1722,7 @@ test("Deploy a specific version offers what the project deployed and names what 
   // The live commit, taken from its row, is deployed exactly.
   const live = dialog.getByRole("listitem").filter({ hasText: "Retry checkout" })
   await expect(live.getByText("Live", { exact: true })).toBeVisible()
-  await dialog.getByRole("button", { name: "Use a12bc34", exact: true }).click()
+  await dialog.getByRole("button", { name: /use a12bc34$/i }).click()
   await expect(field).toHaveValue(sha)
   await expect(dialog.getByRole("button", { name: "Use a12bc34, selected" })).toBeVisible()
   await expect(dialog.getByText("commit", { exact: true })).toBeVisible()
@@ -2299,8 +2309,10 @@ test("a project's usage reads as the Metrics page does", async ({ page }) => {
   const resources = page.locator("section", {
     has: page.getByRole("heading", { name: "Resources", exact: true }),
   })
-  const readings = resources.locator("[data-slot=stat-tile]")
+  // Reading lines, as Metrics draws the host's: no row of tiles (§15 pass 2).
+  const readings = resources.getByTestId("runtime-readings").locator("[data-slot=reading-line]")
   await expect(readings).toHaveCount(5)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   for (const name of ["CPU", "Memory", "Processes", "Network", "Disk I/O"]) {
     await expect(readings.filter({ hasText: name })).toBeVisible()
   }

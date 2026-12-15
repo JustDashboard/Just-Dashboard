@@ -187,13 +187,6 @@ func filterCondition(d Dialect, f Filter, n int, column *Column) (string, []any,
 	return "", nil, fmt.Errorf("unsupported filter operator %q", f.Op)
 }
 
-// buildWhere renders the filter list into a WHERE clause and its bound
-// arguments. argStart is the first placeholder number to use, so the caller can
-// place the filters before or after its own paging parameters.
-func buildWhere(d Dialect, filters []Filter, argStart int) (string, []any, error) {
-	return buildWhereMatch(d, filters, false, argStart, nil)
-}
-
 func buildWhereMatch(d Dialect, filters []Filter, matchAny bool, argStart int, catalog []Column) (string, []any, error) {
 	if len(filters) == 0 {
 		return "", nil, nil
@@ -422,14 +415,6 @@ func browseSelect(d Dialect, opts BrowseOptions) (*selection, error) {
 	return &selection{
 		query: "SELECT " + columns + " FROM " + rel + where + order, args: args, ordered: order != "", kinds: kinds,
 	}, nil
-}
-
-// BrowseTable is the unfiltered, unsorted form, kept because most callers want
-// exactly that and should not have to build an options struct to say so.
-func BrowseTable(ctx context.Context, db *sql.DB, driver Driver, schema, table string, limit, offset int) (*QueryResult, error) {
-	return Browse(ctx, db, driver, BrowseOptions{
-		Schema: schema, Table: table, Limit: limit, Offset: offset,
-	})
 }
 
 // Count returns the number of rows matching the filters.

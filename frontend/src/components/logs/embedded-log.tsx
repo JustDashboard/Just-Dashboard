@@ -121,7 +121,7 @@ export function EmbeddedLog({
  * described is asked about once, for its size and its last write; a server
  * that does not answer leaves the card with what the page knew.
  */
-function SourceCard({
+export function SourceCard({
   source,
   ask,
   fallback,

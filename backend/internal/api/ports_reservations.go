@@ -86,8 +86,9 @@ func leaseCheck(leases []portLease, protocol, address string) reservationCheck {
 
 var tailnetRanges = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
 
-// previewCheck keeps the tailnet preview range clear wherever tailscaled
-// would serve it: on the tailnet address, which a wildcard bind covers too.
+// previewCheck keeps the tailnet preview range, and the shared ports' range
+// beside it, clear wherever tailscaled would serve them: on the tailnet
+// address, which a wildcard bind covers too.
 func previewCheck(protocol, address string) reservationCheck {
 	applies := protocol == "tcp"
 	if ip, err := netip.ParseAddr(address); err == nil && !ip.IsUnspecified() {
@@ -97,6 +98,10 @@ func previewCheck(protocol, address string) reservationCheck {
 		if applies && port >= selfcfg.TailnetPortMin && port <= selfcfg.TailnetPortMax {
 			return portReservation{Port: port, Source: "previews",
 				Detail: fmt.Sprintf("reserved for pull request previews' tailnet addresses (%d–%d)", selfcfg.TailnetPortMin, selfcfg.TailnetPortMax)}, true
+		}
+		if applies && port >= selfcfg.TailnetSharePortMin && port <= selfcfg.TailnetSharePortMax {
+			return portReservation{Port: port, Source: "previews",
+				Detail: fmt.Sprintf("reserved for container ports shared on the tailnet (%d–%d)", selfcfg.TailnetSharePortMin, selfcfg.TailnetSharePortMax)}, true
 		}
 		return portReservation{}, false
 	}
@@ -251,7 +256,8 @@ func (s *Server) freePortPolicy(ctx context.Context, protocol, address string) p
 		add(portSource{Key: "gateway", Label: "Gateway forwards", State: portSourceChecked, Detail: fmt.Sprintf("%d configured", len(view.Forwards))}, gatewayCheck(view.Forwards, protocol))
 	})
 	wg.Wait()
-	add(portSource{Key: "previews", Label: "Preview tailnet range", State: portSourceChecked, Detail: fmt.Sprintf("%d–%d", selfcfg.TailnetPortMin, selfcfg.TailnetPortMax)}, previewCheck(protocol, address))
+	add(portSource{Key: "previews", Label: "Tailnet ranges", State: portSourceChecked, Detail: fmt.Sprintf("%d–%d, %d–%d",
+		selfcfg.TailnetPortMin, selfcfg.TailnetPortMax, selfcfg.TailnetSharePortMin, selfcfg.TailnetSharePortMax)}, previewCheck(protocol, address))
 	if span, err := proxysvc.EphemeralPorts(); err == nil {
 		add(portSource{Key: "ephemeral", Label: "Kernel ephemeral range", State: portSourceChecked, Detail: fmt.Sprintf("%d–%d", span.Low, span.High)}, ephemeralCheck(span))
 	} else {

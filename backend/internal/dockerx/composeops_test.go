@@ -138,3 +138,19 @@ esac
 		}
 	}
 }
+
+// The actions the runner takes are the ones compose is run for, and nothing
+// a request makes up: the runner names its audit entry for one.
+func TestKnownComposeActionsAreTheOnesComposeIsRunFor(t *testing.T) {
+	for _, action := range []ComposeAction{ComposeUp, ComposeDown, ComposeRestart, ComposePull,
+		ComposeStop, ComposeStart, ComposeBuild, ComposeUpdate, ComposeRecreate} {
+		if !KnownComposeAction(action) {
+			t.Errorf("%q is not known", action)
+		}
+	}
+	for _, action := range []ComposeAction{"", "UP", "up ", "rm", "exec", "made.up\nentry"} {
+		if KnownComposeAction(action) {
+			t.Errorf("%q is known", action)
+		}
+	}
+}

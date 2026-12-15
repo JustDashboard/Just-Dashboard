@@ -4,7 +4,7 @@ import { useState } from "react"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { FilterChip } from "@/components/chips"
 import {
@@ -24,7 +24,7 @@ import {
   TitleAside,
   TitleFact,
 } from "@/components/database/ops/performance-words"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisCommandStat, RedisCommandStats } from "@/components/database/redis/types"
 import type { Redis } from "@/components/database/redis/use-redis"
 
@@ -59,7 +59,8 @@ export function CommandsView({ redis }: { redis: Redis }) {
     setPair({ before: pair.now, now: stats.data })
   }
 
-  if (stats.error && !stats.data) return <ReadError error={stats.error} onRetry={stats.refresh} />
+  if (stats.error && !stats.data)
+    return <ErrorState retryable error={stats.error} onRetry={stats.refresh} />
   if (!stats.data) return <LoadingPanel plain rows={8} />
   const data = stats.data
 

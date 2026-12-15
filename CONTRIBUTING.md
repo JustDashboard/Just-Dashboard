@@ -78,8 +78,9 @@ never into `docs/audits/`.
   browser specs that open a page the change renders. A change to `install.sh`, `scripts/`,
   `docker-compose.yml`, `deploy/`, `.env.example` or a Dockerfile runs `bash -n` and the
   `scripts/test_*.py` that name the file; a file under `backend/` that is not Go, `go.mod`, and the
-  frontend's `package.json`, lock and build configuration each pick the packages or specs they reach
-  (the script's header has the rules, and `JD_TEST_CHANGED_PLAN=1` prints the picking alone).
+  frontend's `package.json`, lock and build configuration each pick the packages or specs they reach,
+  and a JSON file under `frontend/src` runs `bun test src` (the script's header has the rules, and
+  `JD_TEST_CHANGED_PLAN=1` prints the picking alone).
   A new worktree has no `tsconfig.tsbuildinfo`, and a cold type-check is three minutes and 2.4 GB, so
   the script starts it from the copy the last passing check left in the git directory the clone's
   worktrees share (`jd-cache/`). Do not
@@ -94,7 +95,7 @@ never into `docs/audits/`.
   it to use the existing Playwright worker setting.
 - No function in `frontend/src` may cross 500 lines, and the ones already over it may only get
   shorter. `frontend/scripts/function-sizes.json` records each of them with its length (51 in
-  November 2026, `FilesPage` the longest), and `frontend/scripts/function-sizes.test.js`, part of
+  December 2026, `SiteFormBody` the longest), and `frontend/scripts/function-sizes.test.js`, part of
   the `bun test src scripts` that `scripts/test-changed.sh` runs, fails when a function not in the
   record crosses the limit or a recorded one grows. Split the component, pulling its decisions into
   a pure, unit-tested module the way `components/files/keymap.ts` holds the Files page's keys,
@@ -102,6 +103,11 @@ never into `docs/audits/`.
   record in the same pull request with `cd frontend && bun scripts/function-sizes.ts --write`. A
   rename or a move of a recorded function also needs the rewrite, and the pull request says why
   the record changed.
+- Go is formatted by `gofmt`, and `staticcheck ./...` run from `backend/` reads
+  `backend/staticcheck.conf`, which turns off one check, ST1005: capitalised error strings are house
+  style, because the dashboard shows error text to the reader as sentences. The operator decided
+  this on 14 December 2026; an error string the reader sees may start with a capital as a sentence
+  does, and is not lower-cased to please the linter.
 - A change to a deployment route, to a type a deployment handler decodes or encodes, or to the
   tables in `api/deploy_openapi.go` also regenerates the committed OpenAPI description, which a test
   holds to the build: `cd backend && JD_UPDATE_OPENAPI=1 go test ./internal/api -run TestTheCommittedDeployOpenAPIDescriptionIsCurrent`,
@@ -352,7 +358,15 @@ never into `docs/audits/`.
   only when the test fails, instead of sleeping a guessed amount: on a loaded machine the guess is
   too short, and everywhere else too long. A sleep stays where the time is the point: a fake
   server's latency, a window in which nothing may happen, or code that reads the clock with no way
-  to be handed another.
+  to be handed another. A fake server that must stay silent holds until its client goes or the test
+  ends (`r.Context()`, a channel closed in a `defer`, `t.Context()`), not for a guessed time:
+  `httptest.Server.Close` waits for its handlers, so a three-second hold was three seconds of the
+  test. Where the code measures over a clock window and keeps the window's start across an early
+  read, as the process and unit rates do, the test polls until the reading is measured. A window in
+  which nothing may happen is counted in what the code reads, where the test can see it (the
+  terminal's CPU readings), rather than in a time that usually covers them; a helper process the
+  test starts holds until its stdin ends, which the test closes or its own death does, not for a
+  guessed time.
 - A test that reaches an update, restart or uninstall puts the recording `docker` of
   `selfupdatetest.Docker` (`internal/selfupdate/selfupdatetest`) on `PATH` first. Those operations run
   the docker CLI, and without it the test would ask the daemon of the machine running it to remove and
@@ -364,6 +378,8 @@ never into `docs/audits/`.
   `COPY . .` and the image to hold only the repository's files.
   Recipe/detection/default changes also run
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveDetectedFrameworkBuildAndServing -count=1 -v`,
+  a change to what a Node server image ships (`build_node_prune.go`, `frameworks_next_standalone.go`)
+  `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run 'TestLiveNodeImagesShipNoDevelopmentTools|TestLiveNodeInstallLayerOutlivesASourceChange|TestLiveNextStandaloneShipsOnlyItsServer' -count=1 -v`,
   and changes to a recipe's base images
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveRecipeBaseCatalogueRunsOnAmd64AndArm64 -count=1 -v`,
   which resolves (without pulling) every catalogue image and requires it for amd64 and arm64.
@@ -905,6 +921,10 @@ never into `docs/audits/`.
   `scripts/release.sh` runs again with the version the branch already carries,
   which rewrites nothing else.
 - Match the surrounding code. Comments explain *why*, not *what*.
+- An `eslint-disable` comment says why the rule is wrong there, after ` -- `
+  on the directive (`// eslint-disable-next-line rule -- reason`), and a
+  disable that silences nothing fails the lint, so it goes with the code that
+  needed it ([docs/internal/frontend/README.md](docs/internal/frontend/README.md)).
 
 ## Security issues
 

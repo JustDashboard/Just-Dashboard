@@ -1,0 +1,4 @@
+runlevel (to lvl 5)   6.8.0-139-generic Fri Dec 11 12:46:09 2026   still running
+reboot   system boot  6.8.0-139-generic Fri Dec 11 12:46:07 2026   still running
+
+wtmp begins Fri Dec 11 12:46:07 2026

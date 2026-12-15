@@ -75,6 +75,12 @@ type nodeFrameworkDefaults struct {
 	// TypeCheckBeside says a Next.js build's type check can run as a stage
 	// beside the build (build_node_typecheck.go).
 	TypeCheckBeside bool
+	// Standalone says how a Next.js server can be built standalone, so its
+	// image ships .next/standalone rather than the application and its
+	// node_modules (frameworks_next_standalone.go): "configured" when
+	// next.config sets output: 'standalone', "adapter" when the build
+	// adapter can set it, "" when neither.
+	Standalone string
 }
 
 type nodeFrameworkResolution struct {
@@ -346,6 +352,7 @@ func nextResolution(manifest nodeManifest, files nodeRootFiles, runner string) n
 	if mode != "export" {
 		resolution.TypeCheckBeside = nextTypeCheckBeside(manifest, files, config, configured)
 	}
+	resolution.Standalone = nextStandaloneKind(mode, manifest, config, configured)
 	return resolution
 }
 
@@ -1007,13 +1014,6 @@ func semverMajor(version string) string {
 		}
 	}
 	return major
-}
-
-// vitepressBuild finds the script that runs `vitepress build` and the docs
-// directory it names, since VitePress writes its site under that directory
-// rather than under the package root.
-func vitepressBuild(scripts map[string]string) (string, string) {
-	return docsBuild(scripts, "vitepress build")
 }
 
 // docsBuild finds the script that runs one of a documentation generator's

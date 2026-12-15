@@ -69,13 +69,13 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | `JD_FILES_TRASH_DAYS` | `30` | Days the Files page's Trash keeps what was deleted before removing it in the background; `0` keeps everything until the Trash is emptied. |
 | `JD_FILES_INDEX` | `true` | Find answers from an index of file names kept under `JD_DATA_DIR`; `false` walks the disk on every search instead. |
 | `JD_LOG_ROOTS` | `/var/log` | Directories the log viewer may read. |
-| `JD_COMPOSE_ROOTS` | `/opt,/srv,/home` | Where compose stacks are discovered. |
+| `JD_COMPOSE_ROOTS` | `/opt`,`/srv`,`/home` | Where compose stacks are discovered. A folder found there is named as compose names its project (its `.env`'s `COMPOSE_PROJECT_NAME`, its file's `name:`, else the folder). |
 | `JD_GIT_ROOTS` | `/opt,/srv,/home,/root` | Where the Git page looks for repositories. |
 | `JD_DEPLOY_ROOTS` | `/opt,/srv,/home,/root` | Where a deploy project's repository may live. A project outside these is refused. |
 | `JD_NGINX_DIR` | `/etc/nginx` | nginx configuration root. |
 | `JD_CADDYFILE` | `/etc/caddy/Caddyfile` | Caddy configuration file. |
 | `JD_INGRESS_CONTAINER` | — | Name of the Caddy container deployment domains are served through, when it is not one publishing 80 and 443 on every address (discovered otherwise). |
-| `JD_BACKUP_DIR` | `/var/backups/just-dashboard` | Local backup destination and staging. |
+| `JD_BACKUP_DIR` | `/var/backups/just-dashboard` | Local backup destination and staging. A backup job may also write to any folder `docker-compose.yml` shares with the server at its own path (`/srv`, `/opt`, `/home`, `/root`); a folder that exists only inside the dashboard's container is refused when the job is saved, since it is lost when the dashboard updates. |
 | `JD_DB_UPLOAD_MAX_MB` | `2048` | Largest file one database import or uploaded dump may be, in MiB. |
 | `JD_DATA_DIR` | `/var/lib/just-dashboard` | The dashboard's own database. **Back this up.** `docker-compose.yml` sets it and mounts that path, and does not read it from `.env`; it is an override only when you run the binary yourself. |
 

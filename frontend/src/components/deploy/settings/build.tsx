@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { Copy, Layers, LockClosed } from "@/components/icons"
 import { ApiError, get, post, refusedIndex } from "@/lib/api"
@@ -20,7 +21,7 @@ import type {
   RailpackProvider,
 } from "@/lib/types"
 import { ChoiceGrid, ProductCard } from "@/components/choice-card"
-import { Disclosure, Field, FieldRow, FormNote, InfoTip, OptionRow } from "@/components/form"
+import { Disclosure, Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import {
   ProductGlyph,
   ProductGlyphs,
@@ -1566,10 +1567,10 @@ function BuildForm({
                 reach the build
               </span>
               {/* What the three stages are for was a note closing the list. */}
-              <InfoTip label="What each stage is for">
+              <Explain label="What each stage is for">
                 Install only keeps a private registry token out of the build command. Both also
                 mounts the value in the install, for a postinstall script that reads it.
-              </InfoTip>
+              </Explain>
             </span>
           }
           status={settingStatus({ dirty: draft.changed(["secrets"]) })}

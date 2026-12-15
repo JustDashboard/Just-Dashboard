@@ -96,9 +96,11 @@ test("a retained review has an address, and Changes leads back to the list", asy
   await engine(page).getByRole("button", { name: "Changes", exact: true }).click()
   await expect(page).toHaveURL(/\?tab=changes$/)
   await expect(
-    engine(page).getByRole("button", { name: "Read DNS change change-fixture", exact: true }),
+    engine(page).getByRole("button", { name: /, read DNS change change-fixture$/ }),
   ).toBeVisible()
-  await engine(page).getByRole("button", { name: "Read DNS change change-fixture" }).click()
+  await engine(page)
+    .getByRole("button", { name: /, read DNS change change-fixture$/ })
+    .click()
   await expect(page).toHaveURL(/\?tab=changes&change=change-fixture$/)
   // Any other view leaves the review.
   await view(page, "Queries")
@@ -256,12 +258,14 @@ test("the engines stand beside it from xl, and Alt+↓ walks them with the view 
   await page.goto(`${HOME}?tab=records`)
   const rail = page.locator("[data-slot=engine-rail]")
   await expect(rail).toBeVisible()
-  await expect(rail.getByRole("link")).toHaveText([/^Fixture DNS/, /^Second DNS/])
+  await expect(rail.locator("[data-slot=rail-row]")).toHaveText([/^Fixture DNS/, /^Second DNS/])
   await expect(rail.getByRole("link", { name: "Fixture DNS" })).toHaveAttribute(
     "aria-current",
     "page",
   )
-  await expect(rail.getByRole("link", { name: "Second DNS" })).toContainText("Pi-hole · read-only")
+  await expect(rail.getByRole("link", { name: "Second DNS" }).locator("..")).toContainText(
+    "Pi-hole · read-only",
+  )
   await expect(page.getByRole("button", { name: "Previous engine" })).toBeDisabled()
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL(/\/network\/dns\/services\/dns-second\?tab=records$/)

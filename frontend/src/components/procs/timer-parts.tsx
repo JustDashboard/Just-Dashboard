@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Copy } from "@/components/icons"
+import { Clock, ClockRewind, Copy, Stopwatch } from "@/components/icons"
 import { get } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { duration, relativeTime } from "@/lib/format"
@@ -29,7 +29,7 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { unitProduct } from "@/components/product-logo"
-import { StatGrid, StatTile } from "@/components/stat-tile"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { unitRunsView } from "@/components/procs/unit-runs"
@@ -143,17 +143,13 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
         }
       />
 
-      <StatGrid columns={3} dense className="border-t border-hairline">
-        <StatTile
-          className="px-0"
-          label="Next run"
-          value={
-            next !== undefined && next > now ? (
-              <span className="numeric">in {countdown(next - now)}</span>
-            ) : (
-              <span className="text-muted-foreground">—</span>
-            )
-          }
+      {/* When it next runs, how the last run went and how long it took, as
+          reading lines: they were three `StatTile`s, and a schedule's page
+          carries no row of tiles (§15 pass 2). */}
+      <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+        <ReadingLine
+          mark={<ReadingMark glyph={Clock} hue={KIND.timer.color} />}
+          name="Next run"
           hint={
             next !== undefined
               ? longClock(next, zone)
@@ -161,18 +157,22 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
                 ? "the timer is stopped"
                 : "nothing scheduled"
           }
-        />
-        <StatTile
-          className="px-0"
-          label="Last run"
-          tone={failed ? "danger" : "default"}
-          value={
-            timer.last ? (
-              <span className="numeric">{relativeTime(timer.last)}</span>
-            ) : (
-              <span className="text-muted-foreground">never</span>
-            )
+        >
+          {next !== undefined && next > now ? (
+            <span className="numeric">In {countdown(next - now)}</span>
+          ) : (
+            <NoReading>Not scheduled</NoReading>
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={
+            <ReadingMark
+              glyph={ClockRewind}
+              hue={KIND.timer.color}
+              tone={failed ? "danger" : "default"}
+            />
           }
+          name="Last run"
           hint={
             !run
               ? timer.last
@@ -184,26 +184,33 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
                     failed && status && status !== "0" ? ` · exit ${status}` : ""
                   }`
           }
-        />
-        <StatTile
-          className="px-0"
-          label="Took"
-          value={
-            took !== undefined ? (
-              <span className="numeric">
-                {took < 1 ? `${Math.round(took * 1000)}ms` : duration(took)}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">—</span>
-            )
-          }
+        >
+          {timer.last ? (
+            <span className={cn("numeric", failed && "text-destructive")}>
+              {relativeTime(timer.last)}
+            </span>
+          ) : (
+            <NoReading>Never</NoReading>
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={<ReadingMark glyph={Stopwatch} hue={KIND.timer.color} />}
+          name="Took"
           hint={
             run?.ActiveState === "activating" || run?.ActiveState === "active"
               ? "running now"
               : "the last run"
           }
-        />
-      </StatGrid>
+        >
+          {took !== undefined ? (
+            <span className="numeric">
+              {took < 1 ? `${Math.round(took * 1000)}ms` : duration(took)}
+            </span>
+          ) : (
+            <NoReading>Not measured</NoReading>
+          )}
+        </ReadingLine>
+      </ReadingLines>
 
       <SheetSection flush title="When it runs">
         <WhenItRuns

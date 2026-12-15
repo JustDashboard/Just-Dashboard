@@ -30,7 +30,7 @@ func (c *Client) ExecCapture(ctx context.Context, id, user string, command []str
 	if len(command) == 0 {
 		return ExecOutput{ExitCode: -1}, errors.New("command is empty")
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return ExecOutput{ExitCode: -1}, err
 	}

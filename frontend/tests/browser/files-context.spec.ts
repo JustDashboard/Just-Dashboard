@@ -90,6 +90,8 @@ test.describe("Files that know the server", () => {
       expect(await height(row(page, "pgdata"))).toBe(plain)
       expect(await height(row(page, LONG_NAME))).toBe(plain)
       expect(await height(row(page, "notes.md"))).toBe(await height(row(page, "compose.yaml")))
+      // A file's row, with its Edit and Download, is a folder's height too.
+      expect(await height(row(page, "notes.md"))).toBe(plain)
 
       if (viewport.width === 1280) {
         // A long name and a long phrase: the phrase is cut, the name is not.

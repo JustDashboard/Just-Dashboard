@@ -29,7 +29,13 @@ takes the error itself and unwraps it (`failureReason`), so a toast never reads 
 "Could not save" with no reason.
 
 **Anatomy.** The `Toaster` draws on the popover ground like every floating panel, the state carried
-by its icon alone (no flooded green or red card).
+by its icon alone (no flooded green or red card). It stands above the bottom stack
+([overlays-confirm.md](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)): its bottom edge
+is `--bottom-stack` and a 12px gap, never under sonner's own 24px (16px on a phone) counted from
+the top of a phone's home indicator (`safe-area-inset-bottom`), so a failure left standing never
+covers a save bar's Save, a phone's pane bar, a dock or the indicator. When the stack's top
+moves under a toast that is up (the save bar going after *Saved*), the toast slides with it over
+`duration-base`, as the docks do, rather than jumping a bar's height.
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
 `loading` (with an `id` the later `success` or `error` replaces), `dismiss(id)`; `notify.raw` reaches
@@ -106,7 +112,9 @@ line. The header is the title, the state as a `Status` word spoken when it chang
 Dismiss. The well is one `max-h-80` `role="log"` region that follows the newest line, and its
 lines are `TranscriptRow`s. `JobConsole` maps job lines with `jobLineToTranscript` (status becomes
 a `note` heading, stderr a washed `warning`, the number is the job's `seq`). Docker's `RunConsole`
-maps compose lines with `streamKind` and puts the service before each line. A running job carries
+maps compose lines with `streamKind` and puts the service before each line; a run that ended
+without an exit code of its own (the server's error frame, a lost socket) says why through
+`useRunConsole().failed()`, which a stack's toast says rather than "exited with status -1". A running job carries
 the Tag "Keeps running if you leave"; the recent list beside it is the way back. A new console
 uses `ConsoleView`, not a `Pane` of `<div>`s.
 

@@ -37,8 +37,8 @@ and each line merely links to its detail, as an activity feed does.
 
 | Prop | Does |
 | --- | --- |
-| `href` | The row is a `Link`, the whole row the target; the arrow appears through `rowReveal` (always on touch) |
-| `arrow` | `false` leaves the revealed arrow out of a link row: the Docker overview's activity rows, at the operator's word (*No arrow on a card* in the [standard](../standard.md)) |
+| `href` | The row is a `Link`, the whole row the target |
+| `arrow` | Draws an arrow at a link row's end, revealed through `rowReveal` (always on touch). Off by default and passed by no caller (*No arrow on a card* in the [standard](../standard.md), product-wide since 14 Dec 2026) |
 | `onClick` | The row is a `<button>` spanning the row |
 | neither | The row is inert and takes no hover |
 | `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the selection ground `bg-accent` (§3). Never type `bg-accent` on a row by hand |
@@ -88,6 +88,21 @@ carries a chevron. It was an accordion, and Traffic's errors grew a log sample u
   `current` and whose popover stands open.
 - An action with `reveal: true` opens the evidence popover.
 - `emphasize` gives the first remedy the command face, for an attention list.
+
+## Neighbours
+
+`Neighbours` (`components/neighbours.tsx`) is what stands on either side of a thing, as two
+`RowList`s side by side under one `Section` title (stacked below `lg`): a process's supervisor and
+parent, then what it started, listens on and holds; a unit's starters and needs, then its
+processes; a PM2 application's daemon and boot hook, then its workers; a package's needs, then what
+it gives. Each lane (`NeighbourLane`) has a title with its count, its rows and the words it says
+when it has none. A row (`NeighbourNode`) is a glyph or product logo, an optional `StatusDot`
+before the name, and a second line that starts with what the thing is to the subject (*Started by
+it*, *Main process*, *Needs*) before a fact; `tone` colours that word and the glyph when the row
+is what is wrong. A row with `href` or `open` is a link or a button, and every row keeps two lines.
+`loading` holds both lanes as that many waiting rows, and `listClassName` holds the lists at one
+height loading and loaded (D11). It replaced the wired pictures those four pages opened on until
+14 Dec 2026 (issue #721).
 
 ## The phone
 

@@ -109,10 +109,16 @@ export function Workspace({
     primary.focus({ preventScroll: true })
     primary.scrollIntoView({ block: "nearest", inline: "nearest" })
   }
+  // Only a box on screen: a pane hidden behind another (one pane at a time
+  // below `lg`) keeps its box mounted, and Find aimed there swallowed the
+  // browser's own Find and focused nothing.
+  const searchBox = () => {
+    const shown = (selector: string) =>
+      Array.from(root.current?.querySelectorAll<HTMLInputElement>(selector) ?? []).find(visible)
+    return shown("[data-workspace-search]") ?? shown("[data-page-search]")
+  }
   const find = () => {
-    const input =
-      root.current?.querySelector<HTMLInputElement>("[data-workspace-search]") ??
-      root.current?.querySelector<HTMLInputElement>("[data-page-search]")
+    const input = searchBox()
     input?.focus()
     input?.select()
   }
@@ -129,7 +135,7 @@ export function Workspace({
     const mod = event.ctrlKey || event.metaKey
     const inEditor = !!target?.closest(".monaco-editor, .xterm, [contenteditable='true']")
     if (mod && event.key.toLowerCase() === "f" && !inEditor && !event.altKey && !event.shiftKey) {
-      if (!root.current?.querySelector("[data-page-search], [data-workspace-search]")) return
+      if (!searchBox()) return
       event.preventDefault()
       find()
       return
@@ -374,8 +380,7 @@ export function Workspace({
       shell?.removeEventListener("scroll", onScroll, true)
       node.removeEventListener("focusin", onFocus)
     }
-    // The visit is read once. Writes retain its focus and scroll without replaying restoration.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the visit is read once; writes keep focus and scroll without replaying it
   }, [key, hydrated, memory])
 
   return (

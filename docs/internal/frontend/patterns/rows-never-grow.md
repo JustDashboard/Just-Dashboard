@@ -15,8 +15,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 | `Row`, a thing you read | one pitch, with or without its second line reserved by the list | `components/row-list.tsx` |
 | `RailRow` | 48px (`railRowClass`) | `components/rail.tsx` |
 | A table row | one line; a cell truncates, it does not wrap | `components/ui/table.tsx` |
-| `ReadingLine` | `readingLineHeight` | `components/reading-line.tsx` |
-| `BarReading`, a band (retiring) | one height loading, empty, failed and full | `components/bar-reading.tsx` |
+| `ReadingLine` | `readingLineHeight`, each of its rows one line tall whatever it holds (an address in the mono face grew a row a pixel) | `components/reading-line.tsx` |
 
 ## Where the rest goes
 
@@ -33,8 +32,8 @@ failure, not for a second line that appears on hover, and not while it loads.
 
 1. **No fold under a row.** There is no accordion in the product. A group is a `GroupRule` over
    its rows, not a parent row that opens.
-2. **No band under a bar.** A bar with rows shared out beneath it is gone; a band is a
-   `BarReading`, which is retiring (build no new one), and a ranked list is a `RankList` of its own.
+2. **No band under a bar.** A bar with rows shared out beneath it is gone, and so is the band
+   (`BarReading`, removed in #722); a ranked list is a `RankList` of its own.
 3. **Long words truncate.** A name ends in an ellipsis with the whole of it as its title; a path or
    an address wraps only where a `MonoValue` lets it, in a place that has the room.
 4. **A phone drops columns, it does not stack them into a taller row.** A table's secondary
@@ -51,6 +50,12 @@ failure, not for a second line that appears on hover, and not while it loads.
 `design-system.spec.ts` (*nothing on … moves while its reads land*) and the list specs that
 measure every row at one height; `choice-row.test.js` and `rail.test.js` for the boxes. Whether a
 detail belongs in a popover or on a page is review.
+
+A table's rows are measured with `rowHeights` (`tests/browser/row-heights.ts`), not by rounding
+their boxes. A table draws its borders collapsed, so each row's box holds half of the lines above
+and below it. The last row has no line of its own and is half a pixel shorter, and a rounded box
+then reads equal or not depending on where the table lands. `rowHeights` reads a table row by its
+cells' padding box, which leaves the lines out.
 
 ## Related
 

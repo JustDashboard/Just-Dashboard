@@ -1,0 +1,3 @@
+reboot   system boot  6.8.0-139-gener* Fri Dec 11 12:36   still running
+
+wtmp begins Fri Dec 11 12:36:07 2026

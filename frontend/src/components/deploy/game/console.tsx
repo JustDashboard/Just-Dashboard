@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { Copy, Download, Logs, Trash } from "@/components/icons"
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { notify } from "@/lib/toast"
 import type { GameConsoleResult } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { FormNote, InfoTip } from "@/components/form"
+import { FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { LogText } from "@/components/logs/log-text"
 import { Pane, PaneFooter, PaneHeader } from "@/components/panel"
@@ -343,9 +344,9 @@ export function GameConsole({ projectId }: { projectId: number }) {
             {data.console && (
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="min-w-0 truncate">Plain game commands only</span>
-                <InfoTip label="What the console accepts">
+                <Explain label="What the console accepts">
                   Anything carrying a shell character is refused before it reaches the container.
-                </InfoTip>
+                </Explain>
               </span>
             )}
           </PaneFooter>

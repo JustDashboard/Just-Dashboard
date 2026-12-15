@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -307,4 +308,17 @@ func TestRecentSizingUsageIsReusedForFiveMinutes(t *testing.T) {
 	if later, _ := r.RecentSizingUsage(ctx, []string{"aaa"}, now.Add(6*time.Minute)); later.Samples != 2 {
 		t.Errorf("after five minutes = %d samples", later.Samples)
 	}
+}
+
+// Percentile is the nearest-rank percentile of values: the smallest value at
+// or under which p percent of them fall. Nearest-rank rather than an
+// interpolation because it is always a value that was observed, and the
+// histogram form below can be exact about it.
+func Percentile(values []float64, p float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
+	return sorted[percentileRank(len(sorted), p)-1]
 }

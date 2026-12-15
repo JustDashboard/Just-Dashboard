@@ -3,7 +3,9 @@ package procs
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -263,5 +265,38 @@ func TestDescendantsWalkTheWholeTreeOnce(t *testing.T) {
 	children := map[int32][]int32{10: {11, 12}, 11: {13}, 13: {10}, 12: {}}
 	if got := descendantsOf(children, 10); !slices.Equal(got, []int32{11, 12, 13}) {
 		t.Fatalf("descendants = %v, want nearest first and the cycle cut", got)
+	}
+}
+
+// A Docker limit lifted in place is a figure past the machine (4 EiB of
+// memory, a quota of every core), and the process's cgroup reads it as no
+// limit rather than as one of 4 EiB or of every core.
+func TestCgroupLimitsPastTheMachineReadAsNone(t *testing.T) {
+	read := func(memory, cpu string) InspectCgroup {
+		t.Helper()
+		dir, mount := t.TempDir(), t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "cgroup"), []byte("0::/system.slice/docker-1.scope\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		group := filepath.Join(mount, "system.slice", "docker-1.scope")
+		if err := os.MkdirAll(group, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, value := range map[string]string{"memory.max": memory, "cpu.max": cpu} {
+			if err := os.WriteFile(filepath.Join(group, name), []byte(value+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return cgroupOf(dir, mount)
+	}
+	every := strconv.Itoa(runtime.NumCPU() * 100000)
+	if got := read("4611686018427387904", every+" 100000"); got.MemoryLimit != 0 || got.CPULimit != 0 {
+		t.Fatalf("lifted limits = %+v", got)
+	}
+	if got := read("134217728", "50000 100000"); got.MemoryLimit != 134217728 || got.CPULimit != 0.5 {
+		t.Fatalf("real limits = %+v", got)
+	}
+	if got := read("max", "max 100000"); got.MemoryLimit != 0 || got.CPULimit != 0 {
+		t.Fatalf("no limits = %+v", got)
 	}
 }

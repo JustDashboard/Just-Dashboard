@@ -33,6 +33,13 @@ const (
 	// operator made by hand.
 	TailnetPortMin = 21000
 	TailnetPortMax = 21999
+	// TailnetSharePortMin and TailnetSharePortMax bound the ports a
+	// container's loopback publication is shared on from the Docker pages
+	// (internal/tailnetshare). A range of its own, beside the previews', so
+	// each start-up sweep owns one range and never judges the other's
+	// mappings against a table that does not list them.
+	TailnetSharePortMin = 22000
+	TailnetSharePortMax = 22999
 	// serveTimeout bounds every `tailscale serve` call. Adding a mapping is a
 	// local-socket round trip to tailscaled; anything slower is a daemon that
 	// is not answering, and a deployment step should say so rather than hang.
@@ -244,8 +251,9 @@ func loopbackTarget(upstreamPort int) string {
 }
 
 func tailnetPortValid(port int) error {
-	if port < TailnetPortMin || port > TailnetPortMax {
-		return fmt.Errorf("tailnet port %d is outside the dashboard's range %d-%d", port, TailnetPortMin, TailnetPortMax)
+	if (port < TailnetPortMin || port > TailnetPortMax) && (port < TailnetSharePortMin || port > TailnetSharePortMax) {
+		return fmt.Errorf("tailnet port %d is outside the dashboard's ranges %d-%d and %d-%d", port,
+			TailnetPortMin, TailnetPortMax, TailnetSharePortMin, TailnetSharePortMax)
 	}
 	return nil
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useRef, useState } from "react"
-import { Database, Router } from "@/components/icons"
+import { Router } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -9,16 +9,14 @@ import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import { SettingPicture } from "@/components/settings/setting-picture"
-import { WireHost, WireMark, WireNode } from "@/components/wire/wire"
+import { Detail, DetailList } from "@/components/detail-list"
 import { Field, FieldRow, FormNote } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { DbTestResponse } from "@/components/database/fleet/types"
-import { EngineGlyph, EnvironmentTag, ProtectedTag } from "@/components/database/kit"
+import { EnvironmentTag, ProtectedTag } from "@/components/database/kit"
 import {
   addressDraft,
   type AddressEdits,
@@ -33,9 +31,9 @@ import type { DbConnectionSummary } from "@/components/database/shell/types"
 type Answer = { ok: boolean; words: string }
 
 /**
- * The address the dashboard dials, drawn as the way it goes (this server,
- * the account it signs in as, the server that answers, the database it
- * opens) with its fields under the picture and Test at the head's end.
+ * The address the dashboard dials, said as facts (the account it signs in
+ * as, the server that answers, the database it opens) with its fields under
+ * them and Test at the head's end.
  *
  * Any role tests the connection as it is saved. An administrator changes it,
  * in place, and the page's one Save writes it.
@@ -94,7 +92,7 @@ const addressState = (conn: DbConnection) => (
   </span>
 )
 
-/** The address for a role that reads it: the picture, and Test. */
+/** The address for a role that reads it: its facts, and Test. */
 function AddressReading() {
   const { conn } = useDatabase()
   const saved = useSavedTest()
@@ -115,7 +113,7 @@ function AddressReading() {
         </Button>
       }
     >
-      <AddressPicture />
+      <AddressFacts />
       <div aria-live="polite" className="empty:hidden">
         <SavedAnswer answer={saved.answer} />
       </div>
@@ -347,7 +345,7 @@ function AddressForm() {
           </Button>
         }
       >
-        <AddressPicture />
+        <AddressFacts />
         <div aria-live="polite" className="empty:hidden">
           {dirty ? (
             passed ? (
@@ -564,29 +562,15 @@ function AddressForm() {
 }
 
 /**
- * How the dashboard reaches the database, in the wiring every settings
- * picture speaks: this server, signing in as the connection's account, to
- * the server that answers, drawn as its product, and the database it opens.
- * A file is two marks: this server and the file.
- *
- * The line is the state. It carries a pulse while the server answers, is
- * still while it is stopped or paused, red while it refuses or cannot be
- * opened, and dashed until it has been checked at all.
+ * How the dashboard reaches the database, as facts: the account it signs in
+ * as, the server that answers and whether it does, and the database it opens.
+ * A file is two: the account line says it opens the file, and the file.
  */
-function AddressPicture() {
+function AddressFacts() {
   const { conn, engine, summary, status } = useDatabase()
-  const container = useRef<HTMLDivElement>(null)
-  const hostMark = useRef<HTMLDivElement>(null)
-  const serverMark = useRef<HTMLDivElement>(null)
-  const databaseMark = useRef<HTMLDivElement>(null)
   const file = engine.can("fileBased")
   const state = status.state
   const broken = state === "unreachable" || state === "broken"
-  const line = {
-    still: state !== "running",
-    dashed: state === "checking" || state === "unknown",
-    tone: broken ? ("danger" as const) : ("default" as const),
-  }
   const answer =
     state === "running"
       ? summary?.latencyMs
@@ -599,102 +583,47 @@ function AddressPicture() {
           : broken
             ? "does not answer"
             : "not checked yet"
-  const answerNode = <span className={cn(broken && "text-destructive")}>{answer}</span>
   const numbered = engine.can("logicalDatabases")
+  const version = `${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`
 
-  const host = (
-    <WireNode
-      nodeRef={hostMark}
-      align="end"
-      mark={<WireHost size="md" />}
-      eyebrow="This server"
-      title="Just Dashboard"
-      hint={
-        conn.user ? (
-          <>
-            signs in as <span className="font-mono text-foreground">{conn.user}</span>
-          </>
+  return (
+    <DetailList
+      aria-label="How the dashboard reaches it"
+      data-slot="address-facts"
+      className="gap-y-2.5"
+    >
+      <Detail label="Signs in as">
+        {conn.user ? (
+          <span className="font-mono">{conn.user}</span>
         ) : file ? (
-          "opens the file"
+          "Opens the file"
         ) : engine.kind === "keyvalue" ? (
           // A key–value server asked with no user name signs its client in as its default user.
-          <>
-            signs in as <span className="font-mono text-foreground">default</span>
-          </>
+          <span className="font-mono">default</span>
         ) : (
-          "signs in with no account"
-        )
-      }
-    />
-  )
-  const server = (
-    <WireNode
-      nodeRef={serverMark}
-      align={file ? "start" : "center"}
-      mark={
-        <WireMark size="md" tone="logo">
-          <EngineGlyph engine={engine} />
-        </WireMark>
-      }
-      eyebrow={`${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`}
-      title={
-        <span className="font-mono text-xs wrap-anywhere">
+          "No account"
+        )}
+      </Detail>
+      <Detail label={file ? "File" : "Server"} className="wrap-anywhere">
+        <span className="font-mono">
           {file ? conn.database : `${conn.host}:${conn.port || engine.defaultPort}`}
         </span>
-      }
-      hint={file ? "a file on this server" : answerNode}
-    />
-  )
-  const database = (
-    <WireNode
-      nodeRef={databaseMark}
-      align="start"
-      mark={
-        <WireMark size="md" tone="logo">
-          <Database />
-        </WireMark>
-      }
-      eyebrow={engine.databaseField}
-      title={
-        <span className="font-mono text-xs wrap-anywhere">
-          {conn.database ? (numbered ? `db ${conn.database}` : conn.database) : "none named"}
+        <span className={cn("text-muted-foreground", broken && "text-destructive")}>
+          {" "}
+          · {version} · {file ? "a file on this server" : answer}
         </span>
-      }
-      hint={
-        conn.environment || conn.readOnly ? (
+      </Detail>
+      {!file && (
+        <Detail label={engine.databaseField}>
           <span className="flex flex-wrap items-center gap-x-2">
+            <span className="font-mono wrap-anywhere">
+              {conn.database ? (numbered ? `db ${conn.database}` : conn.database) : "none named"}
+            </span>
             {conn.environment && <EnvironmentTag environment={conn.environment} />}
             {conn.readOnly && <ProtectedTag />}
           </span>
-        ) : (
-          "what it opens"
-        )
-      }
-    />
-  )
-
-  return (
-    <SettingPicture
-      label="How the dashboard reaches it"
-      containerRef={container}
-      className="py-4"
-      lines={
-        <>
-          <AnimatedBeam containerRef={container} fromRef={hostMark} toRef={serverMark} {...line} />
-          {!file && (
-            <AnimatedBeam
-              containerRef={container}
-              fromRef={serverMark}
-              toRef={databaseMark}
-              delay={0.6}
-              {...line}
-            />
-          )}
-        </>
-      }
-      start={[host]}
-      middle={file ? undefined : server}
-      end={file ? server : database}
-    />
+        </Detail>
+      )}
+    </DetailList>
   )
 }

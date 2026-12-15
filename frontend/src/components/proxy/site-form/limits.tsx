@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Field, Part, ListField } from "@/components/proxy/site-form/fields"
+import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 import { RequestLimitFields } from "@/components/proxy/site-form/locations"
 
 const REAL_IP_HEADERS = ["X-Forwarded-For", "X-Real-IP"]
@@ -140,7 +140,7 @@ export function RealIPSection({
       )}
       {realIp?.source === "proxies" && (
         <>
-          <ListField
+          <SiteListField
             id="site-realip-trusted"
             label="Believe the header from"
             placeholder="10.0.0.2"
@@ -240,7 +240,7 @@ export function LimitsSection({
         )}
       </OptionList>
       {limited && (
-        <ListField
+        <SiteListField
           id="site-limit-exempt"
           label="Never limit these addresses"
           placeholder="203.0.113.7"

@@ -79,11 +79,6 @@ func splitCaddyEvidence(certs []Certificate) ([]Certificate, []CertificateEviden
 	return out, evidence
 }
 
-func withoutCaddyEvidence(certs []Certificate) []Certificate {
-	out, _ := splitCaddyEvidence(certs)
-	return out
-}
-
 // ListCertificateEvidence is every release copy no nginx site names.
 func (s *Service) ListCertificateEvidence(ctx context.Context) ([]CertificateEvidence, error) {
 	certs, err := s.ListCertificates(ctx)

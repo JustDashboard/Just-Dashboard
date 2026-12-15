@@ -1,5 +1,7 @@
 "use client"
 
+import { TONE_DOT } from "@/components/tone"
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -27,20 +29,20 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
 import type { NetworkLink } from "@/lib/types"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { EgressDecisions } from "@/components/network/egress/egress-decisions"
 import { EgressGroupForm } from "@/components/network/egress/egress-form"
 import { MemoryOnly } from "@/components/network/egress/egress-list"
 import { EgressMembers } from "@/components/network/egress/egress-members"
-import { EgressPicture } from "@/components/network/egress/egress-picture"
 import { EgressRail } from "@/components/network/egress/egress-rail"
 import { EgressSimulationPanel } from "@/components/network/egress/egress-simulation"
 import { useEgressVerbs } from "@/components/network/egress/egress-verbs"
-import { DOT, EgressMark } from "@/components/network/egress/marks"
+import { EgressMark } from "@/components/network/egress/marks"
 import {
   EGRESS_TABS,
   egressCarrying,
   egressHref,
+  egressPolicyShort,
   egressSibling,
   egressSimulationFact,
   findEgressGroup,
@@ -55,15 +57,14 @@ const VIEW_PANE = "pt-6"
 /**
  * One egress group, as a place of its own.
  *
- * Every group used to be laid out in full on the list, about a thousand
- * pixels each. Its page opens the way a project's does: the identity line
- * with the member carrying its traffic as the state, Run simulation as the
- * one command and every other verb in the `⋯` — fail over, fail back,
- * enable or disable, automation, edit and remove, each confirmed as it
- * always was. Under it the picture of what the group does (the selected
- * traffic, the group, its members, the carrying wire moving), then its
- * members, its decisions and its simulation as views in the address
- * (`?tab=`).
+ * Every group used to be laid out in full on the list, about a thousand pixels each. Its page opens
+ * the way a project's does: the identity line with the member carrying its traffic as the state,
+ * Run simulation as the one command and every other verb in the `⋯` — fail over, fail back, enable
+ * or disable, automation, edit and remove, each confirmed as it always was; the line's facts say
+ * the traffic its policy selects. Under it its members, its decisions (opening on when its route
+ * was last decided) and its simulation as views in the address (`?tab=`). A picture of the group
+ * wired to its members stood over Members until 0.9.22 (#721); the members' table says each one's
+ * tier, state and path.
  *
  * From `xl` the list stands beside it (`EgressRail`); Alt+↑ and Alt+↓ walk
  * it and the view on screen goes with you. On a phone the page is one pane
@@ -79,8 +80,8 @@ export function EgressGroupPage() {
   const links = useEgressLinks(true)
   const groups = read.data?.groups ?? []
   const group = findEgressGroup(groups, name)
-  // How many members each group had when it was last read, so its picture
-  // waits at the height it will have: a group of three grew when it landed.
+  // How many members each group had when it was last read, so its members
+  // wait at the height they will have: a group of three grew when it landed.
   const [members, setMembers] = useViewState<Record<string, number>>("network.egress.members", {})
   const known = group ? members[group.name.toLowerCase()] : undefined
   const count = group?.members.length
@@ -143,7 +144,6 @@ export function EgressGroupPage() {
           group={group}
           view={view}
           read={read}
-          links={links.data ?? []}
           tab={tab}
           setTab={setTab}
           running={simulating ? view.running : undefined}
@@ -183,7 +183,7 @@ function LoadingIdentity({ name }: { name: string }) {
   )
 }
 
-/** The views' final shape before the read lands: the strip, then the picture that opens Members. */
+/** The views' final shape before the read lands: the strip, then the members. */
 function Loading({ members }: { members?: number }) {
   return (
     <div className="flex min-w-0 flex-col">
@@ -192,8 +192,7 @@ function Loading({ members }: { members?: number }) {
         <div className="h-10" />
       </div>
       <div className={cn(VIEW_PANE, "flex min-w-0 flex-col gap-6")}>
-        <EgressPicture links={[]} expected={members} />
-        <LoadingRows rows={3} />
+        <LoadingRows rows={Math.max(2, members ?? 2) + 1} />
       </div>
     </div>
   )
@@ -233,6 +232,7 @@ function GroupIdentity({
   }, [simulating, onSimulating])
   const carrying = egressCarrying(group)
   const sim = egressSimulationReading(group.lastSimulation, group.fingerprint)
+  const policy = egressPolicyShort(group.policy)
 
   return (
     <>
@@ -248,7 +248,7 @@ function GroupIdentity({
         }
         state={
           <Status
-            tone={DOT[carrying.tone]}
+            tone={TONE_DOT[carrying.tone]}
             label={carrying.label}
             className="max-w-full [&>span:last-child]:truncate"
           />
@@ -272,6 +272,11 @@ function GroupIdentity({
         menu={verbs.length > 0 && <VerbMenu verbs={verbs} label="Group actions" />}
         facts={
           <>
+            <Fact>
+              <span className={cn(policy.mono && "font-mono")} title={policy.hint}>
+                {policy.title}
+              </span>
+            </Fact>
             {group.enabled && <Fact>{group.automation ? "automatic" : "switches by hand"}</Fact>}
             <Fact>
               <span className={cn(sim.tone === "danger" && "text-destructive")} title={sim.label}>
@@ -307,15 +312,12 @@ function GroupIdentity({
 }
 
 /**
- * The strip directly under the line and the view on screen. The picture of
- * what the group does is the top of Members, as a device's picture is the
- * top of its Traffic: it belongs to the group, not to the three views.
+ * The strip directly under the line and the view on screen.
  */
 function GroupViews({
   group,
   view,
   read,
-  links,
   tab,
   setTab,
   running,
@@ -323,14 +325,13 @@ function GroupViews({
   group: EgressGroup
   view: EgressView
   read: PollState<EgressView>
-  links: NetworkLink[]
   tab: EgressTab
   setTab: (tab: string) => void
   running: EgressView["running"] | undefined
 }) {
   return (
     <>
-      <NetworkReadWarning
+      <StaleNotice
         error={read.error}
         refresh={read.refresh}
         lastSuccess={read.lastSuccess}
@@ -357,7 +358,6 @@ function GroupViews({
           className="max-xl:static"
         />
         <TabsContent value="members" className={cn(VIEW_PANE, "flex min-w-0 flex-col gap-6")}>
-          <EgressPicture group={group} links={links} />
           <EgressMembers group={group} />
         </TabsContent>
         <TabsContent value="decisions" className={VIEW_PANE}>

@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { get } from "@/lib/api"
 import type { NetworkLink, NetworkLinkReadiness } from "@/lib/types"
@@ -9,7 +10,6 @@ import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { NetworkReadWarning } from "@/components/network/read-warning"
 
 /** The kinds the backend reads readiness for. */
 export const READINESS_KINDS = new Set([
@@ -73,7 +73,7 @@ export function DeviceReadiness({ link }: { link: NetworkLink }) {
       />
       <PanelBody>
         {r && (
-          <NetworkReadWarning
+          <StaleNotice
             error={readiness.error}
             refresh={readiness.refresh}
             lastSuccess={readiness.lastSuccess}

@@ -47,14 +47,14 @@ answers. Two screens: what the server is for, as big `ChoiceCard`s drawn as the 
 the five stable ones chosen in advance (Ship apps, Run databases, Work on the server, Manage
 containers, Secure the server) and Route the network last, marked *Experimental — working, still
 being tested*, every section belonging to one purpose only, with a count on the cards of what the
-server already runs, and *Continue* and *Show me everything*; then the answer — this server's rack
-in the middle of the screen, each chosen purpose a card around it with a beam to it — and a centred
-*Go to dashboard*. *Continue* saves the sidebar the purposes keep (`PUT /account/workspace`); *Show
+server already runs, and *Continue* and *Show me everything*; then the answer — this server by name
+and distribution, and each chosen purpose with the marks of the products it means, in words
+(`server-ready.tsx`) — and a centred *Go to dashboard*. *Continue* saves the sidebar the purposes keep (`PUT /account/workspace`); *Show
 me everything* hides nothing. Every answer keeps Packages, System users and the audit log. Either
 ends the question for good; Account → Workspace changes the sections afterwards
 
 **Implementation:** `src/app/welcome/page.tsx`, `components/onboarding/welcome-flow.tsx`,
-`server-picture.tsx`, `lib/sidebar-sections.ts`; [shell](../shell.md#the-first-run-question);
+`server-ready.tsx`, `lib/sidebar-sections.ts`; [shell](../shell.md#the-first-run-question);
 checked by `tests/browser/onboarding.spec.ts`
 
 ## `/excalidraw`
@@ -89,19 +89,29 @@ the empty canvas are the dashboard's
 
 Routes: `/remote-desktop`, `/remote-desktop/new`, `/remote-desktop/[id]`
 
-Workspace remote desktop. The overview opens on the computers' systems as their own marks and a line
-of facts (how many, how many ready, open sessions, the tailnet) with the verdict beside the name, Add
-a computer as the one command and Check every computer again in the menu after it, drawn while the
-page loads;
-then the picture of a session's path — this browser, this server running guacd, each computer wired
-by whether its port answers and pulsing while a session is open (`picture.tsx`, a `WireFlow` since
-0.9.1: the computers are rows on level lines into the server and the browser's line runs level into
-it from the other side, each computer its name and one line under its mark, which opens its
-screen); the computers as one-line rows (the
-system's mark, the name over the server on it and `account@address:port` in mono, a state dot and
-word, "43 ms direct · used 11m ago" as one line, Stream once paired, Connect and a menu; on a phone
-the mark, the name over its state and reading, and the menu), and the
-tailnet's desktops not added yet. A server without the engine opens on its install, run as a job.
+Workspace remote desktop. The overview opens on the computers' systems as their own marks with
+guacd's version beside the name, the verdict (sessions open, or how many are ready) and a line of
+facts (a tailnet that cannot carry a session first, in warning, then the tailnet and when the last
+session ended), Add a computer as the one command and Check every computer again in
+the menu after it, drawn while the page loads. There is no picture of a session's path: the
+operator asked for the page without it on 11 Dec 2026, and what it drew is the cards' words and
+the line's facts. Then the computers as cards you open (`computer-card.tsx`, `ChoiceRow` with no
+arrow and no Connect button: a press on the card opens the screen in the computer's own mode): the
+system's mark, the name over the ways in ("Remote Desktop", "Stream and Screen Sharing" once a Mac
+is paired) and `account@address:port` in mono with what is not saved in warning, a state dot and
+word over how long the session has run, when it was last used or when the tailnet last saw it, and
+the round trip over its path; the menu holds the other way in (Open in Control, Open in Stream, or
+Set up Stream), Edit and Remove. On a phone the round trip ends the name's line and the state is
+the line under it. The section's head says how many there are (how many are ready is the verdict's), or
+*Not updating* once a later read fails. Beside the computers from `2xl`, and under them below it
+(a column beside them any narrower cut a card's line short), the tailnet's desktops not added
+yet as rows with Add, or, on a server off the tailnet or without Tailscale, that block's
+missing-thing screen with its step; with neither, the computers take the width. An account that is
+not an administrator is told so and asks nothing, here and at a session's or the add flow's address
+(`remote-desktop/needs-admin.tsx`): the session's socket takes only `terminal`, but every read a
+session makes is the administrator's. Edit can forget the saved password (sessions then
+ask for it), and refuses an empty name or address. A server without the engine opens on its install,
+run as a job.
 An engine that is stopped, removed, shadowed by another container or unread is the missing-thing
 screen as a block with its step (Start, Install, Open Containers, Check again), and Docker not
 answering is Docker's own screen there, never the client's sentence.
@@ -122,7 +132,7 @@ computer's screen's own shape (read off the black padding Sunshine adds round it
 and remembered per computer), with the padding drawn past the frame's edges rather than shown and
 the stream never loaded again for a new shape, with the quality (Light, Smooth, Sharp, Max at
 1440p120 and 80 Mb/s) and unpairing in the tools and the transport on its route (WebRTC on the
-tailnet, else the WebSocket); a paired computer's row has Stream beside Connect. Below `lg` a
+tailnet, else the WebSocket); a paired computer's card names Stream among its ways in. Below `lg` a
 session is one pane at a time over the shared bar (Screen, Tools, Computers), the screen keeping
 its connection and its size while another pane is up; from `lg` to `xl` the computers are a rail
 and the tools a sheet; from `xl` all three stand side by side. Sessions are held
@@ -147,7 +157,7 @@ history as a searchable timeline. The sidebar entry is "Settings" — inside a p
 Dashboard, an entry called Dashboard said nothing — and this page is its "Version". It is also where
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same
-dialog, which asks and does not explain: the installed version wired to the newest, *Not now*, and a
+dialog, which asks and does not explain: the installed and the latest version in words, *Not now*, and a
 brand-faced *Update*
 
 **Implementation:** `components/update/` (`release-timeline.tsx`, `update-progress.tsx`,
@@ -161,9 +171,9 @@ The panel's own settings. An identity line first, laid out as a project's header
 answers at (scheme, host and port each in their hue) with Running or the restart's phase beside it,
 the checkout with Compose's mark, its compose and `.env` files and the last restart as the facts,
 and Restart and Rebuild behind its `⋯`, each with the `docker compose` command it runs and what it
-costs. Then the stack as the path a request takes — this browser, the tailnet (or loopback, or the
-network), Caddy on its port with the certificate's issuer, and Next.js and Go on their loopback
-ports with a state dot — wired with pulsing beams that go still and amber during a restart, and the
+costs. Then the stack as the path a request takes, one row each in order — this browser, the tailnet (or
+loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
+their loopback ports with a state dot, amber during a restart — and the
 run record under it with its stages and whole transcript, followed across the restart it describes.
 Then the settings as one centred column of sections, the shape a project's settings have
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
@@ -203,14 +213,9 @@ the link's state beside the name (said once, not again among the facts), who the
 to, at which scope and when and by whom (or its own key fingerprint while it is not), and once
 linked Sync now and Unlink at its far end. The two Activity sections share their marks
 (`account-link/marks.tsx`: `commandMark`, `COMMAND_STATUS`, `ACTIVITY_ROW`); the keys, the policy
-and the shared fields are `DetailList`s. Under it the link drawn as what it is (`connect-picture.tsx`, a `WireFlow`, its kinds stacked
-under their heading on a phone; the deploy overview's wiring turned to face out): System (the distribution's logo), Readings, Containers
-(Docker) and Backups wired into this server and out to the site's J with the account under it, each
-kind's line saying what the last heartbeat read (*Ubuntu 24.04*, *CPU 23% · memory 61%*, *12
-running*) or, before one, what the chosen scope would send (*Counts only* / *Counts and names*).
-Every line pulses while heartbeats go out, the site's line holds still in amber when the link
-stopped reaching the site, only the server's line pulses while a request waits, and every line is
-dashed while nothing is linked. Then one section at a time under hairlines with 64px between heads,
+and the shared fields are `DetailList`s. What this server reads is said in words under *What this
+server shares* (or *will send*); a picture of it wired to the site stood under the line until
+14 Dec 2026 (issue #721). Then one section at a time under hairlines with 64px between heads,
 the deploy settings rhythm. Not linked: **Choose what the site can do**, three `ChoiceCard` scopes
 each with a mark of what it touches (an eye in its lane hue, Docker, the J) and the one line of what
 the site may then do, Observe chosen, then **Link this server** at `size="lg"` with `sudo
@@ -230,7 +235,7 @@ rest truncated, folded after five behind **Show all**; the automatic-update poli
 mirror of what the site set beside this server's key and the pinned site keys. No stat tile anywhere
 (§15 pass 2 dropped as `/git` drops it; the page's doc comment names where each figure went). Unlink
 asks first. A link request that ended without a link is said once, and dismissing it is remembered
-for the tab. With `JD_ACCOUNT_LINK=false` the page says so and offers nothing, picture included.
+for the tab. With `JD_ACCOUNT_LINK=false` the page says so and offers nothing.
 The last section is **just-dashboard.com address** (named after the zone `GET
 /dashboard/link/domain` reports; [app domains](../../backend/app-domains.md)), one state at a time:
 not linked, a sentence on what it is and that the link above comes first; linked but not offered,
@@ -258,7 +263,7 @@ site, you can give this server an address for its apps there.
 Configuration carries one line pointing here
 
 **Implementation:** `app/(dashboard)/dashboard/link/page.tsx`, `components/account-link/`
-(`connect-picture.tsx`, whose `LinkPicture` Settings → Hub draws too, `link-panel.tsx`,
+(`link-panel.tsx`,
 `status-panel.tsx`, `scope-cards.tsx`, `shared-fields.tsx`, `marks.tsx`, `policy.tsx`,
 `app-domain-section.tsx`), `hooks/use-account-link.ts`, `hooks/use-app-domain.ts`,
 `lib/app-domain.ts` (unit-tested), `tests/browser/app-domain-link.spec.ts`, `hooks/use-now.ts`, `lib/account-link.ts` (unit-tested; the scope
@@ -277,8 +282,8 @@ scope, how many servers it holds once the hub has answered a report, when and by
 connected — or this server's fingerprint while it is not — the link's state beside the name, said
 there and nowhere else on the line, and at its far end, once connected, **Sync now** and
 **Disconnect**);
-Connect's picture with the hub at its end (`hub-picture.tsx` over `LinkPicture`, "Reports every 15s"
-in the hub's own interval, the status's `heartbeatSeconds`); then one section at a time. Not
+then one section at a time (Connect's picture with the hub at its end stood between them until
+14 Dec 2026, issue #721). Not
 connected: **Connect this server to Just Hub at <host>** — the address field filled from `?connect=`
 (kept through a sign-in when the hub's new tab is signed out) only when it is a bare host or, with
 `JD_HUB_LINK_TEST_ORIGIN` set, that exact origin or its host (`connectTarget`; anything else fills
@@ -306,7 +311,7 @@ seconds, so approving in the hub flips it and refreshes the session, which turns
 hub-aware. Approved, before the first report has gone, the backend answers `reachable: false` with
 no `lastHeartbeatAt`; for an administrator with no `admin.link.lastError` that is the report being
 due, not the hub out of reach (`firstReportDue`), so the line reads *Connected, first report due*,
-the picture *First report within <interval>*, the report *Not yet*, the server count is left out and
+the report *Not yet*, the server count is left out and
 the switcher shows no amber dot, and the page and the shell keep asking every three seconds until
 the report has gone; without `admin` nothing tells the two apart and the link reads as unreachable.
 Connected: **Activity** (the report and the last command the hub ran here, asked by whom, with a
@@ -325,8 +330,7 @@ removed there. An idle link — one this server stopped using because the hub's 
 rule now or another machine answers at its name, `idle` on the status (`isIdle`), its reason read
 back from `admin.link.lastError` by `idleReason` — reads *Idle* in red at the identity line's far
 end, says why in a danger notice at the top (*The link is idle*, the reason, and that nothing is
-sent or run until a disconnect and a new connect), shows the report as *Not sent* and the picture's
-hub as *Idle, nothing is sent*, offers no **Sync now**, and its Disconnect says the hub is not told;
+sent or run until a disconnect and a new connect), shows the report as *Not sent*, offers no **Sync now**, and its Disconnect says the hub is not told;
 without `system.admin` it reads *Idle* with no reason. While it is idle nothing on the page or in
 the shell links to the hub's address, which may now answer on a machine this server refused: notices
 keep their words and lose their links. A request that ended without a link, or a link the hub
@@ -349,7 +353,7 @@ every account's choice as rows with **Remove**, which asks first. A `403 hub_ses
 anywhere reads *Sign in on this server itself to do this* (`HUB_SESSION_REFUSED`, `lib/api.ts`)
 
 **Implementation:** `app/(dashboard)/dashboard/hub/page.tsx`, `components/hub-link/`
-(`connect-panel.tsx`, `hub-picture.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
+(`connect-panel.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
 `scope-cards.tsx`, `shared-fields.tsx`, `policy.tsx` and `Keys`, `hooks/use-hub-link.tsx`
 (`useHubLink`), `lib/hub-link.ts` (unit-tested); checked by `tests/browser/hub-link.spec.ts` and,
 for sign-in, `tests/browser/hub-signin.spec.ts`
@@ -363,21 +367,17 @@ The signed-in account as six pages under one strip. Workspace: the first-run ans
 one line that says where it stands (*15 of 15 shown · 6 purposes*) with *Ask me again* back to
 `/welcome` at its end, then one centred column: the question's purposes, Route the network marked
 experimental, as a grid of lit cards that throw their sections, over the rail's entries in their
-groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles: each
-figure the old readings rows gave is said by a picture, a chip or a verdict, and every picture
-speaks the deployment pages' and Configuration's wiring vocabulary (`components/wire/wire`, `AnimatedBeam`) —
-a wire pulses while what it joins is in use, goes amber where something should be looked at, and is
-dashed where it has never carried anything. The reads behind every wire, chip and verdict are
-`components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
+groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles or a
+picture: each figure the old readings rows gave is said by a list, a chip or a verdict (the wired
+pictures these pages drew went on 14 Dec 2026, issue #721). The reads behind every list, chip and
+verdict are `components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
 line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
 sign-in, the browser and network this session came in through drawn as themselves, for
 `system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
-name); *Signed in as you* (`access-picture.tsx`): every session on the left as its browser or program with its system
-in the corner, what it is doing over its name and its network and address under it, the account in
-the middle as its face in the brand's ring with a green or amber shield for what guards it, and the
-account's own usable keys on the right as the products that hold them with their role over their
-name, drawn through `WireFlow` (marks on a phone, with no line crossing the account's name), each
-side's heading counting it and linking to its page; then one
+name); everything signed in as the account as two short lists side by side (`signed-in.tsx`):
+*Sessions*, each as its browser or program with what it is doing and where it is from, and *API
+keys*, the account's own usable keys with their role and when each was used, each list showing
+four and counting the rest as the way to its page; then one
 centred column of two sections: the profile (picture cropped and shrunk in the browser before
 upload, display name and sign-in name as a draft on the floating Save bar with *Edited* in the
 section head, whose line of facts is the rail's own account card drawn from the draft, and what each
@@ -387,12 +387,9 @@ powers it adds as a glyph on the rung's tint, a name and the products it reaches
 and PM2 for Start and stop), powers past the role dimmed, and the sentence each rung and power had
 as its name's tooltip. Security: an identity line as its siblings open on (a shield, the second
 factor as its state, then *required on this install* while it is off and required, the passkeys and
-the sessions as facts), then what a sign-in passes as
-a picture (`sign-in-path.tsx`: the account, its password, the second factor and the server with the
-sessions' browsers; without a second factor the factor is a dashed ring; an optional factor has an
-amber bypass from password to server (dashed wires carry the amber on a phone), while a required
-factor says enrollment is needed before completing sign-in and has no bypass), then one centred
-column of four sections, each a title, one line of facts and its verbs — two-factor (*on · asked at
+the sessions as facts), then one centred
+column of four sections (a picture of what a sign-in passes stood over them until 14 Dec 2026;
+what it said is the two-factor section's facts), each a title, one line of facts and its verbs — two-factor (*on · asked at
 every sign-in · optional on this install*; enrol with the grouped secret, copy and
 open-in-authenticator, recovery codes shown once with copy-all, regenerate after the current
 password, turn off, why behind the ⓘ beside the verbs), then passkeys (`passkeys.tsx`: each a row
@@ -404,18 +401,11 @@ button), then password (three empty fields, the server's rule lit as it is met, 
 typing a new one raises the floating bar, whose command is *Change password* and whose line says
 what is still missing; the current password alone does not raise it), then where the account is
 signed in, each session a row drawn as its client with its network and what let it in, with the
-way to Sessions on its title line. Sessions: this device as an identity line; every session as the path it
-takes (`session-map.tsx`: the browsers, the networks they came in on — Tailscale by its mark, a
-local network, this server, the internet — and the server, a network's wire as busy as its busiest
-session, a session owing its code dashed and one on a password alone amber; every node drawn at
-Configuration's scale, a session with what it is doing over its name and its address and what let it
-in under it, a network with what it is to the server); every other session as a row drawn as its
+way to Sessions on its title line. Sessions: this device as an identity line; every other session as a row drawn as its
 browser with its system in the tile's corner, the network its address is on (`lib/clients.ts`),
 whether it passed a code and when it was last seen; sign out one or every other. API keys: one
 identity line that counts the usable keys, by role in the role's hue and by how soon the first
-stops, with New key at its end; *Where the keys reach* (`key-map.tsx`: every usable key as the product its name names — `keyProduct` — with
-its role over its name, wired through the role it carries into this server's API, a role with no key
-dashed, every node at Configuration's scale), then the usable keys as cards of one height, as Users
+stops, with New key at its end; then the usable keys as cards of one height, as Users
 draws an account (a key opens nothing, so a card carries no arrow and its verbs are behind its `⋯`),
 under chips that count and narrow (All, Used this week, Never used and Expiring soon in amber, each
 while it has a match or is selected) and the revoked or expired ones as the same cards behind a
@@ -435,8 +425,7 @@ secret is copied into the tool. An administrator's create dialog also offers the
 two short lists what it can and can never do, and after minting shows the `jd login` line, the jd
 download and a link to the deployment API's OpenAPI description (`/api/v1/deploy/openapi.json`, for
 generating a client, opened in a new tab so the secret stays on screen); its row says which
-deployments it reaches, and the key picture draws it through a *Deploy only* door
-(`components/account/deploy-keys.ts`, unit-tested). Seven-day expiry joins the existing presets with
+deployments it reaches (`components/account/deploy-keys.ts`, unit-tested). Seven-day expiry joins the existing presets with
 a concrete expiry-date preview; the secret dialog stays mounted through the first-key refresh and
 cannot close while creation is pending. With no keys the empty state says what one is for. Users:
 the accounts as an identity line (their faces overlapping on the tile, how many, enabled accounts,
@@ -451,7 +440,7 @@ deletion in the card's menu; a new account's role is picked from cards
 **Implementation:** `components/account/` (`access.ts` and its test; `role.tsx`, a role's name, mark
 and hue and `RoleTag`, the one way a role is shown — the picker, a key's card, the profile's header
 and the ladder all say *Read-only*, *Limited*, *Administrator*, and the key stays in the API and the
-address; `marks.tsx`, the session, key and account marks the pictures share; `user-avatar.tsx` is also the rail's picture and holds
+address; `marks.tsx`, the session, key and account marks the lists and rows share; `user-avatar.tsx` is also the rail's picture and holds
 `InitialsMark`, the face of anyone drawn from a bare name, and `AvatarRun`; `totp-secret.tsx` is
 also the sign-in page's enrolment; `role-choice.tsx`), `components/client-mark.tsx` (a session's
 client drawn as itself, shared with a deployment's requests), `lib/clients.ts`, `lib/password.ts`,
@@ -529,6 +518,10 @@ Each row says the most telling thing the server knows about the entry after its 
 corner; the details pane's *On this server* says everything known as linked sentences, including
 what the entry is inside and "Not backed up" for a folder that matters (`server-context.tsx`,
 `server-context-words.ts`, `GET /files/context`, checked by `tests/browser/files-context.spec.ts`).
+Every row is one height in every state (`file-row.tsx`): a link says where it leads after its name,
+on the same line and cut before the name is, as the phrase is, and a file's Edit and Download sit in
+a cell with no padding of its own. Held inside a place, the details pane calls the place's top by
+the place's name, under either name of a mount whose source is a link (`isPlaceTop`, `scope.ts`).
 
 A text file reads as what it is in the details pane and the viewer: Markdown rendered with a press
 back to the source, a CSV or TSV as a table, one-line JSON indented (`rendered-text.tsx`). Pictures
@@ -537,8 +530,18 @@ a strip, swipe and a slideshow; audio plays as a queue whose player is one line 
 foot and keeps playing across folders (`audio-queue.tsx`); a video the browser cannot play says so
 and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-viewing.spec.ts`
 
-**Implementation:** files page and `components/files/`, the page's keys decided in the unit-tested
-`keymap.ts`; checked by `tests/browser/files-ui.spec.ts` and `tests/browser/files-transfer.spec.ts`;
+**Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
+`file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
+`use-file-operations.ts` and `use-files-keys.ts`); given a `scope` the same manager is held to one
+folder for a container's Storage tab and a stack's Files view, with its own trail in memory and no
+`/files` session keys; the side column is handed where the manager is and a way to show a folder or
+choose a file in its folder (`ScopeAt`, `use-scope-reveal.ts`), and `scope.onOpenFile` takes a file
+the page opens itself (a stack's compose file) before any way into the editor reaches it,
+and a link that leads out of that folder is not followed, read through or written through — judged
+by the server's `linkEnd` where it gives one — and a folder listed outside is stepped back from
+(`scope.ts`, `scope-guard.ts`, `use-scoped-navigation.ts`, checked by
+`tests/browser/container-storage.spec.ts`). On `/files` itself every link is followed as before. The
+page's keys are decided in the unit-tested `keymap.ts`; checked by `tests/browser/files-ui.spec.ts` and `tests/browser/files-transfer.spec.ts`;
 backend contract in [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md#files)
 
 A delete moves to the Trash (`delete-flow.tsx`): before the confirmation opens it asks
@@ -605,7 +608,20 @@ Detached, Pull requests and Worktrees, with worktrees in a section of their own;
 its workspace (`repo-workspace.tsx`). Its middle column opens 424px wide, the width its four views
 (Changes, History, Branches, GitHub, with their counts) need whole on the shared strip; the strip
 holds only the views, the branch graph's toggle sits in the head beside the branch, and Alt+↑ and
-Alt+↓ walk the changed files
+Alt+↓ walk the changed files. Branches opens on a search box that narrows its local branches,
+remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
+in the place History's search stands, with the verbs under it, both drawn while the list is read
+(the box not for a checkout with no commits, which has nothing to search);
+it applies 200ms after the last key (at once on Enter), since each value redraws every row. A group
+with no match is left out, and nothing matching says so with **Clear the search**, which leaves the
+keyboard in the box. A branch or tag created or renamed to a name the search would hide clears the
+search. The box is remembered per checkout, so switching to the branch it found keeps it. The panel
+is keyed on the head and drawn again by a switch, a check out or a merge, so a verb says where the
+keyboard lands once the list is read again: the row it was about (the branch switched to, checked
+out, made, renamed or merged; the tag made, once the tags are read), else the search box (after a
+delete or a Match, or where the search hides the row). It lands only on a keyboard left on nothing,
+never while a dialog or menu is still up (its own hand-back goes first), and the reader's next key
+or press ends the wait. Cancel on a create row goes back to **New branch** or **New tag**.
 
 **Implementation:** `app/(dashboard)/git/page.tsx`, `components/git/`, `lib/git-repos.ts`; checked
 by `tests/browser/git-ui.spec.ts`, `git-panel.spec.ts` and `git-features.spec.ts`; backend contract
@@ -615,9 +631,9 @@ in [`../backend/git-backups-users.md`](../../backend/git-backups-users.md#git-wo
 
 Every log source in one place: a source rail (`source-rail.tsx`) beside one pane with Live, History
 and Insights (`log-workspace.tsx`), the same readings and views a service's own page reads through
-`service-logs.tsx`. Over a container's or a stack's logs a lens's readings are reading lines
+`service-logs.tsx`. Over a stack's logs a lens's readings are reading lines
 (`readings="lines"`, `logs/lens-reading-line.tsx`, the lines Security draws the same readings as),
-not a row of tiles; a database's and a scheduled job's put them on the lens row's chips. In
+not a row of tiles; a container's own page draws none (its Logs tab is a workbench, 0.9.22); a database's and a scheduled job's put them on the lens row's chips. In
 Insights a breakdown of one or two values is a ranked line each, not a framed table. The whole journal's identity line carries the systemd logo, how many units
 write to it, its size on disk and its oldest line (`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind
@@ -794,7 +810,7 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   focus to the terminal instead of its trigger; the new pane takes focus when its socket attaches.
 - The control-key row under the emulator is a run of monospace words on the footer strip, not framed
   keycaps.
-- `workspace-tools.tsx` is the Files/Git companion. Its header is two section tabs (`tabClasses`, the
+- `workspace-tools.tsx` is the Files/Git companion. Its header is two section tabs (`ViewControl`, the
   brand underline, no glyphs) that **split the strip between them** — each `flex-1`, label centred —
   with the changed-file count beside "Git". Two small words at the left edge of a 336px column read as
   a label rather than as the panel's switch. Under that, the Files half is a
@@ -1006,11 +1022,11 @@ It also checks all four split directions, mixed nested splits, pointer/keyboard 
 focused-only input, pane shortcuts, reconnect focus, saved layouts, fullscreen and narrow viewport
 containment. It also checks pane detachment, one-tab groups, actual tab drags in all four directions,
 live overlay movement/cancellation, nested drops and menu placement with unchanged socket attachments.
-`terminal-layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
+`lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.
 `tests/browser/terminal-live.spec.ts` is optional proof against the isolated backend PTY harness:
-set `JD_TERMINAL_LIVE_READY` to that harness's `ready.json` and `JD_TERMINAL_EVIDENCE` to a temporary
+set `JD_TERMINAL_LIVE_READY` to the ready file that harness writes and `JD_TERMINAL_EVIDENCE` to a temporary
 output directory, then run that spec against a production frontend build with `JD_BROWSER_BASE_URL`.
 It compares each xterm grid with kernel PTY dimensions after splitting and resizing, checks actual
 input routing and the launch command/directory, and records screenshots and video. Its separate

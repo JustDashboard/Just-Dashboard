@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useId, useState } from "react"
 import { External, Warning } from "@/components/icons"
 import { countdown, REQUEST_LIFETIME, scopeName } from "@/lib/account-link"
@@ -16,11 +17,11 @@ import { notify } from "@/lib/toast"
 import type { HubLinkCheck, HubLinkMachine, HubLinkScope, HubLinkStatus } from "@/lib/types"
 import { outdated } from "@/hooks/use-hub-link"
 import { useNow } from "@/hooks/use-now"
-import { CopyButton } from "@/components/account-link/link-panel"
+import { CopyButton } from "@/components/copy"
 import { ScopeCards } from "@/components/account-link/scope-cards"
-import { ShellWords } from "@/components/deploy/run-evidence"
+import { ShellWords } from "@/components/code"
 import { FailureWords } from "@/components/hub-link/status-panel"
-import { Field, InfoTip } from "@/components/form"
+import { Field } from "@/components/form"
 import { Meter } from "@/components/meter"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
@@ -146,10 +147,10 @@ export function ConnectPanel({
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-center gap-1.5">
             <p className="eyebrow">What the hub can do</p>
-            <InfoTip label="What no scope allows">
+            <Explain label="What no scope allows">
               No scope gives the hub a shell, files or accounts, and this server refuses any command
               aimed at its own containers. The scope can be lowered at any time.
-            </InfoTip>
+            </Explain>
             {/* Only while Connect is held for it: a prompt, not a caption. */}
             {!scope && <span className="ml-2 text-xs text-warning">Choose a scope to connect</span>}
           </div>
@@ -189,10 +190,10 @@ export function ConnectPanel({
           in the Tailscale admin console
           <External aria-hidden className="size-3" />
         </a>
-        <InfoTip label="Why key expiry matters">
+        <Explain label="Why key expiry matters">
           Tailscale gives every new machine a key that expires, 180 days later by default, and a
           server whose key has expired drops off the tailnet and out of the hub.
-        </InfoTip>
+        </Explain>
       </p>
       {refusal && (
         <Notice tone="danger" live="alert" icon={Warning} title="Could not connect">

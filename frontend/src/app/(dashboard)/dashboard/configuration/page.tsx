@@ -15,7 +15,7 @@ import { stackGone } from "@/lib/uninstall"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Allowlist } from "@/components/config/allowlist"
-import { EndpointText, RequestPath } from "@/components/config/request-path"
+import { EndpointText, StackFacts } from "@/components/config/request-path"
 import { RestartProgress } from "@/components/config/restart-progress"
 import { UninstallDialog, UninstallProgress, UninstallRow } from "@/components/config/uninstall"
 import { UsagePingSection } from "@/components/config/usage-ping"
@@ -70,15 +70,14 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * its name, the checkout and the two files that configure it as its facts, and
  * whether it is running at the far end — the shape the Version page opens on.
  *
- * **The stack** is drawn as the path a request takes to reach it: this
- * browser, the network it arrives on, Caddy with the certificate's issuer,
- * and the two loopback services behind it (`config/request-path.tsx`). It
- * was a list of the services with their addresses, which said what the stack
- * is made of but not why the reader can or cannot reach it from where they
- * are. The two commands that recreate it are the identity line's `⋯`, each
- * with the Compose or Docker command it runs and what it costs: they were
- * two framed cards beside the picture, the loudest things on a page they
- * are rarely pressed on. The restart they start is watched under the path.
+ * **The stack** is the path a request takes to reach it, one row each in
+ * order: this browser, the network it arrives on, Caddy with the
+ * certificate's issuer, and the two loopback services behind it
+ * (`config/request-path.tsx`). It was drawn as a diagram of marks and lines
+ * until 13 Dec 2026, when every such diagram went. The two commands that
+ * recreate it are the identity line's `⋯`, each with the Compose or Docker
+ * command it runs and what it costs: they were two framed cards beside the
+ * path, the loudest things on a page they are rarely pressed on. The restart they start is watched under the path.
  *
  * **The settings** are one centred column of sections, as a project's
  * settings are (`components/settings/setting-card.tsx`), the certificate first
@@ -99,8 +98,8 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * by naming where each went. The address is the identity line's name and the
  * Address section's head, beside the field that sets it. The certificate's
  * state is the Certificate section's head, with its issuer's mark, and the
- * issuer again on the proxy in the path. The port is on the proxy in the
- * path, with the two loopback ports on the services that listen on them.
+ * issuer again on the proxy's row of the stack. The port is on the proxy's
+ * row, with the two loopback ports on the services that listen on them.
  * Two-factor is the Access section's head and the switch under it. Each
  * figure is beside the control that changes it, which is what the tiles could
  * not be.
@@ -475,7 +474,7 @@ function Configuration() {
       <Panel plain hidden={removing}>
         <PanelHeader title="Stack" />
         <PanelBody>
-          <RequestPath report={report} restarting={running} />
+          <StackFacts report={report} restarting={running} />
         </PanelBody>
       </Panel>
 
@@ -530,7 +529,7 @@ function Configuration() {
         >
           {/* The restart is the column's first section, as a deploy's pending
               strip is: it ran at the page inset above a centred column, so
-              the page had two left edges. The Stack picture stays the one
+              the page had two left edges. The Stack stays the one
               full-width block. */}
           {run && (
             <SettingSection title={running ? "Restarting" : "Last restart"}>

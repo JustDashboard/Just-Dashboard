@@ -60,7 +60,6 @@ import { RouteResolver } from "@/components/proxy/route-resolver"
 import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useNewSiteLink } from "@/components/proxy/site-link"
 import { UnknownHostsFact } from "@/components/proxy/default-site"
-import { SiteBand } from "@/components/proxy/site-band"
 import {
   siteApp,
   siteTraffic,
@@ -82,6 +81,7 @@ import {
 import { siteDestination } from "@/components/proxy/site-rail"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { ExpiryStatus } from "@/components/proxy/expiry-status"
+import { certificateTone } from "@/lib/certificates"
 import {
   CHIP_LABEL,
   SORT_LABEL,
@@ -439,7 +439,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     [hosts],
   )
   // What each site hands its requests to, read through the Ports page's list
-  // of sockets: the card's logo and the Applications block are this answer.
+  // of sockets: each row's logo and the identity line's marks are this answer.
   const listeners = portsPoll.error ? undefined : portsPoll.data
   const apps = useMemo(() => {
     const out = new Map<string, SiteApp | undefined>()
@@ -1059,9 +1059,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           they front, beside the name the verdict — a press of which narrows
           the rows to exactly what it counts — then the engines, how many
           serve and on TLS and the hour's requests, and at its far end the
-          command that adds a site with the rest behind the menu. Four tiles
-          stood here, each one count with no site named in it; site-band.tsx
-          says where each went. The marks stand in the line's own 40px tile,
+          command that adds a site with the rest behind the menu. The rows
+          under it carry each site's hour, certificate and upstream in their
+          columns, and a chip's count says how many need looking at: the
+          three bars that stood between (traffic, certificates, applications)
+          said the same things again and went with BarReading (#722). The
+          marks stand in the line's own 40px tile,
           so on a phone its row is as tall as the loading line's. */}
       <IdentityHeader
         className="animate-rise"
@@ -1113,7 +1116,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       />
 
       {/* The rows stay on a failed read, and would pass for what nginx
-          serves now: the readings and cards below are from the last good one. */}
+          serves now: the rows below are from the last good one. */}
       {error && (
         <Notice live="alert" tone="warning" icon={Warning} title="Could not read the sites again">
           <p className="break-words">{failure?.message}</p>
@@ -1171,20 +1174,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             pendingPoll.refresh()
           }}
           onOutput={(title, text) => setOutput({ title, output: text })}
-        />
-      )}
-
-      {hosts.length > 0 && (
-        <SiteBand
-          hosts={hosts}
-          appOf={appOf}
-          healthOf={(v) => siteUpstreams(v, upstreamPoll.data)}
-          traffics={traffics}
-          traffic={trafficPoll.data}
-          trafficError={trafficPoll.error}
-          certs={certPoll.data}
-          certsLoading={certPoll.loading}
-          onChip={setChip}
         />
       )}
 
@@ -1520,6 +1509,19 @@ function SiteRow({
   // A leftover's upstream is often gone with its deployment; what there is
   // to do about it is remove the route, which is the word it keeps.
   const down = plainlyServing && !leftover && health.some(isDown)
+  const narrowHour = handlers.traffic && !linkOnly ? hour : undefined
+  // Only a certificate that wants something: a valid one is the expected answer.
+  const narrowCert = cert && !linkOnly && certificateTone(cert) !== "ok" ? cert : undefined
+  // Where they are on the line, a kind the tile already says (its engine, the
+  // application whose logo it draws) gives them its place; one that names an
+  // owner or a leftover keeps it.
+  const tileSaysKind = !activeOwner(vhost) && !leftover
+  const kindHidden =
+    tileSaysKind && narrowHour
+      ? "max-xl:hidden"
+      : tileSaysKind && narrowCert
+        ? "max-lg:hidden"
+        : "max-sm:hidden"
   return (
     <ChoiceRow
       href={sitePath(vhost.name)}
@@ -1555,15 +1557,48 @@ function SiteRow({
       title={title}
       description={
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0 max-sm:hidden">{kind}</span>
+          {/* Where the hour's and the expiry's columns are off the row, the
+              line under the name says them first, short, in place of a kind
+              the tile already says, and the route takes
+              what is left: a narrow screen still reads each site's traffic
+              and a certificate that wants renewing, which the band over the
+              list said at every width until #722. A phone has room for the
+              two or for one and the route: with both, the route gives way. */}
+          {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
+          {narrowHour && narrowCert && (
+            <span aria-hidden className="shrink-0 lg:hidden">
+              ·
+            </span>
+          )}
+          {narrowCert && (
+            <span className="flex shrink-0 items-center lg:hidden">
+              <ExpiryStatus cert={narrowCert} />
+            </span>
+          )}
+          {(narrowHour || narrowCert) && (
+            <span
+              aria-hidden
+              className={cn(
+                "shrink-0",
+                narrowHour ? "xl:hidden" : "lg:hidden",
+                narrowHour && narrowCert && "max-sm:hidden",
+              )}
+            >
+              ·
+            </span>
+          )}
+          <span className={cn("shrink-0", kindHidden)}>{kind}</span>
           {!linkOnly && (
             <>
-              <span aria-hidden className="shrink-0 max-sm:hidden">
+              <span aria-hidden className={cn("shrink-0", kindHidden)}>
                 ·
               </span>
               <span
                 data-slot="site-route"
-                className="flex min-w-0 items-center gap-1.5 font-mono"
+                className={cn(
+                  "flex min-w-0 items-center gap-1.5 font-mono",
+                  narrowHour && narrowCert && "max-sm:hidden",
+                )}
                 title={`${names || "Default host"} → ${destination}`}
               >
                 {beside && (

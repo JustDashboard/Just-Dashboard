@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useMemo, useState } from "react"
 import { get, put, del } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useConfirm } from "@/components/confirm-dialog"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import {
   HISTORY_WINDOWS,
   type HistoryWindow,
@@ -131,29 +132,35 @@ export function EventList({ events, label }: { events: WGEvent[]; label: string 
   )
 }
 
+type PeerRead = ReturnType<typeof useHistory>
+
 /**
- * A peer's record in its sheet: traffic over time, every address it was seen
- * dialling from, its usage budget and what was done to it.
+ * A peer's Traffic view: its traffic over time, how its encrypted packets
+ * leave this server, every address it was seen dialling from, and its usage
+ * budget. Its history is the page's other view, read by the same request.
  */
-export function PeerRecord({
+export function PeerTraffic({
   tunnel,
   peer,
+  history,
+  span,
+  onSpan,
   onChanged,
 }: {
   tunnel: WGInterface
   peer: WGPeer
+  history: PeerRead
+  span: HistoryWindow
+  onSpan: (next: HistoryWindow) => void
   onChanged: () => void
 }) {
-  const [span, setSpan] = useState<HistoryWindow>("24h")
-  const history = useHistory(tunnel.name, peer.publicKey, span)
   const endpoints = history.data?.endpoints ?? []
-  const events = history.data?.events ?? []
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
           <p className="text-title font-medium">Traffic</p>
-          <WindowToggle value={span} onChange={setSpan} />
+          <WindowToggle value={span} onChange={onSpan} />
         </div>
         {history.error && !history.data ? (
           <ErrorState error={history.error} onRetry={history.refresh} />
@@ -161,7 +168,7 @@ export function PeerRecord({
           <LoadingRows rows={2} />
         ) : (
           <>
-            <NetworkReadWarning
+            <StaleNotice
               error={history.error}
               refresh={history.refresh}
               lastSuccess={history.lastSuccess}
@@ -219,11 +226,17 @@ export function PeerRecord({
       {peer.id > 0 && tunnel.managed && (
         <PeerBudget tunnel={tunnel} peer={peer} onChanged={onChanged} />
       )}
-      <div className="flex min-w-0 flex-col gap-2">
-        <p className="text-title font-medium">History</p>
-        <EventList events={events} label={`${peer.name || peer.address} history`} />
-      </div>
     </div>
+  )
+}
+
+/** What was done to one peer, newest first, each with its outcome. */
+export function PeerHistory({ peer, history }: { peer: WGPeer; history: PeerRead }) {
+  if (history.error && !history.data)
+    return <ErrorState error={history.error} onRetry={history.refresh} />
+  if (!history.data) return <LoadingRows rows={4} />
+  return (
+    <EventList events={history.data.events ?? []} label={`${peer.name || peer.address} history`} />
   )
 }
 

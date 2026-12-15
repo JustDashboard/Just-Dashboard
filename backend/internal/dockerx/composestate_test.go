@@ -171,7 +171,7 @@ func TestActiveStackStates(t *testing.T) {
 			t.Errorf("%q holds running containers", s)
 		}
 	}
-	for _, s := range []StackState{StackStopped, StackNotDeployed} {
+	for _, s := range []StackState{StackStopped, StackNotDeployed, StackFinished} {
 		if s.Active() {
 			t.Errorf("%q holds nothing running", s)
 		}
@@ -184,4 +184,48 @@ func TestActiveStackStates(t *testing.T) {
 func resolveStackShapeForTest(t *testing.T, st *ComposeStack) {
 	t.Helper()
 	resolveStackShape(st)
+}
+
+// A service scaled to three is one service: three running replicas of web
+// beside a stopped db read "3/2 services" and running, when db is down.
+func TestScaledServicesCountOnce(t *testing.T) {
+	st := stack([]string{"web", "db"},
+		ComposeService{Name: "web", Container: "w1", State: "running"},
+		ComposeService{Name: "web", Container: "w2", State: "running"},
+		ComposeService{Name: "web", Container: "w3", State: "running"},
+		ComposeService{Name: "db", Container: "d1", State: "exited"})
+	got, summary := describeStack(st)
+	if got != StackPartial || summary != "Partially running · 1/2 services" {
+		t.Fatalf("state = %q (%s), want partial at 1/2", got, summary)
+	}
+	// One unhealthy replica makes its service fail its check, once.
+	st = stack([]string{"web"},
+		ComposeService{Name: "web", Container: "w1", State: "running", Health: "unhealthy"},
+		ComposeService{Name: "web", Container: "w2", State: "running", Health: "unhealthy"})
+	got, summary = describeStack(st)
+	if got != StackDegraded || summary != "Degraded · 1/1 services running, 1 failing a health check" {
+		t.Fatalf("state = %q (%s), want degraded with one service failing", got, summary)
+	}
+}
+
+// An orphan left running is not the declared service that is down.
+func TestAnOrphanDoesNotStandInForAStoppedService(t *testing.T) {
+	st := stack([]string{"web", "db"},
+		ComposeService{Name: "web", State: "running"},
+		ComposeService{Name: "db", State: "exited"},
+		ComposeService{Name: "old-worker", State: "running"})
+	if got, summary := describeStack(st); got != StackPartial {
+		t.Fatalf("state = %q (%s), want partial", got, summary)
+	}
+}
+
+// With no file to count from, the sentence is about containers, and says so.
+func TestNoFileCountsContainers(t *testing.T) {
+	st := stack(nil,
+		ComposeService{Name: "web", Container: "w1", State: "running"},
+		ComposeService{Name: "web", Container: "w2", State: "exited"})
+	if got, summary := describeStack(st); got != StackUnknown ||
+		summary != "1 of 2 containers running · compose file not found" {
+		t.Fatalf("state = %q (%s)", got, summary)
+	}
 }
