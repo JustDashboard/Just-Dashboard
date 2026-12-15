@@ -1,7 +1,6 @@
 "use client"
 
-import { InfoTip } from "@/components/form"
-
+import { Explain } from "@/components/explain"
 /**
  * A section's facts line with the paragraph it used to print behind a mark.
  *
@@ -30,7 +29,7 @@ export function FactsLine({
         {line}
       </span>
       <span className="flex h-[1lh] shrink-0 items-center">
-        <InfoTip label={about}>{children}</InfoTip>
+        <Explain label={about}>{children}</Explain>
       </span>
     </span>
   )

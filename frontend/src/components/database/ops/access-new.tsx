@@ -1,5 +1,6 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useEffect, useId, useState } from "react"
 import { UserPlus } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
@@ -29,7 +30,7 @@ import {
   accountNameProblem,
   type AttributeField,
 } from "@/components/database/ops/access-model"
-import { SecretField, SecretShown } from "@/components/database/ops/access-parts"
+import { SecretShown } from "@/components/database/ops/access-parts"
 import type {
   DbDatabaseGrantResult,
   DbPresetLevel,

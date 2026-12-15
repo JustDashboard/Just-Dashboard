@@ -1,5 +1,6 @@
 "use client"
 
+import { RX, TX } from "@/components/in-out"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -22,7 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
-import { RX, TX } from "@/components/network/rate-pair"
+
 import type { ContainerTraffic } from "@/components/docker/network-members"
 import {
   bareAddress,

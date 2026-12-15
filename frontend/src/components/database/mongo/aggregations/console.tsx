@@ -11,7 +11,7 @@ import { FormFact, FormFacts } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Well } from "@/components/panel"
-import { EmptyNote, EmptyState } from "@/components/state"
+import { ErrorState, EmptyNote, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import {
@@ -42,7 +42,6 @@ import type {
   MongoVerdict,
 } from "@/components/database/mongo/types"
 import type { Workbench } from "@/components/database/mongo/workbench"
-import { ReadError } from "@/components/database/kit/read-error"
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -409,7 +408,7 @@ export function ConsoleView({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {commands.error && !commands.data ? (
-            <ReadError error={commands.error} onRetry={commands.refresh} />
+            <ErrorState retryable error={commands.error} onRetry={commands.refresh} />
           ) : !commands.data ? (
             <LoadingRows rows={8} className="p-1.5" />
           ) : reference.length === 0 ? (

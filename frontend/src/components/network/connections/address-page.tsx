@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -31,7 +32,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { addressVerbs } from "@/components/security/address-verbs"
 import { useSecurity } from "@/components/security/security-context"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { BlockDialog } from "@/components/network/connections/block-dialog"
 import { AddressRail } from "@/components/network/connections/address-rail"
 import {
@@ -313,7 +314,8 @@ function AddressMain({
             command={command}
             menu={<VerbMenu verbs={lookups} label={`Actions for ${address}`} />}
           />
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={listError}
             refresh={refreshList}
             lastSuccess={listLastSuccess}

@@ -1,5 +1,6 @@
 "use client"
 
+import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
@@ -15,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { RatePair } from "@/components/network/rate-pair"
+
 import { duration } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerNetwork, NetworkEndpoint, NetworkLivePoint } from "@/lib/types"
@@ -382,6 +383,13 @@ function ContainerRate({
     )
   }
   return (
-    <RatePair rx={traffic.rx} tx={traffic.tx} points={traffic.points} className="justify-end" />
+    <InOut
+      unit="rate"
+      layout="stacked"
+      rx={traffic.rx}
+      tx={traffic.tx}
+      trend={traffic.points}
+      className="justify-end"
+    />
   )
 }

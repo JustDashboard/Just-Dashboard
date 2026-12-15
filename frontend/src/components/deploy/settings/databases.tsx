@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import Link from "next/link"
 import {
@@ -37,7 +38,7 @@ import { JobCard } from "@/components/backups/job-card"
 import { destinationProduct } from "@/components/backups/marks"
 import { scheduleLabel } from "@/components/backups/shared"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, InfoTip, OptionList, OptionRow } from "@/components/form"
+import { Field, OptionList, OptionRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { ProductGlyph, ProductLogo, ProductLogos } from "@/components/product-logo"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
@@ -1340,11 +1341,11 @@ function BackupPolicy({
                   <span className="min-w-0">
                     {job.name} takes no native dump of {name}
                   </span>
-                  <InfoTip label="Why a native dump matters">
+                  <Explain label="Why a native dump matters">
                     The release falls back to this database&rsquo;s data directory and refuses if
                     the job does not cover it. A dump is a transaction boundary the engine chose; a
                     copy of its files while it runs is not.
-                  </InfoTip>
+                  </Explain>
                 </span>
               }
               className="animate-rise"

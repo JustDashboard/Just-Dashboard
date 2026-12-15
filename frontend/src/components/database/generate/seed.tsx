@@ -19,7 +19,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { FormNote, Statement } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyState, Notice } from "@/components/state"
+import { ErrorState, EmptyState, Notice } from "@/components/state"
 import { LoadingRows, Sweep } from "@/components/loading"
 import { ViewTabs } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
@@ -50,7 +50,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { SqlReview } from "@/components/database/kit/sql-review"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { useDatabase } from "@/components/database/shell/database-context"
 import { TablePicker } from "@/components/database/generate/table-picker"
 import {
@@ -474,7 +474,7 @@ function SeedOutput({
   )
   const open = tables[at]
 
-  if (error) return <ReadError error={error} onRetry={onRetry} />
+  if (error) return <ErrorState retryable error={error} onRetry={onRetry} />
   if (empty) {
     return (
       <EmptyState

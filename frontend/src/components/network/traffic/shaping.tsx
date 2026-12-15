@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { RX, TX } from "@/components/in-out"
 import { useEffect, useState } from "react"
 import { del, get } from "@/lib/api"
@@ -18,7 +19,7 @@ import { Status } from "@/components/status-dot"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { linkGlyph, linkProduct } from "@/components/network/marks"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { CongestionPanel } from "./congestion"
 import { ShapeSheet } from "./shape-sheet"
 import { limitWords, queueLine, queueState } from "./words"
@@ -84,7 +85,8 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {view && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={shaping.error}
           refresh={shaping.refresh}
           lastSuccess={shaping.lastSuccess}

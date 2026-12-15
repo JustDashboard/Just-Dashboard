@@ -1,6 +1,6 @@
 "use client"
 
-import { InfoTip } from "@/components/form"
+import { Explain } from "@/components/explain"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -35,7 +35,7 @@ export function ToolHead({
     <div className="flex min-h-8 min-w-0 items-center gap-3">
       <ToolMark tool={tool} hue={hue} size="md" />
       <h2 className="truncate text-title font-medium">{label}</h2>
-      <InfoTip label={`What ${label} does`}>{hint}.</InfoTip>
+      <Explain label={`What ${label} does`}>{hint}.</Explain>
       {outward && (
         <Tag tone="warning" title="Proves what this server can reach, never what can reach it.">
           outward

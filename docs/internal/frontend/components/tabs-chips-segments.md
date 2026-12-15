@@ -6,8 +6,7 @@ phone's bar between panes. Five controls that look alike in a screenshot and do 
 **Members:** `ViewTabs`, `ViewTabList`, `useViewTab` (`components/tabs.tsx`,
 `hooks/use-view-tab.ts`); `FilterChip`, `ChipStrip`, `ChipCount` (`components/chips.tsx`);
 `Segments` (`components/segments.tsx`); `WindowPicker` (`components/window-picker.tsx`); `PaneBar`
-(`components/phone-panes.tsx`, whose frame is in [`workbench.md`](workbench.md)). `tabClasses` is
-deprecated (below).
+(`components/phone-panes.tsx`, whose frame is in [`workbench.md`](workbench.md)).
 
 ## Which one
 
@@ -32,7 +31,7 @@ blue strip under the chosen tab was a colour bar, the mark the product draws now
 
 | Control | At rest | Hover | Chosen | Focus |
 | --- | --- | --- | --- | --- |
-| A quiet tab (`ViewTabs`, `tabClasses`, `ui/tabs` `line`) | muted ink, no ground | `--accent` face, foreground ink | `--control` face, foreground ink | the ring, 2px clear of the face |
+| A quiet tab (`ViewTabs`, `ViewControl`, `ui/tabs` `line`) | muted ink, no ground | `--accent` face, foreground ink | `--control` face, foreground ink | the ring, 2px clear of the face |
 | A segment (`Segments`, a joined outline `ToggleGroup`, `ui/tabs` `default`) | muted ink on the track | foreground ink | the chosen fill (`--chosen`, white 7%) with the lit edge (`shadow-edge`), no outline | the ring, inset in the segment |
 | A filter chip (`FilterChip`, and the chips drawn by hand on a site's Settings and the log window's presets) | muted ink inside an `--input` line | the row's wash | the chosen fill in place of the line, foreground ink | the ring, outside the chip |
 
@@ -47,7 +46,7 @@ strip is as wide as it was.
 Under forced colours (Windows High Contrast) the transparent border would be painted in the text's
 colour, so there it is `Canvas`, the page's own: the gap stays a gap. Forced colours also repaint
 every fill as the page and every ink as the text, which took the chosen face away, so there the
-chosen tab (`ViewTabs` and `tabClasses` alike) is the system's selection: Highlight under
+chosen tab (`ViewTabs` and `ViewControl` alike) is the system's selection: Highlight under
 HighlightText, kept from that repaint with `forced-color-adjust: none`. The ring stays an outline
 in the `Canvas` gap, in Highlight, so selection is still a face and focus a line round it; normal
 colours are untouched and keep the face with no outline. On a raised
@@ -146,15 +145,17 @@ screen. The strip scrolls sideways only: a strip below the fold does not move th
 `hooks/use-view-tab.test.js`.
 
 **Not this.** A strip whose tabs change the route is links in a `nav` with `aria-current="page"`;
-since 0.6.7 the rail lists a section's pages and the product has no route-level strip. A switch
-between two modes of a control (a command palette's scope, a log's Live and History inside one pane)
-that shows no panel is `Segments`.
+since 0.6.7 the rail lists a section's pages and the product has no route-level strip. Use `Segments` for a form choice.
 
-**`tabClasses` is deprecated.** It is the look without the roles, and the 75 strips built on it gave
-the same mark four keyboard models. New code uses `ViewTabs`; the strips still on it move as
-their pages are touched, and WP-39 bans `TabsPrimitive.List` and `tabClasses` outside `ui/tabs`
-and `ViewTabs`. The editor's `TabStrip` keeps the look for its own control: the statement in front
-is on the control face, and its close button sits beside the face.
+For an in-place mode switch without a separate panel, `ViewTabs` takes `mode="buttons"`
+(or `mode="navigation"` for a named navigation region). It exposes the chosen button as pressed,
+keeps each available choice in the tab order and brings the selected view into sight on a phone.
+See the Files search for a switch that returns focus to the input.
+
+`ViewControl` gives one child the same selected, hover and focus states. Use it for a link with
+`aria-current` or a specialised control like the query editor's closable tabs. Its `selected` and
+`size` control the face. The child keeps its own semantics and keyboard handling. Use the full
+strip for ordinary views. The tab-strip rule guards the shared implementation.
 
 ## FilterChip, ChipStrip and ChipCount
 
@@ -324,8 +325,7 @@ name.
 - Browser specs that drive these controls: `phone-panes`, `logs-views`, `database-performance`,
   `proxy-site-page`, `network-device-page`, `deploy-settings-a`. `proxy-site-page` also holds the forced-colours
   selection and ring apart.
-- Planned (WP-39): a lint ban on `TabsPrimitive.List` and `tabClasses` outside `ui/tabs` and
-  `ViewTabs`, and on a raw `type="single"` `ToggleGroup` outside `Segments`.
+- The tab-strip rule reserves the raw tab list for shared tabs. The toggle-group rule guards single selection.
 
 ## Related
 

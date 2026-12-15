@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { LockClosed, Plus, Trash } from "@/components/icons"
@@ -7,7 +8,7 @@ import { del, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { NetworkLink } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
-import { FormNote, InfoTip } from "@/components/form"
+import { FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Button } from "@/components/ui/button"
@@ -77,12 +78,12 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
           <span className="inline-flex items-center gap-2">
             Addresses
             {acquired && (
-              <InfoTip label="Where its addresses come from">
+              <Explain label="Where its addresses come from">
                 Addresses added here are static and kept by the dashboard. How {link.name} acquires
                 its own (DHCP, router advertisements or a fixed address) is its network
                 manager&rsquo;s setting
                 {admin ? ", edited in its native profile under Settings." : "."}
-              </InfoTip>
+              </Explain>
             )}
           </span>
         }
@@ -114,7 +115,7 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
                   <span className="inline-flex shrink-0 items-center gap-1 text-hint text-muted-foreground">
                     <LockClosed aria-hidden className="size-3" />
                     guarded
-                    <InfoTip label={`Why ${a.cidr} is guarded`}>{a.guard}</InfoTip>
+                    <Explain label={`Why ${a.cidr} is guarded`}>{a.guard}</Explain>
                   </span>
                 ) : destructive && a.managed ? (
                   <IconAction label={`Remove ${a.cidr}`} onClick={() => remove(a.cidr)}>

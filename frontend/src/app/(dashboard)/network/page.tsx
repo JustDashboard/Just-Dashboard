@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -11,7 +12,7 @@ import type { NetworkLink, NetworkOverview } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { NetworkChange } from "@/components/network/change-status"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { ReconnectGuardPanel } from "@/components/network/reconnect-guard"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -138,14 +139,15 @@ export default function NetworkOverviewPage() {
       />
       {failed && <ErrorState error={overview.error!} onRetry={overview.refresh} />}
       {data && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={overview.error}
           refresh={overview.refresh}
           lastSuccess={overview.lastSuccess}
         />
       )}
       {data && live.error && live.now > 0 && (
-        <NetworkReadWarning
+        <StaleNotice
           error={live.error}
           refresh={live.refresh}
           lastSuccess={live.lastSuccess}

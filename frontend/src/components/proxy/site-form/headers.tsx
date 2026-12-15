@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Field, Part, ListField } from "@/components/proxy/site-form/fields"
+import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const CORS_METHODS: CORSMethod[] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
@@ -148,7 +148,7 @@ export function HeadersSection({
           >
             {cors && (
               <div className="space-y-2">
-                <ListField
+                <SiteListField
                   id="site-cors-origins"
                   label="Allowed origins"
                   placeholder="https://app.example.com"
@@ -180,7 +180,7 @@ export function HeadersSection({
                     ))}
                   </div>
                 </Field>
-                <ListField
+                <SiteListField
                   id="site-cors-headers"
                   label="Allowed request headers"
                   placeholder="Content-Type"
@@ -320,7 +320,7 @@ export function HeadersSection({
             onChange={(request) => setHeaders({ request })}
             hint="Plain text, or one nginx variable such as $ssl_client_s_dn. An empty value stops the visitor's header of that name reaching the application."
           />
-          <ListField
+          <SiteListField
             id="site-hide-headers"
             label="Hide from the application's responses"
             placeholder="X-Powered-By"

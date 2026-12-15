@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { External } from "@/components/icons"
 import { ApiError, get, put } from "@/lib/api"
-import { plural, relativeTime, timestamp } from "@/lib/format"
+import { shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { LANES, hueFor } from "@/lib/hue"
 import { cn } from "@/lib/utils"
@@ -39,12 +39,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useProject } from "@/components/deploy/project-context"
 import { ProjectMark } from "@/components/project-mark"
-import {
-  DEPLOYMENT_NAME,
-  WORKLOAD_LABELS,
-  shortIdentity,
-  sourceProduct,
-} from "@/components/deploy/vocabulary"
+import { DEPLOYMENT_NAME, WORKLOAD_LABELS, sourceProduct } from "@/components/deploy/vocabulary"
 import { useConfiguration, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
@@ -898,7 +893,7 @@ function ImageSourceState({
       </span>
       {(digest || platform) && (
         <span className="block truncate font-mono">
-          {[digest && shortIdentity(digest), platform].filter(Boolean).join(" · ")}
+          {[digest && shortDigest(digest), platform].filter(Boolean).join(" · ")}
         </span>
       )}
     </span>

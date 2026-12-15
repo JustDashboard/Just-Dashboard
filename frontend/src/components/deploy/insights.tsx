@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useViewState } from "@/lib/view-state"
 import { get } from "@/lib/api"
-import { dayAt, plural, relativeTime, weekdayAt } from "@/lib/format"
+import { duration, dayAt, plural, relativeTime, weekdayAt } from "@/lib/format"
 import { latencyWords } from "@/lib/latency-words"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -16,7 +16,7 @@ import { RankList } from "@/components/rank-list"
 import { Rocket } from "@/components/icons"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
-import { formatDuration } from "@/components/deploy/vocabulary"
+
 import { causeTitle } from "@/components/deploy/failure-cause"
 import { deliveryFacts, deliveryLead } from "@/components/deploy/delivery-model"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -57,7 +57,7 @@ const STACK: Outcome[] = ["failed", "cancelled", "succeeded"]
 // than every run listed under it — "2m" for 95 seconds did.
 function seconds(value: number) {
   if (!value) return "—"
-  if (value < 3600) return formatDuration(value)
+  if (value < 3600) return duration(Math.max(0, Math.round(value)))
   if (value < 86400) return `${(value / 3600).toFixed(1)}h`
   return `${(value / 86400).toFixed(1)}d`
 }

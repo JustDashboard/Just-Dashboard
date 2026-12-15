@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, Cross, NetworkDevice, Plus, Trash } from "@/components/icons"
@@ -16,7 +17,7 @@ import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Workspace } from "@/components/workspace/workspace"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -279,7 +280,7 @@ export function Networks() {
         <PageContext eyebrow="Docker" title="Networks" />
 
         {list.data && (
-          <NetworkReadWarning
+          <StaleNotice
             error={list.error}
             refresh={list.refresh}
             lastSuccess={list.lastSuccess}

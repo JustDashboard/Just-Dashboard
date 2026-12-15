@@ -46,6 +46,10 @@ const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
 const RETIRED_MODULES = {
   // No prototype, so a name such as `toString` is not found in it.
   __proto__: null,
+  "@/components/network/rate-pair": "Use InOut, RX and TX from components/in-out.",
+  "@/components/network/read-warning": "Use StaleNotice from components/stale.",
+  "@/components/files/prompt-dialog": "Use usePrompt from components/prompt-dialog.",
+  "@/components/git/name-dialog": "Use PromptDialog from components/prompt-dialog.",
   "@/components/deploy/fact-line": "Import FactLine and Fact from components/fact-line.",
   "@/components/network/install": "Import the install hand-off from components/install-handoff.",
 }
@@ -56,6 +60,39 @@ const RETIRED_MODULES = {
  */
 const RETIRED_FROM = {
   __proto__: null,
+  "@/components/proxy/site-form/fields": {
+    __proto__: null,
+    ListField: "Use components/list-field, or SiteListField inside the site form.",
+  },
+  "@/components/deploy/vocabulary": {
+    __proto__: null,
+    formatDuration: "Use duration from lib/format.",
+    shortIdentity: "Use shortDigest from lib/format.",
+  },
+  "@/components/docker/stack-views": {
+    __proto__: null,
+    splitImage: "Use splitImage from docker/container.",
+    diffCounts: "Use diffCounts from lib/line-diff.",
+  },
+  "@/components/network/egress/marks": {
+    __proto__: null,
+    DOT: "Use TONE_DOT from components/tone.",
+  },
+  "@/components/database/ops/access-parts": {
+    __proto__: null,
+    SecretField: "Use components/secret-field.",
+  },
+  "@/components/account/capabilities": {
+    __proto__: null,
+    ROLE_NAME: "Use account/role.",
+    ROLE_HUE: "Use account/role.",
+    ROLE_MARK: "Use account/role.",
+  },
+  "@/components/detail-list": {
+    __proto__: null,
+    Metric: "Use FormFact.",
+    MetricStrip: "Use FormFacts.",
+  },
   "@/components/database/home/readings": {
     __proto__: null,
     compact: "Use `compactCount(value, { exactBelow: 10_000 })` from lib/format.",
@@ -68,6 +105,16 @@ const RETIRED_FROM = {
 }
 const RETIRED_NAMES = {
   __proto__: null,
+  RunStrip: {
+    home: "@/components/outcome-strip",
+    says: "Use RunStrip from components/outcome-strip.",
+  },
+  InfoTip: { says: "Use Explain from components/explain." },
+  NetworkReadWarning: { says: "Use StaleNotice from components/stale." },
+  ReadError: { says: "Use ErrorState with retryable." },
+  RatePair: { says: "Use InOut from components/in-out." },
+  NameDialog: { says: "Use PromptDialog from components/prompt-dialog." },
+  tabClasses: { says: "Use ViewTabs from components/tabs." },
   CopyButton: { home: "@/components/copy", says: "Import CopyButton from components/copy." },
   CODE: { home: "@/components/code", says: "Import CODE from components/code." },
   ShellWords: { home: "@/components/code", says: "Import ShellWords from components/code." },
@@ -103,15 +150,9 @@ const RULES = {
       "HostIdentity is the old name of IdentityHeader. Import IdentityHeader from components/identity-header (components/page-header.md).",
   },
   "tab-strip": {
-    // The editor tabs keep the look for a different control: tabs that are
-    // documents, opened, closed and reordered.
-    homes: [
-      src("components[\\\\/]tabs\\.tsx$"),
-      src("components[\\\\/]ui[\\\\/]tabs\\.tsx$"),
-      src("components[\\\\/]database[\\\\/]query[\\\\/]tab-strip\\.tsx$"),
-    ],
+    homes: [src("components[\\\\/]tabs\\.tsx$"), src("components[\\\\/]ui[\\\\/]tabs\\.tsx$")],
     message:
-      "A view strip assembled by hand. tabClasses and a raw TabsPrimitive.List gave 75 files four keyboard and ARIA models for one mark. Use ViewTabs (or ViewTabList inside a Tabs you hold), and ViewLinks for a strip that changes route, from components/tabs.tsx (components/tabs-chips-segments.md).",
+      "A view strip assembled by hand. tabClasses and a raw TabsPrimitive.List gave 75 files four keyboard and ARIA models for one mark. Use ViewTabs (or ViewTabList inside a Tabs you hold), and ViewControl around a link that changes route, from components/tabs.tsx (components/tabs-chips-segments.md).",
   },
   "toggle-group": {
     homes: [src("components[\\\\/]segments\\.tsx$"), UI],

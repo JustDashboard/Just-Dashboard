@@ -9,7 +9,7 @@ import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { FormFact, OptionList, OptionRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -34,7 +34,7 @@ import {
 import { runningWords } from "@/components/database/mongo/performance/samples"
 import type { MongoOperation } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { DbClientMark } from "@/components/database/client-mark"
 import { clientOf } from "@/components/database/clients"
 import { useKnownClients } from "@/components/database/use-known-clients"
@@ -78,7 +78,7 @@ export function OperationsView({
   const arrived = useArrivals((rows ?? []).map((row, index) => row.opId || `idle:${index}`))
 
   if (operations.error && !rows) {
-    return <ReadError error={operations.error} onRetry={operations.refresh} />
+    return <ErrorState retryable error={operations.error} onRetry={operations.refresh} />
   }
   if (!rows) return <LoadingPanel plain rows={5} />
 

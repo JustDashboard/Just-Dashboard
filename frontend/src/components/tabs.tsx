@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
-import { Tabs as TabsPrimitive } from "radix-ui"
+import { Slot, Tabs as TabsPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { ChipCount } from "@/components/chips"
 import { StatusDot, type DotTone } from "@/components/status-dot"
@@ -62,21 +62,31 @@ const CHOSEN_FORCED =
 const ACTIVE_FORCED =
   "data-[state=active]:forced-colors:bg-[Highlight] data-[state=active]:forced-colors:text-[HighlightText] data-[state=active]:forced-colors:forced-color-adjust-none data-[state=active]:forced-colors:[--ring:Highlight]"
 
-/**
- * The quiet-tab look, for a switcher between views of the page you are
- * already on.
- *
- * @deprecated use `ViewTabs`, which draws the strip, the roles and the
- * scrolling with it. The wave-2 passes move the other callers.
- */
-export function tabClasses(selected: boolean | undefined, height: string) {
-  return cn(
-    TAB_BASE,
-    height,
-    selected
-      ? // A count inside the chosen tab takes the label's ink, not the faint one.
-        cn("bg-control text-foreground [--count-ink:currentColor]", CHOSEN_FORCED)
-      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+/** A link or a specialised control whose parent owns its keyboard model. */
+export function ViewControl({
+  selected,
+  children,
+  size = "md",
+  className,
+}: {
+  selected: boolean
+  children: React.ReactElement
+  size?: keyof typeof HEIGHT
+  className?: string
+}) {
+  return (
+    <Slot.Root
+      className={cn(
+        TAB_BASE,
+        HEIGHT[size],
+        selected
+          ? cn("bg-control text-foreground [--count-ink:currentColor]", CHOSEN_FORCED)
+          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        className,
+      )}
+    >
+      {children}
+    </Slot.Root>
   )
 }
 
@@ -90,7 +100,7 @@ const TRIGGER = cn(
   "disabled:pointer-events-none disabled:text-faint",
 )
 
-const HEIGHT = { md: "h-10", sm: "h-9" } as const
+const HEIGHT = { md: "h-10", sm: "h-9", lg: "h-11" } as const
 
 /** One view in the strip. */
 export type TabView<T extends string> = {
@@ -301,6 +311,66 @@ export function ViewTabList<T extends string>({
   )
 }
 
+type ModeProps<T extends string> = Pick<
+  StripProps<T>,
+  "label" | "views" | "value" | "size" | "className"
+> & {
+  mode: "buttons" | "navigation"
+  onValueChange: (value: T) => void
+}
+
+// Mode switches change the tools in place, without a corresponding tab panel.
+// Keep each button in the tab order and expose the active mode as pressed.
+function ModeStrip<T extends string>({
+  mode,
+  label,
+  views,
+  value,
+  onValueChange,
+  size,
+  className,
+}: ModeProps<T>) {
+  // Phone layouts replace the navigation landmark with their bottom bar.
+  const Strip = mode === "navigation" ? "nav" : "div"
+  const edge = useEdgeFade<HTMLDivElement>()
+  const { ref, onScroll } = edge
+  useLayoutEffect(() => {
+    const row = ref.current
+    const active = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (row && active) {
+      reveal(row, active)
+      onScroll()
+    }
+  }, [value, ref, onScroll])
+  return (
+    <Strip
+      {...edge}
+      role={mode === "buttons" ? "group" : undefined}
+      aria-label={label}
+      className={cn(
+        "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
+        edge.className,
+        className,
+      )}
+    >
+      {views.map((view) => (
+        <ViewControl key={view.key} selected={value === view.key} size={size}>
+          <button
+            type="button"
+            disabled={view.disabled}
+            aria-pressed={value === view.key}
+            onClick={() => onValueChange(view.key)}
+            className="disabled:pointer-events-none disabled:opacity-40"
+          >
+            {view.label}
+            <ViewCount count={view.count} room={view.countRoom} />
+          </button>
+        </ViewControl>
+      ))}
+    </Strip>
+  )
+}
+
 /**
  * The strip of a page's views, with real tab semantics: Radix Tabs,
  * so the arrow keys move along it, Home and End reach its ends, and each tab
@@ -315,30 +385,30 @@ export function ViewTabList<T extends string>({
  * run under, and brings the chosen tab into view. A strip that changes route
  * is links, not tabs; a closable, renamable strip is the editor's `TabStrip`.
  */
-export function ViewTabs<T extends string>({
-  onValueChange,
-  hideWhenSingle,
-  children,
-  rootClassName,
-  ...strip
-}: StripProps<T> & {
-  /** The panels, when the strip holds the `Tabs`. */
-  children?: React.ReactNode
-  /** The `Tabs` it holds: its place in the page's layout. */
-  rootClassName?: string
-} & (
-    | {
-        onValueChange: (value: T) => void
-        /**
-         * Draw no strip when there is one view or none: one tab is a title, not
-         * a choice. The panel is then a plain box rather than a tab panel with
-         * no tab, so it needs the panels in hand, which only the `Tabs` this
-         * holds has.
-         */
-        hideWhenSingle?: boolean
-      }
-    | { onValueChange?: undefined; hideWhenSingle?: never }
-  )) {
+export function ViewTabs<T extends string>(
+  props:
+    | ModeProps<T>
+    | (StripProps<T> & {
+        /** The panels, when the strip holds the `Tabs`. */
+        children?: React.ReactNode
+        /** The `Tabs` it holds: its place in the page's layout. */
+        rootClassName?: string
+      } & (
+          | {
+              onValueChange: (value: T) => void
+              /**
+               * Draw no strip when there is one view or none: one tab is a title, not
+               * a choice. The panel is then a plain box rather than a tab panel with
+               * no tab, so it needs the panels in hand, which only the `Tabs` this
+               * holds has.
+               */
+              hideWhenSingle?: boolean
+            }
+          | { onValueChange?: undefined; hideWhenSingle?: never }
+        )),
+) {
+  if ("mode" in props) return <ModeStrip {...props} />
+  const { onValueChange, hideWhenSingle, children, rootClassName, ...strip } = props
   if (!onValueChange) return <ViewTabList {...strip} />
   const lone = Boolean(hideWhenSingle) && strip.views.length < 2
   return (

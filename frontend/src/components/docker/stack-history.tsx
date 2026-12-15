@@ -1,5 +1,6 @@
 "use client"
 
+import { diffCounts } from "@/lib/line-diff"
 import { useMemo, useState } from "react"
 import {
   ArrowCircleUp,
@@ -33,13 +34,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu } from "@/components/verbs"
 import { ComposeDiff, ServiceLabel } from "@/components/docker/stack-diff"
 import { DiffCount } from "@/components/diff-count"
-import {
-  diffCounts,
-  doneWord,
-  lineDiff,
-  sameFile,
-  shortDigest,
-} from "@/components/docker/stack-views"
+import { doneWord, lineDiff, sameFile, shortDigest } from "@/components/docker/stack-views"
 
 /** Each action's mark, in the ink of what it costs: the run console's verbs. */
 const MARK: Record<string, { icon: React.ComponentType<{ className?: string }>; text: string }> = {

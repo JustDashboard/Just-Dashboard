@@ -5,7 +5,7 @@ import { ChevronDown, Cross, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewControl } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import {
@@ -142,34 +142,35 @@ export function TabStrip({
             const selected = tab.id === active
             if (renaming === tab.id) return null
             return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                id={tabElementId(idBase, tab.id)}
-                data-tab={tab.id}
-                aria-selected={selected}
-                aria-controls={selected ? panelId : undefined}
-                tabIndex={selected ? 0 : -1}
-                title={`${tab.title} — press twice to rename`}
-                style={{ order: index * 2 }}
-                className={cn(tabClasses(selected, "h-10"), "max-w-48 shrink-0")}
-                onClick={() => onShow(tab.id)}
-                onDoubleClick={() => setRenaming(tab.id)}
-                onAuxClick={(event) => {
-                  if (event.button !== 1) return
-                  event.preventDefault()
-                  close(tab.id)
-                }}
-              >
-                {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
-                <span className="min-w-0 truncate">{tab.title}</span>
-                {isChanged(tab) && (
-                  <span className="shrink-0 font-mono text-hint text-git-modified">
-                    ~<span className="sr-only"> changed since it was saved</span>
-                  </span>
-                )}
-              </button>
+              <ViewControl selected={selected} size="md" key={tab.id}>
+                <button
+                  type="button"
+                  role="tab"
+                  id={tabElementId(idBase, tab.id)}
+                  data-tab={tab.id}
+                  aria-selected={selected}
+                  aria-controls={selected ? panelId : undefined}
+                  tabIndex={selected ? 0 : -1}
+                  title={`${tab.title} — press twice to rename`}
+                  style={{ order: index * 2 }}
+                  className="max-w-48 shrink-0"
+                  onClick={() => onShow(tab.id)}
+                  onDoubleClick={() => setRenaming(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button !== 1) return
+                    event.preventDefault()
+                    close(tab.id)
+                  }}
+                >
+                  {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
+                  <span className="min-w-0 truncate">{tab.title}</span>
+                  {isChanged(tab) && (
+                    <span className="shrink-0 font-mono text-hint text-git-modified">
+                      ~<span className="sr-only"> changed since it was saved</span>
+                    </span>
+                  )}
+                </button>
+              </ViewControl>
             )
           })}
         </div>

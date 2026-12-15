@@ -1,10 +1,11 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
+
 import { Fact, FactLine } from "@/components/fact-line"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import {
   Globe,
@@ -30,7 +31,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos, hasProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -260,7 +261,8 @@ export default function NetworkProtectionPage() {
           menu={<VerbMenu verbs={verbs} label="Protection actions" />}
         />
         {view && (
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={protection.error}
             refresh={protection.refresh}
             lastSuccess={protection.lastSuccess}
@@ -277,23 +279,21 @@ export default function NetworkProtectionPage() {
           <ErrorState error={protection.error!} onRetry={protection.refresh} retryable />
         ) : (
           <Tabs value={tab} onValueChange={setTab} className="gap-0">
-            <TabsPrimitive.List
-              aria-label="Views of protection"
-              className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline [&::-webkit-scrollbar]:hidden"
-            >
-              {views.map((v) => (
-                <TabsPrimitive.Trigger
-                  key={v.key}
-                  value={v.key}
-                  className={tabClasses(tab === v.key, "h-10")}
-                >
-                  {v.label}
-                  {v.key === "kernel" && staged > 0 && (
-                    <ChipCount className="text-git-modified">{staged}</ChipCount>
-                  )}
-                </TabsPrimitive.Trigger>
-              ))}
-            </TabsPrimitive.List>
+            <ViewTabs
+              label="Views of protection"
+              views={views.map((v) => ({
+                ...v,
+                label: (
+                  <>
+                    {v.label}
+                    {v.key === "kernel" && staged > 0 && (
+                      <ChipCount className="text-git-modified">{staged}</ChipCount>
+                    )}
+                  </>
+                ),
+              }))}
+              value={tab}
+            />
 
             <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 pt-2 md:gap-8">
               <TableReading view={view} />

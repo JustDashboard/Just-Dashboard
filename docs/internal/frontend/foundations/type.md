@@ -147,8 +147,7 @@ wrapping toolbar's first line to itself: a call site's `flex-1` had squeezed the
 95px beside its chips. The same pass sized the rest of a phone for a finger. A dialog's or a sheet's
 close button is 40px below `sm` and 32px from it, and answers the pointer with a wash rather than an
 opacity step; it was a bare 16px glyph, the smallest thing to hit on a surface whose fields are
-44px. A run of figures with their names (`FormFacts`, which the deprecated `MetricStrip` draws
-as now) is two columns on a phone rather than a wrapping row, because wrapped, the first figure of
+44px. A run of figures with their names (`FormFacts`) is two columns on a phone rather than a wrapping row, because wrapped, the first figure of
 each new line kept the rule that belonged beside its neighbour on the line above. And
 `IdentityHeader` sets its tile and title on one row with one line of facts beneath them, where
 they had run down a narrow column beside the tile. These are primitives, so every page that

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -10,7 +11,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { FormFact, InfoTip } from "@/components/form"
+import { FormFact } from "@/components/form"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
@@ -204,10 +205,10 @@ export function StatementsView() {
                 <span title={timestamp(data.since)}> from {relativeTime(data.since)}</span>
               )}
             </TitleFact>
-            <InfoTip label="What a statement's text is">
+            <Explain label="What a statement's text is">
               The text is a shape: every value in it is replaced before it leaves the server, and a
               statement&apos;s plan is asked for with values put back in.
-            </InfoTip>
+            </Explain>
           </TitleAside>
         )}
         {narrow && filterBox}

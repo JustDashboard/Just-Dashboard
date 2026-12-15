@@ -38,7 +38,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `PageContext` | [Page header](page-header.md) | `components/page.tsx` | A page's accessible name, its way back (`back={{href, label}}`), the walk and the help, with no visual title; a thing's verbs are on its identity line. | keep |
 | `BackLink`, `Back` (type) | [Page header](page-header.md) | `components/page.tsx` | The one way back to the list a page sits under ("← Containers"), drawn by `PageContext back`, `FlowHeader`, `DetailPage` and, outside them, on its own. | keep |
 | `IdentityVerbs` | [Page header](page-header.md) | `components/identity-header.tsx` | Splits a thing's verbs into its identity line's one command (its `short` word where given) and the `⋯` menu after it: `{...IdentityVerbs({ verbs, name })}`. | keep |
-| `Metric`, `MetricStrip` | [Facts lines](values-facts.md) | `components/detail-list.tsx` | One figure with its name, and a run of them; they draw as `FormFact` and `FormFacts` now. | deprecated (use `FormFact`, `FormFacts`) |
 | `DetailList`, `Detail` | [Facts lines](values-facts.md) | `components/detail-list.tsx` | Label and value pairs in a stacked list; `ruled` draws a rule between pairs, `labelWidth` sets the label column and `size` the type. | keep |
 | `FactLine`, `Fact`, `facts`, `hasFacts` | [Facts lines](values-facts.md) | `components/fact-line.tsx` | A line of facts with the dot between them drawn once, in the faint ink; `facts` makes one from data, and `hasFacts` says whether children are written as facts. | keep |
 | `FactsLine` | [Facts lines](values-facts.md) | `components/settings/facts-line.tsx` | A settings section's facts line, with the paragraph it used to print behind a mark. | keep |
@@ -83,7 +82,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `DetailShell`, `DetailRail`, `RailRow`, `steps` | [Rail](rail.md) | `components/network/traffic/detail-shell.tsx` | The network detail pages' old frame; `DetailPage`, `Rail`, `RailRow` and `useSiblingSteps` do its job. | retired (0.9.0) |
 | `FilterChip`, `ChipStrip`, `ChipCount` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/chips.tsx` | A filter chip, the run chips sit in (scrolling on a phone), and a count beside a label. | keep |
 | `Segments`, `SegmentOption` (type), `SegmentsSize` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments.tsx` | A closed choice of two to five short words as one segmented control. | keep |
-| `tabClasses` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The quiet tab's look (Just Hub's: the chosen one on a control face); the query editor's tabs keep it for a control of their own. | deprecated (use `ViewTabs`) |
+| `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |
 | `ViewTabs`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The one strip of views: Radix tabs that scroll on a phone, with counts and dots. | keep |
 | `ViewTabList` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip alone, inside a `Tabs` the caller holds, whose `TabsContent` are the panels. | keep |
 | `useEdgeFade` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip's sideways scroll for any row of presses: the edge shaded where it runs on, a focused press scrolled clear. The Shell's keys use it. | keep |
@@ -112,7 +111,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `NeedsAdmin`, `needsVerb` | [States](states.md) | `components/state.tsx` | The closed door under a page's identity line for a page only an administrator opens. | keep |
 | `Sweep`, `SWEEP_STILL` | [States](states.md) | `components/loading.tsx` | The one indeterminate bar: a third of a track sweeping across, and the one way it holds still. | keep |
 | `Skeleton` | [States](states.md) | `components/ui/skeleton.tsx` | The one skeleton fill. | keep |
-| `OutcomeStrip`, `OUTCOME_FILL`, `OutcomeTone` (type), `Outcome` (type) | [Status and tags](status-tag.md) | `components/outcome-strip.tsx` | The last few attempts at something as a square each in how it ended, oldest first. | keep |
+| `RunStrip`, `OutcomeStrip`, `OUTCOME_FILL`, `OutcomeTone` (type), `Outcome` (type) | [Status and tags](status-tag.md) | `components/outcome-strip.tsx` | The last few attempts at something as a square each in how it ended, oldest first. | keep |
 | `StateMark`, `StateCorner` | [Status and tags](status-tag.md) | `components/product-logo.tsx` | A product's tile with its status dot in the corner, on one size ladder. | keep |
 | `Status`, `DotTone` (type), `Verdict` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The one live-state indicator: a coloured dot and its word. | keep |
 | `StatusDot`, `CornerSize` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The dot alone, for a place that already says the state; `corner` sets it in a mark's corner. | keep |
@@ -122,7 +121,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Tone` | [Status and tags](status-tag.md) | `components/tone.ts` | The four signal tones (default, success, warning, danger) a coloured state is said in. | keep |
 | `DotTone` (type), `Verdict` (type), `OutcomeTone` (type), `toneFor`, `DOT_TONE`, `DOT_COLOR`, `TEXT_TONE`, `ICON_TONE`, `TONE_DOT`, `VERDICT_TONE`, `OUTCOME_FILL` | [Status and tags](status-tag.md) | `components/tone.ts` | Every state's dot, word, icon and outcome colour, and the maps between tones and states, in one file; `status-dot.tsx` and `outcome-strip.tsx` re-export theirs. | keep |
 | `StateTile` | [Status and tags](status-tag.md) | `components/network/diagnostic-marks.tsx` | A network tile with its state in the corner; `StateMark` in `product-logo.tsx` is it. | retired (0.9.0) |
-| `DOT` | [Status and tags](status-tag.md) | `components/network/egress/marks.tsx` | The egress marks' tone-to-dot map. | deprecated (use `TONE_DOT`) |
 | `Ago` | [Values](values.md) | `components/ago.tsx` | A relative time that keeps itself current ("checked 4 min ago"). | keep |
 | `ClientMark`, `BadgedLogo` | [Values](values.md) | `components/client-mark.tsx` | What signed a session in as the product it is, and a tile with a second product in its corner. | keep |
 | `NetworkFact`, `NETWORK_GLYPH` | [Values](values.md) | `components/client-mark.tsx` | Where an address is (the tailnet drawn as Tailscale) and the address itself. | keep |
@@ -179,8 +177,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription` | [Overlays](overlays-confirm.md) | `components/ui/sheet.tsx` | Radix sheet, assembled only in `SidePanel` (and the sidebar's phone drawer). | keep |
 | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` | [Overlays](overlays-confirm.md) | `components/ui/tooltip.tsx` | A label for an icon-only control; an explanation is an `Explain`. | keep |
 | `useFocusReturn`, `firstReachable`, `claimFocusReturn` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | Where the keyboard goes when a dialog closes. | keep |
-| `NameDialog` | [Overlays](overlays-confirm.md) | `components/git/name-dialog.tsx` | Git's dialog asking for a name. | deprecated (use `PromptDialog`) |
-| `usePrompt` | [Overlays](overlays-confirm.md) | `components/files/prompt-dialog.tsx` | Files' own prompt. | deprecated (use `usePrompt` from `prompt-dialog.tsx`) |
 | `menuOpener`, `openerOf` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | The one walk from a menu item back to the control that opened its menu, and the control a press came from. | keep |
 | `useFocusTrail` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | A page's fallback for the keyboard when a dialog's opener went with what it did. | keep |
 | `IconAction`, `RevealGroup` (type) | [Menus](menus.md) | `components/icon-action.tsx` | An icon-only control with a real tooltip label. | keep |
@@ -196,7 +192,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FloatingBar`, `SaveKey`, `useFloatingBarHost`, `saveShortcut` | [Forms and settings](forms.md) | `components/floating-bar.tsx` | The floating bar a save or a pending change stands in, the keycap at its command's end, where it is drawn, and the save shortcut's words. | keep |
 | `Field`, `FieldRow`, `useField`, `useFieldControl`, `FieldControl` (type) | [Forms and settings](forms.md) | `components/form.tsx` | A label, a control and one line under it; two or three on a line; what a control reads from its field. | keep |
 | `FieldChecks`, `FieldCheck` | [Forms and settings](forms.md) | `components/form.tsx` | The rules a value has to meet, lit as they are met and spoken as they change. | keep |
-| `InfoTip` | [Forms and settings](forms.md) | `components/form.tsx` | The ⓘ beside a label. | deprecated (use `Explain`) |
 | `FormSection`, `FormSections` | [Forms and settings](forms.md) | `components/form.tsx` | A titled part of a longer form, and a run of them held to the fields' width. | keep |
 | `Disclosure` | [Forms and settings](forms.md) | `components/form.tsx` | A part of a form folded away until it is wanted. | keep |
 | `OptionList`, `OptionRow` | [Forms and settings](forms.md) | `components/form.tsx` | A switch with its sentence, in a run ruled apart. | keep |
@@ -428,9 +423,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   commands live in their section or workbench),
   `PageState`; and beside it, each in a file named after it, `section.tsx` (`Section`),
   `toolbar.tsx` (`Toolbar`), `search-input.tsx` (`SearchInput`), `detail-list.tsx`
-  (`Metric`/`MetricStrip`, `DetailList`/`Detail`) and `row-link.tsx` (`RowLink`) (`SearchInput` is
-  44px and a line of its own below `sm`; `Metric`/`MetricStrip` are deprecated and draw as
-  `FormFact`/`FormFacts`). **None of the heading primitives takes a
+  (`DetailList`/`Detail`) and `row-link.tsx` (`RowLink`) (`SearchInput` is
+  44px and a line of its own below `sm`). **None of the heading primitives takes a
   `description`** — see rule 5 in [`design-system.md`](../design-system.md).
 - `components/panel.tsx` — `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter`; `Pane`,
   `PaneHeader`, `PaneFooter`; `Well`. A **panel** is *the* content block: a framed surface with a header
@@ -504,8 +498,7 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   `ViewTabs` (the one strip of views, for a log pane's Live, History and Insights and the page's own
   views beside them, the packages page's installed, updates, search and log, the deploy wizard's source
   kinds), `ViewTabList` (the strip alone, in a `Tabs` the caller holds) and `useViewTab`
-  (`hooks/use-view-tab.ts`, the view held in `?tab=`); `tabClasses`, the quiet tab's look, is
-  deprecated; beside it, `components/chips.tsx` holds `FilterChip`, `ChipCount` and
+  (`hooks/use-view-tab.ts`, the view held in `?tab=`); beside it, `components/chips.tsx` holds `FilterChip`, `ChipCount` and
   `ChipStrip`, the run every set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
   The route-level strips were deleted in 0.6.7 when the rail started
   drilling into sections; do not reintroduce a strip that changes the URL.
@@ -521,8 +514,7 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   nothing else, and the statement one shows is the server's own plan of the change (`?preview=1`),
   never a page's approximation of it.
 - `components/explain.tsx` — `Explain`, the one toggletip for an explanation (ⓘ, dotted term, or
-  wrapped control), opened by hover, focus, press or tap. `InfoTip` in `form.tsx` is a deprecated
-  alias of it.
+  wrapped control), opened by hover, focus, press or tap.
 - `components/stat-tile.tsx` — `StatTile` (a small name over a 24px figure, an optional meter and one
   hint) and `StatGrid`, which runs them across the page with a hairline between cells and no frame
   around them, every tile the same inset and a lone last tile taking its row. `framed` restores the

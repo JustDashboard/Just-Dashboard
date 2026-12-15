@@ -1,11 +1,12 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState, type ReactNode } from "react"
 import { Eye, EyeOff, Slash } from "@/components/icons"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
-import { Disclosure, InfoTip } from "@/components/form"
+import { Disclosure } from "@/components/form"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { DockerMissing } from "@/components/docker/unreachable-state"
 import { MissingThing } from "@/components/missing-thing"
@@ -262,11 +263,11 @@ export function ScanNotes({
         <TextShimmer className="text-hint">Scanning for files…</TextShimmer>
       )}
       {notes.length > 0 && (
-        <InfoTip label="What the scan left out">
+        <Explain label="What the scan left out">
           {notes.map((note) => (
             <p key={note}>{asSentence(note)}</p>
           ))}
-        </InfoTip>
+        </Explain>
       )}
     </>
   )

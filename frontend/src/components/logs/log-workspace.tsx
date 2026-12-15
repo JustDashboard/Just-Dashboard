@@ -55,7 +55,7 @@ import { namesSource, oneService, unitJournalLens } from "@/components/logs/logs
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Pane } from "@/components/panel"
@@ -524,46 +524,38 @@ export function LogWorkspace(props: WorkspaceProps) {
         ) : (
           props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
         )}
-        <nav
-          aria-label="Log mode"
+        <ViewTabs
+          mode="navigation"
+          size="md"
+          label="Log mode"
           className={cn(
             "flex max-w-full items-stretch overflow-x-auto",
             named ? "shrink-0" : "min-w-0 flex-1",
           )}
-        >
-          {modes.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={mode === id}
-              className={tabClasses(mode === id, "h-10")}
-              onClick={() => switchMode(id)}
-            >
-              {MODE_LABEL[id]}
-            </button>
-          ))}
-          {props.views?.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              aria-pressed={mode === v.id}
-              className={tabClasses(mode === v.id, "h-10")}
-              onClick={() => switchMode(v.id)}
-            >
-              {v.label}
-              {v.count !== undefined && v.count > 0 && (
-                <ChipCount
-                  className={cn(
-                    v.countTone === "danger" && "text-destructive opacity-100",
-                    v.countTone === "warning" && "text-warning opacity-100",
+          value={mode}
+          onValueChange={switchMode}
+          views={[
+            ...modes.map((id) => ({ key: id, label: MODE_LABEL[id] })),
+            ...(props.views ?? []).map((v) => ({
+              key: v.id,
+              label: (
+                <>
+                  {v.label}
+                  {v.count !== undefined && v.count > 0 && (
+                    <ChipCount
+                      className={cn(
+                        v.countTone === "danger" && "text-destructive opacity-100",
+                        v.countTone === "warning" && "text-warning opacity-100",
+                      )}
+                    >
+                      {grouped(v.count)}
+                    </ChipCount>
                   )}
-                >
-                  {grouped(v.count)}
-                </ChipCount>
-              )}
-            </button>
-          ))}
-        </nav>
+                </>
+              ),
+            })),
+          ]}
+        />
         {props.actions && (
           <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
         )}

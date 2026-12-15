@@ -3,7 +3,7 @@
 import { usualRunSeconds } from "@/components/deploy/build-timing"
 import Link from "next/link"
 import { Stopwatch } from "@/components/icons"
-import { plural, relativeTime, timestamp } from "@/lib/format"
+import { duration, shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
 import { promotionOrigin } from "@/lib/pull-requests"
 import { cn } from "@/lib/utils"
 import type {
@@ -21,7 +21,6 @@ import { AuthorMark, BranchChip, ShortSha } from "@/components/git/marks"
 import { ProjectMark } from "@/components/project-mark"
 import { RunActorMark } from "@/components/deploy/run-marks"
 import {
-  formatDuration,
   isActiveRun,
   operationLabel,
   runCommit,
@@ -31,7 +30,6 @@ import {
   RunStatus,
   runSubject,
   runTriggerLine,
-  shortIdentity,
   shortRevision,
   sourceProduct,
   stepName,
@@ -123,7 +121,7 @@ export function RunHeader({
   const unclaimed = claimed === undefined
   const slot =
     !unclaimed && !Number.isNaN(queued)
-      ? `queued ${formatDuration(Math.max(0, (claimed - queued) / 1000))} · ${run.slotClass} slot`
+      ? `queued ${duration(Math.max(0, (claimed - queued) / 1000))} · ${run.slotClass} slot`
       : active
         ? `waiting for a ${run.slotClass} build slot`
         : "never reached a build slot"
@@ -158,10 +156,12 @@ export function RunHeader({
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <Stopwatch aria-hidden className="size-3.5" />
             <span>{unclaimed ? "Queued for" : active ? "Running for" : "Took"}</span>
-            <span className="numeric font-medium text-foreground">{formatDuration(seconds)}</span>
+            <span className="numeric font-medium text-foreground">
+              {duration(seconds === undefined ? undefined : Math.round(seconds))}
+            </span>
             {usual !== undefined && (
               <span data-slot="run-usual" className="numeric">
-                · usually {formatDuration(usual)}
+                · usually {duration(usual)}
               </span>
             )}
           </span>
@@ -182,7 +182,7 @@ export function RunHeader({
                   <ShortSha sha={shortRevision(revision)} />
                 </Fact>
               )
-            : kind && revision && <Fact mono>{shortIdentity(revision)}</Fact>}
+            : kind && revision && <Fact mono>{shortDigest(revision)}</Fact>}
           {commit?.author && (
             <Fact>
               <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -233,7 +233,7 @@ export function RunHeader({
                   )}
                 </Link>
                 <span className="truncate font-mono" title={promotion.imageId}>
-                  image {shortIdentity(promotion.imageId)}
+                  image {shortDigest(promotion.imageId)}
                 </span>
               </span>
             </Fact>

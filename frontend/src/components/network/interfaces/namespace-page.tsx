@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -43,7 +44,7 @@ import {
 import { useConfirm } from "@/components/confirm-dialog"
 import type { Verb } from "@/components/verbs"
 import { Cidr } from "@/components/address"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { ReadingWords } from "./device-detail"
 import { NAMESPACE_TABS, deviceHref, namespaceHref, type NamespaceTab } from "./device-facts"
 import { useDevices } from "./use-devices"
@@ -365,7 +366,7 @@ function NamespaceViews({
         </Notice>
       )}
       {d && (
-        <NetworkReadWarning
+        <StaleNotice
           error={detail.error}
           refresh={detail.refresh}
           lastSuccess={detail.lastSuccess}

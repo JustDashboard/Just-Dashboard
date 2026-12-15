@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -10,7 +11,7 @@ import { LATENCY_SHARE, latencyHead } from "@/lib/latency-words"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { InfoTip } from "@/components/form"
+
 import { ChartPanel } from "@/components/chart-panel"
 import type { Series } from "@/components/metrics/metric-chart"
 import { Sparkline } from "@/components/sparkline"
@@ -185,10 +186,10 @@ export function StatementHistoryView() {
                 <span title={timestamp(listed.firstAt)}>, from {relativeTime(listed.firstAt)}</span>
               )}
             </TitleFact>
-            <InfoTip label="How these figures are made">
+            <Explain label="How these figures are made">
               A row&apos;s trend is its time across the window, and its share is of all the
               statement time recorded in it. {historyMethod(engine, listed).join(" ")}
-            </InfoTip>
+            </Explain>
           </TitleAside>
         )}
       </PanelHeader>
@@ -410,7 +411,7 @@ export function StatementRecorded({
             {data && data.resets.length > 0 && ". A mark on the time axis is a reset"}
           </span>
           {data && (
-            <InfoTip label="How these figures are made">{historyMethod(engine, data)[0]}</InfoTip>
+            <Explain label="How these figures are made">{historyMethod(engine, data)[0]}</Explain>
           )}
         </p>
         <HistoryRange

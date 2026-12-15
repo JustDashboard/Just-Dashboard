@@ -15,7 +15,7 @@ import { LineDetail } from "@/components/logs/line-detail"
 import { LogConsole } from "@/components/logs/log-console"
 import { Pane } from "@/components/panel"
 import { EmptyState, ErrorState } from "@/components/state"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
@@ -152,30 +152,33 @@ export function SiteLogs({
   return (
     <Pane className={PANE_SIZE}>
       <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
-        <nav aria-label="Log view" className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
-          {views.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={view === id}
-              className={tabClasses(view === id, "h-10")}
-              onClick={() => choose(id)}
-            >
-              {VIEW_LABEL[id]}
-              {/* The day's failures, the number the Errors view's All chip
+        <ViewTabs
+          mode="navigation"
+          size="md"
+          label="Log view"
+          className="flex min-w-0 flex-1 items-stretch overflow-x-auto"
+          value={view}
+          onValueChange={choose}
+          views={views.map((id) => ({
+            key: id,
+            label: (
+              <>
+                {VIEW_LABEL[id]}
+                {/* The day's failures, the number the Errors view's All chip
                   counts, so the tab and the rows under it agree. */}
-              {id === "errors" && failures !== undefined && failures > 0 && (
-                <span
-                  aria-hidden
-                  title={`${plural(failures, "error or warning", "errors or warnings")} in the last day`}
-                  className="numeric text-hint text-warning"
-                >
-                  {failures.toLocaleString()}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
+                {id === "errors" && failures !== undefined && failures > 0 && (
+                  <span
+                    aria-hidden
+                    title={`${plural(failures, "error or warning", "errors or warnings")} in the last day`}
+                    className="numeric text-hint text-warning"
+                  >
+                    {failures.toLocaleString()}
+                  </span>
+                )}
+              </>
+            ),
+          }))}
+        />
       </div>
 
       {(view === "requests" || view === "insights") && plan.requests && (

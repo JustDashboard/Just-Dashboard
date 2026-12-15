@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { Download, RefreshClockwise, ShieldCheck, Trash } from "@/components/icons"
 import { downloadUrl, errorMessage, get, post, put } from "@/lib/api"
@@ -11,7 +12,7 @@ import { CopyValue } from "@/components/copy"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import { Field, FormFact, FormNote, InfoTip } from "@/components/form"
+import { Field, FormFact, FormNote } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -290,10 +291,10 @@ export function TransportSecuritySection() {
             <div className="grid gap-2">
               <p className="flex items-center gap-1.5 text-body font-medium">
                 From another machine
-                <InfoTip label="How another machine connects">
+                <Explain label="How another machine connects">
                   With the certificate checked. Save the CA certificate as{" "}
                   <span className="font-mono">{data.client.caFile}</span> and replace the password.
-                </InfoTip>
+                </Explain>
               </p>
               {data.client.url && <PasteLine label="Connection string" text={data.client.url} />}
               <PasteLine label="Command" text={data.client.command} />

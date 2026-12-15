@@ -1,18 +1,12 @@
 "use client"
 
+import { ROLE_HUE, ROLE_MARK, ROLE_NAME } from "@/components/account/role"
 import type { Capability, Role } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ProductGlyphs } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  CAPABILITIES,
-  ROLE_HUE,
-  ROLE_LADDER,
-  ROLE_MARK,
-  ROLE_NAME,
-  ROLE_SUMMARY,
-} from "@/components/account/capabilities"
+import { CAPABILITIES, ROLE_LADDER, ROLE_SUMMARY } from "@/components/account/capabilities"
 
 /**
  * What this account can do, as the three roles it could have been given, each

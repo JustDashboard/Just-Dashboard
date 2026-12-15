@@ -137,9 +137,7 @@ options); `usePrompt()` returns `{ prompt, dialog }` for a caller that asks impe
 - **States.** A refusal from `validate` is the field's error, and the verb is disabled; a throw from
   `onSubmit` keeps the dialog open with the reason in a `Notice` above the field, so the name can be
   changed and sent again. Enter submits; the verb is the form's submit button.
-- **Retired.** `files/prompt-dialog.tsx` (`usePrompt` with `submit` and `confirmLabel`) and
-  `git/name-dialog.tsx` (`NameDialog` with `confirmLabel`) are thin wrappers over this one, marked
-  deprecated, until their pages move.
+- Files uses `usePrompt` with a path hint. Git uses `PromptDialog` with `mono` and a Git refusal title.
 
 ## SidePanel
 

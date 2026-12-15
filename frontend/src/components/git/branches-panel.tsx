@@ -1,5 +1,6 @@
 "use client"
 
+import { PromptDialog } from "@/components/prompt-dialog"
 import { useEffect, useRef, useState } from "react"
 import {
   ArrowLeftRight,
@@ -24,7 +25,7 @@ import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { AheadBehind } from "@/components/git/ahead-behind"
 import { GitExplain } from "@/components/git/help"
 import { MatchOriginBody, matchPlanIsEmpty } from "@/components/git/match-origin"
-import { NameDialog } from "@/components/git/name-dialog"
+
 import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -43,6 +44,18 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { overlayOpen } from "@/components/workspace/keys"
+
+type BranchesPanelProps = {
+  repoPath: string
+  head: Pick<GitRepo, "branch" | "detached" | "empty">
+  busy?: string
+  canControl: boolean
+  canDestruct: boolean
+  run: GitRun
+  confirm: (req: ConfirmRequest) => void
+  onSelect: (p: GitPreview) => void
+  onChanged: () => void
+}
 
 /**
  * Branches and tags: the names in this repository, and what to do with them.
@@ -85,17 +98,7 @@ export function BranchesPanel({
   confirm,
   onSelect,
   onChanged,
-}: {
-  repoPath: string
-  head: Pick<GitRepo, "branch" | "detached" | "empty">
-  busy?: string
-  canControl: boolean
-  canDestruct: boolean
-  run: GitRun
-  confirm: (req: ConfirmRequest) => void
-  onSelect: (p: GitPreview) => void
-  onChanged: () => void
-}) {
+}: BranchesPanelProps) {
   const [creating, setCreating] = useState<"branch" | "tag" | null>(null)
   const [renaming, setRenaming] = useState<GitBranch | null>(null)
   const [tracking, setTracking] = useState<GitBranch | null>(null)
@@ -588,7 +591,9 @@ export function BranchesPanel({
         )}
       </div>
 
-      <NameDialog
+      <PromptDialog
+        refusal="git refused"
+        mono
         open={tracking !== null}
         onOpenChange={(open) => !open && setTracking(null)}
         title={`Set upstream for ${tracking?.name ?? "branch"}`}
@@ -596,7 +601,7 @@ export function BranchesPanel({
         initial={tracking?.upstream ?? ""}
         placeholder="origin/main"
         hint="Fetch first if the remote branch is new."
-        confirmLabel="Set upstream"
+        verb="Set upstream"
         onSubmit={async (ref) => {
           if (!tracking) return
           await run("Upstream updated", () =>
@@ -605,13 +610,15 @@ export function BranchesPanel({
           refresh()
         }}
       />
-      <NameDialog
+      <PromptDialog
+        refusal="git refused"
+        mono
         open={renaming !== null}
         onOpenChange={(o) => !o && setRenaming(null)}
         title={`Rename ${renaming?.name ?? "branch"}`}
         label="New name"
         initial={renaming?.name ?? ""}
-        confirmLabel="Rename"
+        verb="Rename"
         onSubmit={async (name) => {
           if (!renaming) return
           land("branches", name)

@@ -1,16 +1,12 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useId, useMemo, useState } from "react"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { generatePassword } from "@/lib/password"
 import { read } from "@/components/database/home/read"
 import { accountDsn, roleWord, sameRole } from "@/components/database/ops/access-model"
-import {
-  AccountMark,
-  AccountName,
-  SecretField,
-  SecretShown,
-} from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName, SecretShown } from "@/components/database/ops/access-parts"
 import type { MongoRoleRef, MongoRoles, MongoUser } from "@/components/database/ops/access-types"
 import { TaskDialog } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useCallback, useMemo, useState } from "react"
 import { ChartActivity, CheckCircle, ClockRewind, Cross, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -24,7 +25,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { socketReading } from "@/components/deploy/request-marks"
-import { InfoTip } from "@/components/form"
+
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
@@ -536,12 +537,12 @@ export function EventsPage() {
                 <span className="text-faint">·</span>
                 <span className="flex items-center gap-1 whitespace-nowrap">
                   in memory
-                  <InfoTip label="How long this record is kept">
+                  <Explain label="How long this record is kept">
                     Docker keeps no record of what it did. The dashboard listens and keeps the
                     newest 2,000 events in its own memory, so a restart of the dashboard starts the
                     record again. Everything the dashboard itself did is also in the audit log,
                     which survives a restart.
-                  </InfoTip>
+                  </Explain>
                 </span>
               </PanelFooter>
             </Panel>

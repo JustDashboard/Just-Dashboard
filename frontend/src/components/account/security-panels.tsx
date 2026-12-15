@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import Link from "next/link"
 import { ArrowRight } from "@/components/icons"
@@ -10,7 +11,7 @@ import { describeClient } from "@/lib/clients"
 import { passwordChecks } from "@/lib/password"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { Field, FieldCheck, FieldChecks, FieldRow, InfoTip } from "@/components/form"
+import { Field, FieldCheck, FieldChecks, FieldRow } from "@/components/form"
 import { useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
 import { ClientMark, NetworkFact } from "@/components/client-mark"
@@ -372,21 +373,21 @@ export function TwoFactorSection() {
               Turn off
             </Button>
           )}
-          <InfoTip label="What recovery codes are for">
+          <Explain label="What recovery codes are for">
             Recovery codes are the way back in if you lose the authenticator; regenerating issues a
             fresh set and ends the old one at once.
-          </InfoTip>
+          </Explain>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={begin} pending={busy}>
             Enable two-factor
           </Button>
-          <InfoTip label="Why enable two-factor">
+          <Explain label="Why enable two-factor">
             {required
               ? "This install requires an authenticator. Enrol one now — until you do, your session can reach nothing but this page."
               : "Not required on this install, and worth having anyway: a password alone is one stolen credential away from root on this server."}
-          </InfoTip>
+          </Explain>
         </div>
       )}
     </SettingSection>

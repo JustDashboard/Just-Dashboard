@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useMemo, useState } from "react"
 import { get, put, del } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useConfirm } from "@/components/confirm-dialog"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import {
   HISTORY_WINDOWS,
   type HistoryWindow,
@@ -167,7 +168,7 @@ export function PeerTraffic({
           <LoadingRows rows={2} />
         ) : (
           <>
-            <NetworkReadWarning
+            <StaleNotice
               error={history.error}
               refresh={history.refresh}
               lastSuccess={history.lastSuccess}

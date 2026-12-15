@@ -45,7 +45,7 @@ import {
 } from "@/components/command-search/preview"
 import { Status } from "@/components/status-dot"
 import { Spinner, Sweep } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewControl } from "@/components/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useShellHub } from "@/hooks/use-hub-link"
@@ -676,27 +676,27 @@ function Palette({
           const current = scope === parsed.scope
           const count = counts[scope]
           return (
-            <button
-              key={scope}
-              type="button"
-              aria-pressed={current}
-              tabIndex={current ? 0 : -1}
-              onClick={() => chooseScope(scope)}
-              className={cn(
-                tabClasses(current, "h-10"),
-                // On the palette's raised sheet the chosen scope takes the next
-                // step up, or it is a shade off the face the pointer draws.
-                current && "bg-control-hover",
-                count === 0 && !current && "opacity-45",
-              )}
-            >
-              {label}
-              {!!count && (
-                <span className="numeric text-hint text-muted-foreground">
-                  {count > 60 ? "60+" : count}
-                </span>
-              )}
-            </button>
+            <ViewControl selected={current} size="md" key={scope}>
+              <button
+                type="button"
+                aria-pressed={current}
+                tabIndex={current ? 0 : -1}
+                onClick={() => chooseScope(scope)}
+                className={cn(
+                  // On the palette's raised sheet the chosen scope takes the next
+                  // step up, or it is a shade off the face the pointer draws.
+                  current && "bg-control-hover",
+                  count === 0 && !current && "opacity-45",
+                )}
+              >
+                {label}
+                {!!count && (
+                  <span className="numeric text-hint text-muted-foreground">
+                    {count > 60 ? "60+" : count}
+                  </span>
+                )}
+              </button>
+            </ViewControl>
           )
         })}
       </div>

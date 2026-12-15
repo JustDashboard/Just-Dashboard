@@ -12,7 +12,7 @@ import { ShortSha } from "@/components/git/marks"
 import { Button } from "@/components/ui/button"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
-import { bytes, relativeTime } from "@/lib/format"
+import { shortDigest, bytes, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { PanelHeader } from "@/components/panel"
 import type { GitTone } from "@/lib/git-status"
@@ -22,7 +22,7 @@ import type {
   ReleaseListChange,
   ReleaseUpdateStatus,
 } from "@/lib/types"
-import { CHANGE_TONE, sentence, shortIdentity, shortRevision } from "@/components/deploy/vocabulary"
+import { CHANGE_TONE, sentence, shortRevision } from "@/components/deploy/vocabulary"
 import { dataPointChanges } from "@/components/deploy/data-rollback-model"
 import { DIFF_WASH } from "@/components/diff-view"
 
@@ -265,7 +265,7 @@ function listChanges(changes: ReleaseListChange[], mono: boolean): Change[] {
  */
 export function ReleaseRevision({ revision }: { revision?: string }) {
   if (revision?.startsWith("sha256:")) {
-    return <span className="shrink-0 font-mono">{shortIdentity(revision)}</span>
+    return <span className="shrink-0 font-mono">{shortDigest(revision)}</span>
   }
   return <ShortSha sha={shortRevision(revision)} />
 }
@@ -369,13 +369,13 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
           <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-hint text-muted-foreground">
             {update.localDigest && (
               <>
-                local <span className="font-mono">{shortIdentity(update.localDigest)}</span>
+                local <span className="font-mono">{shortDigest(update.localDigest)}</span>
               </>
             )}
             {update.remoteDigest && update.remoteDigest !== update.localDigest && (
               <>
                 {" → upstream "}
-                <span className="font-mono">{shortIdentity(update.remoteDigest)}</span>
+                <span className="font-mono">{shortDigest(update.remoteDigest)}</span>
               </>
             )}
             {update.checkedAt && ` · checked ${relativeTime(update.checkedAt)}`}

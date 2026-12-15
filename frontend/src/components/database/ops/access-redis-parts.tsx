@@ -1,5 +1,6 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useId } from "react"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Field, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -9,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { del } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { aclSummary, ruleList, type AclDraft } from "@/components/database/ops/access-model"
-import { AccountMark, AccountName, SecretField } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName } from "@/components/database/ops/access-parts"
 import type { RedisACLChange, RedisACLUser } from "@/components/database/ops/access-types"
 
 /**

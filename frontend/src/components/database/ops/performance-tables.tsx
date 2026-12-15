@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Wrench } from "@/components/icons"
@@ -8,7 +9,7 @@ import { bytes, compactCount, percent, relativeTime, timestamp } from "@/lib/for
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { InfoTip } from "@/components/form"
+
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -327,11 +328,11 @@ export function TablesView() {
                             // What was a paragraph under the table, on the
                             // column it is about.
                             after={
-                              <InfoTip label="What unused space is">
+                              <Explain label="What unused space is">
                                 Unused space is what a table holds and is not using. Where the
                                 engine has to work it out from its statistics it is an estimate, as
                                 fresh as the last analyse.
-                              </InfoTip>
+                              </Explain>
                             }
                           />
                         )}

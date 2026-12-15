@@ -1,9 +1,10 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import type { InterfaceReading, ProtectionSetting } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { FormSection, InfoTip } from "@/components/form"
+import { FormSection } from "@/components/form"
 import { Row, RowList } from "@/components/row-list"
 import { Segments } from "@/components/segments"
 import { choiceWord } from "@/components/network/protection/reading"
@@ -111,7 +112,7 @@ export function InterfaceValues({
                       {choiceWord(value.key, value.effective)}
                     </span>
                     {how ? (
-                      <InfoTip label={`How the kernel combines ${label(value.key)}`}>{how}</InfoTip>
+                      <Explain label={`How the kernel combines ${label(value.key)}`}>{how}</Explain>
                     ) : (
                       <span aria-hidden className="size-3.5 shrink-0" />
                     )}

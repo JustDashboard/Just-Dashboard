@@ -1,9 +1,10 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useState } from "react"
 import { PathReport } from "@/components/network/path-report"
 import { SaveInvestigationRun } from "@/components/network/save-investigation-run"
-import { Disclosure, Field, InfoTip } from "@/components/form"
+import { Disclosure, Field } from "@/components/form"
 import { Play } from "@/components/icons"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -226,11 +227,11 @@ export function PathTool({
               />
               Measure one TCP connection
             </label>
-            <InfoTip label="What measuring does">
+            <Explain label="What measuring does">
               {supportedProbe
                 ? "Sends one bounded TCP handshake from the chosen source to the pinned address and port. It does not test TLS, login or inbound access."
                 : "UDP and explicit marks have model evidence only; the TCP adapter cannot reproduce these probes, and no substitute is sent."}
-            </InfoTip>
+            </Explain>
           </div>
           <Disclosure summary="Route selectors" quiet facts="Source address and packet mark">
             <div className="flex min-w-0 flex-wrap items-end gap-3">

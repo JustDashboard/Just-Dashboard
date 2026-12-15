@@ -242,9 +242,7 @@ describe("retired APIs", () => {
 
   test("a component's own file may use its parts", () => {
     const strip = `import { tabClasses } from "@/components/tabs"`
-    expect(reported(strip, "src/components/database/query/tab-strip.tsx")).not.toContain(
-      "tab-strip",
-    )
+    expect(reported(strip, "src/components/database/query/tab-strip.tsx")).toContain("tab-strip")
     const group = jsx(`<ToggleGroup type="single" value="a" />`)
     expect(reported(group, "src/components/segments.tsx")).not.toContain("toggle-group")
   })
@@ -271,7 +269,14 @@ describe("retired APIs", () => {
     reported(code, filename).filter((id) => id === "retired-name").length
 
   test("retired-name: each retired shim is refused, however it is reached", () => {
-    for (const shim of ["deploy/fact-line", "network/install"]) {
+    for (const shim of [
+      "deploy/fact-line",
+      "network/install",
+      "network/rate-pair",
+      "network/read-warning",
+      "files/prompt-dialog",
+      "git/name-dialog",
+    ]) {
       expect(retiredName(`import { X } from "@/components/${shim}"`)).toBe(1)
       expect(retiredName(`export { X } from "@/components/${shim}"`)).toBe(1)
       expect(retiredName(`export * from "@/components/${shim}"`)).toBe(1)
@@ -297,6 +302,7 @@ describe("retired APIs", () => {
 
   test("retired-name: each retired name is refused but from its home", () => {
     const homes = {
+      RunStrip: "@/components/outcome-strip",
       CopyButton: "@/components/copy",
       CODE: "@/components/code",
       ShellWords: "@/components/code",
@@ -361,6 +367,22 @@ describe("retired APIs", () => {
     // A name on Object's prototype is not a retired one, nor a module named so.
     expect(retiredName(`import { toString, constructor } from "@/lib/x"`)).toBe(0)
     expect(retiredName(`import { a } from "constructor"\nexport * from "toString"`)).toBe(0)
+  })
+
+  test("retired-name: local shims cannot replace the shared exports", () => {
+    for (const [file, names] of Object.entries({
+      "deploy/vocabulary": ["formatDuration", "shortIdentity"],
+      "docker/stack-views": ["diffCounts", "splitImage"],
+      "network/egress/marks": ["DOT"],
+      "account/capabilities": ["ROLE_NAME", "ROLE_MARK", "ROLE_HUE"],
+      "database/ops/access-parts": ["SecretField"],
+      "proxy/site-form/fields": ["ListField"],
+      "detail-list": ["Metric", "MetricStrip"],
+    })) {
+      for (const name of names) {
+        expect(retiredName(`import { ${name} as Old } from "@/components/${file}"`)).toBe(1)
+      }
+    }
   })
 
   test("retired-name: a module's retired names are refused, its other names are not", () => {

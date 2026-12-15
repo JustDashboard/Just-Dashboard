@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { InOut } from "@/components/in-out"
 import { useMemo } from "react"
 import { ClockRewind, FirewallCheck, Route, Servers, type Icon } from "@/components/icons"
@@ -32,7 +33,7 @@ import {
 import { Status } from "@/components/status-dot"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { toolHref } from "@/components/security/address-verbs"
 import {
   Select,
@@ -191,7 +192,7 @@ export function AddressLive({
       ) : (
         <>
           {d && (
-            <NetworkReadWarning
+            <StaleNotice
               error={detail.error}
               refresh={detail.refresh}
               lastSuccess={detail.lastSuccess}
@@ -574,7 +575,7 @@ export function AddressPast({
         )}
       </div>
       {report.data && (
-        <NetworkReadWarning
+        <StaleNotice
           error={report.error}
           refresh={report.refresh}
           lastSuccess={report.lastSuccess}

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useState } from "react"
 import { Logout, Shield, ShieldOff, Slash, UserMinus, UserPlus } from "@/components/icons"
 import { get, post } from "@/lib/api"
@@ -11,7 +12,7 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { FormFact, InfoTip } from "@/components/form"
+import { FormFact } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { ErrorState } from "@/components/state"
@@ -196,7 +197,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
                 {players.data.reason && (
                   <span className="flex items-center gap-1.5">
                     <Status tone="warning" label="Partial list" />
-                    <InfoTip label="Why the list is partial">{players.data.reason}</InfoTip>
+                    <Explain label="Why the list is partial">{players.data.reason}</Explain>
                   </span>
                 )}
                 <span>observed {relativeTime(players.data.observedAt)}</span>

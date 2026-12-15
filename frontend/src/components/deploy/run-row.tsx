@@ -1,6 +1,6 @@
 "use client"
 
-import { relativeTime, timestamp } from "@/lib/format"
+import { duration, relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { DeploymentEngineRun, DeploymentRelease, DeploymentSummary } from "@/lib/types"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -14,7 +14,6 @@ import { MiniReleasePath } from "@/components/deploy/run-pipeline"
 import { failureLabel } from "@/components/deploy/failure-cause"
 import {
   RunStatus,
-  formatDuration,
   isActiveRun,
   runCommit,
   runDurationSeconds,
@@ -109,7 +108,8 @@ export function RunRow({
       <TextShimmer className="text-hint">{run.currentStep.label}</TextShimmer>
     </span>
   )
-  const duration = formatDuration(runDurationSeconds(run, now))
+  const seconds = runDurationSeconds(run, now)
+  const elapsed = duration(seconds === undefined ? undefined : Math.round(seconds))
   const when = (
     <time dateTime={run.requestedAt} title={timestamp(run.requestedAt)}>
       {relativeTime(run.requestedAt)}
@@ -148,7 +148,7 @@ export function RunRow({
                 slow ? "text-warning" : "text-muted-foreground",
               )}
             >
-              {duration}
+              {elapsed}
             </span>
             <span className="numeric w-20 truncate text-right text-hint text-muted-foreground">
               {when}
@@ -168,7 +168,7 @@ export function RunRow({
           </Fact>
           <Fact>
             <span title={slow ? SLOW : undefined} className={cn("numeric", slow && "text-warning")}>
-              {duration}
+              {elapsed}
             </span>
           </Fact>
           <Fact>

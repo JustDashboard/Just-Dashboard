@@ -1024,7 +1024,7 @@ neighbours when there are more than 32), which says whether 90% is every core or
 each tile's name is keyed by its sparkline's series colour (a 2×10 bar until 0.9.1, a round dot
 since, when the operator took every colour bar out).
 
-The 0.7.0 pass took two things off it that had been saying the same figure twice: a `MetricStrip`
+The 0.7.0 pass took two things off it that had been saying the same figure twice: a strip of metrics
 of uptime, processes and cores in the header's corner (facts about the machine, now in its identity
 line; the cores were on the CPU tile as well) and a "Last hour" panel of four sparklines whose every
 value repeated the tile above it (the sparklines are in the tiles now). The Metrics page opens on the
@@ -1108,7 +1108,7 @@ containers table's), the uptime ticks, the restart policy is said as what it doe
 unless stopped"), and the id copies. The verdict at the line's end (`docker/container.ts`) is the
 one Docker's state cannot give: a container failing its health check is not "Running", and a crash
 loop is not "Restarting", the word a deliberate restart gets — the failure diagnosis tells the two
-apart. The views are the underlined strip (`tabClasses`) with Environment and Storage counting
+apart. The views are the underlined strip (`ViewTabs`) with Environment and Storage counting
 what they hold. The Overview reads in the order a reader asks: why it is not working (the failure
 notice, its evidence a column of facts, and nothing at all for a healthy container — the line
 already says it); what it is using (`container-readings.tsx`: the Overview's four readings, each a
@@ -1205,7 +1205,7 @@ the configuration as settings that leave out Docker's defaults, the compose proj
 the file, and the Engine's whole document from `GET /docker/networks/{id}/raw`.
 
 **A stack's own page took the Services page's shape on 2026-10-08**, at the operator's request,
-because it had no life: a `MetricStrip` of three facts over a filled tab list and a column of grey
+because it had no life: a strip of metrics of three facts over a filled tab list and a column of grey
 cards that each said a state word, so a worker in a restart loop read "restarting" beside a
 database a step from its memory limit reading "running", and nothing on the page moved. Where the
 strip's figures went, and what took their place (`docker/stack-detail.tsx`):
@@ -1217,7 +1217,7 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   thing true of it, counted — *1 service failing* before *1 not created* before *All 5 running* —
   which narrows the table to those services when pressed, and the compose verb's participle
   shimmering while one runs. The deploy verbs stay beside the way back. The views are the
-  underlined strip (`tabClasses`) over Radix's tabs, the identity line's own rule giving way to it.
+  underlined strip (`ViewTabs`) over Radix's tabs, the identity line's own rule giving way to it.
 - **The services as a table of live readings** (§12), from the containers socket the containers
   page reads rather than the ten-second stack poll, so a state changes when Docker's does. A state
   is read with the event log beside it: an exit the OOM killer caused is *Out of memory*, a

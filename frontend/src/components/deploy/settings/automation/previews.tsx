@@ -33,7 +33,7 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { VariablesPanel } from "@/components/deploy/settings/variables"
-import { RunStrip } from "@/components/deploy/run-marks"
+import { DeploymentRuns } from "@/components/deploy/run-marks"
 import { RunStatus, hostOf, humanize, isActiveRun } from "@/components/deploy/vocabulary"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import type { SourceHint } from "@/components/deploy/settings/automation/webhooks"
@@ -696,7 +696,7 @@ function PreviewCard({
       />
     </>
   )
-  const strip = recent.length > 0 && <RunStrip runs={recent} />
+  const strip = recent.length > 0 && <DeploymentRuns runs={recent} />
   return (
     <ChoiceRow
       verb={`Open ${preview.environmentSlug}`}

@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { get } from "@/lib/api"
 import type { NetworkBridgeView, NetworkLink } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -19,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { LinkMark, kindLabel } from "@/components/network/marks"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { ReadingWords } from "./device-detail"
 import { deviceHref, deviceState } from "./device-facts"
 import { SECOND_LINE } from "./device-list"
@@ -122,7 +123,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
         <PanelHeader title="Switch" />
         <PanelBody>
           {v && (
-            <NetworkReadWarning
+            <StaleNotice
               error={bridge.error}
               refresh={bridge.refresh}
               lastSuccess={bridge.lastSuccess}

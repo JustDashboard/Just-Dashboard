@@ -54,7 +54,7 @@ a name and a state is a `RowList` ([`list-row.md`](list-row.md)).
 | `TableRow` | `onActivate` | The whole row is the pointer's target for its primary action. A press on a control inside the row is left to that control. Enter and Space work on a row that is a stop itself. |
 | `SortHead` | `label`, `active`, `descending`, `onSort` | A head that orders the rows: `aria-sort` on the `th` (`none` on the columns not in use), the words a `type="button"` with the focus ring, one chevron on the column in use. |
 | `SortHead` | `align` | `"right"` for a column of figures: the chevron goes before the words, so the words keep the figures' edge. |
-| `SortHead` | `after`, `secondary`, `className` | Something beside the button and not in it (an `InfoTip`); the phone rule; the `th`'s width. |
+| `SortHead` | `after`, `secondary`, `className` | Something beside the button and not in it (an `Explain`); the phone rule; the `th`'s width. |
 | `SortButton`, `sortState` | as `SortHead` | The head's button alone, and the `aria-sort` word for the head it sits in, for a list laid out as a grid and read as a table (`role="columnheader"`). One button, so a grid's heads are not a sixth hand copy of it. |
 | `INTERACTIVE` | | The selector of what in a row has a press of its own (links, buttons, fields, labels, boxes, menu items of every kind). A row that opens on a press, `TableRow`'s or one laid out by hand, leaves a press inside one of these to it, and a press from outside the row's own elements too: React hands a portalled menu's or dialog's clicks up through the row, and a press on its label, separator or padding is no press on the row. |
 

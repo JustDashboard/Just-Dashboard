@@ -1,9 +1,10 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import type { LensReading } from "@/lib/log/lenses"
 import type { LoginSession, SSHDConfig } from "@/lib/types"
 import type { Finding } from "@/components/finding-list"
-import { InfoTip } from "@/components/form"
+
 import { cn } from "@/lib/utils"
 import { LoadingRows } from "@/components/loading"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
@@ -121,10 +122,10 @@ export function SSHOverview({
           pressed={pressed}
           onPick={onPress}
           actions={
-            <InfoTip label="Where these are counted">
+            <Explain label="Where these are counted">
               From the auth log, read through its lens. Each opens the Log view on the lines it
               counts, and pressed again, on every line.
-            </InfoTip>
+            </Explain>
           }
         />
       )}

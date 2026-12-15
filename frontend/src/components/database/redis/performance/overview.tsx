@@ -9,7 +9,7 @@ import { ChartReadings, SeriesReading } from "@/components/metrics/chart-reading
 import type { Series } from "@/components/metrics/metric-chart"
 import { RowLink } from "@/components/row-link"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import {
   Table,
@@ -25,7 +25,7 @@ import {
   perSecond,
   type StatRow,
 } from "@/components/database/redis/performance/samples"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { Redis } from "@/components/database/redis/use-redis"
 
 // Module constants: `ChartPanel` is memoised on its props, and a series or a
@@ -257,7 +257,12 @@ export function OverviewView({
           <PanelHeader title="Databases" />
           <PanelBody flush className="group-data-[plain]/panel:-mx-4">
             {server.error && !server.data ? (
-              <ReadError error={server.error} onRetry={server.refresh} className="my-3" />
+              <ErrorState
+                retryable
+                error={server.error}
+                onRetry={server.refresh}
+                className="my-3"
+              />
             ) : !keyspace ? (
               <LoadingRows rows={3} className="py-3" />
             ) : keyspace.length === 0 ? (
@@ -303,7 +308,12 @@ export function OverviewView({
             <PanelHeader title="Latency spikes" />
             <PanelBody flush className="group-data-[plain]/panel:-mx-4">
               {latency.error && !latency.data ? (
-                <ReadError error={latency.error} onRetry={latency.refresh} className="my-3" />
+                <ErrorState
+                  retryable
+                  error={latency.error}
+                  onRetry={latency.refresh}
+                  className="my-3"
+                />
               ) : !latency.data ? (
                 <LoadingRows rows={3} className="py-3" />
               ) : latency.data.events.length === 0 ? (

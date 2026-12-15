@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { FileTree, type ConfirmRequest } from "@/components/files/file-tree"
 import { DiffView } from "@/components/diff-view"
 import { GitTools } from "@/components/terminal/git-tools"
-import { tabClasses } from "@/components/tabs"
+import { ViewControl } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Pane, PaneHeader } from "@/components/panel"
 
@@ -229,16 +229,17 @@ function TabButton({
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-current={active ? "page" : undefined}
-          onClick={onClick}
-          className={tabClasses(active, "flex-1 justify-center self-stretch")}
-        >
-          {children}
-        </button>
-      </TooltipTrigger>
+      <ViewControl
+        selected={active}
+        size="md"
+        className="h-auto flex-1 justify-center self-stretch"
+      >
+        <TooltipTrigger asChild>
+          <button type="button" aria-current={active ? "page" : undefined} onClick={onClick}>
+            {children}
+          </button>
+        </TooltipTrigger>
+      </ViewControl>
       <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   )

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { Cross, MagnifyingGlass, StopCircle } from "@/components/icons"
@@ -9,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { InfoTip } from "@/components/form"
+
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Sweep } from "@/components/loading"
@@ -445,10 +446,10 @@ export function SqlSearch() {
                   {" "}
                   {skipped.length} not read{" "}
                   <span className="inline-flex translate-y-0.5">
-                    <InfoTip label={`The ${engine.nouns.objects} not read`}>
+                    <Explain label={`The ${engine.nouns.objects} not read`}>
                       Usually for want of a permission:{" "}
                       <span className="font-mono">{skipped.join(", ")}</span>
-                    </InfoTip>
+                    </Explain>
                   </span>
                 </span>
               )}

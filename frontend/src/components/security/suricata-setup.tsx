@@ -1,11 +1,12 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { SuricataHostInterface, SuricataView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/confirm-dialog"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -308,7 +309,7 @@ export function SuricataSetup({
                 <TableCell className="w-32 py-0 pl-5 whitespace-nowrap text-muted-foreground sm:w-40">
                   <span className="inline-flex items-center gap-1">
                     {row.name}
-                    {row.tip && <InfoTip label={row.name}>{row.tip}</InfoTip>}
+                    {row.tip && <Explain label={row.name}>{row.tip}</Explain>}
                   </span>
                 </TableCell>
                 <TableCell className={cn("py-0", ONE_LINE)}>{row.value}</TableCell>

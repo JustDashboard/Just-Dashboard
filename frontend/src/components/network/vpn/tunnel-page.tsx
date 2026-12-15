@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -18,7 +19,7 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { archivedLine, useArchive, useRestore } from "./archive"
 import { usePeers } from "./peers"
 import { useHistory } from "./record"
@@ -144,7 +145,12 @@ export function TunnelPage() {
       frame={frame}
       tunnel={tunnel}
       stale={
-        <NetworkReadWarning error={vpn.error} refresh={vpn.refresh} lastSuccess={vpn.lastSuccess} />
+        <StaleNotice
+          reading="network state"
+          error={vpn.error}
+          refresh={vpn.refresh}
+          lastSuccess={vpn.lastSuccess}
+        />
       }
       tab={tab}
       setTab={setTab}

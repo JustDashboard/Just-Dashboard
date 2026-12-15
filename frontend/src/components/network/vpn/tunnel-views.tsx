@@ -1,5 +1,7 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { InOut } from "@/components/in-out"
 import { useState } from "react"
 import { DesktopDevice, Location } from "@/components/icons"
@@ -8,13 +10,13 @@ import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { WGEndpointEvidence, WGHistory, WGInterface, WGPeer } from "@/lib/types"
 import type { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList } from "@/components/rank-list"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { EndpointEvidence, EventList, Trend, WindowToggle } from "./record"
 import type { HistoryWindow } from "./record-logic"
 
@@ -48,10 +50,10 @@ export function TunnelEndpoint({ tunnel }: { tunnel: WGInterface }) {
         title="Endpoint"
         actions={
           <>
-            <InfoTip label="What the endpoint check does">
+            <Explain label="What the endpoint check does">
               Resolves the address clients are given and compares it with what this host holds.
               Nothing is sent from outside.
-            </InfoTip>
+            </Explain>
             <Button size="xs" variant="outline" onClick={() => void check()} pending={checking}>
               Check endpoint
             </Button>
@@ -107,7 +109,7 @@ export function TunnelTraffic({
             <LoadingRows rows={4} />
           ) : (
             <>
-              <NetworkReadWarning
+              <StaleNotice
                 error={history.error}
                 refresh={history.refresh}
                 lastSuccess={history.lastSuccess}
@@ -162,7 +164,7 @@ export function TunnelHistory({ name, history }: { name: string; history: Histor
   if (!history.data) return <LoadingRows rows={6} />
   return (
     <>
-      <NetworkReadWarning
+      <StaleNotice
         error={history.error}
         refresh={history.refresh}
         lastSuccess={history.lastSuccess}

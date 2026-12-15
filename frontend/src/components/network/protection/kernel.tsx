@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
 import { useMemo, useRef, useState } from "react"
 import { del, post } from "@/lib/api"
@@ -8,7 +9,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { InterfaceReading, KernelProfile, ProtectionSetting } from "@/lib/types"
 import { ConfirmDialog, useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
-import { InfoTip } from "@/components/form"
+
 import { EmptyNote } from "@/components/state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Input } from "@/components/ui/input"
@@ -217,11 +218,11 @@ export function KernelSettings({
                   ))}
                 </SelectContent>
               </Select>
-              <InfoTip label="About workload profiles">
+              <Explain label="About workload profiles">
                 {chosen
                   ? `${chosen.why} Staged below; nothing changes until you save.`
                   : "A profile stages the values for a kind of host; review them and apply them together."}
-              </InfoTip>
+              </Explain>
             </div>
           )}
         </div>
@@ -325,7 +326,7 @@ function SettingRow({
           <label htmlFor={id} className="min-w-0 text-sm leading-snug font-medium">
             {s.label}
           </label>
-          <InfoTip label={`About ${s.label}`}>{s.why}</InfoTip>
+          <Explain label={`About ${s.label}`}>{s.why}</Explain>
         </div>
         <code className="block font-mono text-hint break-all text-muted-foreground">{s.key}</code>
       </div>

@@ -1,12 +1,13 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useId, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { post } from "@/lib/api"
 import { sentenceCase } from "@/lib/format"
 import type { ForwardingFamily, NetworkForwarding } from "@/lib/types"
 import { Bridge } from "@/components/icons"
-import { InfoTip } from "@/components/form"
+
 import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { Switch } from "@/components/ui/switch"
@@ -231,7 +232,7 @@ function FamilyRow({
         <p className="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">
           <span id={titleId}>{name} forwarding</span>
           {notes.length > 0 && (
-            <InfoTip label={`About ${name} forwarding`}>
+            <Explain label={`About ${name} forwarding`}>
               <span className="block space-y-1.5 text-left">
                 {notes.map((note) => (
                   <span key={note} className="block">
@@ -239,7 +240,7 @@ function FamilyRow({
                   </span>
                 ))}
               </span>
-            </InfoTip>
+            </Explain>
           )}
         </p>
         <p

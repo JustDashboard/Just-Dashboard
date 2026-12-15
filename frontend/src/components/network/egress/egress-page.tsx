@@ -1,5 +1,7 @@
 "use client"
 
+import { TONE_DOT } from "@/components/tone"
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -27,7 +29,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
 import type { NetworkLink } from "@/lib/types"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { EgressDecisions } from "@/components/network/egress/egress-decisions"
 import { EgressGroupForm } from "@/components/network/egress/egress-form"
 import { MemoryOnly } from "@/components/network/egress/egress-list"
@@ -35,7 +37,7 @@ import { EgressMembers } from "@/components/network/egress/egress-members"
 import { EgressRail } from "@/components/network/egress/egress-rail"
 import { EgressSimulationPanel } from "@/components/network/egress/egress-simulation"
 import { useEgressVerbs } from "@/components/network/egress/egress-verbs"
-import { DOT, EgressMark } from "@/components/network/egress/marks"
+import { EgressMark } from "@/components/network/egress/marks"
 import {
   EGRESS_TABS,
   egressCarrying,
@@ -246,7 +248,7 @@ function GroupIdentity({
         }
         state={
           <Status
-            tone={DOT[carrying.tone]}
+            tone={TONE_DOT[carrying.tone]}
             label={carrying.label}
             className="max-w-full [&>span:last-child]:truncate"
           />
@@ -329,7 +331,7 @@ function GroupViews({
 }) {
   return (
     <>
-      <NetworkReadWarning
+      <StaleNotice
         error={read.error}
         refresh={read.refresh}
         lastSuccess={read.lastSuccess}

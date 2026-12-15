@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -26,7 +27,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { useConfirm } from "@/components/confirm-dialog"
 import type { Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { ClientConfig } from "./client-config"
 import { EditPeer, KillSwitchFile, SiteVerify } from "./peer-actions"
 import { PeerRail } from "./peer-rail"
@@ -146,7 +147,12 @@ export function PeerPage() {
       }
     >
       {vpn.data && (
-        <NetworkReadWarning error={vpn.error} refresh={vpn.refresh} lastSuccess={vpn.lastSuccess} />
+        <StaleNotice
+          reading="network state"
+          error={vpn.error}
+          refresh={vpn.refresh}
+          lastSuccess={vpn.lastSuccess}
+        />
       )}
       {!vpn.data ? (
         vpn.error ? (

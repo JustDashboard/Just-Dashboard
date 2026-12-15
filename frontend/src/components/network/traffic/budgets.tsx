@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { del, get, put } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
@@ -16,7 +17,7 @@ import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { linkGlyph, linkProduct } from "@/components/network/marks"
 import { parseBudget } from "@/components/network/vpn/record-logic"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -105,7 +106,7 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
       />
       <PanelBody flush className="flex flex-col">
         {list && (
-          <NetworkReadWarning
+          <StaleNotice
             error={budgets.error}
             refresh={budgets.refresh}
             lastSuccess={budgets.lastSuccess}

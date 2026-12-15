@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { Cross, Plus } from "@/components/icons"
 import { get, post } from "@/lib/api"
@@ -7,7 +8,7 @@ import { notify } from "@/lib/toast"
 import type { TailscaleView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { InfoTip } from "@/components/form"
+
 import { IconAction } from "@/components/icon-action"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Segments } from "@/components/segments"
@@ -184,9 +185,9 @@ export function TailscaleOffers({
         <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <span className="flex items-center gap-1.5 text-sm font-medium">
             Offer as an exit node
-            <InfoTip label="What offering an exit node does">
+            <Explain label="What offering an exit node does">
               Other devices on the tailnet can send their internet through this server.
-            </InfoTip>
+            </Explain>
           </span>
           <Segments
             label="Offer as an exit node"
@@ -214,11 +215,11 @@ export function TailscaleOffers({
           <span className="flex items-center gap-1.5">
             {reading.words}
             {reading.waiting > 0 && (
-              <InfoTip label="Why a subnet is not served">
+              <Explain label="Why a subnet is not served">
                 A subnet not served is awaiting approval on the control server, or another router of
                 the same subnet is primary for it. Approval and the tailnet&rsquo;s policy are
                 managed there.
-              </InfoTip>
+              </Explain>
             )}
           </span>
         }

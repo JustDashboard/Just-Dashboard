@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -45,7 +46,6 @@ import { useSessionState } from "@/lib/view-state"
 import { CaptureCreate } from "./capture-create"
 import { PhoneState, interfaceMark } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
-import { NetworkReadWarning } from "./read-warning"
 
 /** The list's search, shared with the rail on a capture's page. */
 export const CAPTURE_QUERY_KEY = "network.captures.query"
@@ -125,7 +125,7 @@ export function Captures() {
         onSummary={() => router.push("/network/tools?tool=capture")}
       />
       {list && (
-        <NetworkReadWarning
+        <StaleNotice
           error={poll.error}
           refresh={poll.refresh}
           lastSuccess={poll.lastSuccess}

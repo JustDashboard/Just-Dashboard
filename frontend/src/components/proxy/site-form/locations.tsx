@@ -23,7 +23,7 @@ import {
   renderedUpstream,
   splitUpstream,
 } from "@/components/proxy/site-routes"
-import { Field, ListField, type Picker, OnOffField } from "@/components/proxy/site-form/fields"
+import { Field, SiteListField, type Picker, OnOffField } from "@/components/proxy/site-form/fields"
 
 /**
  * Extra paths, each sent somewhere other than the site's default.
@@ -334,7 +334,7 @@ function LocationCard({
               />
             </Field>
           )}
-          <ListField
+          <SiteListField
             id={`${id}-allow`}
             label="Allow only these"
             placeholder="10.0.0.0/8"
@@ -342,7 +342,7 @@ function LocationCard({
             onChange={(allowFrom) => update({ allowFrom })}
             hint="A list here replaces the site's on this path — nginx uses only one."
           />
-          <ListField
+          <SiteListField
             id={`${id}-deny`}
             label="Deny"
             placeholder="203.0.113.0/24"

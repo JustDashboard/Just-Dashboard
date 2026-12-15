@@ -157,8 +157,7 @@ them. Its groups and words are `wiring-model.ts`.
 A chart of in and out takes `inOutSeries()` for its two areas ("In", "Out"; a tunnel's peer passes
 `{ rx: "From it", tx: "To it" }`), `formatRate` for its pointer and `axisRate` for its axis.
 
-`RatePair` (`network/rate-pair.tsx`) is `InOut` stacked and is deprecated, as are its `RX` and `TX`
-re-exports.
+Import `InOut`, `RX` and `TX` from `components/in-out`. Use the stacked rate layout for a device.
 
 ## Copy
 
@@ -215,11 +214,10 @@ rather than `grouped`.
 - Planned (WP-39): lint for `decodeURIComponent` outside `lib/route-params`, and for `navigator.clipboard`
   and hand copy buttons outside `copy.tsx` and `lib/clipboard`.
 
-## Still to move
+## Retired helpers
 
-The deprecated names keep their callers working until those have moved, and each is deleted with
-its last caller: `shortIdentity` and `formatDuration` (`deploy/vocabulary`) and `RatePair`, `RX`,
-`TX` (`network/rate-pair`). `updatedLabel`, `testedLabel`, the `CopyButton` re-export from
+Deployment views use `shortDigest` and `duration` from `lib/format`.
+`updatedLabel`, `testedLabel`, the `CopyButton` re-export from
 `account-link/link-panel`, `compact` and `ago` from `database/home/readings` and `compact` from
 `network/gateway/reading` are gone, and lint's `retired-name` refuses them (#727), by a relative
 path too, while those two modules' other exports import as before. A count is `compactCount` from

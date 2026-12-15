@@ -1,5 +1,6 @@
 "use client"
 
+import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { HUE } from "@/components/live-figure"
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { RatePair } from "@/components/network/rate-pair"
+
 import { cores } from "@/components/procs/shared"
 import { bytes, percent } from "@/lib/format"
 import type { PortExposure } from "@/lib/types"
@@ -708,7 +709,7 @@ function MemoryCell({ line, hostMemory }: { line: StackLine; hostMemory?: number
 
 function NetworkCell({ line, rate: net }: { line: StackLine; rate?: NetRate }) {
   if (line.stack.running === 0 || !net) return <Dash />
-  return <RatePair rx={net.rx} tx={net.tx} className="justify-end" />
+  return <InOut unit="rate" layout="stacked" rx={net.rx} tx={net.tx} className="justify-end" />
 }
 
 /**

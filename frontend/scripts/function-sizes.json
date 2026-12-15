@@ -33,10 +33,10 @@
       "DataGrid": 1527
     },
     "src/components/database/mongo/documents/index.tsx": {
-      "Documents": 729
+      "Documents": 725
     },
     "src/components/database/ops/access-grants.tsx": {
-      "GrantsMatrix": 676
+      "GrantsMatrix": 675
     },
     "src/components/database/query/index.tsx": {
       "SqlQuery": 882
@@ -87,7 +87,7 @@
       "ImageEditor": 736
     },
     "src/components/git/branches-panel.tsx": {
-      "BranchesPanel": 550
+      "BranchesPanel": 544
     },
     "src/components/git/github-panel.tsx": {
       "GitHubPanel": 638
@@ -99,7 +99,7 @@
       "GitHubListPage": 598
     },
     "src/components/logs/log-workspace.tsx": {
-      "LogWorkspace": 575
+      "LogWorkspace": 567
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 822
@@ -114,7 +114,7 @@
       "IssueDialogBody": 773
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 541
+      "ConfigEditorBody": 537
     },
     "src/components/proxy/site-form.tsx": {
       "SiteFormBody": 1807

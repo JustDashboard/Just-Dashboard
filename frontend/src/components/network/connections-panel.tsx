@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -13,7 +14,7 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
 import { useHeldList } from "@/components/workspace/held-list"
 import { usePoll } from "@/hooks/use-poll"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import { PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
@@ -297,7 +298,8 @@ export function ConnectionsPanel() {
         }
       />
 
-      <NetworkReadWarning
+      <StaleNotice
+        reading="network state"
         error={data ? error : undefined}
         refresh={refresh}
         lastSuccess={lastSuccess}

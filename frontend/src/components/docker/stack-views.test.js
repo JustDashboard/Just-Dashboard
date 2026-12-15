@@ -1,8 +1,8 @@
+import { diffCounts } from "@/lib/line-diff"
 import { describe, expect, test } from "bun:test"
 import {
   composeFileLabel,
   composeOutline,
-  diffCounts,
   diffHunks,
   doneWord,
   errorLine,
@@ -10,7 +10,6 @@ import {
   outlineAt,
   sameFile,
   shortDigest,
-  splitImage,
 } from "./stack-views"
 
 const COMPOSE = `name: shop
@@ -174,18 +173,6 @@ describe("lineDiff", () => {
       ["web", 1, 1],
       ["worker", 1, 1],
     ])
-  })
-})
-
-test("splitImage finds the tag past a registry's port", () => {
-  expect(splitImage("python:3.12-slim")).toEqual({ repo: "python", tag: "3.12-slim" })
-  expect(splitImage("registry:5000/team/app")).toEqual({
-    repo: "registry:5000/team/app",
-    tag: "latest",
-  })
-  expect(splitImage("registry:5000/team/app:v2")).toEqual({
-    repo: "registry:5000/team/app",
-    tag: "v2",
   })
 })
 

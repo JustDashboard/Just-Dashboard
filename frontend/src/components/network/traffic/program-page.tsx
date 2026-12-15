@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useMemo } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -28,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { programHref, programId, trafficHref } from "./address"
 import { FactGroups, FactRowHeld } from "./facts"
 import { DetailPage, useSiblingSteps } from "@/components/detail-page"
@@ -291,7 +292,7 @@ function ProgramBody({
   const places = d.devices.length + d.cgroups.length + d.links.length
   return (
     <>
-      <NetworkReadWarning
+      <StaleNotice
         error={detail.error}
         refresh={detail.refresh}
         lastSuccess={detail.lastSuccess}

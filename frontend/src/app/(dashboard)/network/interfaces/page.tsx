@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
@@ -19,7 +20,7 @@ import { Status } from "@/components/status-dot"
 import { FilterChip, ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { CreateDevice } from "@/components/network/interfaces/create-device"
 import { deviceHref, listFacts } from "@/components/network/interfaces/device-facts"
 import { DeviceList } from "@/components/network/interfaces/device-list"
@@ -139,14 +140,15 @@ function Interfaces() {
         }
       />
       {devices && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={links.error}
           refresh={links.refresh}
           lastSuccess={links.lastSuccess}
         />
       )}
       {live.error && live.now > 0 && (
-        <NetworkReadWarning
+        <StaleNotice
           error={live.error}
           refresh={live.refresh}
           lastSuccess={live.lastSuccess}
@@ -200,7 +202,7 @@ function Interfaces() {
       )}
 
       {namespaces.data ? (
-        <NetworkReadWarning
+        <StaleNotice
           error={namespaces.error}
           refresh={namespaces.refresh}
           lastSuccess={namespaces.lastSuccess}

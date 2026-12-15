@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -12,7 +13,7 @@ import type { Container, DbAccess, DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
-import { Field, FormFact, FormFacts, FormNote, InfoTip } from "@/components/form"
+import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip, type Outcome } from "@/components/outcome-strip"
 import { ProductGlyph } from "@/components/product-logo"
@@ -391,7 +392,7 @@ export function ReachableFrom() {
           ) : (
             <span className="min-w-0 truncate">{exposure.word}</span>
           )}
-          <InfoTip label={`What “${exposure.word}” means`}>{exposure.sentence}</InfoTip>
+          <Explain label={`What “${exposure.word}” means`}>{exposure.sentence}</Explain>
           {stale && <Stale error={stale} />}
         </>
       }

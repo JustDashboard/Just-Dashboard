@@ -10,7 +10,7 @@ import { FormFact } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import {
@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/table"
 import { EngineMark } from "@/components/database/kit"
 import { redisClients, redisKillClient } from "@/components/database/redis/api"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisClientInfo } from "@/components/database/redis/types"
 import type { Redis } from "@/components/database/redis/use-redis"
 import { DbClientMark } from "@/components/database/client-mark"
@@ -65,7 +65,7 @@ export function ClientsView({ redis }: { redis: Redis }) {
   const known = useKnownClients()
 
   if (clients.error && !clients.data) {
-    return <ReadError error={clients.error} onRetry={clients.refresh} />
+    return <ErrorState retryable error={clients.error} onRetry={clients.refresh} />
   }
   if (!clients.data) return <LoadingPanel plain rows={5} />
 

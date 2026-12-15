@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { Fact } from "@/components/fact-line"
 import { ArrowRight, Key, Location, Play, Plus, RefreshClockwise } from "@/components/icons"
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, get, post } from "@/lib/api"
@@ -247,7 +248,8 @@ export function ExternalChecksPage() {
         <ErrorState error={readError} onRetry={refresh} retryable />
       ) : (
         <>
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={readError}
             refresh={refresh}
             lastSuccess={checks.lastSuccess}

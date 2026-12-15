@@ -1679,7 +1679,7 @@ does: the chosen source as an identity line (`SourceIdentity` in `source-facts.t
 rotated set as facts), with Export and the shortcuts key at its end — a request record takes the same
 line (`RecordIdentity`). No readings stand over the frame: the lens's readings are the counts on the
 lens row's chips at every width, so the console keeps the height. The workspace is one pane, and its chrome is at most three
-rows above the lines: a strip of the views as `tabClasses` buttons with `aria-pressed` — **Live**,
+rows above the lines: a strip of the views as `ViewTabs` buttons with `aria-pressed` — **Live**,
 **History**, **Insights**, then the page's own views — which on the logs page (`name={null}`) is the
 rail toggle and the views from its leading edge, and on a service page names the source with its facts
 beside the name (`SourceFacts`, giving way by the strip's own width rather than the window's), the

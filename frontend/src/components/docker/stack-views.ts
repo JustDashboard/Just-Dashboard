@@ -130,17 +130,6 @@ export function composeFileLabel(path: string, workingDir?: string) {
   return folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
 }
 
-/** @deprecated import `diffCounts` from `@/lib/line-diff`, where it moved in 0.9.0. */
-export { diffCounts } from "@/lib/line-diff"
-
-/** An image reference's repository and tag: the tag is after the last colon past the last slash. */
-export function splitImage(image: string) {
-  const slash = image.lastIndexOf("/")
-  const colon = image.lastIndexOf(":")
-  if (colon > slash) return { repo: image.slice(0, colon), tag: image.slice(colon + 1) }
-  return { repo: image, tag: "latest" }
-}
-
 /* ------------------------------------------------------------- history -- */
 
 /** What a recorded action did, as the past tense the list reads in. */

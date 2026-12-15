@@ -1,11 +1,12 @@
 "use client"
 
+import { RX, TX } from "@/components/in-out"
 import { useSearchParams } from "next/navigation"
 import { plural, rate } from "@/lib/format"
 import type { NetworkLink } from "@/lib/types"
 import { StatusDot } from "@/components/status-dot"
 import { Rail, RailAction, RailLine, RailName, RailRow } from "@/components/rail"
-import { RX, TX } from "@/components/network/rate-pair"
+
 import { LinkMark, kindLabel } from "@/components/network/marks"
 import { deviceHref, deviceState } from "./device-facts"
 

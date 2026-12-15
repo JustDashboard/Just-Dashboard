@@ -1,12 +1,13 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { EBPFView } from "@/lib/types"
 import type { EBPFPlatform } from "@/lib/network/traffic"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RowList, Row } from "@/components/row-list"
@@ -89,7 +90,7 @@ export function EBPFPrograms() {
   }
   const view = ebpf.data
   const warning = (
-    <NetworkReadWarning
+    <StaleNotice
       error={ebpf.error}
       refresh={ebpf.refresh}
       lastSuccess={ebpf.lastSuccess}
