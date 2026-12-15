@@ -310,8 +310,8 @@ Metrics' identity line links there with the firing count) holds rules that tell 
 notification channels — through `deploy.AutomationStore.DeliverNotification`, so a channel is set up
 once on `/deploy/notifications` — when the machine is in trouble, and when that is over. It is the
 proxy alerts' shape ([Proxy alerts](proxy.md#proxy)): rules, subjects, mutes and a
-bounded history, a picture of what is watched wired to the channels, and a test per channel and per
-rule. Source: `api/host_alerts.go` (rules, the pass, `stepHostAlert`, history), `api/host_alert_readings.go`
+bounded history, a reading line for each area saying whether a rule watches it, the channels with the
+ones no rule tells marked, and a test per channel and per rule. Source: `api/host_alerts.go` (rules, the pass, `stepHostAlert`, history), `api/host_alert_readings.go`
 (each kind's source and judge), `api/handlers_host_alerts.go` (routes); tables `host_alert_rules`,
 `host_alert_state`, `host_alert_events` in `store/schema_host_alerts.go`; the page is
 `components/metrics/alerts-page.tsx` over `lib/host-alerts.ts`, with the parts it shares with the

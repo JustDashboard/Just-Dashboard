@@ -63,10 +63,10 @@ const noHash = () => ""
  * views, named in the address (`?tab=`), because it does four jobs and keeps
  * a log:
  *
- * - **Resolver**, the resolver as it is now: the chain a name goes down, drawn
- *   on `WireFlow`, with what resolved has counted on its node and under the
- *   picture; what answers on port 53; each link's own scope; the certificates
- *   the upstreams present; who owns the file programs read.
+ * - **Resolver**, the resolver as it is now: the chain a name goes down, as
+ *   reading lines (a wiring picture until 0.9.3, #721), the upstream in use
+ *   marked on its line; what answers on port 53; each link's own scope; the
+ *   certificates the upstreams present; who owns the file programs read.
  * - **Lookups**, one small workbench for the three questions asked of a name.
  * - **Settings**, the upstreams, DNS over TLS, DNSSEC, the cache and the
  *   host's own records as one column of sections with one floating Save.

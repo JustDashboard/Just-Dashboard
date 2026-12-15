@@ -150,8 +150,8 @@ export function deviceViews(link: Pick<NetworkLink, "kind" | "role">, admin: boo
   })
 }
 
-/** One end of a device's picture: a thing it leads to, or a thing on this server that uses it. */
-export type PictureNode = {
+/** One end of a device: a thing it leads to, or a thing on this server that uses it. */
+export type EndNode = {
   id: string
   kind: "device" | "internet" | "wire" | "self" | "peers" | "remote" | "namespace" | "address"
   eyebrow: string
@@ -177,18 +177,18 @@ const unicast = (address: string) => {
 }
 
 /**
- * What a device is wired to, as the two sides of its picture. `away` is the
+ * What a device is wired to, on its two sides. `away` is the
  * far side of the wire: the internet behind an uplink, a tunnel's other end,
  * the namespace a veth leads into, the card a VLAN rides on, a bridge's
  * ports. `here` is what this server does with it: the bridge it is a port
  * of, the devices that ride on it, the address the server answers at.
  */
-export function devicePicture(
+export function deviceEnds(
   link: NetworkLink,
   links: NetworkLink[],
-): { away: PictureNode[]; here: PictureNode[] } {
-  const away: PictureNode[] = []
-  const here: PictureNode[] = []
+): { away: EndNode[]; here: EndNode[] } {
+  const away: EndNode[] = []
+  const here: EndNode[] = []
   const speed = link.speedMbps ? `${link.speedMbps} Mb/s link` : undefined
 
   if (link.role === "bridge" || link.kind === "bridge") {
@@ -237,7 +237,7 @@ export function devicePicture(
       kind: "remote",
       eyebrow: link.remote && !unicast(link.remote) ? "Multicast group" : "Remote end",
       // The port is said under the address: an address and its port on one
-      // line broke in two in a column of the picture.
+      // line broke in two in a narrow column.
       title: link.remote ?? "any address",
       hint: `${link.remote && link.port ? `UDP ${link.port} · ` : ""}from ${link.local ?? "any address"}`,
       mono: true,

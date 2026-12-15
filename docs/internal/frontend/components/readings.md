@@ -48,10 +48,14 @@ draws the measure's glyph on its own hue (`HUE.cpu`) and switches to the warning
 once the reading is past a line; `success` is not a reading's worry and draws as the hue.
 
 **States.** Every state is one height: the third line holds its place with no hint, and a reading
-that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place. A
-reading with no line across its window yet (a host that has just started sampling, a limit with no
-history) puts `ReadingLevel` where the trend goes: a named `Meter` at the trend's height, what a
-tile's `meter` was, so the line keeps its place when the trend lands.
+that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place.
+The reading and its detail are each held to one line of their own type (`h-[1.375em]`, since
+0.9.3): an address in the mono face sat on its own baseline and grew a line a pixel, so what a row
+holds is cut at its end rather than making the line taller. Anything set inline in a row (the
+Overview's core bars) is held to the words' height. A reading with no line across its window yet
+(a host that has just started sampling, a limit with no history) puts `ReadingLevel` where the
+trend goes: a named `Meter` at the trend's height, what a tile's `meter` was, so the line keeps
+its place when the trend lands.
 
 **Phone.** The trend hides below `sm`; the words wrap no further than the line's three rows.
 

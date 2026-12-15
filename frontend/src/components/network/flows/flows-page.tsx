@@ -36,7 +36,7 @@ import {
   type FlowReport,
   type FlowSettings,
 } from "@/lib/network/flows"
-import { FlowsPicture } from "@/components/network/flows/flows-picture"
+import { FlowsKept } from "@/components/network/flows/flows-kept"
 import {
   FlowRowReading,
   FlowsTable,
@@ -65,17 +65,18 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * tiles that read "Unknown" whenever the recorder was off, and seven
  * sections of sentences and five-line table cells. It opens on the recorder
  * itself now — how it stands, since when, how often and for how long — and
- * the picture of what it samples and keeps. With the recorder off and
- * nothing kept that picture, one sentence and Start recording are the page.
+ * what it keeps, as three lines (`flows-kept.tsx`; a wiring picture of what
+ * it samples and keeps until 0.9.3, #721). With the recorder off and nothing
+ * kept, those lines, one sentence and Start recording are the page.
  * With a record, the day and its two filters are the table's toolbar, a
  * socket hour is one line with the chosen one read out under the table, the
  * totals of the rows shown are the table's foot, and the day's recorded
  * hours are a strip. Nothing a reading did not measure is given a figure.
  *
- * Under the picture it is three views named in the address (`?tab=`,
+ * Under the line it is three views named in the address (`?tab=`,
  * `flows/views.ts`) rather than five blocks down one column: the day's
  * socket hours, the kernel observer, and the latest sample with what a
- * reading can say. A node of the picture opens the view it stands for.
+ * reading can say. A line of what it keeps opens the view it stands for.
  */
 const VIEW = "flex min-w-0 flex-col gap-8 pt-6 focus-ring"
 
@@ -91,7 +92,7 @@ export function SocketHistoryPage() {
     else url.searchParams.set("tab", next)
     window.history.replaceState(null, "", `${url.pathname}${url.search}`)
   }, [])
-  // A node of the picture opens its view and brings its block up: the block
+  // A line of what is kept opens its view and brings its block up: the block
   // is in the document a frame or two after its view is chosen.
   const jump = useCallback(
     (anchor: FlowAnchor) => {
@@ -273,19 +274,10 @@ export function SocketHistoryPage() {
       : []),
   ]
 
-  // The picture of what is sampled and kept opens every view, under the
-  // strip: its nodes are the way between the views, so it is the same in
-  // each, and the strip stands directly under the line.
-  const picture = (
-    <FlowsPicture
-      data={data}
-      day={filters.day}
-      loading={loading}
-      stale={Boolean(read.error)}
-      words={untouched}
-      onJump={jump}
-    />
-  )
+  // What is kept opens every view, under the strip: its lines are the way
+  // between the views, so they are the same in each, and the strip stands
+  // directly under the line.
+  const kept = <FlowsKept data={data} day={filters.day} loading={loading} onJump={jump} />
 
   return (
     <Page rise>
@@ -324,6 +316,9 @@ export function SocketHistoryPage() {
                 <Fact className="numeric">every {data.settings.intervalSeconds}s</Fact>
                 <Fact className="numeric">keeps {plural(data.settings.retentionDays, "day")}</Fact>
                 <Fact className="numeric">{plural(data.retainedRows, "row")} kept</Fact>
+                <Fact title="Every restart begins a fresh byte baseline">
+                  collector started <UTCTime value={data.collectorStartedAt} form="short" />
+                </Fact>
                 <Fact>
                   read <UTCTime value={data.checkedAt} form="clock" /> UTC
                 </Fact>
@@ -371,7 +366,7 @@ export function SocketHistoryPage() {
               value={view}
             />
             <TabsPrimitive.Content value="hours" className={VIEW}>
-              {picture}
+              {kept}
               {untouched ? (
                 <div
                   data-slot="flow-off"
@@ -414,7 +409,7 @@ export function SocketHistoryPage() {
               )}
             </TabsPrimitive.Content>
             <TabsPrimitive.Content value="observer" className={VIEW}>
-              {picture}
+              {kept}
               {data ? (
                 <KernelObserverPanel
                   observer={data.kernelObserver}
@@ -430,7 +425,7 @@ export function SocketHistoryPage() {
               )}
             </TabsPrimitive.Content>
             <TabsPrimitive.Content value="sample" className={VIEW}>
-              {picture}
+              {kept}
               {data ? (
                 <>
                   <FlowsSample cycle={data.lastCycle} />

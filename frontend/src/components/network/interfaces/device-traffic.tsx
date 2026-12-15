@@ -12,7 +12,7 @@ import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Notice } from "@/components/state"
 import { DeviceErrors, useDeviceDetail } from "./device-detail"
 import type { DeviceTab } from "./device-facts"
-import { DevicePicture } from "./device-picture"
+import { DeviceEnds } from "./device-ends"
 import { DeviceReadiness, READINESS_KINDS } from "./device-readiness"
 import { axisRate, formatRate, inOutSeries, RX, TX } from "@/components/in-out"
 
@@ -52,7 +52,7 @@ export function DeviceTraffic({
           {link.dockerJoinReason}
         </Notice>
       )}
-      <DevicePicture link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
+      <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
       <ChartPanel
         plain
         title="Last 15 minutes"

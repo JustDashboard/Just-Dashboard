@@ -668,14 +668,10 @@ test("the firewall page opens on its defaults and offers the controls that set t
   await page.keyboard.press("Escape")
   await expect(page.getByRole("row").filter({ hasText: "repeat offender" })).toBeVisible()
 
-  // The rules folded by where they lead: each port admitted, and the default
-  // for everything else. The rule list ends on that default as well.
-  const inbound = page.locator("[data-slot=firewall-picture]")
-  await expect(inbound).toContainText("SSH")
-  await expect(inbound).toContainText(":22")
-  await expect(inbound).toContainText("HTTPS")
-  await expect(inbound).toContainText("1 address denied by name")
-  await expect(inbound).toContainText("deny by default")
+  // The inbound path was a picture of the rules folded by where they lead until 0.9.3 (#721);
+  // the rule list says each port admitted and ends on the default for everything else.
+  await expect(page.locator("[data-slot=firewall-picture], [data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByRole("row").filter({ hasText: "22" }).first()).toBeVisible()
   await expect(page.getByRole("row").last()).toContainText("Everything else")
   await page.getByRole("textbox", { name: "Filter rules" }).fill("offender")
   await expect(page.getByRole("row").filter({ hasText: "Everything else" })).toHaveCount(0)
@@ -1106,7 +1102,7 @@ test("an auth.log outside the log roots is said to be, not said to be missing", 
   await expect(page.getByText(/keeps no auth\.log/)).toHaveCount(0)
 })
 
-test("the firewall page reads what its rules did, with the day's counts on its picture", async ({
+test("the firewall page reads what its rules did, with the day's counts as two lines", async ({
   page,
 }) => {
   const mutations: Mutation[] = []
@@ -1116,12 +1112,10 @@ test("the firewall page reads what its rules did, with the day's counts on its p
   await page.goto("/network/firewall")
   await loaded(page)
 
-  // The counts are said where they happened, on the default that refused
-  // them. No rule here limits a port, so what a limit turned away joins it.
+  // What was refused and what a limit turned away are a line each.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.getByTestId("refused-reading")).toHaveText(
-    "5 refused from 2 addresses · 2 rate-limited in 24h",
-  )
+  await expect(page.getByTestId("refused-reading")).toHaveText("5 refused from 2 addresses in 24h")
+  await expect(page.getByTestId("limited-reading")).toHaveText("2 turned away in 24h")
 
   const lines = page.getByLabel("Log lines")
   await expect(lines.getByText("rate limited", { exact: true }).first()).toBeVisible()

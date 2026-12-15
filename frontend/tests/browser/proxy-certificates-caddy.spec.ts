@@ -291,8 +291,8 @@ test("a Caddy certificate's page says who serves it and offers Delete once nothi
     "href",
     "/deploy/3",
   )
-  const picture = page.locator("[data-slot='certificate-picture']")
-  await expect(picture).toContainText("shop · production")
+  // Who serves it is the Used by detail's link (a picture until 0.9.3, #721).
+  await expect(page.getByRole("link", { name: "shop · production" })).toHaveCount(2)
 
   await page.goto("/proxy/certificates/old.example.com")
   await expect(identity).toContainText("unused")

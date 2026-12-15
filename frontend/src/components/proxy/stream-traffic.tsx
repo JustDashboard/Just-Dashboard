@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowLeftRight, ChartActivity, Clock, ShieldOff, Users, Warning } from "@/components/icons"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { bytes, plural, sharePercent } from "@/lib/format"
 import type {
   StreamEntry,
@@ -36,6 +37,7 @@ import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { WireMark } from "@/components/wire/wire"
+import { ProductGlyph } from "@/components/product-logo"
 import { lengthWords, sessionsWords, streamHref } from "@/components/proxy/stream-facts"
 
 /**
@@ -138,20 +140,24 @@ function outcomeHue(code: string) {
 }
 
 /**
- * The window as five lines — sessions, turned away, not forwarded, what
- * crossed, and how long sessions lasted in words — each one height whether
- * its reading has landed or not, with the window's shape at its end.
+ * The window as lines — sessions, turned away, not forwarded, what crossed,
+ * how long sessions lasted in words and who connected — each one height
+ * whether its reading has landed or not, with the window's shape at its end;
+ * then what nginx does with the stream and the file it reads it from.
  */
 export function StreamReadings({
   name,
   traffic,
   span,
   error,
+  engine,
 }: {
   name: string
   traffic: StreamTraffic | undefined
   span: StreamWindow
   error?: Error
+  /** nginx's part (`streamEngineReading`) and the stream's file. */
+  engine?: { words: string; tone?: "danger" | "warning"; path: string }
 }) {
   const words = WINDOWS.find((w) => w.value === span)?.words ?? ""
   const waiting = <NoReading>{error ? "Could not read the log" : "Reading the log…"}</NoReading>
@@ -295,6 +301,30 @@ export function StreamReadings({
             : "Nobody connected"
           : waiting}
       </ReadingLine>
+      {engine && (
+        <ReadingLine
+          mark={
+            <WireMark size="md" tone="logo">
+              <ProductGlyph id="nginx" />
+            </WireMark>
+          }
+          name="nginx"
+          hint={
+            <span className="font-mono" title={engine.path}>
+              {engine.path}
+            </span>
+          }
+        >
+          <span
+            className={cn(
+              engine.tone === "danger" && "text-destructive",
+              engine.tone === "warning" && "text-warning",
+            )}
+          >
+            {engine.words}
+          </span>
+        </ReadingLine>
+      )}
     </ReadingLines>
   )
 }

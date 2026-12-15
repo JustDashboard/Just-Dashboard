@@ -36,7 +36,7 @@ import {
 } from "@/components/proxy/site-filters"
 import { siteLogPlan } from "@/components/proxy/site-log-plan"
 import { SiteLogs, siteLogViews, type SiteLogView } from "@/components/proxy/site-logs"
-import { SiteRouteMap } from "@/components/proxy/site-route-map"
+import { SiteRoute } from "@/components/proxy/site-route"
 import { siteVerdict, type SiteVerdict } from "@/components/proxy/site-overview"
 import {
   activeOwner,
@@ -117,8 +117,8 @@ const railChip = (chip: SiteChip): SiteChip =>
  * the rest behind `⋯`. Under it its views, as the view strip with the
  * view in the address (`?tab=`):
  *
- *   **Overview** — how a request reaches it, drawn as the visitors, the
- *   names, the engine and what answers behind it (`site-route-map.tsx`);
+ *   **Overview** — how a request reaches it, read as the visitors, the
+ *   names, the engine and what answers behind it (`site-route.tsx`);
  *   what its link or its owner makes of it; how nginx spreads its requests
  *   and what limits it sets.
  *   **Logs** — its requests and errors in the pane a deployment's are read
@@ -544,7 +544,7 @@ function SiteMain({
         <TabsContent value="overview" className="pt-6">
           {tab === "overview" && (
             <div className="flex min-w-0 flex-col gap-8 pb-2">
-              {/* A leftover's line comes before the picture: removing the
+              {/* A leftover's line comes before the route: removing the
                   route is the one thing to do on this page. */}
               {origin?.kind === "leftover" && (
                 <SiteOriginLine
@@ -553,7 +553,7 @@ function SiteMain({
                   busy={Boolean(busy)}
                 />
               )}
-              <SiteRouteMap
+              <SiteRoute
                 vhost={vhost}
                 spec={spec}
                 engine={{ product: siteProduct(vhost), name: engine }}
@@ -676,7 +676,7 @@ function SiteMain({
 }
 
 /**
- * What the route picture cannot say about the site: a name in sites-enabled
+ * What the route cannot say about the site: a name in sites-enabled
  * that does not serve its file, who writes it, where its file really is —
  * the lines the Sites card carried under its route — and what it does
  * besides naming and listening, one word each.

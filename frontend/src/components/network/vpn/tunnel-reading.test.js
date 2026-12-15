@@ -10,7 +10,6 @@ import {
   offerChanges,
   offerRequest,
   peerFindings,
-  peerLine,
   peerSeen,
   peerTone,
   railTunnels,
@@ -96,7 +95,7 @@ test("a column draws the peers that need a look first and keeps the file's order
   expect(drawnPeers(peers, undefined)).toEqual(peers)
 })
 
-test("a peer's eyebrow, mark and wire follow its handshake", () => {
+test("a peer's seen word and mark follow its handshake", () => {
   expect(peerSeen(peer({ online: true }))).toBe("online")
   expect(peerSeen(peer())).toBe("never connected")
   const quiet = peer({ latestHandshake: Math.floor(Date.now() / 1000) - 3600 })
@@ -107,17 +106,6 @@ test("a peer's eyebrow, mark and wire follow its handshake", () => {
   expect(peerTone(peer({ online: true }), 1)).toBe("warning")
   expect(peerTone(peer({ transport: { state: "captured" } }), 0)).toBe("warning")
   expect(peerTone(peer(), 0)).toBe("neutral")
-
-  expect(peerLine({ up: false }, peer({ online: true, latestHandshake: 1 }))).toEqual({
-    state: "down",
-  })
-  expect(peerLine({ up: true }, peer())).toEqual({ state: "idle" })
-  expect(
-    peerLine({ up: true }, peer({ online: true, latestHandshake: 1, rxBytes: 1, txBytes: 9 })),
-  ).toEqual({ state: "up", moving: true, reverse: true, duration: 2.2 })
-  expect(
-    peerLine({ up: true }, peer({ latestHandshake: 1, handshakeState: "stale", kind: "site" })),
-  ).toEqual({ state: "warning", moving: false, reverse: false, duration: 3 })
 })
 
 test("a family reads its network, its exit and whether its rules were verified", () => {
