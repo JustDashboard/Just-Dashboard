@@ -53,7 +53,7 @@ test("a site opens on its Overview, and each view has an address", async ({ page
     "aria-selected",
     "true",
   )
-  // The picture of how a request reaches it leads; no row of figures does.
+  // How a request reaches it leads, as reading lines; no row of figures does.
   await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
   await expect(page.getByText("Visitors", { exact: true })).toBeVisible()
 

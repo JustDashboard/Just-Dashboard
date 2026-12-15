@@ -1,6 +1,6 @@
 "use client"
 
-import { createRef, useMemo, useRef, useState, type RefObject } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { Fact } from "@/components/fact-line"
 import { ArrowUpRight, Copy, Globe, Key, RefreshClockwise, Trash } from "@/components/icons"
@@ -24,12 +24,10 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { WireHost, WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
-import { MoreTile, WireMarks } from "@/components/wire/wire-marks"
-import { useMotionHeld } from "@/components/wire/use-motion-held"
+import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
+import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Segments } from "@/components/segments"
 import { useNow } from "@/hooks/use-now"
 import { certificatesHref } from "@/components/proxy/certificate-paths"
@@ -44,14 +42,8 @@ import {
   tokenProblem,
   tunnelCounts,
   tunnelHealth,
-  tunnelLines,
   tunnelNameProblem,
-  type TunnelLine,
 } from "@/components/proxy/tunnel-model"
-import { useBreakpoint } from "@/lib/breakpoints"
-
-/** Hostnames drawn in the picture; the rest are counted, and every one is in the list under it. */
-const PICTURED = 4
 
 /**
  * Cloudflare Tunnel as this host's ingress (`backend/internal/cftunnel`).
@@ -62,12 +54,11 @@ const PICTURED = 4
  *
  * Connected, the page opens on the tunnel — Cloudflare's mark, its name, its
  * edge connections as a state, the connector — with Check now as the line's
- * command, then the picture of the way a visitor arrives: each hostname into
- * Cloudflare's edge, through the connector, to this server's proxy, the
- * lines moving where both ends are up. The hostnames follow as one-line
- * cards with their route and record.
+ * command, then the way a visitor arrives as three lines: Cloudflare's edge,
+ * the connector, this server's proxy, each saying whether it is up. The
+ * hostnames follow as one-line cards with their route and record.
  *
- * Not connected, the same picture is drawn dashed, as what will be wired,
+ * Not connected, the same lines say what will be wired,
  * over one sentence, a choice between pasting a token and creating one with
  * the saved API token, and the one form that choice asks for.
  *
@@ -302,7 +293,7 @@ function Connected({
         </Notice>
       )}
 
-      <TunnelPicture status={status} />
+      <TunnelWay status={status} />
 
       <Panel plain aria-label="Hostnames">
         <PanelHeader
@@ -438,276 +429,73 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
 }
 
 /**
- * The way a visitor arrives: each hostname into Cloudflare's edge, through
- * the connector dialled out from here, to this server's proxy. Connected,
- * a line moves where both its ends are up, and is red and dashed where one
- * is not; not connected, the same picture is drawn dashed, as what will be
- * wired.
+ * The way a visitor arrives, read in order: Cloudflare's edge, which
+ * terminates HTTPS, the connector dialled out from here, and this server's
+ * proxy. Connected, each line says whether its part is up, in red where it is
+ * not; not connected, the same lines say what a tunnel will wire. The
+ * hostnames that arrive by it are the Hostnames list under it.
  *
- * Wide, the four stand in a row: the hostnames stacked at the start with
- * their words toward the outside, and the edge, the connector and this
- * server each with its words under its mark. On a phone it is the one phone
- * form (`WireMarks`): the hostnames' marks — the Hostnames list under the
- * picture names them — over the edge, the connector and this server, each
- * named, the lines running down between them.
+ * Until 0.9.3 it was a wiring picture (#721): the hostnames into the edge,
+ * through the connector, to this server, the lines moving where both ends
+ * were up.
  */
-function TunnelPicture({ status }: { status: TunnelStatus }) {
-  const wide = useBreakpoint("lg")
-  const held = useMotionHeld()
-  const container = useRef<HTMLDivElement>(null)
-  const edge = useRef<HTMLDivElement>(null)
-  const connector = useRef<HTMLDivElement>(null)
-  const server = useRef<HTMLDivElement>(null)
-  const names = useMemo(
-    () => Array.from({ length: PICTURED }, () => createRef<HTMLDivElement>()),
-    [],
-  )
-  const lines = tunnelLines(status)
+function TunnelWay({ status }: { status: TunnelStatus }) {
   const connected = status.connected
-  const hostnames = status.hostnames.slice(0, PICTURED)
-  const more = status.hostnames.length - hostnames.length
   const origin = status.origin
   const running = status.connector.state === "running" && !status.connector.foreign
-  const label = connected ? "The way a visitor arrives" : "What a tunnel wires"
-
-  const nameTone = (hostname: TunnelHostname) => {
-    const record = dnsWords(hostname)
-    return record.tone === "danger" ? "danger" : record.tone === "warning" ? "warning" : "logo"
-  }
-  const placeholder = {
-    title: <span className="text-muted-foreground">Deployment domains</span>,
-    hint: "turned on in a project's Domains",
-  }
-  const edgeWords = {
-    eyebrow: "Cloudflare",
-    title: "Edge",
-    hint: connected
-      ? status.ready
-        ? plural(status.readyConnections, "connection")
-        : "no connection"
-      : "terminates HTTPS",
-  }
-  const connectorMark = connected ? (
-    <WireMark tone={running ? "logo" : "danger"} size="lg">
-      <ProductGlyph id="docker" />
-    </WireMark>
-  ) : (
-    <WirePlaceholder size="lg" product="docker" />
-  )
-  const connectorText = {
-    eyebrow: "Connector",
-    title: "cloudflared",
-    hint: connected
-      ? running
-        ? (status.connector.address ?? "running")
-        : connectorWords(status.connector)
-      : "dials out from here",
-  }
-  const serverWords = {
-    eyebrow: "This server",
-    title: !origin ? "this server's proxy" : origin.hostGateway ? "nginx" : "Caddy ingress",
-    // One line, cut with the whole address a hover away: it broke mid-word as
-    // "http://just-dashboard-" over "ingress:80".
-    hint: origin && (
-      <span className="block truncate font-mono" title={origin.service}>
-        {origin.service}
-      </span>
-    ),
-  }
-
-  if (!wide) {
-    const ids = hostnames.map((hostname) => `name:${hostname.hostname}`)
-    return (
-      <WireMarks
-        role="group"
-        aria-label={label}
-        className="mx-auto w-full"
-        tiers={[
-          hostnames.length === 0
-            ? { id: "names", mark: <WirePlaceholder size="md" fallback={Globe} />, ...placeholder }
-            : {
-                title: "Hostnames",
-                nodes: [
-                  ...hostnames.map((hostname, index) => ({
-                    id: ids[index],
-                    mark: (
-                      <WireMark tone={nameTone(hostname)} size="sm">
-                        <Globe aria-hidden />
-                      </WireMark>
-                    ),
-                    name: hostname.hostname,
-                  })),
-                  ...(more > 0
-                    ? [
-                        {
-                          id: "name:more",
-                          mark: <MoreTile count={more} />,
-                          name: `and ${plural(more, "more hostname")} in the list`,
-                          round: true,
-                          anonymous: true,
-                        },
-                      ]
-                    : []),
-                ],
-              },
-          {
-            id: "edge",
-            mark: (
-              <WireMark tone="logo" size="lg">
-                <ProductGlyph id="cloudflare" />
-              </WireMark>
-            ),
-            ...edgeWords,
-          },
-          { id: "connector", mark: connectorMark, ...connectorText },
-          { id: "server", mark: <WireHost size="lg" />, ...serverWords },
-        ]}
-        wires={[
-          ...(hostnames.length === 0
-            ? [{ from: "names", to: "edge", line: lines.edge }]
-            : hostnames.map((hostname, index) => ({
-                from: ids[index],
-                to: "edge",
-                line: lines.hostname(hostname),
-              }))),
-          { from: "edge", to: "connector", line: lines.edge },
-          { from: "connector", to: "server", line: lines.origin },
-        ].map(({ from, to, line }, index) => ({
-          from,
-          to,
-          still: !line.live || held,
-          dashed: line.dashed,
-          tone: line.tone,
-          duration: 2.6,
-          delay: index * 0.3,
-        }))}
-      />
-    )
-  }
-
-  const hostnameNodes =
-    hostnames.length === 0 ? (
-      <WireNode
-        nodeRef={names[0]}
-        align="end"
-        mark={<WirePlaceholder size="md" fallback={Globe} />}
-        {...placeholder}
-      />
-    ) : (
-      hostnames.map((hostname, index) => (
-        <WireNode
-          key={hostname.hostname}
-          nodeRef={names[index]}
-          align="end"
-          mark={
-            <WireMark tone={nameTone(hostname)} size="md">
-              <Globe aria-hidden />
-            </WireMark>
-          }
-          title={
-            <span className="block max-w-56 truncate font-mono" title={hostname.hostname}>
-              {hostname.hostname}
-            </span>
-          }
-          hint={hostname.routed ? dnsWords(hostname).label : "Not routed"}
-        />
-      ))
-    )
-
-  const count = Math.max(1, hostnames.length)
+  const ready = running && status.ready
   return (
-    <div
-      ref={container}
-      role="group"
-      aria-label={label}
-      className="relative mx-auto w-full max-w-5xl py-6"
-    >
-      {Array.from({ length: count }, (_, index) => (
-        <TunnelBeam
-          key={`name-${index}`}
-          containerRef={container}
-          fromRef={names[index]}
-          toRef={edge}
-          line={hostnames[index] ? lines.hostname(hostnames[index]) : lines.edge}
-          held={held}
-          delay={index * 0.3}
-        />
-      ))}
-      <TunnelBeam
-        containerRef={container}
-        fromRef={edge}
-        toRef={connector}
-        line={lines.edge}
-        held={held}
-        delay={0.4}
-      />
-      <TunnelBeam
-        containerRef={container}
-        fromRef={connector}
-        toRef={server}
-        line={lines.origin}
-        held={held}
-        delay={0.8}
-      />
-      <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(3rem,0.5fr)_auto_minmax(3rem,0.6fr)_auto_minmax(3rem,0.6fr)_auto_minmax(0,0.6fr)] items-center pb-10">
-        <div className="flex min-w-0 flex-col items-end gap-4">
-          {hostnameNodes}
-          {more > 0 && (
-            <p className="pr-14 text-hint text-muted-foreground">
-              and {plural(more, "more hostname")} in the list
-            </p>
-          )}
-        </div>
-        <div aria-hidden />
-        <WireNode
-          nodeRef={edge}
-          align="center"
+    <section aria-label={connected ? "The way a visitor arrives" : "What a tunnel wires"}>
+      <ReadingLines className="xl:grid-cols-3">
+        <ReadingLine
           mark={
-            <WireMark tone="logo" size="lg">
+            <WireMark tone={connected && !ready ? "danger" : "logo"} size="md">
               <ProductGlyph id="cloudflare" />
             </WireMark>
           }
-          {...edgeWords}
-        />
-        <div aria-hidden />
-        <WireNode nodeRef={connector} align="center" mark={connectorMark} {...connectorText} />
-        <div aria-hidden />
-        {/* The far end is labelled under its mark as the middle two are: it
-            carried its words beside it, a third placement in one picture. */}
-        <WireNode nodeRef={server} align="center" mark={<WireHost size="lg" />} {...serverWords} />
-        <div aria-hidden />
-      </div>
-    </div>
-  )
-}
-
-function TunnelBeam({
-  containerRef,
-  fromRef,
-  toRef,
-  line,
-  held,
-  delay,
-}: {
-  containerRef: RefObject<HTMLDivElement | null>
-  fromRef: RefObject<HTMLDivElement | null>
-  toRef: RefObject<HTMLDivElement | null>
-  line: TunnelLine
-  held: boolean
-  delay: number
-}) {
-  return (
-    <AnimatedBeam
-      containerRef={containerRef}
-      fromRef={fromRef}
-      toRef={toRef}
-      shape="s"
-      still={!line.live || held}
-      dashed={line.dashed}
-      tone={line.tone}
-      duration={2.6}
-      delay={delay}
-    />
+          name="Cloudflare edge"
+          hint="terminates HTTPS"
+        >
+          {connected ? (
+            ready ? (
+              plural(status.readyConnections, "connection")
+            ) : (
+              <span className="text-destructive">no connection</span>
+            )
+          ) : (
+            <NoReading>not connected</NoReading>
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={
+            connected ? (
+              <WireMark tone={running ? "logo" : "danger"} size="md">
+                <ProductGlyph id="docker" />
+              </WireMark>
+            ) : (
+              <WirePlaceholder size="md" product="docker" />
+            )
+          }
+          name="Connector"
+          hint={
+            connected
+              ? running
+                ? (status.connector.address ?? "running")
+                : connectorWords(status.connector)
+              : "dials out from here, so no port opens"
+          }
+        >
+          cloudflared
+        </ReadingLine>
+        <ReadingLine
+          mark={<WireHost size="md" />}
+          name="This server"
+          hint={origin && <span className="font-mono">{origin.service}</span>}
+        >
+          {!origin ? "this server's proxy" : origin.hostGateway ? "nginx" : "Caddy ingress"}
+        </ReadingLine>
+      </ReadingLines>
+    </section>
   )
 }
 
@@ -747,8 +535,8 @@ function Setup({
           </>
         }
       />
-      {/* The picture says it: cloudflared dials out, so no port opens here. */}
-      <TunnelPicture status={status} />
+      {/* The connector's line says it: cloudflared dials out, so no port opens here. */}
+      <TunnelWay status={status} />
       <div className="mx-auto w-full max-w-3xl min-w-0 space-y-6">
         {!admin ? (
           <Notice title="Only an administrator connects a tunnel">

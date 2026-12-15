@@ -18,13 +18,13 @@ now, and one component draws it.
    small (`sm`) marks. A mark keeps its state in its corner, its link or press, and its name for a
    screen reader. Its words are not drawn.
 2. **The hub is named.** The thing in the middle stands between the rows at its wide size, with
-   its eyebrow, name and line of detail under it. A chain of middle things (a tunnel's edge,
-   connector and server) is a column of named hubs.
+   its eyebrow, name and line of detail under it. A chain of middle things is a column of named
+   hubs.
 3. **The lines run down.** Row to hub to row, straight from centre to centre. A line leaving a hub
    leaves from under its words, so none runs through them. The lines hold still under reduced
    motion, paused motion and a hidden tab, as they do wide.
 4. **A list only when the page has none.** The marks lose their words because a list on the same
-   page names them: the proxy's Routes, the Hostnames, the Computers cards, a stream's rows. Where
+   page names them: the list under each section page's picture. Where
    the picture is the only place its nodes are named, it keeps the words instead: the lanes stack
    under their headings with every word, the hub one row among them at the lanes' size, and no lines
    (`stack`). Never draw the marks and then the same names again under them.
@@ -33,14 +33,7 @@ now, and one component draws it.
 
 ## Which form a picture takes
 
-| Picture | Phone | Why |
-| --- | --- | --- |
-| Streams and a stream, `StreamPicture` | marks (`WireFlow phone="marks"`): ports, nginx named, addresses | the stream rows name each port and address |
-| Ports, `PortsPicture` | marks, two rows and no hub: networks over programs, each row's heading shown | the socket list names every program and port; a network mark still narrows the list |
-| Tunnel, `TunnelPicture` | marks: hostnames, then the edge, the connector and this server, each named | Hostnames lists the hostnames; the three middle things are named nowhere else |
-| The proxy's alerts, `AlertsPicture` | marks (its default) | the kind cards and rules name the areas |
-| Host alerts, `AlertsPicture phone="stack"` | stack | five of its eight sources are named nowhere else until a rule watches them |
-| Network overview, the gateway, the link picture | stack (`WireFlow`'s default) | the picture is the only list |
+None now: the last ones went with #721 in 0.9.3, and the project Overview's chain is laid by hand.
 
 ## How to build one
 
@@ -53,7 +46,7 @@ now, and one component draws it.
   layouts with `useBreakpoint("lg")`, not with `max-lg:hidden` on a second copy: the specs and a
   screen reader would find every node twice.
 - A row's heading is drawn (`heading: "above"` or `"below"`) only where the row is not said by the
-  hub between rows: two rows and no hub (Ports), or a heading that links to its list.
+  hub between rows: two rows and no hub, or a heading that links to its list.
 - `WireMarks` is `WireFlow`'s `marks` form, so a change to the phone form is made once.
 
 ## Mono values in a picture and on a phone

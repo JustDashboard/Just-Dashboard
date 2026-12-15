@@ -9,7 +9,7 @@ Proxy overview, Sites and site details, Certificates, Streams, Ports, Configurat
 Traffic show observed inventories and records. Certificates keeps its views in the address
 (`?tab=`: certificates, renewal, DNS challenge, ACME accounts, local CA, signing requests, watched
 domains), and a certificate is a page of its own, `/proxy/certificates/<name>` with `?path=` where
-two share a name (`certificate-page.tsx`, its rail and picture; the shared console, forms and verbs
+two share a name (`certificate-page.tsx` and its rail; the shared console, forms and verbs
 in `certificate-work.tsx`, the certificates layout); the sheet's old `?cert=<file>` lands there.
 A certificate's row says who serves it in words (`UsedBy`, from the API's `usedByLabels` through
 `certificateUsers`): a deployment's route as its project and environment, linking to the project, a
@@ -33,13 +33,13 @@ only while one waits, Renewal puts Install certbot second, for an nginx site or 
 empty list's next step is "Add a domain to a project" (`/deploy`). Wherever the ingress runs,
 certbot or not, Renewal opens on the certificates Caddy renews (`CaddyRenewals`), so its place does
 not wait on certbot's read. Alerts (`/proxy/alerts`, administrators) is its own
-page: what the rules watch wired to the channels told, what fires with its mute, the rules edited in
+page: what the rules watch as a reading line an area (`AlertsWatched`), what fires with its mute, the rules edited in
 a sheet, and a test per channel (the parts that do not know the proxy's kinds are the alerts kit,
 `components/alerts/kit.tsx`, `kinds.ts` and `alert-parts.tsx`, shared with `/metrics/alerts`); the overview's line says what
-fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts, a picture of which
-networks reach which listening programs and the list of sockets; each listening port has its own page
+fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts and
+the list of sockets, whose reach column says which networks reach each program; each listening port has its own page
 (`/proxy/ports/[port]`, keyed `tcp-443` or `udp-53-127.0.0.53` where two rows share a port) with its
-reach, owner, clients and history, and the list as a rail; the old `?socket=` sheet address opens
+reach (where it answers, its interface, the firewall and the proxy), owner, clients and history, and the list as a rail; the old `?socket=` sheet address opens
 it. A port's "Routed by" names the site as a link to its page, and the stream that listens on it
 likewise (`ProxyWords` in `ports-proxy.tsx`); *Publish through proxy…* and *Forward as stream…* are
 nginx's forms, so without nginx a loopback app is offered *Add a domain to a project* (`/deploy`) and no
@@ -51,7 +51,7 @@ read nginx say so in one sentence and offer no install, since Caddy holds ports 
 (the backend sets `caddy` for a running ingress, which has no Caddyfile on the server), reads "Deployments
 write the Caddy ingress's routes" with Sites and Deployments. The rail leaves both pages out there
 ([`shell.md`](../shell.md)). Alerts draws a rule kind that judges nothing on the server as "not on this
-server" (`absent` on `GET /proxy/alerts`): its area in the picture is not offered, the add cards and the
+server" (`absent` on `GET /proxy/alerts`): its area's line is not a press, the add cards and the
 form's choice are disabled with those words, its rule's row says it in place of *Watching*, and it is not
 counted in "N rules on" or in the all-clear (`presentKinds`, `judging` in `alerts/kinds.ts`).
 
@@ -66,16 +66,15 @@ without advice or recommended values
 
 Streams (`/proxy/streams`, 0.8.7) opens on its identity line — the forwards as the services their
 ports are, the stream module's state, how many forward and how many are open to anyone, the hour's
-sessions, the verdict (a press narrows the list to what it counts) and New stream — then the wiring
-picture of the host's ports through nginx to where they go (`stream-picture.tsx`, a `WireFlow`),
-the module and
+sessions, the verdict (a press narrows the list to what it counts) and New stream — then the module and
 include steps where they are still to do (`stream-setup.tsx`), and the forwards as one-line rows,
 each a way to its own page. Without nginx it is the overview's install screen (`engine-setup.tsx`),
 except behind the Caddy ingress: there it says "Streams need nginx" (`MissingThing`), that the sites
 are served by the ingress, and links to Sites, with no install offered.
 A stream's page (`/proxy/streams/<name>`, `stream-page.tsx`, with the list as a rail from `xl`,
-`stream-rail.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward drawn,
-what it carried as reading lines and its sessions and outcomes), Clients (with Deny or Allow),
+`stream-rail.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward on its identity line,
+what it carried as reading lines, the last whether nginx reads it and from which file, and its
+sessions and outcomes), Clients (with Deny or Allow),
 Connected now, and Settings (the form as a settings column with one save bar, administrators only),
 `?tab=` in the address. The view is remembered for the visit and carried to the next stream by the
 rail and Alt+↑/↓, except Settings, which opens only from an address that names it, as a site's
@@ -84,12 +83,12 @@ does. New stream stays a sheet (`stream-form.tsx`); the verbs both places share 
 the stream's page; checked by `tests/browser/proxy-streams.spec.ts`
 
 Configuration (`/proxy/config`) opens on nginx's directory as an identity line with Test config, the
-include picture over the files by folder, and for administrators What nginx loads, Settings (one
+files nginx reads as rows by folder (`config-reach.tsx`), and for administrators What nginx loads, Settings (one
 column, one save bar, a reload switch; Unknown hosts, the catch-all, is one of its sections), Lint and History as `?tab=` views; a file's revisions and
 restore are the config editor's History view (`?view=history`, the old `?history=` link lands
-there). Tunnel (`/proxy/tunnel`) opens on the tunnel's identity line with Check now, the picture of
-hostname → Cloudflare's edge → connector → this server, and the hostnames as one-line cards; not
-connected, the dashed picture, a choice of token or API and one form (administrators only).
+there). Tunnel (`/proxy/tunnel`) opens on the tunnel's identity line with Check now, three reading lines
+of the way in — Cloudflare's edge, the connector, this server's proxy — and the hostnames as one-line
+cards; not connected, the same three lines saying what a tunnel wires, a choice of token or API and one form (administrators only).
 
 Sites (`/proxy/sites`, 0.8.7) lists every site as a one-line row (`SiteRow` in `vhosts-panel.tsx`):
 what it fronts with its engine in the tile's corner, its title over who writes it and where its
@@ -145,7 +144,7 @@ A site that cannot be removed from here says why in one line (`siteOrigin`, draw
 menu): a live deployment's route is "Written by <project> on every deploy" with a link to
 `/deploy/<projectId>/settings/domains`, a Caddyfile site says to edit the Caddyfile, a
 `docker-caddy:` row that it is defined in the ingress container's own Caddyfile. A leftover's line
-("Left by a deleted deployment") comes before the picture with a plain Remove button: Remove route
+("Left by a deleted deployment") comes before the route's reading lines with a plain Remove button: Remove route
 is a destructive verb, so it stays behind `⋯` on the identity line and the button is in the body.
 
 The list's switch, rename, delete and route removal live in `useSiteChanges` (`site-changes.tsx`),
@@ -475,8 +474,8 @@ that route returning (see the decisions page).
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the
   file is missing or outside `JD_LOG_ROOTS` (`host-logs.ts`, `log-section.tsx`). The day's counts
-  from the log are figure tiles on SSH and on fail2ban's view (`DayCounts`) and stand on the nodes of
-  Firewall's picture, each a press that opens the log narrowed to it.
+  from the log are figure tiles on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
+  reading lines, refused and rate-limited, each a press that opens the log narrowed to it.
   The client of a line takes the same address verbs as a peer anywhere else in the section, but the
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a
   ban, a rate-limited packet — never an accepted login, an `ignoreip` match or an allowed packet,

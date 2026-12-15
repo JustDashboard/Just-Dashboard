@@ -24,11 +24,7 @@ import { ChartPanel } from "@/components/chart-panel"
 import { NetworkFact } from "@/components/client-mark"
 import { LiveBytes, StreamState } from "@/components/live-figure"
 import { WireMark } from "@/components/wire/wire"
-import {
-  Topology as TopologyPicture,
-  TopologyLoading,
-  buildNodes,
-} from "@/components/network/topology"
+import { Topology, TopologyLoading, buildNodes } from "@/components/network/topology"
 import { WaysOut } from "@/components/network/egress-identity"
 import { FlowPaths, type FlowNode } from "@/components/network/flow-paths"
 import {
@@ -65,7 +61,7 @@ const SERIES = [
   { key: "containers", label: "Containers", color: CONTAINERS, kind: "line" as const },
 ]
 
-/** What the picture drew at the last visit, so the grey page is the page's own shape. */
+/** What the topology listed at the last visit, so the grey page is the page's own shape. */
 type Shape = { outside: number; inside: number; facts: number }
 // Two lines of facts: what a laptop's width gives this server's line.
 const FIRST_VISIT: Shape = { outside: 3, inside: 3, facts: 36 }
@@ -77,25 +73,23 @@ const FIRST_VISIT: Shape = { outside: 3, inside: 3, facts: 36 }
  * opens on the project: the address the internet reaches it at, whether its
  * uplink is up, its uplink and gateway, and how this browser reaches it (the
  * path every guard on these pages protects), with Run a check as its command
- * and the other diagnostics behind the menu. Then the topology, which is the
- * page (the internet, the tailnet and every tunnel on the left, this server
- * in the middle with its firewall, routing, connections and what it refused,
- * the networks it is the gateway of on the right, each wire moving with its
- * device's bytes), and under it the paths traffic is taking through it, from
- * connection tracking; what the uplink receives and sends, each a line with
- * its last fifteen minutes; that quarter of an hour as a chart whose
- * selection lists the devices that carried it; and each family's way out.
+ * and the other diagnostics behind the menu. Then the topology in words: the
+ * firewall in front of it and the connections it holds, then what is outside
+ * it (the internet, the tailnet, every tunnel) and the networks it is the
+ * gateway of, each a line with its address and what it carries; under it the
+ * paths traffic is taking through it, from connection tracking; what the
+ * uplink receives and sends, each a line with its last fifteen minutes; that
+ * quarter of an hour as a chart whose selection lists the devices that
+ * carried it; and each family's way out.
  *
- * Five tiles stood under the picture. In and Out are the two lines; the VPN
- * peers online and the packets refused were said a second time, the picture's
- * own nodes carrying them already, and the connections are this server's, so
- * they went onto its node.
+ * The topology was a wiring picture until 0.9.3 (#721): the same facts on
+ * nodes joined by wires that moved with each device's bytes.
  *
  * The overview is read every fifteen seconds and the throughput every two, so
- * the wires and figures move between reads of the rest: the devices are drawn
- * with the live ring's newest rates over the overview's own. The page has its
- * shape before the first read lands: the line, the picture grey with as many
- * rows as it drew last time, and the two lines waiting.
+ * the figures move between reads of the rest: the devices are said with the
+ * live ring's newest rates over the overview's own. The page has its shape
+ * before the first read lands: the line, the topology's lines grey as many as
+ * it had last time, and the two lines waiting.
  */
 export default function NetworkOverviewPage() {
   const overview = usePoll<NetworkOverview>(
@@ -192,7 +186,7 @@ export default function NetworkOverviewPage() {
           />
           <PanelBody>
             {data ? (
-              <TopologyPicture overview={data} links={links} />
+              <Topology overview={data} links={links} />
             ) : (
               <TopologyLoading outside={shape.outside} inside={shape.inside} />
             )}
@@ -243,7 +237,7 @@ function withLiveRates(links: NetworkLink[], live: LiveTraffic): NetworkLink[] {
 
 /**
  * The line of facts as one block. On a phone it wraps, so it holds two lines
- * of room there from the start and the picture under it does not move when
+ * of room there from the start and the topology under it does not move when
  * the read lands.
  */
 const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-2 gap-y-1"

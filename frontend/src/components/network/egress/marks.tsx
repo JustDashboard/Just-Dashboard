@@ -1,11 +1,9 @@
 "use client"
 
-import type { EgressGroup, EgressMemberView } from "@/lib/network/egress"
-import type { NetworkLink } from "@/lib/types"
-import { Lifebuoy, LockClosed, Router } from "@/components/icons"
-import { ProductGlyph, StateMark } from "@/components/product-logo"
+import type { EgressGroup } from "@/lib/network/egress"
+import { Lifebuoy } from "@/components/icons"
+import { StateMark } from "@/components/product-logo"
 import { TEXT_TONE, TONE_DOT, type DotTone, type Tone } from "@/components/tone"
-import { linkProduct } from "@/components/network/marks"
 import { egressCarrying } from "@/components/network/egress/reading"
 
 /** @deprecated use `TONE_DOT` from `components/tone`. */
@@ -45,25 +43,4 @@ export function EgressMark({
       className={className}
     />
   )
-}
-
-/**
- * A member as what carries it: the tunnel's product where the device is one
- * this host knows (WireGuard, Tailscale), else a router for a gateway and a
- * lock for a tunnel.
- */
-export function MemberGlyph({
-  member,
-  links,
-  className,
-}: {
-  member: Pick<EgressMemberView, "kind" | "device">
-  links: NetworkLink[]
-  className?: string
-}) {
-  const link = links.find((l) => l.name === member.device)
-  const product = link ? linkProduct(link) : undefined
-  if (product) return <ProductGlyph id={product} className={className} />
-  const Glyph = member.kind === "tunnel" ? LockClosed : Router
-  return <Glyph aria-hidden className={className} />
 }
