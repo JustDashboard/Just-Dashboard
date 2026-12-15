@@ -926,11 +926,7 @@ function Readings({
             <Change now={stats.load} before={prior?.load} label={priorLabel} />
           </>
         }
-        trend={
-          loadTrend ?? (
-            <ReadingLevel value={loadShare} tone={utilisationTone(loadShare)} label="Load" />
-          )
-        }
+        trend={loadTrend ?? <ReadingLevel value={loadShare} tone={loadTone} label="Load" />}
       >
         <span className="numeric">
           <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
