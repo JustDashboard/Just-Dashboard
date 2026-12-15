@@ -1530,8 +1530,10 @@ eslint, TypeScript and esbuild in its `devDependencies`, checks none of them is 
 that the standalone server serves the page, and builds an application whose start command is `bunx
 drizzle-kit migrate && bun run start`: TypeScript is left out, drizzle-kit and esbuild are kept, and the
 image migrates a throwaway PostgreSQL on an `--internal` network with no route out before its server reads
-the table. For both it reads the saved image as the scan does (`imagescan.ReadNodeGraph`) and fails on any
-package it would file under development tools.
+the table. It builds the same application again with `bun run start` as the start command and `bunx
+drizzle-kit migrate` as a release task that runs in the image, and runs that task from the image on such a
+network before the server reads the table. For each image it reads the saved image as the scan does
+(`imagescan.ReadNodeGraph`) and fails on any package it would file under development tools.
 
 **Lockfiles are compared, not only named.** Every committed lockfile — `bun.lock`, `bun.lockb`,
 `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock` — is read under a budget of its
