@@ -2268,8 +2268,11 @@ test("the table editor, state by state @shots", async ({ page }) => {
     await page.goto(ITEMS)
     await expect(head(page)).toBeVisible()
     await browsing
-    // The read is out, and the grid has drawn the rows it stands in for.
-    await expect(page.locator("[data-slot=data-grid] [data-slot=skeleton]").first()).toBeVisible()
+    // The read is out, and the rows it stands in for are drawn: the grid's on a
+    // laptop, the list's on a phone.
+    await expect(
+      page.locator("[data-slot=skeleton]").filter({ visible: true }).first(),
+    ).toBeVisible()
     await shot("loading")
     never.release()
     await page.unrouteAll({ behavior: "ignoreErrors" })
