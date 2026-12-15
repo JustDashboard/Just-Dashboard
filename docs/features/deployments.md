@@ -49,7 +49,7 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 <p align="center"><b>Delivery</b><br><sub>How releases went, release time and why releases failed</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/deployment-runtime.png"><img src="../readme/deployment-runtime.png" alt="A project's Runtime: its services with their release, state and usage, then live resources and charts"></a>
+<a href="../readme/deployment-runtime.png"><img src="../readme/deployment-runtime.png" alt="A project's Runtime: its services with their release, state and usage, then its resources as lines in words and its charts"></a>
 <p align="center"><b>Runtime</b><br><sub>Services and storage, with live usage</sub></p>
 </td>
 </tr>
