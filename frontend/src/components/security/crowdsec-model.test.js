@@ -11,6 +11,7 @@ import {
   originGroup,
   originWords,
   scopeWord,
+  untilWords,
 } from "./crowdsec-model"
 
 const view = (overrides) => ({
@@ -225,4 +226,15 @@ test("a release goes on past a refusal and counts what was released and gone", a
   expect(got.gone).toBe(1)
   expect(got.error).toEqual({ code: "forbidden", status: 403 })
   expect(await releaseEach([7], async () => {})).toEqual({ released: 1, gone: 0, error: undefined })
+})
+
+test("a decision's end reads in its largest unit, so the column never widens with the clock", () => {
+  const at = (seconds) => new Date(Date.now() + seconds * 1000).toISOString()
+  expect(untilWords(at(3 * 3600 + 12 * 60 + 30))).toBe("in 3h")
+  expect(untilWords(at(39 * 60 + 58.5))).toBe("in 39m")
+  expect(untilWords(at((364 * 24 + 23) * 3600 + 30))).toBe("in 364d")
+  expect(untilWords(at(10))).toBe("just now")
+  expect(untilWords(at(-(5 * 60 + 30)))).toBe("5m ago")
+  expect(untilWords(undefined)).toBe("—")
+  expect(untilWords("not a time")).toBe("—")
 })

@@ -1,5 +1,5 @@
 import type { CrowdSecView } from "@/lib/types"
-import { plural } from "@/lib/format"
+import { plural, relativeTime } from "@/lib/format"
 
 export type Decision = CrowdSecView["decisions"][number]
 export type CrowdSecAlert = CrowdSecView["alerts"][number]
@@ -22,6 +22,22 @@ export type CrowdSecFinding = {
   title: string
   detail: string
   fix?: CrowdSecFix
+}
+
+/**
+ * "in 3h", "in 40m", "in 364d": when a decision ends, in its largest unit, as
+ * an age is read (`ago`); the cell's title holds the instant. A second unit
+ * ticked under the reading and made the column as wide as its widest end
+ * ("in 39m 58s", "in 364d 23h"), which a phone's table took from the address
+ * beside it until 255.255.255.255 was cut to an ellipsis.
+ */
+export function untilWords(until?: string): string {
+  if (!until) return "—"
+  const words = relativeTime(until)
+  const amount = words.split(" ")[0]
+  if (words.endsWith(" from now")) return `in ${amount}`
+  if (words.endsWith(" ago")) return `${amount} ago`
+  return words
 }
 
 /** Who a decision came from, in words. */

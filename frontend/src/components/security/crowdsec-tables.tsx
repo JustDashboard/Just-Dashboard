@@ -32,6 +32,7 @@ import {
   originWords,
   releaseWords,
   scopeWord,
+  untilWords,
   type Decision,
   type OriginFilter,
 } from "@/components/security/crowdsec-model"
@@ -50,13 +51,6 @@ const ORIGIN_CHIPS: { id: OriginFilter; label: string }[] = [
   { id: "manual", label: "By hand" },
   { id: "lists", label: "Lists" },
 ]
-
-/** "in 3 h", "in 6 days": when a decision ends. */
-function untilWords(until?: string) {
-  if (!until) return "—"
-  const words = relativeTime(until)
-  return words.endsWith(" from now") ? `in ${words.slice(0, -" from now".length)}` : words
-}
 
 /**
  * Deletes an address's decisions, one request each, and says what came of

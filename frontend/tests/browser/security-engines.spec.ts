@@ -5,6 +5,7 @@ import {
   crowdsecEngine,
   crowdsecMissing,
   crowdsecTrouble,
+  fresh,
   iso,
   mockIntrusion,
   suricata,
@@ -233,7 +234,7 @@ test("a fix's console stays when the read it refreshes clears its finding", asyn
   await mock(page, { "/security/crowdsec/": crowdsecTrouble })
   await page.route("**/api/v1/security/crowdsec/", (route) =>
     fixed && route.request().method() === "GET"
-      ? route.fulfill({ json: crowdsecEngine })
+      ? route.fulfill({ json: fresh(crowdsecEngine) })
       : route.fallback(),
   )
   await page.goto(CROWDSEC)
@@ -322,7 +323,7 @@ test("each CrowdSec finding is one sentence with the button that fixes it", asyn
 test("on a phone a decision about your address says so whole, on every row's second line", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 360, height: 780 })
   await mock(page, { "/security/crowdsec/": crowdsecTrouble })
   await page.goto(CROWDSEC)
   await loaded(page)
@@ -336,11 +337,15 @@ test("on a phone a decision about your address says so whole, on every row's sec
     return el.getBoundingClientRect().right <= line.right + 0.5
   })
   expect(whole).toBe(true)
-  // "your address · this server" is wider than a 390px phone's column: the
+  // "your address · this server" is wider than a 360px phone's column (a
+  // 390px one now has the room, the Until column being one unit wide): the
   // origin goes whole to a line of its own, so that row alone is taller, and
-  // every row whose marks fit one line is one height.
+  // every row whose marks fit one line is one height. (An IPv4 row: an IPv6
+  // address may break at its colons at this width, which its own test holds.)
   const rows = view(page).locator("[data-decision]")
-  const oneLine = view(page).locator("[data-decision]:not([data-decision='11'])")
+  const oneLine = view(page)
+    .locator("[data-decision]:not([data-decision='11'])")
+    .filter({ has: page.locator("td:first-child > span:first-child", { hasNotText: /[:/]/ }) })
   expect(new Set(await rowHeights(oneLine)).size).toBe(1)
   const lines = await yours
     .locator("[data-slot=decision-marks]")
@@ -420,9 +425,11 @@ test("on a phone the decisions' count shares the search's line, and a bare row k
 test("a decision's address is read whole: IPv4 on one line at a phone's width, IPv6 broken at its colons", async ({
   page,
 }) => {
-  // The longest IPv4 address and range there are, and an IPv6 address far
-  // wider than a phone's column.
-  const [first, second, third, ...rest] = crowdsecEngine.decisions
+  // The longest IPv4 address and range there are, an IPv6 address far wider
+  // than a phone's column, and the widest end there is beside them: a ban
+  // by hand for a year, "in 364d". The Until column is as wide as its widest
+  // cell, and what it takes the address loses.
+  const [first, second, third, fourth, ...rest] = crowdsecEngine.decisions
   const wide = "2001:db8:ffff:ffff:ffff:ffff:ffff:fff1"
   await mock(page, {
     "/security/crowdsec/": {
@@ -431,6 +438,7 @@ test("a decision's address is read whole: IPv4 on one line at a phone's width, I
         { ...first, value: "255.255.255.255" },
         { ...second, value: "198.51.100.255/32", scope: "Range" },
         { ...third, value: wide },
+        { ...fourth, duration: "8759h0m0s", until: iso(-(364 * 24 + 23) * 60) },
         ...rest,
       ],
     },
@@ -456,21 +464,26 @@ test("a decision's address is read whole: IPv4 on one line at a phone's width, I
       tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent),
     )
     expect(cut, `cut at ${width}`).toEqual([])
+    // An IPv4 address is one line at every width. The cell's scrollWidth
+    // above does not count what an ellipsis hides; the address cut to one
+    // is drawn in pieces, more than one rect.
+    // (The value's own span: the hidden scenario column holds slashes.)
+    const lines = await decisions
+      .locator("[data-decision] td:first-child > span:first-child")
+      .evaluateAll((spans) =>
+        spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
+      )
+    expect(
+      lines.filter(([text, n]) => !/[:/]/.test(text) && n !== 1),
+      `IPv4 broken or cut at ${width}`,
+    ).toEqual([])
     if (width === 390) {
-      // An IPv4 address is one line, and its rows are one height; the IPv6
-      // address takes lines of its own.
-      // (The value's own span: the hidden scenario column holds slashes.)
+      // Its rows are one height; the IPv6 address takes lines of its own.
       const v4 = decisions.locator("[data-decision]").filter({
         has: page.locator("td:first-child > span:first-child", { hasNotText: /[:/]/ }),
       })
       expect(await v4.count()).toBeGreaterThan(8)
       expect(new Set(await rowHeights(v4)).size).toBe(1)
-      const lines = await decisions
-        .locator("[data-decision] td:first-child > span:first-child")
-        .evaluateAll((spans) =>
-          spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
-        )
-      expect(lines.filter(([text]) => !/[:/]/.test(text)).every(([, n]) => n === 1)).toBe(true)
       expect(lines.find(([text]) => text === wide)![1]).toBeGreaterThan(1)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
