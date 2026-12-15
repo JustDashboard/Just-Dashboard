@@ -71,7 +71,8 @@ export function NATList({
   const { can } = useAuth()
   const wide = useBreakpoint("sm")
   const [busy, setBusy] = useState<number>()
-  const label = (n: GatewayNAT) => `${n.source} out through ${n.interface}`
+  // The source as the row shows it, a host route without its /32.
+  const label = (n: GatewayNAT) => `${cidrText(n.source)} out through ${n.interface}`
   const toggle = (n: GatewayNAT, enabled: boolean) => {
     if (!enabled) {
       confirm({
