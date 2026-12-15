@@ -276,12 +276,6 @@ func decodeFeedKey(publicKey string) (ed25519.PublicKey, error) {
 	return ed25519.PublicKey(key), nil
 }
 
-// fetchList gets the networks of a country or feed list, merged.
-func fetchList(ctx context.Context, kind string, countries []string, url string) ([]netip.Prefix, error) {
-	r, err := fetchListWith(ctx, kind, countries, url, fetchOptions{})
-	return r.nets, err
-}
-
 // fetchListWith gets a list with its provenance. A country has an IPv4 zone
 // and usually an IPv6 one; a country with no IPv6 zone is a 404 there, which
 // is information and not a failure. A feed with validators may answer that
@@ -465,11 +459,6 @@ func refreshDue(bl BlocklistSpec, now time.Time) bool {
 		return true
 	}
 	return bl.Refreshed.IsZero() || now.Sub(bl.Refreshed) >= every
-}
-
-// writeBlocklistCache stores a fetched list, one network per line.
-func writeBlocklistCache(dir string, id int, nets []netip.Prefix) error {
-	return writeFileAtomic(blocklistFile(dir, id), blocklistCacheBytes(nets), 0o644)
 }
 
 func blocklistCacheBytes(nets []netip.Prefix) []byte {

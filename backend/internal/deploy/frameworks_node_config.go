@@ -46,6 +46,11 @@ var nodeConfigKinds = []struct {
 	{"tsconfig.build", []string{"tsconfig.build.json"}},
 	{"tsconfig", []string{"tsconfig.json"}},
 	{"nx", []string{"nx.json"}},
+	// What a schema tool the start command or a release task runs loads
+	// (nodeConfigLoadedBy), whose imports stay in the image.
+	{"drizzle", []string{"drizzle.config.ts", "drizzle.config.js", "drizzle.config.mjs", "drizzle.config.cjs", "drizzle.config.mts", "drizzle.config.cts"}},
+	{"prisma", []string{"prisma.config.ts", "prisma.config.mts", "prisma.config.cts", "prisma.config.js", "prisma.config.mjs", "prisma.config.cjs", ".config/prisma.ts", ".config/prisma.js", ".config/prisma.mjs"}},
+	{"knex", []string{"knexfile.js", "knexfile.ts", "knexfile.mjs", "knexfile.cjs"}},
 }
 
 // nodeProbedPaths are the files and directories a framework's defaults ask

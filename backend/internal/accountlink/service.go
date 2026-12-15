@@ -204,9 +204,6 @@ func (s *Service) Enabled() bool { return s != nil && s.enabled }
 // SiteURL is the origin this service talks to.
 func (s *Service) SiteURL() string { return s.siteURL }
 
-// newClient talks to the configured site.
-func (s *Service) newClient(id *Identity) *Client { return s.newClientAt(s.siteURL, id) }
-
 func (s *Service) newClientAt(origin string, id *Identity) *Client {
 	return &Client{
 		origin: origin, http: s.http, id: id, next: s.kv.nextSequence,
@@ -887,16 +884,11 @@ func runAfter(after func()) {
 	}
 }
 
-// mergeSiteKeys applies a rotation announcement. A key the site lists is added
-// or has its end date updated, and a pinned key past its end date is dropped.
-// It never leaves the set empty: a dashboard with no key could not verify
-// anything, and the link would have to be made again.
-func mergeSiteKeys(pinned []SiteKey, announced []wireSiteKey, now time.Time) ([]SiteKey, bool) {
-	return mergeSiteKeysMatching(pinned, announced, now, nil)
-}
-
-// mergeSiteKeysMatching is mergeSiteKeys with a stricter rule for a key id,
-// when the profile has one.
+// mergeSiteKeysMatching applies a rotation announcement. A key the site lists
+// is added or has its end date updated, and a pinned key past its end date is
+// dropped. It never leaves the set empty: a dashboard with no key could not
+// verify anything, and the link would have to be made again. kid, when the
+// profile has one, is a stricter rule for a key id.
 func mergeSiteKeysMatching(pinned []SiteKey, announced []wireSiteKey, now time.Time, kid *regexp.Regexp) ([]SiteKey, bool) {
 	out := append([]SiteKey(nil), pinned...)
 	changed := false
@@ -1066,8 +1058,6 @@ func (s *Service) setPollError(ctx context.Context, serverID, msg string) {
 
 // describeError says in a sentence why an exchange failed, for the person
 // reading the Settings page.
-func describeError(err error) string { return describeErrorFor(AccountProfile, err) }
-
 func (s *Service) describeError(err error) string { return describeErrorFor(s.p, err) }
 
 func describeErrorFor(p Profile, err error) string {

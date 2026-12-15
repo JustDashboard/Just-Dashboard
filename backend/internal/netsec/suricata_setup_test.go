@@ -328,3 +328,14 @@ func TestUpdateRulesAndStartReportWhatTheHostDid(t *testing.T) {
 		t.Fatal("a Suricata that stopped again was reported running")
 	}
 }
+
+// hostCandidates are the host's interfaces that are up.
+func hostCandidates() []string {
+	out := []string{}
+	for _, h := range hostInterfaces() {
+		if h.Up {
+			out = append(out, h.Name)
+		}
+	}
+	return out
+}

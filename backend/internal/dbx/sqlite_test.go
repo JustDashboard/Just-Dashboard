@@ -132,7 +132,7 @@ func TestSQLiteBrowseAndMutate(t *testing.T) {
 	db, _ := openTestDB(t)
 	ctx := context.Background()
 
-	res, err := BrowseTable(ctx, db, DriverSQLite, "main", "users", 100, 0)
+	res, err := Browse(ctx, db, DriverSQLite, BrowseOptions{Schema: "main", Table: "users", Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

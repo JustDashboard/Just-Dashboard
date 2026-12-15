@@ -199,15 +199,6 @@ type Service struct {
 
 func New() *Service { return &Service{} }
 
-// backends are the tool firewalls in preference order. ufw first because a
-// host with both installed is almost always a Debian machine where ufw is the
-// one in charge; iptables last because it is present everywhere and would
-// otherwise mask the others. Which one runs the host is decided by activity
-// as well as presence (firewall_detect.go).
-func backends() []fwBackend {
-	return []fwBackend{ufwBackend{}, firewalldBackend{}, iptablesBackend{}}
-}
-
 // backend is the firewall in charge of this host now.
 func (s *Service) backend(ctx context.Context) fwBackend {
 	b, _ := s.selectBackend(ctx)

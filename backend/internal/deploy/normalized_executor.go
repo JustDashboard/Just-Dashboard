@@ -579,7 +579,20 @@ func (e *NormalizedStepExecutor) prepareContext(
 		// variables, as it is on Railway; every other value it gets by name.
 		builder = builder.withRailpackValues(railpackPlanValues(buildVariables, secret))
 	}
-	prepared, err := builder.PrepareWithin(ctx, source.Root, buildRoot, plan.Build, execution.Run.Operation == OperationForceBuild, tag, names...)
+	build := plan.Build
+	build.appMount = runtimeAppMount(plan.Runtime.Mounts)
+	// A staging or preview image can be promoted, and runs there under the
+	// target's volumes and release tasks (promotion_fit.go).
+	promotedTasks, promotedMount, err := e.store.promotionTargetNeeds(ctx, execution.Run.ProjectID, execution.Run.EnvironmentID)
+	if err != nil {
+		_, _ = source.Cleanup()
+		return normalizedStepFailure(err)
+	}
+	build.promotedTasks = promotedTasks
+	if build.appMount == "" && promotedMount != "" {
+		build.appMount, build.appMountPromoted = promotedMount, true
+	}
+	prepared, err := builder.PrepareWithin(ctx, source.Root, buildRoot, build, execution.Run.Operation == OperationForceBuild, tag, names...)
 	if err != nil {
 		cleaned, cleanupErr := source.Cleanup()
 		var railpack *RailpackPrepareError

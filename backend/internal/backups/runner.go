@@ -226,11 +226,6 @@ func (r *Runner) appendRunLog(ctx context.Context, runID int64, note string) {
 	}
 }
 
-func (r *Runner) perform(ctx context.Context, job *Job, runID int64, logBuf *bytes.Buffer) (string, int64, error) {
-	artifact, size, _, err := r.performWithManifest(ctx, job, runID, logBuf)
-	return artifact, size, err
-}
-
 func (r *Runner) performWithManifest(ctx context.Context, job *Job, runID int64, logBuf *bytes.Buffer) (string, int64, *Manifest, error) {
 	if err := r.store.ValidatePaths(job); err != nil {
 		return "", 0, nil, err

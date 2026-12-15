@@ -403,3 +403,5 @@ func servedSerial(t *testing.T, key, addr string) string {
 	}
 	return strings.ToUpper(leaf.SerialNumber.Text(16))
 }
+
+func hasDBTLSMount(spec *dockerx.ContainerSpec) bool { return mountSource(spec) != "" }

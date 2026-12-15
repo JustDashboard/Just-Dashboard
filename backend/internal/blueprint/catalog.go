@@ -42,6 +42,8 @@ func Catalog() ([]*Blueprint, error) {
 // All returns every shipped built-in, retired ones included. The rules in
 // validate.go apply to a retired definition exactly as they do to an offered
 // one: it is still the thing a running deployment re-resolves on redeploy.
+// Only tests call it, deploy's, hublink's and stacks/catalog's among them,
+// so it stays here rather than in a _test.go file.
 func All() ([]*Blueprint, error) {
 	catalogOnce.Do(loadCatalog)
 	if catalogErr != nil {

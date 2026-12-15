@@ -621,18 +621,10 @@ func portObservationKey(port int, protocol string) string {
 	return strconv.Itoa(port) + "/" + strings.ToLower(protocol)
 }
 
-func PreflightDraft(
-	ctx context.Context,
-	draft *Draft,
-	observer PreflightObserver,
-	advancedAllowed bool,
-) (*PreflightResult, error) {
-	return PreflightDraftWithSource(ctx, draft, observer, nil, advancedAllowed)
-}
-
-// PreflightDraftWithSource is PreflightDraft that also reads the commit the
-// draft's detection reviewed — asking the recipe whether it would prepare the
-// plan from it — and says when the branch has moved past that commit.
+// PreflightDraftWithSource checks a draft before it becomes a deployment. It
+// also reads the commit the draft's detection reviewed — asking the recipe
+// whether it would prepare the plan from it — and says when the branch has
+// moved past that commit.
 func PreflightDraftWithSource(
 	ctx context.Context,
 	draft *Draft,
@@ -772,8 +764,39 @@ func preflightFindings(
 	observation HostObservation,
 	advancedAllowed bool,
 ) []PreflightFinding {
-	findings := []PreflightFinding{}
-	detection := draft.Data.Detection
+	r := &preflightRun{draft: draft, configuration: configuration, observation: observation, advancedAllowed: advancedAllowed,
+		detection: draft.Data.Detection}
+	findings := r.preflightSourceFindings([]PreflightFinding{})
+	// The recipe checks read the candidate at the plan's own root and method,
+	// which is the selected one until the root is edited after detection.
+	r.planned = plannedDetectionCandidate(r.detection, configuration.Build)
+	findings = r.preflightRecipeFindings(findings)
+	findings = r.preflightSourceShapeFindings(findings)
+	findings = r.preflightHostPathFindings(findings)
+	findings = r.preflightDomainFindings(findings)
+	findings = r.preflightExposureFindings(findings)
+	findings, r.resolvedVariables = r.preflightVariableFindings(findings)
+	findings = r.preflightReadinessFindings(findings)
+	findings = r.preflightStorageFindings(findings)
+	return r.preflightCapacityFindings(findings)
+}
+
+// preflightRun is what preflightFindings' sections read: the draft, its plan
+// and the host observation, and what the earlier sections settled.
+type preflightRun struct {
+	draft             *Draft
+	configuration     PlanConfiguration
+	observation       HostObservation
+	advancedAllowed   bool
+	detection         *DetectionResult
+	planned           *DetectedCandidate
+	resolvedVariables map[string]string
+}
+
+// preflightSourceFindings says whether the source could be inspected and
+// named immutably, and what an image's platform evidence shows.
+func (r *preflightRun) preflightSourceFindings(findings []PreflightFinding) []PreflightFinding {
+	draft, observation, detection := r.draft, r.observation, r.detection
 	if detection.Unavailable != "" {
 		findings = append(findings, finding("source_unavailable", PreflightUnavailable,
 			"Part of source inspection is unavailable", detection.Unavailable,
@@ -819,10 +842,14 @@ func preflightFindings(
 				"The resolved image manifest includes the deployment host platform.", "", "docker", "source.platform"))
 		}
 	}
+	return findings
+}
+
+// preflightRecipeFindings checks the plan's build against the candidate
+// detection chose and the one at the plan's own root and method.
+func (r *preflightRun) preflightRecipeFindings(findings []PreflightFinding) []PreflightFinding {
+	draft, configuration, observation, detection, planned := r.draft, r.configuration, r.observation, r.detection, r.planned
 	selected := selectedDetectionCandidate(detection)
-	// The recipe checks read the candidate at the plan's own root and method,
-	// which is the selected one until the root is edited after detection.
-	planned := plannedDetectionCandidate(detection, configuration.Build)
 	if mismatch, ok := detectionRootMismatchFinding(detection, configuration.Build, planned); ok {
 		findings = append(findings, mismatch)
 	}
@@ -862,6 +889,14 @@ func preflightFindings(
 			action, "deploy", "configuration.build.method"))
 	}
 	findings = append(findings, imageBuildFindings(draft, configuration, observation)...)
+	return findings
+}
+
+// preflightSourceShapeFindings reports what detection decided and what the
+// source is: its shape, Compose stack, truncation, the host facilities it
+// needs and Railpack.
+func (r *preflightRun) preflightSourceShapeFindings(findings []PreflightFinding) []PreflightFinding {
+	draft, configuration, observation, detection := r.draft, r.configuration, r.observation, r.detection
 	// Whether detection chose, and what the source is (preflight_repo_shape.go).
 	findings = append(findings, detectionOutcomeFindings(detection, configuration)...)
 	findings = append(findings, repoShapeFindings(detection, configuration)...)
@@ -923,6 +958,13 @@ func preflightFindings(
 		}
 	}
 	findings = append(findings, railpackFindings(draft, configuration, observation)...)
+	return findings
+}
+
+// preflightHostPathFindings reports the planned paths and ports the host
+// observation answered for.
+func (r *preflightRun) preflightHostPathFindings(findings []PreflightFinding) []PreflightFinding {
+	configuration, observation := r.configuration, r.observation
 	for _, path := range observation.Paths {
 		switch {
 		case !path.Contained:
@@ -956,6 +998,13 @@ func preflightFindings(
 				"Host port is available", strconv.Itoa(port.Port), "No listener currently claims this port.", "", "docker", "runtime.hostPort"))
 		}
 	}
+	return findings
+}
+
+// preflightDomainFindings reports each planned domain against what the host
+// observed for it.
+func (r *preflightRun) preflightDomainFindings(findings []PreflightFinding) []PreflightFinding {
+	configuration, observation := r.configuration, r.observation
 	domainEvidence := make(map[string]DomainObservation, len(observation.Domains))
 	for _, observed := range observation.Domains {
 		domainEvidence[strings.ToLower(observed.Hostname)] = observed
@@ -1078,6 +1127,14 @@ func preflightFindings(
 			findings = append(findings, item)
 		}
 	}
+	return findings
+}
+
+// preflightExposureFindings reports how the release is exposed and started:
+// bind address, game reach, firewall, host authority, side-by-side start,
+// canary, skew and replicas.
+func (r *preflightRun) preflightExposureFindings(findings []PreflightFinding) []PreflightFinding {
+	draft, configuration, observation, detection, advancedAllowed := r.draft, r.configuration, r.observation, r.detection, r.advancedAllowed
 	if configuration.Runtime.BindAddress == "0.0.0.0" || configuration.Runtime.BindAddress == "::" {
 		findings = append(findings, finding("public_bind", PreflightWarning,
 			"Port will be published on every interface", configuration.Runtime.BindAddress,
@@ -1155,6 +1212,13 @@ func preflightFindings(
 	if item, ok := replicasFinding(configuration.Build.Method, configuration.Runtime); ok {
 		findings = append(findings, item)
 	}
+	return findings
+}
+
+// preflightVariableFindings resolves the plan's variable graph, reports what
+// does not resolve or is required and empty, and returns what resolved.
+func (r *preflightRun) preflightVariableFindings(findings []PreflightFinding) ([]PreflightFinding, map[string]string) {
+	draft, configuration := r.draft, r.configuration
 	resolvedVariables, _, variableErr := ResolveVariableGraphWithModes(draft.variableValues(configuration), draft.variableModes(configuration), nil)
 	if variableErr != nil {
 		findings = append(findings, finding("variable_graph_invalid", PreflightBlocked,
@@ -1175,6 +1239,13 @@ func preflightFindings(
 			"Variable references resolve without cycles", fmt.Sprintf("%d masked variable(s)", len(configuration.Variables)),
 			"Only typed reference identities were inspected; secret leaves remain masked.", "", "deploy", "variables"))
 	}
+	return findings, resolvedVariables
+}
+
+// preflightReadinessFindings reports the environment, the schema step, state,
+// readiness, cutover, routes, replay, sleep, network and tailnet.
+func (r *preflightRun) preflightReadinessFindings(findings []PreflightFinding) []PreflightFinding {
+	draft, configuration, observation, detection, planned, resolvedVariables := r.draft, r.configuration, r.observation, r.detection, r.planned, r.resolvedVariables
 	findings = append(findings, environmentFindings(draft, configuration, observation)...)
 	if planned != nil && planned.SchemaTool != "" && configuration.Build.Method == BuildRecipe {
 		// A pushed schema is a warning whether or not the database is linked
@@ -1202,6 +1273,13 @@ func preflightFindings(
 	findings = append(findings, sleepFindings(configuration, observation)...)
 	findings = withoutSupersededHostFindings(append(findings, networkFindings(draft, configuration)...))
 	findings = append(findings, tailnetFindings(configuration, observation.Tailnet)...)
+	return findings
+}
+
+// preflightStorageFindings reports persistent storage without a backup and
+// each planned dependency.
+func (r *preflightRun) preflightStorageFindings(findings []PreflightFinding) []PreflightFinding {
+	configuration, observation, detection := r.configuration, r.observation, r.detection
 	persistentStorage := len(configuration.Runtime.Mounts)
 	if detection.Compose != nil {
 		for _, service := range detection.Compose.Services {
@@ -1275,6 +1353,13 @@ func preflightFindings(
 			findings = append(findings, item)
 		}
 	}
+	return findings
+}
+
+// preflightCapacityFindings reports the plan against the host's memory, CPUs
+// and disk, and the runtime flags and build memory.
+func (r *preflightRun) preflightCapacityFindings(findings []PreflightFinding) []PreflightFinding {
+	configuration, observation, planned, resolvedVariables := r.configuration, r.observation, r.planned, r.resolvedVariables
 	if limit := configuration.Runtime.MemoryMB; limit > 0 && observation.AvailableMemory > 0 && limit<<20 > observation.AvailableMemory {
 		findings = append(findings, finding("runtime_memory_limit_exceeds_host", PreflightWarning,
 			"Memory limit exceeds available host memory",

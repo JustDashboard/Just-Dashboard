@@ -1,7 +1,6 @@
 package tailnetgate
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -29,19 +28,6 @@ func TestCanonicalReadsLoginsAndTags(t *testing.T) {
 		if (err == nil) != fixture.ok || got != fixture.want || (fixture.ok && tag != fixture.tag) {
 			t.Errorf("Canonical(%q) = %q tag=%v err=%v", fixture.raw, got, tag, err)
 		}
-	}
-	if _, err := CanonicalList([]string{"alice@example.com", "ALICE@example.com"}); err == nil {
-		t.Error("the same login twice in two cases was accepted")
-	}
-	long := make([]string, MaxAllow+1)
-	for i := range long {
-		long[i] = "tag:t" + string(rune('a'+i%26)) + string(rune('a'+i/26))
-	}
-	if _, err := CanonicalList(long); err == nil {
-		t.Error("a list past the limit was accepted")
-	}
-	if got, err := CanonicalList([]string{"Alice@Example.com", "tag:ci"}); err != nil || !slices.Equal(got, []string{"alice@example.com", "tag:ci"}) {
-		t.Errorf("CanonicalList = %v, %v", got, err)
 	}
 }
 

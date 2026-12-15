@@ -83,6 +83,13 @@ func (f *stagingRouteFixture) auditDetail(t *testing.T, action string) string {
 // leaves.
 func (f *stagingRouteFixture) addStaging(t *testing.T) (int64, *deploy.ReleaseWithArtifacts) {
 	t.Helper()
+	return f.addStagingBuilt(t, nil)
+}
+
+// addStagingBuilt is addStaging for a staging build that recorded what its
+// Node image leaves out.
+func (f *stagingRouteFixture) addStagingBuilt(t *testing.T, nodeImage *deploy.NodeImageFacts) (int64, *deploy.ReleaseWithArtifacts) {
+	t.Helper()
 	response := f.admin.do(http.MethodPost, f.path("/environments"), `{"kind":"staging"}`, nil)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("add staging = %d %s", response.Code, response.Body.String())
@@ -99,7 +106,7 @@ func (f *stagingRouteFixture) addStaging(t *testing.T) (int64, *deploy.ReleaseWi
 	if err := json.Unmarshal(run.Body.Bytes(), &queued); err != nil {
 		t.Fatal(err)
 	}
-	release := activateSyntheticNormalizedRelease(t, f.s, queued, "staging")
+	release := activateSyntheticReleaseRecording(t, f.s, queued, "staging", nodeImage)
 	f.images.held["sha256:"+strings.Repeat("c", 64)] = true
 	return copied.Environment.ID, release
 }
@@ -322,5 +329,60 @@ func TestPromotionOnlyIsKeptWhenOmittedAndRefusesDirectBuilds(t *testing.T) {
 	if response := f.limited.do(http.MethodPost, f.path(fmt.Sprintf("/environments/%d/promote", f.production)),
 		fmt.Sprintf(`{"releaseId":%d}`, release.Release.ID), nil); response.Code != http.StatusAccepted {
 		t.Fatalf("promotion under promotion-only = %d %s", response.Code, response.Body.String())
+	}
+}
+
+// A staging image built for a plan production has since outgrown is refused
+// at the route in the sentence the store wrote, shown beside the image in
+// the confirmation, and audited as a refused promotion.
+func TestPromotionOfAnImageProductionsPlanOutgrewIsRefusedInWordsAndAudited(t *testing.T) {
+	f := newStagingRouteFixture(t)
+	_, release := f.addStagingBuilt(t, &deploy.NodeImageFacts{Standalone: true})
+	var revision int
+	if err := f.s.Store.DB.QueryRow(`SELECT desired_revision FROM deploy_environments WHERE id = ?`, f.production).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	// The plan rows are immutable by trigger, so the test writes the
+	// revision's row again under its id, as the store's own tests do.
+	var planID, created int64
+	var raw, preview string
+	if err := f.s.Store.DB.QueryRow(`SELECT id, config_json, preview, created_at FROM deploy_runtime_plans WHERE environment_id = ? AND revision = ?`,
+		f.production, revision).Scan(&planID, &raw, &preview, &created); err != nil {
+		t.Fatal(err)
+	}
+	var runtime deploy.RuntimePlanConfig
+	if err := json.Unmarshal([]byte(raw), &runtime); err != nil {
+		t.Fatal(err)
+	}
+	runtime.Mounts = append(runtime.Mounts, deploy.RuntimeMount{Source: "uploads", Target: "/app/public/uploads", Ownership: deploy.OwnershipManaged})
+	encoded, _ := json.Marshal(runtime)
+	if _, err := f.s.Store.DB.Exec(`DELETE FROM deploy_runtime_plans WHERE id = ?`, planID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Store.DB.Exec(`INSERT INTO deploy_runtime_plans(id, environment_id, revision, config_json, preview, digest, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+		planID, f.production, revision, string(encoded), preview, "test", created); err != nil {
+		t.Fatal(err)
+	}
+
+	reading := f.readonly.do(http.MethodGet, f.path(fmt.Sprintf("/environments/%d/promotion?releaseId=%d", f.production, release.Release.ID)), "", nil)
+	var view deploy.PromotionPreview
+	if reading.Code != http.StatusOK || json.Unmarshal(reading.Body.Bytes(), &view) != nil || len(view.Blockers) != 1 ||
+		view.Blockers[0].Code != "promotion_incompatible" || !strings.Contains(view.Blockers[0].Message, "/app/public/uploads") ||
+		view.Source.ImageID != "sha256:"+strings.Repeat("c", 64) {
+		t.Fatalf("the confirmation = %d %s", reading.Code, reading.Body.String())
+	}
+	refused := f.limited.do(http.MethodPost, f.path(fmt.Sprintf("/environments/%d/promote", f.production)), fmt.Sprintf(`{"releaseId":%d}`, release.Release.ID), nil)
+	if refused.Code != http.StatusConflict || !strings.Contains(refused.Body.String(), `"promotion_incompatible"`) ||
+		!strings.Contains(refused.Body.String(), "Rebuild without cache") {
+		t.Fatalf("the promotion = %d %s", refused.Code, refused.Body.String())
+	}
+	var success int
+	var target string
+	if err := f.s.Store.DB.QueryRow(`SELECT success, target FROM audit_log WHERE action = 'deploy.release.promote' ORDER BY id DESC LIMIT 1`).
+		Scan(&success, &target); err != nil {
+		t.Fatal(err)
+	}
+	if success != 0 || target != fmt.Sprint(release.Release.ID) {
+		t.Fatalf("the refused promotion's audit = %d %s", success, target)
 	}
 }

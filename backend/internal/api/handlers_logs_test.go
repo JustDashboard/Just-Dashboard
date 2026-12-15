@@ -722,3 +722,12 @@ echo '{"__REALTIME_TIMESTAMP":"1731400000000000","MESSAGE":"Linux version 6.8.0"
 		t.Errorf("a unit's journal carried the whole journal's facts: %+v", unit)
 	}
 }
+
+// dockerLine turns one line of a container's output into the viewer's line,
+// read through st when there is one.
+func dockerLine(l dockerx.LogLine, st *logsx.Stream) logsx.Line {
+	stamp, text := splitDockerStamp(l.Text)
+	var line logsx.Line
+	readDockerLine(&line, stamp, text, l, st, containerTag{})
+	return line
+}
