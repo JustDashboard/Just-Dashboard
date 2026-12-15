@@ -131,7 +131,7 @@ application's counter since PM2 last reset it, so the one worker crash-looping h
 number — it is the table's first row now, its unstable restarts in red under the count, which
 rises when it moves; and Memory, one figure for all of them, was the band's
 (`components/procs/pm2-band.tsx` (removed), taken out with `BarReading` in #722: the table's columns and its
-foot say it, the toolbar's Order menu ranks by each application's total, and the search narrows to an application): the Processes band drawn for PM2 alone, each application —
+foot say it, the toolbar's Order menu ranks by each application's total, and its Application menu narrows to one application's instances, where the press did): the Processes band drawn for PM2 alone, each application —
 a cluster summed into one — a span of one bar the size of the host beside everything else in
 use, a press narrowing the table to it. Each row's uptime ticks between polls, from a start held
 across them so it never steps back; memory is drawn against the limit PM2 restarts the

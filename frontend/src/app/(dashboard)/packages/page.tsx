@@ -741,7 +741,6 @@ function PackagesPage({ asked }: { asked: string | null }) {
   )
 }
 
-/** A package as the software it is, then its name: the way into its page. */
 /** What the host owes, the line's verdict: the worst of a reboot, a failed read and what waits. */
 function UpdatesVerdict(props: {
   reboot: boolean
@@ -764,6 +763,7 @@ function UpdatesVerdict(props: {
   return <Status verdict={verdict} label={label} className="text-body" />
 }
 
+/** A package as the software it is, then its name: the way into its page. */
 function PackageName({
   name,
   section,

@@ -719,7 +719,7 @@ application runs, the boot hook, the last save and the application count as fact
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
 several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
 memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
-in #722, and the application filter its press set with it; who is busiest is the toolbar's Order menu, most processor or most memory by each application's total so a cluster stays together), state chips (online, stopped, errored) in the table's head that count and narrow, and a
+in #722; the application filter its press set is the toolbar's Application menu now (`pm2-app-menu.tsx`, every application with its instance count, drawn as the Containers Project menu, Escape lets it go), and who is busiest is the toolbar's Order menu, most processor or most memory by each application's total, a cluster's instances together even on a tie, an application with nothing online last), state chips (online, stopped, errored) in the table's head that count and narrow, and a
 table of every instance — crashing applications first, each drawn as its interpreter, its uptime
 ticking, CPU and memory as figures in aligned columns (memory over the limit PM2 restarts it at,
 where it has one; the short meter each row had is gone, since a meter a row is a bar a row and the
@@ -732,7 +732,7 @@ and a PM2 that does not answer each say so under PM2's mark with the next step
 (`pm2-missing.tsx`, a `MissingThing` with the install line to copy). **An application's page** (`/processes/pm2/[app]`, `pm2-app-page.tsx`; the
 name is the address, `?account=` only where two accounts run the same name, and the old `?app=`
 address — an exact `account:id` or a bare name — redirects there): from `xl` the list folded into
-a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip and order, a cluster one
+a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip, application and order, the Order menu's included, a cluster one
 row, held while the pointer is in it), Alt+↑/↓ and two arrows to walk it with the view carried
 along; the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
@@ -762,13 +762,13 @@ narrows the table to them, Reload unit files and the shortcuts at its right end,
 started, stopped, finished or failed in the last day since boot as a fact; the band of bar readings
 that drew who was busiest and those changes, `procs/service-band.tsx` (removed), went with `BarReading` in
 #722), then the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
-has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor, most memory, or recently changed, newest first, at every width); failed units first, each drawn as what it runs with how long it has been in
+has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor, most memory, or recently changed, newest first, at every width, a unit with no reading last as the Containers table puts one; the rows hold their order under the pointer or focus, as every live list does); failed units first, each drawn as what it runs with how long it has been in
 its state (up for, failed since and why, its restarts) and its CPU and memory as a figure beside a
 bar, a unit no file defines counted in the footer rather than listed, and new units rising while
 existing units update state in place; clear-failed and enable/disable on a row, and a row opens the
 unit's own page. **A unit's page** (`/processes/services/[unit]`, `service-page.tsx`; the old
 `?unit=` address redirects there): from `xl` the table folded into a rail beside it
-(`service-rail.tsx`: the table's own filters and search, failed first, held while the pointer is in
+(`service-rail.tsx`: the table's own filters and search, in its order (failed first unless the Order menu names another), held while the pointer is in
 it, the unit on screen filled, each row its state in words — up for, why it failed, restarting — and
 while it runs its CPU and memory), Alt+↑/↓ and two arrows to walk it, the view on screen carried to
 the next unit; the identity line (the unit as what it runs with its state in the corner, its name to
