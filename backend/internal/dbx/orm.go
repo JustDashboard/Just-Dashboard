@@ -312,27 +312,6 @@ func GenerateORMFiles(s *ORMSchema, o ORMOptions) (*ORMResult, error) {
 	}, nil
 }
 
-// GenerateORM renders a target with its default options from the structures
-// the rest of the package already introspects. It is the form the route used
-// before options existed, kept because it is also the shortest way to ask.
-func GenerateORM(target ORMTarget, driver Driver, tables []Table, details map[string]*TableDetail) (string, error) {
-	if !driver.IsSQL() {
-		return "", errors.New(ormNonSQLReason(driver))
-	}
-	if !target.Valid() {
-		return "", fmt.Errorf("unsupported ORM target %q", target)
-	}
-	opts, err := ORMRequest{Target: target}.Options()
-	if err != nil {
-		return "", err
-	}
-	res, err := GenerateORMFiles(NewORMSchema(driver, tables, details), opts)
-	if err != nil {
-		return "", errors.New(ORMRequestMessage(err))
-	}
-	return res.Schema, nil
-}
-
 // ormNonSQLReason is the refusal for an engine with no relational schema.
 // Mongo is rejected here rather than producing a misleading relational schema.
 func ormNonSQLReason(driver Driver) string {

@@ -11,10 +11,11 @@ the reader can do about it.
 A scan counts everything Trivy finds, and most of it is nobody's to fix from the dashboard. One
 Next.js release on the Node recipe reported 183 findings, 67 of them high or worse "with a fix": 148 were
 Go's standard library inside two copies of esbuild's binary (a bundler, brought in by `drizzle-kit`, a
-devDependency, because the recipe ships the whole `node_modules`), 34 were in npm's own packages and
+devDependency, because the recipe then shipped the whole `node_modules`; it no longer does, see
+[recipes](recipes.md#development-dependencies-left-out)), 34 were in npm's own packages and
 Alpine's in a `node:22-alpine` that was already the newest, and none were in anything that served a
-request. So every finding is read for **whose it is** (the application's, a development tool's, a
-base's) and **what the reader can do** (upgrade it, rebuild, or nothing), and the overview, a release's
+request. So every finding is read for **whose it is** (the application's, a tool's the start command
+runs, a development tool's, a base's) and **what the reader can do** (upgrade it, rebuild, or nothing), and the overview, a release's
 row and the alert say only what can be done.
 
 The scanning is `internal/imagescan`; what is kept of it, and when, is `deploy/image_scan.go`; the runs
@@ -61,9 +62,17 @@ and each package at the top of an ownerless `node_modules` (a global install suc
 `/usr/local/lib/node_modules/npm`), `dependencies`, `optionalDependencies` and the peers that are not
 optional are followed the way Node resolves them: from the package's real path (links followed, as
 pnpm's and Bun's stores need), the nearest `node_modules/<name>` first. What that reaches is
-`direct` or `indirect`, with the dependency the application names that brought it (`Via`). The
-`devDependencies` are followed afterwards, and what only they reach, or nothing reaches, is
-`development`. A binary is the package's it sits in: esbuild's Go is `development`, via `drizzle-kit`.
+`direct` or `indirect`, with the dependency the application names that brought it (`Via`). A package
+in a Next.js standalone output (`.next/standalone/node_modules`) that nothing declares is `indirect`
+via `next` too: that folder holds only what the server was traced loading, such as sharp's
+WebAssembly fallback, which npm installs as a skipped platform package's dependency. Then the
+tools the image's start command and its image-run release tasks run: the Node recipe names them in the image's
+`io.just-dashboard.start-tools` label (`imagescan.StartToolsLabel`, read from the image's
+configuration in the archive), and a package an application folder declares under that name, or whose
+`bin` has it, is `start` with what it needs, `Via` the tool. The `devDependencies` are followed last,
+and what only they reach, or nothing reaches, is `development`. A binary is the package's it sits in:
+esbuild's Go is `start` via `drizzle-kit` in an image whose start command runs `bunx drizzle-kit
+migrate`, and `development` in one that copied it for nothing.
 On that release the reading took about 8 seconds over a 340 MB archive, beside Trivy's own.
 
 An archive that cannot be read leaves the findings unclassified, which count as the application's:
@@ -138,6 +147,7 @@ application. A base read before paths were kept matches on the package alone.
 | Origin | What it is | Action |
 | --- | --- | --- |
 | `base` | `fromBase` | `rebuild` while the tag of a base that carries it names a newer image; nothing otherwise — it is fixed when that base's maintainers publish one. In a Node and Bun build, a newer Bun is no rebuild for what Node carries. A finding marked before `baseDigests` were kept reads any base that moved as its own until the next scan marks it |
+| `start` | `dependency: start` | nothing: a tool the start command runs (`drizzle-kit`), and what it needs; its fix is its makers', which upgrading the tool picks up |
 | `development` | `dependency: development` | nothing: a development tool's fix is its makers' (esbuild's Go), and nothing the application runs needs it |
 | `app` | everything else: what the application runs, and packages its build installed | `upgrade` for a language package; `rebuild` for a distribution package the build installed, when the build is one the dashboard runs (`Rebuildable`), since a build without the cache installs the fixed one |
 
@@ -239,7 +249,8 @@ API's description, `docs/api/deploy-openapi.json`.
   (`reportReachable`).
 - The **report** (`/deploy/[id]/vulnerabilities`, `deploy/vulnerability-report.tsx`): how many were
   found and whose they are, when and against how old a database, each base with whether it is the newest,
-  and one section per origin — *Your app's packages*, *Development tools shipped with it* (naming the
+  and one section per origin — *Your app's packages*, *Tools the start command runs* (naming the tools,
+  kept so the start downloads nothing), *Development tools shipped with it* (naming the
   devDependencies that brought them), *The node:22-alpine base image* (which of its bases names a newer
   image that a rebuild picks up, with the fixed version shown only on a finding whose own base moved) — each with its counts by severity, a sentence on what can be done about it, and its findings at
   the floor as one row per package copy (`groupFindings`), on the mark of its distribution or ecosystem
@@ -283,11 +294,12 @@ API's description, `docs/api/deploy-openapi.json`.
   application wrote is not a finding.
 - Whether the application runs a package is read for Node only. A Python, Ruby or Java image's
   language packages are all the application's.
-- "Runs" is what `dependencies` reach. A development tool the start command runs anyway
-  (`bunx drizzle-kit migrate`) is still `development`: its findings are in a tool, not in what serves
-  a request.
-- The recipe still ships development dependencies, which is why they are here to be counted; an image
-  without them would not carry them at all.
+- "Runs" is what `dependencies` reach. A development tool the start command runs (`bunx drizzle-kit
+  migrate`) is `start`, under its own heading, when the image's label names it; an image built before
+  the label, or by a Dockerfile, files it under `development`.
+- The Node recipe leaves development dependencies out of the image (keeping the start command's
+  tools), so a recipe build's `development` section is empty; a Dockerfile that copies the whole
+  `node_modules`, or a release built before, still has them to count.
 - A custom Dockerfile's bases are not pinned by the dashboard, so a Dockerfile release has no newer-base
   reading and is never the alert, though its findings are listed and its rebuild offered.
 - The java index database is not downloaded, so a JAR is matched only by what the vulnerability

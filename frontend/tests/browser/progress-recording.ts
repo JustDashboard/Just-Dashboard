@@ -71,6 +71,7 @@ export async function recordProgress(
   if (recording) {
     for (let index = 0; index < 20; index++) {
       await snapshot()
+      // Fixed wait: the frames are spaced in time for the recording; nothing waits on them.
       await page.waitForTimeout(150)
     }
   }

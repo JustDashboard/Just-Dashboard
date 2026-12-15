@@ -668,3 +668,10 @@ func TestScanHTTPOffersWhatItIsGiven(t *testing.T) {
 		t.Fatalf("got %+v", everything)
 	}
 }
+
+// scanHTTP fetches httpsURL for the headers, offering what offer does, then
+// follows plainURL's redirects to see whether a plain-HTTP visitor reaches
+// HTTPS.
+func scanHTTP(ctx context.Context, httpsURL, plainURL string, offer *tls.Config) *HTTPScan {
+	return scanHTTPVia(ctx, httpsURL, plainURL, offer, "", RequestShape{})
+}

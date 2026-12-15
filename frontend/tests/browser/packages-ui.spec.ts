@@ -729,12 +729,14 @@ test("workspace: package links, Back, keyboard movement and local commands prese
   await expect(page).toHaveURL(/\/packages\/postgresql-16$/)
   await expect(page.locator("[data-slot='package-identity']")).toContainText("postgresql-16")
   if (recordWorkspace) {
+    // Fixed wait: paces the workspace recording for whoever watches it.
     await page.waitForTimeout(700)
     await page.screenshot({ path: testInfo.outputPath("package-page.png") })
   }
   await page.goBack()
   await expect(page).toHaveURL(/\/packages$/)
   await expect(page.getByRole("row", { name: /postgresql-16/ })).toBeVisible()
+  // Fixed wait: paces the workspace recording for whoever watches it.
   if (recordWorkspace) await page.waitForTimeout(700)
   await page.keyboard.press("Control+f")
   await expect(page.locator("[data-page-search]")).toBeFocused()
@@ -744,6 +746,7 @@ test("workspace: package links, Back, keyboard movement and local commands prese
   await page.keyboard.press("?")
   await expect(page.getByRole("dialog", { name: "Packages shortcuts" })).toBeVisible()
   if (recordWorkspace) {
+    // Fixed wait: paces the workspace recording for whoever watches it.
     await page.waitForTimeout(700)
     await page.screenshot({ path: testInfo.outputPath("package-shortcuts.png") })
   }

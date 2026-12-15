@@ -729,13 +729,8 @@ var webPortPreference = []uint16{3000, 5380, 80, 8080, 443, 8443}
 // over QUIC and AdGuard's DNS-over-HTTPS listener.
 var notWebPorts = map[uint16]bool{53: true, 784: true, 853: true, 5443: true, 8853: true}
 
-// pickWebPort chooses the admin page among a resolver's TCP ports and returns
-// the port it is reachable on, which for a container is the published one.
-func pickWebPort(ports []DNSPort) int {
-	return int(pickWeb(ports).Public)
-}
-
-// pickWeb is pickWebPort with the address the chosen port is bound to.
+// pickWeb chooses the admin page among a resolver's TCP ports: its Public
+// port is where it is reachable, which for a container is the published one.
 func pickWeb(ports []DNSPort) DNSPort {
 	for _, want := range webPortPreference {
 		for _, p := range ports {
@@ -1186,27 +1181,6 @@ func readFileBytes(path string) ([]byte, bool, error) {
 	return b, err == nil, err
 }
 
-// Verification accepts either family: an isolated IPv6-only LAN need not
-// publish A records. Each attempt has its own bounded query budget.
-func verifyResolution(ctx context.Context, verificationName ...string) (string, float64, error) {
-	names := verifyNames
-	if len(verificationName) > 0 && verificationName[0] != "" {
-		names = []string{verificationName[0]}
-	}
-	var last error
-	for _, name := range names {
-		_, _, took, err := verifyName(ctx, name)
-		if err == nil {
-			return name, took, nil
-		}
-		last = err
-		if ctx.Err() != nil {
-			return "", 0, ctx.Err()
-		}
-	}
-	return "", 0, fmt.Errorf("%s could not be resolved through systemd-resolved (%v)", names[0], last)
-}
-
 // verifyName asks resolved for one name, A then AAAA, and returns the first
 // address that answered, its record type and how long the name took.
 func verifyName(ctx context.Context, name string) (string, string, float64, error) {
@@ -1439,13 +1413,6 @@ func renderResolved(req DNSSettings, who string) string {
 		}
 	}
 	return b.String()
-}
-
-// serverIP is the address of a resolved server entry, which may carry a port,
-// a zone and a #name: 1.1.1.1#cloudflare-dns.com, [::1]:5353, fe80::1%eth0.
-func serverIP(entry string) (netip.Addr, bool) {
-	sv, err := parseDNSServer(entry)
-	return sv.addr, err == nil
 }
 
 type dnsServer struct {

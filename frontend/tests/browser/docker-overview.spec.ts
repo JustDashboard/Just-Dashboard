@@ -314,6 +314,7 @@ test("the cards keep their order while the readings move", async ({ page }) => {
   const first = await settledNames(page)
   expect(first.slice(2, 4)).toEqual(["Open monitoring-prometheus", "Open shop-db"])
   for (let at = 0; at < 24; at++) {
+    // Fixed wait for a non-event: no card swaps places over a dozen frames.
     await page.waitForTimeout(100)
     expect(await names(page)).toEqual(first)
   }
@@ -376,6 +377,7 @@ test("the head says it when the readings stop arriving, and the dots stop breath
   // The last frame stays on the cards; it is the head that says it is old.
   await expect(prometheus).toContainText("890.0 MB")
   // Through the retries that follow, each opened and closed without a frame.
+  // Fixed wait for a non-event: the retries draw no frame.
   await page.waitForTimeout(6_000)
   const said = await page.evaluate(
     () =>
@@ -517,6 +519,7 @@ test("a reconnect early in a hang keeps the feed's pace", async ({ page }) => {
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
   await expect.poll(() => beats, { timeout: 15_000 }).toBe(4)
   // Three seconds into the hang the connection drops, and comes straight back.
+  // Fixed wait: the drop is timed three seconds into the hang; the time is what the test sets up.
   await page.waitForTimeout(Math.max(0, lastAt + 3_000 - Date.now()))
   await first!.close()
   await expect.poll(() => backAt, { timeout: 10_000 }).toBeGreaterThan(0)
@@ -562,6 +565,7 @@ test("a feed that beats slowly is not read as stopped", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
   await expect(card(page, "monitoring-prometheus")).toContainText("890.0 MB", { timeout: 15_000 })
+  // Fixed wait for a non-event: a slow, healthy feed is never said to have stopped.
   await page.waitForTimeout(25_000)
   expect(
     await page.evaluate(() => (window as unknown as { staleAt?: number }).staleAt),
@@ -782,6 +786,7 @@ test("Activity says it when its events stop arriving", async ({ page }) => {
   await socket!.close()
   await expect(head(page, "Activity")).toHaveText("Not updating", { timeout: 10_000 })
   // Through the retries that follow, once said it stays.
+  // Fixed wait for a non-event: "Not updating" stays through the retries.
   await page.waitForTimeout(5_000)
   const said = await page.evaluate(
     () => (window as unknown as { activitySaid: string[] }).activitySaid,

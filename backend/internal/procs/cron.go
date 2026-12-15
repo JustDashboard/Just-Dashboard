@@ -294,18 +294,14 @@ var cronNicknames = map[string]bool{
 	"@weekly": true, "@daily": true, "@midnight": true, "@hourly": true,
 }
 
-// isCronField reports whether one whitespace-separated token is a plausible
-// schedule field: a number, a star, a symbolic name, or those combined with
-// cron's range, list and step syntax.
+// isCronSchedule reports whether five tokens are a plausible schedule: each a
+// number, a star, a symbolic name, or those combined with cron's range, list
+// and step syntax, within its field's bounds.
 //
 // Rejecting prose here is the point. /etc/cron.d files are mostly explanatory
 // comments, and an English sentence of six or more words otherwise parses as a
 // five-field schedule plus a command — which rendered documentation as if it
 // were a job.
-func isCronField(field string) bool {
-	return validCronField(field, 0, 59, "jan feb mar apr may jun jul aug sep oct nov dec sun mon tue wed thu fri sat")
-}
-
 func isCronSchedule(fields []string) bool {
 	if len(fields) != 5 {
 		return false

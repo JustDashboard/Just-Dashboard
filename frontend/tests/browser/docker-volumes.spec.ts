@@ -350,6 +350,7 @@ test("a remembered holder waits for the containers to say whose each volume is",
   await page.reload()
   await listed
   await expect(page.locator("[data-slot=volume-ghosts]")).toBeVisible()
+  // Fixed wait for a non-event: the ghosts are not replaced by rows or an empty list.
   await page.waitForTimeout(500)
   await expect(rows(page)).toHaveCount(0)
   await expect(page.getByText("Nothing matches those filters")).toHaveCount(0)

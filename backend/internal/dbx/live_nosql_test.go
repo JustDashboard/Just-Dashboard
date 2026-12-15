@@ -142,12 +142,12 @@ func TestLiveMongo(t *testing.T) {
 	})
 
 	t.Run("count_indexes_stats", func(t *testing.T) {
-		n, err := MongoCount(ctx, client, dbName, coll, `{"age":{"$gt":25}}`)
+		n, err := MongoCountDocuments(ctx, client, dbName, coll, MongoFindSpec{Filter: `{"age":{"$gt":25}}`})
 		if err != nil {
-			t.Fatalf("MongoCount: %v", err)
+			t.Fatalf("MongoCountDocuments: %v", err)
 		}
-		if n != 1 {
-			t.Errorf("count = %d, want 1", n)
+		if n.Value != 1 {
+			t.Errorf("count = %d, want 1", n.Value)
 		}
 		idx, err := MongoIndexes(ctx, client, dbName, coll)
 		if err != nil {
@@ -195,11 +195,12 @@ func TestLiveMongo(t *testing.T) {
 	})
 
 	t.Run("aggregate", func(t *testing.T) {
-		res, err := MongoAggregate(ctx, client, dbName, coll,
-			`[{"$group":{"_id":null,"total":{"$sum":"$age"}}}]`, 10)
+		run, err := MongoRunPipeline(ctx, client, dbName, coll,
+			MongoAggregateSpec{Pipeline: `[{"$group":{"_id":null,"total":{"$sum":"$age"}}}]`, Limit: 10})
 		if err != nil {
-			t.Fatalf("MongoAggregate: %v", err)
+			t.Fatalf("MongoRunPipeline: %v", err)
 		}
+		res := run.Grid
 		if res.RowCount != 1 {
 			t.Fatalf("aggregate rows = %d, want 1", res.RowCount)
 		}

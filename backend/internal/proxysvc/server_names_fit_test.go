@@ -454,3 +454,13 @@ func TestDeploymentChallengeFailureCarriesNginxsSentence(t *testing.T) {
 		}
 	}
 }
+
+// assumedCacheLine is what nginx rounds a bucket size up to on the hosts
+// the dashboard runs on (x86-64 and arm64 report 64).
+const assumedCacheLine = 64
+
+// bucketFits says whether a bucket of size, as nginx rounds it, takes a name
+// of length characters: nginx's own check, which bucketFor is held to.
+func bucketFits(size, length int) bool {
+	return alignUp(size, assumedCacheLine) >= serverNameBytes(length)
+}

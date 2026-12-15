@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -117,4 +119,25 @@ func TestNetworkDriversReadsInfoAndPlugins(t *testing.T) {
 	if !cat.PluginsRead || cat.Swarm != "inactive" || driverByName(cat, "macvlan") == nil {
 		t.Fatalf("catalogue: %+v", cat)
 	}
+}
+
+// UnknownDriverOptions are the keys a built-in driver does not document.
+// Docker ignores them, so each is a setting that would silently not apply.
+// A plugin's options are its own and are never reported.
+func UnknownDriverOptions(driver string, options map[string]string) []string {
+	if driver == "" {
+		driver = "bridge"
+	}
+	known, ok := builtinDriverOptions[driver]
+	if !ok {
+		return nil
+	}
+	out := []string{}
+	for key := range options {
+		if !slices.ContainsFunc(known, func(o DriverOption) bool { return o.Key == key }) {
+			out = append(out, key)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

@@ -2040,6 +2040,7 @@ test("a chip pressed right after typing keeps the search that was typed", async 
     .toBe("/databases/1/settings/parameters?q=shared&only=changed")
   await expect(parameters.locator("[data-parameter]")).toHaveCount(1)
   await expect(parameters.locator("[data-parameter=shared_buffers]")).toBeVisible()
+  // Fixed wait for a non-event: the address is not written back to an older view.
   await page.waitForTimeout(700)
   expect(where(page)).toBe("/databases/1/settings/parameters?q=shared&only=changed")
 })

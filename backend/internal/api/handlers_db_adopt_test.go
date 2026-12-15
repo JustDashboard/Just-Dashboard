@@ -221,3 +221,14 @@ func TestAdoptRefreshesAStaleConnectionAtTheSameAddress(t *testing.T) {
 		t.Errorf("%d connection rows, want the one row refreshed in place", rows)
 	}
 }
+
+// connectionByName resolves the row a previous adopt created, so a repeat can
+// be answered with it rather than with a constraint violation.
+func (s *Server) connectionByName(ctx context.Context, name string) (*dbConnection, string, error) {
+	var id int64
+	if err := s.Store.DB.QueryRowContext(ctx,
+		`SELECT id FROM db_connections WHERE name = ?`, name).Scan(&id); err != nil {
+		return nil, "", httpx.Internal(err)
+	}
+	return s.dbConnRow(ctx, id)
+}
