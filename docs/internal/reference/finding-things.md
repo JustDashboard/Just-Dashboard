@@ -266,7 +266,7 @@ Each is a checklist. The linked document owns the rule; this only says which fil
    and open its recipe in [`../frontend/recipes/`](../frontend/recipes/README.md): each has a
    skeleton. A page is `Page` and `PageContext`, opens on `IdentityHeader` (verbs through
    `IdentityVerbs`), and is built from `WireFlow` for its picture, `ReadingLine` for its
-   readings (not `BarReading`, which is retiring), `Panel plain` with `PanelHeader` for its sections,
+   readings, `Panel plain` with `PanelHeader` for its sections,
    `ListToolbar` and `ChoiceList` of `ChoiceRow` for its lists, `DetailPage` and `Rail` for an
    item's page, `SettingsColumn` with `SettingForm` and `SettingSection` for settings,
    `FlowHeader`, `FlowPanel` and `FlowActions` for a flow, `WorkbenchHeader`, `Pane` and

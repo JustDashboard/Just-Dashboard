@@ -22,6 +22,7 @@ folder, because that is when they existed.
 | `HostIdentity` (removed), `HostFact` (removed), `FactDot` (removed) | the identity line's old name, a fact with its product's glyph, and the dot between facts drawn as an item of its own | 0.9.1, with no caller left; `IdentityHeader`, `Fact` with `product`, and `FactLine` |
 | `ShareBar` (removed) | a bar with the rows it shared out under it | after 0.8.5, for `BarReading` (§10) |
 | `StandingBar` (removed) | a bar of standings with rows under it | after 0.8.5, for `BarReading` |
+| `BarReading` (removed), `bar-reading-model.ts` (removed), `software-band.tsx` (removed), `pm2-band.tsx` (removed), `service-band.tsx` (removed) | a band's block: a head, one bar of parts, a readout line and a strip of marks, and the last bands drawn with it (Packages, PM2, Services, Metrics' memory, Network's traffic, IPAM and connection table) | 14 Dec 2026 (#722), after the operator's 30 Nov call to take it out of the product; a section head's count, the identity line's facts, a `ReadingLine` or a `RankList` |
 | `container-table.tsx` (removed) | the Docker overview's table of every container | 0.8.7 |
 | `stack-table.tsx` (removed) | a stack's containers as rows under it | 0.8.7, for a stack's own page |
 | `posture-strip.tsx` (removed) | Security's strip of seven posture checks | 0.7.5, with the automatic findings |

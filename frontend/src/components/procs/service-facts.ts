@@ -1,5 +1,6 @@
 import type { SystemdUnit } from "@/lib/types"
 import { unitBucket, type UnitBucket } from "@/components/procs/units"
+import { byBusy, type BusyOrder } from "@/components/procs/busy-order"
 
 /**
  * The facts the service page reads off `systemctl show`, in words: where a
@@ -21,6 +22,7 @@ export const SERVICE_FILTER_KEYS = {
   query: "processes.services.query",
   state: "processes.services.state",
   startup: "processes.services.startup",
+  order: "processes.services.order",
 } as const
 
 export type StartupFilter = "" | "enabled" | "disabled" | "static" | "masked"
@@ -58,6 +60,26 @@ export function filterUnits(
     if (!needle) return true
     return u.name.toLowerCase().includes(needle) || u.description.toLowerCase().includes(needle)
   })
+}
+
+/**
+ * The units in the order the table's Order menu names, which the page's rail
+ * keeps too: what changed in the last day newest first (`changed`, the names
+ * `recentChanges` gives) then the rest as listed, or the busiest first by
+ * processor or memory, or the list's own order — failed first.
+ */
+export function orderUnits(
+  units: SystemdUnit[],
+  order: BusyOrder,
+  changed: string[],
+): SystemdUnit[] {
+  if (order === "changed") {
+    const rank = new Map(changed.map((name, index) => [name, index]))
+    return [...units].sort(
+      (a, b) => (rank.get(a.name) ?? Infinity) - (rank.get(b.name) ?? Infinity),
+    )
+  }
+  return byBusy(units, order, (u) => ({ cpu: u.cpuPercent, memory: u.memoryBytes }))
 }
 
 /** A limit property as a number, or nothing when it is unset or infinite. */

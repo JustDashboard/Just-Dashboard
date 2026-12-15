@@ -3,11 +3,10 @@
  * by a live reading is drawn in, so a card or a mark keyed to its place does
  * not hop between two neighbours a rounding apart on every frame.
  *
- * It began as `BarReading`'s arithmetic (`components/bar-reading-model.ts`,
- * which re-exports it). The Docker overview's container cards hold their order
- * by it too, and they outlive the band: the operator is taking `BarReading`
- * out of the product (30 Nov 2026), so the ordering lives here, where nothing
- * depends on the band.
+ * It began as the arithmetic of `BarReading`, the band the operator took out
+ * of the product (30 Nov 2026, retired in #722). The Docker overview's
+ * container cards and other ranked lists hold their order by it, so it lives
+ * here, where nothing depends on a band.
  */
 
 /**

@@ -20,7 +20,6 @@ Every wait is the skeleton of what is coming, at the size it will have.
 | A rail | `RailGhosts`, at the 48px row |
 | A picture | `WireFlow loading`: the hub, and rows where the nodes will be |
 | A reading line | `NoReading`, at `readingLineHeight` |
-| A band | `BarReading`, which is one height loading, empty, failed and full (retiring: build no new band) |
 | A list whose length is not known | as many ghosts as it drew last time (`useViewState`), its empty note in one row's box (the Docker overview's lists) |
 | A search box, a view strip, a toolbar | their own bones (`SearchInputSkeleton`) or the control itself, disabled |
 | A panel whose shape is not known | `LoadingPanel`, `LoadingRows`; in a line of words, `Bone` |
@@ -71,5 +70,5 @@ read. A table whose time column feeds its width reads in one unit ("in 3h"), as 
 
 [`../components/states.md`](../components/states.md),
 [`../components/page-header.md`](../components/page-header.md) (the loading line),
-[`../components/readings.md`](../components/readings.md#the-bar-reading),
+[`../components/readings.md`](../components/readings.md#no-band),
 [`../foundations/motion.md`](../foundations/motion.md), [`live-data.md`](live-data.md).
