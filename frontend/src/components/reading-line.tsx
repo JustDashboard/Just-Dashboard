@@ -118,10 +118,16 @@ export function ReadingLine({
           {name}
         </span>
         <span id={reading} aria-hidden={described || undefined} className="block min-w-0">
-          <span className="block truncate text-body leading-snug font-medium">{children}</span>
+          {/* Each row is one line tall whatever it holds: an address set in
+              the mono face sits on its own baseline and grew the row a pixel,
+              so a line with one stood taller than its bone and than a line
+              without. */}
+          <span className="block h-[1.375em] truncate text-body leading-snug font-medium">
+            {children}
+          </span>
           {/* The line's third row holds its place when there is no detail, so
               a line with a hint and one without are the same height. */}
-          <span className="block truncate text-hint leading-snug text-muted-foreground">
+          <span className="block h-[1.375em] truncate text-hint leading-snug text-muted-foreground">
             {hint ?? " "}
           </span>
         </span>

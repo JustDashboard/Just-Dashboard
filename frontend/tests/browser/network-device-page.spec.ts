@@ -456,7 +456,10 @@ test.describe("a device's page", () => {
     await mockNetwork(page)
     await page.goto("/network/interfaces/ens3")
     await loaded(page)
-    const since = device(page).locator("[data-slot=reading-lines]")
+    // What the device is wired to is reading lines too, above the chart (#721).
+    const since = device(page).locator(
+      "[data-slot=reading-lines][aria-label='Since it was created']",
+    )
     await expect(since.locator("[data-slot=reading-line]")).toHaveCount(3)
     await expect(since).toContainText("Received")
     await expect(since).toContainText("packets")

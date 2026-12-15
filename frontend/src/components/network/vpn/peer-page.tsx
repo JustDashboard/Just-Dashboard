@@ -33,7 +33,7 @@ import { PeerRail } from "./peer-rail"
 import { PeerHistory, PeerTraffic, useHistory } from "./record"
 import { handshakeReading, killSwitchOffered, type HistoryWindow } from "./record-logic"
 import { IdentitySkeleton } from "./tunnel-identity"
-import { findingSentence } from "./tunnel-picture"
+import { findingSentence } from "./tunnel-peers"
 import {
   PEER_TABS,
   drawnPeers,

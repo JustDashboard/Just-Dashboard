@@ -5,7 +5,7 @@ import { risen } from "./risen"
 
 // The VPN page as the deployment pages read: the page's own line, one kind of
 // VPN at a time as a view in the address, each on its own identity line, the
-// tunnel's picture under it, machines as cards of one height, the tailnet's
+// tunnel's peers under it (a wiring picture until 0.9.3, #721), machines as cards of one height, the tailnet's
 // offers on one save bar, and a tunnel's record on a page of its own.
 
 /** An administrator whose session may not run destructive routes. */
@@ -119,12 +119,12 @@ for (const width of [1280, 390]) {
       const own = identity(page, "the VPNs")
       const line = page.locator("[data-layout=project]").nth(1)
       await expect(line).toBeVisible()
-      await expect(page.locator("[data-slot=wire-flow][data-loading]")).toBeVisible()
+      await expect(page.locator("[data-slot=tunnel-peers][data-loading]")).toBeVisible()
       await risen(page)
       const ownBefore = await own.boundingBox()
       const strip = await kinds(page).boundingBox()
       const before = await line.boundingBox()
-      const picture = await page.locator("[data-slot=wire-flow]").first().boundingBox()
+      const peers = await page.locator("[data-slot=tunnel-peers]").first().boundingBox()
 
       answer()
       await expect(identity(page, "wg0")).toContainText("online")
@@ -134,8 +134,8 @@ for (const width of [1280, 390]) {
       const after = await identity(page, "wg0").boundingBox()
       expect(after!.y).toBe(before!.y)
       expect(after!.x).toBe(before!.x)
-      const drawn = await page.locator("[data-slot=wire-flow]").first().boundingBox()
-      expect(drawn!.y).toBe(picture!.y)
+      const drawn = await page.locator("[data-slot=tunnel-peers]").first().boundingBox()
+      expect(drawn!.y).toBe(peers!.y)
     })
 
     test("machines are cards of one height, with and without a reading", async ({ page }) => {
@@ -160,17 +160,15 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("a tunnel's picture waits on the nodes the last visit drew", async ({ page }) => {
-  // Wide, a side is rows of nodes: the four on the left are two rows where
-  // three were one, and the waiting picture stood half as tall as the read one.
+test("a tunnel's peers wait on the rows the last visit had", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockNetwork(page)
   await page.goto("/network/vpn")
   await expect(identity(page, "wg0")).toContainText("online")
-  const picture = page.locator("[data-slot=wire-flow]").first()
-  await expect(picture).toHaveAttribute("data-form", "rows")
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  const peers = page.locator("[data-slot=tunnel-peers]").first()
   await risen(page)
-  const read = await picture.boundingBox()
+  const read = await peers.boundingBox()
 
   await page.unrouteAll({ behavior: "ignoreErrors" })
   await mockNetwork(page)
@@ -181,14 +179,14 @@ test("a tunnel's picture waits on the nodes the last visit drew", async ({ page 
     await json(route, vpn)
   })
   await page.reload()
-  await expect(page.locator("[data-slot=wire-flow][data-loading]")).toBeVisible()
+  await expect(page.locator("[data-slot=tunnel-peers][data-loading]")).toBeVisible()
   await risen(page)
-  const waiting = await picture.boundingBox()
+  const waiting = await peers.boundingBox()
   expect(waiting?.height).toBe(read?.height)
   answer()
   await expect(identity(page, "wg0")).toContainText("online")
   await risen(page)
-  expect(await picture.boundingBox()).toEqual(waiting)
+  expect(await peers.boundingBox()).toEqual(waiting)
 })
 
 test("what needs a look is a mark on the peer it is about, and a sentence on its page", async ({
@@ -238,7 +236,8 @@ test("a long column draws six peers and sends the rest to the tunnel's page, whi
   await expect(
     page.getByRole("region", { name: "Devices" }).getByRole("button", { name: /^Open Phone/ }),
   ).toHaveCount(9)
-  await expect(page.getByRole("button", { name: "Add a device" })).toHaveCount(2)
+  // Adding one is the tunnel line's command; the picture's own add node went with it in 0.9.3.
+  await expect(page.getByRole("button", { name: "Add a device" })).toHaveCount(1)
 })
 
 test("a tunnel's menu takes it down, brings it up and removes it, each after its confirmation", async ({
@@ -575,7 +574,7 @@ test.describe("a tunnel's own page", () => {
       "aria-selected",
       "true",
     )
-    // The picture draws every peer, the exit and the endpoint under the line.
+    // The peers, the exit and the endpoint are under the line.
     await expect(page.getByRole("button", { name: "Open Office" })).toBeVisible()
     await expect(page.getByRole("switch", { name: "wg0 as an exit node" })).toBeChecked()
     await expect(page.getByRole("button", { name: "Check endpoint" })).toBeVisible()

@@ -170,24 +170,6 @@ export function ownerOf(owner: string) {
   return { product, name, device }
 }
 
-/**
- * The entries whose packet counter grew between two reads of the gateway,
- * keyed `forward:<id>` and `nat:<id>`. A counter that fell was reset by the
- * table being loaded again, and an entry with no earlier reading has not
- * grown — nothing is moving on the strength of a figure that has no past.
- */
-export function grown(before: Record<string, number>, after: Record<string, number>) {
-  return new Set(Object.keys(after).filter((key) => key in before && after[key] > before[key]))
-}
-
-/** Every entry's packet counter, under the key `grown` compares by. */
-export function counters(forwards: GatewayForward[], nat: GatewayNAT[]) {
-  return Object.fromEntries([
-    ...forwards.map((f) => [`forward:${f.id}`, f.packets] as const),
-    ...nat.map((n) => [`nat:${n.id}`, n.packets] as const),
-  ])
-}
-
 /** An entry's installed state as a short word and the tone it is read in. */
 export function readinessWord(r: EntryReadiness | undefined): { label: string; tone: Tone } {
   if (!r) return { label: "Unknown", tone: "default" }

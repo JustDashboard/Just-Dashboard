@@ -1511,8 +1511,8 @@ test("the live certificate gives its term, where it came from and its pin", asyn
   await expect(detail("CRL")).toHaveText("http://r11.c.lencr.org/12.crl")
   await expect(detail("SPKI pin")).toHaveText("C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=")
   await expect(page.locator('dt:text-is("OCSP")')).toHaveCount(0)
-  // The certificate's days are on the picture's leaf, in its verdict's colour,
-  // with its term as a meter under them.
+  // The certificate's days are on the chain's leaf, in its verdict's colour,
+  // with its term as a meter at the line's end.
   const certificate = page
     .locator("[data-slot='chain-node']")
     .filter({ has: page.locator(".eyebrow", { hasText: /^Certificate$/ }) })
@@ -1591,9 +1591,7 @@ test("the report opens on its target and the chain it was served, not on tiles",
   }
 })
 
-test("the picture is in its place and at its height while the first scan runs", async ({
-  page,
-}) => {
+test("the chain is in its place and at its height while the first scan runs", async ({ page }) => {
   await mockProxy(page, { included: true })
   // Each width holds its own first answer until it has been measured.
   let release = () => {}
@@ -1607,13 +1605,14 @@ test("the picture is in its place and at its height while the first scan runs", 
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/proxy/tls?domain=app.example.com")
     await expect(page.getByText(/Handshaking, probing each TLS version/)).toBeVisible()
-    const picture = page.locator("[data-slot='tls-chain']")
+    const chain = page.locator("[data-slot='tls-chain']")
+    await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
     await risen(page)
-    const before = await picture.boundingBox()
+    const before = await chain.boundingBox()
     release()
     await expect(page.locator("[data-slot='grade']")).toHaveText("grade B")
     await risen(page)
-    const after = await picture.boundingBox()
+    const after = await chain.boundingBox()
     expect(after?.y).toBe(before?.y)
     expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThanOrEqual(1)
   }

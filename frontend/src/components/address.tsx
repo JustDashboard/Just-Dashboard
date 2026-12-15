@@ -10,15 +10,14 @@ import { cn } from "@/lib/utils"
  */
 
 /**
- * An address in CIDR form with its prefix in the muted ink, as the
- * Configuration page's allowlist draws a network: the address is read first,
- * the size of the network second, and a mask is no reading to colour. A host route's prefix — /32 for
- * IPv4, /128 for IPv6 — is left off, since an address alone already means one address. An IPv6 /32 is a
- * network, and keeps its prefix.
+ * An address in CIDR form with its prefix in the muted ink, as the Configuration page's allowlist
+ * draws a network: the address is read first, the size of the network second, and a mask is no
+ * reading to colour. A host route's prefix — /32 for IPv4, /128 for IPv6 — is left off, since an
+ * address alone already means one address. An IPv6 /32 is a network, and keeps its prefix.
  */
 export function Cidr({ cidr, className }: { cidr: string; className?: string }) {
   const [address, bits] = cidr.split("/")
-  const host = bits !== undefined && bits === (address.includes(":") ? "128" : "32")
+  const host = isHostPrefix(address, bits)
   return (
     <span className={cn("font-mono", className)}>
       {address}
@@ -29,6 +28,20 @@ export function Cidr({ cidr, className }: { cidr: string; className?: string }) 
       )}
     </span>
   )
+}
+
+/** Whether a prefix is a host route's (/32 for IPv4, /128 for IPv6), which `Cidr` leaves off. */
+function isHostPrefix(address: string, bits: string | undefined) {
+  return bits !== undefined && bits === (address.includes(":") ? "128" : "32")
+}
+
+/**
+ * The words `Cidr` shows, for a control's name: a name has to hold the text a
+ * reader sees on it (WCAG 2.5.3), and a host route's prefix is not shown.
+ */
+export function cidrText(cidr: string) {
+  const [address, bits] = cidr.split("/")
+  return bits === undefined || isHostPrefix(address, bits) ? address : `${address}/${bits}`
 }
 
 /** A device's addresses on one line, global ones first, link-local left out unless it is all there is. */
