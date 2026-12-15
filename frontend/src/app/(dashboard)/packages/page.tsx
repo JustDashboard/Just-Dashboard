@@ -324,6 +324,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
               <>
                 {report?.rebootRequired ? (
                   <Status verdict="warning" label="Reboot required" className="text-body" />
+                ) : updates.error || report?.error ? (
+                  // The inventory's own count would say "Up to date" over a
+                  // report that could not be read; the Updates view says why.
+                  <Status verdict="warning" label="Could not read updates" className="text-body" />
                 ) : securityCount > 0 ? (
                   <Status
                     verdict="warning"

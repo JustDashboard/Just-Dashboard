@@ -61,7 +61,15 @@ test("an unreadable update report is an error in the queue and the Updates view"
   )
   await page.goto("/packages")
   await expect(page.getByRole("row", { name: /nginx/ }).first()).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Upgrade all/ })).toHaveCount(0)
+  // The line says the report failed rather than "Up to date", and offers no
+  // upgrade over a report it could not read.
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity).toContainText("Could not read updates")
+  await identity.getByRole("button", { name: "Package actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Re-read" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /^Upgrade all/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
   await page
     .getByRole("navigation", { name: "Package views" })
     .getByRole("button", { name: /^Updates/ })
@@ -344,7 +352,9 @@ for (const width of [1440, 390]) {
     await expect(identity).toContainText("index refreshed")
     await risen(page)
     // The line and the strip of views under it were already there.
-    expect((await identity.boundingBox())?.height).toBe(line?.height)
+    const landed = await identity.boundingBox()
+    expect(landed?.y).toBe(line?.y)
+    expect(landed?.height).toBe(line?.height)
     expect(await strip.boundingBox()).toEqual(views)
   })
 }
@@ -579,10 +589,8 @@ for (const [manager, text] of [
       route.fulfill({ json: { ...inventory, manager } }),
     )
     await page.goto("/packages")
-    await page
-      .getByRole("button", { name: /^Upgrade all/ })
-      .first()
-      .click()
+    await page.getByRole("button", { name: "Package actions" }).click()
+    await page.getByRole("menuitem", { name: /^Upgrade all/ }).click()
     const dialog = page.getByRole("dialog", { name: "Upgrade all packages", exact: true })
     await expect(dialog).toContainText(text)
     await expect(dialog).not.toContainText(
