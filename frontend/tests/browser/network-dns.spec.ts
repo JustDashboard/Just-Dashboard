@@ -109,7 +109,7 @@ async function holdResolver(page: Page) {
 }
 
 test.describe("DNS", () => {
-  test("opens on the resolver's identity line and the chain, with no tile row", async ({
+  test("opens on the resolver's identity line and the chain in words, with no tile row", async ({
     page,
   }) => {
     await open(page, "/network/dns")
@@ -122,12 +122,11 @@ test.describe("DNS", () => {
     await expect(identity.getByRole("button", { name: "Resolve a name" })).toBeVisible()
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
-    // The cache share and the lookups are on the resolver's node.
+    // The chain is said as lines: what programs ask, then each upstream. No
+    // wiring picture (#721); the cache share is the identity line's.
     const chain = page.getByRole("region", { name: "Resolver chain" })
-    await expect(chain.locator("[data-slot=wire-flow]")).toBeVisible()
-    await expect(chain.locator("[data-slot=dns-resolver-readings]")).toHaveText(
-      "78% from cache9,631 lookups",
-    )
+    await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+    await expect(chain.getByText("Programs on this server")).toBeVisible()
     await expect(chain.getByText("MagicDNS")).toBeVisible()
     await expect(chain.getByText("in use").first()).toBeVisible()
     await expect(

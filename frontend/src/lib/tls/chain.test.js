@@ -88,26 +88,23 @@ describe("chainNodes", () => {
     expect(nodes[5]).toMatchObject({ title: "ISRG Root X1", hint: "trusted, from the store" })
   })
 
-  test("a certificate in its renewal window is amber and its wire too", () => {
+  test("a certificate in its renewal window is amber", () => {
     const leaf = chainNodes(
       { ...scan, certificate: { ...scan.certificate, daysLeft: 9, expiring: true } },
       now,
     )[3]
     expect(leaf.tone).toBe("warning")
-    expect(leaf.wire.tone).toBe("warning")
   })
 
-  test("an incomplete chain draws the missing intermediate on a dashed amber line", () => {
+  test("an incomplete chain says the missing intermediate in amber", () => {
     const nodes = chainNodes({ ...scan, chainComplete: false, chain: [scan.chain[0]] }, now)
     const missing = nodes.find((n) => n.kind === "intermediate")
     expect(missing).toMatchObject({ title: "not sent", tone: "warning" })
-    expect(missing.wire).toEqual({ tone: "warning", dashed: true })
   })
 
   test("an untrusted chain ends on a red root", () => {
     const root = chainNodes({ ...scan, trusted: false, trustPath: undefined }, now).at(-1)
     expect(root).toMatchObject({ title: "ISRG Root X1", tone: "danger", hint: "not trusted" })
-    expect(root.wire.dashed).toBe(true)
   })
 
   test("a stale file is said on the proxy and turns it amber", () => {
@@ -161,7 +158,6 @@ describe("failureNodes", () => {
       ["Port 443", "refused", "danger"],
       ["Handshake", "—", "neutral"],
     ])
-    expect(nodes[3].wire.dashed).toBe(true)
   })
 })
 

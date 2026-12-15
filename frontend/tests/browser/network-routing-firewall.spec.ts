@@ -43,8 +43,11 @@ test("the reply decision names the kernel's table and the evaluated rule, and sa
   })
   await page.goto("/network/routing")
   await loaded(page)
-  await expect(page.getByText("5270 · your replies (evaluated)")).toBeVisible()
-  await expect(page.getByText("table 52 · answers you (kernel)")).toBeVisible()
+  // The rule the evaluation reached is the lit row; the answer names the table.
+  const answering = page.locator("[data-answers]")
+  await expect(answering).toHaveCount(1)
+  await expect(answering).toContainText("5270")
+  await expect(answering).toContainText("your replies (evaluated)")
   const answer = page.locator('[data-slot="route-answer"]')
   await expect(answer).toContainText("table from the kernel, rule evaluated")
   await page.getByRole("button", { name: "How the highlight was decided" }).focus()
@@ -68,7 +71,9 @@ test("the reply decision names the kernel's table and the evaluated rule, and sa
   })
   await page.reload()
   await loaded(page)
-  await expect(page.getByText("table 52 · answers you (kernel)")).toBeVisible()
+  // No rule is named, so the rule that looks up table 52 is lit for the table.
+  await expect(answering).toHaveCount(1)
+  await expect(answering).toContainText("answers you (kernel)")
   await expect(page.getByText(/your replies \(/)).toHaveCount(0)
   await expect(answer).toContainText("table from the kernel, rule not named")
   await page.getByRole("button", { name: "How the highlight was decided" }).focus()
@@ -392,8 +397,8 @@ test("forwarding shows its measured health and how Docker was counted", async ({
   })
   await page.goto("/network/routing?tab=forwarding")
   await loaded(page)
-  // The measured reading is on the picture's family; what was a footnote is behind its row's mark.
-  await expect(page.getByText("Forwarding traffic", { exact: true })).toBeVisible()
+  // The measured reading is on the family's row; what was a footnote is behind its row's mark.
+  await expect(page.getByText(/Forwarding traffic/).first()).toBeVisible()
   await expect(page.getByText(/43 datagrams\/s over 15s/)).toBeVisible()
   await expect(page.getByText("Some devices do not forward")).toBeVisible()
   await expect(page.getByText(/not from wg0/)).toBeVisible()

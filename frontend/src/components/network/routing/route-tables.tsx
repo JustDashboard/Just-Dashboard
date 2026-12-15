@@ -407,7 +407,8 @@ function RowVerbs({
 
 /**
  * The policy rules, framed as a table, in the order the kernel asks them:
- * both families and the kernel's own rule 0, which the picture leaves out.
+ * both families and the kernel's own rule 0, which the decision above leaves
+ * out.
  * Only the dashboard's own (priorities 10000–19999) can be removed.
  */
 export function RulesTable({

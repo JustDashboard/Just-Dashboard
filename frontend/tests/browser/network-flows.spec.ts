@@ -47,12 +47,12 @@ test("history stays opt-in: off and empty, the page is what recording would keep
   await expect(off).toContainText(
     "Recording has not been enabled, so no contact or bandwidth conclusion can be drawn.",
   )
-  // The picture says what would be sampled and kept, and nothing is given a figure.
-  const picture = page.locator('[data-slot="wire-flow"]')
-  await expect(picture.getByRole("region", { name: "Sampled" })).toContainText("This server")
-  await expect(picture.getByRole("region", { name: "Kept" })).toContainText(
-    "a row for each socket and hour",
-  )
+  // The lines say what would be kept, and nothing is given a figure (a wiring picture of what
+  // would be sampled and kept until 0.9.3, #721).
+  await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
+  const kept = page.locator('[data-slot="flows-kept"]')
+  await expect(kept).toContainText("a row for each socket and hour")
+  await expect(kept).toContainText("None kept")
   await expect(page.getByRole("region", { name: "Socket hours" })).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Recorded hours" })).toHaveCount(0)
   // What the record cannot say and the observer's own state are a view each.
@@ -200,7 +200,7 @@ test("erasing the record is reviewed first", async ({ page }) => {
   expect(mutations[0]).toMatchObject({ method: "DELETE", path: "/network/flows/history" })
 })
 
-test("the page is three views in the address, and a node of the picture opens its view", async ({
+test("the page is three views in the address, and a line of what is kept opens its view", async ({
   page,
 }) => {
   await install(page, [], recordingReport)
@@ -232,19 +232,14 @@ test("the page is three views in the address, and a node of the picture opens it
   await expect(page.getByRole("region", { name: "Latest native sample" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Measurement boundaries" })).toBeVisible()
 
-  // The picture is the same in every view, and its nodes are the way between them.
-  const picture = page.locator('[data-slot="wire-flow"]')
-  await picture.getByRole("button", { name: "Go to the recorded hours" }).click()
+  // What is kept is the same in every view, and its lines are the way between them.
+  const kept = page.locator('[data-slot="flows-kept"]')
+  await kept.getByRole("button", { name: "Go to the recorded hours" }).click()
   await expect(page).toHaveURL(/\/network\/flows$/)
   await expect(page.getByRole("region", { name: "Recorded hours" })).toBeInViewport()
-  await picture.getByRole("button", { name: "Go to the kernel observer" }).click()
+  await kept.getByRole("button", { name: "Go to the kernel observer" }).click()
   await expect(page).toHaveURL(/\/network\/flows\?tab=observer$/)
   await expect(page.getByRole("region", { name: "Kernel packet observer" })).toBeVisible()
-  await picture
-    .getByRole("button", { name: /^Go to the latest sample of / })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/\/network\/flows\?tab=sample$/)
 
   // The address opens on the view it names, and a name that is none opens the hours.
   await page.goto("/network/flows?tab=sample")
@@ -325,10 +320,6 @@ test("the latest sample reads each source on a line", async ({ page }) => {
   await expect(source).toContainText("observed")
   await expect(source.getByRole("cell").nth(2)).toHaveText("11")
   await expect(source.getByRole("cell").nth(3)).toHaveText("3")
-  // The picture draws the same source, wired to the recorder.
-  await expect(
-    page.locator('[data-slot="wire-flow"]').getByRole("region", { name: "Sampled" }),
-  ).toContainText("11 TCP · 3 UDP")
 })
 
 test.describe("mobile socket evidence", () => {
@@ -467,7 +458,12 @@ test("retained partial attachments survive a failed stop and offer a truthful re
   ).toBeVisible()
   await page.getByRole("button", { name: "Review observer stop" }).click()
   await page.getByRole("button", { name: "Stop observer", exact: true }).click()
-  await expect(page.getByText("Partial observer coverage", { exact: true })).toBeVisible()
+  // The kept lines over the views say the state too; this is the observer's own.
+  await expect(
+    page
+      .getByLabel("Kernel packet observer", { exact: true })
+      .getByText("Partial observer coverage", { exact: true }),
+  ).toBeVisible()
   await expect(page.getByText("Owned attachments remain.", { exact: false })).toBeVisible()
   await expect(
     page.getByText("Detach failed; owned links remain Inspect observer state before trying again."),
@@ -576,7 +572,12 @@ test("interrupted restart needs a new explicit opt-in and historical IDs do not 
   })
   await page.goto("/network/flows?tab=observer")
   await loaded(page)
-  await expect(page.getByText("Previous observer interrupted", { exact: true })).toBeVisible()
+  // The kept lines over the views say the state too; this is the observer's own.
+  await expect(
+    page
+      .getByLabel("Kernel packet observer", { exact: true })
+      .getByText("Previous observer interrupted", { exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole("button", { name: "Review observer activation" })).toBeEnabled()
   await expect(page.getByRole("button", { name: "Review observer stop" })).toHaveCount(0)
   expect(mutations).toEqual([])
@@ -648,25 +649,23 @@ for (const width of [1280, 390]) {
     })
     await page.goto("/network/flows")
     const identity = page.getByRole("region", { name: "About socket history" })
-    const picture = page.locator('[data-slot="wire-flow"]')
+    const kept = page.locator('[data-slot="flows-kept"]')
     const table = page.getByRole("region", { name: "Socket hours" })
-    await expect(picture.locator('[data-slot="skeleton"]').first()).toBeVisible()
-    // The waiting picture is the shared one's own, not grey nodes of this page's.
-    await expect(picture).toHaveAttribute("data-loading", "true")
+    await expect(kept).toHaveAttribute("data-loading", "true")
     const before = {
       identity: await top(page, identity),
-      picture: await top(page, picture),
+      kept: await top(page, kept),
       table: await top(page, table),
     }
     release()
     await loaded(page)
     const after = {
       identity: await top(page, identity),
-      picture: await top(page, picture),
+      kept: await top(page, kept),
       table: await top(page, table),
     }
     expect(after.identity).toEqual(before.identity)
-    expect(after.picture).toEqual(before.picture)
+    expect(after.kept).toEqual(before.kept)
     expect(after.table.y).toBe(before.table.y)
   })
 }

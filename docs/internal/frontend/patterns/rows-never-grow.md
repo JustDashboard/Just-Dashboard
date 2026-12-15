@@ -15,7 +15,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 | `Row`, a thing you read | one pitch, with or without its second line reserved by the list | `components/row-list.tsx` |
 | `RailRow` | 48px (`railRowClass`) | `components/rail.tsx` |
 | A table row | one line; a cell truncates, it does not wrap | `components/ui/table.tsx` |
-| `ReadingLine` | `readingLineHeight` | `components/reading-line.tsx` |
+| `ReadingLine` | `readingLineHeight`, each of its rows one line tall whatever it holds (an address in the mono face grew a row a pixel) | `components/reading-line.tsx` |
 
 ## Where the rest goes
 
