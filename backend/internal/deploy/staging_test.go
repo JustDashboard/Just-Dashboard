@@ -195,6 +195,13 @@ func TestStagingCopiesSecretsOnlyWhenAskedAndRefusesWhatCannotRunTwice(t *testin
 // imageID, the way a successful staging run leaves it.
 func stagedRelease(t *testing.T, f *releaseStoreFixture, staging int64, imageID string) *ReleaseWithArtifacts {
 	t.Helper()
+	return stagedReleaseBuilt(t, f, staging, imageID, PreparedBuild{Method: BuildDockerfile, Dockerfile: "Dockerfile"})
+}
+
+// stagedReleaseBuilt is stagedRelease with the build's own record, which a
+// promotion reads what the image leaves out from (promotion_fit.go).
+func stagedReleaseBuilt(t *testing.T, f *releaseStoreFixture, staging int64, imageID string, prepared PreparedBuild) *ReleaseWithArtifacts {
+	t.Helper()
 	ctx := context.Background()
 	run, _, err := f.runs.Enqueue(ctx, RunRequest{
 		ProjectID: f.projectID, EnvironmentID: staging, Operation: OperationDeploy, Trigger: TriggerManual,
@@ -221,7 +228,7 @@ func stagedRelease(t *testing.T, f *releaseStoreFixture, staging int64, imageID 
 	})
 	release, err := f.runs.CreateCandidateRelease(ctx, *claimed, lease.Token, CandidateReleaseInput{
 		Artifacts:       []ReleaseArtifactInput{imageArtifact(image, PreparedBuild{Method: BuildDockerfile})},
-		Prepared:        PreparedBuild{Method: BuildDockerfile, Dockerfile: "Dockerfile"},
+		Prepared:        prepared,
 		RuntimeSnapshot: snapshot, RuntimeDigest: digestBytes(snapshot),
 	})
 	if err != nil {

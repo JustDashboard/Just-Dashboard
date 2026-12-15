@@ -205,10 +205,10 @@ type ImageScan struct {
 	NewerBase   bool `json:"newerBase"`
 	Rebuildable bool `json:"rebuildable"`
 	// Origins counts every finding by whose it is (imagescan.OriginApp,
-	// OriginDevelopment, OriginBase), and Actionable the fixable ones the
-	// reader can do something about: an upgrade of the application's own
-	// package, or a rebuild that picks up a fix. The rest is a development
-	// tool's, or a base's that has no newer image yet.
+	// OriginStart, OriginDevelopment, OriginBase), and Actionable the
+	// fixable ones the reader can do something about: an upgrade of the
+	// application's own package, or a rebuild that picks up a fix. The rest
+	// is a tool's, or a base's that has no newer image yet.
 	Origins     map[string]imagescan.Counts `json:"origins"`
 	Actionable  imagescan.Counts            `json:"actionable"`
 	RequestedAt *time.Time                  `json:"requestedAt,omitempty"`
@@ -601,7 +601,7 @@ func (s *OrchestrationStore) FinishImageScan(ctx context.Context, releaseID int6
 // originCounts counts findings by whose they are, every origin present.
 func originCounts(findings []imagescan.Finding) map[string]imagescan.Counts {
 	out := map[string]imagescan.Counts{
-		imagescan.OriginApp: {}, imagescan.OriginDevelopment: {}, imagescan.OriginBase: {},
+		imagescan.OriginApp: {}, imagescan.OriginStart: {}, imagescan.OriginDevelopment: {}, imagescan.OriginBase: {},
 	}
 	for _, finding := range findings {
 		origin := imagescan.FindingOrigin(finding)
@@ -678,7 +678,7 @@ func scanImageScan(row interface{ Scan(...any) error }) (*ImageScan, error) {
 	scan.Summary.Truncated = truncated != 0
 	if _, ok := recorded[imagescan.OriginApp]; ok {
 		scan.Origins = map[string]imagescan.Counts{}
-		for _, origin := range []string{imagescan.OriginApp, imagescan.OriginDevelopment, imagescan.OriginBase} {
+		for _, origin := range []string{imagescan.OriginApp, imagescan.OriginStart, imagescan.OriginDevelopment, imagescan.OriginBase} {
 			scan.Origins[origin] = recorded[origin]
 		}
 	}

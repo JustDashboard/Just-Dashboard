@@ -611,6 +611,22 @@ type BuildPlanConfig struct {
 	// the build (build_node_typecheck.go), set by PrepareWithin; it is never
 	// stored with the plan.
 	typeCheckBeside bool
+	// appMount is a volume target the runtime mounts at or under /app, set
+	// by the executor from the runtime plan; it is never stored with the
+	// plan. A Next.js standalone server runs from .next/standalone, where
+	// a relative path into that volume would miss it (planNodeServing).
+	// For a staging or preview build it is also one of the environments the
+	// image can be promoted into (promotion_fit.go).
+	appMount string
+	// appMountPromoted says appMount is a promotion target's volume rather
+	// than this environment's own, for the plan's note.
+	appMountPromoted bool
+	// promotedTasks are the commands of the release tasks that run in the
+	// image in the environments it can be promoted into, set by the executor
+	// and never stored: a promotion runs the target's release tasks in this
+	// image, so the build keeps their tools as it keeps its own
+	// (promotion_fit.go).
+	promotedTasks []string
 }
 
 // BuildSecretConfig names a variable and the reviewed recipe stages in which

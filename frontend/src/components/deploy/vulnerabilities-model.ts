@@ -86,12 +86,13 @@ export function countsLine(counts: VulnerabilityCounts, floor: VulnerabilitySeve
 export function originOf(finding: VulnerabilityFinding): VulnerabilityOrigin {
   if (finding.origin) return finding.origin
   if (finding.fromBase) return "base"
+  if (finding.dependency === "start") return "start"
   if (finding.dependency === "development") return "development"
   return "app"
 }
 
 /** The report's sections, in the order a reader owns them. */
-export const ORIGINS: VulnerabilityOrigin[] = ["app", "development", "base"]
+export const ORIGINS: VulnerabilityOrigin[] = ["app", "start", "development", "base"]
 
 /** The fixable findings at or above the floor that an upgrade or a rebuild fixes. */
 export function actionableFindings(scan: ImageScan) {
@@ -128,6 +129,7 @@ export function originParts(scan: ImageScan) {
   const base = bases.length === 1 ? `the ${bases[0]} base image` : "the base images"
   const words: Record<VulnerabilityOrigin, string> = {
     app: "your app's packages",
+    start: "tools the start command runs",
     development: "development tools shipped with it",
     base,
   }
