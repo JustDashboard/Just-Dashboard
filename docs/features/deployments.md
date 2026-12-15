@@ -49,8 +49,8 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 <p align="center"><b>Delivery</b><br><sub>How releases went, release time and why releases failed</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/deployment-runtime.png"><img src="../readme/deployment-runtime.png" alt="A project drawn from its domains through its services to its data, with live usage"></a>
-<p align="center"><b>Runtime</b><br><sub>Domains, services and data, with live usage</sub></p>
+<a href="../readme/deployment-runtime.png"><img src="../readme/deployment-runtime.png" alt="A project's Runtime: its services with their release, state and usage, then live resources and charts"></a>
+<p align="center"><b>Runtime</b><br><sub>Services and storage, with live usage</sub></p>
 </td>
 </tr>
 </table>
@@ -85,7 +85,7 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 <p align="center"><b>Domains</b><br><sub>HTTPS, DNS, passwords and tunnels per domain</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/deployment-notifications.png"><img src="../readme/deployment-notifications.png" alt="Notification channels drawn as the services they reach, with their last deliveries"></a>
+<a href="../readme/deployment-notifications.png"><img src="../readme/deployment-notifications.png" alt="Notification channels as cards for the services they reach, with their last deliveries and the recent messages"></a>
 <p align="center"><b>Notifications</b><br><sub>Every channel, with its last fourteen deliveries</sub></p>
 </td>
 </tr>
