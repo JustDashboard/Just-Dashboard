@@ -148,7 +148,12 @@ export function NATList({
                   <span className="font-mono">{n.interface}</span>
                 </span>
               }
-              verb={owner ? `Open ${owner.name} on the VPN page` : `Edit ${label(n)}`}
+              // Named by the rule it shows first, then whose it is (WCAG 2.5.3).
+              verb={
+                owner
+                  ? `Open ${label(n)}, made by ${owner.name}, on the VPN page`
+                  : `Edit ${label(n)}`
+              }
               href={owner ? "/network/vpn" : undefined}
               description={
                 owner

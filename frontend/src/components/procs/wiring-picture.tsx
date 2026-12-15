@@ -2,6 +2,7 @@
 
 import { createRef, useMemo, useRef, useState, type RefObject } from "react"
 import Link from "next/link"
+import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import { WireNode } from "@/components/wire/wire"
 import { WireLane } from "@/components/wire/wire-lane"
@@ -189,8 +190,14 @@ function PictureItem({
   // link or button over its words rather than wrapping them: round them it
   // held words its name did not, and a voice user who says what they see
   // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`). The
-  // words stay readable after the press, as they are drawn.
+  // words stay readable after the press, as they are drawn. The node's
+  // eyebrow ("Runs from", "Writes to") is the first thing it shows, so a
+  // label that does not say it is led by it: "Writes to: Read its journal".
   const labelled = Boolean(node.label && (node.href || node.open))
+  const name =
+    node.label && !nameSays(node.label, node.eyebrow)
+      ? `${node.eyebrow}: ${node.label}`
+      : node.label
   const drawn = (
     <WireNode
       align={align}
@@ -220,18 +227,13 @@ function PictureItem({
         <div className={cn(box, "relative has-[>[data-slot=node-press]:hover]:bg-row-hover")}>
           {drawn}
           {node.href ? (
-            <Link
-              data-slot="node-press"
-              href={node.href}
-              aria-label={node.label}
-              className={over}
-            />
+            <Link data-slot="node-press" href={node.href} aria-label={name} className={over} />
           ) : (
             <button
               data-slot="node-press"
               type="button"
               onClick={node.open}
-              aria-label={node.label}
+              aria-label={name}
               className={over}
             />
           )}

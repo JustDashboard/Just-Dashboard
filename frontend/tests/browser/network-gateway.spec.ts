@@ -238,7 +238,7 @@ test("a firewall that will not let the gateway write says why and turns the comm
 
 test("a NAT entry the VPN page made is read-only here and leads there", async ({ page }) => {
   await open(page, "/network/gateway")
-  const owned = page.getByRole("link", { name: "Open WireGuard on the VPN page" })
+  const owned = page.getByRole("link", { name: /made by WireGuard, on the VPN page$/ })
   await expect(owned).toHaveAttribute("href", "/network/vpn")
   await expect(page.getByText("made by WireGuard wg0")).toBeVisible()
   // No switch to change it and no editor to remove it from.

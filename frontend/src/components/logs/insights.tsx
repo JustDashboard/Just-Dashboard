@@ -449,16 +449,11 @@ function Readings({
   // A press is named by the words its tile shows, in their order, then what
   // it does (WCAG 2.5.3): "Show only the errors" over "Errors 12" was not
   // found by a person who says what they see. The press lies over its tile,
-  // which is hidden behind it, so the trend is named here or it is lost.
+  // which is hidden behind it, so its words are said here. The trend draws
+  // no words, and its own name ("Errors across the window") said nothing a
+  // listener needs twice in a row.
   const said = (label: string, out: boolean, count: number, hint: string) =>
-    [
-      label,
-      out ? "—" : count > 0 ? count.toLocaleString("en-US") : "None",
-      banded && !out ? `${label} across the window` : "",
-      hint,
-    ]
-      .filter(Boolean)
-      .join(" ")
+    `${label} ${out ? "—" : count > 0 ? count.toLocaleString("en-US") : "None"}, ${hint}`
 
   return (
     <StatGrid columns={whoFacet ? 5 : 4} dense className="shrink-0 border-b border-hairline">

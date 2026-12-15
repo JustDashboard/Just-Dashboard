@@ -595,6 +595,45 @@ async function serious(page: Page): Promise<Violation[]> {
   }))
 }
 
+/**
+ * The presses laid over their words (`ChoiceRow`, `RankList`, a wiring
+ * picture's node) whose name leaves out the first words they lie over: the
+ * thing's own name, as "ens3" is in "ens3 bridge". Axe cannot see these: an
+ * empty link has no content to compare its name with, so a row named "Open
+ * Traffic" over "Requests" passed it while a person who says "Requests" was
+ * not understood (WCAG 2.5.3). The rest of the words under a press (a `Tag`,
+ * a port) may stay out of its name; the first run may not.
+ */
+async function unspoken(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    const says = (name: string[], run: string[]) =>
+      run.length === 0 ||
+      name.some((_, at) => run.every((word, offset) => name[at + offset] === word))
+    const presses = document.querySelectorAll(
+      "[data-slot=choice-press], [data-slot=rank-press], [data-slot=node-press]",
+    )
+    const found: string[] = []
+    for (const press of presses) {
+      const holder = press.parentElement
+      if (!holder) continue
+      const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT)
+      let first = ""
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (press.contains(node)) continue
+        const text = node.textContent?.trim() ?? ""
+        if (words(text).length > 0) {
+          first = text
+          break
+        }
+      }
+      const name = press.getAttribute("aria-label") ?? ""
+      if (!says(words(name), words(first))) found.push(`"${name}" over "${first}"`)
+    }
+    return found
+  })
+}
+
 /** How many of each element fail each rule. */
 function tally(found: Violation[]) {
   const counts = new Map<string, Map<string, number>>()
@@ -665,6 +704,7 @@ async function gate(page: Page, key: string, url: string) {
       .filter((entry) => entry.found > entry.known)
   })
   expect(fresh, `serious or critical axe violations on ${url}`).toEqual([])
+  expect(await unspoken(page), `presses on ${url} not named by the words they lie over`).toEqual([])
   const fixed = gone()
   expect(
     fixed.map(

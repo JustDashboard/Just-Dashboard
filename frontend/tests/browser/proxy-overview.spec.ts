@@ -316,11 +316,11 @@ test("on a phone a card says its state under its name, and nothing runs off the 
   // the page that reads it.
   const cardsOfLogs = logs(page).locator("[data-slot=choice-row]")
   await expect(logs(page).locator("[data-slot=pane]")).toHaveCount(0)
-  await expect(cardsOfLogs.getByRole("link", { name: "Open Traffic" })).toHaveAttribute(
+  await expect(cardsOfLogs.getByRole("link", { name: "Open Requests in Traffic" })).toHaveAttribute(
     "href",
     "/proxy/traffic",
   )
-  await expect(cardsOfLogs.getByRole("link", { name: "Open the error logs" })).toHaveAttribute(
+  await expect(cardsOfLogs.getByRole("link", { name: "Open Errors in Traffic" })).toHaveAttribute(
     "href",
     "/proxy/traffic?tab=errors",
   )

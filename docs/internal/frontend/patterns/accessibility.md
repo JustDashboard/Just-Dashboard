@@ -56,7 +56,7 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
 
 - **Visible words are the name.** A control that shows words is named by them, or by a name that
   starts with them: "Operator, admin, account menu", "2 updates available, only those images",
-  "Errors 12 3% of lines, show only the errors". A press whose words are a short label of its own
+  "Errors 12, 3% of lines, show only the errors". A press whose words are a short label of its own
   ("compose" on an event's source) keeps them as its name and says what it does after them, in an
   `sr-only` span. An `aria-label` that says something else
   breaks speech input, which presses what it reads (2.5.3).
@@ -213,7 +213,7 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
 | `tests/browser/touch-targets.spec.ts`, `touch-targets-pages.spec.ts` | press boxes, and that none is cut or leaves its scroller |
 | `tests/browser/design-system.spec.ts` | the inks' contrast, hover, selection and focus as three marks, row actions without a pointer, reduced motion, one register a page, a settings page's heading levels |
 | unit tests of the components | `SortHead`'s `aria-sort`, `PaneBar`'s roles, the single-key guard (`lib/keys`) |
-| `tests/browser/axe-gate.spec.ts` | no serious or critical axe violation on every fixture route, at 1440 and on a touch phone, less the elements `axe-known.ts` lists by route and rule, each named by its tag and `aria-label` with how many of it there are, and each rule with its finding. Its rule set is axe's defaults with AAA contrast and 2.5.8 target size off: target size is held as the 44px press box by the touch-target specs. Every node axe reports is compared, so a new element failing a rule a route already has in the list fails the gate, and an element fixed while still listed fails it until its line comes out or its count comes down. The list has been empty since 14 Dec 2026 (#728): a new finding is fixed, not listed. |
+| `tests/browser/axe-gate.spec.ts` | no serious or critical axe violation on every fixture route, at 1440 and on a touch phone, less the elements `axe-known.ts` lists by route and rule, each named by its tag and `aria-label` with how many of it there are, and each rule with its finding. Its rule set is axe's defaults with AAA contrast and 2.5.8 target size off: target size is held as the 44px press box by the touch-target specs. Every node axe reports is compared, so a new element failing a rule a route already has in the list fails the gate, and an element fixed while still listed fails it until its line comes out or its count comes down. The list has been empty since 14 Dec 2026 (#728): a new finding is fixed, not listed. Axe cannot hold a press laid over its words to them (an empty link has no content to compare), so the gate also reads every `choice-press`, `rank-press` and `node-press` itself and fails one whose name leaves out the first words it lies over: "Open Traffic" over "Requests". |
 
 What no check sees is review: whether a name says what the control does, whether a change is worth
 announcing, and whether the order a keyboard meets things in is the order they are read in.
