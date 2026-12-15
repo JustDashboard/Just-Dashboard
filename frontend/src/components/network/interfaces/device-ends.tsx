@@ -9,6 +9,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { LinkGlyph, linkProduct } from "@/components/network/marks"
 import { deviceHref, deviceEnds, type DeviceTab, type EndNode } from "./device-facts"
+import { nameSays } from "@/lib/label-words"
 
 /** A side says this many ends and folds the rest into one line. */
 const DRAWN = 5
@@ -42,18 +43,24 @@ export function DeviceEnds({
     const other = described.device ? byName.get(described.device) : undefined
     const inside = described.namespace
     const href = described.device ? deviceHref(described.device) : described.href
+    // The line's press lies over its eyebrow ("VLAN 30", "Answers at"), the
+    // first words it shows, so a label that does not say it is led by it
+    // (WCAG 2.5.3): a voice user says what they see.
+    const said = (label: string) =>
+      nameSays(label, described.eyebrow) ? label : `${described.eyebrow}: ${label}`
     const press = inside
       ? {
           onPress: () => onOpenNamespace(inside.kind, inside.name),
-          label:
+          label: said(
             inside.kind === "named"
               ? `Open namespace ${inside.name}`
               : `Open ${inside.name}’s namespace`,
+          ),
         }
       : !href && described.tab
-        ? { onPress: () => onTab(described.tab!), label: `${link.name}’s addresses` }
+        ? { onPress: () => onTab(described.tab!), label: said(`${link.name}’s addresses`) }
         : href
-          ? { href, label: described.device ? `Open ${described.device}` : undefined }
+          ? { href, label: described.device ? said(`Open ${described.device}`) : undefined }
           : {}
     return (
       <ReadingLine

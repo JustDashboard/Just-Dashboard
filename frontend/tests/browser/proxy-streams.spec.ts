@@ -1685,8 +1685,12 @@ test("each stream says what nginx does with it, worst first, with where to look"
   // Two stop every reload on the host, then one that forwards nothing, one
   // another stream shadows, and the one that is fine.
   await expect(cards).toHaveCount(5)
+  // The press is an empty link laid over the title, so the name is the
+  // title's own words beside it.
   const names = await cards.evaluateAll((rows) =>
-    rows.map((row) => row.querySelector("a")?.textContent?.trim()),
+    rows.map((row) =>
+      row.querySelector("[data-slot=choice-press]")?.previousElementSibling?.textContent?.trim(),
+    ),
   )
   expect(names).toEqual(["cache", "web", "quiet", "zz-copy", "db"])
 

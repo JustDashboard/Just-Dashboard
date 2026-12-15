@@ -603,8 +603,9 @@ async function serious(page: Page): Promise<Violation[]> {
  * content to compare its name with, so a row named "Open Traffic" over
  * "Requests" passed it while a person who says "Requests" was not understood
  * (WCAG 2.5.3). A press is one of these when it is empty, named, and drawn
- * out of the flow over its holder at more than a pixel, so a form's
- * `sr-only` submit is not. The rest
+ * out of the flow over its holder at more than a pixel, and only the words
+ * it is drawn over are read, so a form's `sr-only` submit and a rail's edge
+ * toggle are not. The rest
  * of the words under a press (a `Tag`, a port) may stay out of its name; the
  * first run may not, and on a wiring node neither may the title after its
  * eyebrow ("Writes to", then "The journal"), which is what tells one node
@@ -630,9 +631,21 @@ async function unspoken(page: Page): Promise<string[]> {
       if (!holder) continue
       const runs: string[] = []
       const wanted = press.getAttribute("data-slot") === "node-press" ? 2 : 1
+      const box = press.getBoundingClientRect()
+      // Only words the press is drawn over: a rail's edge toggle sits beside
+      // the sidebar's words, not on them.
+      const under = (node: Node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const at = range.getBoundingClientRect()
+        // Where the words start: a truncated title runs on past the press.
+        const x = at.left + Math.min(1, at.width / 2)
+        const y = at.top + at.height / 2
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+      }
       const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (press.contains(node) || !node.parentElement?.checkVisibility()) continue
+        if (press.contains(node) || !node.parentElement?.checkVisibility() || !under(node)) continue
         const text = node.textContent?.trim() ?? ""
         if (words(text).length === 0) continue
         runs.push(text)
