@@ -465,21 +465,13 @@ test("a decision's address is read whole: IPv4 on one line at a phone's width, I
       })
       expect(await v4.count()).toBeGreaterThan(8)
       expect(new Set(await rowHeights(v4)).size).toBe(1)
-      const lines = () =>
-        decisions
-          .locator("[data-decision] td:first-child > span:first-child")
-          .evaluateAll((spans) =>
-            spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
-          )
-      // Polled: once in CI (#749, a run whose change reached no page here) an
-      // address read as two lines in a frame the table was still settling in,
-      // and passed on the retry; the rule is about the table at rest.
-      await expect
-        .poll(async () =>
-          (await lines()).filter(([text]) => !/[:/]/.test(text)).every(([, n]) => n === 1),
+      const lines = await decisions
+        .locator("[data-decision] td:first-child > span:first-child")
+        .evaluateAll((spans) =>
+          spans.map((span) => [span.textContent!, span.getClientRects().length] as const),
         )
-        .toBe(true)
-      expect((await lines()).find(([text]) => text === wide)![1]).toBeGreaterThan(1)
+      expect(lines.filter(([text]) => !/[:/]/.test(text)).every(([, n]) => n === 1)).toBe(true)
+      expect(lines.find(([text]) => text === wide)![1]).toBeGreaterThan(1)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   }
