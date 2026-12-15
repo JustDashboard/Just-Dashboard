@@ -330,6 +330,8 @@ function ModeStrip<T extends string>({
   size,
   className,
 }: ModeProps<T>) {
+  // Phone layouts replace the navigation landmark with their bottom bar.
+  const Strip = mode === "navigation" ? "nav" : "div"
   const edge = useEdgeFade<HTMLDivElement>()
   const { ref, onScroll } = edge
   useLayoutEffect(() => {
@@ -341,9 +343,9 @@ function ModeStrip<T extends string>({
     }
   }, [value, ref, onScroll])
   return (
-    <div
+    <Strip
       {...edge}
-      role={mode === "navigation" ? "navigation" : "group"}
+      role={mode === "buttons" ? "group" : undefined}
       aria-label={label}
       className={cn(
         "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
@@ -365,7 +367,7 @@ function ModeStrip<T extends string>({
           </button>
         </ViewControl>
       ))}
-    </div>
+    </Strip>
   )
 }
 

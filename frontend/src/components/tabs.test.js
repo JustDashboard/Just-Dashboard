@@ -37,6 +37,19 @@ test("modes are pressed buttons without orphan tab panels", () => {
   expect(html).not.toContain('role="tab"')
 })
 
+test("log navigation keeps the nav element the phone layout replaces", () => {
+  const html = renderToStaticMarkup(
+    h(ViewTabs, {
+      mode: "navigation",
+      label: "Log mode",
+      views: VIEWS,
+      value: "traffic",
+      onValueChange: () => {},
+    }),
+  )
+  expect(html).toMatch(/<nav [^>]*aria-label="Log mode"/)
+})
+
 describe("a quiet tab", () => {
   test("the chosen one is a control face, with no underline", () => {
     const chosen = control(true)
