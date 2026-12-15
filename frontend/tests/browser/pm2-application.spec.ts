@@ -371,6 +371,48 @@ test("a read-only account sees no control it cannot use", async ({ page }) => {
   expect(mocks.writes).toEqual([])
 })
 
+test("the Order menu ranks applications by their total, a cluster kept together", async ({
+  page,
+}) => {
+  await mockPM2(page)
+  await page.goto("/processes/pm2")
+  const rows = page.locator("table tbody tr")
+  // Crashing first, as PM2's own list is read.
+  await expect(rows.first()).toContainText(WORKER.name)
+  await page.getByRole("button", { name: "Order: Crashing first" }).click()
+  await page.getByRole("menuitemradio", { name: "Most processor" }).click()
+  // api's two instances lead, together, then queue, then the worker at nothing.
+  await expect(rows.nth(0)).toContainText(API_0.name)
+  await expect(rows.nth(1)).toContainText(API_2.name)
+  await expect(rows.nth(2)).toContainText(QUEUE.name)
+  await expect(rows.nth(3)).toContainText(WORKER.name)
+  await page.getByRole("button", { name: "Order: Most processor" }).click()
+  await page.getByRole("menuitemradio", { name: "Crashing first" }).click()
+  await expect(rows.first()).toContainText(WORKER.name)
+})
+
+test("an application's rail keeps the list's order and its application", async ({ page }) => {
+  await mockPM2(page)
+  await page.goto("/processes/pm2")
+  await page.getByRole("button", { name: "Order: Crashing first" }).click()
+  await page.getByRole("menuitemradio", { name: "Most memory" }).click()
+  await expect(page.getByRole("button", { name: "Order: Most memory" })).toBeVisible()
+  await page.goto("/processes/pm2/api")
+  // api, then queue, then the worker that runs nothing: the menu's order, not
+  // crashing first, and the caption says so.
+  const rows = rail(page).locator("[data-slot=rail-row]")
+  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([/api/, /queue/, /worker/])
+  await expect(rail(page)).toContainText("most memory")
+
+  await page.goto("/processes/pm2")
+  await page.getByRole("button", { name: "Application: every application" }).click()
+  await page.getByRole("menuitemradio", { name: /^queue/ }).click()
+  await expect(page.locator("table tbody tr")).toHaveCount(1)
+  await page.goto("/processes/pm2/queue")
+  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([/queue/])
+  await expect(rail(page)).toContainText("1 of 3")
+})
+
 test("the list opens on PM2 with one command and the daemon's verbs in a menu", async ({
   page,
 }) => {
@@ -497,21 +539,18 @@ for (const width of [1280, 390]) {
 
       await page.goto("/processes/pm2")
       const line = page.locator("[data-slot='host-identity']")
-      const band = page.locator("[data-slot='pm2-band']")
-      await expect(band).toContainText("Reading PM2…")
+      await expect(line).toContainText("Reading its list…")
       await risen(page)
-      const loading = { line: await box(line), band: await box(band) }
+      const loading = await box(line)
       release()
       await expect(page.locator("[data-workspace-item]:visible")).toHaveCount(4)
       await risen(page)
-      const loaded = { line: await box(line), band: await box(band) }
-      expect(Math.round(loaded.line.y)).toBe(Math.round(loading.line.y))
-      // The line and the band keep their height when the applications land
-      // under them. On a phone the line's facts wrap, and the band follows.
+      const loaded = await box(line)
+      expect(Math.round(loaded.y)).toBe(Math.round(loading.y))
+      // The line keeps its height when the applications land under it. On a
+      // phone its facts wrap.
       if (width === 1280) {
-        expect(Math.round(loaded.line.height)).toBe(Math.round(loading.line.height))
-        expect(Math.round(loaded.band.y)).toBe(Math.round(loading.band.y))
-        expect(Math.round(loaded.band.height)).toBe(Math.round(loading.band.height))
+        expect(Math.round(loaded.height)).toBe(Math.round(loading.height))
       }
     })
 

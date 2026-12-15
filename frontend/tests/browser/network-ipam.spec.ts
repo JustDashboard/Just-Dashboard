@@ -80,7 +80,7 @@ const top = async (page: Page, locator: Locator) => {
   return (await locator.boundingBox())!
 }
 
-test("is named as the rail names it and keeps exact IPv6 counts on the pool's band", async ({
+test("is named as the rail names it and keeps exact IPv6 counts on the pool's line", async ({
   page,
 }) => {
   await setup(page)
@@ -92,14 +92,13 @@ test("is named as the rail names it and keeps exact IPv6 counts on the pool's ba
   await expect(identity).toContainText("1 coverage gap")
   await expect(identity).toContainText("1 pool")
   await expect(identity).toContainText("1 reservation held")
-  const band = page.getByRole("region", { name: "Shared IPv6, fd48:abcd::/48" })
-  await expect(band).toContainText("fd48:abcd::/48 → /64")
-  await expect(band).toContainText("65,535 of 65,536 free")
-  await expect(band).toContainText("Planned")
-  await expect(band).toContainText("1 block")
-  await expect(band).toContainText("1 unavailable")
+  const pool = page.getByRole("region", { name: "Shared IPv6, fd48:abcd::/48" })
+  await expect(pool).toContainText("fd48:abcd::/48 → /64")
+  await expect(pool).toContainText("65,535 of 65,536 free")
+  await expect(pool).toContainText("1 block planned")
+  await expect(pool).toContainText("1 unavailable")
   // The pool's owner is drawn as the product that holds the block.
-  await expect(band.getByRole("img", { name: "Held by Docker" })).toBeVisible()
+  await expect(pool.getByRole("img", { name: "Held by Docker" })).toBeVisible()
   const plan = page.getByRole("list", { name: "Planning reservations" }).getByRole("listitem")
   await expect(plan).toContainText("fd48:abcd::/64")
   await expect(plan).toContainText("app-private · Docker network")

@@ -6,7 +6,9 @@ import {
   pm2AppTargets,
   pm2Lead,
   pm2LegacyHref,
+  pm2AppsOrdered,
   pm2Matches,
+  pm2Ordered,
   pm2ModeWords,
   pm2Positions,
   pm2Reading,
@@ -97,13 +99,14 @@ describe("pm2LegacyHref", () => {
 })
 
 describe("pm2Matches", () => {
-  const none = { query: "", state: "", app: "" }
+  const none = { query: "", state: "" }
   test("narrows by state, by application and by what is typed", () => {
     const errored = proc({ name: "worker", status: "errored" })
     expect(pm2Matches(errored, none)).toBe(true)
     expect(pm2Matches(errored, { ...none, state: "online" })).toBe(false)
     expect(pm2Matches(errored, { ...none, state: "errored" })).toBe(true)
     expect(pm2Matches(errored, { ...none, app: "deploy/api" })).toBe(false)
+    expect(pm2Matches(errored, { ...none, app: "deploy/worker" })).toBe(true)
     expect(pm2Matches(errored, { ...none, query: " SRV/api " })).toBe(true)
     expect(pm2Matches(errored, { ...none, query: "nginx" })).toBe(false)
   })
@@ -249,5 +252,34 @@ describe("pm2AppTargets", () => {
     expect(pm2VerbWords("reload", true)).toBe("Replaces its workers one at a time.")
     expect(pm2VerbWords("reload", false)).toBe("Restarts it, with a short gap.")
     expect(pm2VerbWords("cwd", false)).toBe("")
+  })
+})
+
+describe("pm2Ordered and pm2AppsOrdered", () => {
+  // As pm2Order lists them: web's crashing instance first, then api, then web's other.
+  const listed = [
+    proc({ name: "web", id: 1, status: "errored" }),
+    proc({ name: "api", id: 2, cpu: 0 }),
+    proc({ name: "web", id: 0, cpu: 0 }),
+    proc({ name: "cron", id: 3, status: "stopped" }),
+    proc({ name: "queue", id: 4, cpu: 3, memory: 50 }),
+  ]
+  const appsOf = (rows) => [...new Set(rows.map((p) => p.name))]
+  test("the list's applications come in the rail's order, ties and all", () => {
+    for (const order of ["", "cpu", "memory"]) {
+      const rows = pm2Ordered(listed, order)
+      const rail = pm2AppsOrdered(pm2Apps(listed), order).map((app) => app.name)
+      expect(appsOf(rows)).toEqual(rail)
+    }
+  })
+  test("ranks by the application's total, a cluster together, nothing online last", () => {
+    expect(pm2Ordered(listed, "cpu").map((p) => `${p.name}#${p.id}`)).toEqual([
+      "queue#4",
+      "web#1",
+      "web#0",
+      "api#2",
+      "cron#3",
+    ])
+    expect(pm2Ordered(listed, "").map((p) => p.id)).toEqual([1, 2, 0, 3, 4])
   })
 })

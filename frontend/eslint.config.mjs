@@ -18,7 +18,6 @@ const NOT_YET = [
     why: "A file WP-45 owns in wave 5, which moves it onto the shared components on its own branch.",
     files: {
       "src/app/(dashboard)/system-users/page.tsx": ["animate-pulse-status"],
-      "src/components/bar-reading.tsx": ["sweep"],
       "src/components/database/generate/index.tsx": ["list-skeleton"],
       "src/components/database/workbench/chrome.tsx": ["container-arbitrary"],
       "src/components/deploy/build-console.tsx": ["sweep"],
