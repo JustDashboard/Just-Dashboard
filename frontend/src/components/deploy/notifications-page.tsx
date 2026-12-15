@@ -805,7 +805,7 @@ export function NotificationsPage() {
             count={
               list.length > 0 ? (
                 <>
-                  {plural(list.length, "channel")} for every project
+                  {plural(list.length, "channel")}
                   {paused > 0 && ` · ${paused} paused`}
                 </>
               ) : undefined
@@ -863,7 +863,7 @@ export function NotificationsPage() {
               ? `Edit ${editing?.name ?? "channel"}`
               : "Add channel"
         }
-        description="Choose where deployment events are delivered."
+        description="Every project's deployment events go to each channel."
         size="md"
         footer={
           issued ? (

@@ -88,7 +88,13 @@ export function DumpsLines({
           ) : undefined
         }
       >
-        {data ? <span className="font-mono">{data.dir}</span> : <NoReading>Reading…</NoReading>}
+        {/* Mono's taller ascent would grow the line box by 2px as the directory lands:
+            set on the line's top, it keeps the line the height it waited at. */}
+        {data ? (
+          <span className="align-top font-mono">{data.dir}</span>
+        ) : (
+          <NoReading>Reading…</NoReading>
+        )}
       </ReadingLine>
     </ReadingLines>
   )

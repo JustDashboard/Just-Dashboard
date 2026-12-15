@@ -129,7 +129,7 @@ export function NowBlock({
                     </span>
                     {/* Heard as "3 sessions Running a statement": the name is the words
                         seen, with the noun the figure counts (WCAG 2.5.3). */}
-                    <span className="sr-only">{count === 1 ? "session" : "sessions"}</span>
+                    <span className="sr-only">{` ${count === 1 ? "session" : "sessions"} `}</span>
                     <span className="truncate text-muted-foreground">{state.label}</span>
                   </Link>
                   {/* The line is held while nothing has been in the state a

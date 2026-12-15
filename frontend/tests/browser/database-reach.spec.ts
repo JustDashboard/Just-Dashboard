@@ -287,8 +287,8 @@ test("one address is picked from the ones this machine has, and confirmed with t
     },
   })
   await visit(page, NETWORK)
-  // This machine's own addresses are beside "This server" until it is published to anywhere.
-  await expect(facts(page)).toContainText("This server · 203.0.113.7")
+  // This machine's own addresses end the "This server" row until it is published to anywhere.
+  await expect(facts(page)).toContainText("over loopback · 203.0.113.7")
   await choice(page, "One address").click()
   const addresses = picker(page).getByRole("group", { name: "This machine's addresses" })
   await expect(addresses.getByRole("button")).toHaveCount(3)

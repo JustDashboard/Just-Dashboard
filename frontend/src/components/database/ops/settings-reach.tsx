@@ -744,17 +744,24 @@ function ReachFacts({
   const quiet = (words: React.ReactNode) => <span className="text-muted-foreground">{words}</span>
 
   return (
-    <DetailList aria-label="Who can reach it" data-slot="reach-facts" className="gap-y-2.5">
-      <Detail
-        label={
-          <>
-            This server
-            {machine.length > 0 && <span className="font-mono"> · {machine.join(", ")}</span>}
-          </>
-        }
-      >
+    <DetailList
+      aria-label="Who can reach it"
+      data-slot="reach-facts"
+      labelWidth="fixed"
+      className="gap-y-2.5"
+    >
+      {/* The machine's addresses are the value's, not the label's: a label
+          that grew as the read landed pushed every value across. */}
+      <Detail label="This server">
         Programs and linked deployments
         {quiet(remote ? " · the dashboard dials it" : " · over loopback")}
+        {machine.length > 0 &&
+          quiet(
+            <>
+              {" · "}
+              <span className="font-mono">{machine.join(", ")}</span>
+            </>,
+          )}
       </Detail>
       {!remote &&
         (listed ? (

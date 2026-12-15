@@ -219,7 +219,7 @@ export function PackageNeighbours({
       title="Where it sits"
       loading={detail ? undefined : { rows: 3 }}
       // Four rows of two lines on their hairlines: the most either list holds.
-      listClassName="lg:min-h-[15.125rem]"
+      listClassName="lg:min-h-[15.4375rem]"
       left={{
         title: "Needs",
         nodes: start,

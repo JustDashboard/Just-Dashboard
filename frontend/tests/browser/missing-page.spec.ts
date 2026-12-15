@@ -39,7 +39,8 @@ test("an address under no page offers the Overview alone", async ({ page }) => {
   await expect(state.locator("p", { hasText: "Nothing is at" })).toContainText(
     "/this-page-does-not-exist",
   )
-  await expect(state.getByRole("link", { name: /^Open / })).toHaveCount(1)
+  // No section to offer: the Overview is the one way on, and nothing else names it again.
+  await expect(state.getByRole("link", { name: /^Open / })).toHaveCount(0)
   await expect(state.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
     "data-variant",
     "default",

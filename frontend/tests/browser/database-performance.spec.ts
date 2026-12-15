@@ -1321,10 +1321,10 @@ test("the Overview lists who is connected right now as their programs, and a sta
   // The four states, each counted, and the dashboard's own read is none of them.
   const doing = now.getByRole("list", { name: "Doing" }).getByRole("link")
   await expect(doing).toHaveText([
-    /1\s*Running a statement/,
-    /1\s*Waiting on a lock/,
-    /1\s*Holding a transaction/,
-    /1\s*Connected, idle/,
+    /1\s*session\s*Running a statement/,
+    /1\s*session\s*Waiting on a lock/,
+    /1\s*session\s*Holding a transaction/,
+    /1\s*session\s*Connected, idle/,
   ])
   await now.getByRole("link", { name: "1 session Waiting on a lock" }).click()
   await expect(view(page, /^Sessions/)).toHaveAttribute("aria-pressed", "true")

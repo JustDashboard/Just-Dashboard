@@ -686,7 +686,7 @@ test("a role that may only read sees an import and can change none of it", async
   await mockImports(page, { viewer: true, imports: [record()], live: { 7: caughtUp() } })
   await visit(page, "/databases/1/import")
   const run = page.getByRole("region", { name: /→ shop_copy/ })
-  await expect(run.locator("p", { hasText: "caught up" })).toBeVisible()
+  await expect(run.locator("[data-slot=replication-facts]")).toContainText("caught up")
   await expect(run.getByRole("button", { name: "Cut over…" })).toBeDisabled()
   await expect(run.getByRole("button", { name: "Stop replicating" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "New import" })).toHaveCount(0)

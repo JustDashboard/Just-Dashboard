@@ -408,7 +408,12 @@ test("a recovery is planned by the server, runs beside it, and ends with a way i
   await expect(progress(page)).toHaveAttribute("aria-label", /succeeded$/)
   await expect(progress(page)).toContainText("Recovered to 2026-10-17T07:30:00Z")
   await expect(panel(page).getByRole("button", { name: `Open ${NEW_COPY}` })).toBeVisible()
-  const sent = server.sent.filter((one) => one.request === "POST /databases/1/pitr/restore").at(-1)
+  // The plan is asked for as a preview while the moment settles; a slow machine can send one
+  // after the press, so the recovery is the last restore that is not one.
+  const sent = server.sent
+    .filter((one) => one.request === "POST /databases/1/pitr/restore")
+    .filter((one) => !(one.body as { preview?: boolean } | undefined)?.preview)
+    .at(-1)
   expect(sent?.body).toEqual({ archiveId: 3, target: { kind: "time", time: moment.iso } })
 })
 
