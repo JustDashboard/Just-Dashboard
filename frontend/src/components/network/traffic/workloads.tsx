@@ -307,6 +307,11 @@ function ProgramReading({
           >
             {limits}
           </p>
+          {ranked.length > named.length && (
+            <span className="numeric shrink-0">
+              {plural(ranked.length - named.length, "other program")}
+            </span>
+          )}
           <Link href="/network/flows" className="shrink-0 underline underline-offset-4">
             Socket history
           </Link>
@@ -327,6 +332,7 @@ function ProgramReading({
           value: <LiveBytes value={p.rxRate + p.txRate} suffix="/s" />,
           share: moving > 0 ? (p.rxRate + p.txRate) / moving : undefined,
           title: `${p.name}: who it talks to`,
+          pressed,
           onClick: () => onOpen(pressed ? undefined : p.name),
         }
       })}

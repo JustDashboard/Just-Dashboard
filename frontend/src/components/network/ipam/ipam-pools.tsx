@@ -206,6 +206,8 @@ function PoolCard({
                 }
               >
                 {blocks(use.observedBlocks)} observed
+                {/* Said, not only tipped: a tip is out of reach on a phone. */}
+                {use.coverage !== "observed" && ", coverage unknown"}
               </span>
               {" · "}
               <span title="Planned and observed, a block both hold counted once">
