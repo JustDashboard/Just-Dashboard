@@ -1,7 +1,16 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Connection, Cpu, Database, Download, File, Layers, Pause, Play } from "@/components/icons"
+import {
+  Connection,
+  Cpu,
+  Database,
+  Download,
+  Layers,
+  ListOrdered,
+  Pause,
+  Play,
+} from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { bytes, minuteAt, percent, rate } from "@/lib/format"
 import { bucketLive, containerRateLabel, peakOf } from "@/lib/container-usage"
@@ -553,7 +562,7 @@ function Readings({
         )}
       </ReadingLine>
       <ReadingLine
-        mark={<ReadingMark glyph={File} hue={HUE.load} tone={pidsTone} />}
+        mark={<ReadingMark glyph={ListOrdered} hue={HUE.load} tone={pidsTone} />}
         name="Processes"
         trend={
           pidsTrend ??
