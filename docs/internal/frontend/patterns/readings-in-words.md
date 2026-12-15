@@ -12,7 +12,7 @@ Ask what the reader opened the page for, then put each figure in the first place
 | The figure is | It goes | With |
 | --- | --- | --- |
 | What the thing is right now (9 containers running, 2 stopped) | a fact on the identity line | `Fact` in `IdentityHeader facts` |
-| A part of the picture (what a node carries) | the node's line of detail | `WireFlow` node `hint` |
+| A part of the project Overview's chain (what a node carries) | the node's line of detail | `WireNode` `hint` |
 | A measure with a recent history | one line: a glyph on the measure's hue, the name, the reading in words, its last hour at the end | `ReadingLine` in `ReadingLines`, `ReadingMark`, `NoReading` while it waits |
 | A count that narrows the log under it | the same line, pressed | `LensReadingLine` |
 | Parts of one whole | one bar with a legend | `SplitBar` |

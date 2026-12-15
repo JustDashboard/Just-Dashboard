@@ -19,5 +19,5 @@ Rules that span components. A pattern says what a page does; the components that
 | [`live-data.md`](live-data.md) | Live, arrived, and a poll that never claims to be a socket |
 | [`read-by-shape.md`](read-by-shape.md) | A log line and a step's record are read by their shapes (§14) |
 | [`data-flow.md`](data-flow.md) | API and socket state, metrics state, confirmations and updates |
-| [`pictures-on-a-phone.md`](pictures-on-a-phone.md) | Pictures at 390 |
+| [`pictures-on-a-phone.md`](pictures-on-a-phone.md) | Mono values that wrap at their separators; how pictures read at 390 until they went (#721) |
 | [`accessibility.md`](accessibility.md) | What a keyboard and a screen reader get: landmarks, headings, names, live regions, keyboard models, press sizes |

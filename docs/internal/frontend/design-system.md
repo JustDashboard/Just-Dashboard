@@ -17,7 +17,7 @@ Dark only, three inks, colours named once in `globals.css`.
 
 Grounds, borders and hairlines instead of shadows; the frame (the rail on the window's ground, the
 page a sheet on it); a control face's one lit top pixel; which blocks are framed (tables, panes, wells);
-`WireFlow` and its loaded shape where a picture is left; the database workbench's one head; press feedback.
+the database workbench's one head; press feedback.
 [`foundations/surfaces.md`](foundations/surfaces.md#2-nothing-lifts).
 
 ## 3. One blue, three jobs

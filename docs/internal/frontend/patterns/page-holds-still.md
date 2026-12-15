@@ -18,7 +18,6 @@ Every wait is the skeleton of what is coming, at the size it will have.
 | Rows you read | `RowsSkeleton`, at a `Row`'s pitch |
 | A ranked list | `RankSkeleton` |
 | A rail | `RailGhosts`, at the 48px row |
-| A picture | `WireFlow loading`: the hub, and rows where the nodes will be |
 | A reading line | `NoReading`, at `readingLineHeight` |
 | A band | `BarReading`, which is one height loading, empty, failed and full (retiring: build no new band) |
 | A list whose length is not known | as many ghosts as it drew last time (`useViewState`), its empty note in one row's box (the Docker overview's lists) |

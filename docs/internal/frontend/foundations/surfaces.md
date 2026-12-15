@@ -285,54 +285,19 @@ size as a figure, in, Fit, tidy), the inspector's toggle and full screen floatin
 the keys as caps at the foot of the inspector, and no minimap. Below the width where a side column
 lies over the work each is one pane with a `PaneBar` (`patterns/keyboard-and-place.md`).
 
-**A picture of things wired through one hub is `WireFlow`.** Most of the pictures above have one
-shape — a column of things on the left, this server (or an engine, a tunnel, a resolver) in the middle,
-a column on the right, a line from each thing to the hub — and until 0.8.7 each drew it by hand on
-`components/wire/wire`, 250 to 500 lines apiece. `components/wire/wire-flow.tsx` draws it from data: each node is a
-mark, an eyebrow, a name and a hint, optionally a link or a button; its line is a `WireLine` whose state
-is the vocabulary above (`up` and `moving` or still, `down` dashed, `warning` amber, `danger` red, `idle`
-dashed for configured but not in use); a column has a title (and a count beside it where it is part of
-something larger), a `max` past which the rest are one "N more" tile, and what it says when it is empty;
-pointing at a node steps the rest back, keeping what `related` says travels with it. `loading` draws the
-final shape — the hub and grey rows where the nodes will go — so nothing under it moves when the data
-lands. On a phone it does one of the two things the pictures did: `stack`, the columns under their
-headings with every word and no lines, for a picture that is the only place its nodes are named (the
-Network overview, the gateway); or `marks`, a row of marks, the hub with its words under it, and a row of
-marks with the lines running down from under the words (a column with `href` keeps its heading as a
-link), for a picture a list under it names again (the proxy's alerts; Notifications and a backup
-job's page until 14 Dec 2026). The Network overview, the gateway and the firewall's inbound path draw through it
-since 0.8.7; a picture of another shape laid its nodes by hand (the routing decision's two columns;
-a project's Runtime lanes until 14 Dec 2026). No new picture of either kind is drawn since issue
-#721 (14 Dec 2026).
-
-**A picture whose nodes are not three lines says so, and still waits on `loading`.** By default
-`loading` draws rows of a grey tile beside an eyebrow, a name and a hint, each bar on its line's own
-height. That is the loaded height of a three-line node and not of any other: Socket history's nodes are a
-name and one line, an approved service on External checks carries two lines of hint, a place on
-Connections has a sparkline's box under its line, and down a phone (`marks`) the hub waited on its name
-alone, so the rows of marks stood a line or two higher until the read landed. Five Network pages drew
-grey nodes of their own for that. A column now gives its waiting rows their shape with `loadingLines`
-(`WireFlowWaiting`, one for every row or a function of the row's place): the `mark` and the `eyebrow`
-and `title` words where they are known before the read (this server's mark, "Tier 1", the three things
-the recorder keeps), `eyebrow: false` for a node that has none, `hint` as a count of lines (or
-`{ wide, narrow }` where a phone says a line more), and a `foot` for what stands under the lines at one
-size. The hub takes the same `loadingLines` for its caption, and with it a phone's rows of marks draw
-those lines too. With neither given a picture waits exactly as it did. A page never draws grey nodes
-of its own; it says how many rows (`loadingRows`, remembered from the last visit where the count is the
-server's) and what a row holds (a volume's and an image's pictures, the last two that drew their own,
-wait this way too). Wide, the hub's words hang under its mark out of the flow, so the picture
-measures what of them reaches past its own box and holds that room open under itself (`useHubRoom`):
-a page does not pad its hub for them, and a picture that already had the room is what it was.
-`LinePlaceholder` (`components/network/identity-facts.tsx`) is still the
-grey bar for a line of words outside a picture, a grey bar after a real space so the line box is the
-one the words will have, and the same file holds `IdentityFacts`, which keeps two lines' room for an
-identity line's facts on a phone, where four facts wrap and a single bar in their place did not. Those
-pictures are `marks` on a phone, since the lists under them name each node again, which is also what
-stops a stacked column growing with every source.
+**A picture of things wired through one hub was `WireFlow` (removed)** from 0.8.7 until 0.9.3: a
+column of things, a hub, a column of things, a line from each to the hub, drawn from data with a
+`loading` shape that held the page still and a phone form of marks (`WireMarks` (removed)). Every
+page that drew one lost it under issue #721, and the parts were deleted once nothing drew them; the
+project Overview's chain is laid by hand on `WireNode`, `WireMark` and `AnimatedBeam`.
+`LinePlaceholder` (`components/network/identity-facts.tsx`) is the grey bar for a line of words
+that waits, a grey bar after a real space so the line box is the one the words will have, and the
+same file holds `IdentityFacts`, which keeps two lines' room for an identity line's facts on a
+phone, where four facts wrap and a single bar in their place did not.
 
 **A section page beside Notifications reads as Notifications does.** Log drains, Secret stores, Shared
 variables and Templates each open on their list: one-line `ChoiceRow`s, or the picker's cards for
-templates. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` picture of the projects, this
+templates. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` (removed) picture of the projects, this
 server and its items; what it said that no row does is a line under the list (the projects no drain
 copies, the projects whose next run cannot read a key) or, for Templates, the chosen card's facts
 under the grid. A row's

@@ -295,7 +295,7 @@ configuration, and a draft keyed on the revision was thrown away by a save of th
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
 footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one centred
-`SettingSection` holding a `WireFlow` of what the setting carries and for whom, then a switch row a
+`SettingSection` saying in words what the setting carries and for whom, then a switch row a
 family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
 `applies="immediately"`. A switch pressed is a draft; Save turns a family on at once and asks
 before it turns one off, the bar waiting on the answer (`onSave` resolves when the confirmation
