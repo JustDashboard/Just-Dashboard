@@ -388,7 +388,7 @@ export function ServicePage() {
 /**
  * The table's list, read for the rail: the same filters and search the table
  * was left on (they are its session's), at the table's cadence and in its
- * order, failed first.
+ * order: failed first, unless its Order menu names another.
  */
 function useRail() {
   const [query, setQuery] = useSessionState(SERVICE_FILTER_KEYS.query, "")
