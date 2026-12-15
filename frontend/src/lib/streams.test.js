@@ -21,6 +21,7 @@ import {
   stateCounts,
   stateStatus,
   streamBody,
+  streamEngineReading,
   streamOutage,
   streamSpecOf,
   streamsLive,
@@ -572,5 +573,40 @@ describe("saveOutcome", () => {
       description: "No authentication. old.conf is kept as old.conf.bak.",
     })
     expect(saveOutcome(res({ reloaded: false }), false).title).toBe("replica saved, not yet live")
+  })
+})
+
+describe("streamEngineReading", () => {
+  const status = (overrides) => ({
+    included: true,
+    module: { state: "loaded", usable: true },
+    snippet: "",
+    dir: "/etc/nginx/stream.d",
+    streams: [entry({})],
+    ...overrides,
+  })
+
+  // The words the wiring picture's nginx corner said with a dot (#721).
+  test("says whether nginx reads the stream, and what in nginx stops it", () => {
+    expect(streamEngineReading(status({}), entry({}))).toEqual({ words: "Reads it" })
+    expect(streamEngineReading(status({}), entry({ paused: true }))).toEqual({
+      words: "Does not read it while it is paused",
+    })
+    expect(
+      streamEngineReading(status({ module: { state: "not-installed", usable: false } }), entry({})),
+    ).toEqual({ words: "Has no stream module", tone: "danger" })
+    expect(streamEngineReading(status({ included: false, includedIn: "http" }), entry({}))).toEqual(
+      { words: "Includes the streams inside http", tone: "danger" },
+    )
+    expect(streamEngineReading(status({ included: false }), entry({}))).toEqual({
+      words: "Does not include the streams",
+      tone: "warning",
+    })
+    expect(
+      streamEngineReading(
+        status({ included: false, includeError: "permission denied" }),
+        entry({}),
+      ),
+    ).toEqual({ words: "nginx.conf could not be read", tone: "warning" })
   })
 })

@@ -73,7 +73,8 @@ except behind the Caddy ingress: there it says "Streams need nginx" (`MissingThi
 are served by the ingress, and links to Sites, with no install offered.
 A stream's page (`/proxy/streams/<name>`, `stream-page.tsx`, with the list as a rail from `xl`,
 `stream-rail.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward on its identity line,
-what it carried as reading lines and its sessions and outcomes), Clients (with Deny or Allow),
+what it carried as reading lines, the last whether nginx reads it and from which file, and its
+sessions and outcomes), Clients (with Deny or Allow),
 Connected now, and Settings (the form as a settings column with one save bar, administrators only),
 `?tab=` in the address. The view is remembered for the visit and carried to the next stream by the
 rail and Alt+↑/↓, except Settings, which opens only from an address that names it, as a site's

@@ -154,6 +154,26 @@ test("a stream block nginx cannot read is an outage, said as one", async ({ page
 // nginx reads a file included inside http — as http — and its test refuses
 // proxy_pass there, so every reload on the host fails. Saying "nginx is not
 // reading these" beside a Reload that can only fail was the opposite of it.
+test("a stream nginx cannot read says what in nginx stops it on its Overview", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await listing(page, {
+    included: true,
+    module: moduleNotInstalled,
+    streams: [
+      {
+        ...bastion,
+        state: "not-read",
+        stateReason: "This nginx has no stream module, so it cannot read a stream.",
+      },
+    ],
+  })
+  await page.goto("/proxy/streams/bastion")
+  const engine = page.locator("[data-slot='reading-line']").filter({ hasText: /^nginx/ })
+  await expect(engine).toContainText("Has no stream module")
+  await expect(engine.getByText("Has no stream module")).toHaveClass(/text-destructive/)
+  await expect(engine).toContainText("/etc/nginx/streams/bastion.conf")
+})
+
 test("the streams tool retains native invalid-configuration feedback", async ({ page }) => {
   await mockProxy(page, { included: false })
   await listing(page, { included: false, includedIn: "http", streams: [bastion] })
@@ -2114,6 +2134,11 @@ test("a stream's page reads what it carried in words, with no tiles and no p-num
     .filter({ hasText: /^Session length/ })
     .getByText("9 in 10 inside 31.0 s · longest 2h 1m", { exact: true })
   await expect(length).toBeVisible()
+  // The wiring picture's nginx corner, in words (#721): whether nginx reads
+  // the stream, over the file it reads it from.
+  const engine = lines.filter({ hasText: /^nginx/ })
+  await expect(engine).toContainText("Reads it")
+  await expect(engine).toContainText("/etc/nginx/streams/postgres-replica.conf")
   // Beside the rail the readings stand in two columns, and the detail still
   // fits its line rather than being cut.
   await page.setViewportSize({ width: 1440, height: 900 })

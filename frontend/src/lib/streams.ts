@@ -350,6 +350,27 @@ export function streamOutage(status: StreamStatus): "module" | "misplaced" | nul
 }
 
 /**
+ * What nginx does with one stream, for its Overview: whether it reads the
+ * file, and if not what in nginx stops it. The wiring picture's nginx corner
+ * said this with a dot and the directory until 0.9.3 (#721); the words are
+ * the reading line's now.
+ */
+export function streamEngineReading(
+  status: StreamStatus,
+  stream: Pick<StreamEntry, "paused">,
+): { words: string; tone?: "danger" | "warning" } {
+  const outage = streamOutage(status)
+  if (outage === "module") return { words: "Has no stream module", tone: "danger" }
+  if (outage === "misplaced" && status.includedIn) {
+    return { words: `Includes the streams ${includedPlace(status.includedIn)}`, tone: "danger" }
+  }
+  if (status.includeError) return { words: "nginx.conf could not be read", tone: "warning" }
+  if (!status.included) return { words: "Does not include the streams", tone: "warning" }
+  if (stream.paused) return { words: "Does not read it while it is paused" }
+  return { words: "Reads it" }
+}
+
+/**
  * Where the directory is included instead, as a phrase: "inside http", or
  * "at the top level, outside any block" rather than "inside the top level".
  */

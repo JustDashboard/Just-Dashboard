@@ -231,7 +231,9 @@ the proxy's last pictures in 0.9.3; the stories below that describe them are his
 - **A site**: `site-route-map.tsx` (removed) is `site-route.tsx`, the visitors, the names, the engine and what
   answers behind it as reading lines in that order.
 - **Streams and a stream**: `stream-picture.tsx` (removed); each row, and a stream's identity line,
-  says its port, who may connect and where it goes.
+  says its port, who may connect and where it goes. The picture's nginx corner (its state and the
+  folder) is the Overview's last reading line: whether nginx reads the stream, or what in nginx
+  stops it, over the file it is read from (`streamEngineReading`).
 - **TLS**: `tls-chain-picture.tsx` (removed) is `tls-chain.tsx`, the steps the scan met as reading lines, each
   in its verdict's colour, the leaf's term as the line's meter.
 - **Tunnel**: the way a visitor arrives is three reading lines — Cloudflare's edge, the connector,
