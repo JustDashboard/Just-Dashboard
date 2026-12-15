@@ -148,7 +148,7 @@ describe("fixTarget", () => {
       label: "Review the storage",
     })
     expect(fixTarget(5, { kind: "review", field: "somewhere.else" })).toBe(undefined)
-    // A domain's record that saved DNS credentials can write opens its sheet.
+    // A domain's record that saved DNS credentials can write opens its page.
     expect(
       fixTarget(5, {
         kind: "dns_record",
@@ -156,7 +156,7 @@ describe("fixTarget", () => {
         value: "*.preview.example.com",
       }),
     ).toEqual({
-      href: "/deploy/5/settings/domains?record=*.preview.example.com",
+      href: "/deploy/5/settings/domains/record/*.preview.example.com",
       label: "Create the record",
     })
   })

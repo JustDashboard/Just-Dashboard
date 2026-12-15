@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Cpu, Gauge, Layers, RefreshClockwise, Warning } from "@/components/icons"
+import { Cpu, Gauge, ListOrdered, RefreshClockwise, Warning } from "@/components/icons"
 import { minuteAt, relativeTime } from "@/lib/format"
 import { containerRates } from "@/lib/container-usage"
 import type { ContainerRow } from "@/lib/metrics/range"
@@ -210,7 +210,7 @@ function UsageReadings({
           {exit ? exit.words : <NoReading>Reading its events</NoReading>}
         </ReadingLine>
         <ReadingLine
-          mark={<ReadingMark glyph={Layers} hue={HUE.load} tone={shareTone(pidsShare)} />}
+          mark={<ReadingMark glyph={ListOrdered} hue={HUE.load} tone={shareTone(pidsShare)} />}
           name="Processes"
           hint={pids !== undefined && !stats ? asOf(newest.pids) : undefined}
           trend={trend("pids", "Processes", HUE.load)}

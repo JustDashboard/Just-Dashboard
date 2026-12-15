@@ -19,7 +19,7 @@ const DRAWN = 5
  * into, the card a VLAN rides on, a bridge's ports) and what this server does
  * with it (the bridge it is a port of, what rides on it, where the server
  * answers). Every end that is a thing with a page opens it; a namespace opens
- * in its sheet, and the address opens the device's own Addresses.
+ * on its own page, and the address opens the device's own Addresses.
  *
  * A wiring picture with the device in the middle stood here until 0.9.3
  * (#721); the device's in and out are the chart under it.

@@ -20,7 +20,7 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
 import { EmptyNote, ErrorState } from "@/components/state"
-import { StatGrid, StatTile, TileBand } from "@/components/stat-tile"
+import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Status } from "@/components/status-dot"
 import { TileTrend } from "@/components/sparkline"
 import { LiveBytes, SeriesKey } from "@/components/live-figure"
@@ -83,6 +83,7 @@ export function NetworkOverview({
   containers,
   active,
   loading,
+  named,
 }: {
   /** The network as the list or the inspect has it; undefined while neither has landed. */
   network?: DockerNetwork
@@ -94,8 +95,10 @@ export function NetworkOverview({
   /** Whether the Overview is on screen, so its traffic poll and event socket run only then. */
   active: boolean
   loading: boolean
+  /** The name or id in the address, known before the network is read. */
+  named?: string
 }) {
-  if (loading || !network) return <OverviewWaiting />
+  if (loading || !network) return <OverviewWaiting named={named} />
   const addresses = addressReading(network, members)
   return (
     <div data-slot="network-overview" className={NETWORK_OVERVIEW_WAITING}>
@@ -116,9 +119,15 @@ export function NetworkOverview({
 }
 
 /**
- * In and out on the network's bridge now, each with its last two minutes, as
- * a container's Resources are drawn; and the subnet's addresses beside them
- * where that count is worth reading (`addressReading`).
+ * In and out on the network's bridge now, each a reading line with its last
+ * two minutes at its end. They were `StatTile`s, a figure over a unit; a
+ * reading page carries no row of tiles (§15 pass 2).
+ *
+ * The subnet's addresses, where that count is worth reading
+ * (`addressReading`), are a count at the head's far end beside Live. They
+ * were a third line under these two, which the waiting Overview could not
+ * reserve, since the subnet is not known until the network is read: the
+ * page grew by that line as it landed and moved Recent under the reader.
  */
 function Traffic({
   device,
@@ -132,77 +141,102 @@ function Traffic({
   const traffic = useLiveTraffic(active)
   const points = traffic.series[device]?.slice(-TREND_POINTS)
   const newest = points?.at(-1)
-  const waiting = <span className="text-muted-foreground">—</span>
   return (
     <Section
       title="Traffic"
       actions={
-        newest && !traffic.error ? (
-          <Status live tone="running" label="Live" />
-        ) : traffic.error && traffic.lastSuccess ? (
-          <Status tone="warning" label="Reconnecting…" />
-        ) : (
-          <Status tone="notice" label="Connecting…" />
-        )
+        <span className="flex min-w-0 items-center gap-4">
+          {addresses && <AddressCount addresses={addresses} />}
+          {newest && !traffic.error ? (
+            <Status live tone="running" label="Live" />
+          ) : traffic.error && traffic.lastSuccess ? (
+            <Status tone="warning" label="Reconnecting…" />
+          ) : (
+            <Status tone="notice" label="Connecting…" />
+          )}
+        </span>
       }
     >
-      <StatGrid columns={addresses ? 3 : 2} dense data-testid="network-traffic">
-        <StatTile
-          label={
-            <>
-              <SeriesKey color={RX} />
-              In
-            </>
-          }
-          value={newest ? <LiveBytes value={newest.rx} suffix="/s" /> : waiting}
+      <ReadingLines data-testid="network-traffic">
+        <ReadingLine
+          mark={null}
+          name={<TrafficKey way="in" />}
           trend={
-            // The band is kept while the first points are on their way, so
-            // the tile is its final height from the start.
-            <TileBand>
-              {points && (
-                <TileTrend
-                  values={points.map((point) => point.rx)}
-                  color={RX}
-                  label="In over the last two minutes"
-                />
-              )}
-            </TileBand>
+            points && (
+              <TileTrend
+                values={points.map((point) => point.rx)}
+                color={RX}
+                label="In over the last two minutes"
+              />
+            )
           }
-        />
-        <StatTile
-          label={
-            <>
-              <SeriesKey color={TX} />
-              Out
-            </>
-          }
-          value={newest ? <LiveBytes value={newest.tx} suffix="/s" /> : waiting}
+        >
+          {newest ? (
+            <span className="numeric">
+              <LiveBytes value={newest.rx} suffix="/s" />
+            </span>
+          ) : (
+            <NoReading>Reading the bridge</NoReading>
+          )}
+        </ReadingLine>
+        <ReadingLine
+          mark={null}
+          name={<TrafficKey way="out" />}
           trend={
-            // The band is kept while the first points are on their way, so
-            // the tile is its final height from the start.
-            <TileBand>
-              {points && (
-                <TileTrend
-                  values={points.map((point) => point.tx)}
-                  color={TX}
-                  label="Out over the last two minutes"
-                />
-              )}
-            </TileBand>
+            points && (
+              <TileTrend
+                values={points.map((point) => point.tx)}
+                color={TX}
+                label="Out over the last two minutes"
+              />
+            )
           }
-        />
-        {addresses && (
-          <StatTile
-            label="Addresses"
-            meterLabel="Addresses taken"
-            value={<span className="numeric">{addresses.taken.toLocaleString()}</span>}
-            trailing={`of ${addresses.capacity.toLocaleString()}`}
-            tone={addresses.full ? "warning" : "default"}
-            meter={(addresses.taken / addresses.capacity) * 100}
-          />
-        )}
-      </StatGrid>
+        >
+          {newest ? (
+            <span className="numeric">
+              <LiveBytes value={newest.tx} suffix="/s" />
+            </span>
+          ) : (
+            <NoReading>Reading the bridge</NoReading>
+          )}
+        </ReadingLine>
+      </ReadingLines>
     </Section>
+  )
+}
+
+/**
+ * How many of a small or nearly spent subnet's addresses are taken, as a
+ * count at the Traffic head's end: amber with its mark once four-fifths are.
+ */
+function AddressCount({ addresses }: { addresses: AddressReading }) {
+  return (
+    <span
+      className={cn(
+        "numeric flex min-w-0 items-center gap-1.5 text-hint",
+        addresses.full ? "text-warning" : "text-muted-foreground",
+      )}
+    >
+      {addresses.full && <Warning aria-hidden className="size-3.5 shrink-0" />}
+      <span className="truncate">
+        {addresses.taken.toLocaleString()} of {addresses.capacity.toLocaleString()} addresses taken
+      </span>
+    </span>
+  )
+}
+
+/**
+ * In or out's name with the key to its line at the line's end, the dot a
+ * chart's legend draws. No glyph on a mark before it: the operator had the
+ * glyph-marked reading lines taken out of this page with its picture (10 Dec
+ * 2026), so the lines here lead with their words.
+ */
+function TrafficKey({ way }: { way: "in" | "out" }) {
+  return (
+    <>
+      <SeriesKey color={way === "in" ? RX : TX} />
+      {way === "in" ? "In" : "Out"}
+    </>
   )
 }
 
@@ -216,18 +250,7 @@ function Notes({ network, addresses }: { network: DockerNetwork; addresses?: Add
   if (!names && !addresses) return null
   return (
     <ul className="flex flex-col gap-2" aria-label="Notes">
-      {names && (
-        <li className="flex items-center gap-2 text-body text-warning">
-          <Warning aria-hidden className="size-4 shrink-0" />
-          No names on the default bridge
-          <Explain label="Why members have no names here">
-            Docker&apos;s default bridge gives its containers no names to call each other by, so a
-            connection string has to carry an address, which changes when the container is
-            recreated. On a network of its own a container answers by its name, its service and any
-            alias.
-          </Explain>
-        </li>
-      )}
+      {names && <NamesNote />}
       {addresses && (
         <li
           className={cn(
@@ -241,6 +264,21 @@ function Notes({ network, addresses }: { network: DockerNetwork; addresses?: Add
         </li>
       )}
     </ul>
+  )
+}
+
+/** The default bridge's note: its members have no names to call each other by. */
+function NamesNote() {
+  return (
+    <li className="flex items-center gap-2 text-body text-warning">
+      <Warning aria-hidden className="size-4 shrink-0" />
+      No names on the default bridge
+      <Explain label="Why members have no names here">
+        Docker&apos;s default bridge gives its containers no names to call each other by, so a
+        connection string has to carry an address, which changes when the container is recreated. On
+        a network of its own a container answers by its name, its service and any alias.
+      </Explain>
+    </li>
   )
 }
 
@@ -532,23 +570,27 @@ function RecentWaiting({ rows = 3 }: { rows?: number }) {
  * The Overview while the network is read: a bridge's, the commonest shape —
  * its traffic and its recent events — so the blocks land where they stand.
  */
-function OverviewWaiting() {
+function OverviewWaiting({ named }: { named?: string }) {
   return (
     <div data-slot="network-overview" className={NETWORK_OVERVIEW_WAITING} aria-busy="true">
       <Section title="Traffic" actions={<Status tone="notice" label="Connecting…" />}>
-        <StatGrid columns={2} dense>
-          <StatTile
-            label="In"
-            value={<span className="text-muted-foreground">—</span>}
-            trend={<TileBand />}
-          />
-          <StatTile
-            label="Out"
-            value={<span className="text-muted-foreground">—</span>}
-            trend={<TileBand />}
-          />
-        </StatGrid>
+        <ReadingLines>
+          <ReadingLine mark={null} name={<TrafficKey way="in" />}>
+            <NoReading>Reading the bridge</NoReading>
+          </ReadingLine>
+          <ReadingLine mark={null} name={<TrafficKey way="out" />}>
+            <NoReading>Reading the bridge</NoReading>
+          </ReadingLine>
+        </ReadingLines>
       </Section>
+      {/* Docker's default bridge is the one network named "bridge" (Docker
+          refuses the name to any other), so its note is known from the
+          address alone and is drawn as itself while the rest is read. */}
+      {named === "bridge" && (
+        <ul className="flex flex-col gap-2" aria-label="Notes">
+          <NamesNote />
+        </ul>
+      )}
       <Section title="Recent">
         <RecentWaiting />
       </Section>

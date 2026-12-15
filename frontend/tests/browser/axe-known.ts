@@ -37,12 +37,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'button "Only the 2 images with an update"': 1,
     },
   },
-  "logs--insights": {
-    "label-content-name-mismatch": {
-      'button "Show only the errors"': 1,
-      'button "Show only the warnings"': 1,
-    },
-  },
   network__connections: {
     "label-content-name-mismatch": {
       'a "Listening ports"': 1,

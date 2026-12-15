@@ -46,10 +46,16 @@ describe("the sibling steps", () => {
   test("an item the list does not hold steps onto the list's first and last", () => {
     const opened = []
     const steps = siblingSteps(["a", "b", "c"], "z", (key) => opened.push(key))
-    steps.next.run()
-    steps.previous.run()
+    // Both are live, so the keys and the arrows reach them as the comment says.
+    expect(steps.previous.disabled).toBe(false)
+    expect(steps.next.disabled).toBe(false)
+    const commands = stepCommands("thing", steps)
+    press(commands, "ArrowDown")
+    press(commands, "ArrowUp")
     expect(opened).toEqual(["a", "c"])
-    expect(siblingSteps([], null, () => {}).next.disabled).toBe(true)
+    const none = siblingSteps([], null, () => {})
+    expect(none.next.disabled).toBe(true)
+    expect(none.previous.disabled).toBe(true)
   })
 })
 

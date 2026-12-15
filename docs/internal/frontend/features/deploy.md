@@ -105,7 +105,8 @@ it cannot be one. The words are in `templates.ts` (unit-tested). The new-project
 Build settings offer Railpack beside the recipes, a Dockerfile and a static site, with its one-line
 description, its provider (Railpack's detection unless one is chosen) and its configuration file,
 and the run page reads a Railpack prepare step as what Railpack decided — the release, the provider,
-the packages it resolved, its plan's steps and start, and the images it builds from — with
+the packages it resolved and whether it wrote a plan in one sentence (four `StatTile`s until 14 Dec
+2026, #724), then its plan's steps and start, and the images it builds from — with
 Railpack's own errors first when it refused (`run-railpack.tsx`, its words in the unit-tested
 `railpack-model.ts`; [Railpack](../../deployments/recipes.md#railpack)). Runtime settings carries the
 release container's process flags under *Inside the container* — the user it runs as, a read-only
@@ -121,8 +122,10 @@ zone and provider whose saved DNS credentials write it, and who created what is 
 when — with one button in the dry run's words, *Create the record*, *Correct the record* or *Replace
 the record* (which sends `replace`), and a refusal as a notice naming what stands in the way, under
 the records to create by hand, leading to Certificates where a saved token is the answer; a run's
-`dns_record_writable` finding offers *Create the record*, which opens the page on that sheet by
-`?record=` (`settings/dns-record-panel.tsx`, its words in the unit-tested `dns-record-model.ts`;
+`dns_record_writable` finding offers *Create the record*, which opens that record's page,
+`/deploy/<id>/settings/domains/record/<hostname>` with the project's domains as its rail (the old
+`?record=` address on Domains redirects there; `settings/dns-record-page.tsx`, its words and address
+in the unit-tested `dns-record-model.ts`;
 [DNS records](../../deployments/dns-records.md)).
 
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
@@ -243,8 +246,8 @@ CPU and process limits, the restart policy, a Shutdown section (stop signal, gra
 periods — `settings/shutdown.ts`) and the health-check editor; Settings → Storage names each
 protected volume's backup standing (`settings/volume-backup.ts`). The Runtime page's service cards carry the
 container's own Start, Stop, Restart and Pause/Resume verbs, every published port with its scope
-(`runtime-ports.tsx`) and a Details panel read from `GET /docker/containers/{id}` on open
-(`runtime-details.tsx`). The Console tab
+(`runtime-ports.tsx`); the card itself and **Open in Docker** lead to the container's page for
+everything else about it (its Details panel, a second copy of that page's facts, went in 0.9.3). The Console tab
 (`components/deploy/project-console.tsx`) embeds the Docker exec pane on the live release container
 for every non-game deployment, using automatic shell detection and the image's user, without
 `cmd` or `user` overrides (`console-session.ts`). Its toolbar contains only Terminal actions and
