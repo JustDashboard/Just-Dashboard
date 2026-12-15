@@ -348,7 +348,7 @@ func checkPreviewPromotionTargetTx(ctx context.Context, q promotionQuery, projec
 // staging, worded as a preview refusal.
 func previewImageFits(source *PromotionSource, tasks []ReleaseTaskConfig, mounts []RuntimeMount, number int) error {
 	if err := promotedImageFits(releaseNodeImageFacts(source.Release.Release), tasks, mounts,
-		fmt.Sprintf("PR #%d's preview image", number), "staging", fmt.Sprintf("build PR #%d's preview again with Rebuild without cache (a redeploy starts this same image)", number)); err != nil {
+		fmt.Sprintf("PR #%d's preview image", number), "staging", fmt.Sprintf("build PR #%d's preview again with Deploy preview, whose new build plans for staging", number)); err != nil {
 		return previewImageRefusal(number, err)
 	}
 	return nil
