@@ -2,7 +2,7 @@
 
 import { createRef, useMemo, useRef, useState, type RefObject } from "react"
 import Link from "next/link"
-import { nameSays } from "@/lib/label-words"
+import { nameSays, shownWords } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
 import { WireNode } from "@/components/wire/wire"
 import { WireLane } from "@/components/wire/wire-lane"
@@ -190,13 +190,17 @@ function PictureItem({
   // link or button over its words rather than wrapping them: round them it
   // held words its name did not, and a voice user who says what they see
   // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`). The
-  // words stay readable after the press, as they are drawn. The node's
-  // eyebrow ("Runs from", "Writes to") is the first thing it shows, so a
-  // label that does not say it is led by it: "Writes to: Read its journal".
+  // words stay readable after the press, as they are drawn. The node shows
+  // its eyebrow and then its title ("Writes to", "The journal"), and a voice
+  // user says the title, so a label that does not say both is led by them:
+  // "Writes to The journal: Read its journal". Led by the eyebrow alone, the
+  // name left out the one word on the node that told it from its neighbours.
   const labelled = Boolean(node.label && (node.href || node.open))
+  const shown = shownWords(node.title)?.trim()
+  const lead = [node.eyebrow, shown].filter(Boolean).join(" ")
   const name =
-    node.label && !nameSays(node.label, node.eyebrow)
-      ? `${node.eyebrow}: ${node.label}`
+    node.label && !nameSays(node.label, [node.eyebrow, <p key="title">{node.title}</p>])
+      ? `${lead}: ${node.label}`
       : node.label
   const drawn = (
     <WireNode

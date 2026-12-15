@@ -33,8 +33,7 @@ pull requests, a drawing with its preview.
   name, the first words the title shows (WCAG 2.5.3, label in name), because a voice user says what
   they see: "Open ens3" over "ens3" with a `bridge` tag beside it passes, and "Open Traffic" over
   "Requests" does not. Axe cannot read a name against words it is laid over, so
-  `axe-gate.spec.ts` checks the first run of words under every `choice-press`, `rank-press` and
-  `node-press` itself. A word that says more about the thing (its kind as a `Tag`, its port) may
+  `axe-gate.spec.ts` checks the first run of words under every press laid over its words itself. A word that says more about the thing (its kind as a `Tag`, its port) may
   stay out of the verb.
 - `description`: one line under the title; `columns` sets them side by side for a list read down its
   columns.

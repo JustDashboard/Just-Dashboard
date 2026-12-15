@@ -597,12 +597,19 @@ async function serious(page: Page): Promise<Violation[]> {
 
 /**
  * The presses laid over their words (`ChoiceRow`, `RankList`, a wiring
- * picture's node) whose name leaves out the first words they lie over: the
- * thing's own name, as "ens3" is in "ens3 bridge". Axe cannot see these: an
- * empty link has no content to compare its name with, so a row named "Open
- * Traffic" over "Requests" passed it while a person who says "Requests" was
- * not understood (WCAG 2.5.3). The rest of the words under a press (a `Tag`,
- * a port) may stay out of its name; the first run may not.
+ * picture's node, a `StatButton` tile, a `ReadingLine`, a backup's run) whose
+ * name leaves out the first words they lie over: the thing's own name, as
+ * "ens3" is in "ens3 bridge". Axe cannot see these: an empty link has no
+ * content to compare its name with, so a row named "Open Traffic" over
+ * "Requests" passed it while a person who says "Requests" was not understood
+ * (WCAG 2.5.3). A press is one of these when it is empty, named, and drawn
+ * out of the flow over its holder at more than a pixel, so a form's
+ * `sr-only` submit is not. The rest
+ * of the words under a press (a `Tag`, a port) may stay out of its name; the
+ * first run may not, and on a wiring node neither may the title after its
+ * eyebrow ("Writes to", then "The journal"), which is what tells one node
+ * from the next. Words the page does not draw (a phone's half of a
+ * responsive pair) are not read.
  */
 async function unspoken(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -610,25 +617,32 @@ async function unspoken(page: Page): Promise<string[]> {
     const says = (name: string[], run: string[]) =>
       run.length === 0 ||
       name.some((_, at) => run.every((word, offset) => name[at + offset] === word))
-    const presses = document.querySelectorAll(
-      "[data-slot=choice-press], [data-slot=rank-press], [data-slot=node-press]",
+    const presses = [...document.querySelectorAll("a[aria-label], button[aria-label]")].filter(
+      (press) =>
+        press.childNodes.length === 0 &&
+        getComputedStyle(press).position === "absolute" &&
+        press.checkVisibility() &&
+        press.getBoundingClientRect().width > 1,
     )
     const found: string[] = []
     for (const press of presses) {
       const holder = press.parentElement
       if (!holder) continue
+      const runs: string[] = []
+      const wanted = press.getAttribute("data-slot") === "node-press" ? 2 : 1
       const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT)
-      let first = ""
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (press.contains(node)) continue
+        if (press.contains(node) || !node.parentElement?.checkVisibility()) continue
         const text = node.textContent?.trim() ?? ""
-        if (words(text).length > 0) {
-          first = text
-          break
-        }
+        if (words(text).length === 0) continue
+        runs.push(text)
+        if (runs.length === wanted) break
       }
-      const name = press.getAttribute("aria-label") ?? ""
-      if (!says(words(name), words(first))) found.push(`"${name}" over "${first}"`)
+      const name = words(press.getAttribute("aria-label") ?? "")
+      const left = runs.filter((run) => !says(name, words(run)))
+      if (left.length > 0) {
+        found.push(`"${press.getAttribute("aria-label")}" over "${left.join('", "')}"`)
+      }
     }
     return found
   })
