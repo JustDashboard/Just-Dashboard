@@ -304,6 +304,7 @@ test("Seed data plans every table when it is chosen, parents first, and shows ea
 
   // A card of its own, beside the code generators, and nothing asked until it is chosen.
   await expect(page.getByRole("region", { name: "Data" }).getByRole("button")).toHaveCount(1)
+  // Fixed wait for a non-event: no plan is asked for before the card is chosen.
   await page.waitForTimeout(600)
   expect(sent.plans).toHaveLength(0)
   await seedCard(page).click()
@@ -373,6 +374,7 @@ test("rows, tables and a column's generator are asked for again by themselves", 
   const before = sent.plans.length
   await page.getByLabel("Rows per table").fill("0")
   await expect(page.getByText("Rows: a whole number from 1 to 10,000.")).toBeVisible()
+  // Fixed wait for a non-event: a refused number is not sent.
   await page.waitForTimeout(900)
   expect(sent.plans).toHaveLength(before)
   await page.getByLabel("Rows per table").fill("40")

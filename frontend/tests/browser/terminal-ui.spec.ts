@@ -468,6 +468,8 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
 
   const first = connections.get("window-a")![0]
   await expect.poll(() => first.sizes.length).toBeGreaterThan(0)
+  // Fixed wait for a non-event: the frame's own first measure has said its size, if it says one
+  // more.
   await page.waitForTimeout(500)
   const size = first.sizes.at(-1)
   const said = first.sizes.length
@@ -482,6 +484,7 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
   // grid it had.
   await page.setViewportSize({ width: 390, height: 420 })
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  // Fixed wait for a non-event: a hidden shell is not told the new size.
   await page.waitForTimeout(600)
   expect(first.sizes).toHaveLength(said)
   expect(first.closed).toBe(false)
@@ -843,6 +846,7 @@ async function dragEvidence(page: Page, name: string) {
   if (!directory) return
   await mkdir(directory, { recursive: true })
   await page.screenshot({ path: join(directory, name), animations: "disabled" })
+  // Fixed wait: paces the terminal evidence recording for whoever watches it.
   await page.waitForTimeout(650)
 }
 

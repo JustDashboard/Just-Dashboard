@@ -85,6 +85,7 @@ test.describe("an explanation at 1440", () => {
     // Hoverable (WCAG 1.4.13): the pointer can go onto the bubble to read it.
     const box = (await tip.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+    // Fixed wait for a non-event: the bubble stays open with the pointer on it.
     await page.waitForTimeout(300)
     await expect(tip).toBeVisible()
     await page.keyboard.press("Escape")
@@ -126,6 +127,7 @@ test.describe("an explanation at 1440", () => {
     await expect(pinned).toHaveText(WHY)
     // It stays once the pointer has gone.
     await page.mouse.move(0, 0)
+    // Fixed wait for a non-event: the pinned note stays once the pointer has gone.
     await page.waitForTimeout(300)
     await expect(pinned).toBeVisible()
     await page.keyboard.press("Escape")

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import { stillFrame } from "./risen"
 
 /**
  * A picture of a whole page, for the `@shots` tests of a database's settings.
@@ -25,7 +26,7 @@ export async function tallShot(page: Page, path: string) {
   if (more > 0) {
     await page.setViewportSize({ width: view.width, height: Math.min(view.height + more, 6000) })
     // What sits at the foot of the view (the save bar) follows it down.
-    await page.waitForTimeout(300)
+    await stillFrame(page)
   }
   await page.screenshot({ path, fullPage: true })
   if (more > 0) await page.setViewportSize(view)
