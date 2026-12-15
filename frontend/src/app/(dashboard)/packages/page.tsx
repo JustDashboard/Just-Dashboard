@@ -322,27 +322,12 @@ function PackagesPage({ asked }: { asked: string | null }) {
             }
             state={
               <>
-                {report?.rebootRequired ? (
-                  <Status verdict="warning" label="Reboot required" className="text-body" />
-                ) : updates.error || report?.error ? (
-                  // The inventory's own count would say "Up to date" over a
-                  // report that could not be read; the Updates view says why.
-                  <Status verdict="warning" label="Could not read updates" className="text-body" />
-                ) : securityCount > 0 ? (
-                  <Status
-                    verdict="warning"
-                    label={`${securityCount} security update${securityCount === 1 ? "" : "s"}`}
-                    className="text-body"
-                  />
-                ) : upgradeCount > 0 ? (
-                  <Status
-                    verdict="notice"
-                    label={`${upgradeCount} update${upgradeCount === 1 ? "" : "s"} waiting`}
-                    className="text-body"
-                  />
-                ) : (
-                  <Status verdict="ok" label="Up to date" className="text-body" />
-                )}
+                <UpdatesVerdict
+                  reboot={Boolean(report?.rebootRequired)}
+                  failed={Boolean(updates.error || report?.error)}
+                  security={securityCount}
+                  waiting={upgradeCount}
+                />
                 <RecentJobs kinds={["updates.", "packages."]} onOpen={console_.open} />
               </>
             }
@@ -757,6 +742,28 @@ function PackagesPage({ asked }: { asked: string | null }) {
 }
 
 /** A package as the software it is, then its name: the way into its page. */
+/** What the host owes, the line's verdict: the worst of a reboot, a failed read and what waits. */
+function UpdatesVerdict(props: {
+  reboot: boolean
+  failed: boolean
+  security: number
+  waiting: number
+}) {
+  const { reboot, failed, security, waiting } = props
+  // The inventory's own count would say "Up to date" over a report that
+  // could not be read; the Updates view says why.
+  const [verdict, label] = reboot
+    ? (["warning", "Reboot required"] as const)
+    : failed
+      ? (["warning", "Could not read updates"] as const)
+      : security > 0
+        ? (["warning", `${security} security update${security === 1 ? "" : "s"}`] as const)
+        : waiting > 0
+          ? (["notice", `${waiting} update${waiting === 1 ? "" : "s"} waiting`] as const)
+          : (["ok", "Up to date"] as const)
+  return <Status verdict={verdict} label={label} className="text-body" />
+}
+
 function PackageName({
   name,
   section,
