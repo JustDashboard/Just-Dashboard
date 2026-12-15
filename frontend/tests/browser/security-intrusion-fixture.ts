@@ -18,6 +18,27 @@ const now = new Date()
 export const iso = (minutesAgo: number) =>
   new Date(now.getTime() - minutesAgo * 60_000).toISOString()
 
+/** An instant exactly as `iso` writes it, and nothing else (a day, a CVE year). */
+const ISO_INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/
+
+/**
+ * A body with every instant moved on by the time since this module loaded,
+ * so a decision that ends "in 3h" does so when it is served, not when the
+ * worker started: a worker lives for a whole run, and an end that aged from
+ * "in 20m" to "in 9m" or past it changed the widths a table is drawn at.
+ */
+export function fresh<T>(body: T): T {
+  if (body === undefined) return body
+  const moved = Date.now() - now.getTime()
+  return JSON.parse(
+    JSON.stringify(body, (_key, value: unknown) =>
+      typeof value === "string" && ISO_INSTANT.test(value)
+        ? new Date(Date.parse(value) + moved).toISOString()
+        : value,
+    ),
+  ) as T
+}
+
 /** The remaining time of a decision, in CrowdSec's own `3h59m12s` spelling. */
 const left = (hours: number, minutes = 0) => `${hours}h${minutes}m0s`
 const until = (hours: number, minutes = 0) => iso(-(hours * 60 + minutes))
@@ -804,7 +825,11 @@ export const sshdPolicy = {
 }
 
 function json(route: Route, body: unknown, status = 200) {
-  return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
+  return route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(fresh(body)),
+  })
 }
 
 /**
