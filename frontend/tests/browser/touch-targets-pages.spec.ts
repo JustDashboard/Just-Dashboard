@@ -459,7 +459,7 @@ test.describe("under a finger at 390", () => {
     // A card's name is its link for the keyboard and a reader; a thumb presses
     // the card around it (`ChoiceRow` takes the press itself), so the card is
     // what is measured, and the 20px line inside it is not a second target.
-    const cardNames = [/^a "Open /]
+    const cardNames = [/^a\[choice-press\] "Open /]
     for (const name of ["Sites", "Certificates", "Logs"]) {
       const region = page.getByRole("region", { name, exact: true })
       await expectTargets(region, name, cardNames)
