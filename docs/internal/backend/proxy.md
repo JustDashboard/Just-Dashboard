@@ -114,10 +114,11 @@
   cgroup under the same process table (`procs.ManagerOf`: `Manager`/`ManagerName`, `systemd` and a unit,
   `container` and a short ID, `session`), and `DisplayName` — the executable's base name, or the
   command line's first word where another account's `exe` is unreadable — where the kernel's name is a
-  thread's (node names its main thread `MainThread`); `Process` stays the raw comm, which
-  `dbx.DetectHost` and the HTTP-01 planner match on. `GET /ports` then runs `AttributeOwners` with what
-  `ownerInput` read beside the walk, each source under four seconds and left out when it fails: the
-  running containers from `dockerx.ListRunning` (the Engine's list, no inspects), `systemctl list-sockets
+  thread's (node names its main thread `MainThread`); `Process` stays the raw comm, which the
+  database discovery (`dbx.Discover`) and the HTTP-01 planner match on. `GET /ports` then runs
+  `AttributeOwners` with what `ownerInput` read beside the walk, each source under four seconds and
+  left out when it fails: the running containers from `dockerx.ListRunning` (the Engine's list, no
+  inspects), `systemctl list-sockets
   --all --show-types --output=json` through `procs.Systemd.Sockets` (read with `SocketUnitAt`: inet
   stream and datagram addresses only), and — after the walk, and only when some owner's parent is a PM2
   daemon (`UnderPM2`), since `pm2 jlist` starts a daemon where none runs — PM2's app PIDs. A socket systemd listens on for a service
@@ -453,7 +454,7 @@
   **What a save drops is listed before it happens** (`site_drift.go`). A save writes the form's reading
   of the file, so a statement the form has no field for — a `proxy_set_header` added by hand, a second
   `listen`, a location it cannot express, certbot's `include` — went with no word, from a managed file as
-  much as from a hand-written one. `DroppedLines` parses the file and what saving a spec writes with
+  much as from a hand-written one. `SiteDrift` parses the file and what saving a spec writes with
   `ParseNginxFile` and compares them statement by statement where they sit: each server block of the
   file against the written block it shares a name and the most statements with (several may share one:
   a site written as a `:80` block and a `:443` block is one block listening on both in the form, and
@@ -1942,7 +1943,7 @@
     placed where a new stream would go: an include inside `http` is named as misplaced, a `stream` block in
     its own file and a relative include count, and `upstream` or `other-stream.d` no longer do. It reads
     from disk because it is asked with the lock held (`includeNote`) and while the configuration fails.
-  - **Hand-written files** are parsed token by token. `ParseStreamSpec` returns what the form cannot express
+  - **Hand-written files** are parsed token by token. `parseStreamFile` returns what the form cannot express
     (an upstream server option other than weight/max_fails/fail_timeout/backup/down, TLS, a port range,
     an unknown directive) and the save refuses to
     overwrite such a file (`HandwrittenStreamError`, 409 `stream_handwritten`); the raw editor is the way

@@ -56,9 +56,27 @@ const (
 )
 
 // nextAdapterSource is the adapter: it changes nothing but leaving the type
-// check to the stage beside the build. One line, since every instruction of
-// a generated Dockerfile is one line (withBuildValueGuards).
-const nextAdapterSource = `export default { name: "just-dashboard", modifyConfig: (config) => ({ ...config, typescript: { ...config.typescript, ignoreBuildErrors: true } }) }`
+// check to the stage beside the build, setting output: 'standalone' for a
+// server the image runs standalone (frameworks_next_standalone.go), or
+// both. One line, since every instruction of a generated Dockerfile is one
+// line (withBuildValueGuards), and no single quote, since the build stage
+// writes it with printf.
+func nextAdapterSource(typeCheck, standalone bool) string {
+	changes := ""
+	if standalone {
+		changes += `, output: "standalone"`
+	}
+	if typeCheck {
+		changes += `, typescript: { ...config.typescript, ignoreBuildErrors: true }`
+	}
+	return `export default { name: "just-dashboard", modifyConfig: (config) => ({ ...config` + changes + ` }) }`
+}
+
+// nextAdapterLine writes the adapter where the build's NEXT_ADAPTER_PATH
+// names it.
+func nextAdapterLine(typeCheck, standalone bool) string {
+	return "RUN mkdir -p " + nextAdapterPath[:strings.LastIndex(nextAdapterPath, "/")] + " && printf '%s\\n' '" + nextAdapterSource(typeCheck, standalone) + "' > " + nextAdapterPath
+}
 
 // nextTypeCheckSource is the check next build would make, on whichever of
 // TypeScript's two faces next build would use, after next typegen has
@@ -158,8 +176,8 @@ const nextTypeCheckMarker = "/tmp/jd-typecheck-passed"
 const nextTypeCheckState = "/tmp/jd-typecheck"
 
 // nextTypeCheckStage ends the stage the source was copied in (prebuild) and
-// renders the type check stage from it, then starts the build stage from it
-// with the adapter written. The check runs with the build's own mounts and
+// renders the type check stage from it, then starts the build stage from it;
+// the build stage writes the adapter (nextAdapterLine). The check runs with the build's own mounts and
 // defaults, since next typegen loads next.config as next build does.
 func nextTypeCheckStage(plan nodeInstallPlan, cache recipeCache, buildSecrets string, bound map[string]bool, prebuild string) []string {
 	check := "mkdir -p " + nextTypeCheckState + " && next typegen && node " + nextTypeCheckScript + " && touch " + nextTypeCheckMarker
@@ -168,7 +186,6 @@ func nextTypeCheckStage(plan nodeInstallPlan, cache recipeCache, buildSecrets st
 		"RUN mkdir -p /opt/just-dashboard && printf '%s\\n' '" + nextTypeCheckSource + "' > " + nextTypeCheckScript,
 		plan.buildRun(cache.mount("next-typecheck", nextTypeCheckState)+buildSecrets, check, bound),
 		"FROM " + prebuild + " AS build",
-		"RUN mkdir -p " + nextAdapterPath[:strings.LastIndex(nextAdapterPath, "/")] + " && printf '%s\\n' '" + nextAdapterSource + "' > " + nextAdapterPath,
 	}
 }
 

@@ -214,7 +214,7 @@ func TestIPTablesIsReadOnlyWithAReason(t *testing.T) {
 // off and shows controls that cannot work.
 func TestEveryBackendDeclaresItself(t *testing.T) {
 	seen := map[Backend]bool{}
-	for _, b := range backends() {
+	for _, b := range New().candidates() {
 		if b.Kind() == "" {
 			t.Fatalf("%T has no kind", b)
 		}

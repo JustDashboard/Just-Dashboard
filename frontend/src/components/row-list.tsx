@@ -56,7 +56,8 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
  * A row with an `href` is a link and the whole row is the target. It draws no
  * arrow unless `arrow` asks for one (the standard's *No arrow on a card*); the
  * arrow then appears through `rowReveal`, so it is permanently visible on
- * touch. A row with `onClick` is a button. A row with neither is inert, and takes no hover.
+ * touch. A row with `onClick` is a button. A row with neither is inert, and
+ * takes no hover.
  *
  * Inside a plain `Panel` the row's wash extends a step past the text on both
  * sides, so the hover reads as a highlight behind the words rather than a bar

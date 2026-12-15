@@ -142,7 +142,7 @@ Each of these is bought against a specific failure, and each is the smallest thi
   kind — twenty-two repositories, a page of image tags. The split is load-bearing: a three-column
   grid of twenty-two 13px names is a wall, and a flat row is the listing this register exists to stop
   a decision from looking like. Both keep §12's shape — the title is a real `<button>` carrying the
-  verb in its accessible name, the surrounding press is a convenience for the pointer — and add the
+  verb in its accessible name, the surrounding press is a convenience for the pointer — and add
   the thing a reading row does not have: an edge that answers the pointer. They drew an arrow at the
   end too until the operator took it off every card and row (the standard's *No arrow on a card*,
   14 Dec 2026).

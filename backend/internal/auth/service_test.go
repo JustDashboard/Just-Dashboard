@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -121,4 +124,19 @@ func TestDisableTOTPRefusedWhereTwoFactorIsRequired(t *testing.T) {
 	if err := svc.DisableTOTP(t.Context(), user.ID); err != ErrTOTPRequired {
 		t.Fatalf("DisableTOTP under a mandatory policy = %v, want ErrTOTPRequired", err)
 	}
+}
+
+func (s *Service) totpSecret(ctx context.Context, userID int64) (string, error) {
+	var sealed string
+	err := s.st.DB.QueryRowContext(ctx, `SELECT totp_secret FROM users WHERE id = ?`, userID).Scan(&sealed)
+	if err == sql.ErrNoRows {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if sealed == "" {
+		return "", errors.New("no enrollment in progress")
+	}
+	return s.sealer.Open(sealed)
 }

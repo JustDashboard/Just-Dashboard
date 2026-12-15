@@ -22,8 +22,8 @@ where rows are read down their columns ([`../components/table.md`](../components
 ## Cards or a table
 
 Things you open are cards (D5): one bordered row a thing, its mark, its name over a mono line, its
-state in aligned columns, a `⋯`, and no arrow (*No arrow on a card*). A table is for rows read down their columns (D7): a
-container's processor beside the next one's. If the reader compares a column, it is a table whose
+state in aligned columns, a `⋯`, and no arrow (*No arrow on a card*). A table is for rows read down
+their columns (D7): a container's processor beside the next one's. If the reader compares a column, it is a table whose
 name cell is the link (`RowLink`); if they find one and open it, it is a `ChoiceList`. Sorting a
 card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
 

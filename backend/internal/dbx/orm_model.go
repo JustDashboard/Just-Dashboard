@@ -144,29 +144,6 @@ func ormKindOf(listed string) (kind ORMTableKind, model bool) {
 	return ORMKindTable, true
 }
 
-// NewORMSchema builds the generator's structure from what ListTables and Detail
-// return. Details are looked up by "schema.name" first and by bare name second:
-// the bare form is what older callers pass, and it is only trusted when the
-// detail says it belongs to the same schema, so two schemas' same-named tables
-// no longer borrow each other's columns.
-func NewORMSchema(driver Driver, tables []Table, details map[string]*TableDetail) *ORMSchema {
-	s := &ORMSchema{Driver: driver}
-	for _, t := range tables {
-		d := details[t.Schema+"."+t.Name]
-		if d == nil {
-			d = details[t.Name]
-			if d != nil && d.Schema != "" && t.Schema != "" && d.Schema != t.Schema {
-				d = nil
-			}
-		}
-		if d == nil {
-			continue
-		}
-		s.AddTable(t, d)
-	}
-	return s
-}
-
 // AddTable appends one introspected table. A relation that is not a table or a
 // view at all — a sequence — is left out.
 func (s *ORMSchema) AddTable(t Table, d *TableDetail) {

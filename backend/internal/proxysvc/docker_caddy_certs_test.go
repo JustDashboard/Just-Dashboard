@@ -74,3 +74,8 @@ func TestCertificateInventoryLeavesOutUnservedCaddyEvidence(t *testing.T) {
 		t.Fatalf("inventory %v, want %v", names, want)
 	}
 }
+
+func withoutCaddyEvidence(certs []Certificate) []Certificate {
+	out, _ := splitCaddyEvidence(certs)
+	return out
+}

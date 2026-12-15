@@ -23,6 +23,7 @@ async function lines(page: Page, motion: "reduce" | "no-preference") {
   await expect
     .poll(async () => {
       const before = held
+      // Fixed wait: stillness is the absence of change over a span, which no event marks.
       await page.waitForTimeout(500)
       held = await read()
       return JSON.stringify(held) === JSON.stringify(before)

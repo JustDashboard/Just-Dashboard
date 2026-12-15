@@ -446,9 +446,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   title, an optional second line and whatever sits at the right edge; a row with `href` is a link
   (an arrow only where a caller asks for one), with `onClick` a button, with neither inert.
   Its counterpart is `ChoiceList`/`ChoiceRow` in `components/choice-row.tsx`, for a row you *take* — a
-  project to enter, a site to open, a stack to look inside. Same anatomy, plus a border that
-  lights under the pointer. Which one a list gets is decided by
-  whether its rows are destinations, not by which register the page is in: see §15 pass 3 and the
+  project to enter, a site to open, a stack to look inside. Same anatomy, plus a border that lights
+  under the pointer. Which one a list gets is decided by whether its rows are destinations, not by which register the page is in: see §15 pass 3 and the
   last subsection of §16 in `design-system.md`.
 - `components/modal.tsx` — `Modal` (the centred task surface) and `PaletteModal` (a search overlay whose
   input is its own header, hung near the top of the window rather than centred). `components/side-panel.tsx` — `SidePanel`, the right-hand detail surface.

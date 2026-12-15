@@ -241,3 +241,9 @@ func TestMaskCrontabReadsCommentsAndWhatTheParserDidNotReach(t *testing.T) {
 		t.Fatalf("the job's comment %q", ct.Jobs[0].Comment)
 	}
 }
+
+// isCronField reports whether one token is a plausible schedule field in any
+// position, the loosest bounds and every symbolic name.
+func isCronField(field string) bool {
+	return validCronField(field, 0, 59, "jan feb mar apr may jun jul aug sep oct nov dec sun mon tue wed thu fri sat")
+}

@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // The host account path against a real native PostgreSQL, run as root on a
@@ -60,4 +62,20 @@ func TestLiveHostPostgresAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("drop: %v (%s)", err, cleanup)
 	}
+}
+
+// hostPostgresDrop removes a role the same way it was made. Used by the live
+// test to leave the server as it found it.
+func hostPostgresDrop(ctx context.Context, port int, account string) (string, error) {
+	pg, err := hostAccount("postgres")
+	if err != nil {
+		return "", err
+	}
+	stmt := "DROP ROLE IF EXISTS " + `"` + strings.ReplaceAll(account, `"`, `""`) + `"`
+	args := []string{"-X", "-q", "-v", "ON_ERROR_STOP=1", "-p", strconv.Itoa(port), "-d", "postgres", "-c", stmt}
+	cmd, err := hostexec.CommandOnHostAsUser(ctx, pg, []string{"PGCONNECT_TIMEOUT=10"}, "psql", args...)
+	if err != nil {
+		return "", err
+	}
+	return runHostCmd(ctx, cmd)
 }

@@ -88,16 +88,6 @@ type pythonVersionInputs struct {
 // evidence names it and file the file itself.
 type pythonVersionDeclaration struct{ source, file, value string }
 
-// choosePythonRecipeVersion resolves the interpreter family for a build from
-// an explicit setting, a .python-version, a runtime.txt and a pyproject.
-func choosePythonRecipeVersion(explicit, versionFile, runtimeFile, pyproject string) (string, error) {
-	inputs := pythonVersionInputs{explicit: explicit,
-		declared: []pythonVersionDeclaration{{".python-version", ".python-version", versionFile}, {"runtime.txt", "runtime.txt", runtimeFile}}}
-	inputs.constraint = pythonRequiresText(pyproject)
-	choice, err := resolvePythonVersion(inputs)
-	return choice.version, err
-}
-
 // resolvePythonVersion picks the family: an explicit setting, else the first
 // file that pins one, else the newest catalogue family within the declared
 // range that is not above the default, preferring one every pin publishes

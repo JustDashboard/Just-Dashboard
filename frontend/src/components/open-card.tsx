@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils"
  * The anatomy, top to bottom: `media` (a preview across the card's top), the
  * head — `mark`, the name with `aside` at the end of its line, `subtitle`
  * under it, then the `menu` last (after the arrow, where a caller asks for
- * one: → then ⋯, the order every card and `ChoiceRow` ends in) — then `children`, the body, and `foot` on the
- * card's floor, so a run of cards of different bodies still lines its feet up.
+ * one: → then ⋯, the order every card and `ChoiceRow` ends in) — then
+ * `children`, the body, and `foot` on the card's floor, so a run of cards of
+ * different bodies still lines its feet up.
  *
  * `ChoiceCard` is not this: it *picks*, and its selection is its edge. This
  * opens, and carries no selection.

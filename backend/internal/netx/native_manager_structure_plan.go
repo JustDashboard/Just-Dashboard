@@ -58,6 +58,13 @@ type nativeStructureFile struct {
 	Candidate []byte            `json:"candidate"`
 }
 
+// The plan below is the prepared half of structural bond and VRF edits
+// (docs/internal/backend/network-native-structure.md). EditNativeProfile
+// refuses those edits until their independent recovery is accepted, so only
+// tests reach it for now; it stays as the contract that work builds on.
+
+// normalizeNativeStructureRequest validates a structural request against the
+// controller's contract and returns the candidate contract.
 func normalizeNativeStructureRequest(device, kind string, before NativeContract, request *NativeStructureRequest) (NativeContract, error) {
 	result := before
 	result.Members = slices.Clone(before.Members)

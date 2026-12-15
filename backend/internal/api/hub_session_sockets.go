@@ -70,13 +70,6 @@ func (h *hubSockets) kick() {
 	}
 }
 
-// open is how many hub session sockets are being watched, for tests.
-func (h *hubSockets) open() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return len(h.kicks)
-}
-
 // guardHubSocket is the wsx.Guard of every socket the API opens. A socket
 // opened by anything but a hub session is left as it was.
 func (s *Server) guardHubSocket(r *http.Request, end func(), ended <-chan struct{}) {

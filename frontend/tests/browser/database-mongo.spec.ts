@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { stillFrame } from "./risen"
 
 /**
  * MongoDB: documents behind a query bar, the aggregation builder with the
@@ -2033,6 +2034,7 @@ test.describe("aggregations", () => {
     await prompt.fill("{ ping: 1 }")
     await prompt.press("Enter")
     // Nothing is run before the server has said what the command is.
+    // Fixed wait for a non-event: nothing is run before the command is classified.
     await page.waitForTimeout(500)
     expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
     await expect(page.getByRole("button", { name: "Run", exact: true })).toBeDisabled()
@@ -2854,7 +2856,7 @@ test("the MongoDB workbenches, state by state @shots", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockMongo(page)
     const shot = async (name: string) => {
-      await page.waitForTimeout(500)
+      await stillFrame(page)
       await page.screenshot({ path: `${shots}/after-mongo-${name}-${width}.png` })
     }
     await page.goto(`${DATA}?db=${DB}`)

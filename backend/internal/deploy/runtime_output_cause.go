@@ -541,7 +541,7 @@ func (c *OutputCause) sentence() string {
 		}
 		return "the start command runs a file or object the image does not contain" + parenthesized(subject) + "; set the start command to what the build produced"
 	case "runtime_module_missing":
-		return "the application imports " + orDefault(subject, "a module") + ", which the image does not have installed; add it to the project's dependencies"
+		return "the application imports " + orDefault(subject, "a module") + ", which the image does not have installed; add it to the project's dependencies (a Node recipe image leaves devDependencies out)"
 	case "runtime_library_missing":
 		return "the application needs the system library " + orDefault(subject, "it names") + ", which the image does not have; build with a Dockerfile that installs it, or use a dependency that bundles it"
 	case "runtime_cgo_required":

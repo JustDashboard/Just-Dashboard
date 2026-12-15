@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
 /**
@@ -552,8 +552,10 @@ test.describe("on a phone", () => {
       "Limits and security",
       "Control",
     ]) {
-      await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click()
-      await page.waitForTimeout(150)
+      const chosen = page.getByRole("tab", { name: new RegExp(`^${tab}`) })
+      await chosen.click()
+      await expect(chosen).toHaveAttribute("aria-selected", "true")
+      await stillFrame(page)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       )

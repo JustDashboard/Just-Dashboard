@@ -266,6 +266,7 @@ test("a board opens without saving, keeps its images, and saves inserted live se
   // two people merely looking at one board put the second into a conflict.
   await page.mouse.move(600, 500)
   await page.mouse.wheel(0, 200)
+  // Fixed wait for a non-event: opening and scrolling a board saves nothing.
   await page.waitForTimeout(1500)
   expect(board.puts).toHaveLength(0)
   await expect(page.getByRole("status")).toContainText("Saved on this server")
@@ -299,6 +300,7 @@ test("a board opens without saving, keeps its images, and saves inserted live se
   await page.reload()
   await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
   await expect(page.locator("canvas").first()).toBeVisible()
+  // Fixed wait for a non-event: a reload saves nothing.
   await page.waitForTimeout(1500)
   expect(board.puts).toHaveLength(saves)
   expect(board.fileReads).toContain("pixel")
@@ -642,6 +644,7 @@ test("the name is saved trimmed, never blank, Ctrl+S saves now, and delete uses 
 
   await name.fill("")
   await expect(status).toContainText("Name the drawing to save it")
+  // Fixed wait for a non-event: an empty name is not saved.
   await page.waitForTimeout(1500)
   expect(board.puts).toHaveLength(0)
   await name.blur()
@@ -712,6 +715,7 @@ test("a failed save lets the operator leave on purpose, and a board deleted else
   await expect(status).toContainText("This drawing was deleted")
   const attempts = board.puts.length
   await name.fill("Rack layout 3")
+  // Fixed wait for a non-event: a deleted drawing is not saved again.
   await page.waitForTimeout(1500)
   expect(board.puts).toHaveLength(attempts)
   expect(
@@ -922,6 +926,7 @@ test("the library is kept on the server, and a pack from the library site is add
 
   await page.reload()
   await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
+  // Fixed wait for a non-event: the pack is not fetched again on a reload.
   await page.waitForTimeout(1500)
   expect(board.fetched).toHaveLength(1)
   expect(board.library.revision).toBe(1)
@@ -966,6 +971,7 @@ test("editors on one drawing see each other's changes and save by merging them",
       ],
     }),
   )
+  // Fixed wait for a non-event: a change from the room saves nothing here.
   await page.waitForTimeout(1500)
   expect(board.puts).toHaveLength(0)
 

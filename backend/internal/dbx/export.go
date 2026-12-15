@@ -115,19 +115,16 @@ type exportQueryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// StreamExport runs a query and writes its rows straight to w in the chosen
-// format, one row at a time, rather than materialising the whole result in
-// memory the way RunQuery does. A table export can be far larger than anything
+// An export writes a query's rows straight to w in the chosen format, one row
+// at a time, rather than materialising the whole result in memory the way
+// RunQuery does. A table export can be far larger than anything
 // worth holding in a browser, so the export path and the browse path are
 // deliberately different: browse caps and buffers, export streams and does not.
 //
 // The row cap still exists — an unbounded export from a dashboard is a foot-gun
 // — but it is high, and hitting it is reported to the caller so a truncated file
 // is never mistaken for a complete one.
-func StreamExport(ctx context.Context, db *sql.DB, query string, args []any, format ExportFormat, w io.Writer, maxRows int) (int, bool, error) {
-	return streamExport(ctx, db, query, args, ExportOptions{Format: format, MaxRows: maxRows}, w)
-}
-
+//
 // streamExport is the one loop every export goes through.
 //
 // Nothing is written until the statement has run and named its columns, so a
@@ -248,8 +245,10 @@ func pick[T any](all []T, keep []int) []T {
 	return out
 }
 
-// ExportBrowse streams the rows the grid is showing — the same relation, the
-// same conditions, the same order, without the page — to w.
+// ExportSelection streams the rows the grid is showing — the same relation,
+// the same conditions, the same order, without the page — to w, with
+// everything an export can be asked for: a projection, and the INSERT form,
+// which is written for the table the rows were read from.
 //
 // It goes through the same assembly as Browse rather than re-deriving the
 // statement, which is what keeps the two honest with each other: the export
@@ -257,13 +256,6 @@ func pick[T any](all []T, keep []int) []T {
 // download disagreed about everything but the column names. The relation and
 // every identifier still come from validated, quoted identifiers, and the
 // conditions still travel as bound arguments.
-func ExportBrowse(ctx context.Context, db *sql.DB, driver Driver, opts BrowseOptions, format ExportFormat, w io.Writer, maxRows int) (int, bool, error) {
-	return ExportSelection(ctx, db, driver, opts, ExportOptions{Format: format, MaxRows: maxRows}, w)
-}
-
-// ExportSelection is ExportBrowse with everything an export can be asked for:
-// a projection, and the INSERT form, which is written for the table the rows
-// were read from.
 func ExportSelection(ctx context.Context, db *sql.DB, driver Driver, browse BrowseOptions, opts ExportOptions, w io.Writer) (int, bool, error) {
 	d, err := DialectFor(driver)
 	if err != nil {
@@ -283,11 +275,6 @@ func ExportSelection(ctx context.Context, db *sql.DB, driver Driver, browse Brow
 	}
 	opts.Driver, opts.Schema, opts.Table = driver, browse.Schema, browse.Table
 	return streamExport(ctx, db, sel.query, sel.args, opts, w)
-}
-
-// ExportTable streams an entire table to w, unfiltered and unordered.
-func ExportTable(ctx context.Context, db *sql.DB, driver Driver, schema, table string, format ExportFormat, w io.Writer, maxRows int) (int, bool, error) {
-	return ExportBrowse(ctx, db, driver, BrowseOptions{Schema: schema, Table: table}, format, w, maxRows)
 }
 
 // ExportQuery streams the result of one statement the operator wrote.

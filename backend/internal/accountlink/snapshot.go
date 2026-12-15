@@ -206,14 +206,12 @@ const (
 	maxAlerts     = 50
 )
 
-// encode renders the snapshot, keeping the lists inside the site's limits and
-// the body inside the protocol's. If it is still too large the lists are cut
-// back until it fits: the counts carry the information, the lists are detail.
-func (s Snapshot) encode() ([]byte, error) { return s.encodeWith(nil) }
-
-// encodeWith is encode with more top-level keys in the body. They are never
-// cut: the snapshot's lists make room for them, and the whole body stays
-// inside the same budget.
+// encodeWith renders the snapshot, keeping the lists inside the site's limits
+// and the body inside the protocol's. If it is still too large the lists are
+// cut back until it fits: the counts carry the information, the lists are
+// detail. extra are more top-level keys in the body. They are never cut: the
+// snapshot's lists make room for them, and the whole body stays inside the
+// same budget.
 func (s Snapshot) encodeWith(extra map[string]json.RawMessage) ([]byte, error) {
 	var members []byte
 	if len(extra) > 0 {

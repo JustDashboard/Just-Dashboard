@@ -308,9 +308,11 @@ function PromotionReview({
   const same = reading.detail.status === "available" && fields.length === 0 && lists.length === 0
   return (
     <div className="space-y-5">
-      {reading.blockers.map((blocker) => (
+      {/* Two blockers can share a code (a preview from another repository
+          whose image does not fit staging either), so the key adds where. */}
+      {reading.blockers.map((blocker, index) => (
         <Notice
-          key={blocker.code}
+          key={`${blocker.code}-${index}`}
           tone="danger"
           title={pull ? "This preview cannot be promoted" : "This release cannot be promoted"}
         >

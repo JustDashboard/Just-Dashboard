@@ -259,7 +259,7 @@ storage page's mounts (from 480px) and Automation's webhooks, schedules, approva
 **Wide, a lit card is one line** — the Notifications channel card is the reference. The mark, the
 name over one truncating line of its secondary facts joined with " · ", and at its far end the state
 word and the outcome strip, the strip in a fixed `w-27.5` column so that down a list the strips are
-one column and the states end on one edge, then the arrow and the verbs on the card's middle. A
+one column and the states end on one edge, then the verbs on the card's middle. A
 second band under the name — a strip, a preview address, a run's trigger — left the card two or
 three lines tall with the verbs level with the name over an empty corner, and 0.7.1 took it off
 every deployment card that had one: webhooks, schedules, approvals and previews; linked databases,

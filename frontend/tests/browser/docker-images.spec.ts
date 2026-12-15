@@ -353,11 +353,13 @@ test("a pull draws its layers and does not start again once it ends", async ({ p
 
   // The server closed the socket when the pull ended. A socket left enabled
   // reconnected a second later, and every reconnection was another pull.
+  // Fixed wait for a non-event: the closed socket does not reconnect into a second pull.
   await page.waitForTimeout(2500)
   expect(mocks.pulls).toBe(1)
   await dialog.getByRole("button", { name: "Done" }).click()
   // The pulled image has arrived in the list.
   await expect(row(page, "valkey/valkey:8")).toBeVisible()
+  // Fixed wait for a non-event: the list arriving starts no second pull.
   await page.waitForTimeout(1500)
   expect(mocks.pulls).toBe(1)
 })
