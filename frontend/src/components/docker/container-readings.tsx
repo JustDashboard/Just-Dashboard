@@ -110,11 +110,13 @@ export function ContainerReadings({
   const net = rates?.rx != null && rates.tx != null ? rates.rx + rates.tx : undefined
   const disk = rates?.read != null && rates.write != null ? rates.read + rates.write : undefined
   const shown = running ? current : undefined
+  // "Not running" is the head's to say, once, as the Usage tab says it; a
+  // stopped line says what it lacks and, where its hour had one, its peak.
   const idle = (line: number[], format: (value: number) => string) => {
     const top = peak(line)
-    return top === undefined ? "Not running" : `Not running · peaked at ${format(top)}`
+    return top === undefined ? undefined : `peaked at ${format(top)} in the last hour`
   }
-  const waiting = <NoReading>{running ? "Waiting for Docker" : "Not running"}</NoReading>
+  const waiting = <NoReading>{running ? "Waiting for Docker" : "Nothing now"}</NoReading>
   const cpuTone =
     cpuLimit > 0 && cpu !== undefined ? utilisationTone(cpu / cpuLimit) : ("default" as const)
   const memTone = memLimited && shown ? utilisationTone(memShare) : ("default" as const)

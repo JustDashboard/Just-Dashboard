@@ -123,8 +123,12 @@ test("a crash loop remains visible in native state and events", async ({ page })
   await expect(recent.getByText(/^Restarted ×\d+ in/)).toBeVisible()
   await expect(recent.getByRole("listitem")).toHaveCount(4)
 
-  // Not running, so the readings say so rather than show a stale frame.
+  // Not running, so the readings say so rather than show a stale frame: the
+  // head says it once, and each line says only what it lacks.
   await expect(page.getByText("Not running", { exact: true }).first()).toBeVisible()
+  const readings = page.getByTestId("container-readings")
+  await expect(readings.getByText("Nothing now")).toHaveCount(4)
+  await expect(readings.getByText(/Not running/)).toHaveCount(0)
 })
 
 test("Recent's way to every event opens the logs on Events", async ({ page }) => {
