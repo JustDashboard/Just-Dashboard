@@ -1214,6 +1214,7 @@ test("a pinned moment shows the recorded workloads in the table's place", async 
   await expect(page.getByRole("row", { name: /kworker/ })).toHaveCount(0)
   // The live table is not polled under the pin.
   const held = reads
+  // Fixed wait for a non-event: the live table is not polled under the pin.
   await page.waitForTimeout(5000)
   expect(reads).toBe(held)
 

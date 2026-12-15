@@ -26,7 +26,8 @@ var nginxLogRoot = "/var/log/nginx"
 
 // UseNginxLogRootForTest points nginxLogRoot at a test's own directory, for
 // handler tests whose sites log under a temporary one. Production never
-// calls this.
+// calls this; it is not in a _test.go file because internal/api's tests
+// call it.
 func UseNginxLogRootForTest(root string) (restore func()) {
 	previous := nginxLogRoot
 	nginxLogRoot = root

@@ -89,8 +89,9 @@ type Finding struct {
 	// Empty for an OS package, which the distribution's database names.
 	Path string `json:"path,omitempty"`
 	// Dependency says whether the application runs a package installed
-	// under node_modules (DependencyDirect, DependencyIndirect) or only a
-	// development tool brought it (DependencyDevelopment); empty for
+	// under node_modules (DependencyDirect, DependencyIndirect), a tool the
+	// start command runs needs it (DependencyStart), or only a development
+	// tool brought it (DependencyDevelopment); empty for
 	// anything else. Via is the dependency the application names that
 	// brought it in.
 	Dependency string `json:"dependency,omitempty"`
@@ -107,6 +108,10 @@ const (
 	// OriginApp is the application's own: a package it runs, or one its
 	// build installed.
 	OriginApp = "app"
+	// OriginStart is a tool the start command runs, and what it needs: a
+	// development dependency kept because the start runs it, whose fix is
+	// its makers' to publish.
+	OriginStart = "start"
 	// OriginDevelopment is a development tool shipped in the image, which
 	// nothing the application runs needs.
 	OriginDevelopment = "development"
@@ -115,12 +120,14 @@ const (
 )
 
 // FindingOrigin is whose a finding is: a base's first, since only a newer
-// base fixes what it carries, then a development tool's, then the
-// application's.
+// base fixes what it carries, then a start tool's or a development tool's,
+// then the application's.
 func FindingOrigin(f Finding) string {
 	switch {
 	case f.FromBase:
 		return OriginBase
+	case f.Dependency == DependencyStart:
+		return OriginStart
 	case f.Dependency == DependencyDevelopment:
 		return OriginDevelopment
 	}

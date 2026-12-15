@@ -87,8 +87,18 @@ func compressLayer(t *testing.T, raw []byte, how string) []byte {
 // containerd's store writes: blobs first, manifest.json after them.
 func saveArchive(t *testing.T, layers ...[]byte) string {
 	t.Helper()
+	return saveArchiveWithConfig(t, nil, layers...)
+}
+
+// saveArchiveWithConfig is saveArchive with the image's configuration blob.
+func saveArchiveWithConfig(t *testing.T, config []byte, layers ...[]byte) string {
+	t.Helper()
 	var buffer bytes.Buffer
 	writer := tar.NewWriter(&buffer)
+	if config != nil {
+		_ = writer.WriteHeader(&tar.Header{Name: "blobs/sha256/config", Mode: 0o444, Size: int64(len(config)), Typeflag: tar.TypeReg})
+		_, _ = writer.Write(config)
+	}
 	var names []string
 	for i, layer := range layers {
 		name := fmt.Sprintf("blobs/sha256/%064d", i+1)
@@ -298,5 +308,81 @@ func TestNodeGraphRefusesWhatItCannotRead(t *testing.T) {
 	}
 	if !NeedsNodeGraph([]Finding{{Path: "app/node_modules/x/package.json"}}) {
 		t.Fatal("a node package did not ask for the graph")
+	}
+}
+
+// A recipe image that leaves out development dependencies keeps the tools
+// its start command runs, and names them in a label: what they reach is the
+// start command's, by the declared name or a bin's, and not a development
+// tool shipped by mistake. An image without the label reads as before.
+func TestNodeGraphFilesTheStartCommandsTools(t *testing.T) {
+	t.Parallel()
+	layer := layerTar(t, []layerFile{
+		{name: "app/package.json", content: pkg("app", map[string]any{"dependencies": deps("next"), "devDependencies": deps("drizzle-kit", "tsx", "typescript")})},
+		{name: "app/node_modules/next/package.json", content: pkg("next", map[string]any{})},
+		{name: "app/node_modules/drizzle-kit/package.json", content: pkg("drizzle-kit", map[string]any{"bin": "bin.cjs", "dependencies": deps("esbuild")})},
+		{name: "app/node_modules/esbuild/package.json", content: pkg("esbuild", map[string]any{"optionalDependencies": deps("@esbuild/linux-x64")})},
+		{name: "app/node_modules/@esbuild/linux-x64/package.json", content: pkg("@esbuild/linux-x64", map[string]any{})},
+		{name: "app/node_modules/@esbuild/linux-x64/bin/esbuild", content: "\x7fELF"},
+		{name: "app/node_modules/tsx/package.json", content: pkg("tsx", map[string]any{"bin": map[string]string{"tsx-run": "dist/cli.mjs"}})},
+		{name: "app/node_modules/typescript/package.json", content: pkg("typescript", map[string]any{"bin": map[string]string{"tsc": "bin/tsc"}})},
+	})
+	paths := []string{
+		"app/node_modules/next/package.json", "app/node_modules/drizzle-kit/package.json",
+		"app/node_modules/@esbuild/linux-x64/bin/esbuild", "app/node_modules/tsx/package.json", "app/node_modules/typescript/package.json",
+	}
+	config := []byte(`{"config":{"Labels":{"` + StartToolsLabel + `":"drizzle-kit tsx-run next"}}}`)
+	got := classified(readGraph(t, saveArchiveWithConfig(t, config, layer)), paths...)
+	want := map[string]string{
+		"app/node_modules/next/package.json":              "direct next",
+		"app/node_modules/drizzle-kit/package.json":       "start drizzle-kit",
+		"app/node_modules/@esbuild/linux-x64/bin/esbuild": "start drizzle-kit",
+		"app/node_modules/tsx/package.json":               "start tsx",
+		"app/node_modules/typescript/package.json":        "development typescript",
+	}
+	for path, dependency := range want {
+		if got[path] != dependency {
+			t.Errorf("%s = %q, want %q", path, got[path], dependency)
+		}
+	}
+	unlabelled := classified(readGraph(t, saveArchiveWithConfig(t, []byte(`{"config":{}}`), layer)), paths...)
+	if unlabelled["app/node_modules/drizzle-kit/package.json"] != "development drizzle-kit" {
+		t.Errorf("without the label drizzle-kit = %q", unlabelled["app/node_modules/drizzle-kit/package.json"])
+	}
+	finding := Finding{Dependency: DependencyStart}
+	if FindingOrigin(finding) != OriginStart {
+		t.Errorf("a start tool's finding is %q", FindingOrigin(finding))
+	}
+}
+
+func TestNodeGraphCountsWhatNextTracedAsRun(t *testing.T) {
+	t.Parallel()
+	layer := layerTar(t, []layerFile{
+		{name: "app/.next/standalone/package.json", content: pkg("app", map[string]any{"dependencies": deps("next")})},
+		{name: "app/.next/standalone/node_modules/next/package.json", content: pkg("next", map[string]any{"optionalDependencies": deps("sharp")})},
+		{name: "app/.next/standalone/node_modules/sharp/package.json", content: pkg("sharp", map[string]any{})},
+		{name: "app/.next/standalone/node_modules/@img/sharp-wasm32/package.json", content: pkg("@img/sharp-wasm32", map[string]any{"dependencies": deps("@emnapi/runtime")})},
+		{name: "app/.next/standalone/node_modules/@emnapi/runtime/package.json", content: pkg("@emnapi/runtime", map[string]any{})},
+		{name: "app/.next/standalone/node_modules/next/dist/compiled/x/package.json", content: `{"type":"module"}`},
+		{name: "app/package.json", content: pkg("app", map[string]any{"dependencies": deps("next")})},
+		{name: "app/node_modules/next/package.json", content: pkg("next", map[string]any{})},
+		{name: "app/node_modules/orphan/package.json", content: pkg("orphan", map[string]any{})},
+	})
+	got := classified(readGraph(t, saveArchive(t, layer)),
+		"app/.next/standalone/node_modules/sharp/package.json",
+		"app/.next/standalone/node_modules/@img/sharp-wasm32/package.json",
+		"app/.next/standalone/node_modules/@emnapi/runtime/package.json",
+		"app/node_modules/orphan/package.json",
+	)
+	want := map[string]string{
+		"app/.next/standalone/node_modules/sharp/package.json":             "indirect next",
+		"app/.next/standalone/node_modules/@img/sharp-wasm32/package.json": "indirect next",
+		"app/.next/standalone/node_modules/@emnapi/runtime/package.json":   "indirect next",
+		"app/node_modules/orphan/package.json":                             "development",
+	}
+	for path, dependency := range want {
+		if got[path] != dependency {
+			t.Errorf("%s = %q, want %q", path, got[path], dependency)
+		}
 	}
 }

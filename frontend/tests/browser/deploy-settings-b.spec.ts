@@ -13,6 +13,7 @@ import {
   saveSettings,
   steps,
 } from "./deploy-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * Settings part B — Domains, Storage, Databases & backups, Automation, and
@@ -2257,7 +2258,7 @@ test.describe("Screenshots", () => {
       ).toBe(true)
 
       await page.setViewportSize({ width: 390, height: 2600 })
-      await page.waitForTimeout(150)
+      await stillFrame(page)
       await page.screenshot({
         path: testInfo.outputPath(`${screen.name}-390.png`),
         fullPage: true,

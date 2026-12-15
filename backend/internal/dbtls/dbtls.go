@@ -259,25 +259,6 @@ func SameNames(a, b []string) bool {
 	return true
 }
 
-// Verifies reports whether a server certificate chains to the authority and is
-// valid for the name at the moment given: what a verifying client decides.
-func Verifies(caPEM, leafPEM []byte, name string, at time.Time) error {
-	ca, err := parseCertificate(caPEM)
-	if err != nil {
-		return err
-	}
-	leaf, err := parseCertificate(leafPEM)
-	if err != nil {
-		return err
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(ca)
-	_, err = leaf.Verify(x509.VerifyOptions{
-		Roots: pool, DNSName: name, CurrentTime: at, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	})
-	return err
-}
-
 func splitNames(values []string) ([]string, []net.IP, error) {
 	seenDNS := map[string]bool{}
 	seenIP := map[string]bool{}

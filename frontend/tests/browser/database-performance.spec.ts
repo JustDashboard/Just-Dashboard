@@ -1,6 +1,6 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * A SQL server's Performance page, its Advisor, and its Logs.
@@ -3781,8 +3781,7 @@ test("Performance's lists and the pages they open, for the record @shots", async
       await visit(page, path)
       if (ready) await ready()
       if (!now.loading) await page.waitForLoadState("networkidle")
-      await risen(page)
-      await page.waitForTimeout(400)
+      await stillFrame(page)
       await page.screenshot({ path: `${dir}/after-${name}-${width}.png`, fullPage: true })
     }
     const drawn = (name: string) => () => expect(about(page, name)).toBeVisible()

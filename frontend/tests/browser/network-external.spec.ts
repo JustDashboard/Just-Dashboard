@@ -86,8 +86,10 @@ test("signed measurements preserve family and scope through a failed refresh", a
     .click()
   await expect(page.getByText("2001:db8::3 → 2001:db8::8:443")).toBeVisible()
   state.unavailable = true
-  await page.waitForTimeout(5200)
-  await expect(page.getByText("Showing the last known network state")).toBeVisible()
+  // The next poll, five seconds on, is the one refused.
+  await expect(page.getByText("Showing the last known network state")).toBeVisible({
+    timeout: 15_000,
+  })
   await expect(page.getByText("Last known reach", { exact: true })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "IPv6" })).toContainText("Verified")
 })

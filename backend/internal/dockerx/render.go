@@ -487,6 +487,54 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		b.WriteString("\n")
 	}
 
+	s.composeHead(w, serviceName)
+	s.composePorts(w)
+	named := s.composeMounts(w)
+	s.composeNetworks(w)
+	s.composeLists(w)
+	s.composeKept(w)
+	s.composeUlimits(w)
+	s.composeGPUs(w)
+	s.composeSwitches(w)
+	s.composeLimits(w)
+	if len(named) > 0 {
+		names := make([]string, 0, len(named))
+		for n := range named {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		b.WriteString("\nvolumes:\n")
+		// `external: true` because these are named volumes that already exist,
+		// which is the case when this file was rendered from a running
+		// container. Without it compose creates a *second* volume with the
+		// project name prefixed and the service comes up with none of its
+		// data — a silent failure that looks like the application lost
+		// everything. With it, a volume that does not exist yet is a loud
+		// error at deploy time saying exactly that, which is the better half
+		// of the trade. The comment is in the emitted file because that is
+		// where somebody hits it.
+		b.WriteString("  # These already exist on this server. Drop `external: true`\n")
+		b.WriteString("  # from any volume you want compose to create for you.\n")
+		for _, n := range names {
+			w(2, "%s:", n)
+			w(4, "external: true")
+		}
+	}
+	if len(s.Networks) > 0 {
+		b.WriteString("\nnetworks:\n")
+		for _, n := range s.Networks {
+			w(2, "%s:", n)
+			w(4, "external: true")
+		}
+	}
+	return b.String()
+}
+
+// composeLine writes one line of a compose file at an indent.
+type composeLine func(indent int, format string, args ...any)
+
+// composeHead writes what the service is, how it runs and how it stops.
+func (s ContainerSpec) composeHead(w composeLine, serviceName string) {
 	w(0, "services:")
 	w(2, "%s:", serviceName)
 	w(4, "image: %s", s.Image)
@@ -536,6 +584,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if s.StopTimeoutSec != nil && *s.StopTimeoutSec >= 0 {
 		w(4, "stop_grace_period: %ds", *s.StopTimeoutSec)
 	}
+}
+
+// composePorts writes the published and exposed ports and the environment.
+func (s ContainerSpec) composePorts(w composeLine) {
 	if len(s.Ports) > 0 {
 		published := false
 		for _, p := range s.Ports {
@@ -571,6 +623,11 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			w(6, "%s: %s", yamlKey(e.Name), yamlScalar(e.Value))
 		}
 	}
+}
+
+// composeMounts writes the volumes and tmpfs mounts, and returns the named
+// volumes the file declares at the top level.
+func (s ContainerSpec) composeMounts(w composeLine) map[string]bool {
 	named := map[string]bool{}
 	if len(s.Mounts) > 0 {
 		volumes := []string{}
@@ -619,6 +676,11 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			w(6, "- %s", yamlScalar(tmpfsFlag(path, s.Tmpfs[path])))
 		}
 	}
+	return named
+}
+
+// composeNetworks writes the networks the service joins, or its network mode.
+func (s ContainerSpec) composeNetworks(w composeLine) {
 	if len(s.Networks) > 0 {
 		w(4, "networks:")
 		if !s.hasEndpointSettings() {
@@ -655,6 +717,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	} else if s.NetworkMode != "" {
 		w(4, "network_mode: %s", s.NetworkMode)
 	}
+}
+
+// composeLists writes hosts, DNS, labels, capabilities and devices.
+func (s ContainerSpec) composeLists(w composeLine) {
 	if len(s.ExtraHosts) > 0 {
 		w(4, "extra_hosts:")
 		for _, h := range s.ExtraHosts {
@@ -702,6 +768,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			w(6, "- %q", id)
 		}
 	}
+}
+
+// composeKept writes the settings kept from the container the spec was read from.
+func (s ContainerSpec) composeKept(w composeLine) {
 	if k := s.Kept; k != nil {
 		if len(k.SecurityOpt) > 0 {
 			w(4, "security_opt:")
@@ -736,6 +806,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			w(4, "oom_kill_disable: true")
 		}
 	}
+}
+
+// composeUlimits writes the ulimits and sysctls.
+func (s ContainerSpec) composeUlimits(w composeLine) {
 	if len(s.Ulimits) > 0 {
 		w(4, "ulimits:")
 		for _, u := range s.Ulimits {
@@ -750,6 +824,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			w(6, "%s: %s", k, yamlScalar(s.Sysctls[k]))
 		}
 	}
+}
+
+// composeGPUs writes the GPU request.
+func (s ContainerSpec) composeGPUs(w composeLine) {
 	if g := s.GPUs; g != nil {
 		if g.Count < 0 && len(g.DeviceIDs) == 0 && g.Driver == "" {
 			w(4, "gpus: all")
@@ -769,6 +847,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			}
 		}
 	}
+}
+
+// composeSwitches writes the on/off settings and the health check.
+func (s ContainerSpec) composeSwitches(w composeLine) {
 	if s.Init {
 		w(4, "init: true")
 	}
@@ -806,6 +888,10 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			}
 		}
 	}
+}
+
+// composeLimits writes the resource limits.
+func (s ContainerSpec) composeLimits(w composeLine) {
 	// The figures deploy.resources has no word for are the service's own.
 	period, quota := s.Limits.quota()
 	if period > 0 {
@@ -854,38 +940,6 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	} else if s.Limits.PidsLimit > 0 {
 		w(4, "pids_limit: %d", s.Limits.PidsLimit)
 	}
-
-	if len(named) > 0 {
-		names := make([]string, 0, len(named))
-		for n := range named {
-			names = append(names, n)
-		}
-		sort.Strings(names)
-		b.WriteString("\nvolumes:\n")
-		// `external: true` because these are named volumes that already exist,
-		// which is the case when this file was rendered from a running
-		// container. Without it compose creates a *second* volume with the
-		// project name prefixed and the service comes up with none of its
-		// data — a silent failure that looks like the application lost
-		// everything. With it, a volume that does not exist yet is a loud
-		// error at deploy time saying exactly that, which is the better half
-		// of the trade. The comment is in the emitted file because that is
-		// where somebody hits it.
-		b.WriteString("  # These already exist on this server. Drop `external: true`\n")
-		b.WriteString("  # from any volume you want compose to create for you.\n")
-		for _, n := range names {
-			w(2, "%s:", n)
-			w(4, "external: true")
-		}
-	}
-	if len(s.Networks) > 0 {
-		b.WriteString("\nnetworks:\n")
-		for _, n := range s.Networks {
-			w(2, "%s:", n)
-			w(4, "external: true")
-		}
-	}
-	return b.String()
 }
 
 // unlimitedSwap is --memory-swap -1 as toEngine takes it: beside a memory

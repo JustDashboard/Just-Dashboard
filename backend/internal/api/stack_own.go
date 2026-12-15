@@ -47,7 +47,7 @@ func (s *Server) refuseDashboardsOwnStack(ctx context.Context, stack *dockerx.Co
 }
 
 // dashboardsOwnStacks reads the containers once and answers, for any stack
-// of them, whether it is the dashboard's own (dashboardsOwnStack).
+// of them, whether it is the dashboard's own (dashboardsOwnProjects).
 func (s *Server) dashboardsOwnStacks(ctx context.Context) (func(*dockerx.ComposeStack) bool, error) {
 	containers, err := s.modules.docker.ListContainers(ctx, true)
 	if err != nil {
@@ -103,16 +103,6 @@ func (s *Server) refusedRunAudit(r *http.Request, action, name string, status in
 	s.Audit.Record(r.Context(), e)
 }
 
-// dashboardsOwnStack says whether stack is the dashboard's own: the project of
-// the container mounting its data directory (self, `Server.selfProject`), the
-// shipped project's name, or a project one of whose containers is labelled the
-// dashboard's or is a `backend` service on the dashboard's image, the rule the
-// Stacks pages withhold its verbs by. A deployment's project is the
-// deployment's, whatever image its containers run, as the pages draw it.
-func dashboardsOwnStack(stack *dockerx.ComposeStack, containers []dockerx.Container, self string) bool {
-	return dashboardsOwnProjects(containers, self).own(stack)
-}
-
 // ownProjects are the projects read as the dashboard's own, and those a
 // deployment's container runs in, from one listing.
 type ownProjects struct {
@@ -121,6 +111,12 @@ type ownProjects struct {
 	deployment map[string]bool
 }
 
+// dashboardsOwnProjects reads which projects are the dashboard's own: the project of
+// the container mounting its data directory (self, `Server.selfProject`), the
+// shipped project's name, or a project one of whose containers is labelled the
+// dashboard's or is a `backend` service on the dashboard's image, the rule the
+// Stacks pages withhold its verbs by. A deployment's project is the
+// deployment's, whatever image its containers run, as the pages draw it.
 func dashboardsOwnProjects(containers []dockerx.Container, self string) ownProjects {
 	out := ownProjects{self: self, marked: map[string]bool{shippedDashboardProject: true}, deployment: map[string]bool{}}
 	if self != "" {

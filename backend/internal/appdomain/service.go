@@ -985,6 +985,3 @@ func (s *Service) UsedByAny(ctx context.Context) ([]Use, error) {
 	}
 	return s.UsedBy(ctx, st)
 }
-
-// state is readState over the service's store.
-func (s *Service) state(ctx context.Context) (State, error) { return readState(ctx, s.st.DB) }

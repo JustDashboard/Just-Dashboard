@@ -993,3 +993,9 @@ func TestAStreamIncludedInTheWrongBlockIsTested(t *testing.T) {
 		}
 	}
 }
+
+// ParseStreamSpec is parseStreamFile for a stream called name.
+func ParseStreamSpec(name, content string) (*StreamSpec, bool, []string) {
+	p := parseStreamFile(name+".conf", content)
+	return &p.spec, p.managed, p.unsupported
+}

@@ -1,6 +1,7 @@
 import { test, type Page, type Route } from "@playwright/test"
 import { iso, json, mockHost, now, user } from "./host-fixture"
 import { mockOverview } from "./overview-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * Full-height captures of the host Overview, the missing page, the assistant's
@@ -307,7 +308,7 @@ async function settle(page: Page, waiting: boolean | undefined) {
       () => !document.querySelector("[data-slot=page] [data-slot=skeleton]"),
     )
   // The page's rise, a picture's first lines and the readings' count up.
-  await page.waitForTimeout(1500)
+  await stillFrame(page)
 }
 
 test.describe("captures", () => {
@@ -330,7 +331,7 @@ test.describe("captures", () => {
         })
         if (height > 0) {
           await page.setViewportSize({ width, height: Math.min(height, 8000) })
-          await page.waitForTimeout(400)
+          await stillFrame(page)
         }
         await page.screenshot({
           path: `${SHOTS}/${PREFIX}-${state.name}-${width}.png`,

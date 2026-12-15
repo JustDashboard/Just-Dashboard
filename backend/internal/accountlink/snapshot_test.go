@@ -330,3 +330,6 @@ func TestAnAlertsReadingIsKeptOnlyIfItIsANumberAtEveryScope(t *testing.T) {
 		t.Fatal("Redact rewrote the original alerts")
 	}
 }
+
+// encode is encodeWith with no more keys.
+func (s Snapshot) encode() ([]byte, error) { return s.encodeWith(nil) }

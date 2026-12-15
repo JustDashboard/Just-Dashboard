@@ -657,21 +657,6 @@ func (s *Service) ConfirmTOTPEnrollment(ctx context.Context, userID int64, code 
 	return s.ConfirmTOTPEnrollmentForSession(ctx, userID, "", code)
 }
 
-func (s *Service) totpSecret(ctx context.Context, userID int64) (string, error) {
-	var sealed string
-	err := s.st.DB.QueryRowContext(ctx, `SELECT totp_secret FROM users WHERE id = ?`, userID).Scan(&sealed)
-	if err == sql.ErrNoRows {
-		return "", ErrNotFound
-	}
-	if err != nil {
-		return "", err
-	}
-	if sealed == "" {
-		return "", errors.New("no enrollment in progress")
-	}
-	return s.sealer.Open(sealed)
-}
-
 // VerifySecondFactor accepts either a live TOTP code or a single-use recovery
 // code, and elevates the session on success.
 func (s *Service) VerifySecondFactor(ctx context.Context, sessionID string, userID int64, code string) error {

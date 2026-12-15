@@ -3,7 +3,7 @@ import { DATABASE_SURFACES, mockDatabases } from "./database-fixture"
 import { answerSystemUsers, mockSystemUsers } from "./system-users-fixture"
 import { mockProject } from "./deploy-fixture"
 import { mockStackProject, mockStackSources, stackState } from "./deploy-stack-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { SHIFT_BUDGET, watchShifts } from "./layout-shift"
 import { mockWorkbench } from "./workbench-fixture"
 import { mockOverview as mockProxyOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
@@ -913,11 +913,11 @@ test("a wire pulses as the browser's animation, and its page asks for no frames"
   expect(moves).toEqual([{ name: "jd-beam", endless: true, moves: ["transform"] }])
 
   // What arrives with the page (a rise, a figure counting up) has arrived.
-  await risen(page)
-  await page.waitForTimeout(1500)
+  await stillFrame(page)
   await page.evaluate(() => {
     ;(window as unknown as { frames: number }).frames = 0
   })
+  // Fixed wait: it is the window the idle frames are counted in.
   await page.waitForTimeout(1000)
   const frames = await page.evaluate(() => (window as unknown as { frames: number }).frames)
   // The loop asked for sixty a second. A poll landing in the second may ask for a few.

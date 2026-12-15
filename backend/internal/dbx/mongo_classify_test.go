@@ -553,7 +553,10 @@ func TestLegacyWritersRefuseCredentialCollections(t *testing.T) {
 			return err
 		}(),
 		"empty": MongoEmptyCollection(ctx, nil, "admin", "system.users"),
-		"count": func() error { _, err := MongoCount(ctx, nil, "admin", "system.users", ``); return err }(),
+		"count": func() error {
+			_, err := MongoCountDocuments(ctx, nil, "admin", "system.users", MongoFindSpec{})
+			return err
+		}(),
 		"query": func() error { _, err := MongoQuery(ctx, nil, "local", "oplog.rs", MongoFindOptions{}); return err }(),
 		"export": func() error {
 			_, _, err := MongoExport(ctx, nil, "local", "oplog.rs", MongoFindOptions{}, ExportJSON, nil, 0)

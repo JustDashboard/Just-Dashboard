@@ -210,6 +210,7 @@ test("a saved visitor password survives reload as its server hash without repeat
   await gotoStep(page, "review")
   await expect(page.getByRole("button", { name: "Deploy", exact: true })).toBeEnabled()
   const checked = checks
+  // Fixed wait for a non-event: Review checks nothing more once it has checked.
   await page.waitForTimeout(300)
   expect(checks).toBe(checked)
   await page.reload()

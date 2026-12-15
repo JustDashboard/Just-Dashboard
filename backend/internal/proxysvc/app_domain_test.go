@@ -475,3 +475,18 @@ func TestARouteWithAnAppNameVerifiesAsItWasWritten(t *testing.T) {
 		t.Fatalf("the route just written does not verify: %v", err)
 	}
 }
+
+// UseAppDomainDNSForTest answers the TXT wait's lookups from the functions
+// given, for a test in another package, and restores the real ones.
+func UseAppDomainDNSForTest(
+	ns func(context.Context, string) ([]*net.NS, error),
+	host func(context.Context, string) ([]net.IPAddr, error),
+	txt func(ctx context.Context, server, name string) ([]string, error),
+	every time.Duration,
+) (restore func()) {
+	pns, phost, ptxt, pevery := appDomainNSLookup, appDomainHostLookup, appDomainTXTQuery, appDomainTXTEvery
+	appDomainNSLookup, appDomainHostLookup, appDomainTXTQuery, appDomainTXTEvery = ns, host, txt, every
+	return func() {
+		appDomainNSLookup, appDomainHostLookup, appDomainTXTQuery, appDomainTXTEvery = pns, phost, ptxt, pevery
+	}
+}

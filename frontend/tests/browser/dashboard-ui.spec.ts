@@ -302,6 +302,7 @@ test("the settling read after a load is one read, and the idle cadence it sets a
   await page.clock.fastForward(6_500)
   await expect.poll(() => reads).toBe(2)
   await page.clock.fastForward(60_000)
+  // Fixed wait for a non-event: nothing more is read once the update has stopped polling.
   await page.waitForTimeout(500)
   expect(reads).toBe(2)
 })

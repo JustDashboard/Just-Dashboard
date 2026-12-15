@@ -862,8 +862,8 @@ only renderer/executor/validation authority for their feature.
   generated `Dockerfile.dockerignore` beside the generated Dockerfile, so repository metadata and
   dashboard files stay out of the image whatever the repository's own ignore file says. A JavaScript
   install (`nodeInstallStage`) copies only the files it reads, installs, and then copies the source, and
-  the Node server image copies `node_modules` as a layer of its own before the rest, so a source-only
-  commit reuses both; anything that could let the install read past its inputs (a lifecycle script, a
+  the Node server image copies `node_modules`, less what the server does not run, as a layer of its own
+  before the rest, so a source-only commit reuses both; anything that could let the install read past its inputs (a lifecycle script, a
   `file:` dependency, Prisma, a pnpmfile, zero-installs) keeps the source-first order, and the run's
   notes say which ([JavaScript installs](recipes.md#javascript-installs)).
   Recipe build scope now supplies values automatically, with explicit install-stage restrictions for

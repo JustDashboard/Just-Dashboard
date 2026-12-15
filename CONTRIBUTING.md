@@ -103,6 +103,11 @@ never into `docs/audits/`.
   record in the same pull request with `cd frontend && bun scripts/function-sizes.ts --write`. A
   rename or a move of a recorded function also needs the rewrite, and the pull request says why
   the record changed.
+- Go is formatted by `gofmt`, and `staticcheck ./...` run from `backend/` reads
+  `backend/staticcheck.conf`, which turns off one check, ST1005: capitalised error strings are house
+  style, because the dashboard shows error text to the reader as sentences. The operator decided
+  this on 14 December 2026; an error string the reader sees may start with a capital as a sentence
+  does, and is not lower-cased to please the linter.
 - A change to a deployment route, to a type a deployment handler decodes or encodes, or to the
   tables in `api/deploy_openapi.go` also regenerates the committed OpenAPI description, which a test
   holds to the build: `cd backend && JD_UPDATE_OPENAPI=1 go test ./internal/api -run TestTheCommittedDeployOpenAPIDescriptionIsCurrent`,
@@ -357,7 +362,11 @@ never into `docs/audits/`.
   ends (`r.Context()`, a channel closed in a `defer`, `t.Context()`), not for a guessed time:
   `httptest.Server.Close` waits for its handlers, so a three-second hold was three seconds of the
   test. Where the code measures over a clock window and keeps the window's start across an early
-  read, as the process and unit rates do, the test polls until the reading is measured.
+  read, as the process and unit rates do, the test polls until the reading is measured. A window in
+  which nothing may happen is counted in what the code reads, where the test can see it (the
+  terminal's CPU readings), rather than in a time that usually covers them; a helper process the
+  test starts holds until its stdin ends, which the test closes or its own death does, not for a
+  guessed time.
 - A test that reaches an update, restart or uninstall puts the recording `docker` of
   `selfupdatetest.Docker` (`internal/selfupdate/selfupdatetest`) on `PATH` first. Those operations run
   the docker CLI, and without it the test would ask the daemon of the machine running it to remove and
@@ -369,6 +378,8 @@ never into `docs/audits/`.
   `COPY . .` and the image to hold only the repository's files.
   Recipe/detection/default changes also run
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveDetectedFrameworkBuildAndServing -count=1 -v`,
+  a change to what a Node server image ships (`build_node_prune.go`, `frameworks_next_standalone.go`)
+  `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run 'TestLiveNodeImagesShipNoDevelopmentTools|TestLiveNodeInstallLayerOutlivesASourceChange|TestLiveNextStandaloneShipsOnlyItsServer' -count=1 -v`,
   and changes to a recipe's base images
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveRecipeBaseCatalogueRunsOnAmd64AndArm64 -count=1 -v`,
   which resolves (without pulling) every catalogue image and requires it for amd64 and arm64.

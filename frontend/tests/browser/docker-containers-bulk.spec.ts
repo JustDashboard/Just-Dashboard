@@ -89,6 +89,7 @@ test("Restart reaches what runs, lets go of the choice, and hands the keyboard t
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]+/)
   await expect(page.locator("[data-slot=page-context]")).toBeVisible()
+  // Fixed wait for a non-event: no field on the next page takes the keyboard.
   await page.waitForTimeout(1_000)
   expect(
     await page.evaluate(() => Boolean(document.activeElement?.matches("input, textarea"))),
@@ -360,11 +361,10 @@ test("a row's wash stays while its menu is open, and a press in the menu on a ph
   const ground = () => web.evaluate((el) => getComputedStyle(el).backgroundColor)
   // The row's ground once its colour transition has run out.
   const settled = async () => {
-    for (;;) {
-      const before = await ground()
-      await page.waitForTimeout(250)
-      if ((await ground()) === before) return before
-    }
+    await web.evaluate((el) =>
+      Promise.allSettled(el.getAnimations().map((animation) => animation.finished)),
+    )
+    return ground()
   }
   // The wash the pointer gives the row, and the row at rest.
   await web.hover()
@@ -419,6 +419,7 @@ test("a big fleet is asked once about an id nobody names, environments only, a b
   await nameOf(page, "jd-e999-r1").click()
   await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]{64}/)
   await expect(page.locator("[data-slot=page-context]")).toBeVisible()
+  // Fixed wait for a non-event: opening a container asks nobody again.
   await page.waitForTimeout(1_500)
   expect(mocks.lookups.length).toBe(projects.length)
 })
@@ -512,6 +513,8 @@ test("a fleet that keeps failing is asked again five times, then waits for the n
   // Ten minutes, a minute at a time: the waits double from five seconds to thirty.
   for (let minute = 0; minute < 10; minute++) {
     await page.clock.runFor(60_000)
+    // Fixed wait: the reads a minute of the fake clock starts are real requests; how many land is
+    // what is counted.
     await page.waitForTimeout(100)
   }
   // The first read and five more; without the cap, one every thirty seconds.

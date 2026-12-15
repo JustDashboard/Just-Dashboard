@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { stillFrame } from "./risen"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -969,6 +970,7 @@ test("Cancel pressed while the result export's ending is still being asked saves
   status.release()
 
   // The record landing after Cancel hands nothing to the browser.
+  // Fixed wait for a non-event: the record landing after Cancel downloads nothing.
   await page.waitForTimeout(600)
   expect(downloads).toEqual([])
   await expect(page.getByText(/^Exported /)).toHaveCount(0)
@@ -1545,6 +1547,7 @@ test("every generator the server lists is reachable, and the request carries wha
   const before = sent.orm.length
   await page.getByLabel("Package").fill("My-Models")
   await expect(page.getByText("A lower-case Go package name").first()).toBeVisible()
+  // Fixed wait for a non-event: a refused package name is not sent.
   await page.waitForTimeout(900)
   expect(sent.orm).toHaveLength(before)
   // The files still on screen are said to be the ones from before the change.
@@ -1588,6 +1591,7 @@ test("the run key pressed twice before the statement has been classified sends i
   classify.release()
 
   await expect(results(page)).toContainText("rows changed")
+  // Fixed wait for a non-event: the statement runs once, not as a script too.
   await page.waitForTimeout(600)
   expect(sent.query).toHaveLength(1)
   expect(sent.script).toHaveLength(0)
@@ -1673,11 +1677,13 @@ test("a name of the reader's own is not completed, and a join is written from th
   const list = page.locator(".suggest-widget.visible")
   await editor(page).click()
   await page.keyboard.type("select count(*) as d", { delay: 30 })
+  // Fixed wait for a non-event: no suggestion list opens over the alias.
   await page.waitForTimeout(500)
   await expect(list).toHaveCount(0)
   // Enter is a new line, not a suggestion written over the alias.
   await page.keyboard.press("Enter")
   await page.keyboard.type("from orders o", { delay: 30 })
+  // Fixed wait for a non-event: no suggestion list opens over the alias.
   await page.waitForTimeout(500)
   await expect(list).toHaveCount(0)
   await page.keyboard.press("Enter")
@@ -3083,7 +3089,7 @@ test("the query page, state by state @shots", async ({ page }) => {
       saved: [{ id: 3, name: "Pro customers", sql: "select * from customers where tier = 'pro'" }],
     })
     const shot = async (name: string) => {
-      await page.waitForTimeout(400)
+      await stillFrame(page)
       await page.screenshot({ path: `${shots}/after-query-${name}-${width}.png` })
     }
     await openEditor(page)

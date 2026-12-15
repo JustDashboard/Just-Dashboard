@@ -17,6 +17,7 @@ import { mockServerMap } from "./server-map-fixture"
 import { mockStacks } from "./stacks-fixture"
 import { mockSystemUsers } from "./system-users-fixture"
 import { jobs, mockWorkbench } from "./workbench-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The README pictures (`docs/readme/`), taken from the fixtures the other
@@ -60,21 +61,10 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 })
 
-/** Waits for the network to go quiet and for every finite animation to finish. */
+/** Waits for the network to go quiet and for the page to come to rest. */
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {})
-  await page.waitForTimeout(1500)
-  await page
-    .waitForFunction(
-      () =>
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .every((a) => a.playState !== "running"),
-      undefined,
-      { timeout: 10_000 },
-    )
-    .catch(() => {})
+  await stillFrame(page)
 }
 
 async function shot(page: Page, name: string) {
@@ -84,7 +74,7 @@ async function shot(page: Page, name: string) {
       "[data-sonner-toaster]{display:none!important}*{caret-color:transparent!important}:focus-visible{outline:none!important;box-shadow:none!important}",
   })
   await page.mouse.move(0, 0)
-  await page.waitForTimeout(300)
+  await stillFrame(page)
   await page.screenshot({ path: `${dir}/${name}.png` })
 }
 
