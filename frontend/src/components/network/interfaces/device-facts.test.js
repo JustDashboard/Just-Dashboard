@@ -4,6 +4,7 @@ import {
   changeWords,
   deviceChanges,
   deviceHref,
+  namespaceHref,
   deviceEnds,
   deviceState,
   deviceViews,
@@ -211,4 +212,14 @@ test("a device's history is its own entries of the network families, newest firs
   expect(deviceChanges(undefined, "jd-lab")).toEqual([])
   // A fixture that answers an unknown read with a list is no trail.
   expect(deviceChanges({}, "jd-lab")).toEqual([])
+})
+
+test("a namespace's page names its kind, so a container and a namespace may share a name", () => {
+  expect(namespaceHref("named", "blue")).toBe("/network/interfaces/namespaces/named/blue")
+  expect(namespaceHref("container", "web 1", "routes")).toBe(
+    "/network/interfaces/namespaces/container/web%201?tab=routes",
+  )
+  expect(namespaceHref("named", "blue", "overview")).toBe(
+    "/network/interfaces/namespaces/named/blue",
+  )
 })

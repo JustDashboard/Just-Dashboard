@@ -230,7 +230,7 @@ export type DeploymentFailureCause = {
  * `set_runtime` replace the field with `value`; `add_variable` creates the
  * variable in `scope`; `variable_scope` adds `scope` to an existing one;
  * `review` opens a field whose right value the output cannot prove;
- * `dns_record` opens a domain's DNS record sheet on Domains settings.
+ * `dns_record` opens a domain's DNS record page beside Domains settings.
  */
 export type DeploymentCauseFix = {
   kind:

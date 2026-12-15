@@ -34,7 +34,7 @@ const shapeKey = (whole: boolean) => `network.vpn.peers.${whole ? "tunnel" : "li
  * One WireGuard tunnel's peers, as two lists: the devices that dial in and
  * the sites it joins, each a row with when it was last heard, its address or
  * the networks it routes, what it has moved, and what about it needs a look
- * in a few amber words (the sentence is in the peer's sheet). The ones with a
+ * in a few amber words (the sentence is on the peer's page). The ones with a
  * finding come first, so a list cut to what fits never hides one. Pressing a
  * peer opens it; adding one is the tunnel's line's command. Findings about
  * the tunnel itself are said over the lists.
@@ -194,7 +194,7 @@ function PeerRow({
       }
       title={
         <>
-          {/* The row opens the peer's sheet: said first, so a voice or a
+          {/* The row opens the peer's page: said first, so a voice or a
               screen reader names the press before the peer's facts. */}
           <span className="sr-only">Open </span>
           {peer.name || <span className="align-top font-mono">{peer.address}</span>}

@@ -196,14 +196,11 @@ for (const width of [1280, 390]) {
       expect(new Set(rights).size).toBe(1)
       await expect(cards.filter({ hasText: "lab" }).first()).toContainText("1 device")
       await expect(cards.filter({ hasText: "gone" })).toContainText("devices unknown")
-      // A card does not grow when it is pressed: its devices are its sheet's.
-      const below = cards.nth(1)
-      const before = await top(below)
-      await page.getByRole("button", { name: "Inspect lab", exact: true }).click()
-      await expect(page.getByRole("dialog")).toContainText("lab-n")
-      await page.keyboard.press("Escape")
+      // A card does not grow to list its devices: they are its page's.
+      await page.getByRole("link", { name: "Inspect lab", exact: true }).click()
+      await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/named\/lab$/)
+      await expect(page.locator("[data-slot=page]")).toContainText("lab-n")
       await expect(page.getByRole("dialog")).toHaveCount(0)
-      expect(await top(below)).toBe(before)
     })
 
     test("the address that opened the sheet lands on the device's page", async ({ page }) => {
@@ -676,7 +673,7 @@ test.describe("an account that may only read", () => {
     await expect(page.getByRole("button", { name: "More for lab" })).toHaveCount(0)
     // It can still open a device and a namespace.
     await expect(page.getByRole("link", { name: "Open ens3", exact: true })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Inspect lab", exact: true })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Inspect lab", exact: true })).toBeVisible()
   })
 
   test("sees a device with no command, no field and no history, and asks for none of it", async ({

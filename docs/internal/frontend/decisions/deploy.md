@@ -114,3 +114,30 @@ twenty-seven rows of grey text the operator called "useless". It is a checklist 
 from `md`, a tick for a done step and a word only for one that is not done; what a step did, its
 error and its report are behind the line in a popover. A failed step's whole error still leads the
 page among the next steps, so nothing that needs a look is behind a press.
+
+## The last sheets: a page, a link or a popover (§15 pass 2, 0.9.3)
+
+Five smaller item details still opened in a side sheet over their list (#724). Each was held to D9
+and given the shape its reader needs:
+
+- **A preview environment is a page**, `/deploy/<id>/settings/automation/previews/<preview>`
+  (`automation/preview-page.tsx`), with the project's previews as its rail from `xl`. It carries a
+  pull request, its address, its isolation with its verbs and every run it has had: rich detail a
+  reader walks between, which a sheet over Automation hid.
+- **A domain's DNS record is a page**, `/deploy/<id>/settings/domains/record/<hostname>`
+  (`settings/dns-record-page.tsx`), with the project's domains as its rail. A run's finding already
+  sent the reader to an address (`?record=`); that address now redirects to the page, so a link in
+  an old run still lands.
+- **A service's container facts are a link.** Runtime's Details panel repeated what the container's
+  own page says. It went; the card and **Open in Docker** lead to `/docker/containers/<id>`.
+- **A data copy's comparison is a popover** beside the copy's row. A copy lives two hours and its
+  comparison is one table read once, so it has no address worth keeping; the popover keeps the list
+  and its verbs in view.
+- **The path to a container's published port is a page** under the container's,
+  `/docker/containers/<id>/published/<binding>`, a binding such as `tcp-443` or `udp-53-ipv6` (`docker/published-path.tsx`), with a
+  way back to the container and no rail, as the container's page has none. The proxy's port page
+  could not stand for it: that page starts from the host's own listening socket, which a publish
+  served by Docker's in-kernel forwarding (userland proxy off) does not have.
+
+The three history sheets (a notification's, a webhook's deliveries and a schedule's firings) stay
+sheets: they were given one shared design on 15 Nov 2026 on purpose.

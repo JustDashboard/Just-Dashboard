@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Cidr } from "@/components/address"
+import { namespaceHref } from "./device-facts"
 import { SECOND_LINE } from "./device-list"
 
 const NONE = "__none"
@@ -36,21 +37,18 @@ const NONE = "__none"
  * the dashboard's own, with their veth into a bridge, removable — and each
  * running container's, read and never changed, because Docker owns them.
  * A namespace is a separate network: its own devices, addresses, routes and
- * firewall. Each is one card with how many devices it holds, and opens the
- * sheet that reads it, so "what does this container see" is answered without
- * a shell.
+ * firewall. Each is one card with how many devices it holds, and opens its
+ * own page (`namespace-page`), so "what does this container see" is answered
+ * without a shell.
  */
 export function Namespaces({
   namespaces,
   links,
   onChanged,
-  onOpen,
 }: {
   namespaces: NetworkNamespace[] | undefined
   links: NetworkLink[]
   onChanged: () => void
-  /** Opens a namespace's own reading: its routes, resolver and listeners. */
-  onOpen: (ns: NetworkNamespace) => void
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -122,7 +120,6 @@ export function Namespaces({
               <NamespaceRow
                 key={`${ns.kind}:${ns.name}`}
                 namespace={ns}
-                onOpen={() => onOpen(ns)}
                 onDelete={admin && can("destructive") && ns.managed ? () => remove(ns) : undefined}
               />
             ))}
@@ -143,16 +140,14 @@ export function Namespaces({
 /**
  * One namespace as a card of the list's one height: what runs in it, its
  * name, the devices inside with where the first answers, and how many there
- * are. Its routes, resolver and listeners are its sheet's; a namespace whose
+ * are. Its routes, resolver and listeners are its page's; a namespace whose
  * devices could not be read says so on the line rather than reading as empty.
  */
 function NamespaceRow({
   namespace: ns,
-  onOpen,
   onDelete,
 }: {
   namespace: NetworkNamespace
-  onOpen: () => void
   onDelete?: () => void
 }) {
   const first = ns.devices[0]
@@ -209,7 +204,7 @@ function NamespaceRow({
           <span aria-hidden className="size-8" />
         )
       }
-      onSelect={onOpen}
+      href={namespaceHref(ns.kind, ns.name)}
     />
   )
 }
