@@ -21,17 +21,24 @@ export function BusyOrderMenu({
   order,
   onOrder,
   usual,
+  options = BUSY_ORDERS,
 }: {
   order: BusyOrder
   onOrder: (order: BusyOrder) => void
   /** What the list's own order is called, such as "Failing first". */
   usual: string
+  /** The orders past the usual one; Services adds what changed lately. */
+  options?: { value: BusyOrder; label: string }[]
 }) {
-  const word = BUSY_ORDERS.find((o) => o.value === order)?.label ?? usual
+  const word = options.find((o) => o.value === order)?.label ?? usual
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <FilterChip selected={order !== ""} aria-pressed={undefined} aria-label={`Order: ${word}`}>
+        <FilterChip
+          selected={options.some((o) => o.value === order)}
+          aria-pressed={undefined}
+          aria-label={`Order: ${word}`}
+        >
           <span className="max-w-40 truncate">{word}</span>
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
@@ -39,7 +46,7 @@ export function BusyOrderMenu({
       <DropdownMenuContent align="start" className="min-w-48">
         <DropdownMenuRadioGroup value={order} onValueChange={(v) => onOrder(v as BusyOrder)}>
           <DropdownMenuRadioItem value="">{usual}</DropdownMenuRadioItem>
-          {BUSY_ORDERS.map((o) => (
+          {options.map((o) => (
             <DropdownMenuRadioItem key={o.value} value={o.value}>
               {o.label}
             </DropdownMenuRadioItem>

@@ -45,8 +45,8 @@ import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { MiniBar } from "@/components/procs/process-table"
 import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
-import { useInspectionOrder } from "@/components/procs/inspection-order"
-import { busyOrder, byBusy } from "@/components/procs/busy-order"
+import { orderedRows, useInspectionOrder } from "@/components/procs/inspection-order"
+import { BUSY_ORDERS, CHANGED_ORDER, busyOrder, byBusy } from "@/components/procs/busy-order"
 import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
 import { cpuTone } from "@/components/procs/shared"
 import {
@@ -170,14 +170,19 @@ export function Services() {
     : "Changing"
   const [rememberedOrder, setOrder] = useSessionState("processes.services.order", "")
   const order = busyOrder(rememberedOrder)
-  const matching = useMemo(
-    () =>
-      byBusy(filterUnits(installed, { query, state, startup }), order, (u) => ({
-        cpu: u.cpuPercent ?? 0,
-        memory: u.memoryBytes ?? 0,
-      })),
-    [installed, query, state, startup, order],
-  )
+  const bootedAt = list.data?.manager?.bootedAt
+  const changes = useMemo(() => recentChanges(installed, now, bootedAt), [installed, now, bootedAt])
+  const matching = useMemo(() => {
+    const rows = filterUnits(installed, { query, state, startup })
+    // What changed in the last day, newest first, then the rest as listed.
+    if (order === "changed")
+      return orderedRows(
+        rows,
+        changes.map((c) => c.unit.name),
+        (u) => u.name,
+      )
+    return byBusy(rows, order, (u) => ({ cpu: u.cpuPercent ?? 0, memory: u.memoryBytes ?? 0 }))
+  }, [installed, query, state, startup, order, changes])
   const inspection = useInspectionOrder(
     matching,
     (unit) => unit.name,
@@ -233,7 +238,7 @@ export function Services() {
   const failed = counts.bucket.failed
   const restarting = installed.filter((u) => u.subState === "auto-restart").length
   const version = manager?.version.match(/^\d+/)?.[0]
-  const changed = recentChanges(installed, now, manager?.bootedAt).length
+  const changed = changes.length
 
   return (
     <Workspace
@@ -390,7 +395,12 @@ export function Services() {
               placeholder="Name or description"
               containerClassName="sm:w-64"
             />
-            <BusyOrderMenu order={order} onOrder={setOrder} usual="Failed first" />
+            <BusyOrderMenu
+              order={order}
+              onOrder={setOrder}
+              usual="Failed first"
+              options={[...BUSY_ORDERS, CHANGED_ORDER]}
+            />
             <ChipStrip aria-label="Startup">
               <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
                 Any startup <ChipCount>{installed.length}</ChipCount>
