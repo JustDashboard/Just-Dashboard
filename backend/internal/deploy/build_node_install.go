@@ -826,8 +826,12 @@ type nodeInstallPlan struct {
 	// that Yarn Berry links with Plug'n'Play, which resolves packages from
 	// the cache at run time (build_node_caches.go).
 	yarnCache, yarnPnP bool
-	toolchain          string
-	reason             string
+	// devDependencies says the package, its install root or a workspace
+	// member may declare development dependencies, which the server image
+	// leaves out (build_node_prune.go).
+	devDependencies bool
+	toolchain       string
+	reason          string
 	// build and start are the choice's commands on this manager's runner.
 	build, start string
 	findings     []PreflightFinding
@@ -1071,6 +1075,8 @@ func planNodeInstall(facts nodeInstallFacts, choice nodeInstallChoice) nodeInsta
 	planNodeBuild(facts, &plan, choice.assets)
 	planNodeRelease(facts, &plan)
 	planNodeInstallOrder(facts, &plan)
+	plan.devDependencies = len(facts.manifest.DevDependencies) > 0 || len(facts.settings.DevDependencies) > 0 ||
+		len(facts.workspaceManifests) > 0
 	return plan
 }
 

@@ -240,12 +240,6 @@ func engineRefusal(err error) error {
 	return err
 }
 
-// run executes a plan and returns its text either way, so a failed change
-// still reports the statement the engine refused.
-func (p *DDLPlan) run(ctx context.Context, db *sql.DB) (string, error) {
-	return p.String(), p.Exec(ctx, db)
-}
-
 // --- what each engine can be asked to do ------------------------------------
 
 // Schema operations, named as the /drivers catalogue advertises them.
@@ -994,7 +988,7 @@ func renderColumn(d Dialect, c NewColumn, inline bool) (string, error) {
 		line += " NOT NULL"
 	}
 	// A single-column primary key is written inline; a composite one becomes a
-	// table constraint, which is why CreateTable collects them instead.
+	// table constraint, which is why CreateTableSQL collects them instead.
 	if inline && c.PrimaryKey {
 		line += " PRIMARY KEY"
 	}
@@ -1052,28 +1046,11 @@ func PlanCreateTable(driver Driver, schema, table string, cols []NewColumn) (*DD
 	return plan, nil
 }
 
-// CreateTable renders and executes.
-func CreateTable(ctx context.Context, db *sql.DB, driver Driver, schema, table string, cols []NewColumn) (string, error) {
-	plan, err := PlanCreateTable(driver, schema, table, cols)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
-}
-
 // PlanDropTable plans removing a table. The route in front of this is in the
 // destructive group, as DROP through the query runner is: the route being a
 // form must not make the guard weaker.
 func PlanDropTable(driver Driver, schema, table string) (*DDLPlan, error) {
 	return planRelStatement(driver, OpDropTable, schema, table, "DROP TABLE %s")
-}
-
-func DropTable(ctx context.Context, db *sql.DB, driver Driver, schema, table string) (string, error) {
-	plan, err := PlanDropTable(driver, schema, table)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
 }
 
 // PlanTruncate plans emptying a table. SQLite has no TRUNCATE and optimises an
@@ -1084,14 +1061,6 @@ func PlanTruncate(driver Driver, schema, table string) (*DDLPlan, error) {
 		form = "DELETE FROM %s"
 	}
 	return planRelStatement(driver, OpTruncate, schema, table, form)
-}
-
-func TruncateTable(ctx context.Context, db *sql.DB, driver Driver, schema, table string) (string, error) {
-	plan, err := PlanTruncate(driver, schema, table)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
 }
 
 func planRelStatement(driver Driver, op, schema, table, form string) (*DDLPlan, error) {
@@ -1129,14 +1098,6 @@ func PlanAddColumn(driver Driver, schema, table string, col NewColumn) (*DDLPlan
 	}
 	return planOf(fmt.Sprintf("ALTER TABLE %s %s %s", rel, d.AddColumnKeyword(), def)).
 		vouching(unvouchedDefault(col.Default)), nil
-}
-
-func AddColumn(ctx context.Context, db *sql.DB, driver Driver, schema, table string, col NewColumn) (string, error) {
-	plan, err := PlanAddColumn(driver, schema, table, col)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
 }
 
 // PlanDropColumn plans removing a column and everything in it.
@@ -1196,14 +1157,6 @@ func PlanDropColumn(ctx context.Context, db *sql.DB, driver Driver, schema, tabl
 // on to the next statement after most errors and commits what did run.
 func mssqlAtomicBatch(statements []string) string {
 	return "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\n" + strings.Join(statements, ";\n") + ";\nCOMMIT TRANSACTION"
-}
-
-func DropColumn(ctx context.Context, db *sql.DB, driver Driver, schema, table, column string) (string, error) {
-	plan, err := PlanDropColumn(ctx, db, driver, schema, table, column)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
 }
 
 // mssqlName renders a multi-part name as the N'…' string sp_rename and the
@@ -1299,14 +1252,6 @@ func PlanRenameTable(driver Driver, schema, table, to string) (*DDLPlan, error) 
 	default:
 		return planOf(fmt.Sprintf("ALTER TABLE %s RENAME TO %s", rel, qTo)), nil
 	}
-}
-
-func RenameTable(ctx context.Context, db *sql.DB, driver Driver, schema, table, to string) (string, error) {
-	plan, err := PlanRenameTable(driver, schema, table, to)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
 }
 
 // --- indexes ----------------------------------------------------------------
@@ -1476,32 +1421,6 @@ func PlanCreateIndex(ctx context.Context, db *sql.DB, driver Driver, spec IndexS
 	}
 }
 
-// CreateIndex builds a plain index over one or more columns.
-func CreateIndex(ctx context.Context, db *sql.DB, driver Driver, schema, table, name string, columns []string, unique bool) (string, error) {
-	if len(columns) == 0 {
-		return "", fmt.Errorf("an index needs at least one column")
-	}
-	if _, err := validIdent(driver, name); err != nil {
-		return "", err
-	}
-	plan, err := PlanCreateIndex(ctx, db, driver, IndexSpec{
-		Schema: schema, Table: table, Name: name, Columns: columns, Unique: unique,
-	})
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
-}
-
-// validIdent quotes a name the caller must have supplied.
-func validIdent(driver Driver, name string) (string, error) {
-	d, err := DialectFor(driver)
-	if err != nil {
-		return "", err
-	}
-	return d.QuoteIdent(name)
-}
-
 // PlanDropIndex plans removing an index. MySQL and SQL Server scope the name
 // to a table; Postgres, SQLite and Oracle treat it as a schema-level object;
 // ClickHouse drops a data-skipping index as a change to its table.
@@ -1531,12 +1450,4 @@ func PlanDropIndex(driver Driver, schema, table, name string) (*DDLPlan, error) 
 		}
 		return planOf("DROP INDEX " + rel), nil
 	}
-}
-
-func DropIndex(ctx context.Context, db *sql.DB, driver Driver, schema, table, name string) (string, error) {
-	plan, err := PlanDropIndex(driver, schema, table, name)
-	if err != nil {
-		return "", err
-	}
-	return plan.run(ctx, db)
 }

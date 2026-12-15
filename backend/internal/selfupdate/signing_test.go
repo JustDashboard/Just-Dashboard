@@ -3,6 +3,8 @@ package selfupdate
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -216,4 +218,28 @@ func TestTheTranscriptSaysASignatureIsRequired(t *testing.T) {
 	if got := service.Transcript(); !strings.Contains(got, "origin's tag v0.6, signed with a release key, or nothing") {
 		t.Fatalf("transcript begins %q", got)
 	}
+}
+
+// checkSigners says what is wrong with an allowed-signers file, or nil.
+//
+// ssh-keygen stops at the first line it cannot parse, and a file it cannot
+// parse verifies nothing, so one mistyped line here is every install refusing
+// every release. The test suite runs this over the shipped file.
+func checkSigners(file []byte) error {
+	for _, line := range signerLines(file) {
+		fields := strings.Fields(line)
+		if len(fields) < 4 {
+			return fmt.Errorf("%q is not `principal namespaces=\"git\" key-type key`", line)
+		}
+		if fields[1] != `namespaces="git"` {
+			return fmt.Errorf("%q does not limit the key to namespaces=\"git\"", line)
+		}
+		if !strings.HasPrefix(fields[2], "ssh-") && !strings.HasPrefix(fields[2], "ecdsa-") && !strings.HasPrefix(fields[2], "sk-") {
+			return fmt.Errorf("%q: %q is not a key type", line, fields[2])
+		}
+		if blob, err := base64.StdEncoding.DecodeString(fields[3]); err != nil || len(blob) < 16 {
+			return fmt.Errorf("%q: the key is not base64", line)
+		}
+	}
+	return nil
 }

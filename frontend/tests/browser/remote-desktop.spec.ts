@@ -541,6 +541,7 @@ test("the screen's size is sent only once it is up, never while the computer sig
   await page.goto(`/remote-desktop/${MAC}?mode=control`)
   await expect(page.getByText("Connecting to studio-mac…")).toBeVisible()
   await page.setViewportSize({ width: 1100, height: 760 })
+  // Fixed wait for a non-event: no size is sent before the screen is up.
   await page.waitForTimeout(1200)
   expect(sent.filter((m) => m.startsWith("4.size,"))).toEqual([])
   up?.()
@@ -1202,6 +1203,7 @@ test("a stream takes the whole content area in the computer's own shape, its pad
 
   // A new shape redraws the picture and leaves the stream alone: it is still
   // the one 16:9 session, at the quality's size.
+  // Fixed wait for a non-event: a new shape does not load the stream again.
   await page.waitForTimeout(2000)
   expect(loads).toBe(1)
   expect(
@@ -1293,6 +1295,8 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
 
   await expect.poll(() => sizes.length).toBeGreaterThan(0)
   // The frame's own first measure may say the size once more.
+  // Fixed wait for a non-event: the frame's own first measure has said its size, if it says one
+  // more.
   await page.waitForTimeout(600)
   const said = sizes.length
   await bar.getByRole("button", { name: "Tools" }).click()
@@ -1318,6 +1322,7 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   await bar.getByRole("button", { name: "Tools" }).click()
   await expect(tools.getByLabel("Text to paste on studio-mac")).toHaveValue("from the phone")
   // A screen that is not drawn has no size to send, and its tunnel stays up.
+  // Fixed wait for a non-event: a screen that is not drawn sends no size.
   await page.waitForTimeout(600)
   expect(sizes).toHaveLength(said)
   expect(opened).toBe(1)

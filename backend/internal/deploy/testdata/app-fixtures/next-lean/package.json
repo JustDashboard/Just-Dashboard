@@ -1,0 +1,22 @@
+{
+  "name": "jd-acceptance-next-lean",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "next": "16.4.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "esbuild": "0.25.12",
+    "eslint": "9.39.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -185,17 +185,6 @@ func readHostFile(path string, max int64) ([]byte, error) {
 	return readAtMost(f, path, max)
 }
 
-// readRegular reads a regular file at a path of this process's (openRegularNoWait)
-// of at most max bytes.
-func readRegular(path string, follow bool, max int64) ([]byte, error) {
-	f, _, err := openRegularNoWait(path, follow)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return readAtMost(f, path, max)
-}
-
 func readAtMost(f *os.File, path string, max int64) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {

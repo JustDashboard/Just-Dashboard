@@ -366,36 +366,9 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, scope *agentS
 	if err := httpx.DecodeJSONWithin(r, &req, agentRequestBytes); err != nil {
 		return err
 	}
-	req.Question = strings.TrimSpace(req.Question)
-	// An image is a question on its own: a screenshot of an error asks about it.
-	asked := req.Question != "" || len(req.Images) > 0
-	// Taking a chat over with nothing to say carries it on from where the press
-	// that was running it put it down.
-	resume := req.TakeOver && req.Conversation != "" && !asked && req.Decisions == nil
-	if !resume && asked == (req.Decisions != nil) {
-		return httpx.BadRequest("ask a question, or answer the calls the assistant is waiting on")
-	}
-	if len(req.Question) > maxOperatorQuestion || !utf8.ValidString(req.Question) {
-		return httpx.BadRequest("a question is at most %d characters", maxOperatorQuestion)
-	}
-	if err := checkAgentImages(req.Images); err != nil {
+	resume, asked, err := checkOperatorRequest(&req, scope)
+	if err != nil {
 		return err
-	}
-	if err := checkAgentAttached(req.Attached); err != nil {
-		return err
-	}
-	if len(req.Attached) > 0 && req.Question == "" && len(req.Images) == 0 {
-		return httpx.BadRequest("what is attached goes with a question")
-	}
-	if req.About != nil && scope.kind == agentScopeServer && req.Conversation == "" {
-		about, err := checkAgentAbout(*req.About)
-		if err != nil {
-			return err
-		}
-		scope.about = about
-	}
-	if req.Mode != "" && !req.Mode.Valid() {
-		return httpx.BadRequest("mode is ask, changes or full")
 	}
 	action := scope.action + ".ask"
 	if req.Decisions != nil {
@@ -441,40 +414,9 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, scope *agentS
 	store := s.assistant.operators
 	principal := httpx.MustPrincipal(r)
 	fresh := req.Conversation == ""
-	var c *assistant.Conversation
-	if fresh {
-		if !asked {
-			return httpx.BadRequest("there is no conversation to answer for")
-		}
-		title := req.Question
-		if title == "" && len(req.Images) > 0 {
-			title = "A pasted image"
-		}
-		c = store.BeginChat(principal.Username(), principal.UserID(), scope.key, scope.chatInfo(title, settings, time.Now().UTC()))
-		s.agentBegin(r.Context(), c, scope)
-		c.Tools = client.Tools()
-		c.Revision = settings.Revision()
-	} else {
-		c, err = store.TakeChat(r.Context(), req.Conversation, principal.UserID(), scope.key, req.TakeOver, s.loadChat)
-		switch {
-		case errors.Is(err, assistant.ErrGone):
-			return httpx.Err(http.StatusNotFound, "conversation_gone", "there is no such chat of yours here: ask again to begin a new one")
-		case errors.Is(err, assistant.ErrBusy):
-			return httpx.Err(http.StatusConflict, "chat_busy",
-				"this chat is answering in another tab or browser; take it over to carry it on here")
-		case err != nil:
-			if r.Context().Err() != nil {
-				return nil
-			}
-			return httpx.Internal(err)
-		}
-		if c.Chat == nil || c.Chat.Kind != scope.kind.word() {
-			store.Release(c)
-			return httpx.Err(http.StatusNotFound, "conversation_gone", "that chat is about something else: ask again to begin a new one")
-		}
-		if c.Revision != settings.Revision() {
-			agentCarryOver(c, settings, client)
-		}
+	c, err := s.agentChat(r, scope, &req, asked, settings, client)
+	if c == nil {
+		return err
 	}
 	defer store.Release(c)
 	pressCtx, stopPress := context.WithCancelCause(r.Context())
@@ -500,115 +442,31 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, scope *agentS
 	// Deferred after the save, so it has stopped before the save reads the stream.
 	stopKeepAlive := stream.keepAlive(agentStreamQuiet)
 	defer stopKeepAlive()
-	act := map[string]any{"type": "question", "text": req.Question}
-	if len(req.Images) > 0 && !resume {
-		// The saved chat draws the question with the thumbnails, and keeps each
-		// image whole beside it for the page to open large, by its id.
-		thumbs := make([]map[string]any, len(req.Images))
-		for i, img := range req.Images {
-			kept := chatImage{ID: rand.Text(), Image: img.Image}
-			thumbs[i] = map[string]any{"mediaType": img.Thumb.MediaType, "data": img.Thumb.Data, "id": kept.ID}
-			if width, height, ok := assistant.ImageSize(img.Image); ok {
-				thumbs[i]["width"], thumbs[i]["height"] = width, height
-			}
-			press.images = append(press.images, kept)
-		}
-		act["images"] = thumbs
-	}
-	if len(req.Attached) > 0 && !resume {
-		labels := make([]string, len(req.Attached))
-		for i, a := range req.Attached {
-			labels[i] = a.Label
-		}
-		act["attached"] = labels
-	}
-	if req.Decisions != nil {
-		act = map[string]any{"type": "decisions", "decisions": req.Decisions}
-	}
-	if raw, err := json.Marshal(act); err == nil && !resume {
-		press.keep(raw)
-	}
+	press.keepQuestion(&req, resume)
 
-	mark := c.Mark()
-	detail := map[string]any{
-		"provider": settings.Provider, "model": settings.Model, "conversation": c.ID[:8], "turn": c.Turns + 1, "mode": mode,
-	}
-	switch {
-	case scope.deployment != nil:
-		detail["deploymentId"], detail["environmentId"] = scope.deployment.ID, scope.deployment.EnvironmentID
-	case scope.draft != nil:
-		detail["draft"] = scope.draft.ID
-	case scope.database != nil:
-		detail["databaseId"] = scope.database.ID
-	default:
-		detail["scope"] = "server"
-		if scope.about != nil {
-			detail["about"] = scope.about.Path
-		}
-	}
-	if req.TakeOver {
-		detail["takeOver"] = true
-	}
-	if len(req.Images) > 0 {
-		detail["images"] = len(req.Images)
-	}
-	allowed, declined := []string{}, []string{}
-	var handOver *assistant.Mark
+	end := agentTurnEnd{action: action, model: settings.Model, mark: c.Mark(), tally: &agentTally{}}
+	end.detail = agentTurnDetail(scope, settings, c, mode, &req)
 	// settled is a chat taken over that has nothing to carry on: its last answer
 	// is whole, or it waits on the person, so no step of the model's is due.
 	settled := false
-	var pending []agentCallView
-	if resume {
-		detail["resumed"] = true
-		last := len(c.Messages) - 1
-		if len(c.Pending) > 0 || last < 0 || c.Messages[last].Role != "user" {
-			settled = true
-			for _, call := range c.Pending {
-				pending = append(pending, press.view(pressCtx, call))
-			}
+	switch {
+	case resume:
+		end.detail["resumed"] = true
+		settled = press.resumeHeld(pressCtx, end.tally)
+	case asked:
+		handOver, askErr := press.ask(&req, end.detail)
+		if askErr != nil {
+			return askErr
 		}
-	} else if asked {
-		images := make([]assistant.Image, len(req.Images))
-		for i, img := range req.Images {
-			images[i] = img.Image
-		}
-		if len(req.Attached) > 0 {
-			labels := make([]string, len(req.Attached))
-			for i, a := range req.Attached {
-				labels[i] = a.Label
-			}
-			detail["attached"] = labels
-		}
-		if err := c.Ask(agentQuestion(req.Question, req.Attached), images...); err != nil {
-			return httpx.Err(http.StatusConflict, "conversation_full", err.Error())
-		}
-		// Taken over before a step of it is kept, the chat is put down with the
-		// question asked: the page shows it, and the press that takes over answers it.
-		asked := c.Mark()
-		handOver = &asked
-	} else {
-		if len(c.Pending) == 0 {
-			return httpx.Err(http.StatusConflict, "nothing_pending", "the assistant is not waiting for an answer")
-		}
-		results := assistant.ToolResults(c.Pending, func(call assistant.ToolCall) (string, bool) {
-			view := press.view(pressCtx, call)
-			if !req.Decisions[call.ID] {
-				declined = append(declined, agentName(call))
-				stream.send(map[string]any{"type": "called", "id": call.ID, "tool": call.Name, "declined": true, "ok": false})
-				return assistant.OperatorDeclined, false
-			}
-			allowed = append(allowed, agentName(call))
-			stream.send(agentCallLine(view))
-			result := press.execute(pressCtx, call, view)
-			press.sendCalled(call, view, result)
-			return call.NotesText() + result.text, result.ok
-		})
-		c.Answer(results)
+		end.handOver = handOver
+	default:
 		// What ran has run, so a turn that fails after this goes back to here and
 		// not to before it: the conversation says what is true of the server.
-		mark = c.Mark()
-		press.save(pressCtx)
-		detail["allowed"], detail["declined"] = allowed, declined
+		answered, answerErr := press.answerDecisions(pressCtx, req.Decisions, end.detail)
+		if answerErr != nil {
+			return answerErr
+		}
+		end.mark = answered
 	}
 
 	steps, turnDeadline := agentSteps, agentTurnDeadline
@@ -631,11 +489,8 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, scope *agentS
 		}
 	}
 	var usage assistant.Usage
-	var outcome assistant.Outcome
-	ran, refused, malformed := []string{}, []string{}, []string{}
-	paused, long := false, false
 	if settled {
-		outcome.Kept = true
+		end.outcome.Kept = true
 	}
 	for step := 1; !settled; step++ {
 		// Each step is a model call on the install's budget; the first was paid for
@@ -650,126 +505,390 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, scope *agentS
 		if _, err = s.Authn.Recheck(r, principal); err != nil {
 			break
 		}
-		outcome, err = assistant.Exchange(ctx, client, c, emit)
-		usage = addUsage(usage, outcome.Usage)
-		if err != nil || !outcome.Kept || len(outcome.Pending) == 0 {
+		end.outcome, err = assistant.Exchange(ctx, client, c, emit)
+		usage = addUsage(usage, end.outcome.Usage)
+		if err != nil || !end.outcome.Kept || len(end.outcome.Pending) == 0 {
 			break
 		}
-		var held []assistant.ToolCall
-		var answers []assistant.Block
-		for _, call := range outcome.Pending {
-			view := press.view(ctx, call)
-			// A call that cannot run is answered at once with what was wrong, for the
-			// model to correct on its next step. It is the model's slip, not something
-			// done on the server, so the page is not shown it: a chat shows what the
-			// assistant did, and the audit entry still counts it.
-			if call.Problem != "" {
-				malformed = append(malformed, call.Name)
-				answers = append(answers, assistant.Block{Type: assistant.BlockToolResult, ToolID: call.ID, Text: call.Problem, IsError: true})
-				continue
-			}
-			if agentHolds(scope, mode, view) || step >= steps {
-				paused = paused || step >= steps
-				held = append(held, call)
-				pending = append(pending, view)
-				continue
-			}
-			stream.send(agentCallLine(view))
-			result := press.execute(ctx, call, view)
-			press.sendCalled(call, view, result)
-			if view.Kind != agentKindFree {
-				if result.ok {
-					ran = append(ran, agentName(call))
-				} else {
-					refused = append(refused, agentName(call))
-				}
-			}
-			answers = append(answers, assistant.Block{Type: assistant.BlockToolResult, ToolID: call.ID, Text: call.NotesText() + result.text, IsError: !result.ok})
-		}
+		held, answers := press.runCalls(ctx, end.outcome.Pending, step >= steps, end.tally)
 		if len(held) > 0 {
 			c.Pending, c.Answered = held, answers
 			break
 		}
 		c.Pending = nil
 		c.Answer(answers)
-		mark, handOver = c.Mark(), nil
+		end.mark, end.handOver = c.Mark(), nil
 		press.save(ctx)
-		if long = c.Long(); long {
+		if end.long = c.Long(); end.long {
 			break
 		}
 	}
+	end.err, end.usage = err, usage
+	end.tally.record(end.detail, usage, press)
+	return press.finish(pressCtx, ctx, end)
+}
+
+// checkOperatorRequest refuses a press that asks nothing, asks and answers at
+// once, or carries what is too large or malformed. It says whether the press
+// takes a chat over with nothing to say (resume) and whether it asks.
+func checkOperatorRequest(req *operatorRequest, scope *agentScope) (resume, asked bool, err error) {
+	req.Question = strings.TrimSpace(req.Question)
+	// An image is a question on its own: a screenshot of an error asks about it.
+	asked = req.Question != "" || len(req.Images) > 0
+	// Taking a chat over with nothing to say carries it on from where the press
+	// that was running it put it down.
+	resume = req.TakeOver && req.Conversation != "" && !asked && req.Decisions == nil
+	if !resume && asked == (req.Decisions != nil) {
+		return false, false, httpx.BadRequest("ask a question, or answer the calls the assistant is waiting on")
+	}
+	if len(req.Question) > maxOperatorQuestion || !utf8.ValidString(req.Question) {
+		return false, false, httpx.BadRequest("a question is at most %d characters", maxOperatorQuestion)
+	}
+	if err := checkAgentImages(req.Images); err != nil {
+		return false, false, err
+	}
+	if err := checkAgentAttached(req.Attached); err != nil {
+		return false, false, err
+	}
+	if len(req.Attached) > 0 && req.Question == "" && len(req.Images) == 0 {
+		return false, false, httpx.BadRequest("what is attached goes with a question")
+	}
+	if req.About != nil && scope.kind == agentScopeServer && req.Conversation == "" {
+		about, err := checkAgentAbout(*req.About)
+		if err != nil {
+			return false, false, err
+		}
+		scope.about = about
+	}
+	if req.Mode != "" && !req.Mode.Valid() {
+		return false, false, httpx.BadRequest("mode is ask, changes or full")
+	}
+	return resume, asked, nil
+}
+
+// agentChat begins the chat a press asks in, or takes over the one it carries
+// on. A nil chat with a nil error is a press whose request went away while it
+// waited for the chat, which has nothing left to answer.
+func (s *Server) agentChat(r *http.Request, scope *agentScope, req *operatorRequest, asked bool,
+	settings *assistant.Settings, client assistant.Client,
+) (*assistant.Conversation, error) {
+	store := s.assistant.operators
+	principal := httpx.MustPrincipal(r)
+	if req.Conversation == "" {
+		if !asked {
+			return nil, httpx.BadRequest("there is no conversation to answer for")
+		}
+		title := req.Question
+		if title == "" && len(req.Images) > 0 {
+			title = "A pasted image"
+		}
+		c := store.BeginChat(principal.Username(), principal.UserID(), scope.key, scope.chatInfo(title, settings, time.Now().UTC()))
+		s.agentBegin(r.Context(), c, scope)
+		c.Tools = client.Tools()
+		c.Revision = settings.Revision()
+		return c, nil
+	}
+	c, err := store.TakeChat(r.Context(), req.Conversation, principal.UserID(), scope.key, req.TakeOver, s.loadChat)
+	switch {
+	case errors.Is(err, assistant.ErrGone):
+		return nil, httpx.Err(http.StatusNotFound, "conversation_gone", "there is no such chat of yours here: ask again to begin a new one")
+	case errors.Is(err, assistant.ErrBusy):
+		return nil, httpx.Err(http.StatusConflict, "chat_busy",
+			"this chat is answering in another tab or browser; take it over to carry it on here")
+	case err != nil:
+		if r.Context().Err() != nil {
+			return nil, nil
+		}
+		return nil, httpx.Internal(err)
+	}
+	if c.Chat == nil || c.Chat.Kind != scope.kind.word() {
+		store.Release(c)
+		return nil, httpx.Err(http.StatusNotFound, "conversation_gone", "that chat is about something else: ask again to begin a new one")
+	}
+	if c.Revision != settings.Revision() {
+		agentCarryOver(c, settings, client)
+	}
+	return c, nil
+}
+
+// keepQuestion keeps the line the saved chat draws the press's question, or its
+// answers to the calls held, with.
+func (pr *agentPress) keepQuestion(req *operatorRequest, resume bool) {
+	act := map[string]any{"type": "question", "text": req.Question}
+	if len(req.Images) > 0 && !resume {
+		// The saved chat draws the question with the thumbnails, and keeps each
+		// image whole beside it for the page to open large, by its id.
+		thumbs := make([]map[string]any, len(req.Images))
+		for i, img := range req.Images {
+			kept := chatImage{ID: rand.Text(), Image: img.Image}
+			thumbs[i] = map[string]any{"mediaType": img.Thumb.MediaType, "data": img.Thumb.Data, "id": kept.ID}
+			if width, height, ok := assistant.ImageSize(img.Image); ok {
+				thumbs[i]["width"], thumbs[i]["height"] = width, height
+			}
+			pr.images = append(pr.images, kept)
+		}
+		act["images"] = thumbs
+	}
+	if len(req.Attached) > 0 && !resume {
+		labels := make([]string, len(req.Attached))
+		for i, a := range req.Attached {
+			labels[i] = a.Label
+		}
+		act["attached"] = labels
+	}
+	if req.Decisions != nil {
+		act = map[string]any{"type": "decisions", "decisions": req.Decisions}
+	}
+	if raw, err := json.Marshal(act); err == nil && !resume {
+		pr.keep(raw)
+	}
+}
+
+// agentTurnDetail is the audit entry's detail as the press begins: which chat,
+// model and mode, and what it is about.
+func agentTurnDetail(scope *agentScope, settings *assistant.Settings, c *assistant.Conversation, mode assistant.Mode, req *operatorRequest) map[string]any {
+	detail := map[string]any{
+		"provider": settings.Provider, "model": settings.Model, "conversation": c.ID[:8], "turn": c.Turns + 1, "mode": mode,
+	}
+	switch {
+	case scope.deployment != nil:
+		detail["deploymentId"], detail["environmentId"] = scope.deployment.ID, scope.deployment.EnvironmentID
+	case scope.draft != nil:
+		detail["draft"] = scope.draft.ID
+	case scope.database != nil:
+		detail["databaseId"] = scope.database.ID
+	default:
+		detail["scope"] = "server"
+		if scope.about != nil {
+			detail["about"] = scope.about.Path
+		}
+	}
+	if req.TakeOver {
+		detail["takeOver"] = true
+	}
+	if len(req.Images) > 0 {
+		detail["images"] = len(req.Images)
+	}
+	return detail
+}
+
+// agentTally is what a press's steps came to, for its audit entry and the page.
+type agentTally struct {
+	ran, refused, malformed []string
+	// pending are the calls held for the person, as the page draws them.
+	pending []agentCallView
+	// paused is a press that ran out of steps rather than one waiting on a call
+	// only the person may allow.
+	paused bool
+}
+
+// record puts what the steps came to in the audit entry's detail.
+func (t *agentTally) record(detail map[string]any, usage assistant.Usage, pr *agentPress) {
 	detail["usage"] = usage
-	if len(ran) > 0 {
-		detail["ran"] = ran
+	if len(t.ran) > 0 {
+		detail["ran"] = t.ran
 	}
-	if len(refused) > 0 {
-		detail["refused"] = refused
+	if len(t.refused) > 0 {
+		detail["refused"] = t.refused
 	}
-	if len(malformed) > 0 {
-		detail["malformed"] = malformed
+	if len(t.malformed) > 0 {
+		detail["malformed"] = t.malformed
 	}
-	if len(press.commands) > 0 {
-		detail["commands"] = press.commands
+	if len(pr.commands) > 0 {
+		detail["commands"] = pr.commands
 	}
-	if len(press.git) > 0 {
-		detail["git"] = press.git
+	if len(pr.git) > 0 {
+		detail["git"] = pr.git
 	}
+}
+
+// resumeHeld says whether a chat taken over with nothing to say is settled, and
+// draws the calls it waits on for the page.
+func (pr *agentPress) resumeHeld(ctx context.Context, tally *agentTally) bool {
+	c := pr.c
+	last := len(c.Messages) - 1
+	if len(c.Pending) == 0 && last >= 0 && c.Messages[last].Role == "user" {
+		return false
+	}
+	for _, call := range c.Pending {
+		tally.pending = append(tally.pending, pr.view(ctx, call))
+	}
+	return true
+}
+
+// ask puts the press's question to the chat, and returns where the chat is put
+// down if it is taken over before a step of it is kept.
+func (pr *agentPress) ask(req *operatorRequest, detail map[string]any) (*assistant.Mark, error) {
+	images := make([]assistant.Image, len(req.Images))
+	for i, img := range req.Images {
+		images[i] = img.Image
+	}
+	if len(req.Attached) > 0 {
+		labels := make([]string, len(req.Attached))
+		for i, a := range req.Attached {
+			labels[i] = a.Label
+		}
+		detail["attached"] = labels
+	}
+	if err := pr.c.Ask(agentQuestion(req.Question, req.Attached), images...); err != nil {
+		return nil, httpx.Err(http.StatusConflict, "conversation_full", err.Error())
+	}
+	// Taken over before a step of it is kept, the chat is put down with the
+	// question asked: the page shows it, and the press that takes over answers it.
+	asked := pr.c.Mark()
+	return &asked, nil
+}
+
+// answerDecisions runs the held calls the person allowed and declines the rest,
+// and returns the mark after them.
+func (pr *agentPress) answerDecisions(ctx context.Context, decisions map[string]bool, detail map[string]any) (assistant.Mark, error) {
+	c := pr.c
+	if len(c.Pending) == 0 {
+		return assistant.Mark{}, httpx.Err(http.StatusConflict, "nothing_pending", "the assistant is not waiting for an answer")
+	}
+	allowed, declined := []string{}, []string{}
+	results := assistant.ToolResults(c.Pending, func(call assistant.ToolCall) (string, bool) {
+		view := pr.view(ctx, call)
+		if !decisions[call.ID] {
+			declined = append(declined, agentName(call))
+			pr.stream.send(map[string]any{"type": "called", "id": call.ID, "tool": call.Name, "declined": true, "ok": false})
+			return assistant.OperatorDeclined, false
+		}
+		allowed = append(allowed, agentName(call))
+		pr.stream.send(agentCallLine(view))
+		result := pr.execute(ctx, call, view)
+		pr.sendCalled(call, view, result)
+		return call.NotesText() + result.text, result.ok
+	})
+	c.Answer(results)
+	mark := c.Mark()
+	pr.save(ctx)
+	detail["allowed"], detail["declined"] = allowed, declined
+	return mark, nil
+}
+
+// runCalls runs one step's calls, or holds them for the person, and returns
+// those held and the answers to the rest. last is the press's final step, on
+// which every call is held.
+func (pr *agentPress) runCalls(ctx context.Context, calls []assistant.ToolCall, last bool, tally *agentTally) ([]assistant.ToolCall, []assistant.Block) {
+	var held []assistant.ToolCall
+	var answers []assistant.Block
+	for _, call := range calls {
+		view := pr.view(ctx, call)
+		// A call that cannot run is answered at once with what was wrong, for the
+		// model to correct on its next step. It is the model's slip, not something
+		// done on the server, so the page is not shown it: a chat shows what the
+		// assistant did, and the audit entry still counts it.
+		if call.Problem != "" {
+			tally.malformed = append(tally.malformed, call.Name)
+			answers = append(answers, assistant.Block{Type: assistant.BlockToolResult, ToolID: call.ID, Text: call.Problem, IsError: true})
+			continue
+		}
+		if agentHolds(pr.scope, pr.mode, view) || last {
+			tally.paused = tally.paused || last
+			held = append(held, call)
+			tally.pending = append(tally.pending, view)
+			continue
+		}
+		pr.stream.send(agentCallLine(view))
+		result := pr.execute(ctx, call, view)
+		pr.sendCalled(call, view, result)
+		if view.Kind != agentKindFree {
+			if result.ok {
+				tally.ran = append(tally.ran, agentName(call))
+			} else {
+				tally.refused = append(tally.refused, agentName(call))
+			}
+		}
+		answers = append(answers, assistant.Block{Type: assistant.BlockToolResult, ToolID: call.ID, Text: call.NotesText() + result.text, IsError: !result.ok})
+	}
+	return held, answers
+}
+
+// agentTurnEnd is how a press's steps ended, for finish to answer the page with.
+type agentTurnEnd struct {
+	action  string
+	model   string
+	detail  map[string]any
+	outcome assistant.Outcome
+	usage   assistant.Usage
+	err     error
+	long    bool
+	tally   *agentTally
+	// mark is where a failed turn goes back to, and handOver where a chat taken
+	// over before a step of it was kept is put down instead.
+	mark     assistant.Mark
+	handOver *assistant.Mark
+}
+
+// finish audits the press and sends the page its last line: taken over, too
+// long, failed, or done with what it waits on.
+func (pr *agentPress) finish(pressCtx, ctx context.Context, end agentTurnEnd) error {
+	r, c, stream, detail := pr.r, pr.c, pr.stream, end.detail
 	// Carried on somewhere else: this press puts the chat down as it stood after
 	// its last step, and the press that took it goes on from there.
 	if errors.Is(context.Cause(pressCtx), assistant.ErrTakenOver) {
-		if handOver != nil {
-			mark = *handOver
+		mark := end.mark
+		if end.handOver != nil {
+			mark = *end.handOver
 		}
 		c.Restore(mark)
 		detail["outcome"] = "taken_over"
-		httpx.SetAudit(r, action, scope.name, detail)
-		press.save(pressCtx)
-		press.quiet = true
+		httpx.SetAudit(r, end.action, pr.scope.name, detail)
+		pr.save(pressCtx)
+		pr.quiet = true
 		stream.send(map[string]any{"type": "error", "error": map[string]any{"code": "taken_over", "message": "This chat was continued somewhere else."}})
 		return nil
 	}
-	if long && err == nil {
+	if end.long && end.err == nil {
 		detail["outcome"] = "too_long"
-		httpx.SetAudit(r, action, scope.name, detail)
+		httpx.SetAudit(r, end.action, pr.scope.name, detail)
 		stream.send(map[string]any{"type": "error", "error": map[string]any{"code": "conversation_full", "message": assistant.ErrFull.Error()}})
 		return nil
 	}
-	if outcome.Model != "" && outcome.Model != settings.Model {
+	outcome := end.outcome
+	if outcome.Model != "" && outcome.Model != end.model {
 		detail["answeredBy"] = outcome.Model
 	}
-	if err != nil {
-		c.Restore(mark)
-		message, failure := assistantFailure(r.Context(), ctx, err)
-		detail["outcome"] = failure
-		httpx.SetAudit(r, action, scope.name, detail)
-		if !stream.started {
-			if failure == "cancelled" {
-				return nil
-			}
-			pe, _ := assistant.IsProviderError(err)
-			apiErr := httpx.Err(http.StatusBadGateway, "assistant_failed", message)
-			if pe != nil {
-				apiErr.Raw, apiErr.Retryable = pe.Raw, pe.Retryable
-			}
-			return apiErr
-		}
-		stream.send(map[string]any{"type": "error", "error": map[string]any{"code": "assistant_failed", "message": message}})
-		return nil
+	if end.err != nil {
+		c.Restore(end.mark)
+		return pr.failed(ctx, end)
 	}
 	if !outcome.Kept {
-		c.Restore(mark)
+		c.Restore(end.mark)
 	}
 	outcome.Pending = c.Pending
 	detail["outcome"] = assistantOutcomeWord(outcome)
-	httpx.SetAudit(r, action, scope.name, detail)
-	done := map[string]any{"type": "done", "stop": outcome.Stop, "usage": usage, "model": outcome.Model, "kept": outcome.Kept}
-	if len(pending) > 0 {
-		done["pending"] = pending
+	httpx.SetAudit(r, end.action, pr.scope.name, detail)
+	done := map[string]any{"type": "done", "stop": outcome.Stop, "usage": end.usage, "model": outcome.Model, "kept": outcome.Kept}
+	if len(end.tally.pending) > 0 {
+		done["pending"] = end.tally.pending
 	}
-	if paused {
+	if end.tally.paused {
 		done["paused"] = true
 	}
 	stream.send(done)
+	return nil
+}
+
+// failed answers a press whose step failed: an error the page has not begun to
+// read is the response, and one it is reading is its last line.
+func (pr *agentPress) failed(ctx context.Context, end agentTurnEnd) error {
+	message, failure := assistantFailure(pr.r.Context(), ctx, end.err)
+	end.detail["outcome"] = failure
+	httpx.SetAudit(pr.r, end.action, pr.scope.name, end.detail)
+	if !pr.stream.started {
+		if failure == "cancelled" {
+			return nil
+		}
+		pe, _ := assistant.IsProviderError(end.err)
+		apiErr := httpx.Err(http.StatusBadGateway, "assistant_failed", message)
+		if pe != nil {
+			apiErr.Raw, apiErr.Retryable = pe.Raw, pe.Retryable
+		}
+		return apiErr
+	}
+	pr.stream.send(map[string]any{"type": "error", "error": map[string]any{"code": "assistant_failed", "message": message}})
 	return nil
 }
 

@@ -298,3 +298,14 @@ func TestEngineReadsTryTheOwnRootOnlyWithoutTheHosts(t *testing.T) {
 		t.Fatal("resolved under the own root while the host's is there")
 	}
 }
+
+// readRegular reads a regular file at a path of this process's (openRegularNoWait)
+// of at most max bytes.
+func readRegular(path string, follow bool, max int64) ([]byte, error) {
+	f, _, err := openRegularNoWait(path, follow)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readAtMost(f, path, max)
+}

@@ -1259,3 +1259,6 @@ func TestAMissingWildcardIsIssuedAtTheNextCheck(t *testing.T) {
 		t.Fatalf("issued while off: %d", got)
 	}
 }
+
+// state is readState over the service's store.
+func (s *Service) state(ctx context.Context) (State, error) { return readState(ctx, s.st.DB) }

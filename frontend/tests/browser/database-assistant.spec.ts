@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * A database's assistant: the connection's own Assistant page beside its Home,
@@ -944,7 +945,7 @@ test("the database's assistant, for the pull request @shots", async ({ page }) =
   })
   await page.goto("/databases/1/assistant")
   await expect(chat(page).locator("[data-slot=suggestion]").first()).toBeVisible()
-  await page.waitForTimeout(600)
+  await stillFrame(page)
   await shot("database-assistant-empty.png")
 
   await openEditor(page)
@@ -956,7 +957,7 @@ test("the database's assistant, for the pull request @shots", async ({ page }) =
   await pane(page).getByRole("button", { name: "Attach the first 3 rows of the result" }).click()
   await ask(pane(page), "How many orders has each customer placed?")
   await expect(statements(page).getByRole("button", { name: "Insert" })).toBeVisible()
-  await page.waitForTimeout(400)
+  await stillFrame(page)
   await shot("database-assistant-editor.png")
 
   const rail = page.getByRole("navigation", { name: "Sidebar" })
@@ -969,18 +970,18 @@ test("the database's assistant, for the pull request @shots", async ({ page }) =
   await expect(pane(page)).toHaveCount(0)
   await ask(chat(page), "How much disk does it use?")
   await expect(chat(page).locator("[data-slot=agent-approval]")).toBeVisible()
-  await page.waitForTimeout(600)
+  await stillFrame(page)
   await shot("database-assistant-command.png")
 
   await page.goto("/databases/1/logs")
   await (await paletteAsk(page)).click()
   await expect(chat(page).locator("[data-slot=agent-about]")).toBeVisible()
-  await page.waitForTimeout(600)
+  await stillFrame(page)
   await shot("assistant-ask-about.png")
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/databases/4/assistant")
   await expect(chat(page).locator("[data-slot=suggestion]").first()).toBeVisible()
-  await page.waitForTimeout(600)
+  await stillFrame(page)
   await shot("database-assistant-phone.png")
 })

@@ -1670,12 +1670,3 @@ func dockerCaddyCertificateCopy(path string) (string, error) {
 	}
 	return certificateCopyHash(cert), nil
 }
-
-func dockerCaddyCertificatePaths(path string) (string, string, error) {
-	hash, err := dockerCaddyCertificateCopy(path)
-	if err != nil {
-		return "", "", err
-	}
-	certPath, keyPath := certificateCopyPaths(hash)
-	return certPath, keyPath, nil
-}

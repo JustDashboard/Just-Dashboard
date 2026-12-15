@@ -1,7 +1,5 @@
 package dbx
 
-import "strings"
-
 // Recognising a database server that is not in a container.
 //
 // The Docker half of detect.go can read a container's environment, so it knows
@@ -47,41 +45,6 @@ type HostListener struct {
 	Cmdline     string
 	Manager     string
 	ManagerName string
-}
-
-// DetectHost recognises a database server from a listening socket, returning
-// nil for a socket that is not one this dashboard knows how to speak to.
-//
-// A container's published port is deliberately not matched here: the host sees
-// it as `docker-proxy`, which is in no rule, so the Docker half stays the one
-// place a container is described. A container on the host's own network
-// namespace is the exception — it looks exactly like a native server, which is
-// why the caller de-duplicates by address before adopting anything.
-func DetectHost(l HostListener) *Candidate {
-	if l.Protocol != "" && !strings.EqualFold(l.Protocol, "tcp") {
-		return nil
-	}
-	if l.Port <= 0 {
-		return nil
-	}
-	// The name is matched exactly, allowing for the kernel cutting it at 15
-	// characters. A prefix match read "postgres_exporter" as a Postgres.
-	p := productForProcess(l.Process, l.Cmdline)
-	if p == nil || p.driver == "" || p.sidePort(l.Port) {
-		// A socket the server holds that its driver cannot speak to — MySQL's
-		// X protocol, ClickHouse's HTTP interface — is not a way in.
-		return nil
-	}
-	return &Candidate{
-		Driver:           p.driver,
-		Source:           SourceHost,
-		Process:          l.Process,
-		Host:             hostAddress(l.Address),
-		Port:             l.Port,
-		User:             p.user,
-		Database:         p.database,
-		NeedsCredentials: !p.open,
-	}
 }
 
 // HostConnectionName is what a server found this way is called in the picker.

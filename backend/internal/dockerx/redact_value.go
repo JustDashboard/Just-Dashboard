@@ -213,12 +213,6 @@ func isAnyFold(s string, words []string) bool {
 	return false
 }
 
-// HasURLPassword reports whether a value carries a URL with a password in it,
-// or user:password@host without a scheme (urlPasswords).
-func HasURLPassword(value string) bool {
-	return len(urlPasswords(value, RedactedEnvValue)) > 0
-}
-
 // IsSecretEnv reports whether an environment variable holds a credential: by
 // its name, or by what its value carries whatever the variable is called,
 // read as a command line is (maskCommandText). DATABASE_URL is in the name
