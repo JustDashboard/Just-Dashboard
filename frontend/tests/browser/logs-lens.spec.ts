@@ -225,7 +225,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
   await expect(tiles).toHaveCount(5)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(tiles.filter({ hasText: "Errors" })).toContainText("2")
-  await expect(tiles.filter({ hasText: "Warnings" })).toContainText("None")
+  await expect(tiles.filter({ hasText: "Warnings" })).toContainText("Nothing to look at")
   await expect(tiles.filter({ hasText: "Client" })).toContainText("busiest 172.18.0.5")
   await expect(tiles.filter({ hasText: "p95" })).toHaveCount(0)
 

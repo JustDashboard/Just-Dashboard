@@ -533,7 +533,7 @@ function Readings({
               <NumberTicker value={warnings} /> {warnings === 1 ? "line" : "lines"}
             </span>
           ) : (
-            "None"
+            "Nothing to look at"
           )}
         </PressedLine>
         <ReadingLine
