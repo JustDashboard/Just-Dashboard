@@ -1321,7 +1321,7 @@ func (s *Server) followPM2(ctx context.Context, name string, n int, f *logsx.Fil
 		started++
 		stream := src.stream
 		go forwardLines(ctx, ch, out, func(l logsx.Line) logsx.Line {
-			// The stream is recorded, not promoted to a level — see dockerLine
+			// The stream is recorded, not promoted to a level — see readDockerLine
 			// for why a process's stderr is a poor proxy for "this went wrong".
 			l.Stream = stream
 			return l

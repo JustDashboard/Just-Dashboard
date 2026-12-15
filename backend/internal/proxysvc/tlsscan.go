@@ -786,8 +786,10 @@ var securityHeaders = []struct {
 
 const scanUserAgent = "Just-Dashboard TLS check"
 
-// scanHTTPVia is scanHTTP with every connection to the URLs' host dialled to
-// connect instead, when it is set, as curl --connect-to does, and the HTTPS
+// scanHTTPVia fetches httpsURL for the headers, offering what offer does,
+// then follows plainURL's redirects to see whether a plain-HTTP visitor
+// reaches HTTPS. Every connection to the URLs' host is dialled to connect
+// instead, when it is set, as curl --connect-to does, and the HTTPS
 // request sent with shape's method and Host.
 func scanHTTPVia(ctx context.Context, httpsURL, plainURL string, offer *tls.Config, connect string, shape RequestShape) *HTTPScan {
 	out := &HTTPScan{Headers: []HeaderCheck{}, RedirectChain: []RedirectHop{}, Method: shape.method(), Host: shape.Host}

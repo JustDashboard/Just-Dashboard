@@ -114,10 +114,11 @@
   cgroup under the same process table (`procs.ManagerOf`: `Manager`/`ManagerName`, `systemd` and a unit,
   `container` and a short ID, `session`), and `DisplayName` — the executable's base name, or the
   command line's first word where another account's `exe` is unreadable — where the kernel's name is a
-  thread's (node names its main thread `MainThread`); `Process` stays the raw comm, which
-  the database discovery (`dbx.Discover`) and the HTTP-01 planner match on. `GET /ports` then runs `AttributeOwners` with what
-  `ownerInput` read beside the walk, each source under four seconds and left out when it fails: the
-  running containers from `dockerx.ListRunning` (the Engine's list, no inspects), `systemctl list-sockets
+  thread's (node names its main thread `MainThread`); `Process` stays the raw comm, which the
+  database discovery (`dbx.Discover`) and the HTTP-01 planner match on. `GET /ports` then runs
+  `AttributeOwners` with what `ownerInput` read beside the walk, each source under four seconds and
+  left out when it fails: the running containers from `dockerx.ListRunning` (the Engine's list, no
+  inspects), `systemctl list-sockets
   --all --show-types --output=json` through `procs.Systemd.Sockets` (read with `SocketUnitAt`: inet
   stream and datagram addresses only), and — after the walk, and only when some owner's parent is a PM2
   daemon (`UnderPM2`), since `pm2 jlist` starts a daemon where none runs — PM2's app PIDs. A socket systemd listens on for a service

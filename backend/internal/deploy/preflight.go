@@ -621,9 +621,10 @@ func portObservationKey(port int, protocol string) string {
 	return strconv.Itoa(port) + "/" + strings.ToLower(protocol)
 }
 
-// PreflightDraftWithSource is PreflightDraft that also reads the commit the
-// draft's detection reviewed — asking the recipe whether it would prepare the
-// plan from it — and says when the branch has moved past that commit.
+// PreflightDraftWithSource checks a draft before it becomes a deployment. It
+// also reads the commit the draft's detection reviewed — asking the recipe
+// whether it would prepare the plan from it — and says when the branch has
+// moved past that commit.
 func PreflightDraftWithSource(
 	ctx context.Context,
 	draft *Draft,

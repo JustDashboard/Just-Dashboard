@@ -2334,10 +2334,11 @@ the detail of each classifier is below, with the surface it guards.
   so a download taken from a narrowed grid is that grid. It was an unconditional `SELECT * FROM`, which
   made the panel's own promise — "applied on the server, across the whole table" — the reason the file
   looked right. The parameters are parsed **before** any response header is written: once the body has
-  started, a rejected filter can only arrive as JSON inside a file named `.csv`. The
-  unfiltered `ExportTable` form now lives in the package's tests only. The formats are `csv`, `tsv`, `json`, `ndjson` and `sql` (INSERT statements
-  in the source dialect, through the dump's literal renderer and from the values as the driver scanned
-  them); `columns` is a projection. A binary value goes out whole, not as the grid's preview. Two SQL
+  started, a rejected filter can only arrive as JSON inside a file named `.csv`. The unfiltered
+  `ExportTable` form now lives in the package's tests only. The formats are `csv`, `tsv`, `json`,
+  `ndjson` and `sql` (INSERT statements in the source dialect, through the dump's literal renderer
+  and from the values as the driver scanned them); `columns` is a projection. A binary value goes
+  out whole, not as the grid's preview. Two SQL
   Server types are written as what they are rather than as the driver hands them over
   (`exportValueOf`): a `uniqueidentifier` as its identifier, not the sixteen stored bytes, and a `time`
   as a time of day, not that time on the first day of the year one — in either form the column would

@@ -101,7 +101,8 @@ func (q *QueryReader) Int(name string, def, lo, hi int) int {
 	return v
 }
 
-// Time is QueryTime, the zero time when the parameter is absent.
+// Time is QueryTimeOf over the reader's values, the zero time when the
+// parameter is absent.
 func (q *QueryReader) Time(name string) time.Time {
 	at, _, err := queryTime(q.values, name)
 	if err != nil {

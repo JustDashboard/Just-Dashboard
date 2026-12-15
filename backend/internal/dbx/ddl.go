@@ -988,7 +988,7 @@ func renderColumn(d Dialect, c NewColumn, inline bool) (string, error) {
 		line += " NOT NULL"
 	}
 	// A single-column primary key is written inline; a composite one becomes a
-	// table constraint, which is why CreateTable collects them instead.
+	// table constraint, which is why CreateTableSQL collects them instead.
 	if inline && c.PrimaryKey {
 		line += " PRIMARY KEY"
 	}
