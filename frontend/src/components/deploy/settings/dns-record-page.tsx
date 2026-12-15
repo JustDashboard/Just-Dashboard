@@ -167,6 +167,26 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
   const managed = shown ? managedLine(shown.managed) : null
   const where = shown ? whereLine(shown) : null
 
+  // A name this project does not serve (removed, or an old link) is not
+  // there, with the way back, rather than a read to retry; its name is the
+  // empty state's title, not a heading above it as well. Only the server's
+  // own word: another 404 (a project gone under the page) is an error.
+  if (dryRun.error instanceof ApiError && dryRun.error.code === "domain_not_found" && !shown)
+    return (
+      <EmptyState
+        icon={Globe}
+        title={`No domain named ${hostname}`}
+        description="It was removed from this project, or the link names one it never had."
+        action={
+          <Link
+            href={`/deploy/${projectId}/settings/domains`}
+            className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+          >
+            Back to Domains
+          </Link>
+        }
+      />
+    )
   return (
     <section
       aria-label={`DNS record for ${hostname}`}
@@ -182,23 +202,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
           </Button>
         )}
       </div>
-      {dryRun.error instanceof ApiError && dryRun.error.status === 404 && !shown ? (
-        // A name this project does not serve (removed, or an old link): not
-        // there, with the way back, rather than a read to retry.
-        <EmptyState
-          icon={Globe}
-          title={`No domain named ${hostname}`}
-          description="It was removed from this project, or the link names one it never had."
-          action={
-            <Link
-              href={`/deploy/${projectId}/settings/domains`}
-              className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
-            >
-              Back to Domains
-            </Link>
-          }
-        />
-      ) : dryRun.error && !shown ? (
+      {dryRun.error && !shown ? (
         <ErrorState error={dryRun.error} onRetry={dryRun.refresh} retryable />
       ) : !shown || !state ? (
         <LoadingRows rows={3} />

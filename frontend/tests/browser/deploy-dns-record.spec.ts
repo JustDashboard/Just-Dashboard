@@ -248,6 +248,11 @@ test("the arrows walk the project's names, and a name it does not serve says so 
   await page.goto("/deploy/7/settings/domains/record/gone.example.test")
   await expect(page.getByText("No domain named gone.example.test")).toBeVisible()
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0)
+  // The name is said once, in the empty state, not as a heading above it too.
+  await expect(page.getByRole("heading", { name: "gone.example.test", exact: true })).toHaveCount(0)
+  // A name the list does not hold steps onto the list's ends, both ways.
+  await expect(page.getByRole("button", { name: "Previous domain" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: "Next domain" })).toBeEnabled()
   await page.getByRole("link", { name: "Back to Domains" }).click()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains$/)
 })
