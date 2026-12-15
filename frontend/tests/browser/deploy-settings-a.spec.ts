@@ -1392,7 +1392,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
       expect((await rows.nth(1).boundingBox())!.y - moved.y).toBe(second.y - first.y)
 
       // Removing is in the form's foot.
-      await form.getByRole("button", { name: "Edit release task 1 Migrate the database" }).click()
+      await form.getByRole("button", { name: "Edit release task 2 Migrate the database" }).click()
       await sheet.getByRole("button", { name: "Remove", exact: true }).click()
       await expect(sheet).toHaveCount(0)
       await expect(rows).toHaveCount(1)
