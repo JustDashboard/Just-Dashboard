@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
+import { BUSY_ORDERS, busyOrder } from "@/components/procs/busy-order"
 import { useDaemonVerbs, usePM2Control } from "@/components/procs/pm2-actions"
 import { usePM2AppControl, usePM2AppVerbs } from "@/components/procs/pm2-app-actions"
 import { PM2AppOverview } from "@/components/procs/pm2-app-overview"
@@ -42,6 +43,7 @@ import {
   pm2AppHref,
   pm2AppState,
   pm2Lead,
+  pm2AppsOrdered,
   pm2Matches,
   pm2ModeWords,
   pm2Reading,
@@ -217,28 +219,42 @@ function AppFrame({
 }
 
 /**
- * The list, read for the rail: the search, state chip and band choice the
- * list was left on (they are its session's), a cluster folded into one row,
- * in the list's order — what is crashing first.
+ * The list, read for the rail: the search, state chip, application and
+ * order the list was left on (they are its session's), a cluster folded into
+ * one row, in the list's order — what is crashing first, unless its Order
+ * menu names the busiest.
  */
 function useRail(processes: PM2Process[]) {
   const [query, setQuery] = useSessionState(PM2_FILTER_KEYS.query, "")
   const [state, setState] = useSessionState<PM2StateFilter>(PM2_FILTER_KEYS.state, "")
-  const [app, setApp] = useSessionState(PM2_FILTER_KEYS.app, "")
+  const [rememberedApp, setApp] = useSessionState(PM2_FILTER_KEYS.app, "")
+  const [rememberedOrder] = useSessionState(PM2_FILTER_KEYS.order, "")
+  const order = busyOrder(rememberedOrder)
+  const everyApp = useMemo(() => pm2Apps(processes), [processes])
+  // An application that has gone since it was chosen is no filter.
+  const app = everyApp.some((each) => each.key === rememberedApp) ? rememberedApp : ""
   const matching = useMemo(
-    () => pm2Apps(processes.filter((p) => pm2Matches(p, { query, state, app }))),
-    [processes, query, state, app],
+    () =>
+      pm2AppsOrdered(pm2Apps(processes.filter((p) => pm2Matches(p, { query, state, app }))), order),
+    [processes, query, state, app, order],
   )
   const inspection = useInspectionOrder(
     matching,
     (row) => row.key,
-    JSON.stringify([query, state, app]),
+    JSON.stringify([query, state, app, order]),
   )
-  const all = useMemo(() => pm2Apps(processes).length, [processes])
+  const all = everyApp.length
   const filtered = Boolean(state || app)
+  const narrowed = [state, everyApp.find((each) => each.key === app)?.name ?? ""]
+    .filter(Boolean)
+    .join(", ")
+  const orderWord = BUSY_ORDERS.find((o) => o.value === order)?.label.toLowerCase()
   const caption = `${
     filtered || query ? `${matching.length} of ${all}` : plural(all, "application")
-  }${state ? ` · ${state}` : " · crashing first"}`
+  }${[narrowed, orderWord ?? (narrowed ? "" : "crashing first")]
+    .filter(Boolean)
+    .map((word) => ` · ${word}`)
+    .join("")}`
   return {
     apps: inspection.rows,
     bindings: inspection.bindings,

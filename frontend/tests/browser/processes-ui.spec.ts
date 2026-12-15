@@ -1029,12 +1029,16 @@ test("the live table reads the host and every process verb is a word", async ({ 
   await page.getByRole("button", { name: "node", exact: true }).first().click()
   await expect(page).toHaveURL(/\/processes\/4021$/)
   const readings = page.getByTestId("process-readings")
-  await expect(readings.locator("[data-slot='stat-tile']")).toHaveCount(4)
+  // Reading lines, not a row of tiles (§15 pass 2).
+  await expect(readings.locator("[data-slot='reading-line']")).toHaveCount(4)
+  await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   await expect(
-    readings.locator("[data-slot='stat-tile']", { hasText: "CPU" }).locator("svg"),
+    readings
+      .locator("[data-slot='reading-line']", { hasText: "CPU" })
+      .getByRole("img", { name: "CPU over the last minutes" }),
   ).toBeVisible()
   await expect(
-    readings.locator("[data-slot='stat-tile']", { hasText: "Open files" }),
+    readings.locator("[data-slot='reading-line']", { hasText: "Open files" }),
   ).toContainText("of 1024")
   const where = page.getByRole("group", { name: "Where it runs" })
   await expect(where.getByText(":3000")).toBeVisible()
@@ -1429,8 +1433,8 @@ test("control says what a signal will do and sends it with the process's childre
 })
 
 // An upgrade that replaced OpenSSL under a running nginx is a restart the
-// operator does not know they need; the page says so, and draws the workers
-// it started in the picture.
+// operator does not know they need; the page says so, and lists the workers
+// it started under Where it runs.
 test("a process running code an upgrade replaced says a restart picks it up", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1439,9 +1443,10 @@ test("a process running code an upgrade replaced says a restart picks it up", as
   await expect(
     page.getByText(/Restarting nginx.service loads the new code, which matters/),
   ).toBeVisible()
-  // Its four workers are one node — nginx × 4 — and the list under the
-  // picture has each of them.
+  // Its four workers are one row — nginx × 4 — and the list under Where it
+  // runs has each of them. No wired picture is drawn.
   const picture = page.getByRole("group", { name: "Where it runs" })
+  await expect(page.locator("[data-slot='wire-lane']")).toHaveCount(0)
   await expect(
     picture.getByRole("button", { name: "Show the 4 nginx processes it started" }),
   ).toBeVisible()
@@ -1521,7 +1526,11 @@ test("a process that exits while its page is open says so and stops", async ({ p
   await expect(page.getByText("This process has exited")).toBeVisible({ timeout: 6000 })
   await expect(page.getByRole("button", { name: "Open logs" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "More actions for node" })).toHaveCount(0)
-  await expect(page.locator("[data-slot='stat-tile']", { hasText: "Memory" })).toBeVisible()
+  await expect(
+    page.getByTestId("process-readings").locator("[data-slot='reading-line']", {
+      hasText: "Memory",
+    }),
+  ).toBeVisible()
 })
 
 /**
@@ -1641,13 +1650,11 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(identity.getByText("Resurrects on boot")).toBeVisible()
   await expect(identity.getByRole("button", { name: "Save list" })).toHaveCount(0)
 
-  // No tiles: what PM2 takes of the machine is the band, the counts are the
-  // state chips in the table's head, and the crashing worker is the first row.
+  // No tiles and no band: what PM2 takes of the machine is the table's
+  // columns and its foot, the counts are the state chips in the table's head,
+  // and the crashing worker is the first row.
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  const band = page.locator("[data-slot='pm2-band']")
-  await expect(band.getByRole("button", { name: "Only api" })).toHaveCount(2)
-  await band.getByRole("button", { name: "Only api" }).first().hover()
-  await expect(band.locator("[data-slot=bar-reading-line]").first()).toContainText("×2")
+  await expect(page.locator("[data-slot='pm2-band']")).toHaveCount(0)
   const states = page.locator("[aria-label='State']")
   await expect(states.getByRole("button", { name: /Online/ })).toContainText("2")
   await expect(states.getByRole("button", { name: /Errored/ })).toContainText("1")
@@ -1659,11 +1666,24 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(page.locator("td img[src='/logos/nodejs.svg']")).toHaveCount(3)
   await expect(page.getByRole("row", { name: /api #0/ })).toContainText("of 300 MB")
 
-  // A press on the band narrows the table to the application, and its chip
-  // lets it go.
-  await band.getByRole("button", { name: "Only api" }).first().click()
+  // The search narrows the table by what is typed, and the Application menu
+  // to one application's instances, where the band's press did.
+  await page.getByPlaceholder("Name, script or account").fill("api")
   await expect(rows).toHaveCount(2)
-  await page.getByRole("button", { name: /Showing api only/ }).click()
+  await page.getByPlaceholder("Name, script or account").fill("")
+  await expect(rows).toHaveCount(3)
+  await page.getByRole("button", { name: "Application: every application" }).click()
+  await expect(page.getByRole("menuitemradio")).toHaveText([
+    /Every application\s*3/,
+    /api\s*2/,
+    /worker\s*1/,
+  ])
+  await page.getByRole("menuitemradio", { name: /^api/ }).click()
+  await expect(rows).toHaveCount(2)
+  // Escape lets the application go, as it lets go of a state chip.
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "Application: every application" })).toBeVisible()
   await expect(rows).toHaveCount(3)
   await states.getByRole("button", { name: /Errored/ }).click()
   await expect(rows).toHaveCount(1)
@@ -1913,7 +1933,10 @@ test("scheduled says what each schedule means and builds a new one in words", as
     .click()
   await expect(page).toHaveURL(/\/processes\/scheduled\/cron\/root(%3A|:)3$/)
   await expect(page.getByRole("img", { name: /over the next seven days/ })).toBeVisible()
-  await expect(page.locator("[data-slot='stat-tile']").first()).toContainText("Next run")
+  await expect(
+    page.getByTestId("schedule-readings").locator("[data-slot='reading-line']").first(),
+  ).toContainText("Next run")
+  await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
   await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
   await page.getByRole("tab", { name: "Runs" }).click()
@@ -2255,7 +2278,10 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
   // A timer opens its page, and its Runs view is the runs of the service it fires.
   await page.getByRole("button", { name: "certbot.timer", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/scheduled\/timers\/certbot\.timer$/)
-  await expect(page.locator("[data-slot='stat-tile']").first()).toContainText("Next run")
+  await expect(
+    page.getByTestId("schedule-readings").locator("[data-slot='reading-line']").first(),
+  ).toContainText("Next run")
+  await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   await page.getByRole("tab", { name: "Runs" }).click()
   const sheet = page.getByRole("main")
   const runs = sheet.getByRole("list", { name: "Runs" })
@@ -3169,16 +3195,16 @@ test("a process's page reads its network once the server has measured it", async
   let measured = false
   await page.route("**/api/v1/processes/4021", (route) => json(route, detail(measured)))
   await page.goto("/processes/4021")
-  const tiles = page.locator("[data-slot='stat-tile']")
+  const tiles = page.getByTestId("process-readings").locator("[data-slot='reading-line']")
   await expect(tiles.filter({ hasText: "Memory" })).toBeVisible()
-  // Never measured: no tile at all, rather than a zero.
+  // Never measured: no line at all, rather than a zero.
   await expect(tiles.filter({ hasText: "Network" })).toHaveCount(0)
-  // Every tile keys with a colour of its own, with Network drawn or not.
+  // Every line's mark is a colour of its own, with Network drawn or not.
   const keys = () =>
     tiles.evaluateAll((all) =>
       all.map((tile) => {
-        const dot = tile.querySelector<HTMLElement>("span[aria-hidden].rounded-full")
-        return dot ? getComputedStyle(dot).backgroundColor : null
+        const mark = tile.querySelector<SVGElement>("svg")
+        return mark ? getComputedStyle(mark).color : null
       }),
     )
   const without = await keys()
@@ -3196,15 +3222,14 @@ test("a process's page reads its network once the server has measured it", async
   expect(withNetwork).toHaveLength(5)
   expect(withNetwork).not.toContain(null)
   expect(new Set(withNetwork).size).toBe(5)
-  // The tiles that were there keep their colours.
+  // The lines that were there keep their colours.
   expect(withNetwork.filter((c) => c !== withNetwork[3])).toEqual(without)
 })
 
-// Five tiles beside the rail are a fifth of the page each: a hint written as
-// one line ran out of room ("read 1.0 KB/s · write 2…"). Every word on the
-// row is held to its box with the heaviest figures a process shows.
-// A process holding GPU memory reads it as the Memory tile's first line, so
-// that tile has three under its figure: still whole, still one row's height.
+// Five readings beside the rail: as tiles, a hint written as one line ran out
+// of room ("read 1.0 KB/s · write 2…"). Every word on the lines is held to
+// its box with the heaviest figures a process shows, a process holding GPU
+// memory included, and every line is one height.
 for (const [label, size, gpuMemory] of [
   ["beside the rail", { width: 1440, height: 900 }, 0],
   ["on a phone", { width: 390, height: 844 }, 0],
@@ -3242,12 +3267,13 @@ for (const [label, size, gpuMemory] of [
     )
     await page.goto("/processes/4021")
     const readings = page.getByTestId("process-readings")
-    const memory = readings.locator("[data-slot='stat-tile']", { hasText: "Memory" })
-    await expect(memory).toContainText("812.4 GB virtual")
+    const memory = readings.locator("[data-slot='reading-line']", { hasText: "Memory" })
+    // The address space is the Memory section's, not the line's.
+    await expect(memory).not.toContainText("virtual")
     await expect(memory).toContainText("999.8 MB swapped")
     if (gpuMemory) await expect(memory).toContainText("23.9 GB on the GPU")
     else await expect(memory).not.toContainText("GPU")
-    await expect(readings.locator("[data-slot='stat-tile']")).toHaveCount(5)
+    await expect(readings.locator("[data-slot='reading-line']")).toHaveCount(5)
     await expect(readings).toContainText("845.7 MB/s")
     await expect(readings).toContainText("in 812.4 MB/s")
     // The figures count up as they land: measure them where they stop.
@@ -3259,15 +3285,15 @@ for (const [label, size, gpuMemory] of [
       await expect(page.getByPlaceholder("Name, PID, user or owner")).toBeVisible()
     }
     const cut = await readings.evaluate((grid) =>
-      [...grid.querySelectorAll<HTMLElement>("[data-slot='stat-tile'] *")]
+      [...grid.querySelectorAll<HTMLElement>("[data-slot='reading-line'] *")]
         .filter((el) => el.scrollWidth > el.clientWidth + 0.5 && el.textContent?.trim())
         .map((el) => el.textContent),
     )
     expect(cut).toEqual([])
-    // One height as a row.
+    // Every line one height.
     const heights = await readings
-      .locator("[data-slot='stat-tile']")
-      .evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().height)))
-    if (size.width === 1440) expect(new Set(heights).size).toBe(1)
+      .locator("[data-slot='reading-line']")
+      .evaluateAll((lines) => lines.map((l) => Math.round(l.getBoundingClientRect().height)))
+    expect(new Set(heights).size).toBe(1)
   })
 }

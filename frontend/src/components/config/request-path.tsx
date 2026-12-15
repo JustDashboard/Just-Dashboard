@@ -1,50 +1,35 @@
 "use client"
 
 import { plural } from "@/lib/format"
-import { useRef } from "react"
-import { DesktopDevice, Globe, Terminal, type Icon } from "@/components/icons"
-import { describeClient, parseAgent } from "@/lib/clients"
+import { describeClient } from "@/lib/clients"
 import type { DashboardConfigReport } from "@/lib/types"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { Detail, DetailList } from "@/components/detail-list"
+import { ProductGlyph } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
-import { WireMark, WireNode } from "@/components/wire/wire"
 import { cn } from "@/lib/utils"
 
 /**
- * How this tab reaches the dashboard, drawn as the things a request passes
- * through: this browser, the network it arrives on, Caddy, and the two
- * services Caddy hands it to — Next.js for the pages, Go for `/api`.
+ * How this tab reaches the dashboard, as the things a request passes through
+ * in order, one row each: this browser, the network it arrives on, Caddy with
+ * the certificate's issuer, and the two loopback services Caddy hands it to —
+ * Next.js for the pages, Go for `/api`.
  *
- * It replaced a list of the three services, each with its address beside it.
- * The list said what the stack is made of but not how it fits, and the one
- * fact a reader comes to this page with — *why can I (or can't I) reach it
- * from here* — is a path, so it is drawn as one in the wiring vocabulary the
- * deployment and database maps already speak (`components/wire/wire`). Every mark is
- * the product itself: the browser this tab is, Tailscale when the address is
- * a tailnet name, the certificate's issuer on the proxy.
- *
- * The wires pulse because this tab's own requests are going down them; while
- * a restart is in flight the containers are being replaced, so they are drawn
- * still and the services carry an amber dot until it is over.
+ * It was drawn as a path of marks joined by lines until 13 Dec 2026, when the
+ * operator took every such diagram out; the facts it carried — where this tab
+ * comes from, the network and how many are allowed, the proxy's port and
+ * certificate, and the loopback ports — are the rows. While a restart is in
+ * flight the containers are being replaced, so the two services carry an
+ * amber dot until it is over; the rows keep their height either way.
  */
-export function RequestPath({
+export function StackFacts({
   report,
   restarting,
 }: {
   report: DashboardConfigReport
   restarting: boolean
 }) {
-  const container = useRef<HTMLDivElement>(null)
-  const browserNode = useRef<HTMLDivElement>(null)
-  const networkNode = useRef<HTMLDivElement>(null)
-  const proxyNode = useRef<HTMLDivElement>(null)
-  const frontendNode = useRef<HTMLDivElement>(null)
-  const backendNode = useRef<HTMLDivElement>(null)
-
   const s = report.settings
   const network = networkReading(report)
-  const agent = parseAgent(navigator.userAgent)
   const here = window.location.hostname
   const reached =
     here === s.site
@@ -54,141 +39,60 @@ export function RequestPath({
         : `at ${here}`
   const allowed = s.allowedCidrs.split(",").filter((entry) => entry.trim()).length
   const certificate = certificateReading(report)
+  const dot = <StatusDot tone={restarting ? "warning" : "running"} />
 
   return (
-    <div className="relative min-w-0 py-4">
-      <div ref={container} className="relative min-w-0">
-        {[
-          [browserNode, networkNode],
-          [networkNode, proxyNode],
-          [proxyNode, frontendNode],
-          [proxyNode, backendNode],
-        ].map(([from, to], index) => (
-          <AnimatedBeam
-            key={index}
-            containerRef={container}
-            fromRef={from}
-            toRef={to}
-            shape={index > 1 ? "s" : "arc"}
-            still={restarting}
-            tone={restarting ? "warning" : "default"}
-            duration={2.4}
-            delay={index * 0.45}
-          />
-        ))}
-
-        <ol
-          aria-label="How a request reaches the dashboard"
-          className="grid min-w-0 gap-y-7 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.15fr)] lg:items-center lg:gap-x-6 lg:pb-16"
-        >
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={browserNode}
-              align="center"
-              mark={<Mark product={agent.product} fallback={DesktopDevice} />}
-              eyebrow="You"
-              title={describeClient(navigator.userAgent)}
-              hint={reached}
-            />
-          </li>
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={networkNode}
-              align="center"
-              mark={<Mark product={network.product} fallback={network.glyph} />}
-              eyebrow={network.eyebrow}
-              title={<span className="block truncate font-mono">{network.title}</span>}
-              hint={
-                <>
-                  {network.hint && (
-                    <span className={cn("block truncate", network.address && "font-mono")}>
-                      {network.hint}
-                    </span>
-                  )}
-                  <span className="block">{plural(allowed, "network")} allowed</span>
-                </>
-              }
-            />
-          </li>
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={proxyNode}
-              align="center"
-              mark={<Mark product="caddy" />}
-              eyebrow="Proxy"
-              title={
-                <>
-                  Caddy <span className="numeric font-mono text-tag-pink">:{s.port}</span>
-                </>
-              }
-              hint={
-                <span className="inline-flex items-center gap-1.5">
-                  {certificate.product && <ProductGlyph id={certificate.product} />}
-                  {certificate.label}
-                </span>
-              }
-            />
-          </li>
-          {/* Two to a row on a phone, so both wires leave the proxy's mark
-            rather than one of them running through the other service. */}
-          <li className="grid min-w-0 grid-cols-2 gap-4 lg:flex lg:flex-col lg:gap-6">
-            <WireNode
-              nodeRef={frontendNode}
-              mark={<Mark product="nextjs" restarting={restarting} />}
-              eyebrow="Frontend"
-              title={<Loopback port={s.frontendPort} />}
-              hint="Next.js · every page"
-            />
-            <WireNode
-              nodeRef={backendNode}
-              mark={<Mark product="go" restarting={restarting} />}
-              eyebrow="Backend"
-              title={<Loopback port={s.backendPort} />}
-              hint="Go · /api and /healthz"
-            />
-          </li>
-        </ol>
-      </div>
-    </div>
-  )
-}
-
-/**
- * A product on its tile. A service of the stack carries its state in the
- * corner, the way the project map's runtime does: green while it serves, amber
- * while a restart is replacing it.
- */
-function Mark({
-  product,
-  fallback: Fallback = Globe,
-  restarting,
-}: {
-  product?: string
-  fallback?: Icon
-  restarting?: boolean
-}) {
-  const tile = (
-    <WireMark tone="logo">
-      {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Fallback aria-hidden />}
-    </WireMark>
-  )
-  if (restarting === undefined) return tile
-  return (
-    <span className="relative flex">
-      {tile}
-      <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background">
-        <StatusDot tone={restarting ? "warning" : "running"} />
-      </span>
-    </span>
+    <DetailList ruled labelWidth="fixed" data-slot="stack-facts">
+      <Detail label="You">
+        {describeClient(navigator.userAgent)}, {reached}
+      </Detail>
+      <Detail label={network.eyebrow}>
+        <span className="font-mono">{network.title}</span>
+        {network.hint && (
+          <>
+            {" · "}
+            <span className={cn(network.address && "font-mono")}>{network.hint}</span>
+          </>
+        )}
+        {" · "}
+        {plural(allowed, "network")} allowed
+      </Detail>
+      <Detail label="Proxy">
+        <span className="inline-flex flex-wrap items-center gap-x-1.5">
+          <span>
+            Caddy on <span className="numeric font-mono text-tag-pink">:{s.port}</span>
+          </span>
+          <span aria-hidden>·</span>
+          <span className="inline-flex items-center gap-1.5">
+            {certificate.product && <ProductGlyph id={certificate.product} />}
+            {certificate.label}
+          </span>
+        </span>
+      </Detail>
+      <Detail label="Frontend">
+        <span className="inline-flex items-center gap-1.5">
+          {dot}
+          <span>
+            Next.js on <Loopback port={s.frontendPort} /> · every page
+          </span>
+        </span>
+      </Detail>
+      <Detail label="Backend">
+        <span className="inline-flex items-center gap-1.5">
+          {dot}
+          <span>
+            Go on <Loopback port={s.backendPort} /> · /api and /healthz
+          </span>
+        </span>
+      </Detail>
+    </DetailList>
   )
 }
 
 function Loopback({ port }: { port: number }) {
   return (
-    <span className="numeric block truncate font-mono">
-      {/* Two to a row on a phone leaves no room for the address every
-          service shares; the port is the part that differs. */}
-      <span className="text-muted-foreground max-sm:hidden">127.0.0.1</span>
+    <span className="numeric font-mono">
+      <span className="text-muted-foreground">127.0.0.1</span>
       <span className="text-tag-pink">:{port}</span>
     </span>
   )
@@ -201,8 +105,6 @@ function networkReading(report: DashboardConfigReport): {
   hint?: string
   /** The hint is an address rather than words. */
   address?: boolean
-  product?: string
-  glyph: Icon
 } {
   const s = report.settings
   if (s.tls === "tailscale") {
@@ -211,19 +113,16 @@ function networkReading(report: DashboardConfigReport): {
       title: report.tailscale.hostname ?? s.site,
       hint: s.bind || report.tailscale.ip4,
       address: true,
-      product: "tailscale",
-      glyph: Globe,
     }
   }
   if (s.site === "localhost" || s.tls === "off") {
-    return { eyebrow: "Loopback", title: "localhost", hint: "an SSH tunnel's end", glyph: Terminal }
+    return { eyebrow: "Loopback", title: "localhost", hint: "an SSH tunnel's end" }
   }
   return {
     eyebrow: "Network",
     title: s.site,
     hint: s.bind || undefined,
     address: true,
-    glyph: Globe,
   }
 }
 

@@ -468,16 +468,16 @@ test("a replication shows each table, how far behind it is, and no cutover until
   await expect(question(page, "Ready to cut over?")).toBeVisible()
   const run = page.getByRole("region", { name: /shop on db.example.com:5432 → shop_copy/ })
   await expect(run).toContainText("replicating")
-  // The replication is drawn: the source, the subscription and this server,
-  // with how far behind it is written on the line that is moving.
+  // The replication is said in rows, not drawn: the source with how far behind
+  // it is, the subscription, and this server.
   await expect(run.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  const picture = run.getByRole("list", { name: "How shop_copy follows its source" })
-  await expect(picture).toContainText("db.example.com:5432")
-  await expect(picture).toContainText("jd_import_shop")
-  await expect(picture).toContainText("applying changes · no errors")
-  await expect(picture).toContainText("2 of 5 tables copied")
-  await expect(run.locator("p", { hasText: "2.4 MB behind" })).toBeVisible()
-  await expect(run.locator("[data-slot=beam-pulse]")).toHaveCount(2)
+  await expect(run.locator("[data-slot=beam-pulse]")).toHaveCount(0)
+  const facts = run.locator("[data-slot=replication-facts]")
+  await expect(facts).toContainText("db.example.com:5432")
+  await expect(facts).toContainText("2.4 MB behind")
+  await expect(facts).toContainText("jd_import_shop")
+  await expect(facts).toContainText("applying changes · no errors")
+  await expect(facts).toContainText("2 of 5 tables copied")
   const tables = run.getByRole("list", { name: "Tables" }).getByRole("listitem")
   await expect(tables).toHaveCount(5)
   await expect(tables.filter({ hasText: "orders" }).first()).toContainText("1,204,000 rows")
@@ -508,10 +508,8 @@ test("the cutover is offered once every table is in, and asks that the writes ha
   })
   await visit(page, "/databases/1/import")
   const run = page.getByRole("region", { name: /→ shop_copy/ })
-  await expect(run.locator("p", { hasText: "caught up" })).toBeVisible()
+  await expect(run.locator("[data-slot=replication-facts]")).toContainText("caught up")
   await expect(run).toContainText("5 of 5 tables copied")
-  // Every table is in and nothing waits on the source: the lines are still.
-  await expect(run.locator("[data-slot=beam-pulse]")).toHaveCount(0)
   await expect(
     page.getByRole("list", { name: "Progress" }).locator("[aria-current=step]"),
   ).toHaveText("Cutover")
@@ -688,7 +686,7 @@ test("a role that may only read sees an import and can change none of it", async
   await mockImports(page, { viewer: true, imports: [record()], live: { 7: caughtUp() } })
   await visit(page, "/databases/1/import")
   const run = page.getByRole("region", { name: /→ shop_copy/ })
-  await expect(run.locator("p", { hasText: "caught up" })).toBeVisible()
+  await expect(run.locator("[data-slot=replication-facts]")).toContainText("caught up")
   await expect(run.getByRole("button", { name: "Cut over…" })).toBeDisabled()
   await expect(run.getByRole("button", { name: "Stop replicating" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "New import" })).toHaveCount(0)

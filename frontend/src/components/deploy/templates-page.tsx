@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { CloudUpload, Download, Plus, Rocket, Trash } from "@/components/icons"
 import { ApiError, del, get, getText, post } from "@/lib/api"
@@ -25,17 +26,16 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Field, FormNote } from "@/components/form"
 import { LogoGlyph } from "@/components/logo"
-import { ProductGlyph, ProductLogo, imageProduct } from "@/components/product-logo"
+import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { VerbActions, type Verb } from "@/components/verbs"
-import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
+import { Detail, DetailList } from "@/components/detail-list"
 import { ProjectMark } from "@/components/project-mark"
-import { useFleet } from "@/components/deploy/section-picture"
+import { useFleet } from "@/components/deploy/use-fleet"
 import { TemplatePreviewFacts } from "@/components/deploy/template-preview"
-import { WireMark } from "@/components/wire/wire"
 import {
   templateDeployHref,
   templateFilename,
@@ -51,8 +51,8 @@ import { saveText } from "@/lib/download"
  * which the new-project picker offers under Your templates beside the
  * reviewed built-ins. They are drawn as that picker draws them: a card each,
  * with the product its image is, what it runs and how many deployments use
- * it. Choosing a card draws that template over the grid: what it was made
- * from, the template, and each service it runs. A card's own verbs deploy
+ * it. Choosing a card says that template's facts under the grid: what it was
+ * made from, by whom, and each service it runs. A card's own verbs deploy
  * it, export its definition as a file and remove it. A template is added
  * from a pasted Compose file here, from a running deployment's Settings →
  * General (Save as template…), or by importing a definition exported from
@@ -74,8 +74,8 @@ export function TemplatesPage() {
   const file = useRef<HTMLInputElement>(null)
   const { confirm, dialog } = useConfirm()
   const list = templates.data
-  // The one drawn over the grid: the card last pressed, else the first, so
-  // the picture is there from the first paint and survives a removal.
+  // The one whose facts are said under the grid: the card last pressed, else
+  // the first, so they are there from the first paint and survive a removal.
   const selected = list?.find((template) => template.id === chosen) ?? list?.[0]
 
   const exportTemplate = async (template: UserTemplate) => {
@@ -182,12 +182,6 @@ export function TemplatesPage() {
         <ErrorState error={templates.error} onRetry={templates.refresh} />
       ) : (
         <>
-          {/* No template, no picture: the three cards under it are the page. */}
-          {(!list || selected) && (
-            <div className="mx-auto w-full max-w-5xl lg:py-2">
-              <TemplatePicture template={selected} projects={fleet.projects} />
-            </div>
-          )}
           <Panel plain>
             <PanelHeader
               title="Your templates"
@@ -304,6 +298,8 @@ export function TemplatesPage() {
               )}
             </PanelBody>
           </Panel>
+          {/* Under the cards, so choosing another one moves none of them. */}
+          {selected && <TemplateFacts template={selected} projects={fleet.projects} />}
         </>
       )}
 
@@ -331,12 +327,12 @@ export function TemplatesPage() {
 /**
  * One template, as the new-project picker draws one: the product its public
  * image is, its name, what it runs, and in the line under them what kind it
- * is and how many deployments use it. Pressing it draws it over the grid; its
- * verbs are at the end of that line, so deploying is one press from the card.
+ * is and how many deployments use it. Pressing it says its facts under the
+ * grid; its verbs are at the end of that line, so deploying is one press from the card.
  * Every card is one height, used or not, deployable or not.
  *
  * Cards rather than the `ChoiceRow` list its siblings draw, on purpose: a
- * press here chooses which template the picture shows, and stays chosen
+ * press here chooses which template the facts under the grid are of, and stays chosen
  * (`selected`, with its check), the way the picker's cards do, where a row
  * opens what it names. A row has no chosen state to show that with.
  */
@@ -391,13 +387,6 @@ function TemplateCard({
   )
 }
 
-// Wide, the room three services take, with a shorter template centred in
-// it: choosing another card must not move the cards under the picture. The
-// page's measure leaves a side room for two across, so a template of one or
-// two services is a level line and one of three a column (`flowForm`), and
-// the room is held for both.
-const ROOM = "lg:flex lg:min-h-64 lg:flex-col lg:justify-center"
-
 const ROLE_WORD: Record<BlueprintServiceSummary["role"], string> = {
   app: "Application",
   worker: "Worker",
@@ -406,157 +395,78 @@ const ROLE_WORD: Record<BlueprintServiceSummary["role"], string> = {
 }
 
 /**
- * The chosen template, drawn: what it was made from on one side (a Compose
- * file, a deployment of this server, an imported file, with who added it and
- * when), the template in the middle under its id and version with how many
- * deployments use it, and on the other side each service it runs as the
- * product its image is, the one the domain goes to marked. Nothing in it
- * moves: a template is a definition, and nothing travels along its lines
- * until something is deployed from it.
- *
- * Wide it keeps the room three services take, so choosing another card moves
- * nothing under it. On a phone it is the marks alone, a height that does not
- * depend on the template either: the card names the services, and the hub
- * says how it was made. With no template yet it is the picture's final shape
- * in grey, held until the list answers.
+ * The chosen template's facts: its id and version, what it was made from and
+ * by whom, how many deployments use it (or why this dashboard cannot deploy
+ * it), and each service it runs with its image, the one the domain goes to
+ * said as public. The card already names it and what it runs; this is the
+ * rest.
  */
-function TemplatePicture({
+function TemplateFacts({
   template,
   projects,
 }: {
-  template: UserTemplate | undefined
+  template: UserTemplate
   projects: DeploymentSummary[]
 }) {
-  if (!template)
-    return (
-      <WireFlow
-        loading
-        className={ROOM}
-        phone="marks"
-        start={{ title: "Made from", nodes: [], loadingRows: 1 }}
-        hub={{ mark: <Skeleton className="size-12 rounded-xl" />, eyebrow: "Template" }}
-        end={{ title: "Runs", nodes: [], loadingRows: 2 }}
-      />
-    )
   const { summary } = template
   const usable = summary.deploymentSupported !== false
-  const added = `${template.createdBy || "this dashboard"} · ${relativeTime(template.createdAt)}`
   const from = projects.find((project) => project.id === template.fromDeploymentId)
-  const origin: WireFlowNode =
-    template.source === "deployment" && from
-      ? {
-          id: "origin",
-          // In the box a wire mark of this size takes, so the picture is one
-          // height whichever way the template was made.
-          mark: (size) => (
-            <span
-              className={cn(
-                "flex items-center justify-center",
-                size === "sm" ? "size-9" : "size-11",
-              )}
-            >
-              <ProjectMark deployment={from} size={size === "sm" ? "sm" : "md"} />
-            </span>
-          ),
-          eyebrow: "Saved from",
-          title: from.name,
-          name: from.name,
-          hint: added,
-          href: `/deploy/${from.id}`,
-          label: `Open ${from.name}`,
-        }
-      : {
-          id: "origin",
-          mark: (size) =>
-            template.source === "compose" ? (
-              <WireMark tone="logo" size={size}>
-                <ProductGlyph id="docker-compose" />
-              </WireMark>
-            ) : (
-              <WireMark tone="logo" size={size}>
-                {template.source === "deployment" ? <Rocket /> : <CloudUpload />}
-              </WireMark>
-            ),
-          eyebrow: "Made from",
-          title:
-            template.source === "compose"
-              ? "A Compose file"
-              : template.source === "deployment"
-                ? "A deployment"
-                : "An imported file",
-          hint: added,
-        }
   const services = summary.services ?? []
-  const runs: WireFlowNode[] =
-    services.length > 0
-      ? services.map((service) => ({
-          id: `service:${service.name}`,
-          mark: (size) => (
-            <WireMark tone="logo" size={size}>
-              <ProductGlyph id={imageProduct(service.image)} />
-            </WireMark>
-          ),
-          eyebrow: service.public ? "Public" : ROLE_WORD[service.role],
-          title: <span className="font-mono">{service.name}</span>,
-          name: service.name,
-          hint: (
-            <span className="block truncate font-mono" title={service.image}>
-              {service.image}
-            </span>
-          ),
-        }))
-      : [
-          {
-            id: "image",
-            mark: (size) => (
-              <WireMark tone="logo" size={size}>
-                <ProductGlyph id={imageProduct(summary.image)} />
-              </WireMark>
-            ),
-            eyebrow: "Image",
-            title: (
-              <span className="block truncate font-mono" title={summary.image}>
-                {summary.image}
-              </span>
-            ),
-            name: summary.image,
-            hint: `${summary.memoryMb} MB`,
-          },
-        ]
   return (
-    <WireFlow
+    <Panel
+      plain
       // Keyed by the template, so choosing another one rises in rather than
       // swapping words under the reader.
       key={template.id}
-      className={cn("animate-rise", ROOM)}
-      hubShare={0.9}
-      phone="marks"
-      start={{ title: "Made from", nodes: [origin] }}
-      hub={{
-        mark: <ProductLogo id={imageProduct(summary.image)} size="lg" />,
-        eyebrow: "Template",
-        title: template.name,
-        hint: (
-          <>
-            <span className="block font-mono">
-              {template.id} · v{template.version}
-            </span>
-            <span className={cn("block", !usable && "text-warning")}>
+      data-testid="template-facts"
+      className="animate-rise"
+    >
+      <PanelHeader title={template.name} />
+      <PanelBody>
+        <DetailList size="body" labelWidth="fixed">
+          <Detail label="Template" mono>
+            {template.id} · v{template.version}
+          </Detail>
+          <Detail label="Made from">
+            {template.source === "deployment" && from ? (
+              <>
+                Saved from{" "}
+                <Link
+                  href={`/deploy/${from.id}`}
+                  className="rounded-sm font-medium focus-ring hover:underline"
+                >
+                  {from.name}
+                </Link>
+              </>
+            ) : (
+              templateOrigin(template)
+            )}
+          </Detail>
+          <Detail label="Added">
+            {template.createdBy || "this dashboard"} · {relativeTime(template.createdAt)}
+          </Detail>
+          <Detail label="Used">
+            <span className={cn(!usable && "text-warning")}>
               {usable
                 ? templateUse(template.deployments)
                 : summary.unavailableReason || "This dashboard cannot deploy it"}
             </span>
-            {/* A phone draws the marks alone, so what the first one says wide
-                is said here. */}
-            <span className="block lg:hidden">
-              {templateOrigin(template)} by {added}
-            </span>
-          </>
-        ),
-        className: "lg:pb-16",
-      }}
-      end={{ title: "Runs", nodes: runs, max: 4 }}
-    />
+          </Detail>
+          {services.length > 0 ? (
+            services.map((service) => (
+              <Detail key={service.name} label={<span className="font-mono">{service.name}</span>}>
+                {service.public ? "Public" : ROLE_WORD[service.role]} ·{" "}
+                <span className="font-mono break-all">{service.image}</span>
+              </Detail>
+            ))
+          ) : (
+            <Detail label="Image">
+              <span className="font-mono break-all">{summary.image}</span> · {summary.memoryMb} MB
+            </Detail>
+          )}
+        </DetailList>
+      </PanelBody>
+    </Panel>
   )
 }
 

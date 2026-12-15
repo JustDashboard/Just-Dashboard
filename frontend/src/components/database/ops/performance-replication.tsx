@@ -1,6 +1,6 @@
 "use client"
 
-import { bytes, duration, relativeTime, timestamp } from "@/lib/format"
+import { bytes, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -26,9 +26,9 @@ import {
 } from "@/components/database/ops/performance-parts"
 import type {
   DbReplicaSource,
+  DbReplication,
   DbReplicationSlot,
 } from "@/components/database/ops/performance-types"
-import { ReplicationPicture } from "@/components/database/ops/replication-picture"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { Read, Stale } from "@/components/database/kit/read"
 import { cn } from "@/lib/utils"
@@ -48,9 +48,8 @@ function Lag({ seconds, size }: { seconds?: number; size?: number }) {
  * How this server's data reaches other servers, and how other servers' data
  * reaches it.
  *
- * It opens on a picture of where its data goes (`ReplicationPicture`) — the
- * server it follows, this one as a primary, a replica or standing alone, and
- * the replicas and slots that follow it — and then lists whichever sides it has:
+ * It opens on what this server is — a primary, a replica or standing alone —
+ * and how many replicas and slots follow it, then lists whichever sides it has:
  * the replicas connected to it with how far behind each is, the slots that
  * hold its log back for a consumer, what it publishes and subscribes to, and,
  * for a replica, the server it follows and whether both of its threads run.
@@ -92,7 +91,7 @@ export function ReplicationView() {
             data.sources.length === 0
           return (
             <PanelBody className="animate-rise space-y-6">
-              {!quiet && <ReplicationPicture data={data} />}
+              {!quiet && <RoleLine data={data} />}
 
               {quiet && (
                 <EmptyNote>
@@ -270,6 +269,40 @@ export function ReplicationView() {
         }}
       </Read>
     </Panel>
+  )
+}
+
+const ROLE: Record<DbReplication["role"], string> = {
+  primary: "Primary",
+  replica: "Replica",
+  standalone: "Standalone",
+  "": "Server",
+}
+
+/**
+ * What the server is in the chain, in one line over the tables that say the
+ * rest: its role, how many replicas follow it, and how many slots hold its log,
+ * with those nothing reads called out, since they are what to act on here.
+ */
+function RoleLine({ data }: { data: DbReplication }) {
+  const idle = data.slots.filter((slot) => !slot.active).length
+  return (
+    <p
+      data-slot="replication-role"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body"
+    >
+      <span className="font-medium">{ROLE[data.role] ?? data.role}</span>
+      <span className="numeric text-muted-foreground">
+        {[
+          data.sources.length > 0 ? `follows ${plural(data.sources.length, "server")}` : undefined,
+          plural(data.replicas.length, "replica"),
+          data.slots.length > 0 ? plural(data.slots.length, "slot") : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+      {idle > 0 && <Status tone="warning" label={`${plural(idle, "slot")} with no reader`} />}
+    </p>
   )
 }
 

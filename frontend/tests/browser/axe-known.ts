@@ -37,12 +37,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'button "Only the 2 images with an update"': 1,
     },
   },
-  "logs--insights": {
-    "label-content-name-mismatch": {
-      'button "Show only the errors"': 1,
-      'button "Show only the warnings"': 1,
-    },
-  },
   network__connections: {
     "label-content-name-mismatch": {
       'a "Listening ports"': 1,
@@ -75,31 +69,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "Open program 30"': 1,
       'a "Open program 4633"': 1,
       'a "Open program 9101"': 1,
-    },
-  },
-  processes__pm2__app: {
-    "label-content-name-mismatch": {
-      'a "Open /srv/api in Files"': 1,
-      'a "Open pm2-deploy.service"': 1,
-      'a "Open process 4021"': 1,
-      'a "Open process 4022"': 1,
-      'a "Open the PM2 daemon, PID 900"': 1,
-      'a "Show what it listens on and its connections"': 1,
-      'button "Read its log"': 1,
-    },
-  },
-  "processes__pm2__app at 390": {
-    "label-content-name-mismatch": {
-      'a "Open pm2-deploy.service"': 1,
-      'a "Open process 4021"': 1,
-      'a "Open process 4022"': 1,
-      'a "Open the PM2 daemon, PID 900"': 1,
-      'a "Show what it listens on and its connections"': 1,
-    },
-  },
-  processes__services__unit: {
-    "label-content-name-mismatch": {
-      'button "Read its journal"': 1,
     },
   },
   proxy__ports: {

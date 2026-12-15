@@ -47,7 +47,7 @@ import { EngineMark } from "@/components/database/kit"
 import { supportWords } from "@/components/database/support"
 import { MIB, coresWord, defaultLimitsFor, sizeOf } from "@/components/database/kit/limits"
 import { useDatabases } from "@/components/database/shell/databases-context"
-import { EnginePicture } from "@/components/database/connect/picture"
+import { EngineSteps } from "@/components/database/connect/engine-steps"
 
 /** How long a started engine is asked for before the page says it has not answered. */
 const READY_WITHIN_MS = 3 * 60_000
@@ -164,11 +164,6 @@ export function DatabaseCreation({
       ),
     })).filter((group) => group.entries.length > 0)
   }, [templates.data, drivers])
-  // Three different products for the placeholder's mark: several templates
-  // are one engine with an extension, and three elephants say one thing.
-  const featured = [
-    ...new Set((templates.data ?? []).flatMap((one) => engineOf(one.flavor, drivers).logo ?? [])),
-  ].slice(0, 3)
 
   const set = (patch: Partial<ProvisionDraft>) => setDraft((held) => ({ ...held, ...patch }))
   const choose = (engine: string) => {
@@ -712,7 +707,7 @@ export function DatabaseCreation({
           )}
         </FlowPanel>
       ) : (
-        <EnginePicture way="start" engines={featured} />
+        <EngineSteps way="start" />
       )}
     </div>
   )

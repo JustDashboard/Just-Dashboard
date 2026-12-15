@@ -69,17 +69,18 @@ test("the address that opened the sheet lands on the package's page", async ({ p
   await expect(page.locator("[data-slot='stat-grid'], [data-slot='stat-tile']")).toHaveCount(0)
   await expect(page.getByRole("dialog")).toHaveCount(0)
 
-  // What it needs, the package, what it gives: one picture.
-  const picture = page.locator("[data-slot='wire-flow']")
-  await expect(picture.getByRole("link", { name: "Open libc6", exact: true })).toHaveAttribute(
+  // What it needs and what it gives: two lists, no wired sits.
+  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
+  const sits = page.getByRole("group", { name: "Where it sits" })
+  await expect(sits.getByRole("link", { name: "Open libc6", exact: true })).toHaveAttribute(
     "href",
     "/packages/libc6",
   )
-  await expect(picture.getByRole("link", { name: "Open nginx.service" })).toHaveAttribute(
+  await expect(sits.getByRole("link", { name: "Open nginx.service" })).toHaveAttribute(
     "href",
     "/processes/services/nginx.service",
   )
-  await picture.getByRole("button", { name: "Show its 2 commands" }).click()
+  await sits.getByRole("button", { name: "Show its 2 commands" }).click()
   await expect(page).toHaveURL(/\/packages\/nginx\?tab=files$/)
   await expect(page.getByRole("button", { name: "Copy nginx-debug", exact: true })).toBeVisible()
 })
@@ -183,7 +184,7 @@ test("a dependency opens on the view the reader was on, and a failed read says s
   await expect(page.getByText("Package file list is not readable")).toBeVisible()
   await expect(page.getByRole("button", { name: "Copy nginx", exact: true })).toHaveCount(0)
   await page.getByRole("tab", { name: "Overview", exact: true }).click()
-  await expect(page.locator("[data-slot='wire-flow']")).toContainText("Not read")
+  await expect(page.locator("[data-slot='neighbours']")).toContainText("Not read")
 
   await page.goBack()
   await expect(page).toHaveURL(/\/packages\/nginx\?tab=depends$/)
@@ -360,7 +361,7 @@ test("a package that is not installed offers Install, here and in its views", as
   await expect(line).toContainText("Not installed")
   await expect(line).toContainText("once installed")
   await expect(page.getByRole("button", { name: "Actions on htop" })).toHaveCount(0)
-  await expect(page.locator("[data-slot='wire-flow']")).toContainText("Not installed")
+  await expect(page.locator("[data-slot='neighbours']")).toContainText("Not installed")
   await page.getByRole("tab", { name: /^Files/ }).click()
   await expect(page.getByText("Not installed yet")).toBeVisible()
   await page.getByRole("tabpanel").getByRole("button", { name: "Install", exact: true }).click()
@@ -536,25 +537,25 @@ for (const width of [1280, 390]) {
     await page.goto("/packages/nginx")
     const line = identity(page)
     const tabs = page.getByRole("tablist", { name: "Views of nginx" })
-    const picture = page.locator("[data-slot='wire-flow']")
+    const sits = page.locator("[data-slot='neighbours']")
     await expect(line).toContainText("Reading the package…")
-    await expect(picture).toHaveAttribute("data-loading", "true")
+    await expect(sits).toHaveAttribute("data-loading", "true")
     await risen(page)
     const before = {
       line: await line.boundingBox(),
       tabs: await tabs.boundingBox(),
-      picture: await picture.boundingBox(),
+      sits: await sits.boundingBox(),
     }
     release()
     await expect(line).toContainText("Installed")
-    await expect(picture).not.toHaveAttribute("data-loading", "true")
+    await expect(sits).not.toHaveAttribute("data-loading", "true")
     await risen(page)
     expect(await line.boundingBox()).toEqual(before.line)
     expect(await tabs.boundingBox()).toEqual(before.tabs)
-    expect((await picture.boundingBox())?.y).toBe(before.picture?.y)
+    expect((await sits.boundingBox())?.y).toBe(before.sits?.y)
     if (width >= 1024) {
-      // Wide, what is under the picture does not move either.
-      expect((await picture.boundingBox())?.height).toBe(before.picture?.height)
+      // Wide, what is under the lists does not move either.
+      expect((await sits.boundingBox())?.height).toBe(before.sits?.height)
     }
   })
 

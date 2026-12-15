@@ -951,20 +951,6 @@
   }
 }
 
-/* The same pulse on a line that is laid out rather than measured, the update
- * notice's (`update/update-art.tsx`): the light is two thirds of the line and
- * crosses it in 1.8 of every 2.3 seconds. */
-@keyframes jd-wire {
-  0% {
-    transform: translateX(-100%);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  78.26%,
-  100% {
-    transform: translateX(160%);
-  }
-}
-
 /* The band of light along a word that names a wait (`ui/text-shimmer.tsx`). */
 @keyframes jd-shimmer {
   from {

@@ -15,12 +15,7 @@ import {
   type AclDraft,
   type AclShow,
 } from "@/components/database/ops/access-model"
-import {
-  AccountMark,
-  AccountName,
-  SecretShown,
-  SignInPicture,
-} from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName, SecretShown } from "@/components/database/ops/access-parts"
 import { AclFields, redisDropRequest, tagsOf } from "@/components/database/ops/access-redis-parts"
 import { QuietWord, TAGS_BESIDE_FROM, TagsUnder } from "@/components/database/ops/access-row"
 import type { RedisACL, RedisACLChange } from "@/components/database/ops/access-types"
@@ -105,18 +100,6 @@ export function RedisAccess() {
   }
   return (
     <SectionFrame section="access">
-      {data?.supported && (
-        <SignInPicture
-          noun="user"
-          accounts={users.map((user) => ({
-            key: user.name,
-            name: user.name,
-            signsIn: user.enabled,
-            own: user.self,
-            admin: user.unrestricted,
-          }))}
-        />
-      )}
       <Panel plain aria-label="Users" ref={frame}>
         <PanelHeader
           title="Users"

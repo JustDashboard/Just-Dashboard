@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import {
   drainFigure,
-  drainLine,
   drainState,
   drainStateWord,
   drainTakes,
   drainsCount,
+  uncopiedProjects,
 } from "./log-drain-state"
 import { shortAge } from "./short-age"
 
@@ -92,15 +92,6 @@ describe("drainFigure", () => {
   })
 })
 
-describe("drainLine", () => {
-  test("a pulse only while the last delivery arrived", () => {
-    expect(drainLine(shipping)).toMatchObject({ state: "up", moving: true })
-    expect(drainLine(fresh)).toEqual({ state: "up" })
-    expect(drainLine(failing)).toEqual({ state: "warning" })
-    expect(drainLine(paused)).toEqual({ state: "idle" })
-  })
-})
-
 describe("drainsCount", () => {
   test("the count, then what needs a look", () => {
     expect(drainsCount([shipping])).toBe("1 drain")
@@ -114,5 +105,18 @@ describe("drainTakes", () => {
     expect(drainTakes({ projects: [] }, 7)).toBe(true)
     expect(drainTakes({ projects: [7] }, 7)).toBe(true)
     expect(drainTakes({ projects: [8] }, 7)).toBe(false)
+  })
+})
+
+describe("uncopiedProjects", () => {
+  test("the projects no running drain carries", () => {
+    const projects = [{ id: 7 }, { id: 8 }, { id: 9 }]
+    expect(uncopiedProjects([{ enabled: true, projects: [7] }], projects)).toEqual([
+      { id: 8 },
+      { id: 9 },
+    ])
+    expect(uncopiedProjects([{ enabled: true, projects: [] }], projects)).toEqual([])
+    // A paused drain copies nothing.
+    expect(uncopiedProjects([{ enabled: false, projects: [] }], projects)).toEqual(projects)
   })
 })

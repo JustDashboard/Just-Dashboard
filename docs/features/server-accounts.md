@@ -2,7 +2,7 @@
 
 The host itself and the people on it: packages, system users, roles, keys and the panel's own settings.
 
-<a href="../readme/system-users.png"><img src="../readme/system-users.png" alt="System users: what to change, who can become root drawn as one picture, and each account with how it signs in, how far it reaches and when it last did"></a>
+<a href="../readme/system-users.png"><img src="../readme/system-users.png" alt="System users: the host's line with who reaches root, what to change, and each account with how it signs in, how far it reaches and when it last did"></a>
 
 <p align="center"><sub><b>System users</b> — who can get in, and how far they reach</sub></p>
 
@@ -28,7 +28,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 <p align="center"><b>Packages</b><br><sub>What is on disk, and which updates are waiting</sub></p>
 </td>
 <td width="50%" valign="top">
-<a href="../readme/api-keys.png"><img src="../readme/api-keys.png" alt="API keys drawn from the tools that hold them through their roles to the server"></a>
+<a href="../readme/api-keys.png"><img src="../readme/api-keys.png" alt="API keys as rows: the tool that holds each, its role, when it was last used and when it expires"></a>
 <p align="center"><b>API keys</b><br><sub>Who holds a key, and how far it reaches</sub></p>
 </td>
 </tr>

@@ -14,7 +14,7 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { downloadUrl, get, post } from "@/lib/api"
-import { bytes, plural, timestamp } from "@/lib/format"
+import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type {
   BackupArchiveEntry,
   BackupJob,
@@ -58,13 +58,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { contentsLabel, targetLabel } from "@/components/backups/shared"
+import { contentsLabel, scheduleLabel, targetLabel } from "@/components/backups/shared"
 import { holdingReading } from "@/components/backups/readings"
 import { LastRun, importedFrom } from "@/components/backups/job-card"
 import { RunContents, RunEncryption, RunLog, RunRail } from "@/components/backups/job-runs"
 import { JobMark, destinationProduct, jobProducts, jobProject } from "@/components/backups/marks"
 import { ProductLogo } from "@/components/product-logo"
-import { JobMap } from "@/components/backups/protection-map"
+import { JobTakes } from "@/components/backups/job-takes"
 import { FileIcon } from "@/components/file-icon"
 import { useJobVerbs } from "@/components/backups/job-verbs"
 import { useQuerySelection } from "@/hooks/use-query-selection"
@@ -89,13 +89,14 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"]
  *
  * It opens the way the dashboard's other things open: an identity line — the
  * products it covers as its mark, its name, what it takes and where it writes
- * as facts, its last outcome at the far end — then its own picture, the list
- * page's narrowed to one job (`JobMap`), then one reading as a sentence: what
- * it holds and how much of it is kept, with the archive's size over the runs
- * as its trend. Four tiles stood there until 0.8.7, and three of them were a
- * bare figure said elsewhere on the page: how the last run went is the
- * identity line's end and the rail's first row, and when it runs next is the
- * picture's middle.
+ * and when it runs as facts, its last outcome at the far end — then what it
+ * takes, one line each (`JobTakes`), then one reading as a sentence: what it
+ * holds and how much of it is kept, with the archive's size over the runs as
+ * its trend. A picture wired what it takes through this server to where it
+ * writes until 13 Dec 2026, when every such diagram went. Four tiles stood
+ * there until 0.8.7, and three of them were a bare figure said elsewhere on
+ * the page: how the last run went is the identity line's end and the rail's
+ * first row, and when it runs next is the identity line's.
  *
  * Its runs are a rail beside the run they show, the deployment run page's
  * Details shape: each run its outcome, what started it, how long it took and
@@ -133,7 +134,7 @@ export function JobPage() {
     5000,
     [jobId],
   )
-  // The picture draws what the job covers from the report the list page reads.
+  // What the job takes is named from the report the list page reads.
   const resources = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     60000,
@@ -348,13 +349,27 @@ export function JobPage() {
 
       {job && holding && (
         <>
-          {/* On the page's own ground with no frame and no dot grid, as the
-                list page's picture stands. */}
-          {(resources.data || resources.error) && (
-            <div className={cn("relative animate-rise py-2 lg:py-4", paneShown(!opened))}>
-              <JobMap job={job} resources={resourceList} containers={containers} />
-            </div>
-          )}
+          {/* What it takes, and what it leaves out, under the identity
+                line that says where it writes and when it runs. */}
+          <DetailList
+            labelWidth="fixed"
+            className={cn("animate-rise text-body", paneShown(!opened))}
+          >
+            <Detail label="Takes">
+              <JobTakes job={job} resources={resourceList} containers={containers} />
+            </Detail>
+            {job.excludes.length > 0 && (
+              <Detail label="Excludes">
+                <ul className="min-w-0 space-y-0.5 font-mono text-xs">
+                  {job.excludes.map((path) => (
+                    <li key={path} className="truncate">
+                      {path}
+                    </li>
+                  ))}
+                </ul>
+              </Detail>
+            )}
+          </DetailList>
 
           {/* Out by the line's own inset, as a run of them stands, so its
                 mark is on the page's edge. */}
@@ -378,20 +393,6 @@ export function JobPage() {
               {holding.words}
             </ReadingLine>
           </div>
-
-          {job.excludes.length > 0 && (
-            <DetailList className={cn("text-body", paneShown(!opened))}>
-              <Detail label="Excludes">
-                <ul className="min-w-0 space-y-0.5 font-mono text-xs">
-                  {job.excludes.map((path) => (
-                    <li key={path} className="truncate">
-                      {path}
-                    </li>
-                  ))}
-                </ul>
-              </Detail>
-            </DetailList>
-          )}
 
           <Panel plain>
             <PanelHeader
@@ -543,6 +544,28 @@ function JobIdentity({
           <Fact product={destinationProduct(job)} mono={job.targetKind === "local"}>
             {targetLabel(job)}
           </Fact>
+          {/* When it runs, and when next, whatever it pauses: a job that
+              pauses containers once had nowhere on its page saying when it
+              runs again. */}
+          {!job.imported && (
+            <Fact>
+              {job.schedule ? (
+                <>
+                  {scheduleLabel(job.schedule)}
+                  {" · "}
+                  <span>
+                    {!job.enabled
+                      ? "schedule paused"
+                      : job.nextRun
+                        ? `next ${relativeTime(job.nextRun)}`
+                        : "not scheduled"}
+                  </span>
+                </>
+              ) : (
+                "runs by hand"
+              )}
+            </Fact>
+          )}
           {pauses.length > 0 && (
             <Fact>
               pauses <span className="mx-0.5 font-mono">{pauses.join(", ")}</span> while it archives

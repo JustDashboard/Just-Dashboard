@@ -17,7 +17,7 @@ import { displayNameOf } from "@/components/user-avatar"
 import { useSectionCount } from "@/components/account/workspace"
 import { PurposeCard } from "@/components/onboarding/purpose-card"
 import { Logo } from "@/components/logo"
-import { ServerPicture } from "@/components/onboarding/server-picture"
+import { ServerReady } from "@/components/onboarding/server-ready"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
 import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
@@ -29,8 +29,8 @@ import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
  * The question is the purposes as big cards and nothing beside them: the five
  * stable ones first and chosen to begin with, and Route the network last,
  * marked as working but still being tested. Continue
- * saves the sidebar those purposes keep and opens the answer: this server
- * wired to each purpose, filling the screen, with one command under it. The
+ * saves the sidebar those purposes keep and opens the answer: this server by
+ * name and what it is now for, in words, with one command under it. The
  * sections themselves are not asked about here — they were a second screen of
  * fifteen tiles beside a preview of the rail, which made a first sign-in three
  * steps long — and are Account → Workspace's to change afterwards.
@@ -56,7 +56,7 @@ export function WelcomeFlow() {
   const { shown } = useSectionCount(new Set(hiddenFor(purposes)))
 
   // The answer is a new screen. On a phone Continue is pressed at the foot of
-  // six cards, and the picture would otherwise open scrolled to wherever that was.
+  // six cards, and the answer would otherwise open scrolled to wherever that was.
   useEffect(() => {
     page.current?.parentElement?.scrollTo({ top: 0 })
   }, [answered])
@@ -106,7 +106,7 @@ export function WelcomeFlow() {
 
         {answered ? (
           <>
-            <ServerPicture purposes={purposes} />
+            <ServerReady purposes={purposes} />
             <div className="flex flex-col items-center gap-3">
               <Button size="lg" className="min-w-56" onClick={() => router.replace("/")}>
                 Go to dashboard

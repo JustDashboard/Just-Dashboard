@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Cpu, Minus, Plus } from "@/components/icons"
+import { Connection, Cpu, Database, File, Layers, Minus, Plus } from "@/components/icons"
 import { ApiError, get, put } from "@/lib/api"
 import { bytes, percent, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -10,10 +10,17 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { TileTrend } from "@/components/sparkline"
-import { HUE, LiveBytes, LiveFigure, SeriesKey } from "@/components/live-figure"
+import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { ProductLogo, processProduct } from "@/components/product-logo"
 import { Row } from "@/components/row-list"
-import { StatGrid, StatTile } from "@/components/stat-tile"
+import {
+  NoReading,
+  ReadingLevel,
+  ReadingLine,
+  ReadingLines,
+  ReadingMark,
+} from "@/components/reading-line"
+import type { Tone } from "@/components/tone"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { OOM_PRESETS, oomWords } from "@/components/procs/process-facts"
@@ -94,11 +101,12 @@ export function useProcessInspect(row: ProcessRow | undefined, live: boolean) {
 }
 
 /**
- * What the process is using, as the four readings the host Overview opens on:
- * each figure gliding to the two-second read over the process's recent shape —
- * the sampler keeps a point for every window it measures, the table's polls
- * and this page's alike, so a process opened from a table that has been open
- * a few minutes opens on those minutes.
+ * What the process is using, as the reading lines the host Overview opens on:
+ * each figure gliding to the two-second read in its sentence, its last
+ * minutes at the line's end — the sampler keeps a point for every window it
+ * measures, the table's polls and this page's alike, so a process opened from
+ * a table that has been open a few minutes opens on those minutes. They were
+ * a row of `StatTile`s; a reading page carries no row of tiles (§15 pass 2).
  */
 export function ProcessReadings({
   process: row,
@@ -115,38 +123,28 @@ export function ProcessReadings({
     row.fdReady !== false && row.openFilesLimit && row.fileDescriptors !== undefined
       ? (row.fileDescriptors / row.openFilesLimit) * 100
       : undefined
+  const fdTone: Tone =
+    fdShare === undefined
+      ? "default"
+      : fdShare >= 90
+        ? "danger"
+        : fdShare >= 75
+          ? "warning"
+          : "default"
   const io = (row.ioReadRate ?? 0) + (row.ioWriteRate ?? 0)
   const network = kind !== "kernel" && showsNetwork(row)
   // Memory a process holds on a graphics processor is memory it holds: it is
-  // read in the Memory tile rather than as a sixth tile, which the five chart
-  // hues could not key apart from its neighbours.
+  // said on the Memory line rather than as a line of its own.
   const gpu = (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
-  const waiting = <span className="text-muted-foreground">—</span>
+  const measuring = <NoReading>Measuring</NoReading>
+  const joined = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ")
+  // One line to a row: beside the rail, two columns left the Memory line too
+  // narrow to say both what is on the GPU and what is swapped.
   return (
-    // A kernel thread has its CPU and nothing else: one tile the width of four
-    // read as a broken grid.
-    <StatGrid
-      columns={kind === "kernel" ? 2 : network ? 5 : 4}
-      dense
-      data-testid="process-readings"
-      className={kind === "kernel" ? "max-w-2xl" : undefined}
-    >
-      <StatTile
-        label={
-          <>
-            <SeriesKey color={HUE.cpu} />
-            CPU
-          </>
-        }
-        tone={cpuTone(row.cpuPercent)}
-        value={
-          row.cpuReady === false ? (
-            waiting
-          ) : (
-            <LiveFigure value={row.cpuPercent} decimals={1} unit="%" />
-          )
-        }
-        trailing={row.cpuReady === false ? "measuring" : "of a core"}
+    <ReadingLines data-testid="process-readings" className="xl:grid-cols-1">
+      <ReadingLine
+        mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
+        name="CPU"
         trend={
           <TileTrend
             values={history.map((p) => p.cpu)}
@@ -155,19 +153,29 @@ export function ProcessReadings({
           />
         }
         hint={plural(row.threads, "thread")}
-      />
+      >
+        {row.cpuReady === false ? (
+          measuring
+        ) : (
+          <>
+            <span className="numeric">
+              <LiveFigure value={row.cpuPercent} decimals={1} unit="%" />
+            </span>{" "}
+            <span className="text-muted-foreground">of a core</span>
+          </>
+        )}
+      </ReadingLine>
       {kind !== "kernel" && (
         <>
-          <StatTile
-            label={
-              <>
-                <SeriesKey color={HUE.mem} />
-                Memory
-              </>
+          <ReadingLine
+            mark={
+              <ReadingMark
+                glyph={Layers}
+                hue={HUE.mem}
+                tone={memShare >= 25 ? "warning" : "default"}
+              />
             }
-            tone={memShare >= 25 ? "warning" : "default"}
-            value={<LiveBytes value={row.rss} />}
-            trailing={memTotal > 0 ? `${percent(memShare)} of host` : undefined}
+            name="Memory"
             trend={
               <TileTrend
                 values={history.map((p) => p.rss)}
@@ -175,24 +183,26 @@ export function ProcessReadings({
                 label="Resident memory over the last minutes"
               />
             }
+            // The address space is the Memory section's, further down: beside
+            // the GPU's share and the swap it pushed the line's detail past
+            // its width beside the rail.
             hint={
-              <HintLines
-                lines={[
-                  gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
-                  `${bytes(row.vms)} virtual`,
-                  row.swap ? `${bytes(row.swap)} swapped` : null,
-                ]}
-              />
+              joined([
+                gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
+                row.swap ? `${bytes(row.swap)} swapped` : null,
+              ]) || undefined
             }
-          />
-          <StatTile
-            label={
-              <>
-                <SeriesKey color={HUE.disk} />
-                Disk I/O
-              </>
-            }
-            value={row.ioReady ? <LiveBytes value={io} suffix="/s" /> : waiting}
+          >
+            <span className="numeric">
+              <LiveBytes value={row.rss} />
+            </span>
+            {memTotal > 0 && (
+              <span className="text-muted-foreground"> {percent(memShare)} of host</span>
+            )}
+          </ReadingLine>
+          <ReadingLine
+            mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
+            name="Disk I/O"
             trend={
               <TileTrend
                 values={history.map((p) => p.read + p.write)}
@@ -201,33 +211,23 @@ export function ProcessReadings({
               />
             }
             hint={
-              row.ioReady ? (
-                <HintLines
-                  lines={[
-                    `read ${bytes(row.ioReadRate ?? 0)}/s`,
-                    `write ${bytes(row.ioWriteRate ?? 0)}/s`,
-                  ]}
-                />
-              ) : (
-                "measuring"
-              )
+              row.ioReady
+                ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
+                : undefined
             }
-          />
+          >
+            {row.ioReady ? (
+              <span className="numeric">
+                <LiveBytes value={io} suffix="/s" />
+              </span>
+            ) : (
+              measuring
+            )}
+          </ReadingLine>
           {network && (
-            <StatTile
-              label={
-                <>
-                  <SeriesKey color={HUE.net} />
-                  Network
-                </>
-              }
-              value={
-                row.netReady ? (
-                  <LiveBytes value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)} suffix="/s" />
-                ) : (
-                  waiting
-                )
-              }
+            <ReadingLine
+              mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
+              name="Network"
               trend={
                 <TileTrend
                   values={networkTrend(row.history)}
@@ -236,80 +236,59 @@ export function ProcessReadings({
                 />
               }
               hint={
-                row.netReady ? (
-                  <HintLines
-                    lines={[
-                      `in ${bytes(row.netRecvRate ?? 0)}/s`,
-                      `out ${bytes(row.netSendRate ?? 0)}/s`,
-                    ]}
-                  />
-                ) : (
-                  "measuring"
-                )
+                row.netReady
+                  ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
+                  : undefined
               }
-            />
+            >
+              {row.netReady ? (
+                <span className="numeric">
+                  <LiveBytes value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)} suffix="/s" />
+                </span>
+              ) : (
+                measuring
+              )}
+            </ReadingLine>
           )}
-          <StatTile
-            label={
-              <>
-                {/* The one chart hue the row's other readings leave free
-                    (the machine's load is not on it), so the tile keys as its
-                    neighbours do whether or not Network is drawn beside it. */}
-                <SeriesKey color={HUE.load} />
-                Open files
-              </>
-            }
-            tone={
-              fdShare === undefined
-                ? "default"
-                : fdShare >= 90
-                  ? "danger"
-                  : fdShare >= 75
-                    ? "warning"
-                    : "default"
-            }
-            value={
-              row.fdReady === false || row.fileDescriptors === undefined ? (
-                waiting
-              ) : (
-                <LiveFigure value={row.fileDescriptors} />
+          <ReadingLine
+            mark={<ReadingMark glyph={File} hue={HUE.load} tone={fdTone} />}
+            name="Open files"
+            trend={
+              fdShare !== undefined && (
+                <ReadingLevel value={fdShare} tone={fdTone} label="Open files against the limit" />
               )
             }
-            trailing={row.openFilesLimit ? `of ${row.openFilesLimit}` : undefined}
-            meter={fdShare}
-            meterLabel="Open files against the limit"
             hint={
-              row.fdReady === false ? (
-                <HintLines lines={["not readable", "as this account"]} />
-              ) : row.connections ? (
-                plural(row.connections, "connection")
-              ) : (
-                "no connections"
-              )
+              row.fdReady === false
+                ? "this account cannot read them"
+                : row.fileDescriptors === undefined
+                  ? // Its connections are counted with its files: none yet is not none.
+                    undefined
+                  : row.connections
+                    ? plural(row.connections, "connection")
+                    : "no connections"
             }
-          />
+          >
+            {row.fdReady === false ? (
+              <NoReading>Not readable</NoReading>
+            ) : row.fileDescriptors === undefined ? (
+              measuring
+            ) : (
+              <>
+                <span className="numeric">
+                  <LiveFigure value={row.fileDescriptors} />
+                </span>
+                {row.openFilesLimit ? (
+                  <span className="numeric text-muted-foreground"> of {row.openFilesLimit}</span>
+                ) : (
+                  " open"
+                )}
+              </>
+            )}
+          </ReadingLine>
         </>
       )}
-    </StatGrid>
-  )
-}
-
-/**
- * A tile's hint as lines of their own, each whole. With Network the row is
- * five tiles, a fifth of the page beside the rail: one line held "read 1.0
- * KB/s · write 2…", and a figure cut off is a figure the reader cannot have.
- * One figure to a line fits at every width the row is drawn at; the grid
- * keeps the row one height, so a tile with one line sits beside one with two.
- */
-function HintLines({ lines }: { lines: (string | null)[] }) {
-  return lines.flatMap((line) =>
-    line
-      ? [
-          <span key={line} className="block truncate">
-            {line}
-          </span>,
-        ]
-      : [],
+    </ReadingLines>
   )
 }
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import {
   Archive,
@@ -23,15 +23,14 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { SettingSection } from "@/components/settings/setting-card"
-import { WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
+import { Detail, DetailList } from "@/components/detail-list"
 import { Segments } from "@/components/segments"
 import { FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { read } from "@/components/database/home/read"
-import { EngineGlyph, EngineMark } from "@/components/database/kit"
+import { EngineMark } from "@/components/database/kit"
 import { transferPrefix } from "@/components/database/ops/backups-model"
 import {
   TransferProgress,
@@ -76,10 +75,10 @@ import { useDatabase } from "@/components/database/shell/database-context"
  * connection and one at a time with them: the page begins one and follows it
  * by its id, and one found running is shown on arrival.
  *
- * What an upgrade does is on the picture: the four steps between the release
- * that runs and the one it becomes, and while one runs the line moves through
- * the step it is at. They were a numbered list of four sentences on the page;
- * the sentences are the confirmation's, which is where they are acted on.
+ * What an upgrade does is said under the releases: the four steps between the
+ * release that runs and the one it becomes, each in a few words, and while one
+ * runs the step it is at is marked. The full sentences are the confirmation's,
+ * which is where they are acted on.
  */
 export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest) => void }) {
   const { id, conn, engine, status, readOnly } = useDatabase()
@@ -128,7 +127,6 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
   const busy = transfer.current?.job.status === "running"
   // A check moves nothing; an upgrade and a revert carry the server across.
   const runningKind = busy && transfer.current ? upgradeJobKind(transfer.current.job) : undefined
-  const moving = runningKind === "upgrade" || runningKind === "revert"
   // The step an upgrade is at is the record's to say, and it moves while the job runs.
   useEffect(() => {
     if (runningKind !== "upgrade") return
@@ -278,7 +276,6 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
         error={upgrade.error}
         onRetry={refreshUpgrade}
         to={kept ? undefined : to}
-        moving={moving}
         upgrading={runningKind === "upgrade"}
         report={report}
       />
@@ -326,17 +323,15 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
 }
 
 /**
- * What the server runs, as a picture: the server as its product at the
- * release it runs, with the image it was started from, its container and the
- * volume that holds its data as its captions, and the way to the newer
- * release beside it. Where it is not a server this page can move, why.
+ * What the server runs, as facts: the release it runs, with the image it was
+ * started from, its container and the volume that holds its data, and the way
+ * to the newer release under it. Where it is not a server this page can move, why.
  */
 function VersionSection({
   upgrade,
   error,
   onRetry,
   to,
-  moving,
   upgrading,
   report,
 }: {
@@ -345,9 +340,7 @@ function VersionSection({
   onRetry: () => void
   /** The release a check or an upgrade is about. */
   to: string | undefined
-  /** An upgrade or a revert is running. */
-  moving: boolean
-  /** An upgrade is running: the line moves through its steps. */
+  /** An upgrade is running: the step it is at is marked. */
   upgrading: boolean
   /** What the last check of `to` found, for the size of the copy. */
   report: DbUpgradeReport | undefined
@@ -364,24 +357,15 @@ function VersionSection({
         error ? (
           <ErrorState what="which release it runs" error={error} onRetry={onRetry} />
         ) : (
-          // The picture's own height, so the read landing moves nothing under it.
-          <div className="flex items-center gap-3.5 py-4 lg:justify-center" aria-hidden>
-            <Skeleton className="size-11 rounded-xl" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-3 w-28" />
-              <Skeleton className="h-3 w-40" />
-            </div>
+          // The facts' first rows, so the read landing moves little under them.
+          <div className="space-y-2.5" aria-hidden>
+            <Skeleton className="h-3 w-64 max-w-full" />
+            <Skeleton className="h-3 w-48 max-w-full" />
           </div>
         )
       ) : (
         <div className="animate-rise space-y-4">
-          <VersionPicture
-            upgrade={upgrade}
-            to={to}
-            moving={moving}
-            upgrading={upgrading}
-            report={report}
-          />
+          <VersionFacts upgrade={upgrade} to={to} upgrading={upgrading} report={report} />
           {!upgrade.window && upgrade.targets.length === 0 && upgrade.reason && (
             <FormNote data-slot="upgrade-reason">{upgrade.reason}</FormNote>
           )}
@@ -403,16 +387,17 @@ function ContainerLink({ name }: { name: string }) {
   )
 }
 
-/** A node's caption line: a word, and the literal it names. */
+/** A fact's literal after its word: "image postgres:16-alpine". */
 function Named({ word, children }: { word: string; children: React.ReactNode }) {
   return (
-    <span className="block">
+    <span>
+      {" · "}
       {word} <span className="font-mono wrap-anywhere">{children}</span>
     </span>
   )
 }
 
-/** The four things an upgrade does, as the marks on the way from one release to the next. */
+/** The four things an upgrade does, in the order it does them. */
 const STEPS: { key: string; icon: Icon; title: string }[] = [
   { key: "dump", icon: Archive, title: "Dump" },
   { key: "start", icon: ArrowCircleUp, title: "New server" },
@@ -421,250 +406,130 @@ const STEPS: { key: string; icon: Icon; title: string }[] = [
 ]
 
 /**
- * The server and the release it would become, drawn as the way it goes: the
- * server as its product, at the release it runs; the four steps an upgrade
- * takes, each a mark with what it does in a few words; and the newer release
- * as a ring not there yet. The line between them is dashed until an upgrade
- * carries it, and then it moves through the step the upgrade is at, with the
- * steps behind it ticked.
+ * The server and the release it would become, as facts: the release it runs
+ * with its container, image and data volume; the newer release and its
+ * image; and the four steps an upgrade takes, each ticked once it is behind
+ * and marked while it is being taken.
  *
- * After an upgrade the kept server is the ring: still there, and no longer
- * what answers. A server with no newer release and no kept one is drawn
- * alone, with its captions, since there is nowhere for it to go.
- *
- * Wide, the marks stand in one row with the two servers' words beside them
- * and each step's under it; narrow, in one column with the words to the right
- * and the line running down the marks.
+ * After an upgrade the kept server is said first: still there, stopped, and
+ * no longer what answers. A server with no newer release and no kept one is
+ * its one row, since there is nowhere for it to go.
  */
-function VersionPicture({
+function VersionFacts({
   upgrade,
   to,
-  moving,
   upgrading,
   report,
 }: {
   upgrade: DbUpgrade
   to: string | undefined
-  moving: boolean
   upgrading: boolean
   report: DbUpgradeReport | undefined
 }) {
   const { engine, summary } = useDatabase()
-  const container = useRef<HTMLDivElement>(null)
-  const fromMark = useRef<HTMLDivElement>(null)
-  const toMark = useRef<HTMLDivElement>(null)
-  const dump = useRef<HTMLDivElement>(null)
-  const start = useRef<HTMLDivElement>(null)
-  const copy = useRef<HTMLDivElement>(null)
-  const swap = useRef<HTMLDivElement>(null)
   const kept = upgrade.window?.state === "upgraded" ? upgrade.window : undefined
   const label = upgrade.label ?? engine.label
-  const target = upgrade.targets.find((one) => one.version === to)
+  const target = kept ? undefined : upgrade.targets.find((one) => one.version === to)
   if (!upgrade.container && !upgrade.image) return null
   const now = `${label} ${summary?.versionNumber ?? upgrade.version ?? ""}`.trim()
-  const live = (
-    <WireMark size="md" tone="logo">
-      <EngineGlyph engine={engine} />
-    </WireMark>
-  )
-  const ring = <WirePlaceholder size="md" product={engine.logo} />
-  const runs = (align: "start" | "end", volume: string | undefined) => (
-    <WireNode
-      nodeRef={align === "end" ? fromMark : toMark}
-      align={align}
-      className="lg:items-start"
-      mark={live}
-      eyebrow="Runs now"
-      title={now}
-      hint={
-        <>
-          {upgrade.container && (
-            <span className="block">
-              <ContainerLink name={upgrade.container} />
-            </span>
-          )}
-          {upgrade.image && <Named word="image">{upgrade.image}</Named>}
-          {volume && <Named word="data">{volume}</Named>}
-        </>
-      }
-    />
-  )
-
-  if (kept) {
-    const gone = kept.previousState === "missing"
-    return (
-      <div className="relative animate-rise py-4">
-        <div ref={container} className="relative">
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={fromMark}
-            toRef={toMark}
-            still={!moving}
-            dashed={!moving}
-          />
-          <ol
-            aria-label="The server and the one kept"
-            className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(4rem,0.6fr)_minmax(0,1fr)] lg:gap-0"
-          >
-            <li className="min-w-0 lg:flex lg:justify-end">
-              <WireNode
-                nodeRef={fromMark}
-                align="end"
-                className="lg:items-start"
-                mark={ring}
-                eyebrow="Kept, stopped"
-                title={`${label} ${kept.fromVersion}`}
-                hint={
-                  <span data-slot="kept-server">
-                    {kept.previous && (
-                      <span className="block">
-                        {gone ? (
-                          <span className="font-mono wrap-anywhere">{kept.previous}</span>
-                        ) : (
-                          <ContainerLink name={kept.previous} />
-                        )}
-                        {kept.previousState && !gone ? ` · ${kept.previousState}` : ""}
-                      </span>
-                    )}
-                    {kept.previousVolume && <Named word="data">{kept.previousVolume}</Named>}
-                  </span>
-                }
-              />
-            </li>
-            <li aria-hidden className="hidden lg:block" />
-            <li className="min-w-0">{runs("start", kept.volume ?? upgrade.volume)}</li>
-          </ol>
-        </div>
-      </div>
-    )
-  }
-
-  if (!target) {
-    return (
-      <div className="animate-rise py-4">
-        <ol aria-label="The server" className="flex lg:justify-center">
-          <li className="min-w-0">{runs("start", upgrade.volume)}</li>
-        </ol>
-      </div>
-    )
-  }
-
+  const volume = kept ? (kept.volume ?? upgrade.volume) : upgrade.volume
+  const gone = kept?.previousState === "missing"
   const states = stepStates(upgrading ? upgrade.window?.phase : undefined, upgrading)
-  const hints = [
+  const hints = target && [
     "kept with its dumps",
     `${label} ${target.version} starts beside it`,
     report ? `${bytes(report.bytes)}, reads only meanwhile` : "reads only meanwhile",
     "takes its name, port and password",
   ]
-  // A line carries the step it leads into: it moves while that step is being
-  // taken, is drawn once it is behind, and is dashed while it is still ahead.
-  const line = (state: UpgradeStepState) => ({
-    still: state !== "running",
-    dashed: state === "ahead",
-  })
-  const step = (index: number, nodeRef: React.RefObject<HTMLDivElement | null>) => (
-    <UpgradeStep step={STEPS[index]} state={states[index]} hint={hints[index]} nodeRef={nodeRef} />
-  )
+
   return (
-    <div className="relative animate-rise py-4">
-      <div ref={container} className="relative">
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={fromMark}
-          toRef={dump}
-          {...line(states[0])}
-        />
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={dump}
-          toRef={start}
-          delay={0.3}
-          {...line(states[1])}
-        />
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={start}
-          toRef={copy}
-          delay={0.6}
-          {...line(states[2])}
-        />
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={copy}
-          toRef={swap}
-          delay={0.9}
-          {...line(states[3])}
-        />
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={swap}
-          toRef={toMark}
-          delay={1.2}
-          {...line(states[3])}
-        />
-        <ol
-          aria-label="The server and its newer release"
-          className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_repeat(4,5.75rem)_minmax(0,1fr)] lg:gap-0"
-        >
-          <li className="min-w-0 lg:flex lg:justify-end">{runs("end", upgrade.volume)}</li>
-          {step(0, dump)}
-          {step(1, start)}
-          {step(2, copy)}
-          {step(3, swap)}
-          <li className="min-w-0">
-            <WireNode
-              nodeRef={toMark}
-              align="start"
-              className="lg:items-start"
-              mark={ring}
-              eyebrow={upgrading ? "Being copied into" : "Newer release"}
-              title={`${label} ${target.version}`}
-              hint={<span className="font-mono wrap-anywhere">{target.image}</span>}
-            />
-          </li>
+    <div data-slot="version-facts" className="space-y-4">
+      <DetailList aria-label="The server and its releases" className="gap-y-2.5">
+        {kept && (
+          <Detail label="Kept, stopped">
+            <span data-slot="kept-server">
+              {label} {kept.fromVersion}
+              {kept.previous && (
+                <span>
+                  {" · "}
+                  {gone ? (
+                    <span className="font-mono wrap-anywhere">{kept.previous}</span>
+                  ) : (
+                    <ContainerLink name={kept.previous} />
+                  )}
+                  {kept.previousState && !gone ? ` · ${kept.previousState}` : ""}
+                </span>
+              )}
+              {kept.previousVolume && <Named word="data">{kept.previousVolume}</Named>}
+            </span>
+          </Detail>
+        )}
+        <Detail label="Runs now">
+          {now}
+          {upgrade.container && (
+            <span>
+              {" · "}
+              <ContainerLink name={upgrade.container} />
+            </span>
+          )}
+          {upgrade.image && <Named word="image">{upgrade.image}</Named>}
+          {volume && <Named word="data">{volume}</Named>}
+        </Detail>
+        {target && (
+          <Detail label={upgrading ? "Being copied into" : "Newer release"}>
+            {label} {target.version}
+            <Named word="image">{target.image}</Named>
+          </Detail>
+        )}
+      </DetailList>
+      {hints && (
+        <ol aria-label="What an upgrade does" className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          {STEPS.map((step, index) => (
+            <UpgradeStep key={step.key} step={step} state={states[index]} hint={hints[index]} />
+          ))}
         </ol>
-      </div>
+      )}
     </div>
   )
 }
 
-/** One step of an upgrade: its mark on the line, ticked once it is behind, and what it does. */
+/** One step of an upgrade: its glyph, ticked once it is behind, its name and what it does. */
 function UpgradeStep({
   step,
   state,
   hint,
-  nodeRef,
 }: {
   step: (typeof STEPS)[number]
   state: UpgradeStepState
   hint: string
-  nodeRef: React.RefObject<HTMLDivElement | null>
 }) {
   const Glyph = state === "done" ? Check : step.icon
   return (
     <li
       data-step={step.key}
       data-state={state}
-      // The step marks are a size under the servers': set down by the difference, the line runs level.
-      className="flex min-w-0 items-center gap-3.5 pl-1 lg:flex-col lg:gap-2 lg:pt-1 lg:pl-0"
+      className="flex min-w-0 items-baseline gap-2 text-xs leading-snug"
     >
-      <div ref={nodeRef} className="relative z-raised flex shrink-0">
-        <WireMark
-          size="sm"
-          tone={state === "done" ? "success" : state === "running" ? "brand" : "neutral"}
-        >
-          <Glyph />
-        </WireMark>
-      </div>
-      <div className="min-w-0 lg:px-1 lg:text-center">
-        <p className="text-body leading-snug font-medium">
+      <Glyph
+        aria-hidden
+        className={cn(
+          "size-3.5 shrink-0 self-center",
+          state === "done"
+            ? "text-success"
+            : state === "running"
+              ? "text-brand"
+              : "text-muted-foreground",
+        )}
+      />
+      <span className="min-w-0">
+        <span className="font-medium">
           {step.title}
           <span className="sr-only">
             {state === "done" ? ", done" : state === "running" ? ", running" : ""}
           </span>
-        </p>
-        <p className="text-hint leading-snug text-muted-foreground">{hint}</p>
-      </div>
+        </span>
+        <span className="text-muted-foreground"> {hint}</span>
+      </span>
     </li>
   )
 }

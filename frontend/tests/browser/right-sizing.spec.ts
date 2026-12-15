@@ -377,8 +377,11 @@ test("the metrics page forecasts each disk and ranks the growing apps", async ({
   await expect(
     section.getByRole("button", { name: "How the forecast is worked out" }),
   ).toBeVisible()
-  // The five readings at the top stay the only tiles on the page.
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(5)
+  // The five readings at the top are reading lines, and the page has no tiles.
+  await expect(
+    page.getByTestId("metrics-readings").locator("[data-slot=reading-line]"),
+  ).toHaveCount(5)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await page.setViewportSize({ width: 1280, height: 900 })
   await section.scrollIntoViewIfNeeded()
   await section.screenshot({ path: "test-results/capacity-forecast-1280.png" })

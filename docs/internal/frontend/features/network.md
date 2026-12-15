@@ -47,7 +47,9 @@ Shaping, and the eBPF programs, each of which is a page, `/network/traffic/ebpf/
 list as a rail). Uplink packets and TCP's resent share and round trip are two reading lines, the
 window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
 its throughput spread in words with (admin) change/incident marks, devices carry alert-only
-transfer budgets set in a sheet, programs say what a read could not see and list UDP peers without
+transfer budgets set in a sheet, the programs moving bytes now and the containers that moved the most
+over the window are two `RankList`s with each one's share of what moved (`workloads.tsx`; two bar
+readings until #722), programs say what a read could not see and list UDP peers without
 bytes, every container opens its own page (`/network/traffic/containers/[name]`: chart, service,
 attributed peers, the other containers as a rail), each queue is a one-line card whose sheet holds
 its evidence for any account and the form for an administrator: what the next change does with it
@@ -69,9 +71,12 @@ family's exit; each tunnel's peers (`TunnelPeers`, devices and sites as rows) ma
 handshakes, captured transports and passed budgets on the peer they are about and wait, before
 their read, at the counts the last one had (`TunnelPeersWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
 endpoint evidence, trend and what each peer moved, lifecycle with outcomes, kept for a removed
-tunnel beside its restore), and each peer's sheet adds its trend, endpoint history, alert-only
-budget, editing (a device's regenerated configuration), site verification and a Linux kill-switch
-download, with archived tunnels restorable, tailnet machines and Headscale nodes as one-line cards,
+tunnel beside its restore), and each peer has a page of its own since 0.9.3
+(`/network/vpn/<tunnel>/peers/<id>`, `peer-page.tsx` with the tunnel's peers as its rail in
+`peer-rail.tsx`; a peer the store has not numbered is addressed by its public key) whose
+**Overview**, **Traffic** and **History** views hold its findings, configuration, trend, endpoint
+history, alert-only budget, site verification and a Linux kill-switch download, with **Edit** (a
+device's regenerated configuration) the line's command and **Remove** behind its menu, with archived tunnels restorable, tailnet machines and Headscale nodes as one-line cards,
 the exit-node offer and subnet routes as settings on one save bar, a Tailscale that waits for
 sign-in offering the address it waits at, and Headscale approval and key expiry read-only
 (`components/network/vpn/`: `tunnel-page.tsx`, `tunnel-reading.ts`, `tailscale-offers.tsx`,
@@ -135,9 +140,10 @@ none has a `StatGrid`:
   is shown in the sheet that made it and stays reachable from the source's menu until it expires) and
   Compare are sheets. Revoke needs `destructive` as well as `system.admin`.
 - **Address planning** (`components/network/ipam/`): named as the rail names it. A pool is a card
-  holding one `BarReading` of planned, observed and free blocks with the server's exact counts and its
-  owners as logos (`reading.ts` joins a pool's held plans with the native observations inside its
-  network); the prefix preview is a field over the bands; reservations are `ChoiceRow`s that link to
+  saying how many blocks are free of how many, then the planned, observed and unavailable blocks
+  in words with the server's exact counts, and its owners as logos, one height in every state
+  (`reading.ts` joins a pool's held plans with the native observations inside its network); the
+  prefix preview is a field over the cards; reservations are `ChoiceRow`s that link to
   the Docker or WireGuard creation form while they are only reserved (`?ipamReservation=`); coverage is
   a framed table. New pool and Reserve are sheets. Retire and Release need `destructive`.
 - **Socket history** (`components/network/flows/`, `components/network/kernel-observer.tsx`): with the
@@ -273,7 +279,10 @@ Broader P17 acceptance remains open.
 **Interfaces** (`app/(dashboard)/network/interfaces/`, `components/network/interfaces/`) opens on one
 line (how many devices, which is the uplink, how many were made here, **New device**), lists the
 devices by what they are for as one-line cards, then the namespaces as cards with their device count
-(a namespace's routes, resolver and listeners stay its sheet) and the link log. A device is a page,
+(a namespace is a page since 0.9.3, `/network/interfaces/namespaces/<named|container>/<name>`,
+`namespace-page.tsx`, with the namespaces as its rail: its devices, resolver and listeners on
+**Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
+clear of a device's page) and the link log. A device is a page,
 `/network/interfaces/[name]` (`device-page.tsx`; the old `?device=` address redirects there), on the
 process page's shape: its line with its state and guard, **Set up** as the command of a device that
 is down, **Set down** and **Delete** in the menu; the views **Traffic** (what it leads to and what is on

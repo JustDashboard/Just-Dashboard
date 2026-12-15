@@ -1,8 +1,8 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { ArrowLeftRight, Box, Gauge, Globe, Pause, Servers } from "@/components/icons"
+import { ArrowLeftRight, Gauge, Pause } from "@/components/icons"
 import { ApiError, refusedIndex } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -18,7 +18,6 @@ import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Disclosure, Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
 import { ProductGlyph, imageProduct, portProduct } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import {
   InputGroup,
   InputGroupAddon,
@@ -38,8 +37,6 @@ import {
   MAX_REQUEST_BODY_MB,
 } from "@/components/deploy/deployment-defaults"
 import { useProject } from "@/components/deploy/project-context"
-import { WireHost, WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
-import { ProjectFavicon } from "@/components/project-mark"
 import { useConfiguration, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
@@ -48,8 +45,6 @@ import {
   useContainerPeaks,
   type ContainerPeaks,
 } from "@/components/deploy/settings/limit-field"
-import { SettingPicture } from "@/components/settings/setting-picture"
-import { StrategyPicture } from "@/components/deploy/settings/strategy-picture"
 import { RollbackWatchForm } from "@/components/deploy/settings/rollback-watch"
 import {
   REPLAY_DRAFT_FIELD_IDS,
@@ -689,6 +684,9 @@ function RuntimeForm({
       <SettingSection
         id="listen"
         title="Where it listens"
+        state={
+          <ListenLine domains={configuration.domains} runtime={runtime} projectId={projectId} />
+        }
         status={statuses(
           exposed && <Status key="public" tone="warning" label="Public" className="animate-rise" />,
           settingStatus({
@@ -697,7 +695,6 @@ function RuntimeForm({
           }),
         )}
       >
-        <ListenPicture domains={configuration.domains} runtime={runtime} projectId={projectId} />
         {/* Both are the proxy's way in to the application — where it forwards
             and how much it lets through — so they read as one row. */}
         <FieldRow>
@@ -1000,12 +997,10 @@ function RuntimeForm({
             </FormNote>
           )}
         </Field>
-        <StrategyPicture
-          key={runtime.strategy}
+        <StrategySentence
           strategy={canary ? "canary" : blueGreen ? "blue_green" : "stop_first"}
           share={terms.percent}
           window={windowWords(terms.durationSeconds)}
-          hostname={configuration.domains[0]?.hostname}
         />
         {canary && (
           <div className="animate-rise space-y-4">
@@ -1596,18 +1591,19 @@ function RuntimeForm({
 }
 
 /**
- * How a request reaches the container, drawn from the draft: the domain it
- * is asked at, the address on this server the proxy forwards to, and the
- * port the application listens on inside its container.
+ * How a request reaches the container, read from the draft, as the line
+ * under the section's title: the domain it is asked at, the address on this
+ * server the proxy forwards to, and the port the application listens on.
  *
- * Nothing pulses — a draft carries no traffic — and a hop that does not exist
- * is dashed. A fixed port on every interface draws a second way in, from
- * anywhere straight to the server, in amber: that is the route that skips
- * the proxy, and it is the one fact on this section worth seeing before
- * reading. On the host network the server and the container are one address,
- * so they are one mark.
+ * A fixed port on every interface is a second way in, straight to the server
+ * past the proxy, and is said last in amber: it is the one fact in this
+ * section worth reading before the fields. On the host network the server
+ * and the container are one address, so it is said once.
+ *
+ * Each clause is keyed on its kind rather than its value, so a port turned on
+ * or the host network chosen arrives (§11), and typing digits does not.
  */
-function ListenPicture({
+function ListenLine({
   domains,
   runtime,
   projectId,
@@ -1616,172 +1612,89 @@ function ListenPicture({
   runtime: RuntimeDraft
   projectId: number
 }) {
-  const container = useRef<HTMLDivElement>(null)
-  const domainMark = useRef<HTMLDivElement>(null)
-  const anywhereMark = useRef<HTMLDivElement>(null)
-  const hostMark = useRef<HTMLDivElement>(null)
-  const appMark = useRef<HTMLDivElement>(null)
   const [domain] = domains
   const port = runtime.internalPort ?? 0
   const hostPort = runtime.hostPort ?? 0
   const bind = runtime.bindAddress || "127.0.0.1"
   const exposed = hostPort > 0 && publicBind(bind)
   const hostNetwork = Boolean(runtime.hostNetwork)
-  const { deployment } = useProject().detail
-
-  const domainNode = (
-    <WireNode
-      nodeRef={domainMark}
-      align="end"
-      mark={
-        domain ? (
-          <WireMark tone="logo" size="md">
-            <Globe />
-          </WireMark>
-        ) : (
-          <WirePlaceholder size="md">
-            <Globe />
-          </WirePlaceholder>
-        )
-      }
-      eyebrow="Domain"
-      title={
-        domain ? (
-          <span className="block truncate">{domain.hostname}</span>
-        ) : (
-          <Link
-            href={`/deploy/${projectId}/settings/domains`}
-            className="rounded-sm text-muted-foreground focus-ring hover:text-foreground"
-          >
-            No domain
-          </Link>
-        )
-      }
-      hint={
-        domain
-          ? `${domain.https ? "HTTPS" : "HTTP"}${domains.length > 1 ? ` · +${domains.length - 1}` : ""}`
-          : "add one on Domains"
-      }
-    />
-  )
-  // The second way in rises as the switch opens it — its mark and its words,
-  // never the node: the line to it is measured once as it appears, and a node
-  // still four pixels into its rise would leave the line ending under its mark.
-  const anywhereNode = exposed && (
-    <WireNode
-      key="anywhere"
-      nodeRef={anywhereMark}
-      align="end"
-      mark={
-        <WireMark size="md" tone="warning" className="animate-rise">
-          <Globe />
-        </WireMark>
-      }
-      eyebrow={<span className="inline-block animate-rise">Anywhere</span>}
-      title={<span className="block animate-rise">Any address</span>}
-      hint={<span className="block animate-rise text-warning">bypasses the proxy</span>}
-    />
-  )
-  // What the server's address is, as a kind rather than a value: its words
-  // rise when the kind changes — a fixed port turned on, the host network —
-  // and not with every digit typed into a port.
   const hostKind = hostNetwork ? "host" : port === 0 ? "none" : hostPort > 0 ? "fixed" : "leased"
-  const hostNode = (
-    <WireNode
-      nodeRef={hostMark}
-      align={hostNetwork ? "start" : "center"}
-      mark={
-        hostNetwork ? (
-          <WireMark size="md" tone="warning">
-            <Servers />
-          </WireMark>
+  return (
+    <span className="block">
+      {domain ? (
+        <span className="font-mono">
+          {domain.hostname}
+          {domains.length > 1 && <span className="font-sans"> and {domains.length - 1} more</span>}
+        </span>
+      ) : (
+        <Link
+          href={`/deploy/${projectId}/settings/domains`}
+          className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+        >
+          No domain
+        </Link>
+      )}
+      {" · "}
+      <span key={hostKind} className="inline-block animate-rise">
+        {hostNetwork ? (
+          <>
+            host network, <span className="font-mono">:{port || "any"}</span> on the server
+          </>
+        ) : port === 0 ? (
+          // No application port leases no host port (activation_executor.go):
+          // there is nothing for the proxy to forward to.
+          "no port to forward to"
         ) : (
-          <WireHost size="md" />
-        )
-      }
-      eyebrow="This server"
-      title={
-        <span key={hostKind} className="block animate-rise">
-          {hostNetwork ? (
-            <span className="font-mono">:{port || "any"}</span>
-          ) : port === 0 ? (
-            // No application port leases no host port (activation_executor.go):
-            // there is nothing for the proxy to forward to.
-            "No port"
-          ) : (
+          <>
+            forwarded through{" "}
             <span className="font-mono">
               {hostPort > 0 ? `${bind}:${hostPort}` : "127.0.0.1:leased"}
-            </span>
-          )}
+            </span>{" "}
+            to <span className="font-mono">:{port}</span>
+          </>
+        )}
+      </span>
+      {exposed && (
+        <span key="anywhere" className="inline-block animate-rise text-warning">
+          {" · "}
+          <span className="font-mono">
+            {bind}:{hostPort}
+          </span>{" "}
+          answers any address, past the proxy
         </span>
-      }
-      hint={
-        hostNetwork
-          ? "host network — the container is the server"
-          : port === 0
-            ? "nothing to forward"
-            : "the proxy forwards here"
-      }
-    />
+      )}
+    </span>
   )
-  const appNode = (
-    <WireNode
-      nodeRef={appMark}
-      align="start"
-      mark={
-        port > 0 ? (
-          <WireMark key="listens" size="md" tone="logo" className="animate-rise">
-            <ProjectFavicon deployment={deployment} fallback={<Box />} />
-          </WireMark>
-        ) : (
-          <WirePlaceholder key="none" size="md" className="animate-rise">
-            <Box />
-          </WirePlaceholder>
-        )
-      }
-      eyebrow="Container"
-      title={<span className="font-mono">{port > 0 ? `:${port}` : "No port"}</span>}
-      hint="the application listens"
-    />
-  )
+}
 
+/**
+ * What the chosen strategy does with the live release and the next one, as
+ * one sentence under the choice: whether they overlap on the route, share it,
+ * or run one after the other with a moment of downtime between. Keyed on the
+ * strategy so choosing another card brings its sentence in (§11).
+ */
+function StrategySentence({
+  strategy,
+  share,
+  window,
+}: {
+  strategy: "blue_green" | "canary" | "stop_first"
+  /** A canary's share of the requests, in percent. */
+  share: number
+  /** A canary's window, in words: "10 minutes". */
+  window: string
+}) {
+  const project = useProject()
+  const live = project.liveRelease ? `Release #${project.liveRelease.number}` : "The live release"
+  const sentence = {
+    blue_green: `${live} answers until the new one is ready; the new one takes every request once its checks pass.`,
+    canary: `${live} keeps ${100 - share}% of the requests; the new one gets ${share}% for ${window}, then all or none.`,
+    stop_first: `${live} stops first; the new one starts after it: a moment of downtime.`,
+  }[strategy]
   return (
-    <SettingPicture
-      label="How a request reaches the container"
-      containerRef={container}
-      lines={
-        <>
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={domainMark}
-            toRef={hostMark}
-            still
-            dashed={!domain || port === 0}
-          />
-          {exposed && (
-            <AnimatedBeam
-              containerRef={container}
-              fromRef={anywhereMark}
-              toRef={hostMark}
-              still
-              tone="warning"
-            />
-          )}
-          {!hostNetwork && (
-            <AnimatedBeam
-              containerRef={container}
-              fromRef={hostMark}
-              toRef={appMark}
-              still
-              dashed={port === 0}
-            />
-          )}
-        </>
-      }
-      start={anywhereNode ? [domainNode, anywhereNode] : [domainNode]}
-      middle={hostNetwork ? undefined : hostNode}
-      end={hostNetwork ? hostNode : appNode}
-    />
+    <p key={strategy} className="numeric animate-rise text-hint text-muted-foreground">
+      {sentence}
+    </p>
   )
 }
 

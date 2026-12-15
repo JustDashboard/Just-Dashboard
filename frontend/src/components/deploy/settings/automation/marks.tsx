@@ -13,8 +13,8 @@ import { humanize } from "@/components/deploy/vocabulary"
 /**
  * The words and marks the Automation page's blocks share: what a sender is
  * called and drawn as, what a delivery's decision reads as, and what a
- * schedule's step does — so the picture, the lists and the sheets say each
- * of these one way.
+ * schedule's step does — so the lists and the sheets say each of these one
+ * way.
  */
 
 /** The senders a webhook can be created for, as the form offers them. */

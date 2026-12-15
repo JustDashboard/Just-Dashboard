@@ -2,7 +2,6 @@
 
 import type { RailpackEvidence } from "@/lib/types"
 import { plural } from "@/lib/format"
-import { StatGrid, StatTile } from "@/components/stat-tile"
 import { Tag } from "@/components/tag"
 import { GroupRule } from "@/components/choice-row"
 import { ShellWords } from "@/components/code"
@@ -24,26 +23,29 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
   const provider = evidence.provider ?? evidence.providers[0]
   return (
     <section aria-label="What Railpack decided" className="min-w-0 space-y-5">
-      <StatGrid columns={4} dense>
-        <StatTile label="Railpack" value={evidence.version} hint="pinned by digest" />
-        <StatTile
-          label="Provider"
-          value={provider ? railpackProviderLabel(provider) : "None found"}
-          tone={provider ? "default" : "danger"}
-          hint={evidence.provider ? "set in Build settings" : "Railpack's detection"}
-        />
-        <StatTile
-          label="Packages"
-          value={evidence.packages.length}
-          hint={evidence.packages[0] ? railpackPackageLine(evidence.packages[0]).name : "none"}
-        />
-        <StatTile
-          label="Plan"
-          value={evidence.success ? "Written" : "Refused"}
-          tone={evidence.success ? "success" : "danger"}
-          hint={plural(evidence.steps.length, "step")}
-        />
-      </StatGrid>
+      {/* What the four figures said as one sentence: they were a row of
+          `StatTile`s, the version over "pinned by digest", the provider over
+          where it came from, and a run's step is no page to open on tiles. */}
+      <p data-testid="railpack-summary" className="text-body">
+        Railpack <span className="font-mono">{evidence.version}</span>{" "}
+        <span className="text-muted-foreground">(pinned by digest)</span>{" "}
+        {provider ? (
+          <>
+            took the <span className="font-medium">{railpackProviderLabel(provider)}</span> provider{" "}
+            <span className="text-muted-foreground">
+              ({evidence.provider ? "set in Build settings" : "its own detection"})
+            </span>
+          </>
+        ) : (
+          <span className="font-medium text-destructive">found no provider</span>
+        )}
+        , resolved {plural(evidence.packages.length, "package")} and{" "}
+        {evidence.success ? (
+          <>wrote a plan of {plural(evidence.steps.length, "step")}.</>
+        ) : (
+          <span className="font-medium text-destructive">refused to write a plan.</span>
+        )}
+      </p>
 
       {notices.length > 0 && (
         <ul aria-label="Railpack's warnings" className="space-y-1.5">

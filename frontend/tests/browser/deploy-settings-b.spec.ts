@@ -941,20 +941,14 @@ test.describe("Databases & backups", () => {
     await expect(orders).toHaveAttribute("href", "/databases/9")
     await expect(page.getByText("db-9.jd.internal", { exact: true })).toBeVisible()
     await expect(page.getByText("Connected", { exact: true })).toBeVisible()
-    // The engine is spelled as the picture spells it, not as the driver key —
-    // once, in the picture: the row's own small-caps tag repeated it.
-    await expect(
-      page
-        .getByRole("list", { name: "How the application reaches its databases" })
-        .getByText("PostgreSQL", { exact: true }),
-    ).toBeVisible()
+    // The engine is spelled out on its card, not as the driver key, and no
+    // picture draws how the application reaches it.
     await expect(
       page.getByRole("list", { name: "Linked databases" }).getByText("PostgreSQL", { exact: true }),
-    ).toHaveCount(0)
-    // How the application reaches it, drawn as a picture once it is bound.
+    ).toBeVisible()
     await expect(
       page.getByRole("list", { name: "How the application reaches its databases" }),
-    ).toBeVisible()
+    ).toHaveCount(0)
 
     const variableDeletes: string[] = []
     await page.route("**/api/v1/deploy/7/environments/12/variables/**", async (route) => {
@@ -1548,10 +1542,10 @@ test.describe("Automation", () => {
     await page.goto("/deploy/7/settings/automation")
 
     await expect(page.getByRole("heading", { name: "Webhooks", exact: true })).toBeVisible()
-    // With none yet, the section offers the senders themselves; the picture
-    // above already draws what deploys it, so the head does not say it again.
+    // With none yet, the section offers the senders themselves; the line
+    // above already says what deploys it, so the head does not say it again.
     await expect(page.getByText(/already deploy it — a webhook adds another sender/)).toHaveCount(0)
-    // The picture's empty mark and the section's button are one act, named alike.
+    // The section's own button opens the sheet; no picture draws a ring for it.
     await page.getByRole("button", { name: "Add webhook", exact: true }).first().click()
     const sheet = page.getByRole("dialog", { name: "Add webhook" })
     // The sender is picked by its card; GitHub is the one chosen to start.
@@ -1635,7 +1629,7 @@ test.describe("Automation", () => {
     })
     await page.goto("/deploy/7/settings/automation")
 
-    // The picture's empty mark and the section's button are one act, named alike.
+    // The section's own button opens the sheet; no picture draws a ring for it.
     await page.getByRole("button", { name: "Add schedule", exact: true }).first().click()
     const sheet = page.getByRole("dialog", { name: "Add schedule" })
     await sheet.getByRole("textbox", { name: "Name" }).fill("Nightly backup")
@@ -1789,6 +1783,72 @@ test.describe("Automation", () => {
     )
   })
 
+  test("a preview is a page of its own, the others its rail from xl, one pane on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockProject(page)
+    await page.route("**/api/v1/deploy/7/previews", (route) =>
+      json(route, [
+        {
+          id: 51,
+          triggerId: 31,
+          providerRef: "42",
+          environmentId: 52,
+          environmentSlug: "pr-42",
+          state: "open",
+          title: "Add the invoice export",
+          author: "octocat",
+          revision: "deadbeefcafefeed0000",
+          updatedAt: now,
+        },
+        {
+          id: 52,
+          triggerId: 31,
+          providerRef: "40",
+          environmentId: 54,
+          environmentSlug: "pr-40",
+          state: "open",
+          updatedAt: now,
+          isolationStatus: "pending",
+        },
+      ]),
+    )
+    await page.goto("/deploy/7/settings/automation")
+    // The card is a link to the preview's page, where it was a sheet's opener.
+    await page.getByRole("link", { name: "Open pr-42" }).click()
+    await expect(page).toHaveURL(/\/deploy\/7\/settings\/automation\/previews\/51$/)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    const about = page.getByRole("region", { name: "About pr-42" })
+    await expect(about).toContainText("Pull request #42 · Add the invoice export")
+    await expect(about).toContainText("deadbeefcafe")
+    await expect(page.locator('a[href="/deploy/7/settings/automation#previews"]')).toBeVisible()
+
+    const rail = page.getByRole("navigation", { name: "Preview environments" })
+    await expect(rail.getByRole("link", { name: /^pr-42/ })).toHaveAttribute("aria-current", "page")
+    await rail.getByRole("link", { name: /^pr-40/ }).click()
+    await expect(page).toHaveURL(/\/previews\/52$/)
+    await expect(page.getByText("Deployments are blocked", { exact: true })).toBeVisible()
+    // Alt+↑ and the arrows walk the rail, as on every detail page.
+    await expect(page.getByRole("button", { name: "Next preview" })).toBeDisabled()
+    await page.keyboard.press("Alt+ArrowUp")
+    await expect(page).toHaveURL(/\/previews\/51$/)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/deploy/7/settings/automation/previews/51")
+    await expect(page.getByRole("region", { name: "About pr-42" })).toBeVisible()
+    await expect(rail).toBeHidden()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
+    // With no rail on a phone, the arrows are the way to the next preview.
+    await page.getByRole("button", { name: "Next preview" }).click()
+    await expect(page).toHaveURL(/\/previews\/52$/)
+
+    await page.goto("/deploy/7/settings/automation/previews/999")
+    await expect(page.getByText("No such preview")).toBeVisible()
+  })
+
   test("a webhook's deliveries can be reviewed and its secret rotated", async ({ page }) => {
     await mockProject(page)
     const trigger = {
@@ -1909,9 +1969,7 @@ test.describe("Automation", () => {
     expect(rejectBody).toEqual({ revision: "deadbeefcafefeed0000" })
   })
 
-  test("a sender's repository wraps inside the picture instead of running past its edge", async ({
-    page,
-  }) => {
+  test("the page opens on what deploys it in words, with no picture", async ({ page }) => {
     await mockProject(page)
     await page.route("**/api/v1/deploy/7/environments/12/triggers**", (route) =>
       route.request().method() === "GET"
@@ -1933,16 +1991,15 @@ test.describe("Automation", () => {
     )
     await page.goto("/deploy/7/settings/automation")
 
-    const picture = page.getByRole("list", { name: "What deploys this project" })
-    const title = picture.getByText("JustDashboard/frontend@main", { exact: true })
-    for (const width of [1024, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
-      await expect(title).toBeVisible()
-      const frame = (await picture.boundingBox())!
-      const words = (await title.boundingBox())!
-      expect(words.x).toBeGreaterThanOrEqual(frame.x)
-      expect(words.x + words.width).toBeLessThanOrEqual(frame.x + frame.width)
-    }
+    // The branch the project watches is the one fact the sections under it do
+    // not say; the webhook is named once, by its own card.
+    const head = page.locator("[data-slot=setting]", {
+      has: page.getByRole("heading", { name: "What deploys it", exact: true }),
+    })
+    await expect(head).toContainText("Each push to main, read every 5 s")
+    await expect(page.getByRole("list", { name: "What deploys this project" })).toHaveCount(0)
+    await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+    await expect(page.getByText("JustDashboard/frontend", { exact: false }).first()).toBeVisible()
   })
 
   test("legacy compose projects show only the legacy hook", async ({ page }) => {

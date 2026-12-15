@@ -345,7 +345,7 @@ export const MOST_UPSTREAMS = 8
 export function shapeOf(view: DNSView): DNSShape {
   const upstreams = upstreamsOf(view).length
   return {
-    // What `fitColumn` draws: the fitted nodes and one tile for the rest.
+    // The most upstreams shown, and one more that stands for the rest.
     upstreams: upstreams > MOST_UPSTREAMS + 1 ? MOST_UPSTREAMS + 1 : upstreams,
     port53: port53Of(view).length,
     links: view.resolved.links.length,

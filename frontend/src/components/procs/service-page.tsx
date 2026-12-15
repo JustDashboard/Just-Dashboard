@@ -38,6 +38,7 @@ import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
+import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
 import { NoSystemd } from "@/components/procs/no-systemd"
 import { ServiceOverview } from "@/components/procs/service-overview"
 import { ServiceRail } from "@/components/procs/service-rail"
@@ -53,6 +54,7 @@ import {
 import {
   BUCKETS,
   SERVICE_FILTER_KEYS,
+  orderUnits,
   STARTUPS,
   exposureTone,
   filterUnits,
@@ -65,6 +67,7 @@ import {
 } from "@/components/procs/service-facts"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
 import {
+  recentChanges,
   unitBucket,
   unitShortName,
   unitStateWord,
@@ -385,7 +388,7 @@ export function ServicePage() {
 /**
  * The table's list, read for the rail: the same filters and search the table
  * was left on (they are its session's), at the table's cadence and in its
- * order, failed first.
+ * order: failed first, unless its Order menu names another.
  */
 function useRail() {
   const [query, setQuery] = useSessionState(SERVICE_FILTER_KEYS.query, "")
@@ -395,14 +398,22 @@ function useRail() {
   const startup = (STARTUPS.has(rememberedStartup) ? rememberedStartup : "") as StartupFilter
   const list = usePoll((signal) => get<SystemdList>("/systemd/", undefined, signal), 5000)
   const now = useNow(30_000)
-  const matching = useMemo(
-    () => filterUnits(list.data?.units ?? [], { query, state, startup }),
-    [list.data, query, state, startup],
-  )
+  const [rememberedOrder] = useSessionState(SERVICE_FILTER_KEYS.order, "")
+  const order = busyOrder(rememberedOrder)
+  const matching = useMemo(() => {
+    const units = list.data?.units ?? []
+    const changed =
+      order === "changed" ? recentChanges(units, now, list.data?.manager?.bootedAt) : []
+    return orderUnits(
+      filterUnits(units, { query, state, startup }),
+      order,
+      changed.map((c) => c.unit.name),
+    )
+  }, [list.data, query, state, startup, order, now])
   const inspection = useInspectionOrder(
     matching,
     (unit) => unit.name,
-    JSON.stringify([query, state, startup]),
+    JSON.stringify([query, state, startup, order]),
   )
   const installed = (list.data?.units ?? []).filter((u) => u.loadState !== "not-found").length
   const filtered = Boolean(state || startup)
@@ -412,8 +423,17 @@ function useRail() {
   ]
     .filter(Boolean)
     .join(", ")
+  const orderWord = (
+    [...BUSY_ORDERS, CHANGED_ORDER].find((o) => o.value === order)?.label ?? "Failed first"
+  ).toLowerCase()
   const caption = list.data
-    ? `${filtered || query ? `${matching.length} of ${installed}` : plural(installed, "service")}${narrowed ? ` · ${narrowed}` : " · failed first"}`
+    ? `${filtered || query ? `${matching.length} of ${installed}` : plural(installed, "service")}${[
+        narrowed,
+        order || !narrowed ? orderWord : "",
+      ]
+        .filter(Boolean)
+        .map((word) => ` · ${word}`)
+        .join("")}`
     : "Reading the services…"
   return {
     units: inspection.rows,

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { mockKeys } from "./api-keys-fixture"
 import { mockCommandSearch } from "./command-search-fixture"
 import { backupJob, mockFleet } from "./database-fleet-fixture"
-import { mockNewProject, mockProject } from "./deploy-fixture"
+import { mockNewProject, mockProject, now, showcaseStatsFrame } from "./deploy-fixture"
 import { mockDockerEngine } from "./docker-engine-fixture"
 import { mockHost, user as operator } from "./host-fixture"
 import { mockHostLogs } from "./host-logs-fixture"
@@ -269,7 +269,24 @@ const frames: { name: string; take: (page: Page) => Promise<void> }[] = [
     name,
     take: async (page: Page) => {
       await mockProject(page, { showcase: true })
+      // The fixture's one stats frame goes stale before the page settles, and
+      // Runtime then says so beside its range: a frame a second keeps it live.
+      if (name === "deployment-runtime")
+        await page.routeWebSocket(
+          /\/api\/v1\/docker\/containers\/[^/]+\/stats\/stream/,
+          (socket) => {
+            // On the showcase's clock, which starts 150 s after the fixture's `now`.
+            const start = Date.now()
+            const at = () => Date.parse(now) + 150_000 + (Date.now() - start)
+            const send = () => socket.send(showcaseStatsFrame(socket.url(), at()))
+            const timer = setInterval(send, 1000)
+            socket.onClose(() => clearInterval(timer))
+            send()
+          },
+        )
       await page.goto(path)
+      if (name === "deployment-runtime")
+        await expect(page.getByText(/Waiting for Docker|Readings stale|Connecting/)).toHaveCount(0)
     },
   })),
   {

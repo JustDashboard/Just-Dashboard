@@ -7,13 +7,13 @@ DNS-01 plugins — Cloudflare, Route 53, DigitalOcean, Google Cloud DNS, Linode,
 Domains settings now say which record a name needs and whether a saved credential can write it, and one
 press of **Create the record** writes it: an `A` and an `AAAA` to this server, or for a name served
 through Cloudflare Tunnel the proxied `CNAME` to the tunnel. Preflight says the same before a release,
-and its finding opens the sheet. Nothing is ever deleted.
+and its finding opens the record's page. Nothing is ever deleted.
 
 Code: `dnsrecords/` (the provider layer: zone matching, the plan, each provider's API, the DNS UPDATE
 and TSIG wire code), `proxysvc/dns_record_credentials.go` (which providers have something saved, what is
 saved, and whose nameservers a zone names), `api/handlers_deploy_dns_record.go` (the two routes, the plan
 they share with preflight, the record kept of what was written), `deploy/preflight_dns_record.go` (the
-findings), `store/schema_dns_records.go`, and on the page `components/deploy/settings/dns-record-panel.tsx`
+findings), `store/schema_dns_records.go`, and on the page `components/deploy/settings/dns-record-page.tsx`
 with its words in the unit-tested `dns-record-model.ts`.
 
 ## What a name needs
@@ -32,7 +32,7 @@ with its words in the unit-tested `dns-record-model.ts`.
   `cfargotunnel.com` target answers only behind Cloudflare's proxy, so a tunnel's name whose zone a
   different provider holds is refused (`tunnel_zone`) rather than written where it would answer nothing.
   The tunnel's pass already writes this record as the release goes live when the Cloudflare credentials
-  reach the zone (`cftunnel.EnsureCNAME`); the sheet writes it on demand, before a release, or after the
+  reach the zone (`cftunnel.EnsureCNAME`); the record's page writes it on demand, before a release, or after the
   pass refused it.
 
 TTLs: 300 seconds unless the request asks for another (`?ttl=` on the dry run, `ttl` on the write), never
@@ -91,9 +91,9 @@ The zone's `A`, `AAAA` and `CNAME` sets at the name are read and compared with w
 Every set this dashboard writes is kept in `deploy_dns_records` — one row per name and type (`UNIQUE
 (hostname, record_type)`), the values and TTL as written, the provider and zone, who wrote it first and
 who last, and when. A set whose values the zone still holds as written is **ours**, and so is a tunnel
-CNAME carrying the tunnel's comment. The dry run marks each line with it, the sheet says "Record managed
+CNAME carrying the tunnel's comment. The dry run marks each line with it, the page says "Record managed
 here · created 3h ago by alice", and an `update` of a set that is not ours makes the plan `foreign`: the
-write then changes it only when told `replace: true`, which the sheet sends after it has said "Replace the
+write then changes it only when told `replace: true`, which the page sends after it has said "Replace the
 record". Rows are never read to delete anything, and stay when a deployment is removed: they describe the
 zone, which keeps the record.
 
@@ -146,8 +146,8 @@ beside the lookup's own `dns_unverified`:
 - `dns_record_writable` (warning): *DNS record can be created from here* (or *corrected*), the records as
   lines, which saved credentials reach which zone, and the fix `{kind: "dns_record", field:
   "domains.<name>", value: <name>}`, which the run page draws as **Create the record** leading to
-  `/deploy/<id>/settings/domains?record=<name>`; the Domains settings open the sheet on it and drop the
-  address.
+  `/deploy/<id>/settings/domains/record/<name>`, the record's page (an old
+  `/deploy/<id>/settings/domains?record=<name>` redirects there).
 - `dns_record_missing` (warning): *DNS record is missing* (or *names another server*), the records to
   create by hand, why nothing saved can write them, and a link to `/proxy/certificates`.
 
@@ -159,7 +159,8 @@ written by preflight.
 ## The Domains settings
 
 Each saved domain's menu has **Open the DNS record**, an administrator's (a name not saved yet has
-nothing on the server to ask). The sheet asks the dry run once as it opens — never polled, since every
+nothing on the server to ask). The record's page (`/deploy/<id>/settings/domains/record/<name>`, the project's
+domains as its rail from `xl`) asks the dry run once as it opens — never polled, since every
 read is a call to the provider's API — and draws where the record stands (*Missing*, *Names another
 server*, *Points here*, *Points at the tunnel*, *Another record is in the way*, *Cannot be written from
 here*), the dry run's sentence, each set as the line to copy with its TTL, its word (*To create*, *To
@@ -201,7 +202,8 @@ answer, **Open Certificates**, under the records to create by hand where the zon
   name two labels under it, an A and an AAAA created and read back by BIND's own `dig`, the A changed in
   place, a CNAME, a create of a set that appeared since it was read refused by the prerequisite, a name
   outside the zone refused, and a wrong secret refused by BIND's signature check with nothing written.
-- `tests/browser/deploy-dns-record.spec.ts` — the sheet from a row's menu and from a finding's address,
+- `tests/browser/deploy-dns-record.spec.ts` — the page from a row's menu, from a finding's address and from the old
+  `?record=` address,
   a create, a replace that says so, and a refusal leading to Certificates at phone width.
 
 The public providers cannot be reached from the tests: no test writes to Cloudflare, Route 53,

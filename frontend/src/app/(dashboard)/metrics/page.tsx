@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { Fact } from "@/components/fact-line"
 import { cpuModes } from "@/components/metrics/cpu-modes"
-import { Download, Pause, Play } from "@/components/icons"
+import { Connection, Cpu, Database, Download, Gauge, Layers, Pause, Play } from "@/components/icons"
 import { bytes, duration, percent, rate } from "@/lib/format"
 import type { MetricEvent, Snapshot } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
@@ -35,7 +35,7 @@ import {
 } from "@/lib/metrics/summary"
 import { Page, PageContext, PageState } from "@/components/page"
 import { Section } from "@/components/section"
-import { StatGrid, StatTile } from "@/components/stat-tile"
+import { ReadingLevel, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { utilisationTone } from "@/components/meter"
 import type { Tone } from "@/components/tone"
 import { ChartPanel } from "@/components/chart-panel"
@@ -49,7 +49,7 @@ import { TopProcesses } from "@/components/metrics/top-processes"
 import { CapacityForecastSection } from "@/components/metrics/capacity-forecast"
 import {
   GraphicsSection,
-  GraphicsTile,
+  GraphicsReading,
   metricsCsv,
   useGraphics,
   type Graphics,
@@ -64,14 +64,7 @@ import {
   SensorsPanel,
 } from "@/components/metrics/hardware-panels"
 import type { Series } from "@/components/metrics/metric-chart"
-import {
-  CoreBars,
-  HUE,
-  LiveBytes,
-  LiveFigure,
-  SeriesKey,
-  StreamState,
-} from "@/components/live-figure"
+import { CoreBars, HUE, LiveBytes, LiveFigure, StreamState } from "@/components/live-figure"
 import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { IdentityHeader, platformName } from "@/components/identity-header"
@@ -80,6 +73,7 @@ import { cpuProduct, platformProduct, virtualizationProduct } from "@/components
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Bone } from "@/components/bone"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { saveText } from "@/lib/download"
 
@@ -308,11 +302,18 @@ export default function MetricsPage() {
         error={error && !snapshot ? new Error(error) : undefined}
         skeleton={
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 [&>*]:min-w-0">
+            <ReadingLines aria-hidden>
               {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-30 rounded-xl" />
+                <ReadingLine
+                  key={i}
+                  mark={<Skeleton className="size-11 rounded-xl" />}
+                  name={<Bone className="w-12" />}
+                  hint={<Bone className="w-40" />}
+                >
+                  <Bone className="w-24" />
+                </ReadingLine>
               ))}
-            </div>
+            </ReadingLines>
             <Skeleton className="h-64 rounded-xl" />
             <Skeleton className="h-64 rounded-xl" />
           </>
@@ -776,40 +777,40 @@ function priorWindow(win: MetricsWindow, live: boolean, anchor: string | undefin
 }
 
 /**
- * A tile's unit word with, on a recorded range, how its mean compares with
- * the window before — "free · +12%". The change is uncoloured on purpose:
- * more network is not bad and less CPU is not good, and a hue would claim to
- * know which.
+ * On a recorded range, how the window's mean compares with the window before,
+ * at the end of a reading's detail — " · +12% on the hour before". The change
+ * is uncoloured on purpose: more network is not bad and less CPU is not good,
+ * and a hue would claim to know which.
  */
-function Trailing({
-  unit,
+function Change({
   now,
   before,
   label,
 }: {
-  unit?: React.ReactNode
   now: WindowStat | null | undefined
   before: WindowStat | null | undefined
   label: string | null
 }) {
   const delta = now && before && label ? formatDelta(relativeChange(now.mean, before.mean)) : null
-  if (!delta) return unit ?? null
+  if (!delta) return null
   return (
-    <span className="numeric">
-      {unit}
-      {unit && " · "}
-      <span title={`this ${label} against the ${label} before it, by mean`}>{delta}</span>
+    <span className="numeric" title={`this ${label} against the ${label} before it, by mean`}>
+      {" · "}
+      {delta}
     </span>
   )
 }
 
 /**
- * The readings that move: five figures from the newest frame, each gliding to
- * the next, keyed by and drawn over its line across the window on screen —
- * the Overview's four and its Disk I/O, in the same colours. A reading the
+ * The readings that move: five lines from the newest frame, each figure
+ * gliding to the next and its line across the window on screen at the end —
+ * the Overview's readings in the same colours and the same words, so the two
+ * pages read as one. They were five `StatTile`s, a figure over its unit; the
+ * figure now sits in its sentence ("38% busy", "12 GB free"). A reading the
  * window has no line for yet — load on the live feed, anything while the
  * record is off or the feed has one frame — keeps a meter where its trend
- * would be, against its ceiling where it has one.
+ * would be, against its ceiling where it has one. On a recorded range the
+ * detail ends on how the window's mean compares with the window before.
  */
 function Readings({
   snapshot,
@@ -829,7 +830,7 @@ function Readings({
   trends: Trends
   /** The window as the trends' names say it: "the last hour". */
   over: string
-  /** The GPUs; a host without one has none, and its row keeps its five. */
+  /** The GPUs; a host without one has none, and the run keeps its five. */
   graphics: Graphics
 }) {
   const modes = snapshot.cpu.modes
@@ -851,6 +852,10 @@ function Readings({
   const availPercent =
     snapshot.memory.total > 0 ? (snapshot.memory.available / snapshot.memory.total) * 100 : 0
   const memTone: Tone = availPercent <= 5 ? "danger" : availPercent <= 10 ? "warning" : "default"
+  const cpuTone = utilisationTone(snapshot.cpu.totalPercent)
+  const loadShare = (snapshot.cpu.loadAvg1 / cores) * 100
+  const loadTone = utilisationTone((snapshot.cpu.loadAvg5 / cores) * 100)
+  const diskTone = utilisationTone(disk.busy)
 
   const trend = (values: number[], label: string, color: string, max?: number) =>
     values.length < 2 ? undefined : (
@@ -860,113 +865,112 @@ function Readings({
   const memTrend = trend(trends.mem, "Memory", HUE.mem, 100)
   const loadTrend = trend(trends.load, "Load", HUE.load, cores)
   const diskTrend = trend(trends.disk, "Disk I/O", HUE.disk)
-  const gpuTile = gpuTileShown(graphics.cards)
+  const gpuShown = gpuTileShown(graphics.cards)
 
   return (
-    // A sixth tile would sit alone on a row of five, so a host with a GPU
-    // reads its six as two rows of three.
-    <StatGrid columns={gpuTile ? 3 : 5}>
-      <StatTile
-        label={
+    <ReadingLines data-testid="metrics-readings">
+      <ReadingLine
+        mark={<ReadingMark tone={cpuTone} hue={HUE.cpu} glyph={Cpu} />}
+        name="CPU"
+        hint={
           <>
-            <SeriesKey color={HUE.cpu} />
-            CPU
-          </>
-        }
-        meterLabel="CPU"
-        value={<LiveFigure value={snapshot.cpu.totalPercent} decimals={1} unit="%" />}
-        tone={utilisationTone(snapshot.cpu.totalPercent)}
-        trend={cpuTrend}
-        meter={cpuTrend ? undefined : snapshot.cpu.totalPercent}
-        hint={modes ? cpuModes(modes) : `${cores} cores`}
-        trailing={
-          <span className="inline-flex items-center gap-2">
-            <CoreBars cores={snapshot.cpu.perCore} color={HUE.cpu} />
+            {modes ? cpuModes(modes) : `${cores} cores`}
             {modes && modes.steal >= 1 ? (
               <span className="numeric font-medium text-destructive">
+                {" · "}
                 {percent(modes.steal, 0)} steal
               </span>
             ) : (
-              prior && <Trailing now={stats.cpu} before={prior.cpu} label={priorLabel} />
+              <Change now={stats.cpu} before={prior?.cpu} label={priorLabel} />
             )}
-          </span>
-        }
-      />
-      <StatTile
-        label={
-          <>
-            <SeriesKey color={HUE.mem} />
-            Memory
           </>
         }
-        meterLabel="Memory"
-        value={<LiveBytes value={snapshot.memory.available} />}
-        tone={memTone}
-        trend={memTrend}
-        meter={memTrend ? undefined : 100 - availPercent}
-        hint={`${percent(snapshot.memory.usedPercent, 0)} used · ${bytes(snapshot.memory.cached)} cached`}
-        trailing={<Trailing unit="free" now={stats.mem} before={prior?.mem} label={priorLabel} />}
-      />
-      <StatTile
-        label={
+        trend={
+          cpuTrend ?? <ReadingLevel value={snapshot.cpu.totalPercent} tone={cpuTone} label="CPU" />
+        }
+      >
+        <span className="numeric">
+          <LiveFigure value={snapshot.cpu.totalPercent} decimals={1} unit="%" />
+        </span>{" "}
+        busy
+        {/* Every core from the same frame, on the reading's own line, held to
+            the words' height so the line stays one. */}
+        <span className="ml-2 inline-flex align-[-2px] [&>span]:h-3.5">
+          <CoreBars cores={snapshot.cpu.perCore} color={HUE.cpu} />
+        </span>
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark tone={memTone} hue={HUE.mem} glyph={Layers} />}
+        name="Memory"
+        hint={
           <>
-            <SeriesKey color={HUE.load} />
-            Load
+            {`${percent(snapshot.memory.usedPercent, 0)} used · ${bytes(snapshot.memory.cached)} cached`}
+            <Change now={stats.mem} before={prior?.mem} label={priorLabel} />
           </>
         }
-        meterLabel="Load"
-        value={<LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />}
-        tone={utilisationTone((snapshot.cpu.loadAvg5 / cores) * 100)}
-        trend={loadTrend}
-        meter={loadTrend ? undefined : (snapshot.cpu.loadAvg1 / cores) * 100}
-        hint={`${snapshot.cpu.loadAvg5.toFixed(2)} · ${snapshot.cpu.loadAvg15.toFixed(2)} over 5 and 15 min`}
-        trailing={
-          <Trailing
-            unit={`${(snapshot.cpu.loadAvg1 / cores).toFixed(2)}/core`}
-            now={stats.load}
-            before={prior?.load}
-            label={priorLabel}
-          />
+        trend={
+          memTrend ?? <ReadingLevel value={100 - availPercent} tone={memTone} label="Memory" />
         }
-      />
-      <StatTile
-        label={
+      >
+        <span className="numeric">
+          <LiveBytes value={snapshot.memory.available} />
+        </span>{" "}
+        free
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark tone={loadTone} hue={HUE.load} glyph={Gauge} />}
+        name="Load"
+        hint={
           <>
-            <SeriesKey color={HUE.net} />
-            Network
+            {`${snapshot.cpu.loadAvg5.toFixed(2)} · ${snapshot.cpu.loadAvg15.toFixed(2)} over 5 and 15 min`}
+            <Change now={stats.load} before={prior?.load} label={priorLabel} />
           </>
         }
-        value={<LiveBytes value={rx} suffix="/s" />}
+        trend={loadTrend ?? <ReadingLevel value={loadShare} tone={loadTone} label="Load" />}
+      >
+        <span className="numeric">
+          <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
+          {", "}
+          {(snapshot.cpu.loadAvg1 / cores).toFixed(2)}
+        </span>{" "}
+        a core
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark hue={HUE.net} glyph={Connection} />}
+        name="Network"
+        hint={
+          <>
+            {`${rate(tx)} out · ${up} of ${snapshot.net.length} interface${snapshot.net.length === 1 ? "" : "s"} up`}
+            <Change now={stats.net} before={prior?.net} label={priorLabel} />
+          </>
+        }
         trend={trend(trends.net, "Network", HUE.net)}
-        hint={`${rate(tx)} out · ${up} of ${snapshot.net.length} interface${snapshot.net.length === 1 ? "" : "s"} up`}
-        trailing={<Trailing unit="in" now={stats.net} before={prior?.net} label={priorLabel} />}
-      />
-      <StatTile
-        label={
+      >
+        <span className="numeric">
+          <LiveBytes value={rx} suffix="/s" />
+        </span>{" "}
+        in
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark tone={diskTone} hue={HUE.disk} glyph={Database} />}
+        name="Disk I/O"
+        hint={
           <>
-            <SeriesKey color={HUE.disk} />
-            Disk I/O
+            {`${Math.round(disk.reads)}/s reads · ${Math.round(disk.writes)}/s writes · ${disk.await.toFixed(1)} ms`}
+            <Change now={stats.disk} before={prior?.disk} label={priorLabel} />
           </>
         }
-        // The figure is a rate; the bar under it, while there is no trend to
-        // draw, is how busy the disks are, and is named for that.
-        meterLabel="Disk busy"
-        value={<LiveBytes value={disk.rate} suffix="/s" />}
-        tone={utilisationTone(disk.busy)}
-        trend={diskTrend}
-        meter={diskTrend ? undefined : disk.busy}
-        hint={`${Math.round(disk.reads)}/s reads · ${Math.round(disk.writes)}/s writes · ${disk.await.toFixed(1)} ms`}
-        trailing={
-          <Trailing
-            unit={`${disk.busy.toFixed(0)}% busy`}
-            now={stats.disk}
-            before={prior?.disk}
-            label={priorLabel}
-          />
-        }
-      />
-      {gpuTile && <GraphicsTile graphics={graphics} over={over} />}
-    </StatGrid>
+        // The figure is a rate; the bar at the end, while there is no trend
+        // to draw, is how busy the disks are, and is named for that.
+        trend={diskTrend ?? <ReadingLevel value={disk.busy} tone={diskTone} label="Disk busy" />}
+      >
+        <span className="numeric">
+          <LiveBytes value={disk.rate} suffix="/s" />
+        </span>
+        <span className="numeric text-muted-foreground"> · {disk.busy.toFixed(0)}% busy</span>
+      </ReadingLine>
+      {gpuShown && <GraphicsReading graphics={graphics} over={over} />}
+    </ReadingLines>
   )
 }
 

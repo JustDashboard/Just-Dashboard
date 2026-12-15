@@ -1,11 +1,10 @@
 "use client"
 
-import { createRef, useMemo, useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import {
   Archive,
   ArrowUpRight,
-  Connection,
   Copy,
   Database,
   Lightning,
@@ -47,7 +46,6 @@ import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import {
   InputGroup,
   InputGroupAddon,
@@ -63,7 +61,6 @@ import {
 } from "@/components/ui/select"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
-import { SettingPicture } from "@/components/settings/setting-picture"
 import { PreviewBranchesForm } from "@/components/deploy/settings/preview-branches"
 import { useConfiguration, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import {
@@ -74,8 +71,6 @@ import {
   MountMark,
 } from "@/components/deploy/vocabulary"
 import { volumeProduct } from "@/components/deploy/service-product"
-import { WireMark, WireNode } from "@/components/wire/wire"
-import { ProjectMark } from "@/components/project-mark"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { OwnershipSelect } from "@/components/deploy/settings/mounts"
 import { useProject } from "@/components/deploy/project-context"
@@ -85,7 +80,6 @@ import {
   withPreviousConnectionShape,
 } from "@/components/deploy/deployment-defaults"
 import { sectionHref } from "@/components/database/engine"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
  * Databases & backups — what the release reaches and what protects it.
@@ -100,10 +94,9 @@ import { useBreakpoint } from "@/lib/breakpoints"
  *   that carries the address), so it sits outside the form whose Save it
  *   never used. Each database is a card drawn as its engine that opens its
  *   connection, saying which variable carries it and whether the policy's job
- *   takes a native dump of it; above them, where there are any, a picture of
- *   how the application reaches them over its managed network, the line
- *   being the link's state. A saved database a variable holds the address of
- *   written out is a card too, reached by address: the application uses it,
+ *   takes a native dump of it; the head names the managed network the
+ *   application reaches them over. A saved database a variable holds the
+ *   address of written out is a card too, reached by address: the application uses it,
  *   and the page said no database was linked.
  *
  *   Backups & volumes — one form, one Save. The job a release gates on is
@@ -212,8 +205,6 @@ function DatabasesBody({
   // the name a word wide below 600.
   const [column, columnWidth] = useColumnWidth()
   const wide = columnWidth >= 600
-  // Where SettingPicture lays its marks out in a row rather than a column.
-  const pictureRow = useBreakpoint("lg")
   const databaseDependencies = configuration.dependencies.filter((d) => d.kind === "database")
   const savedOthers = configuration.dependencies.filter((d) => d.kind !== "database")
   // Backup and volume dependencies stage through one draft and one Save, the
@@ -550,6 +541,7 @@ function DatabasesBody({
   const observedLinks = databaseDependencies
     .map((dependency) => linkFor(dependency.resourceId))
     .filter((link): link is DeploymentDatabaseLink => Boolean(link))
+  const networks = [...new Set(observedLinks.map((link) => link.network).filter(Boolean))]
   // A linked database is its own card already, whatever else names it.
   const addressed = (addresses.data ?? []).filter(
     (address) =>
@@ -606,9 +598,15 @@ function DatabasesBody({
           // and one nothing carries says so under its own card, so the head
           // keeps only how fresh the cards' readings are. It had also said
           // "no variable carries a linked database" over cards saying it.
+          // The managed network is said here once, for every card.
           databaseDependencies.length > 0 &&
           checkedAt && (
             <span>
+              {networks.length > 0 && (
+                <>
+                  Over <span className="font-mono">{networks.join(", ")}</span> ·{" "}
+                </>
+              )}
               Checked{" "}
               <time dateTime={checkedAt} title={timestamp(checkedAt)}>
                 {relativeTime(checkedAt)}
@@ -628,13 +626,6 @@ function DatabasesBody({
             />
           ) : (
             <>
-              {/* Narrow, the picture stacks its marks in one column and the
-                  lines run straight down them, so two databases side by side
-                  read as a chain through each other. Every fact in it is in
-                  the rows, so it is drawn only where its shape is true. */}
-              {observedLinks.length > 0 && (pictureRow || observedLinks.length === 1) && (
-                <DatabasePicture links={observedLinks} deployment={project.detail.deployment} />
-              )}
               <ChoiceList aria-label="Linked databases">
                 {databaseDependencies.map((dependency, index) => {
                   const link = linkFor(dependency.resourceId)
@@ -723,16 +714,18 @@ function DatabasesBody({
                         leading={<ProductLogo size="sm" id={link?.driver} fallback={Database} />}
                         title={name}
                         description={
-                          // The engine is the card's logo and the picture's
-                          // eyebrow; a small-caps PostgreSQL here was it a
-                          // third time. Before the first deployment binds it
-                          // there is no address, and the status says why. The
-                          // address is what gives way, so the carrier — a
-                          // link — is never cut.
+                          // The engine in words beside its logo. Before the
+                          // first deployment binds it there is no address, and
+                          // the status says why. The address gives way, so the
+                          // carrier — a link — is never cut.
                           (link || wide) && (
                             <span className="flex min-w-0 items-center gap-1.5">
                               {link && (
                                 <>
+                                  <span className="shrink-0">
+                                    {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
+                                  </span>
+                                  <span aria-hidden>·</span>
                                   <span className="shrink-0 font-mono">{link.database}</span>
                                   <span aria-hidden>·</span>
                                   <span className="min-w-0 truncate font-mono">
@@ -1135,107 +1128,6 @@ function DatabaseRowGroup({ children }: { children: React.ReactNode }) {
       {row}
       {after.length > 0 && <li className="min-w-0 space-y-2">{after}</li>}
     </>
-  )
-}
-
-/**
- * How the application reaches its databases: each database on the left as
- * its engine, the managed network in the middle, the application on the
- * right, on the page's own ground (`SettingPicture`). The
- * line is the link's state: a pulse while it is connected, still when it has
- * not been seen lately, red and still when it needs reconnecting, dashed
- * before the first deployment binds it.
- */
-function DatabasePicture({
-  links,
-  deployment,
-}: {
-  links: DeploymentDatabaseLink[]
-  deployment: ReturnType<typeof useProject>["detail"]["deployment"]
-}) {
-  const container = useRef<HTMLDivElement>(null)
-  const network = useRef<HTMLDivElement>(null)
-  const application = useRef<HTMLDivElement>(null)
-  // One ref per database mark, made again only when the set of databases
-  // changes, so each line keeps measuring the mark it was drawn to.
-  const ids = links.map((link) => link.connectionId).join(",")
-  const marks = useMemo(() => ids.split(",").map(() => createRef<HTMLDivElement>()), [ids])
-  const anyConnected = links.some((link) => link.status === "connected")
-  const networks = [...new Set(links.map((link) => link.network))]
-  return (
-    <SettingPicture
-      label="How the application reaches its databases"
-      containerRef={container}
-      lines={
-        <>
-          {links.map((link, index) => (
-            <AnimatedBeam
-              key={link.connectionId}
-              containerRef={container}
-              fromRef={marks[index]}
-              toRef={network}
-              reverse
-              still={link.status !== "connected"}
-              dashed={link.status === "pending"}
-              tone={link.status === "unavailable" ? "danger" : "default"}
-              duration={2.8}
-              delay={index * 0.4}
-            />
-          ))}
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={network}
-            toRef={application}
-            reverse
-            still={!anyConnected}
-            duration={2.8}
-            delay={0.6}
-          />
-        </>
-      }
-      start={links.map((link, index) => (
-        <WireNode
-          key={link.connectionId}
-          nodeRef={marks[index]}
-          align="end"
-          mark={
-            <WireMark tone="logo" size="md">
-              <ProductGlyph id={link.driver} />
-            </WireMark>
-          }
-          eyebrow={DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
-          title={link.name}
-          hint={`database ${link.database}`}
-        />
-      ))}
-      middle={
-        <WireNode
-          nodeRef={network}
-          align="center"
-          mark={
-            <WireMark tone="logo" size="md">
-              <Connection />
-            </WireMark>
-          }
-          eyebrow="Managed network"
-          title={<span className="font-mono">{networks.join(", ")}</span>}
-        />
-      }
-      end={
-        <WireNode
-          nodeRef={application}
-          align="start"
-          mark={
-            // The WireMarks' own box, so the four words start on one edge.
-            <span className="flex size-11 items-center justify-center">
-              <ProjectMark deployment={deployment} size="md" />
-            </span>
-          }
-          eyebrow="Application"
-          title={deployment.name}
-        />
-      }
-    />
   )
 }
 

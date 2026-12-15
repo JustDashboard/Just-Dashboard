@@ -12,8 +12,8 @@ dashboard's Configuration, and the account's Profile, Security and Workspace.
 **Components:** `SettingsColumn`, `SwitchRows`, `SwitchRow` (`components/settings/settings-column.tsx`);
 `SettingForm`, `SettingSection`, `settingStatus` (`components/settings/setting-card.tsx`);
 `SaveBarProvider` (`components/settings/save-bar.tsx`); `PendingStrip`; `DangerRows` and
-`DangerRow`; `Field`, `FieldRow`, `Segments`, `ListField`, `SecretField`, `FactsLine`,
-`SettingPicture`. All of them are in [`../components/forms.md`](../components/forms.md), and the
+`DangerRow`; `Field`, `FieldRow`, `Segments`, `ListField`, `SecretField`, `FactsLine`.
+All of them are in [`../components/forms.md`](../components/forms.md), and the
 rule is [`../patterns/settings-save-and-pending.md`](../patterns/settings-save-and-pending.md).
 
 ## The regions, in order
@@ -25,7 +25,8 @@ rule is [`../patterns/settings-save-and-pending.md`](../patterns/settings-save-a
    the column.
 3. **The sections**, in one centred column at the fields' width: each a head (title, what the
    section is now as data, one status at the far end, a small outline action) over its fields. A
-   section with a shape opens on a `SettingPicture`; one with facts on a `FactsLine`.
+   section with a shape opens on one line saying what its fields decide; one with facts on a
+   `FactsLine`. No picture (the standard's *No illustrations*).
 4. **The danger zone**, last: `DangerRows`, the page's only framed block.
 5. **The save bar**, floating at the foot while any form holds an edit. A column that shares the
    content area with something beside it (a rail of siblings, or the index of its sections that

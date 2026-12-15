@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 import Link from "next/link"
-import { Copy } from "@/components/icons"
+import { Clock, Copy, RefreshClockwise } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { describeCron, nextCronRun, supportsCronTimeZone } from "@/lib/cron"
 import { exactValue } from "@/lib/log/filter"
@@ -22,7 +22,7 @@ import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
-import { StatGrid, StatTile } from "@/components/stat-tile"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { EmptyNote, Notice } from "@/components/state"
 import { KIND } from "@/components/procs/schedule-band"
 import { timerHref } from "@/components/procs/schedule-links"
@@ -122,17 +122,13 @@ export function CronJobOverview({
       />
 
       {!reboot && (
-        <StatGrid columns={2} dense className="border-t border-hairline">
-          <StatTile
-            className="px-0"
-            label="Next run"
-            value={
-              next !== undefined ? (
-                <span className="numeric">in {countdown(next - now)}</span>
-              ) : (
-                <span className="text-muted-foreground">—</span>
-              )
-            }
+        // When it next runs and how often, said as reading lines: they were
+        // two `StatTile`s, a figure over its unit, and a schedule's page
+        // carries no row of tiles (§15 pass 2).
+        <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+          <ReadingLine
+            mark={<ReadingMark glyph={Clock} hue={color} />}
+            name="Next run"
             hint={
               next !== undefined
                 ? longClock(next, zone)
@@ -144,17 +140,16 @@ export function CronJobOverview({
                       ? `this browser cannot read ${job.timeZone}`
                       : "the schedule never matches a date"
             }
-          />
-          <StatTile
-            className="px-0"
-            label="This week"
-            value={
-              <span className={cn("numeric", quiet && "text-muted-foreground")}>
-                {week.times.length}
-                {week.dense ? "+" : ""}
-              </span>
-            }
-            trailing={week.times.length === 1 ? "run" : "runs"}
+          >
+            {next !== undefined ? (
+              <span className="numeric">In {countdown(next - now)}</span>
+            ) : (
+              <NoReading>Not scheduled</NoReading>
+            )}
+          </ReadingLine>
+          <ReadingLine
+            mark={<ReadingMark glyph={RefreshClockwise} hue={color} />}
+            name="This week"
             hint={
               quiet
                 ? "if it were running"
@@ -164,8 +159,13 @@ export function CronJobOverview({
                     ? "none in the next seven days"
                     : undefined
             }
-          />
-        </StatGrid>
+          >
+            <span className={cn("numeric", quiet && "text-muted-foreground")}>
+              {week.times.length}
+              {week.dense ? "+" : ""} {week.times.length === 1 ? "run" : "runs"}
+            </span>
+          </ReadingLine>
+        </ReadingLines>
       )}
 
       {!reboot && (

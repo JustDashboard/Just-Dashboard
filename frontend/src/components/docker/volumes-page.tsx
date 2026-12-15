@@ -77,7 +77,7 @@ function searchHasFocus() {
  *
  * Then the list, which is the page: no band over it and no frame round it.
  * The Held by and Mounts band went, as the Containers page's did
- * (`BarReading` is leaving): who holds the most is the holder menu and the
+ * (`BarReading`, since retired): who holds the most is the holder menu and the
  * list cut by holder, with each holder's bytes; where each volume stands is
  * the chips. Each row is the product whose data the volume holds, its name and
  * whose it is (a deployment by its project's name), the containers that mount

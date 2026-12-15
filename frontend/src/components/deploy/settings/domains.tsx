@@ -117,7 +117,7 @@ import {
 import { OwnershipSelect } from "@/components/deploy/settings/mounts"
 import { useDraftScope, useProject } from "@/components/deploy/project-context"
 import { EdgeRulesForm } from "@/components/deploy/settings/edge-rules"
-import { DNSRecordPanel } from "@/components/deploy/settings/dns-record-panel"
+import { recordHref } from "@/components/deploy/settings/dns-record-model"
 import { ServiceRoute } from "@/components/deploy/service-route"
 import { useServiceTitles } from "@/components/deploy/stack/use-stack"
 import {
@@ -491,20 +491,14 @@ function DomainsForm({
   // A name just turned into a redirect: its row opens the two choices, where
   // the first target used to be chosen without a word.
   const [redirecting, setRedirecting] = useState<string>()
-  // The name whose DNS record sheet is open. A preflight finding's Create the
-  // record opens the page on it (`?record=`), and the address is then dropped
-  // so a reload does not open it again.
+  // A name's DNS record was a sheet here, opened by `?record=` (a preflight
+  // finding's Create the record, older links). It is a page of its own now,
+  // and the old address lands on it.
   const search = useSearchParams()
-  const asked = canAdmin ? search.get("record") : null
-  const [recordFor, setRecordFor] = useState<string | undefined>(asked ?? undefined)
-  const [answered, setAnswered] = useState(asked)
-  if (asked !== answered) {
-    setAnswered(asked)
-    if (asked) setRecordFor(asked)
-  }
+  const asked = search.get("record")
   useEffect(() => {
-    if (asked) router.replace(window.location.pathname, { scroll: false })
-  }, [asked, router])
+    if (asked) router.replace(recordHref(project.projectId, asked))
+  }, [asked, router, project.projectId])
   const observed =
     project.operations?.domains.status === "available" ? project.operations.domains : undefined
   const routes = observed?.domains
@@ -638,7 +632,7 @@ function DomainsForm({
         key: "dns-record",
         label: "Open the DNS record",
         icon: Servers,
-        run: () => setRecordFor(domain.hostname),
+        run: () => router.push(recordHref(project.projectId, domain.hostname)),
       })
     // A wildcard answers names nobody listed, so it has no address to send
     // on from and the server refuses it.
@@ -813,12 +807,6 @@ function DomainsForm({
           )}
         </SettingSection>
       </SettingForm>
-
-      <DNSRecordPanel
-        projectId={project.projectId}
-        hostname={recordFor}
-        onOpenChange={(open) => !open && setRecordFor(undefined)}
-      />
 
       <AddDomainPanel
         open={adding}

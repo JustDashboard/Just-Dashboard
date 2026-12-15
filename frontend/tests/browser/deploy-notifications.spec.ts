@@ -222,11 +222,8 @@ test("each channel says how its last message went, and its sheet reads every att
   await expect(messages.nth(2).getByText("Failed", { exact: true })).toBeVisible()
   await expect(messages.nth(3)).toContainText("Test message")
 
-  // The picture is the siblings' WireFlow: the channels it reaches are its
-  // end column, and the cards below are the list of them.
-  const picture = page.locator("[data-slot=wire-flow]")
-  await expect(picture.getByRole("region", { name: "Where deployment events go" })).toBeVisible()
-  await expect(picture.getByRole("region", { name: "Projects that report here" })).toBeVisible()
+  // The page opens on the cards: no picture over them.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
 
   const cards = page.getByRole("list", { name: "Notification channels" }).getByRole("listitem")
   await expect(cards).toHaveCount(2)

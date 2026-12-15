@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useId, useState } from "react"
+import { useId, useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
 import {
   Check,
@@ -25,8 +25,6 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type {
-  DeploymentFleet,
-  DeploymentSummary,
   NotificationChannel,
   NotificationChannelConfig,
   NotificationChannelKind,
@@ -78,9 +76,6 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
-import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
-import { WireFlow, type WireFlowNode, type WireLine } from "@/components/wire/wire-flow"
-import { noProjectNode, projectNode } from "@/components/deploy/section-picture"
 import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
 import { useBreakpoint } from "@/lib/breakpoints"
 
@@ -92,22 +87,20 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * page rather than a tab nested under a single project.
  *
  * The page's one question is whether the messages are arriving, and it opens
- * on the picture of where an outcome goes, whose lines are that answer per
- * channel, standing on the page's own ground. Under it are the channels as
- * cards drawn as the service each posts to, each saying how its last message
- * went and carrying its last fourteen as a strip, beside the messages
- * themselves, newest first. A card opens the channel's own sheet: what it is,
- * and every attempt to reach it.
+ * on the channels as cards drawn as the service each posts to, each saying
+ * how its last message went and carrying its last fourteen as a strip, beside
+ * the messages themselves, newest first. A card opens the channel's own
+ * sheet: what it is, and every attempt to reach it.
  *
  * It carries no tiles (design-system §15 pass 2's exit). It had four, and each
  * said what something under it says with more in it: the channel count and
- * how many are paused are the Channels header's, the services are the marks
- * in the picture, what was delivered and given up on over the last day are
+ * how many are paused are the Channels header's, the services are the cards'
+ * marks, what was delivered and given up on over the last day are
  * the counts over the recent messages — where each message is also named,
  * with the run it announced — and the last message is that list's first row.
  */
 
-// The order the picker and the picture's empty rings offer them in: the chat
+// The order the picker and the empty page offer them in: the chat
 // rooms most teams already have, mail, then the push services a phone
 // subscribes to, and last the contract for a receiver of one's own.
 const KINDS: { kind: NotificationChannelKind; title: string; hint: string }[] = [
@@ -150,11 +143,6 @@ const KINDS: { kind: NotificationChannelKind; title: string; hint: string }[] = 
   },
   { kind: "webhook", title: "Signed webhook", hint: "Your own endpoint receives signed JSON." },
 ]
-
-// The empty rings the picture draws for kinds not set up yet: enough to say
-// what a channel can be, not one per kind — ten rings stood taller than the
-// projects and the server together.
-const PICTURE_TARGETS = 5
 
 /**
  * The events a channel may choose. What a channel hears about is its
@@ -501,7 +489,7 @@ function latestAttempts(log: NotificationDelivery[]) {
  * Every channel's recent log, for the recent messages and the day's counts
  * over them: one read per channel, as a backup job's card reads its own runs.
  * The list itself carries each channel's newest attempt and last fourteen,
- * which is what the cards and the picture draw; only the messages themselves
+ * which is what the cards draw; only the messages themselves
  * need the log behind them.
  */
 function useDeliveryLogs(channels: NotificationChannel[] | undefined) {
@@ -533,10 +521,6 @@ export function NotificationsPage() {
     10000,
   )
   const logs = useDeliveryLogs(channels.data)
-  // The fleet is drawn as the source of every message: the projects
-  // themselves. Read once — three marks and a count do not need a fleet read
-  // a minute.
-  const fleet = usePoll((signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal), 0)
   // The open form is kept in memory for the tab — memory, because webhook
   // URLs and bot tokens are typed into it — until it is saved or closed.
   const [draft, setDraft] = useMemoryState<Draft | undefined>(
@@ -808,20 +792,7 @@ export function NotificationsPage() {
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Notifications" />
 
-      {/* On the page's own ground rather than in a frame, with no dot grid
-          behind it: a wiring picture reads as one thing without either. It
-          stands while the channels are read, in the shape it will have. */}
-      <div className="mx-auto w-full max-w-5xl lg:py-2">
-        <Fanout
-          channels={list}
-          fleet={fleet.data?.deployments ?? []}
-          loading={!channels.data || (fleet.loading && !fleet.data)}
-          onAdd={admin ? add : undefined}
-        />
-      </div>
-
-      {/* Side by side once a card has the width to stay one line beside
-          the messages; stacked below that. */}
+      {/* Beside the messages once a card stays one line there; stacked below that. */}
       <div
         className={cn(
           "grid min-w-0 items-start gap-8 2xl:gap-x-10",
@@ -852,13 +823,14 @@ export function NotificationsPage() {
             {channels.error && !channels.data ? (
               <ErrorState error={channels.error} onRetry={channels.refresh} />
             ) : !channels.data ? (
-              // A card says its target under its name, and on a phone its last
-              // delivery and its events under that.
+              // Under a card's name its target; on a phone its delivery and events too.
               <ChoiceListSkeleton rows={3} lines={2} band={2} />
             ) : list.length === 0 ? (
-              // The picture above already offers kinds to add; the list
-              // only has to say it is empty.
-              <EmptyNote>No notification channels</EmptyNote>
+              admin ? (
+                <FirstChannel onAdd={add} />
+              ) : (
+                <EmptyNote>No notification channels</EmptyNote>
+              )
             ) : (
               <ChoiceList aria-label="Notification channels" className="animate-rise">
                 {ordered.map((channel) => {
@@ -891,7 +863,7 @@ export function NotificationsPage() {
               ? `Edit ${editing?.name ?? "channel"}`
               : "Add channel"
         }
-        description="Choose where deployment events are delivered."
+        description="Every project's deployment events go to each channel."
         size="md"
         footer={
           issued ? (
@@ -1122,6 +1094,28 @@ function RecentMessages({
   )
 }
 
+/** The empty page is the sheet's first question: where the first channel goes. */
+function FirstChannel({ onAdd }: { onAdd: (kind: NotificationChannelKind) => void }) {
+  return (
+    <ChoiceGrid
+      columns="compact"
+      role="group"
+      aria-label="Add a channel"
+      className="animate-rise gap-2"
+    >
+      {KINDS.map((item) => (
+        <ProductCard
+          key={item.kind}
+          product={channelProduct(item.kind)}
+          fallback={Envelope}
+          label={item.title}
+          onClick={() => onAdd(item.kind)}
+        />
+      ))}
+    </ChoiceGrid>
+  )
+}
+
 /** A channel's mark on a tile: its service, or the envelope, dimmed while paused. */
 function ChannelTile({
   channel,
@@ -1150,168 +1144,6 @@ function ChannelTile({
         </span>
       )}
     </span>
-  )
-}
-
-/** What a line in the picture says about its channel (§2: the line is the state). */
-function lineOf(channel: NotificationChannel): WireLine {
-  const last = channel.lastDelivery
-  if (!channel.enabled || !last) return { state: "up" }
-  if (last.status === "delivered")
-    return { state: "up", moving: true, duration: 2.2, delay: (channel.id % 5) * 0.3 }
-  if (last.status === "failed" && !last.nextAttemptAt) return { state: "danger" }
-  return { state: "up" }
-}
-
-/** How the channel's last message went, in words, for a line of the picture. */
-function outcomeWords(channel: NotificationChannel) {
-  const last = channel.lastDelivery
-  if (!last) return "never sent"
-  if (last.status === "pending") return "sending"
-  if (last.status === "delivered") return `delivered ${relativeTime(last.createdAt)}`
-  if (last.nextAttemptAt) return "retrying"
-  return `failed ${relativeTime(last.createdAt)}`
-}
-
-const channelNodeId = (id: number) => `channel:${id}`
-
-/**
- * Where an outcome goes, drawn by `WireFlow` as its siblings' pictures are:
- * the projects on one side, this server in the middle — it is what hears
- * every run end and sends the message — and a mark for each channel it
- * reaches on the other, each the service it posts to.
- *
- * The line to a channel pulses while its last message arrived, stands still
- * and red once one was given up on, still while it is paused, retrying or has
- * never sent anything; the kinds not yet set up are their services faded in
- * dashed rings — pressed to add one, for an administrator — so the empty page
- * is the same picture with nothing wired yet. The lines from the projects are
- * still: every one of them reports, and a project is not a delivery. Only
- * the first few kinds not set up get a ring (PICTURE_TARGETS); the rest are
- * in Add channel's picker. Every project reports to every channel, so
- * pointing at one lights every channel that is on, and the other way round.
- *
- * On a phone the list below already names every channel, so the picture is
- * `marks`: the projects over this server over a row of channels.
- */
-function Fanout({
-  channels,
-  fleet,
-  loading,
-  onAdd,
-}: {
-  channels: NotificationChannel[]
-  fleet: DeploymentSummary[]
-  loading: boolean
-  onAdd?: (kind: NotificationChannelKind) => void
-}) {
-  const related = useCallback(
-    (focus: string, id: string) => {
-      const on = (node: string) =>
-        channels.some((channel) => channel.enabled && channelNodeId(channel.id) === node)
-      const project = (node: string) => node.startsWith("project:")
-      return (project(focus) && on(id)) || (on(focus) && project(id))
-    },
-    [channels],
-  )
-  const missing = KINDS.filter(
-    (item) => !channels.some((channel) => channel.kind === item.kind),
-  ).slice(0, Math.max(0, PICTURE_TARGETS - channels.length))
-  const sources: WireFlowNode[] =
-    fleet.length === 0
-      ? [noProjectNode("each reports here once it deploys")]
-      : fleet.map((deployment) => {
-          const run = deployment.activeRun ?? deployment.lastRun
-          return projectNode({
-            id: deployment.id,
-            name: deployment.name,
-            deployment,
-            hint: run
-              ? `last run ${relativeTime(run.endedAt ?? run.requestedAt)}`
-              : "never deployed",
-          })
-        })
-  const targets: WireFlowNode[] = [
-    ...channels.map((channel): WireFlowNode => {
-      // The kind is the title and the name rides in the hint as one string:
-      // the cards below are where a channel is found by name.
-      const title = kindTitle(channel.kind)
-      const hint = channel.enabled
-        ? `${channel.name} · ${eventLabel(channel.events).toLowerCase()} · ${outcomeWords(channel)}`
-        : `${channel.name} · paused`
-      return {
-        id: channelNodeId(channel.id),
-        mark: (size) => (
-          <WireMark tone="logo" size={size}>
-            <ChannelGlyph channel={channel} />
-          </WireMark>
-        ),
-        title,
-        name: `${title}: ${hint}`,
-        // One line, cut short: a channel that hears three events wrapped onto
-        // a second, and the picture stood 8px taller than the grey rows it
-        // waited in. The card below says the whole of it.
-        hint: (
-          <span className="block truncate" title={hint}>
-            {hint}
-          </span>
-        ),
-        line: lineOf(channel),
-      }
-    }),
-    ...missing.map((item): WireFlowNode => ({
-      id: `add:${item.kind}`,
-      placeholder: true,
-      mark: (size) => (
-        <WirePlaceholder size={size} product={channelProduct(item.kind)} fallback={Envelope} />
-      ),
-      title: <span className="text-muted-foreground">{item.title}</span>,
-      name: item.title,
-      hint: item.hint,
-      onPress: onAdd ? () => onAdd(item.kind) : undefined,
-      label: `Add ${item.title}`,
-      line: { state: "idle" },
-    })),
-  ]
-  // Every channel: the grey mark and its still line say which are paused, and
-  // the list's header already counts them.
-  const hint =
-    channels.length === 0 ? "reaching nobody yet" : `reaching ${plural(channels.length, "channel")}`
-
-  return (
-    <WireFlow
-      className="animate-rise"
-      phone="marks"
-      loading={loading}
-      related={related}
-      start={{
-        title: "Projects that report here",
-        nodes: sources,
-        max: 3,
-        more: { href: "/deploy", words: (hidden) => plural(hidden, "more project") },
-      }}
-      hub={{
-        mark: (size) => <WireHost size={size} />,
-        eyebrow: "This server",
-        title: "Every deployment",
-        // Its line of detail waits too, on a phone as well, so the channels'
-        // marks under it stand where they land.
-        loadingLines: { hint: 1 },
-        hint,
-      }}
-      end={{
-        title: "Where deployment events go",
-        nodes: targets,
-        max: PICTURE_TARGETS,
-        more: { words: (hidden) => plural(hidden, "more channel") },
-        // The column is never shorter than PICTURE_TARGETS: the kinds not set
-        // up fill it. So it waits at that many, and the list under the
-        // picture stands where it lands.
-        loadingRows: PICTURE_TARGETS,
-        // A channel is its service and a line of detail: no eyebrow over it.
-        loadingLines: { eyebrow: false },
-      }}
-    />
   )
 }
 

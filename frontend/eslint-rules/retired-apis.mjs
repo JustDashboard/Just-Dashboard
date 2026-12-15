@@ -149,28 +149,19 @@ const RULES = {
       "A status dot typed by hand. Use StatusDot (components/status-dot.tsx): `tone` for the colour, `live` for one that breathes, `corner` with a label for the dot on a mark, so the state is said and not only coloured (components/status-tag.md).",
   },
   "stat-grid": {
-    // The headline sets §15 pass 2 keeps, as stat-tile.tsx's own doc lists
-    // them: Metrics, a container's page (its readings and its usage tab, not
-    // the rest of components/docker, the overview among it), a network's
-    // traffic, and a log lens.
+    // The one headline set §15 pass 2 keeps, as stat-tile.tsx's own doc says
+    // (14 Dec 2026, #724): every other row of tiles became reading lines or
+    // sentences, Metrics', a container's, a network's and a log's Insights
+    // among them.
     homes: [
       src("components[\\\\/]stat-tile\\.tsx$"),
-      src("app[\\\\/]\\(dashboard\\)[\\\\/]metrics[\\\\/]page\\.tsx$"),
-      src("components[\\\\/]docker[\\\\/]container-(readings|usage-tab)\\.tsx$"),
-      // A network's traffic on its bridge, drawn as the container's readings
-      // are: the operator had the glyph-marked reading lines taken out of the
-      // network page with its picture (10 Dec 2026).
-      src("components[\\\\/]docker[\\\\/]network-overview\\.tsx$"),
-      src("components[\\\\/]logs[\\\\/]insights\\.tsx$"),
-      // A project's audience is a log lens on its requests, with StatButtons.
-      src("components[\\\\/]deploy[\\\\/]audience\\.tsx$"),
       // The auth log's and fail2ban's last day on the SSH page and Intrusion's
       // fail2ban view: a log lens's counts, as StatButtons that narrow the Log
       // view. The operator asked for them larger and higher (13 Dec 2026).
       src("components[\\\\/]security[\\\\/]day-counts\\.tsx$"),
     ],
     message:
-      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a node of the picture. StatGrid stays on Metrics, a container's page and a log lens, as components/stat-tile.tsx lists (components/readings.md).",
+      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a sentence. StatGrid stays only on the Security pages' day counts, as components/stat-tile.tsx says (components/readings.md).",
   },
   "icon-button": {
     homes: [src("components[\\\\/]icon-action\\.tsx$"), UI],

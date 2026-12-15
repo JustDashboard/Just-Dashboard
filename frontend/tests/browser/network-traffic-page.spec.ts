@@ -357,7 +357,7 @@ test("a container's traffic is a page on the window the charts were set to", asy
   await openTraffic(page)
   await page.goto("/network/traffic?window=24h")
   const band = page.getByRole("region", { name: "Traffic by container" })
-  await band.getByRole("link", { name: "Open postgres's traffic" }).click()
+  await band.getByRole("link", { name: /\bpostgres\b/ }).click()
   await expect(page).toHaveURL(/\/network\/traffic\/containers\/postgres\?window=24h$/)
   await expect.poll(() => asked.at(-1)?.searchParams.get("window")).toBe("24h")
   const identity = page.getByRole("region", { name: "About postgres" })

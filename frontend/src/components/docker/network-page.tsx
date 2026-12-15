@@ -307,6 +307,7 @@ function NetworkBody({
                 containers={live.byId}
                 active={tab === "overview"}
                 loading={!network}
+                named={address}
               />
             </div>
           </TabsContent>

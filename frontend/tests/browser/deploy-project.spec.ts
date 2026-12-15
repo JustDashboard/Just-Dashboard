@@ -158,6 +158,10 @@ test("runtime services link to the exact Docker containers and stacks", async ({
     await list.screenshot({ path: testInfo.outputPath(`runtime-${width}.png`) })
   }
 
+  // No map over the lists: which container a domain's requests land on is
+  // said in words under the domains.
+  await expect(page.getByTestId("domains-reach")).toHaveText("Requests reach web-live")
+
   const containerLink = page.getByRole("link", { name: "web-live", exact: true })
   await containerLink.focus()
   await expect(containerLink).toBeFocused()
@@ -2305,8 +2309,10 @@ test("a project's usage reads as the Metrics page does", async ({ page }) => {
   const resources = page.locator("section", {
     has: page.getByRole("heading", { name: "Resources", exact: true }),
   })
-  const readings = resources.locator("[data-slot=stat-tile]")
+  // Reading lines, as Metrics draws the host's: no row of tiles (§15 pass 2).
+  const readings = resources.getByTestId("runtime-readings").locator("[data-slot=reading-line]")
   await expect(readings).toHaveCount(5)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   for (const name of ["CPU", "Memory", "Processes", "Network", "Disk I/O"]) {
     await expect(readings.filter({ hasText: name })).toBeVisible()
   }

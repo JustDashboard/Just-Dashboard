@@ -25,10 +25,6 @@ import { deviceHref, listFacts } from "@/components/network/interfaces/device-fa
 import { DeviceList } from "@/components/network/interfaces/device-list"
 import { InterfacesLog } from "@/components/network/interfaces/interfaces-log"
 import { Namespaces } from "@/components/network/interfaces/namespaces"
-import {
-  NamespaceSheet,
-  type NamespaceTarget,
-} from "@/components/network/interfaces/namespace-sheet"
 import { useDeviceFilter, useDevices } from "@/components/network/interfaces/use-devices"
 
 /**
@@ -66,7 +62,6 @@ function Interfaces() {
     30_000,
   )
   const { everything, setEverything, query, setQuery } = useDeviceFilter()
-  const [inspecting, setInspecting] = useState<NamespaceTarget>()
   const [creating, setCreating] = useState(() => params.get("create") !== null)
   const [created, setCreated] = useState<string>()
 
@@ -221,20 +216,10 @@ function Interfaces() {
           namespaces.refresh()
           links.refresh()
         }}
-        onOpen={(ns) => setInspecting({ kind: ns.kind, name: ns.name, readError: ns.readError })}
       />
       {/* A row for each namespace: the log under them waits to know how many. */}
       <Hold until={!namespaces.loading} />
       <InterfacesLog />
-      <NamespaceSheet
-        target={inspecting}
-        links={all}
-        onOpenChange={(next) => !next && setInspecting(undefined)}
-        onOpenDevice={(name) => {
-          setInspecting(undefined)
-          router.push(deviceHref(name))
-        }}
-      />
       <CreateDevice
         open={creating && admin}
         onOpenChange={setCreating}

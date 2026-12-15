@@ -8,49 +8,6 @@ import type { Release } from "@/lib/types"
 import { KIND_STYLE } from "@/components/update/release-notes"
 
 /**
- * The wire between the version this dashboard runs and the one it can become,
- * with a pulse of light running along it toward the new one.
- *
- * It is `AnimatedBeam`'s line and pulse — the brand into `--signal`, over a
- * rule of the tone's own colour — drawn as a flex item rather than measured
- * between two elements. The notice and its dialog lay the two versions out in
- * a row, so the line is simply the space between them, and a dialog that
- * zooms in as it opens cannot leave it pointing at where its ends used to be.
- *
- * `still` is the line with nothing on it: an update that finished, or failed,
- * carries nothing any more. Reduced motion draws it still too. The pulse is a
- * CSS animation of `transform` (`jd-wire`), so the notice, which sits in the
- * sidebar of every page for as long as an update is waiting, costs the page
- * nothing while it does.
- */
-export function UpdateWire({
-  tone = "brand",
-  still = false,
-  className,
-}: {
-  tone?: "brand" | "success" | "danger"
-  still?: boolean
-  className?: string
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "relative block h-0.5 min-w-4 flex-1 overflow-hidden rounded-full",
-        tone === "brand" && "bg-rule-brand",
-        tone === "success" && "bg-rule-success",
-        tone === "danger" && "bg-rule-danger",
-        className,
-      )}
-    >
-      {!still && (
-        <span className="absolute inset-y-0 left-0 w-2/3 animate-[jd-wire_2.3s_infinite] rounded-full bg-linear-to-r from-transparent via-brand to-signal motion-reduce:hidden" />
-      )}
-    </span>
-  )
-}
-
-/**
  * Everything an update brings, by kind, as one band of colour and the counts
  * under it — "1 security · 6 new · 3 fixed" in the kinds' own hues, the way
  * the history counts each release. The band is what makes the notice read as
