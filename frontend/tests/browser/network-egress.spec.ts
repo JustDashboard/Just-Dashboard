@@ -237,6 +237,10 @@ const vpn: EgressGroup = {
   table: 7710,
   members: providers.members.map((m) => ({ ...m, state: "up", proven: true, active: m.id === 1 })),
   events: [],
+  // Never decided: it would carry the decision it spread from, and its
+  // Decisions view open on it rather than on there being none.
+  decidedAt: undefined,
+  decidedBy: undefined,
   lastSimulation: undefined,
   advice: undefined,
   automationBlock:
