@@ -762,7 +762,7 @@ narrows the table to them, Reload unit files and the shortcuts at its right end,
 started, stopped, finished or failed in the last day since boot as a fact; the band of bar readings
 that drew who was busiest and those changes, `procs/service-band.tsx` (removed), went with `BarReading` in
 #722), then the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
-has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor or most memory, at every width); failed units first, each drawn as what it runs with how long it has been in
+has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor, most memory, or recently changed, newest first, at every width); failed units first, each drawn as what it runs with how long it has been in
 its state (up for, failed since and why, its restarts) and its CPU and memory as a figure beside a
 bar, a unit no file defines counted in the footer rather than listed, and new units rising while
 existing units update state in place; clear-failed and enable/disable on a row, and a row opens the

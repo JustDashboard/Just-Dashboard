@@ -163,7 +163,7 @@ with its time, a failure saying why on the line and a restart in progress shimme
 bar reading (§10), where they were rows under a `ShareBar` until 0.8.5. A press opens the unit.
 The band went with `BarReading` in #722 (14 Dec 2026): who is busiest is the table's columns and the
 toolbar's Order menu (`busy-order-menu.tsx`, most processor or most memory, at every width), and
-what changed is the line's *N changed in the last day* and each row's state and how long it has
+what changed is the line's *N changed in the last day*, the same menu's *Recently changed* and each row's state and how long it has
 been in it.
 The figures are systemd's own, read from each unit's cgroup by the list
 route, so a service's share is every process it started. The table took Live's fixed columns
