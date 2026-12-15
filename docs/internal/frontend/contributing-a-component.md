@@ -19,7 +19,7 @@ How a shared component is added, named, documented and retired. Read
 ## How it is made
 
 - **One file per component, named after its export**: `RankList` is `rank-list.tsx`. Its pure logic
-  goes in a `-model.ts` beside it with a `bun test` (`bar-reading-model.test.js`), not in a browser
+  goes in a `-model.ts` beside it with a `bun test` (`rank-list.test.js`), not in a browser
   spec.
 - **It carries `data-slot`** with its name in kebab case (`data-slot="rank-list"`), so specs and the
   probes can find it without a class.

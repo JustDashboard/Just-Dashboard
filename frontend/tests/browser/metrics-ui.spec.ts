@@ -142,33 +142,25 @@ test("each resource reads what it is now beside what it did", async ({ page }) =
   expect(hues.track).not.toBe("rgba(0, 0, 0, 0)")
   expect(hues.track).not.toBe(hues.grey)
 
-  // Memory is one bar: what programs hold, then the cache, on a track that is
-  // all of it. What is under the bar is one line, the part being read.
-  const memory = page.getByRole("region", { name: "Memory by what holds it" })
-  await expect(
-    memory.getByRole("img", { name: "Allocation: Programs 9.0 GB, Cache 4.5 GB" }),
-  ).toBeVisible()
-  await expect(memory.getByText("6.5 GB", { exact: true })).toBeVisible()
-  await expect(memory.locator("[data-slot=reading-span]")).toHaveCount(2)
-  const line = memory.locator("[data-slot=bar-reading-line]")
-  await expect(line).toHaveCount(1)
-  await expect(line).toContainText("Programs")
-  await expect(line).toContainText("9.0 GB")
-  // Pointing at the other span reads it on the same line, and the block
-  // does not grow.
-  await risen(page)
-  const before = (await memory.boundingBox())!.height
-  await memory.getByRole("note", { name: "Cache 4.5 GB" }).focus()
-  await expect(line).toContainText("Cache")
-  await expect(line).toContainText("given back when a program asks")
-  await risen(page)
-  expect((await memory.boundingBox())!.height).toBe(before)
-  // No row of figures under the bar any more.
-  await expect(memory.locator("dl")).toHaveCount(0)
-  // Swap is a bar of its own under it.
-  const swap = page.getByRole("region", { name: "Swap in use" })
-  await expect(swap.getByRole("img", { name: "Swap: Swap in use 102.4 MB" })).toBeVisible()
-  await expect(swap).toContainText("of 2 GB")
+  // Memory is said in words, available first: what programs hold, then the
+  // cache, then swap, each a reading line of one height. No bar.
+  const memory = page.getByRole("group", { name: "Memory by what holds it" })
+  const lines = memory.locator("[data-slot=reading-line]")
+  await expect(lines).toHaveCount(4)
+  await expect(lines.nth(0)).toContainText("Available")
+  await expect(lines.nth(0)).toContainText("6.5 GB")
+  await expect(lines.nth(1)).toContainText("Programs")
+  await expect(lines.nth(1)).toContainText("9.0 GB")
+  await expect(lines.nth(2)).toContainText("Cache")
+  await expect(lines.nth(2)).toContainText("4.5 GB")
+  await expect(lines.nth(2)).toContainText("given back when a program asks")
+  await expect(lines.nth(3)).toContainText("Swap")
+  await expect(lines.nth(3)).toContainText("102.4 MB of 2 GB")
+  const heights = await lines.evaluateAll((all) =>
+    all.map((line) => line.getBoundingClientRect().height),
+  )
+  expect(new Set(heights).size).toBe(1)
+  await expect(memory.locator("[role=img]")).toHaveCount(0)
 
   // The five tiles that stood under the readings went to the charts they
   // explain: the stalls to Pressure, the processes to Load, sockets and open

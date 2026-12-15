@@ -31,9 +31,6 @@ import { WireMark } from "@/components/wire/wire"
  * that verb is the line's one press: the line is then neither a link nor a
  * button, since a control cannot sit inside either. The button is shorter
  * than the line, so a reading that gains or loses its verb keeps its height.
- *
- * `BarReading`'s line under a band is another thing with its own slot
- * (`bar-reading-line`): a spec that counts the one must not count the other.
  */
 /**
  * A reading line's height, for a cell that stands in a run of them without

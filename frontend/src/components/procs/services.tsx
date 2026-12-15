@@ -45,8 +45,9 @@ import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { MiniBar } from "@/components/procs/process-table"
 import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
-import { ServiceBand } from "@/components/procs/service-band"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
+import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
+import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
 import { cpuTone } from "@/components/procs/shared"
 import {
   useUnitControl,
@@ -57,6 +58,7 @@ import {
 import {
   BUCKETS,
   SERVICE_FILTER_KEYS,
+  orderUnits,
   STARTUP,
   STARTUPS,
   filterUnits,
@@ -67,6 +69,7 @@ import {
 import {
   ago,
   failureWords,
+  recentChanges,
   unitBucket,
   unitStateWord,
   unitTone,
@@ -102,13 +105,15 @@ const STATES: { value: UnitBucket; label: string; tone?: "warning" | "danger" }[
  * failed. Reload unit files and the shortcuts sit beside it, where a button
  * stood alone over the table.
  *
- * Then `ServiceBand`: the services using the most processor and memory as
- * spans of one bar the size of the machine, and the last to start, stop,
- * finish or fail. It replaced four tiles (§15 pass 2 names the exit): active,
- * failed and inactive are the state chips in the table's head, which count
- * *and* narrow, failed in its tone and first in the table as it always was;
- * "enabled on boot" is the identity line's fact and the Enabled startup chip,
- * where the disabled and static it used to hint at are chips of their own.
+ * How many units started, stopped, finished or failed in the last day is the
+ * line's fact too. That, and who uses the most processor and memory, was
+ * `ServiceBand` until December 2026, when `BarReading` was retired (#722):
+ * who uses the most is the table's columns, and what changed is each row's
+ * state and how long it has been in it. Active, failed and inactive are the
+ * state chips in the table's head, which count *and* narrow, failed in its
+ * tone and first in the table as it always was; "enabled on boot" is the
+ * identity line's fact and the Enabled startup chip, where the disabled and
+ * static it used to hint at are chips of their own.
  *
  * Then the table, every unit as the product it runs (§14), its state with how
  * long it has been in it — up for, failed since and why, the restarts it has
@@ -120,7 +125,7 @@ export function Services() {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const params = useSearchParams()
-  const { host, snapshot } = useMetrics()
+  const { host } = useMetrics()
   const router = useRouter()
   const [query, setQuery] = useSessionState(SERVICE_FILTER_KEYS.query, "")
   const [rememberedState, rememberState] = useSessionState(SERVICE_FILTER_KEYS.state, "")
@@ -164,14 +169,23 @@ export function Services() {
   const changingLabel = changing.every((u) => u.activeState === "activating")
     ? "Starting"
     : "Changing"
+  const [rememberedOrder, setOrder] = useSessionState(SERVICE_FILTER_KEYS.order, "")
+  const order = busyOrder(rememberedOrder)
+  const bootedAt = list.data?.manager?.bootedAt
+  const changes = useMemo(() => recentChanges(installed, now, bootedAt), [installed, now, bootedAt])
   const matching = useMemo(
-    () => filterUnits(installed, { query, state, startup }),
-    [installed, query, state, startup],
+    () =>
+      orderUnits(
+        filterUnits(installed, { query, state, startup }),
+        order,
+        changes.map((c) => c.unit.name),
+      ),
+    [installed, query, state, startup, order, changes],
   )
   const inspection = useInspectionOrder(
     matching,
     (unit) => unit.name,
-    JSON.stringify([query, state, startup]),
+    JSON.stringify([query, state, startup, order]),
   )
   const visible = inspection.rows
   // A filter change is a new list rather than arrivals into this one.
@@ -223,6 +237,7 @@ export function Services() {
   const failed = counts.bucket.failed
   const restarting = installed.filter((u) => u.subState === "auto-restart").length
   const version = manager?.version.match(/^\d+/)?.[0]
+  const changed = changes.length
 
   return (
     <Workspace
@@ -271,6 +286,7 @@ export function Services() {
                 {counts.bucket.active} of {plural(installed.length, "service")} active
               </Fact>
               <Fact className="numeric">{counts.boot.enabled ?? 0} start on boot</Fact>
+              {changed > 0 && <Fact className="numeric">{changed} changed in the last day</Fact>}
               {manager?.bootedAt && (
                 <Fact
                   className="numeric"
@@ -319,14 +335,6 @@ export function Services() {
               </span>
             </span>
           }
-        />
-
-        <ServiceBand
-          units={installed}
-          snapshot={snapshot}
-          ratesReady={list.data.ratesReady ?? false}
-          bootedAt={manager?.bootedAt}
-          onOpen={(unit) => open(unit)}
         />
 
         {/* Framed, because it is a table: the grid owns a scroll region and
@@ -385,6 +393,12 @@ export function Services() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Name or description"
               containerClassName="sm:w-64"
+            />
+            <BusyOrderMenu
+              order={order}
+              onOrder={setOrder}
+              usual="Failed first"
+              options={[...BUSY_ORDERS, CHANGED_ORDER]}
             />
             <ChipStrip aria-label="Startup">
               <FilterChip selected={startup === ""} onClick={() => setStartup("")}>

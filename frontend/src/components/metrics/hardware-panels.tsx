@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import {
   ArrowLeftRight,
   Connection,
+  Gauge,
   GridSquare,
   Layers,
   NetworkDevice,
@@ -17,7 +18,7 @@ import { bytes, percent, rate } from "@/lib/format"
 import type { DirEntry, NetStats, SensorReading, Snapshot } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import type { Tone } from "@/components/tone"
-import { BarReading } from "@/components/bar-reading"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { SplitBar as SharedSplitBar } from "@/components/rank-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Meter, utilisationTone } from "@/components/meter"
@@ -212,20 +213,19 @@ export function sensorTone(s: SensorReading): Tone {
 }
 
 /**
- * Where the memory is, as one bar: what programs hold and what the kernel is
- * caching and would give back, on a track that is the whole of it — then swap
- * as a bar of its own under it.
+ * Where the memory is, as four reading lines: what is still available against
+ * the whole, what programs hold, what the kernel is caching and would give
+ * back, and swap.
  *
  * "56% used" says nothing a reader can act on, because on Linux the cache
  * grows into whatever is free and is handed back the moment a program asks.
- * Split, the bar says how much of the "used" is really taken, which is the
- * figure the Memory tile's *available* is made of, and the head says that
- * figure. The spans take the memory chart's colour, the cache at a lighter
- * step of it, so the bar is the newest point of the line beside it opened up.
+ * Split, the lines say how much of the "used" is really taken, which is the
+ * figure *available* is made of, and that figure leads, in amber or red as it
+ * runs short. The marks take the memory chart's hue, so the lines read as the
+ * newest point of the chart beside them opened up.
  *
- * Both are `BarReading`s. They were a bar with three figures in a row under
- * it and a meter under those: the shape the bands on every other page left,
- * where what is under the bar is one line that reads the part pointed at.
+ * They were two `BarReading`s, Allocation and Swap, until December 2026, when
+ * `BarReading` was retired (#722): what the bars drew is said in words.
  */
 export function MemoryPanel({
   memory,
@@ -238,9 +238,9 @@ export function MemoryPanel({
   color: string
   swapColor: string
 }) {
-  const total = Math.max(memory.total, 1)
   const cache = memory.cached + memory.buffers
-  const share = (value: number) => percent((value / total) * 100, 0)
+  const share = (value: number) =>
+    memory.total > 0 ? percent((value / memory.total) * 100, 0) : "0%"
   const tone: Tone =
     memory.total > 0 && memory.available / memory.total <= 0.05
       ? "danger"
@@ -249,91 +249,51 @@ export function MemoryPanel({
         : "default"
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <BarReading
-        title="Allocation"
-        label="Memory by what holds it"
-        list="What holds the memory"
-        fixed
-        capacity={memory.total}
-        free="Free"
-        format={(value) => `${bytes(value)}, ${share(value)}`}
-        figure={
-          <span className="numeric flex h-7 items-center gap-1 text-hint text-muted-foreground">
-            <span
-              className={cn("font-medium", tone === "default" ? "text-foreground" : toneText(tone))}
-            >
-              {bytes(memory.available)}
-            </span>
-            available of {bytes(memory.total, 0)}
-          </span>
-        }
-        parts={[
-          {
-            key: "used",
-            value: memory.used,
-            color,
-            mark: (
-              <span className="flex" style={{ color }}>
-                <GridSquare aria-hidden className="size-3.5" />
-              </span>
-            ),
-            name: "Programs",
-            detail: `${share(memory.used)} of memory, held by what is running`,
-            figure: bytes(memory.used),
-            label: `Programs ${bytes(memory.used)}`,
-          },
-          {
-            key: "cache",
-            value: cache,
-            color: `color-mix(in oklab, ${color} 42%, transparent)`,
-            mark: <Layers aria-hidden className="size-3.5 text-muted-foreground" />,
-            name: "Cache",
-            detail: `${share(cache)} of memory, given back when a program asks`,
-            figure: bytes(cache),
-            label: `Cache ${bytes(cache)}`,
-          },
-        ]}
-      />
-      <BarReading
-        title="Swap"
-        label="Swap in use"
-        list="Swap"
-        fixed
-        capacity={swap.total}
-        free="Free"
-        format={(value) => bytes(value)}
-        figure={
-          swap.total > 0 && (
-            <span className="numeric flex h-7 items-center gap-1 text-hint text-muted-foreground">
-              <span className="font-medium text-foreground">{bytes(swap.used)}</span>
-              of {bytes(swap.total, 0)}
-            </span>
-          )
-        }
-        message={swap.total > 0 ? undefined : "No swap is configured on this server."}
-        parts={
+    <ReadingLines aria-label="Memory by what holds it" role="group" className="xl:grid-cols-1">
+      <ReadingLine
+        mark={<ReadingMark glyph={Gauge} hue={color} tone={tone} />}
+        name="Available"
+        hint="what a program can still have, the cache it would be given back included"
+      >
+        <span className="numeric">
+          <span className={cn(tone !== "default" && toneText(tone))}>
+            {bytes(memory.available)}
+          </span>{" "}
+          of {bytes(memory.total, 0)}
+        </span>
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark glyph={GridSquare} hue={color} />}
+        name="Programs"
+        hint={`${share(memory.used)} of memory, held by what is running`}
+      >
+        <span className="numeric">{bytes(memory.used)}</span>
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark glyph={Layers} hue={color} />}
+        name="Cache"
+        hint={`${share(cache)} of memory, given back when a program asks`}
+      >
+        <span className="numeric">{bytes(cache)}</span>
+      </ReadingLine>
+      <ReadingLine
+        mark={<ReadingMark glyph={ArrowLeftRight} hue={swapColor} />}
+        name="Swap"
+        hint={
           swap.total > 0
-            ? [
-                {
-                  key: "swap",
-                  value: swap.used,
-                  color: swapColor,
-                  mark: (
-                    <span className="flex" style={{ color: swapColor }}>
-                      <ArrowLeftRight aria-hidden className="size-3.5" />
-                    </span>
-                  ),
-                  name: "In use",
-                  detail: `${percent(swap.usedPercent, 0)} of swap, pages moved out of memory`,
-                  figure: bytes(swap.used),
-                  label: `Swap in use ${bytes(swap.used)}`,
-                },
-              ]
-            : []
+            ? `${percent(swap.usedPercent, 0)} of swap, pages moved out of memory`
+            : "pages have nowhere to go when memory runs out"
         }
-      />
-    </div>
+      >
+        {swap.total > 0 ? (
+          <span className="numeric">
+            {bytes(swap.used)} of {bytes(swap.total, 0)}
+          </span>
+        ) : (
+          <NoReading>None configured</NoReading>
+        )}
+      </ReadingLine>
+    </ReadingLines>
   )
 }
 
