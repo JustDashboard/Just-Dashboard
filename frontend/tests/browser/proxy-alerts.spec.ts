@@ -56,9 +56,7 @@ test("an administrator can add renewal failure and served certificate alerts", a
   expect(created.at(-1)).toMatchObject({ kind: "watch_grade_below", params: { grade: "B" } })
 })
 
-test("the alerts page wires what is watched to each channel and leads with what fires", async ({
-  page,
-}) => {
+test("the alerts page says what is watched and leads with what fires", async ({ page }) => {
   await mockProxy(page, { included: true })
   const now = new Date().toISOString()
   await page.route("**/api/v1/proxy/alerts", (route) =>
