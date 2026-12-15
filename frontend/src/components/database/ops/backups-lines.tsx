@@ -34,11 +34,14 @@ export function DumpsLines({
   data,
   schedule,
   scheduleRead,
+  scheduleFailed,
 }: {
   data?: DbBackups
   schedule?: BackupJob
   /** The scheduled jobs have been read: until then, the schedule is not said. */
   scheduleRead: boolean
+  /** The jobs could not be read: said, rather than read for ever. */
+  scheduleFailed?: boolean
 }) {
   const { id } = useDatabase()
   const files = data?.files ?? []
@@ -70,7 +73,7 @@ export function DumpsLines({
             {scheduleWords(schedule)}
           </span>
         ) : (
-          <NoReading>Reading…</NoReading>
+          <NoReading>{scheduleFailed ? "Could not be read" : "Reading…"}</NoReading>
         )}
       </ReadingLine>
       <ReadingLine

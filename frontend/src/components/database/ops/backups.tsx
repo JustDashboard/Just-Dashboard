@@ -355,7 +355,12 @@ export function Backups() {
   const schedule = scheduledDump(scheduled.data ?? [], id)
   return (
     <SectionFrame section="backups">
-      <DumpsLines data={data} schedule={schedule} scheduleRead={Boolean(scheduled.data)} />
+      <DumpsLines
+        data={data}
+        schedule={schedule}
+        scheduleRead={Boolean(scheduled.data)}
+        scheduleFailed={Boolean(scheduled.error && !scheduled.data)}
+      />
 
       {transfer.current && (
         <TransferProgress

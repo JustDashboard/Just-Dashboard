@@ -554,9 +554,11 @@ function JobIdentity({
                   {scheduleLabel(job.schedule)}
                   {" · "}
                   <span>
-                    {job.enabled && job.nextRun
-                      ? `next ${relativeTime(job.nextRun)}`
-                      : "schedule paused"}
+                    {!job.enabled
+                      ? "schedule paused"
+                      : job.nextRun
+                        ? `next ${relativeTime(job.nextRun)}`
+                        : "not scheduled"}
                   </span>
                 </>
               ) : (
