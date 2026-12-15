@@ -597,7 +597,7 @@ the `fail2ban` lens on the `/logs` routes, and — unlike the ban table it repla
 fail2ban writes only to the journal is read from `journal:fail2ban.service` rather than said to have
 nothing.
 
-**fail2ban is read the same on every release it ships as (0.9.3).** `fail2ban.go` parses what
+**fail2ban is read the same on every release it ships as (0.9.22).** `fail2ban.go` parses what
 0.11.2 to 1.1.1 print (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Rocky 9 from EPEL, Fedora,
 Arch and openSUSE Tumbleweed, each captured from its own package; captures under `netsec/testdata/fail2ban/<distro>/`, tested by
 `fail2ban_distro_test.go`): a jail that reads the journal carries its `journalMatch` rather than an
@@ -873,7 +873,7 @@ it, and counts. A `Match` block that sets its own
   Forwarding): `KbdInteractiveAuthentication` is written as `ChallengeResponseAuthentication` on an sshd
   that knows no other, `AuthenticationMethods`, `MaxStartups` (`start:rate:full`), `LoginGraceTime`,
   `ClientAlive*`, `AllowGroups`, `DenyUsers`, `DenyGroups`, `X11Forwarding` and several ports joined the
-  list in 0.9.3. Every value is checked for a newline.
+  list in 0.9.22. Every value is checked for a newline.
 - `Port` takes one to eight distinct ports, written one line each. `guardSSHPort` refuses a move to a port
   a default-deny firewall has no rule for. On an SELinux host in enforcing mode the new port is labelled
   `ssh_port_t` with `semanage port -a` (then `-m` where it is already defined); without `semanage` the

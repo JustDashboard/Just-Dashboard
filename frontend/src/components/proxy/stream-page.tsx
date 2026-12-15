@@ -100,7 +100,7 @@ function dotTone(stream: StreamEntry): DotTone {
  * the address (`?tab=`). The Overview says what it carried as reading lines,
  * and last whether nginx reads it and from which file (the forward, port
  * through nginx to the servers behind it, was a wiring picture over them
- * until 0.9.3, #721; the line says where it goes); Clients ranks who
+ * until 0.9.22, #721; the line says where it goes); Clients ranks who
  * connected, with the rule that turns one away a press from it; Connected
  * now lists the TCP sockets nginx holds; Settings is the form, as a settings
  * column with one floating save bar.

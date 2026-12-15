@@ -15,7 +15,7 @@ import { interfaceMark } from "./diagnostic-marks"
  * A capture as the thing it is, in three lines: the interface it listened
  * on, the filter its packets passed, and the file they landed in with what
  * the kernel dropped. Amber where the record says the evidence is
- * incomplete. A wiring picture of the three until 0.9.3 (#721).
+ * incomplete. A wiring picture of the three until 0.9.22 (#721).
  */
 export function CaptureReadings({
   run,

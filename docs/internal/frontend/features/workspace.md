@@ -633,7 +633,7 @@ Every log source in one place: a source rail (`source-rail.tsx`) beside one pane
 and Insights (`log-workspace.tsx`), the same readings and views a service's own page reads through
 `service-logs.tsx`. Over a stack's logs a lens's readings are reading lines
 (`readings="lines"`, `logs/lens-reading-line.tsx`, the lines Security draws the same readings as),
-not a row of tiles; a container's own page draws none (its Logs tab is a workbench, 0.9.3); a database's and a scheduled job's put them on the lens row's chips. In
+not a row of tiles; a container's own page draws none (its Logs tab is a workbench, 0.9.22); a database's and a scheduled job's put them on the lens row's chips. In
 Insights a breakdown of one or two values is a ranked line each, not a framed table. The whole journal's identity line carries the systemd logo, how many units
 write to it, its size on disk and its oldest line (`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind

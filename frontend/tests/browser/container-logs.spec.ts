@@ -3,7 +3,7 @@ import { N8N, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fix
 import { framesAlongTheSheet } from "./sheet-frame"
 
 /**
- * A container's Logs and Shell tabs as workbenches (0.9.3), drawn as a
+ * A container's Logs and Shell tabs as workbenches (0.9.22), drawn as a
  * deployment's Logs page is: one strip of views, the source and its question
  * under it, then the lines — no readings over them, no frame round them.
  */

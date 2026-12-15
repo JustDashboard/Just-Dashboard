@@ -35,7 +35,7 @@ const LARGEST = 6
  * would notice it going (who mounts it, or what a prune would do), what fills
  * it, and what backs it up.
  *
- * It was the Files view's picture until 0.9.3 — the volume drawn between the
+ * It was the Files view's picture until 0.9.22 — the volume drawn between the
  * containers on its left and the backup jobs on its right — with each side
  * named again under its own view (Mounts, Backups). The operator had the
  * pictures taken out on 8 Dec 2026, and both views were two or three lines

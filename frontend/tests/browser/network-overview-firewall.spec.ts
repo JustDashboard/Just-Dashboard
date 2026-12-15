@@ -306,7 +306,7 @@ test("the overview's command, menu and readings are where the tiles' figures wen
   expect(await height(lines.nth(0))).toBe(await height(lines.nth(1)))
   await expect(lines.nth(1)).toHaveAttribute("href", "/network/interfaces/ens3")
 
-  // The topology was a wiring picture until 0.9.3 (#721): a run of reading lines now, the
+  // The topology was a wiring picture until 0.9.22 (#721): a run of reading lines now, the
   // connections and what was refused on lines of their own, the VPN peers online on the
   // tunnels' lines.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
@@ -399,7 +399,7 @@ test("the firewall's log counts are two reading lines, and narrow the log", asyn
   const logs = await mockHostLogs(page)
   await page.goto("/network/firewall")
   await loaded(page)
-  // The inbound picture went in 0.9.3 (#721): what the log counted is two reading lines, what
+  // The inbound picture went in 0.9.22 (#721): what the log counted is two reading lines, what
   // was refused and what a limit turned away, the limited port named.
   const readings = page.locator("[data-slot=firewall-log-readings]")
   await expect(readings.getByTestId("refused-reading")).toHaveText(

@@ -2087,7 +2087,7 @@ test("the list draws the forwards: open to anyone in the warning colour, 5432 as
   await expect(identity).toContainText("2 open to anyone")
   await expect(identity).toContainText("1 paused")
   await expect(identity).toContainText("2,461 sessions in the hour")
-  // The ports wired through nginx were a picture until 0.9.3 (#721); the rows say it.
+  // The ports wired through nginx were a picture until 0.9.22 (#721); the rows say it.
   await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   // The four that forward and the paused one: every stream is a row.
   await expect(page.locator("[data-slot='choice-row']")).toHaveCount(5)

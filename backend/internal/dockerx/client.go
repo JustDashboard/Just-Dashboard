@@ -327,7 +327,7 @@ type versionSettle struct {
 // volume or network list and a few other calls read the version before that
 // call and outside the lock, so the first requests on a fresh client raced
 // each other's settling (the race gate caught Events, then a filtered
-// container list, in 0.9.3). Settled here, the version is written once,
+// container list, in 0.9.22). Settled here, the version is written once,
 // before any request can read it, and never again: the SDK does not settle a
 // client it has been told the version of.
 //

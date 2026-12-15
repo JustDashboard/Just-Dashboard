@@ -51,7 +51,7 @@ type Sheet = "check" | "enroll" | "compare" | null
  * folded under them. The counts are the identity line's facts and the lists'
  * own counts now; the page opens on the approved services with each one's
  * last outcome (a wiring picture of sources, the internet and services until
- * 0.9.3, #721); the forms are sheets opened from the one command and the
+ * 0.9.22, #721); the forms are sheets opened from the one command and the
  * sections' verbs.
  */
 export function ExternalChecksPage() {

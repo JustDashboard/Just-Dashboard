@@ -17,7 +17,7 @@ import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile
  * (`stat-tile.tsx`).
  *
  * They were a table of four rows of 13px text under the ways a login gets in
- * (0.9.3), and before that `ReadingLine`s two across. The operator, 13 Dec
+ * (0.9.22), and before that `ReadingLine`s two across. The operator, 13 Dec
  * 2026, on the SSH page: "more important stuff larger and more up top". What
  * the last day made of the ways in is what the page is opened to see, so it
  * stands under what needs attention, as four figures read in one sweep.

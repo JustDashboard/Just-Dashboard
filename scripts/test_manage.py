@@ -48,7 +48,7 @@ if admin_link:
         print(os.environ["TEST_LINK_OUTPUT"])
     sys.exit(int(os.environ.get("TEST_ADMIN_EXIT", "0")))
 if args[:4] == ["run", "--rm", "--entrypoint", "/usr/local/bin/just-dashboard"] and "--ssh-downgrade" in args:
-    # The kept image asked whether it knows the command: from 0.9.3 on it
+    # The kept image asked whether it knows the command: from 0.9.22 on it
     # prints its usage, before that Go's flag package refuses the flag.
     sys.stderr.write(os.environ.get("TEST_PREVIOUS_SSH", "flag provided but not defined: -ssh-downgrade\\n"))
     sys.exit(2)

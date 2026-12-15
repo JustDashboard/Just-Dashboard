@@ -246,7 +246,7 @@ export function NothingTold() {
  * the way to add one when there are none. Given the page's rules, an enabled
  * channel no enabled rule tells says so: the line's "telling N channels" is a
  * count, and this is which (the wiring picture over the page said it on the
- * channel's own wire until 0.9.3, #721).
+ * channel's own wire until 0.9.22, #721).
  */
 export function ChannelTests({
   channels,

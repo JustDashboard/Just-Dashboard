@@ -55,7 +55,7 @@ const POLL = 30_000
  * - the inspections since the page opened, a beat each, with what moved
  *   between them (`drift-rhythm.tsx`), beside the identities.
  *
- * A picture wired `spec.json` to every place it is written until 0.9.3
+ * A picture wired `spec.json` to every place it is written until 0.9.22
  * (#721); each domain's worst state is the table's, worst first, with the
  * domains as its chips.
  *

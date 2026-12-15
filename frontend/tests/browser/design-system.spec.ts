@@ -1691,7 +1691,7 @@ test("no page fades its words with opacity", async ({ page }) => {
  * stands under, and split the list a screen reader reads as one.
  */
 // The detail pages with a rail: a container's page, a stack's and a jail's
-// have had none since 0.9.3.
+// have had none since 0.9.22.
 for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
   ([path]) => !path.startsWith("/security/intrusion/jails/"),
 )) {
@@ -1728,7 +1728,7 @@ for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
  *
  * `today` names what a page still does wrong, at both widths or at one: the
  * test is expected to fail until the fix lands, and then fails until the line
- * is taken out. Nothing fails today. Until 0.9.3 four pages did (#660): on a
+ * is taken out. Nothing fails today. Until 0.9.22 four pages did (#660): on a
  * phone the drains' and secret stores' ghosts were one line where their rows
  * carry a second band (`band` on `ChoiceListSkeleton`), and the drains',
  * stores' and channels' pictures waited 15px short on a phone, their hub
@@ -1767,7 +1767,7 @@ const HOLDING: Holding[] = [
   // Its band went with `BarReading` (#722); the views stand under the line.
   { path: "/packages", mock: (page) => mockPackages(page), part: "views" },
   {
-    // Its first block is the sites' cards since 0.9.3 (the band is gone): the
+    // Its first block is the sites' cards since 0.9.22 (the band is gone): the
     // ghosts stand where the cards land, and stay there while the upstream
     // check and the hour reach the cards after the sites do.
     path: "/proxy",
@@ -2268,7 +2268,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockProject(page, { showcase: true }),
     (page) => page.locator("[data-slot=request-list-end]"),
   ],
-  // The proxy overview's Logs pane, as tall as the window at the page's foot (0.9.3).
+  // The proxy overview's Logs pane, as tall as the window at the page's foot (0.9.22).
   [
     "/proxy",
     (page) => mockProxyOverview(page),
@@ -2303,7 +2303,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
   ],
-  // A stack's workbench views too (0.9.3).
+  // A stack's workbench views too (0.9.22).
   [
     "/docker/stacks/shop?tab=logs",
     (page) => mockStackDetail(page),

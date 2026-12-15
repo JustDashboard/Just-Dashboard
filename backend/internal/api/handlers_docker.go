@@ -1168,7 +1168,7 @@ func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.Compose
 	return nil, httpx.ErrNotFound
 }
 
-// findStackByFolder is the stack a page address kept from before 0.9.3
+// findStackByFolder is the stack a page address kept from before 0.9.22
 // names: a folder found on disk listed then by its own name (My.Blog) and
 // lists now by the one compose gives its project (myblog). Only the stack's
 // page reads it, to land on the stack and move to its name; an action, a log

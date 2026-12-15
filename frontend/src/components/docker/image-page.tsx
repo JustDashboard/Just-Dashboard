@@ -39,7 +39,7 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 
 /**
  * Every view an image's page has, in the strip's order. `history` and
- * `containers` are not drawn: they were views of their own until 0.9.3 and
+ * `containers` are not drawn: they were views of their own until 0.9.22 and
  * are now Layers on every step and the Overview, so an old link lands there.
  */
 const VIEWS = ["overview", "layers", "configuration", "history", "containers"] as const
@@ -62,7 +62,7 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * It was a `SidePanel` over the image table until 0.8.7, then a page with the
  * table's list beside it from `xl` as a rail and a picture of where it comes
  * from and who runs it over four views. On 10 Dec 2026 the operator asked
- * for it to be overhauled as a container's page was in 0.9.3: no rail and no
+ * for it to be overhauled as a container's page was in 0.9.22: no rail and no
  * walk (the list is one press back), no picture, fewer words, every view
  * reworked. The page is the back line, the image's line, its views under a
  * hairline, and the open view the full width.

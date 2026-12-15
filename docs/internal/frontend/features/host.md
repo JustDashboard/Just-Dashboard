@@ -228,7 +228,7 @@ exit, Docker's flag on the listing) with how many declared services are up, summ
 memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
 stack found by a service's name or image says which matched. The overview's compose projects keep
 the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page has had no rail since
-0.9.3, as a container's: the operator asked for the stack alone, its views the whole width, and the
+0.9.22, as a container's: the operator asked for the stack alone, its views the whole width, and the
 Alt+↑/↓ walk went with the list it walked. Its views are the Overview, read in the page's gutter,
 and Logs, Files and Compose, workbenches that run to the sheet's edges (`stack-detail.tsx`); the old
 `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
@@ -244,7 +244,7 @@ scaled service is read the same way on the list as on the page: by the replica t
 (failing, starting, running, stopped, finished), whatever order Docker lists them in, and up while
 any replica is. The page reads it from the stack's newest 300 events
 and, where they hold no exit of the job (a sibling's restart loop pushed it out), takes the server's
-`finished`, read from the whole log as the list's is (`stack-service-readings.ts`). An image's, a volume's and a network's pages have had none since 0.9.3 either, so no Docker
+`finished`, read from the whole log as the list's is (`stack-service-readings.ts`). An image's, a volume's and a network's pages have had none since 0.9.22 either, so no Docker
 page draws the shared `Rail` (`components/rail.tsx`) any more.
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
@@ -256,7 +256,7 @@ read from. `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
-drawn as a container's page since 0.9.3: no rail, no walk and no picture. Its identity line with
+drawn as a container's page since 0.9.22: no rail, no walk and no picture. Its identity line with
 Back up… as the one command where nothing covers it (opening New backup on the folder its files
 are always in, `backUpFolder` in `volumes.ts`: a bind volume's bound folder, never the empty
 mountpoint), then its views in the address as `?tab=` —
@@ -459,7 +459,7 @@ by `tests/browser/docker-networks.spec.ts`, `docker-network-maturity.spec.ts` an
 ## `/docker/networks/[name]`
 
 One network, as a place of its own; it was a sheet over the Networks table until 0.8.7, then a page
-with the networks beside it as a rail, and since 0.9.3 the whole page (*A network is the whole page*
+with the networks beside it as a rail, and since 0.9.22 the whole page (*A network is the whole page*
 in `standard.md`): no rail, no Alt+↑/↓ walk and no step arrows, the list one press back. The address
 names the network, and an id opens it too (the Engine resolves either, and a deployment's removal
 plan names one by id): the address is then put right to the name. The page is `Page
@@ -482,7 +482,7 @@ strip:
 
 - **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
   reading view of sections, read in the order it is asked about, each shown only where it has
-  something to say (0.9.3; the wiring picture and the four glyph-marked reading lines went with the
+  something to say (0.9.22; the wiring picture and the four glyph-marked reading lines went with the
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
   and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
   last two minutes at the end (`StatTile`s until 14 Dec 2026, #724; Live / Connecting… in the head),
@@ -1180,7 +1180,7 @@ tester run on the page and draw no working bar.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
   volumes, stated whether or not any are affected. The preview (the Compose tab's Preview view since
-  0.9.3) opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
+  0.9.22) opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
   what it is read against and the volumes on one line under it and what it cannot know behind a `?`,
   and lists the services as a framed table of one row height, most consequential first: the change,
   why (the keys that changed as tags, the server's reason where there are none), the image and the
@@ -1204,7 +1204,7 @@ eight headings. It started here and now holds product-wide — the prop is gone 
 (`docs/internal/frontend/design-system.md` §14). The `?` stays: it is the one mark on those headers
 that does something.
 - The Images page is `app/(dashboard)/docker/images/page.tsx` over `images-page.tsx`, drawn as the
-  Containers page is since 0.9.3 (no band, no frame): Docker's identity line (how many images, the
+  Containers page is since 0.9.22 (no band, no frame): Docker's identity line (how many images, the
   layers' size, how many are in use and untagged; the registry's verdict narrowing the list to what
   has an update; Pull as its command and Build behind the menu), then the list, which is the page.
   `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
@@ -1264,7 +1264,7 @@ that does something.
   stopped container was made from; the server refuses a forced removal itself (409 `in_use`) while
   any container, running or not, was made from the image. A pull from an image's page follows the
   tag to the image it points at afterwards.
-- `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.3 (no band, no
+- `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.22 (no band, no
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
   is the page. `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
@@ -1318,7 +1318,7 @@ that does something.
   there without `-p` starts a second copy); and how many of its services run only
   while some do not, a scaled service counted once, against its services even where the server, with
   no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
-  to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.3, a container's Overview's
+  to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.22, a container's Overview's
   family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
   containers socket — the service as its image's product, the name the button that opens its
   container, its state read with the event log (out of memory, crashed or stopped by the exit status
@@ -1350,7 +1350,7 @@ that does something.
   the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
   `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
-  - the Compose tab (`stack-compose-tab.tsx`, 0.9.3), one workbench in place of the three tabs it
+  - the Compose tab (`stack-compose-tab.tsx`, 0.9.22), one workbench in place of the three tabs it
     was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a
     strip of *File · Preview · History* with the view's verbs at its end, each view taking the
     window under it. `?tab=preview` and `?tab=history` still land on their views. Its views:
@@ -1389,9 +1389,9 @@ that does something.
     file differs from the one on disk now, the digests running just before, and *Restore*, which puts
     that file into File as a draft opened on its diff — asking first where it would replace an unsaved
     edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
-    (0.9.3): the rail's hashes say when the file changed. A record made from outside the roots says
+    (0.9.22): the rail's hashes say when the file changed. A record made from outside the roots says
     its file is withheld;
-  - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.3), the container's own
+  - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.22), the container's own
     (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
     counting the hour's disruptions in amber. Output's source picker is **All services**
     (`stack:<name>`: every container merged by time, exited ones included, each line under its service
@@ -1440,7 +1440,7 @@ that does something.
   whole in a title, a port's reasoning on its row), so every row is one height and nothing scrolls
   sideways at any width — and the containers of its compose
   project, or of its own networks, as a live table (`container-company.tsx`). The overview is
-  `container-overview.tsx`. Since 0.9.3 there is no picture of how it is reached and what it keeps
+  `container-overview.tsx`. Since 0.9.22 there is no picture of how it is reached and what it keeps
   (the operator: no illustrations), no "how it runs" block (Configuration says it), and no rail: the
   page is the container alone, Page `fill="workspace"`, its views the whole width under the
   identity line. Overview, Usage and Environment read in the page's gutter; Logs, Storage,
@@ -1520,7 +1520,7 @@ that does something.
   path onto a volume (a file is refused, with the reason). A running database's files are named in
   one quiet line over the listing. With nothing mounted the tab says
   so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
-  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.3) is a workbench drawn as a deployment's Logs page: one
+  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.22) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
   stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events
@@ -1539,7 +1539,7 @@ that does something.
   *Output around this*, History on the minute either side on this container until another source is
   picked, its label dated when it is not today's; an empty record says where it starts rather than
   "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
-  (`container-configuration.tsx`, since 0.9.3 also what was the Inspect tab; `?tab=inspect` opens its
+  (`container-configuration.tsx`, since 0.9.22 also what was the Inspect tab; `?tab=inspect` opens its
   Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
   masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
   container, the specification for a standalone one (administrators only). *Settings*

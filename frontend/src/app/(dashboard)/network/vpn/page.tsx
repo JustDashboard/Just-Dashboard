@@ -59,7 +59,7 @@ import { VPNLog } from "@/components/network/vpn/vpn-log"
  * - **WireGuard**, the one the dashboard runs: each tunnel's line (who is
  *   online, its network, its port, Add a device) with its peers straight
  *   under it — the devices that dial in and the sites it joins, each with
- *   when it was last heard (a wiring picture until 0.9.3, #721) — and whether
+ *   when it was last heard (a wiring picture until 0.9.22, #721) — and whether
  *   its clients' internet leaves through here; then the tunnels removed from
  *   here. A tunnel's record is its own page (`/network/vpn/<name>`). A server
  *   with no tunnel opens on the one-step setup; one without the tools on their

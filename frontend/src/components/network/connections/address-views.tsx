@@ -59,7 +59,7 @@ const endpoint = (addr: string, port: number) =>
  * transports and the far end's ports, this server with the ports it was
  * reached on and the states of its sockets, and the programs holding them.
  * It is what the summary folded of the address, which the list's row once
- * carried as a third and fourth line. A wiring picture until 0.9.3 (#721).
+ * carried as a third and fourth line. A wiring picture until 0.9.22 (#721).
  *
  * Every role reads this; it is all a role without the detail's capability
  * has of the address.

@@ -643,7 +643,7 @@ export function imageKey(id: string) {
 /**
  * The views of an image's page, in the strip's order; the first needs no
  * saying in an address. Layers and History were two views of the same steps
- * until 0.9.3, and Containers a view of what the Overview now says, so their
+ * until 0.9.22, and Containers a view of what the Overview now says, so their
  * old addresses land where those went (`?tab=history` on every step, which the
  * page reads from the address itself).
  */

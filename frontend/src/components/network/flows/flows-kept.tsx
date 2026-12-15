@@ -16,7 +16,7 @@ import type { FlowAnchor } from "@/components/network/flows/views"
  * identity line's, and what the latest sample read is its own view.
  *
  * A wiring picture of the sources, the recorder and what it keeps opened
- * every view until 0.9.3 (#721). The three names are known before anything
+ * every view until 0.9.22 (#721). The three names are known before anything
  * is read, so the lines wait under them at their own height.
  */
 export function FlowsKept({

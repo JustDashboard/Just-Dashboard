@@ -41,7 +41,7 @@ const SHOWN_MEMBERS = 4
  * server of a pool with the check's reading of it, or the program holding the
  * socket the site points at, marked as the product it is.
  *
- * Until 0.9.3 it was drawn as a wiring picture (#721), the same steps as
+ * Until 0.9.22 it was drawn as a wiring picture (#721), the same steps as
  * nodes with pulses down the wires between them. What the wires said — a
  * server that refuses, a certificate in its last weeks, an engine that is
  * stopped — is each line's own colour and words now.

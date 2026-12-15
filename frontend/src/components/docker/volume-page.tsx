@@ -42,7 +42,7 @@ import { decodeSegment } from "@/lib/route-params"
 
 /**
  * Every view a volume's page has, in the strip's order. `mounts` and
- * `backups` are not drawn: they were views of their own until 0.9.3 and are
+ * `backups` are not drawn: they were views of their own until 0.9.22 and are
  * now sections of the Overview, so an old link to either lands there.
  */
 const VIEWS = ["overview", "files", "configuration", "mounts", "backups"] as const

@@ -22,7 +22,7 @@ const DRAWN = 5
  * answers). Every end that is a thing with a page opens it; a namespace opens
  * on its own page, and the address opens the device's own Addresses.
  *
- * A wiring picture with the device in the middle stood here until 0.9.3
+ * A wiring picture with the device in the middle stood here until 0.9.22
  * (#721); the device's in and out are the chart under it.
  */
 export function DeviceEnds({

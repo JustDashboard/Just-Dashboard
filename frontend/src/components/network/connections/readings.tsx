@@ -23,7 +23,7 @@ const PROGRAMS = 5
 
 /**
  * Where the callers are and what they reached, said as lines (#721; a wiring
- * picture until 0.9.3). Each place — the internet, the tailnet, the local
+ * picture until 0.9.22). Each place — the internet, the tailnet, the local
  * networks — is a line with how many addresses and sockets it holds, its
  * busiest addresses, and its count over every read since the page opened
  * (the backend keeps no history of connections, and a count that is only

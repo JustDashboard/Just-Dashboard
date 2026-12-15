@@ -226,7 +226,7 @@ at the operator's request: a volume's card said "1 container" and not which, so 
 volume is opened with took a click, and "which is largest, unmounted or not backed up" is asked of a
 column. A row that opens a page but is read down its columns is a table of readings with a
 destination on its name, as Processes, Packages and Services are, and it kept its frame (§2) until
-0.9.3, when the table became the page as the Containers list is (`docker/volume-list.tsx`: one
+0.9.22, when the table became the page as the Containers list is (`docker/volume-list.tsx`: one
 column template, no frame, its heading held to the sheet's top, a phone's rows drawn down).
 The images were cards from 2026-09-23 and became a table again on 2026-10-08
 at the operator's request, on the Processes, Packages and Services tables' precedent: a row that
@@ -310,7 +310,7 @@ one holds the memory — and six cards put each reading in a different place and
 read down. So the services are one framed table (`docker/stack-services-table.tsx`): fixed columns
 for state, CPU (the last hour beside this second's share), memory (against the limit, amber past
 85%) and ports, the service taking what is left, and the compose verbs in a `DimActions` column
-(the network column went with the Overview in 0.9.3). The row still opens its container through
+(the network column went with the Overview in 0.9.22). The row still opens its container through
 `onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
 answers the pointer with the row wash (§16). In a column narrower than `TABLE_WIDTH` (64rem: the fixed columns and room
 for a name) the same row is drawn down instead of across with nothing dropped, chosen once by

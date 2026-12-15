@@ -87,7 +87,7 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 /**
  * Every view a stack's page has, in the strip's order, then the addresses it
- * had before 0.9.3: Services is the Overview now, and Deploy preview and
+ * had before 0.9.22: Services is the Overview now, and Deploy preview and
  * History are views of Compose, so an old link lands on them there.
  */
 const VIEWS = ["overview", "logs", "files", "compose", "services", "preview", "history"] as const

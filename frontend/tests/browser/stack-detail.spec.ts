@@ -447,7 +447,7 @@ test("on a phone every service's row is one height, however many figures it has"
 
 test("at 1440 the services are a table drawn across, every name whole", async ({ page }) => {
   await mockStackDetail(page)
-  // With no rail beside it (0.9.3) a 1440 window leaves the table its column.
+  // With no rail beside it (0.9.22) a 1440 window leaves the table its column.
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/stacks/shop")
 
@@ -1344,7 +1344,7 @@ test("the dashboard run under another name is read-only from its first read", as
           container: "b1",
           state: "running",
           status: "Up 2 hours",
-          image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.3",
+          image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.22",
           ports: [],
         },
       ],

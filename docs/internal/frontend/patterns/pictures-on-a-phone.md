@@ -9,12 +9,12 @@ chain, one of the two diagrams that stay, is laid by hand in `deploy/project-wir
 
 ## What the rule was
 
-From 0.9.0 until 0.9.3 one rule drew every picture below `lg`, in place of six hand-laid ones: each
+From 0.9.0 until 0.9.22 one rule drew every picture below `lg`, in place of six hand-laid ones: each
 lane shrank to a centred row of small marks, the hub kept its words between the rows, the lines ran
 down from centre to centre, and a `+N` tile (`MoreTile` (removed)) stood for what did not fit. A
 picture whose nodes no list on the page named kept its words instead, as stacked lanes with no
 lines. `WireFlow` (removed) drew both forms and `WireMarks` (removed) drew the marks form for a
-hand-laid picture. They were deleted in 0.9.3, when nothing drew a picture any more.
+hand-laid picture. They were deleted in 0.9.22, when nothing drew a picture any more.
 
 ## Mono values wrap at their separators
 

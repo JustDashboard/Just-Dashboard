@@ -24,7 +24,7 @@ import {
  * table; what a service alone says is whether the outside reached it.
  *
  * A wiring picture of the sources, the internet and the services stood here
- * until 0.9.3 (#721). While the sources load one line waits, the shape the
+ * until 0.9.22 (#721). While the sources load one line waits, the shape the
  * section most often has.
  */
 export function ExternalServices({

@@ -153,7 +153,7 @@ export function ForwardingSettings({
  * What needs forwarding, as one sentence over the switches: each thing on
  * this server that stops reaching beyond it without the setting, as the
  * product it is, with the families it needs. A wiring picture of each
- * family arriving and passing on stood here until 0.9.3 (#721); what each
+ * family arriving and passing on stood here until 0.9.22 (#721); what each
  * family is doing is now its row's second line.
  */
 function NeededBy({ forwarding }: { forwarding: NetworkForwarding }) {

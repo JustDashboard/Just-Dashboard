@@ -464,7 +464,7 @@ function NetworkHead({
   const bridged = network.driver === "bridge" || network.driver === "overlay"
   const project = owner.kind === "compose" ? owner.project : undefined
   // What acts on it next, for the reader who points at who made it: the
-  // Configuration list said it as a sentence until 0.9.3.
+  // Configuration list said it as a sentence until 0.9.22.
   const next = ownerConsequence(network.owner)
 
   const verbs: Verb[] = []

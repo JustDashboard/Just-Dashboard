@@ -261,7 +261,7 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   const answering = decision.locator("[data-answers]")
   const answer = page.locator('[data-slot="route-answer"]')
   // With nothing asked the rules answer for this browser: the rule that carries its replies
-  // says so at its end (the rules were wired to their tables in a picture until 0.9.3, #721).
+  // says so at its end (the rules were wired to their tables in a picture until 0.9.22, #721).
   await expect(answer).toContainText("Your replies to 100.110.34.9 leave on tailscale0")
   await expect(answering).toHaveCount(1)
   await expect(answering).toContainText("your replies (inferred)")
@@ -500,7 +500,7 @@ test("a switch something needs is locked, a sentence says by what, and its row c
   await expect(rows).toHaveCount(2)
   await expect(page.getByRole("switch", { name: "IPv4 forwarding" })).toBeDisabled()
   // What it carries is each family's reading on its row, and what needs it a sentence (a
-  // wiring picture until 0.9.3, #721).
+  // wiring picture until 0.9.22, #721).
   await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
   const reading = page.locator('[data-slot="forwarding-reading"]').first()
   await expect(reading).toContainText("Forwarding traffic")

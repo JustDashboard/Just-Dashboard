@@ -668,7 +668,7 @@ test("the firewall page opens on its defaults and offers the controls that set t
   await page.keyboard.press("Escape")
   await expect(page.getByRole("row").filter({ hasText: "repeat offender" })).toBeVisible()
 
-  // The inbound path was a picture of the rules folded by where they lead until 0.9.3 (#721);
+  // The inbound path was a picture of the rules folded by where they lead until 0.9.22 (#721);
   // the rule list says each port admitted and ends on the default for everything else.
   await expect(page.locator("[data-slot=firewall-picture], [data-slot=wire-flow]")).toHaveCount(0)
   await expect(page.getByRole("row").filter({ hasText: "22" }).first()).toBeVisible()

@@ -247,7 +247,7 @@ periods — `settings/shutdown.ts`) and the health-check editor; Settings → St
 protected volume's backup standing (`settings/volume-backup.ts`). The Runtime page's service cards carry the
 container's own Start, Stop, Restart and Pause/Resume verbs, every published port with its scope
 (`runtime-ports.tsx`); the card itself and **Open in Docker** lead to the container's page for
-everything else about it (its Details panel, a second copy of that page's facts, went in 0.9.3). The Console tab
+everything else about it (its Details panel, a second copy of that page's facts, went in 0.9.22). The Console tab
 (`components/deploy/project-console.tsx`) embeds the Docker exec pane on the live release container
 for every non-game deployment, using automatic shell detection and the image's user, without
 `cmd` or `user` overrides (`console-session.ts`). Its toolbar contains only Terminal actions and

@@ -1092,7 +1092,7 @@ test("the identity line is where it will stay while the list is read", async ({ 
 test("the list says who reaches what, a database the internet reaches in red", async ({ page }) => {
   await mockHost(page)
   await page.goto("/proxy/ports")
-  // Each network wired to what listens there was a picture until 0.9.3 (#721); the reach
+  // Each network wired to what listens there was a picture until 0.9.22 (#721); the reach
   // column and its chips say it.
   await expect(page.locator("[data-slot='ports-picture'], [data-slot='wire-flow']")).toHaveCount(0)
   const redis = rowsOf(page).filter({ hasText: "redis-server" })
@@ -1215,7 +1215,7 @@ test("a port's page: its views in the address, the list beside it, and the next 
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("0.0.0.0, ::")).toBeVisible()
   await expect(identity.getByText("Every interface")).toHaveClass(/text-warning/)
-  // The way to the port was a picture until 0.9.3 (#721); Reach says where it answers.
+  // The way to the port was a picture until 0.9.22 (#721); Reach says where it answers.
   await expect(page.locator("[data-slot='port-path']")).toHaveCount(0)
   await expect(page.getByText("Where it answers")).toBeVisible()
 

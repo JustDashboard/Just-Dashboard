@@ -962,14 +962,14 @@ them as one:
 The redactions below `system.admin` (a container's environment in `handleContainerInspect`, the
 dashboard's own environment on the process page) raise the cost of reading a secret off a page. They do
 not keep it from a role, and must not be described as if they did. A variable is hidden by its name or,
-since 0.9.3, by its value whatever the name, read as a command line holding a credential
+since 0.9.22, by its value whatever the name, read as a command line holding a credential
 (`dockerx.IsSecretEnv`: a URL's password in `REDIS_URL` or a broker's address, `REDIS_ARGS=--requirepass
 x`, `JAVA_OPTS=-D…password=x`, a JSON value's password field); the container's raw inspect and its replacement specification hide the same ones. The
 same handler's `imageEnv` (which variables the image set to the same value) is computed from the real
 values before redaction, and below `system.admin` never names a variable it hid (`KeysNotRedacted`), so it
 says nothing about a hidden value.
 
-Since 0.9.3 the same readers get command lines and labels the same way, with the same placeholder
+Since 0.9.22 the same readers get command lines and labels the same way, with the same placeholder
 (`dockerx.RedactedEnvValue`), from one file of rules (`dockerx/redact_command.go`):
 
 - **Command lines.** A command line is a container's command, entrypoint, arguments and health check,
@@ -1050,7 +1050,7 @@ promise.
    only inside roots the operator names for it, which means file roots per role instead of one
    `JD_FILE_ROOTS`.
 4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config` (since
-   0.9.3 read through `files.Read`, so inside `JD_FILE_ROOTS` like any other file, as are the
+   0.9.22 read through `files.Read`, so inside `JD_FILE_ROOTS` like any other file, as are the
    stack's other files a deploy's preview diffs, a recorded one left out once outside them), a
    deployment run's log, the Git and Logs pages within their own roots, and a backup download each
    return what a file holds without going through the Files routes. Each needs the same answer, or

@@ -6,7 +6,7 @@ import { risen } from "./risen"
 /**
  * The Protection page as the overhaul left it: it opens on its identity line
  * and the connection table's reading rather than on four tiles (a wiring
- * picture stood there until 0.9.3, #721), its views are in the address, a row
+ * picture stood there until 0.9.22, #721), its views are in the address, a row
  * is one height whatever it carries, the page has its shape before its read
  * lands, and nothing it could do was lost on the way. What its forms send is
  * checked in `network-gateway.spec.ts`, beside the gateway's.

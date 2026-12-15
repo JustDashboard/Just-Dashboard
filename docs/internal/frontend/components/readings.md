@@ -50,7 +50,7 @@ once the reading is past a line; `success` is not a reading's worry and draws as
 **States.** Every state is one height: the third line holds its place with no hint, and a reading
 that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place.
 The reading and its detail are each held to one line of their own type (`h-[1.375em]`, since
-0.9.3): an address in the mono face sat on its own baseline and grew a line a pixel, so what a row
+0.9.22): an address in the mono face sat on its own baseline and grew a line a pixel, so what a row
 holds is cut at its end rather than making the line taller. Anything set inline in a row (the
 Overview's core bars) is held to the words' height. A reading with no line across its window yet
 (a host that has just started sampling, a limit with no history) puts `ReadingLevel` where the

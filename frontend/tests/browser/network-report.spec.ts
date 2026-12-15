@@ -52,7 +52,7 @@ test("an IPv6-only browser sees IPv6 decisions and asks the kernel with read acc
     await json(route, { ...ipv6.clientPath, family: "inet6", table: 254 })
   })
   await page.goto("/network/routing")
-  // The rule that answers is the lit row of the rules, as the picture lit it until 0.9.3.
+  // The rule that answers is the lit row of the rules, as the picture lit it until 0.9.22.
   const answering = page.locator("[data-answers]")
   await expect(answering).toContainText("32766")
   await expect(answering).toContainText("your replies (inferred)")

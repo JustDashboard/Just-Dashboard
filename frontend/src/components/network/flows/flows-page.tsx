@@ -66,7 +66,7 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * sections of sentences and five-line table cells. It opens on the recorder
  * itself now — how it stands, since when, how often and for how long — and
  * what it keeps, as three lines (`flows-kept.tsx`; a wiring picture of what
- * it samples and keeps until 0.9.3, #721). With the recorder off and nothing
+ * it samples and keeps until 0.9.22, #721). With the recorder off and nothing
  * kept, those lines, one sentence and Start recording are the page.
  * With a record, the day and its two filters are the table's toolbar, a
  * socket hour is one line with the chosen one read out under the table, the

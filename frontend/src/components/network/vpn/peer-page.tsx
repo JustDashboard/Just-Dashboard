@@ -57,7 +57,7 @@ const VIEW = "pt-6"
 /**
  * One WireGuard peer, as a place of its own.
  *
- * It was a sheet over its tunnel until 0.9.3: whether it is connected, its
+ * It was a sheet over its tunnel until 0.9.22: whether it is connected, its
  * configuration and QR code, its traffic, budget and history, and its edit
  * and removal, all in a drawer's width over a picture nobody could read
  * behind it, and with no address to send anybody. A peer is a destination

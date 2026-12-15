@@ -291,7 +291,7 @@ test("a Caddy certificate's page says who serves it and offers Delete once nothi
     "href",
     "/deploy/3",
   )
-  // Who serves it is the Used by detail's link (a picture until 0.9.3, #721).
+  // Who serves it is the Used by detail's link (a picture until 0.9.22, #721).
   await expect(page.getByRole("link", { name: "shop · production" })).toHaveCount(2)
 
   await page.goto("/proxy/certificates/old.example.com")

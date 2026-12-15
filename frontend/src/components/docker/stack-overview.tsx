@@ -79,7 +79,7 @@ const LIVE_WAIT_MS = 5_000
  * happened to it. A container's Overview reads in the same family since
  * #696 (`container-overview.tsx`).
  *
- * It replaced the Services view (0.9.3): the `StackUsageBand` of
+ * It replaced the Services view (0.9.22): the `StackUsageBand` of
  * `BarReading`s, retired with them, is two reading lines; the wiring picture
  * of ports, services and networks (`StackMap`) is the Ports and Networks
  * tables, no illustrations being wanted; the framed table lost its footer.

@@ -183,8 +183,8 @@ taking a frame:
   one box on a page of hairlines, and the decision's sentence had sat in the section head's status
   slot at the page's 16px, louder than the head itself. Runtime's, Databases' and Automation's
   followed with the rest of the settings pages; all of these went on 14 Dec 2026. The firewall's inbound path
-  stood on the same ground from 0.7.1 until it went in 0.9.3 (`network/firewall-picture.tsx` (removed), #721).
-  The overview's picture of the ways onto the machine and sshd's doors went in 0.9.3; the overview's
+  stood on the same ground from 0.7.1 until it went in 0.9.22 (`network/firewall-picture.tsx` (removed), #721).
+  The overview's picture of the ways onto the machine and sshd's doors went in 0.9.22; the overview's
   layers are the framed Protection table now, and sshd's ways in are a framed table too. The
   preview beside it is the
   Overview's one framed block, a tile that *is* the website. Past the pictures, the build console
@@ -285,7 +285,7 @@ size as a figure, in, Fit, tidy), the inspector's toggle and full screen floatin
 the keys as caps at the foot of the inspector, and no minimap. Below the width where a side column
 lies over the work each is one pane with a `PaneBar` (`patterns/keyboard-and-place.md`).
 
-**A picture of things wired through one hub was `WireFlow` (removed)** from 0.8.7 until 0.9.3: a
+**A picture of things wired through one hub was `WireFlow` (removed)** from 0.8.7 until 0.9.22: a
 column of things, a hub, a column of things, a line from each to the hub, drawn from data with a
 `loading` shape that held the page still and a phone form of marks (`WireMarks` (removed)). Every
 page that drew one lost it under issue #721, and the parts were deleted once nothing drew them; the

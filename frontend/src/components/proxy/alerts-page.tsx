@@ -91,7 +91,7 @@ import { engineProduct } from "@/components/proxy/marks"
  * and who is told — with Add rule as its command, then what the rules watch,
  * a reading line an area — certificates as Let's Encrypt, the engine as
  * itself, upstreams, sites and watched endpoints — each in the colour of what
- * it carries (a wiring picture until 0.9.3, #721). Under it what is firing now, because
+ * it carries (a wiring picture until 0.9.22, #721). Under it what is firing now, because
  * that is what a reader comes for, then the rules as cards that open their
  * form; beside them what was told lately and a test per channel. A rule is
  * edited in a sheet, so the page behind it stays as it was.
@@ -433,7 +433,7 @@ export function AlertsPage() {
               <span className="numeric">
                 {told === 0 ? "telling nobody yet" : `telling ${plural(told, "channel")}`}
               </span>
-              {/* The server's half of the picture that stood here until 0.9.3 (#721). */}
+              {/* The server's half of the picture that stood here until 0.9.22 (#721). */}
               <span className="numeric">checks every {every} min</span>
             </>
           )

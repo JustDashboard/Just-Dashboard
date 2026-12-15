@@ -253,7 +253,7 @@ test("a row opens the certificate's page, with the sheet's contents as views", a
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity).toContainText("wide.example.com")
   await expect(identity).toContainText("60d left")
-  // Who signed it and who serves it were a picture until 0.9.3 (#721): the issuer is on the
+  // Who signed it and who serves it were a picture until 0.9.22 (#721): the issuer is on the
   // line, and Used by names each site and stream as a link.
   await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   await expect(page.getByRole("link", { name: "a.wide.example.com", exact: true })).toBeVisible()

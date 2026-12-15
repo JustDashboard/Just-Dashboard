@@ -4,6 +4,47 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.22 — 15 December 2026
+
+**Docker details, backup checks and security history**
+
+Inspect containers, images, volumes, networks and stacks on their own pages. Try a backup destination before saving a job and see which sign-ins failed even on servers without lastb.
+
+### Added
+
+- Share a container’s local port on the tailnet
+  - A port published on 127.0.0.1 can be shared with your tailnet.
+- Try a backup destination before saving the job
+  - Set up a job in three steps. The dashboard checks the settings and explains what needs to change if the job cannot run.
+- Search a repository’s branches and tags
+  - The search covers local branches, remote branches and tags.
+- Inspect bans, alerts and login history
+  - Open a fail2ban jail to see its bans or switch to the journal. Upgrade the CrowdSec hub, read Suricata rules and end a session that has no process. Where lastb is missing, the dashboard looks for failed sign-ins in the journal or authentication log.
+
+### Changed
+
+- Before going back to 0.9.21 or earlier, confirm or restore any pending SSH change
+  - Use scripts/manage.sh rollback after you confirm or restore the change in the dashboard. SSH settings now live in 00-just-dashboard.conf. Rollback moves them back to 99-just-dashboard.conf for the older version. It stops if an SSH change is still open or the move would change the settings sshd uses.
+- Inspect Docker resources on pages of their own
+  - Containers, stacks, volumes, images and networks have dedicated views. Reclaim space from the lists. Compose actions use the stack’s project name, files and environment files and refuse to change the dashboard’s own stack.
+- Read details directly on the page
+  - Open a VPN peer, network namespace, preview or DNS record by its own address. GitHub repositories, Remote Desktop and the proxy overview put the current state and actions first. Backups and Security open on the records and findings that used to sit below a diagram.
+- Node deployments leave development tools out of the runtime image where possible
+  - The recipe uses standalone output for ordinary Next.js starts and keeps tools needed by start commands such as migrations.
+
+### Fixed
+
+- Use the words on a button or link to activate it by voice
+  - Accessible names now include the visible labels. Views keep their place as data arrives.
+- See job output even when a job ends immediately
+  - A fast job could finish before the console knew to read its output. The console now sees the start of the job even in that case.
+- A restore from the hub keeps its project name
+  - A second request during a restore could mistake the project for an unrelated one and suggest deleting it.
+- Unexpected output from ss no longer takes down the dashboard
+  - Only the affected socket reading fails.
+- Terminal changes take effect in the order you made them
+  - When you change a tmux session option twice in quick succession, the last value wins.
+
 ## 0.9.21 — 6 December 2026
 
 **Reboots are noticed again, and restore tests without Docker are not failures**

@@ -39,7 +39,7 @@ const COMMIT_ROW = "h-14"
  * Branches and Commits as one workbench, the way Local Git draws a
  * checkout's history beside its branches: the branches as a side column the
  * reader can widen, the picked branch's history beside it. They were two
- * views until 0.9.3, and the Commits view picked its branch from a select
+ * views until 0.9.22, and the Commits view picked its branch from a select
  * that said nothing of the branches themselves.
  *
  * The picked branch is the address's `?branch=` (the default branch without

@@ -25,7 +25,7 @@ import (
 // together with nothing ordering them, then raced whichever of them settled
 // it: each read is unordered with the other's write, whichever runs first, so
 // under -race the unsettled client is reported every time (the race gate
-// failed 0.9.3's stack tests on Events). Settled in api, before any request
+// failed 0.9.22's stack tests on Events). Settled in api, before any request
 // is handed the client, there is nothing left to race.
 func TestTheFirstRequestsOnAFreshClientDoNotRaceItsVersion(t *testing.T) {
 	engine := versionEngine(t, nil)

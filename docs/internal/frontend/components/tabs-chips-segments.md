@@ -186,7 +186,7 @@ certificate sources sat flush on the first certificate (PGP-06). On a phone the 
 the chip instead. It scrolls sideways only (`overflow-y: hidden`): under a finger a chip's 44px press
 box reaches 8px past its 28px face, and a strip that scrolled both ways moved up and down under a
 thumb swiping it along. The strip clipped that reach but still held the part below as content (36px
-of scroller showing 28, until 0.9.3), so a chip pressed only as its face. Under a finger the strip
+of scroller showing 28, until 0.9.22), so a chip pressed only as its face. Under a finger the strip
 now makes the room itself, at every width: 8px of padding above and below, 16px taken back by its top
 margin only (so a `space-y` stack's gap below it stays its own, PGP-06), and drawn 8px lower
 (`top`). It is its line in the layout, where it was (a strip that wraps from `sm` too), and every

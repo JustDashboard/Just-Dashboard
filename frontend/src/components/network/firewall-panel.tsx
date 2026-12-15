@@ -104,7 +104,7 @@ type PanelProps = {
  * one settings section whose edits are staged and saved together by the page's one save bar; how
  * the host is filtered; what was changed from here; and the firewall's own log.
  *
- * Seven tiles stood under a picture of the inbound path (gone in 0.9.3, #721:
+ * Seven tiles stood under a picture of the inbound path (gone in 0.9.22, #721:
  * the Rules table says the same ports in the order they are read). The rule
  * count is the identity's allow and deny; the three defaults are the
  * Defaults section; and the three counts from the log are its two lines.

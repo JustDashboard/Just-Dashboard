@@ -331,7 +331,7 @@ test("the page opens on the host rather than tiles, and its verdict and domain c
   await expect(table.getByText("links.batch", { exact: true })).toBeVisible()
   await verdict.click()
 
-  // Where the saved configuration goes was a wiring picture until 0.9.3 (#721); the
+  // Where the saved configuration goes was a wiring picture until 0.9.22 (#721); the
   // domains are the table's chips.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   await table.getByRole("button", { name: /^Kernel \d+$/ }).click()

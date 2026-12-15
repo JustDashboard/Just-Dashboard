@@ -58,7 +58,7 @@ import {
  * It opens on the server's line — its sockets, how many addresses hold them
  * and how many of those are from the internet — and where the callers are
  * and what they reached, as lines (`connections/readings.tsx`; a wiring
- * picture until 0.9.3, #721). Four tiles stood there until 0.8.7, every one
+ * picture until 0.9.22, #721). Four tiles stood there until 0.8.7, every one
  * a figure the page already said: the list's count, the "From the internet"
  * chip.
  *

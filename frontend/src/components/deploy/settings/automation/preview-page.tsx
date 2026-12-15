@@ -43,7 +43,7 @@ import {
  * the address it answers at, and its runs, each opening its run page. A
  * preview stopped for isolation says why as the thing to act on.
  *
- * It was a sheet over the Automation settings until 0.9.3, with no address
+ * It was a sheet over the Automation settings until 0.9.22, with no address
  * to send anybody. It is a page in the project's frame now, with the way back
  * to Automation, and from `xl` the project's other previews beside it as a
  * rail, so the next one is one press away. On a phone it is the one pane.

@@ -24,7 +24,7 @@ import type {
 
 /**
  * The views the strip draws, in its order. Branches and Commits were two
- * views until 0.9.3 and are one workbench now (the branches beside the
+ * views until 0.9.22 and are one workbench now (the branches beside the
  * history of the one picked), and Collaborators became Access, where who
  * else reaches the repository sits beside what you may do there.
  */
@@ -39,7 +39,7 @@ export const REPO_TABS = [
 ] as const
 export type RepoTab = (typeof REPO_TABS)[number]
 
-/** The views an address may still name from before 0.9.3, and where each went. */
+/** The views an address may still name from before 0.9.22, and where each went. */
 export const REPO_TAB_MOVED = { branches: "commits", collaborators: "access" } as const
 type MovedTab = keyof typeof REPO_TAB_MOVED
 
@@ -671,7 +671,7 @@ export function runVerbs(run: Pick<GitHubRun, "status" | "conclusion">): {
 /**
  * Why the picked workflow's head has no **Run**, as a quiet word and the
  * reason behind it. A workflow switched off on GitHub runs on nothing, so it
- * says so; it read "Runs on its triggers" until 0.9.3.
+ * says so; it read "Runs on its triggers" until 0.9.22.
  */
 export function workflowNoRun(workflow: Pick<GitHubWorkflow, "state" | "dispatch">): {
   word: string
@@ -805,7 +805,7 @@ export function labelColour(color: string | undefined): string | undefined {
  * A branch name the backend takes (`githubrepos.ValidBranchName`, git's
  * `check-ref-format` rules for a branch), said in one line before Create
  * rather than as the server's refusal after it. It held only some of them
- * until 0.9.3, so `.hidden`, `a/.b`, `x.lock/y`, `HEAD` and `refs/heads/x`
+ * until 0.9.22, so `.hidden`, `a/.b`, `x.lock/y`, `HEAD` and `refs/heads/x`
  * were offered and then refused.
  */
 export function branchProblem(name: string): string | undefined {

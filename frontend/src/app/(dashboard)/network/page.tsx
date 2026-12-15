@@ -82,7 +82,7 @@ const FIRST_VISIT: Shape = { outside: 3, inside: 3, facts: 36 }
  * quarter of an hour as a chart whose selection lists the devices that
  * carried it; and each family's way out.
  *
- * The topology was a wiring picture until 0.9.3 (#721): the same facts on
+ * The topology was a wiring picture until 0.9.22 (#721): the same facts on
  * nodes joined by wires that moved with each device's bytes.
  *
  * The overview is read every fifteen seconds and the throughput every two, so

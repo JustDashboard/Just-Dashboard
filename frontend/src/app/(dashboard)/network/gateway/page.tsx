@@ -65,7 +65,7 @@ const FIRST_VISIT: Shape = { forwards: 2, nat: 1 }
  * lit cards into Proxy & TLS, where their engine lives.
  *
  * It opened on a block of sentences about policy, then a picture of each
- * forward and NAT entry wired through this server (until 0.9.3, #721: the
+ * forward and NAT entry wired through this server (until 0.9.22, #721: the
  * cards say the same port, target and way out), and under it stood four
  * tiles and a paragraph about counters. The sentences are behind the
  * admission word and each row's state word; the tiles' figures are the

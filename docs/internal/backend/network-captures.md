@@ -10,7 +10,7 @@ a page of its own, `/network/captures/[id]` (`capture-page.tsx`, on the process 
 the list as a rail from `xl`): its identity line carries **Download PCAP** once there is an
 artifact, **Stop capture** while it runs, and Export redacted support and Delete behind the menu;
 **Overview** reads the interface, the filter and the file as three reading lines
-(`capture-readings.tsx`; a wiring picture until 0.9.3), with the related saved run under it; **Facts**
+(`capture-readings.tsx`; a wiring picture until 0.9.22), with the related saved run under it; **Facts**
 holds the whole record, its limitations and the native summary. The old `?capture=<id>` address is
 replaced with the capture's page. The existing quick packet summary remains in Tools and does not
 retain a PCAP; its

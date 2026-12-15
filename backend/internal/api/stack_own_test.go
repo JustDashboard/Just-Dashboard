@@ -238,7 +238,7 @@ func TestTheDashboardsOwnStackIsKnownUnderAnyName(t *testing.T) {
 		{name: "its backend's image from a registry, by digest", stack: "ops", own: true,
 			containers: []dockerx.Container{{ComposeStack: "ops", ComposeSvc: "backend", Image: "ghcr.io/example/just-dashboard-backend@sha256:abc"}}},
 		{name: "its backend's image at a tag", stack: "ops", own: true,
-			containers: []dockerx.Container{{ComposeStack: "ops", ComposeSvc: "backend", Image: "registry.example.com/just-dashboard-backend:0.9.3"}}},
+			containers: []dockerx.Container{{ComposeStack: "ops", ComposeSvc: "backend", Image: "registry.example.com/just-dashboard-backend:0.9.22"}}},
 		{name: "a name that only contains the image's", stack: "fork",
 			containers: []dockerx.Container{{ComposeStack: "fork", ComposeSvc: "backend", Image: "my-just-dashboard-backend-fork:1"}}},
 		{name: "the image under another service", stack: "tools",

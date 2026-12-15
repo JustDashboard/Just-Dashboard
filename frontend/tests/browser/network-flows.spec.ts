@@ -48,7 +48,7 @@ test("history stays opt-in: off and empty, the page is what recording would keep
     "Recording has not been enabled, so no contact or bandwidth conclusion can be drawn.",
   )
   // The lines say what would be kept, and nothing is given a figure (a wiring picture of what
-  // would be sampled and kept until 0.9.3, #721).
+  // would be sampled and kept until 0.9.22, #721).
   await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
   const kept = page.locator('[data-slot="flows-kept"]')
   await expect(kept).toContainText("a row for each socket and hour")

@@ -635,7 +635,7 @@ be serving. `EventStore.Timeline` is the environment's container events oldest f
 down interval, `start`, `unpause` and `health_status: healthy` close it; a `kill` whose signal ends a
 process, or an `oom`, is where the exit that follows it within thirty seconds began its downtime (a
 server stops taking connections when it is told to stop) and nothing on its own — until round 3 of
-0.9.3 any kill opened downtime, so a reload's HUP, or the kernel taking a worker the main process
+0.9.22 any kill opened downtime, so a reload's HUP, or the kernel taking a worker the main process
 starts again, read as the deployment down from that moment to its next start; a `destroy`
 while down keeps the release down until another of its containers starts, and an interval is clipped
 to its release's live span, so the old release's exit after a blue/green cutover is nobody's downtime

@@ -198,7 +198,7 @@ function statTiles(page: Page) {
   return page.locator("[data-slot=stat-tile]").count()
 }
 
-/** The wired picture of the link the page drew until 0.9.3: gone, its words are the sections'. */
+/** The wired picture of the link the page drew until 0.9.22: gone, its words are the sections'. */
 const picture = (page: Page) =>
   page.getByRole("group", { name: "How this server connects to just-dashboard.com" })
 

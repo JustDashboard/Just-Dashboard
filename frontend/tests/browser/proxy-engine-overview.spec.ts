@@ -2473,7 +2473,7 @@ for (const width of [1280, 390]) {
     await page.goto("/proxy")
 
     // The sites have landed and the cards wait for the check as their ghosts,
-    // one a card, so none changes places when it answers (0.9.3).
+    // one a card, so none changes places when it answers (0.9.22).
     const ghosts = page.locator("[data-slot=choice-list-skeleton] > li")
     await expect(ghosts).toHaveCount(3)
     await risen(page)

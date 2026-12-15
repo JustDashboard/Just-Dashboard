@@ -6,11 +6,11 @@ and are moved here verbatim, under a heading per page. They are history: a rule 
 disagree, the standard wins.
 
 
-## No wiring pictures (0.9.3, #721)
+## No wiring pictures (0.9.22, #721)
 
 On 13 Dec 2026 the operator settled that no page draws boxes joined by lines to say what connects to
 what ([`../standard.md`](../standard.md), *No illustrations*). Every picture the stories below
-describe went from the Network section in 0.9.3; each page opens on its identity line and its facts,
+describe went from the Network section in 0.9.22; each page opens on its identity line and its facts,
 and what a picture said that the page did not already say is a sentence, a run of reading lines or a
 table where it is read:
 
@@ -57,7 +57,7 @@ into, where it answers) drawn as one `WireFlow` picture rather than listed as fa
 forms as settings sections under one save bar. The namespace cards beside the list gave up the
 devices listed under each row for a count on the line; the devices are the namespace's page's.
 
-## A peer and a namespace (§15 pass 2, 0.9.3)
+## A peer and a namespace (§15 pass 2, 0.9.22)
 
 A VPN peer and a network namespace were the last two network items still opened in a side sheet
 (#724): the peer's held findings, configuration, a trend, a budget, edit and remove, the

@@ -37,7 +37,7 @@ export function EgressDecisions({ group }: { group: EgressGroup }) {
 /**
  * When the route itself was last chosen, and by whom. Not the newest record
  * under it, which may be a hold, a verify or a simulation. The wiring picture
- * said it on the group's node until 0.9.3 (#721); on the identity line it
+ * said it on the group's node until 0.9.22 (#721); on the identity line it
  * wrapped the facts under the name beside the rail and on a tablet.
  */
 function DecidedLine({ group }: { group: EgressGroup }) {

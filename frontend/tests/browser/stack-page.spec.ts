@@ -3,7 +3,7 @@ import { risen } from "./risen"
 import { DETAIL, STACK, mockStackDetail } from "./stack-detail-fixture"
 
 /**
- * The stack's page as a place of its own (0.9.3): no rail of the other stacks
+ * The stack's page as a place of its own (0.9.22): no rail of the other stacks
  * and no walk, the views in the address, the old addresses landing on the
  * views that took them in, and the workbenches held to the window. What each
  * view draws is `stack-detail.spec.ts`'s.

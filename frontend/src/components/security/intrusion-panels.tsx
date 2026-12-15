@@ -77,7 +77,7 @@ const LABELS: Record<IntrusionTab, string> = {
  * own; one that is not is a card among the engines with its way to install
  * it. The engines' logs are the Log view, a framed pane held to the window.
  *
- * Until 0.9.3 a picture stood under the line (the internet, this server and
+ * Until 0.9.22 a picture stood under the line (the internet, this server and
  * a tile per engine, two of them "not installed" placeholders) and the
  * merged list was a fourth view behind a tab. `?tab=blocked` lands on the
  * Overview, where that list is now the main table, and `?tab=jails` on

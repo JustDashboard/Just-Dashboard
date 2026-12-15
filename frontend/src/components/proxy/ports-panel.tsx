@@ -136,7 +136,7 @@ const header = <PageContext title="Listening ports" />
  * It opened on four tiles — listening, internet-facing, private networks,
  * dangerous services exposed — that the reach chips repeated one row down.
  * Their figures are the identity line's facts now, and the chips keep theirs.
- * Until 0.9.3 a picture stood between the line and the list, each network
+ * Until 0.9.22 a picture stood between the line and the list, each network
  * wired to the programs on it (#721); the reach column and its chips say the
  * same, a database the internet reaches in red there too.
  *
