@@ -108,7 +108,10 @@ and the open view, scrolling as a whole. There is no rail and no stacked scrolli
 
 - [ ] The route is the item's own, and every view is in `?tab=`.
 - [ ] `DetailPage` is the frame. There is no hand-written Workspace with Alt+↑ commands,
-      `Page fill="xl"` or a hand-made back link.
+      `Page fill="xl"` or a hand-made back link. The one exception is a page inside a project's
+      Settings (a preview environment, a domain's DNS record): the project's header and settings
+      navigation are its frame, so it wraps its grid in a `Workspace` with `stepCommands` and puts
+      `StepArrows` at the end of its `BackLink`'s line, the same parts `DetailPage` uses.
 - [ ] The rail is a `Rail`. It keeps the list page's `data-slot`, search, filters and order, and
       its rows are links on the view on screen.
 - [ ] The rail has a designed loading state (`RailGhosts`), an empty line and an error state.
