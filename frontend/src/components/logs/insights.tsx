@@ -448,9 +448,17 @@ function Readings({
       : "nothing to look at"
   // A press is named by the words its tile shows, in their order, then what
   // it does (WCAG 2.5.3): "Show only the errors" over "Errors 12" was not
-  // found by a person who says what they see.
+  // found by a person who says what they see. The press lies over its tile,
+  // which is hidden behind it, so the trend is named here or it is lost.
   const said = (label: string, out: boolean, count: number, hint: string) =>
-    [label, out ? "—" : count > 0 ? count.toLocaleString("en-US") : "None", hint].join(" ")
+    [
+      label,
+      out ? "—" : count > 0 ? count.toLocaleString("en-US") : "None",
+      banded && !out ? `${label} across the window` : "",
+      hint,
+    ]
+      .filter(Boolean)
+      .join(" ")
 
   return (
     <StatGrid columns={whoFacet ? 5 : 4} dense className="shrink-0 border-b border-hairline">
@@ -472,6 +480,7 @@ function Readings({
       />
       <StatButton
         label={`${said("Errors", errorsOut, errors, errorHint)}, show only the errors`}
+        over
         pressed={sameLevels(filter.levels, ERROR_LEVELS)}
         onClick={() => press(ERROR_LEVELS)}
       >
@@ -502,6 +511,7 @@ function Readings({
       </StatButton>
       <StatButton
         label={`${said("Warnings", warningsOut, warnings, warningHint)}, show only the warnings`}
+        over
         pressed={sameLevels(filter.levels, WARN_LEVELS)}
         onClick={() => press(WARN_LEVELS)}
       >

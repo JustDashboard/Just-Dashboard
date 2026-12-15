@@ -552,7 +552,7 @@ function steady(name: string): string {
 /**
  * Every serious or critical violation axe finds, with every node it names.
  * Each node is named as the element it is, its tag and its `aria-label`
- * (`button "Where this event came from"`), which is what `KNOWN` holds it by:
+ * (`button "Show the 16 events"`), which is what `KNOWN` holds it by:
  * axe's own target is a CSS path, and for one node in five it is made of
  * Tailwind classes, child positions or React's generated ids, which a restyle
  * or another render order changes. A node with no label of its own keeps
