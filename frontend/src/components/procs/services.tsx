@@ -46,6 +46,8 @@ import { useSessionState } from "@/lib/view-state"
 import { MiniBar } from "@/components/procs/process-table"
 import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
+import { busyOrder, byBusy } from "@/components/procs/busy-order"
+import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
 import { cpuTone } from "@/components/procs/shared"
 import {
   useUnitControl,
@@ -166,14 +168,20 @@ export function Services() {
   const changingLabel = changing.every((u) => u.activeState === "activating")
     ? "Starting"
     : "Changing"
+  const [rememberedOrder, setOrder] = useSessionState("processes.services.order", "")
+  const order = busyOrder(rememberedOrder)
   const matching = useMemo(
-    () => filterUnits(installed, { query, state, startup }),
-    [installed, query, state, startup],
+    () =>
+      byBusy(filterUnits(installed, { query, state, startup }), order, (u) => ({
+        cpu: u.cpuPercent ?? 0,
+        memory: u.memoryBytes ?? 0,
+      })),
+    [installed, query, state, startup, order],
   )
   const inspection = useInspectionOrder(
     matching,
     (unit) => unit.name,
-    JSON.stringify([query, state, startup]),
+    JSON.stringify([query, state, startup, order]),
   )
   const visible = inspection.rows
   // A filter change is a new list rather than arrivals into this one.
@@ -382,6 +390,7 @@ export function Services() {
               placeholder="Name or description"
               containerClassName="sm:w-64"
             />
+            <BusyOrderMenu order={order} onOrder={setOrder} usual="Failed first" />
             <ChipStrip aria-label="Startup">
               <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
                 Any startup <ChipCount>{installed.length}</ChipCount>

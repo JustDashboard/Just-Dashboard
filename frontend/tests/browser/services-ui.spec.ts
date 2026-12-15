@@ -45,6 +45,28 @@ test("the page opens on the host, who is busy and what changed, with no tiles", 
   await expect(page.locator("[data-slot='host-identity']")).toContainText("nginx")
 })
 
+test("the Order menu ranks who is busiest, where the band did, and lets go", async ({ page }) => {
+  await mockServices(page)
+  await page.goto("/processes/services")
+  const order = page.getByRole("button", { name: "Order: Failed first" })
+  await order.click()
+  await page.getByRole("menuitemradio", { name: "Most processor" }).click()
+  await expect(page.getByRole("button", { name: "Order: Most processor" })).toBeVisible()
+  await expect
+    .poll(async () => (await rowNames(page)).slice(0, 3))
+    .toEqual(["mongod.service", "prometheus.service", "docker.service"])
+
+  await page.getByRole("button", { name: "Order: Most processor" }).click()
+  await page.getByRole("menuitemradio", { name: "Most memory" }).click()
+  await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
+
+  await page.getByRole("button", { name: "Order: Most memory" }).click()
+  await page.getByRole("menuitemradio", { name: "Failed first" }).click()
+  await expect
+    .poll(async () => (await rowNames(page)).slice(0, 2))
+    .toEqual(["postgresql.service", "certbot.service"])
+})
+
 test("the chips count and narrow, the verdict narrows to the failed, and Escape lets go", async ({
   page,
 }) => {

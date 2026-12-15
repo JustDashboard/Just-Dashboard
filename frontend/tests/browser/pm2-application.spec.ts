@@ -371,6 +371,26 @@ test("a read-only account sees no control it cannot use", async ({ page }) => {
   expect(mocks.writes).toEqual([])
 })
 
+test("the Order menu ranks applications by their total, a cluster kept together", async ({
+  page,
+}) => {
+  await mockPM2(page)
+  await page.goto("/processes/pm2")
+  const rows = page.locator("table tbody tr")
+  // Crashing first, as PM2's own list is read.
+  await expect(rows.first()).toContainText(WORKER.name)
+  await page.getByRole("button", { name: "Order: Crashing first" }).click()
+  await page.getByRole("menuitemradio", { name: "Most processor" }).click()
+  // api's two instances lead, together, then queue, then the worker at nothing.
+  await expect(rows.nth(0)).toContainText(API_0.name)
+  await expect(rows.nth(1)).toContainText(API_2.name)
+  await expect(rows.nth(2)).toContainText(QUEUE.name)
+  await expect(rows.nth(3)).toContainText(WORKER.name)
+  await page.getByRole("button", { name: "Order: Most processor" }).click()
+  await page.getByRole("menuitemradio", { name: "Crashing first" }).click()
+  await expect(rows.first()).toContainText(WORKER.name)
+})
+
 test("the list opens on PM2 with one command and the daemon's verbs in a menu", async ({
   page,
 }) => {
