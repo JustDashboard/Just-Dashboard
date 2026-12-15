@@ -37,8 +37,8 @@ pull requests, a drawing with its preview.
 - `description`: one line under the title; `columns` sets them side by side for a list read down its
   columns.
 - `trailing`: readings and inline controls (a `Status`, a meter, a `Switch`), then the arrow where
-  a caller asks for one, then `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). **Verbs end
-  → then ⋯**: an inline control stands before the arrow, the menu is last. `OpenCard` draws the same order.
+  a caller asks for one, then `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). An inline
+  control stands before the menu, and the menu is last. `OpenCard` draws the same order.
 - `children`: a second band at the card's full width. Avoid it: a row with children is taller than
   its neighbours.
 
@@ -84,8 +84,8 @@ tab stop: the title is the keyboard's way in.
   card* in the standard); the menu, when there is one, ends the line.
 
 `RepoCard` (Git), `DrawingCard` (Excalidraw), the Overview's workspace card and Intrusion's engine
-cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing,
-is a plain card on the same ground instead) use it. The deploy
+cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing, is a plain
+card on the same ground instead) use it. The deploy
 and database fleet cards still carry the shell by hand.
 
 ## States
@@ -111,8 +111,8 @@ a long one. A description may wrap on a phone where the sentence *is* the thing 
 
 ## Accessibility
 
-The title control carries the verb; an arrow, where one is drawn, is `aria-hidden`; the actions are their own controls
-and their presses never reach the card. A `ChoiceList` takes an `aria-label` when the page has more
+The title control carries the verb; an arrow, where one is drawn, is `aria-hidden`; the actions are
+their own controls and their presses never reach the card. A `ChoiceList` takes an `aria-label` when the page has more
 than one.
 
 ## Example

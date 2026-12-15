@@ -173,8 +173,9 @@ export function ChoiceRow({
   /**
    * A row that names something with nowhere to go yet — a service compose has
    * not created. It keeps its card and its actions, and loses the pointer and
-   * the control (and the arrow, where one is asked for), because a card that looks pressable and does
-   * nothing is the defect `ChoiceCard`'s own `disabled` exists to prevent.
+   * the control (and the arrow, where one is asked for), because a card that
+   * looks pressable and does nothing is the defect `ChoiceCard`'s own
+   * `disabled` exists to prevent.
    */
   disabled?: boolean
   /**
