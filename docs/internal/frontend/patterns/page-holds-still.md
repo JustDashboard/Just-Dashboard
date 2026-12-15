@@ -57,7 +57,9 @@ A `Spinner` is only for inside a control or beside its own words. Work of unknow
 Assert position, not only height: a spec measures where a landmark below the block sits before and
 after the read lands (`getBoundingClientRect().top`), on both a wide screen and a phone. Two blocks
 of equal height can still swap places. A fixture clock ages with its worker, so assert relative
-times by pattern.
+times by pattern, or serve the fixture through a function that moves its instants on to the time it
+is served (`fresh` in `security-intrusion-fixture.ts`) when a layout depends on how wide the times
+read. A table whose time column feeds its width reads in one unit ("in 3h"), as `ago` does.
 
 ## Held by
 
