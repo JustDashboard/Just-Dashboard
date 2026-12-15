@@ -178,7 +178,7 @@ export type PictureNode = {
   device?: string
   /** A page elsewhere. */
   href?: string
-  /** A namespace the node opens in its sheet. */
+  /** A namespace, whose own page the node opens. */
   namespace?: { kind: "named" | "container"; name: string }
   /** One of this device's own views. */
   tab?: DeviceTab
