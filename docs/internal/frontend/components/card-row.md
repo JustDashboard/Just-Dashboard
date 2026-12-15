@@ -112,8 +112,8 @@ a long one. A description may wrap on a phone where the sentence *is* the thing 
 ## Accessibility
 
 The title control carries the verb; an arrow, where one is drawn, is `aria-hidden`; the actions are
-their own controls and their presses never reach the card. A `ChoiceList` takes an `aria-label` when the page has more
-than one.
+their own controls and their presses never reach the card. A `ChoiceList` takes an `aria-label`
+when the page has more than one.
 
 ## Example
 
