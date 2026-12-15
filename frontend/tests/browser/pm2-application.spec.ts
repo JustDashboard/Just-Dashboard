@@ -391,6 +391,28 @@ test("the Order menu ranks applications by their total, a cluster kept together"
   await expect(rows.first()).toContainText(WORKER.name)
 })
 
+test("an application's rail keeps the list's order and its application", async ({ page }) => {
+  await mockPM2(page)
+  await page.goto("/processes/pm2")
+  await page.getByRole("button", { name: "Order: Crashing first" }).click()
+  await page.getByRole("menuitemradio", { name: "Most memory" }).click()
+  await expect(page.getByRole("button", { name: "Order: Most memory" })).toBeVisible()
+  await page.goto("/processes/pm2/api")
+  // api, then queue, then the worker that runs nothing: the menu's order, not
+  // crashing first, and the caption says so.
+  const rows = rail(page).locator("[data-slot=rail-row]")
+  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([/api/, /queue/, /worker/])
+  await expect(rail(page)).toContainText("most memory")
+
+  await page.goto("/processes/pm2")
+  await page.getByRole("button", { name: "Application: every application" }).click()
+  await page.getByRole("menuitemradio", { name: /^queue/ }).click()
+  await expect(page.locator("table tbody tr")).toHaveCount(1)
+  await page.goto("/processes/pm2/queue")
+  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([/queue/])
+  await expect(rail(page)).toContainText("1 of 3")
+})
+
 test("the list opens on PM2 with one command and the daemon's verbs in a menu", async ({
   page,
 }) => {

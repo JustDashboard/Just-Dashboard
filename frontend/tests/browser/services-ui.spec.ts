@@ -78,6 +78,20 @@ test("the Order menu ranks who is busiest and what changed, where the band did, 
     .toEqual(["postgresql.service", "certbot.service"])
 })
 
+test("a service's rail keeps the table's order", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await mockServices(page)
+  await page.goto("/processes/services")
+  await page.getByRole("button", { name: "Order: Failed first" }).click()
+  await page.getByRole("menuitemradio", { name: "Most memory" }).click()
+  await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
+  await page.goto("/processes/services/postgresql.service")
+  const rail = page.getByRole("navigation", { name: "Services" })
+  const rows = rail.getByRole("list", { name: "Services to open" }).getByRole("link")
+  await expect(rows.first()).toHaveAccessibleName("mongod.service")
+  await expect(rail).toContainText("most memory")
+})
+
 test("the chips count and narrow, the verdict narrows to the failed, and Escape lets go", async ({
   page,
 }) => {

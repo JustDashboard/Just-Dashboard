@@ -45,8 +45,8 @@ import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { MiniBar } from "@/components/procs/process-table"
 import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
-import { orderedRows, useInspectionOrder } from "@/components/procs/inspection-order"
-import { BUSY_ORDERS, CHANGED_ORDER, busyOrder, byBusy } from "@/components/procs/busy-order"
+import { useInspectionOrder } from "@/components/procs/inspection-order"
+import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
 import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
 import { cpuTone } from "@/components/procs/shared"
 import {
@@ -58,6 +58,7 @@ import {
 import {
   BUCKETS,
   SERVICE_FILTER_KEYS,
+  orderUnits,
   STARTUP,
   STARTUPS,
   filterUnits,
@@ -168,21 +169,19 @@ export function Services() {
   const changingLabel = changing.every((u) => u.activeState === "activating")
     ? "Starting"
     : "Changing"
-  const [rememberedOrder, setOrder] = useSessionState("processes.services.order", "")
+  const [rememberedOrder, setOrder] = useSessionState(SERVICE_FILTER_KEYS.order, "")
   const order = busyOrder(rememberedOrder)
   const bootedAt = list.data?.manager?.bootedAt
   const changes = useMemo(() => recentChanges(installed, now, bootedAt), [installed, now, bootedAt])
-  const matching = useMemo(() => {
-    const rows = filterUnits(installed, { query, state, startup })
-    // What changed in the last day, newest first, then the rest as listed.
-    if (order === "changed")
-      return orderedRows(
-        rows,
+  const matching = useMemo(
+    () =>
+      orderUnits(
+        filterUnits(installed, { query, state, startup }),
+        order,
         changes.map((c) => c.unit.name),
-        (u) => u.name,
-      )
-    return byBusy(rows, order, (u) => ({ cpu: u.cpuPercent ?? 0, memory: u.memoryBytes ?? 0 }))
-  }, [installed, query, state, startup, order, changes])
+      ),
+    [installed, query, state, startup, order, changes],
+  )
   const inspection = useInspectionOrder(
     matching,
     (unit) => unit.name,
