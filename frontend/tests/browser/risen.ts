@@ -34,8 +34,15 @@ export const risen = (page: Page) =>
  * animation or transition running). A figure counting up writes its text on
  * frames, and a pointer moved away fades its wash out, so both are waited out.
  * A looping animation (a beam, a breathing dot) never ends and is not waited
- * for. Bounded at ten seconds of frames: a page that polls may never be still
- * for long, and a capture of it is still worth taking.
+ * for. Bounded at 600 frames (ten seconds when frames are not late): a page
+ * that polls may never be still for long, and a capture of it is still worth
+ * taking.
+ *
+ * It sees the page, not the network: a read still out draws nothing until it
+ * lands, so six quiet frames can pass before it does. Wait first for what the
+ * read draws (a locator, `waitForResponse`), then for the frame. It counts
+ * animation frames, which `page.clock` fakes, so it is not for a page whose
+ * clock is paused: no frame comes until the test moves the clock.
  */
 export async function stillFrame(page: Page) {
   await page.evaluate(() => document.fonts.ready)
