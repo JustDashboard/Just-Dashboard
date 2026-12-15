@@ -27,7 +27,7 @@ import { isDashboardStack } from "@/components/docker/containers"
  * The Stacks page drew the same card with its figures in columns until
  * 9 Dec 2026; it is a table now (`stack-list.tsx`), as the Containers page is.
  */
-export function StackChoiceRow({ line, arrow = true }: { line: StackLine; arrow?: boolean }) {
+export function StackChoiceRow({ line }: { line: StackLine }) {
   const { stack } = line
   const href = `/docker/stacks/${encodeURIComponent(stack.name)}`
   const words = stateWords(line)
@@ -43,7 +43,6 @@ export function StackChoiceRow({ line, arrow = true }: { line: StackLine; arrow?
       href={href}
       verb={`Open ${stack.name}`}
       workspaceItem={{ id: `stack:${stack.name}`, name: stack.name }}
-      arrow={arrow}
       leading={
         // A fixed box, so every name starts on one edge whether the stack is
         // one product or four.

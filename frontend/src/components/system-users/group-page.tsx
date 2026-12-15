@@ -611,7 +611,6 @@ function GroupOverview({
                 <Row
                   key={username}
                   href={accountHref(username)}
-                  arrow={false}
                   leading={<AccountMark user={face(username)} size="sm" />}
                   title={<span className="font-mono">{username}</span>}
                   subtitle={group.primary.includes(username) ? "its main group" : undefined}

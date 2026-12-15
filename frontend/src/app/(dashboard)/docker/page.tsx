@@ -429,7 +429,7 @@ export default function DockerOverviewPage() {
               ) : (
                 <ChoiceList aria-label="Compose projects" className="animate-rise pt-3">
                   {lines.map((line) => (
-                    <StackChoiceRow key={line.stack.name} line={line} arrow={false} />
+                    <StackChoiceRow key={line.stack.name} line={line} />
                   ))}
                 </ChoiceList>
               )}

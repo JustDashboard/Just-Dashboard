@@ -77,8 +77,6 @@ export function ComputerRow({
       href={sessionHref(computer.id)}
       verb={`Connect to ${computer.name}`}
       busy={reach.kind === "live"}
-      // No arrow, at the operator's word: a card is plainly a press.
-      arrow={false}
       leading={
         <span role="img" aria-label={osLabel(computer.os)} title={osLabel(computer.os)}>
           <ComputerMark os={computer.os} size="sm" className={cn(off && "opacity-60")} />

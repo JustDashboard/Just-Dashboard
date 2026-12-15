@@ -215,7 +215,6 @@ function CoverageCard({
             : `/backups/new?resource=${encodeURIComponent(`${resource.kind}:${resource.id}`)}`
       }
       disabled={Boolean(kept) || (!job && !canCreate)}
-      arrow={false}
       description={
         <>
           {RESOURCE_KIND_LABEL[resource.kind]}

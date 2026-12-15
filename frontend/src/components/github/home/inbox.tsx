@@ -102,7 +102,6 @@ export function InboxRow({
   return (
     <ChoiceRow
       index={index}
-      arrow={false}
       leading={<StateMark item={item} kind={kind} />}
       verb={`Open ${item.repository}#${item.number}`}
       href={where.external ? undefined : where.href}

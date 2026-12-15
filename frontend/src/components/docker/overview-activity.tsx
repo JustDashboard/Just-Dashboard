@@ -138,7 +138,6 @@ export function ContainerActivity({
               <Row
                 key={change.name}
                 href={hrefOf(change)}
-                arrow={false}
                 leading={
                   <ProductLogo
                     id={change.image ? imageProduct(change.image) : "docker"}

@@ -298,7 +298,6 @@ function OpenPulls({ read }: { read: PollState<GitHubPullPage> }) {
               {pulls.map((pull) => (
                 <ChoiceRow
                   key={pull.number}
-                  arrow={false}
                   href={href("pulls", { pull: String(pull.number) })}
                   leading={
                     <PullStateMark pull={{ state: pull.state, draft: pull.draft, merged: false }} />

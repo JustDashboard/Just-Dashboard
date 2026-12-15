@@ -95,7 +95,6 @@ export function SignedIn({
               <RowList>
                 <Row
                   href="/account/keys"
-                  arrow={false}
                   leading={<ProductLogo size="sm" fallback={Key} />}
                   title={keys?.length === 0 ? "No API keys" : "No keys in use"}
                   subtitle="A script signs in with one"

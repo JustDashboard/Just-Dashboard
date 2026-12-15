@@ -32,8 +32,8 @@ const SEARCH_FROM = 9
 /**
  * One machine as a card of one height: its mark, its name over a mono line,
  * its readings in columns that line up down the list, and its state last.
- * It has no page to open, so it is the card without the arrow (`ChoiceRow
- * disabled`), not a row dressed as a link.
+ * It has no page to open, so it is the card without the pointer and the
+ * control (`ChoiceRow disabled`), not a row dressed as a link.
  *
  * On a narrow screen the readings take a second line of the card, on every
  * card alike, where a table scrolled sideways for them.

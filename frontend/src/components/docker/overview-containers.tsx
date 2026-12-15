@@ -282,8 +282,6 @@ function ContainerCard({
       href={`/docker/containers/${encodeURIComponent(container.id)}`}
       verb={`Open ${container.name}`}
       workspaceItem={{ id: `container:${container.id}`, name: container.name }}
-      // No arrow, at the operator's word: a card is plainly a press.
-      arrow={false}
       // On a phone nothing is drawn in `trailing`, and the gap before it stood
       // beside the card's own padding: the figure ended twice as far in as the
       // logo starts.

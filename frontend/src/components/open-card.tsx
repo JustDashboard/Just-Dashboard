@@ -20,9 +20,10 @@ import { cn } from "@/lib/utils"
  *
  * The anatomy, top to bottom: `media` (a preview across the card's top), the
  * head — `mark`, the name with `aside` at the end of its line, `subtitle`
- * under it, then the arrow and the `menu` last (→ then ⋯, the order every card
- * and `ChoiceRow` ends in) — then `children`, the body, and `foot` on the
- * card's floor, so a run of cards of different bodies still lines its feet up.
+ * under it, then the `menu` last (after the arrow, where a caller asks for
+ * one: → then ⋯, the order every card and `ChoiceRow` ends in) — then
+ * `children`, the body, and `foot` on the card's floor, so a run of cards of
+ * different bodies still lines its feet up.
  *
  * `ChoiceCard` is not this: it *picks*, and its selection is its edge. This
  * opens, and carries no selection.
@@ -40,7 +41,7 @@ export function OpenCard({
   menu,
   foot,
   primary,
-  arrow = true,
+  arrow = false,
   children,
   className,
 }: {
@@ -68,8 +69,8 @@ export function OpenCard({
   /** Marks the name as the item's primary control for the workspace's own reads. */
   primary?: boolean
   /**
-   * The arrow after the name. Off where the operator has said a card is
-   * plainly pressed without one (the standard's *No arrow on a card*).
+   * The arrow after the name. Off by default: a card is plainly pressed
+   * without one (the standard's *No arrow on a card*).
    */
   arrow?: boolean
   children?: React.ReactNode

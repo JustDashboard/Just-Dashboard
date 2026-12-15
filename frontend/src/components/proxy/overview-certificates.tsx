@@ -112,7 +112,6 @@ export function OverviewCertificates({
                   // The certificate's own page, named with its file so two of
                   // one name cannot be confused.
                   href={certificateFileHref(cert)}
-                  arrow={false}
                   leading={
                     <ProductLogo id={certificateProduct(cert)} size="sm" fallback={LockClosed} />
                   }
