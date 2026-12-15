@@ -22,17 +22,40 @@ export function busyOrder(value: unknown): BusyOrder {
   return value === "cpu" || value === "memory" || value === "changed" ? value : ""
 }
 
+/** A row's readings; one it has none of — not running, not read yet — is undefined. */
+export type BusyWeight = { cpu?: number; memory?: number }
+
 /**
  * The rows heaviest first by what `order` names, or as they came when it
- * names nothing. The sort is stable, so rows that weigh the same keep the
- * list's own order, and a cluster read by its application's total stays
- * together in the order PM2 prints it.
+ * names nothing. A row with no reading goes last, as the Containers table
+ * puts one: "nothing" is not the lightest. Rows that weigh the same keep the
+ * list's own order, except that rows sharing a `group` — a PM2 cluster's
+ * instances, weighed by their application's total — stand together where the
+ * group's first row stood, so a tie between two applications at nothing does
+ * not interleave their instances.
  */
 export function byBusy<T>(
   rows: T[],
   order: BusyOrder,
-  weigh: (row: T) => { cpu: number; memory: number },
+  weigh: (row: T) => BusyWeight,
+  group?: (row: T) => string,
 ): T[] {
   if (order !== "cpu" && order !== "memory") return rows
-  return [...rows].sort((a, b) => weigh(b)[order] - weigh(a)[order])
+  const first = new Map<string, number>()
+  const ranked = rows.map((row, index) => {
+    const key = group?.(row)
+    if (key !== undefined && !first.has(key)) first.set(key, index)
+    return { row, index, at: key === undefined ? index : first.get(key)!, w: weigh(row)[order] }
+  })
+  ranked.sort((a, b) => {
+    const x = a.w
+    const y = b.w
+    if (x !== y) {
+      if (x === undefined) return 1
+      if (y === undefined) return -1
+      return y - x
+    }
+    return a.at - b.at || a.index - b.index
+  })
+  return ranked.map((each) => each.row)
 }
