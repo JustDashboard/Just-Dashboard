@@ -369,6 +369,8 @@ export function streamEngineReading(
   if (stream.paused) return { words: "Does not read it while it is paused" }
   // Why is the state notice's sentence over the page; this line says only that.
   if (stream.state === "not-read") return { words: "Does not read it", tone: "warning" }
+  // nginx could not be asked, so whether it reads the file is not known either.
+  if (stream.state === "unknown") return { words: "Could not be asked" }
   return { words: "Reads it" }
 }
 

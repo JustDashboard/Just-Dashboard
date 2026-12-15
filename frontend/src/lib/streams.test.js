@@ -596,6 +596,9 @@ describe("streamEngineReading", () => {
     expect(streamEngineReading(status({}), entry({ state: "not-listening" }))).toEqual({
       words: "Reads it",
     })
+    expect(streamEngineReading(status({}), entry({ state: "unknown" }))).toEqual({
+      words: "Could not be asked",
+    })
     expect(streamEngineReading(status({}), entry({ state: "not-read" }))).toEqual({
       words: "Does not read it",
       tone: "warning",
