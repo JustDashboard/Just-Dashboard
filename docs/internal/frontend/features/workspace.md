@@ -157,7 +157,7 @@ history as a searchable timeline. The sidebar entry is "Settings" — inside a p
 Dashboard, an entry called Dashboard said nothing — and this page is its "Version". It is also where
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same
-dialog, which asks and does not explain: the installed version wired to the newest, *Not now*, and a
+dialog, which asks and does not explain: the installed and the latest version in words, *Not now*, and a
 brand-faced *Update*
 
 **Implementation:** `components/update/` (`release-timeline.tsx`, `update-progress.tsx`,

@@ -11,7 +11,7 @@ Motion says one of four things, and nothing moves to decorate.
 | indeterminate | `jd-sweep` | `animate-sweep`, drawn by one `Sweep` (`components/loading.tsx`) | a wait that cannot say how far it has got |
 | level crossed | `jd-drill` | `animate-drill` | the rail drilling into a section and back |
 
-The library marks (`jd-beam`, `jd-beam-back`, `jd-wire`, `jd-shimmer`, `agent-caret`,
+The library marks (`jd-beam`, `jd-beam-back`, `jd-shimmer`, `agent-caret`,
 `agent-attention`, `BorderBeam`, `NumberTicker`) say *live* and *arrived* at the scale of a word or
 a wire. `animate-pulse` is a skeleton's and nothing else's.
 
@@ -146,7 +146,7 @@ above:
   script's frame loop, because *live* lasts as long as the page is open: the beam's pulse is a band
   moved by `transform` behind a mask cut to the line (`jd-beam`), `BorderBeam`'s lap is the frame's
   edge written as transform keyframes (`lib/beam-lap.ts`) and handed to the Web Animations API
-  once, the shimmer is `jd-shimmer`, the update notice's wire `jd-wire`, and the release path's
+  once, the shimmer is `jd-shimmer`, and the release path's
   running `Segment` is `animate-sweep`. Reduced motion stills each of them in CSS. A new *live*
   mark is written the same way: an endless `motion` animation keeps a page that looks still busy
   sixty times a second (`design-system.spec.ts` counts the frames a page with wires asks for).
@@ -192,10 +192,8 @@ timeline took its layout from Aceternity's and Magic UI's timelines — the stic
 and not their scroll-driven gradient beam, which is a motion this section does not have.
 
 The sidebar's update notice (`components/update/update-notice.tsx`) says the same things at the
-rail's scale. Its row of two versions is a wire (`UpdateWire` in `components/update/update-art.tsx`)
-with `AnimatedBeam`'s pulse running from the installed version to the newest, drawn as a flex item
-rather than measured between two elements, so a dialog zooming in as it opens cannot leave it
-pointing at where its ends were; it goes still once the run has finished or failed. Under it, what
+rail's scale. Its two versions are said in words, "0.9.21 to 0.9.22": the wire with a pulse that
+once joined them went with the other diagrams (#721), so nothing on it moves for the versions. Under it, what
 the releases bring is a band of the change kinds' own hues whose spans draw out one after another
 as the notice lands (*arrived*, once). While an update runs, `BorderBeam` runs round the notice, the
 stage it is at is the update's own three `Segment`s with its name in `TextShimmer`, and an update
