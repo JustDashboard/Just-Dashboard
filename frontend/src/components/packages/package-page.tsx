@@ -38,7 +38,7 @@ import {
   PackageFiles,
   PackageManual,
   PackageOverview,
-  PackagePicture,
+  PackageNeighbours,
   filesCount,
   installedLookup,
   needsOf,
@@ -72,7 +72,7 @@ type Reading = {
  * destination with a way back now, the way a service and a process are: its
  * identity line with its state and its one command, then its views as the
  * view strip, named for what the two reads hold. Overview is the
- * picture of what it needs and what it gives; Files is what its file list put
+ * two lists of what it needs and what it gives; Files is what its file list put
  * on the server; Manual its man page; Depends everything it needs, one line
  * each; Log the package manager's own record, narrowed to it. There is no
  * changelog view because no manager is asked for one.
@@ -409,15 +409,13 @@ function PackageMain({
     depends: needs,
   }
   const product = platformProduct(host?.platform) ?? managerProduct(inventory?.manager)
-  const picture = (
-    <PackagePicture
+  const sits = (
+    <PackageNeighbours
       detail={detail}
       usage={usage}
       usageError={current?.usageError}
-      manager={inventory?.manager}
       installedOf={installedOf}
       inventoryRead={Boolean(inventory)}
-      moving={Boolean(acting)}
       hrefFor={hrefFor}
       onTab={setTab}
     />
@@ -562,7 +560,7 @@ function PackageMain({
           {detail ? (
             <PackageOverview
               detail={detail}
-              picture={picture}
+              sits={sits}
               came={
                 row && inventory && inventory.explicitCount > 0
                   ? row.explicit
@@ -573,7 +571,7 @@ function PackageMain({
               essential={Boolean(detail.essential || row?.essential)}
             />
           ) : (
-            picture
+            sits
           )}
         </TabsContent>
         <TabsContent value="files" className="pt-6">

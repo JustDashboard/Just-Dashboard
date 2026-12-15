@@ -317,22 +317,21 @@ test("the page reads the release, checks the newer one and lists what the checks
     "href",
     "/docker/containers/shop-db",
   )
-  // The server and the release it would become, drawn as the way it goes.
-  const picture = section(page, "version").getByRole("list", {
-    name: "The server and its newer release",
-  })
-  await expect(picture).toContainText("PostgreSQL 16.4")
-  await expect(picture).toContainText("PostgreSQL 17")
-  await expect(picture).toContainText("postgres:17-alpine")
-  // What it runs from and where its data is are the captions of the server that runs.
-  await expect(picture).toContainText("image postgres:16-alpine")
-  await expect(picture).toContainText("data shop-db-data")
-  // Between them, the four things an upgrade does, each a mark with a few words, none taken yet.
-  const steps = picture.locator("[data-step]")
+  // The server and the release it would become, as facts: no diagram of the way it goes.
+  await expect(section(page, "version").locator("ol[aria-label^='The server']")).toHaveCount(0)
+  const facts = section(page, "version").locator("[data-slot=version-facts]")
+  await expect(facts).toContainText("PostgreSQL 16.4")
+  await expect(facts).toContainText("PostgreSQL 17")
+  await expect(facts).toContainText("postgres:17-alpine")
+  // What it runs from and where its data is are said on the row of the server that runs.
+  await expect(facts).toContainText("image postgres:16-alpine")
+  await expect(facts).toContainText("data shop-db-data")
+  // Under them, the four things an upgrade does, each with a few words, none taken yet.
+  const steps = facts.locator("[data-step]")
   await expect(steps).toHaveCount(4)
   await expect(steps).toContainText(["Dump", "New server", "Copy", "Switch"])
-  await expect(picture.locator("[data-step][data-state=ahead]")).toHaveCount(4)
-  await expect(picture.locator("[data-step=start]")).toContainText("PostgreSQL 17 starts beside it")
+  await expect(facts.locator("[data-step][data-state=ahead]")).toHaveCount(4)
+  await expect(facts.locator("[data-step=start]")).toContainText("PostgreSQL 17 starts beside it")
   const upgrade = section(page, "upgrade")
   await expect(upgrade).toContainText("Not checked yet")
   // The sentences about what it does are the confirmation's, not the page's.
@@ -353,7 +352,7 @@ test("the page reads the release, checks the newer one and lists what the checks
   )
   await expect(upgrade).toContainText("ready, 1 thing to know")
   // The copy's size is known once it has been checked.
-  await expect(picture.locator("[data-step=copy]")).toContainText(
+  await expect(facts.locator("[data-step=copy]")).toContainText(
     /[\d.]+ [kKMG]?B, reads only meanwhile/,
   )
   // The console has said its lines; the report says them as checks.
@@ -426,9 +425,9 @@ test("an upgrade is confirmed with what it does, followed to its end, and leaves
   )
   await expect(progress(page)).toContainText("2 databases, 14 tables and 182311 rows match")
 
-  const pair = section(page, "version").getByRole("list", { name: "The server and the one kept" })
+  const pair = section(page, "version").locator("[data-slot=version-facts]")
   await expect(pair).toContainText("shop-db-pg16")
-  // Each server's data volume is its own caption.
+  // Each server's data volume is said on its own row.
   await expect(pair.locator("[data-slot=kept-server]")).toContainText("data shop-db-data")
   await expect(pair).toContainText("data shop-db-pg17-data")
   await expect(pair.getByRole("link", { name: "shop-db-pg16" })).toHaveAttribute(
@@ -575,49 +574,33 @@ test("an upgrade already running is shown on arrival, and nothing else begins be
     section(page, "upgrade").getByRole("button", { name: "Check PostgreSQL 17" }),
   ).toBeDisabled()
 
-  // The picture says where it has got to: the dump and the new server first.
-  const picture = section(page, "version").getByRole("list", {
-    name: "The server and its newer release",
-  })
-  await expect(picture).toContainText("Being copied into")
-  await expect(picture.locator("[data-step=dump]")).toHaveAttribute("data-state", "running")
-  await expect(picture.locator("[data-step=copy]")).toHaveAttribute("data-state", "ahead")
+  // The steps say where it has got to: the dump and the new server first.
+  const facts = section(page, "version").locator("[data-slot=version-facts]")
+  await expect(facts).toContainText("Being copied into")
+  await expect(facts.locator("[data-step=dump]")).toHaveAttribute("data-state", "running")
+  await expect(facts.locator("[data-step=copy]")).toHaveAttribute("data-state", "ahead")
   // The record is read again while the job runs, and the steps follow it.
   phase = "copy"
-  await expect(picture.locator("[data-step=dump]")).toHaveAttribute("data-state", "done")
-  await expect(picture.locator("[data-step=copy]")).toHaveAttribute("data-state", "running")
-  await expect(picture.locator("[data-step=dump]")).toContainText("Dump, done")
+  await expect(facts.locator("[data-step=dump]")).toHaveAttribute("data-state", "done")
+  await expect(facts.locator("[data-step=copy]")).toHaveAttribute("data-state", "running")
+  await expect(facts.locator("[data-step=dump]")).toContainText("Dump, done")
   phase = "cutover"
-  await expect(picture.locator("[data-step=switch]")).toHaveAttribute("data-state", "running")
-  await expect(picture.locator("[data-step=copy]")).toHaveAttribute("data-state", "done")
+  await expect(facts.locator("[data-step=switch]")).toHaveAttribute("data-state", "running")
+  await expect(facts.locator("[data-step=copy]")).toHaveAttribute("data-state", "done")
 })
 
-test("every step is on the screen with its words, on one line when wide and in a column on a phone", async ({
-  page,
-}) => {
+test("every step is on the screen with its words, wide and on a phone", async ({ page }) => {
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockUpgrade(page, { "GET /databases/1/upgrade": OFFERED })
     await visit(page, PAGE)
-    const picture = section(page, "version").getByRole("list", {
-      name: "The server and its newer release",
-    })
-    await expect(picture.locator("[data-step]")).toHaveCount(4)
+    const facts = section(page, "version").locator("[data-slot=version-facts]")
+    await expect(facts.locator("[data-step]")).toHaveCount(4)
     // Every step is on the screen, with its words.
-    for (const step of await picture.locator("[data-step]").all()) {
+    for (const step of await facts.locator("[data-step]").all()) {
       const box = await step.boundingBox()
       expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true)
-    }
-    if (width === 1280) {
-      // Wide, the six marks stand on one line.
-      const tops = await picture.locator("[data-step] > div:first-child").evaluateAll((all) =>
-        all.map((one) => {
-          const box = one.getBoundingClientRect()
-          return Math.round(box.top + box.height / 2)
-        }),
-      )
-      expect(new Set(tops).size).toBe(1)
     }
     expect(await noSideways(page)).toBe(false)
   }

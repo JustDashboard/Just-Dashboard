@@ -1,11 +1,11 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDown, Globe, Pin } from "@/components/icons"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { plural, relativeTime } from "@/lib/format"
+import { relativeTime } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
@@ -14,16 +14,13 @@ import { Tag } from "@/components/tag"
 import { ChoiceCard } from "@/components/choice-card"
 import { GroupRule } from "@/components/choice-row"
 import { AuthorMark } from "@/components/git/marks"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { DeploymentEngineRun, DeploymentRelease } from "@/lib/types"
 import { RunActorMark } from "@/components/deploy/run-marks"
-import { WireMark } from "@/components/wire/wire"
 import { ReleaseRevision } from "@/components/deploy/release-comparison-sheet"
 import { runCommit, runTitle, runTriggerLine } from "@/components/deploy/vocabulary"
 import { DATA_COPY_HOURS, NOT_POINTED } from "@/components/deploy/data-rollback-model"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
  * Roll back the live release to a retained one.
@@ -39,10 +36,8 @@ import { useBreakpoint } from "@/lib/breakpoints"
  *
  * Choosing is picking one of a run of releases, so each is a card with the
  * lit edge (§16), led by the face or product of whoever deployed it. The
- * review draws the move itself: where your domains point now, where they will
- * point, as a picture from `sm` with the line to the release they are about
- * to reach dotted until it carries, then as the two releases one above the
- * other — which name both, so the picture carries no words of its own.
+ * review says the move in words: the live release over the one the domains
+ * go back to, then the domains that move.
  *
  * The database is never rolled back with the release. What the review can
  * add, off unless ticked, is a side copy of each linked database as it was
@@ -78,7 +73,6 @@ export function RollbackDialog({
 }) {
   const router = useRouter()
   const { can } = useAuth()
-  const wide = useBreakpoint("sm")
   const copyId = useId()
   const eligible = releases.filter(
     (release) => release.state === "retained" && release.id !== liveRelease?.id,
@@ -235,14 +229,6 @@ export function RollbackDialog({
       ) : (
         release && (
           <div className="space-y-5">
-            {wide && liveRelease && (
-              <SwapPicture
-                live={liveRelease.number}
-                target={release.number}
-                domains={domains.length}
-                busy={busy}
-              />
-            )}
             <div className="space-y-2">
               {liveRelease && (
                 <ReleaseLine
@@ -349,84 +335,5 @@ function ReleaseLine({
       </div>
       {status}
     </div>
-  )
-}
-
-/**
- * The move as the wiring pictures draw a route (§2): your domains on the
- * left, the live release and the one you are going back to on the right. The
- * line to the live one is solid and still — it carries now, and stays put —
- * and the line to the other is dotted, because it does not yet; once Roll back
- * is pressed it is the one line that carries, so the picture says which way
- * the traffic is moving.
- */
-function SwapPicture({
-  live,
-  target,
-  domains,
-  busy,
-}: {
-  live: number
-  target: number
-  domains: number
-  busy: boolean
-}) {
-  const container = useRef<HTMLDivElement>(null)
-  const from = useRef<HTMLSpanElement>(null)
-  const now = useRef<HTMLSpanElement>(null)
-  const next = useRef<HTMLSpanElement>(null)
-  // On the dialog's own ground with no dot grid, as every picture stands on
-  // its page's, rather than in a box of its own inside the dialog's.
-  return (
-    <div aria-hidden className="relative min-w-0 py-4">
-      <div
-        ref={container}
-        className="relative flex min-w-0 items-center justify-between gap-10 px-4"
-      >
-        <AnimatedBeam containerRef={container} fromRef={from} toRef={now} still />
-        <AnimatedBeam
-          containerRef={container}
-          fromRef={from}
-          toRef={next}
-          still={!busy}
-          dashed={!busy}
-        />
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0 text-right">
-            <p className="text-body font-medium">Your domains</p>
-            <p className="text-hint text-muted-foreground">
-              {domains ? plural(domains, "hostname") : "private service"}
-            </p>
-          </div>
-          <span ref={from} className="relative z-raised flex">
-            <WireMark tone="logo" size="md">
-              <Globe />
-            </WireMark>
-          </span>
-        </div>
-        <div className="flex flex-col gap-4">
-          <Node markRef={now} number={live} />
-          <Node markRef={next} number={target} lit />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Node({
-  markRef,
-  number,
-  lit,
-}: {
-  markRef: React.RefObject<HTMLSpanElement | null>
-  number: number
-  lit?: boolean
-}) {
-  return (
-    <span ref={markRef} className="relative z-raised flex">
-      <WireMark tone={lit ? "brand" : "neutral"} size="sm" shape="square">
-        <span className="numeric text-xs font-semibold">#{number}</span>
-      </WireMark>
-    </span>
   )
 }

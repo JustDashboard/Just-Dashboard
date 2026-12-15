@@ -7,7 +7,7 @@ import { expectRowIsOneStop } from "./row-name-stop"
  * The Services page against a host whose services carry their live readings:
  * the identity line and its verdict, what changed in the last day, the
  * table's chips and readings, and each unit's own
- * page: a running unit's figures, picture, command
+ * page: a running unit's figures, where it runs, command
  * and processes, a failed one's story, a restart loop's, every view, Control,
  * and the rail of the table beside it. `processes-ui.spec.ts` keeps the
  * older backend's shape, without readings, opening the same page.
@@ -233,11 +233,13 @@ test("a running unit's page is a live readout of it", async ({ page }) => {
   await page.keyboard.press("Escape")
 })
 
-test("the picture says what starts it, what it needs and what it runs", async ({ page }) => {
+test("where it runs says what starts it, what it needs and what it runs", async ({ page }) => {
   const mocks = await mockServices(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/processes/services/nginx.service")
   const picture = page.getByRole("group", { name: "Where it runs" })
+  // Two lists, no wired picture.
+  await expect(page.locator("[data-slot='wire-lane']")).toHaveCount(0)
   const before = picture.getByRole("list", { name: "Before it" })
   await expect(before).toContainText("Needs")
   await expect(before).toContainText("sysinit.target")
@@ -245,7 +247,7 @@ test("the picture says what starts it, what it needs and what it runs", async ({
   await expect(before).toContainText("multi-user.target")
 
   // Its processes, from the table narrowed to its cgroup: the master, its
-  // four workers as one node, the ports the master listens on.
+  // four workers as one row, the ports the master listens on.
   await expect
     .poll(() => mocks.inventories.some((q) => q.get("group") === "systemd:nginx.service"))
     .toBe(true)
@@ -286,7 +288,7 @@ test("a failed unit's page says why, and leads to its journal", async ({ page })
   await expect(last).toContainText("1.2 GB")
   expect(mocks.inventories).toEqual([])
 
-  // The notice's button; the picture's journal node goes to the same place.
+  // The notice's button; the journal's row under Where it runs goes to the same place.
   await page.getByRole("button", { name: "Read its journal" }).first().click()
   await expect(page.getByRole("tab", { name: "Journal", exact: true })).toHaveAttribute(
     "aria-selected",

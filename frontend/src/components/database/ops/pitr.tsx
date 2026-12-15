@@ -24,7 +24,6 @@ import {
   targetWords,
   windowWords,
 } from "@/components/database/ops/pitr-model"
-import { ArchivePathPicture } from "@/components/database/ops/pitr-picture"
 import { RestorePitr } from "@/components/database/ops/pitr-restore"
 import { SetupPitr } from "@/components/database/ops/pitr-setup"
 import type {
@@ -271,7 +270,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
 
   const roomy = width === 0 || width >= COMMANDS_FROM
   // With no archive the title line holds no command: the one there is, setting
-  // it up, stands under the picture of what is missing.
+  // it up, stands under the sentence that says what is missing.
   const commands =
     !archive || !(mayBackup || mayAdmin) ? null : (
       <>
@@ -382,15 +381,14 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
           {archive ? (
             <ArchiveReading pitr={data} archive={archive} width={width} />
           ) : (
-            // The path the log would take, one sentence and the one command.
-            // Where it cannot be set up, the same picture under the server's
-            // own reason, and no command.
-            <div data-slot="pitr-empty" className="space-y-4 lg:space-y-1">
-              <ArchivePathPicture container={data.container ?? ""} />
+            // What is missing and where the log could be kept, in a sentence,
+            // and the one command. Where it cannot be set up, the server's own
+            // reason, and no command.
+            <div data-slot="pitr-empty">
               <div className="flex min-w-0 flex-col items-center gap-3 text-center">
                 <p className="max-w-prose text-body text-pretty">
                   {data.available
-                    ? `The log of ${data.container} is not archived: ${name} can be recovered only as it was at a dump.`
+                    ? `The log of ${data.container} is not archived: ${name} can be recovered only as it was at a dump. It can be kept in a directory on this server, in S3 or in Backblaze B2.`
                     : data.reason}
                 </p>
                 {data.available && maySetup && (

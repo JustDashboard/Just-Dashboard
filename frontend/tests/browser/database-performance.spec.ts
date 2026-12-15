@@ -1276,7 +1276,7 @@ test("the page opens on recorded activity and offers the views its engine has", 
   ).toEqual([])
 })
 
-test("the Overview draws who is connected right now as their programs, and a state opens its sessions", async ({
+test("the Overview lists who is connected right now as their programs, and a state opens its sessions", async ({
   page,
 }) => {
   await mockOps(page, {
@@ -1301,7 +1301,9 @@ test("the Overview draws who is connected right now as their programs, and a sta
   })
   await visit(page, "/databases/1/performance")
   const now = region(page, "Right now")
-  const clients = now.getByRole("list", { name: "Connected" }).getByRole("listitem")
+  // Counted and listed in words, not drawn as lanes joined by lines.
+  await expect(now.locator("[data-slot=beam-pulse]")).toHaveCount(0)
+  const clients = now.getByRole("region", { name: "Connected" }).locator("[data-slot=rank-row]")
   // What is wrong first — a session stuck behind a lock, then one holding a transaction open —
   // then the busiest, and the dashboard's own connection last, with its pool.
   await expect(clients).toHaveCount(5)
@@ -1319,12 +1321,12 @@ test("the Overview draws who is connected right now as their programs, and a sta
   // The four states, each counted, and the dashboard's own read is none of them.
   const doing = now.getByRole("list", { name: "Doing" }).getByRole("link")
   await expect(doing).toHaveText([
-    /1\s*Running a statement/,
-    /1\s*Waiting on a lock/,
-    /1\s*Holding a transaction/,
-    /1\s*Connected, idle/,
+    /1\s*session\s*Running a statement/,
+    /1\s*session\s*Waiting on a lock/,
+    /1\s*session\s*Holding a transaction/,
+    /1\s*session\s*Connected, idle/,
   ])
-  await now.getByRole("link", { name: "1 session waiting on a lock: open them" }).click()
+  await now.getByRole("link", { name: "1 session Waiting on a lock" }).click()
   await expect(view(page, /^Sessions/)).toHaveAttribute("aria-pressed", "true")
   await expect(page).toHaveURL(/state=blocked/)
   await expect(sessionRow(page, "40,77")).toBeVisible()
@@ -2155,7 +2157,11 @@ test("replication says what the server is, and calls out a slot nothing reads", 
   await mockOps(page)
   await visit(page, "/databases/1/performance?view=replication")
   const replication = region(page, "Replication")
-  await expect(replication).toContainText("Primary")
+  const role = replication.locator("[data-slot=replication-role]")
+  await expect(role).toContainText("Primary")
+  await expect(role).toContainText("1 replica · 2 slots")
+  await expect(role).toContainText("1 slot with no reader")
+  await expect(replication.getByRole("region", { name: "Where its data goes" })).toHaveCount(0)
   await expect(replication.getByRole("row", { name: /replica-1/ })).toContainText("streaming")
   await expect(replication.getByRole("row", { name: /replica-1/ })).toContainText("2s · 4.0 KB")
   const idle = replication.getByRole("row", { name: /old_etl/ })

@@ -13,12 +13,11 @@ import {
   grantSummary,
   grantsByAccount,
   isOwnAccount,
-  signsIn,
   type AccountShow,
 } from "@/components/database/ops/access-model"
 import { NewAccount } from "@/components/database/ops/access-new"
 import { ChangePassword } from "@/components/database/ops/access-password"
-import { AccountMark, AccountName, SignInPicture } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName } from "@/components/database/ops/access-parts"
 import { QuietWord, TAGS_BESIDE_FROM, TagsUnder } from "@/components/database/ops/access-row"
 import type {
   DbGrants,
@@ -179,19 +178,6 @@ export function SqlAccess() {
 
   return (
     <SectionFrame section="access">
-      {data?.supported && (
-        <SignInPicture
-          accounts={list.map((role) => ({
-            key: accountKey(role),
-            name: role.name,
-            host: role.host,
-            sessions: role.connections,
-            signsIn: signsIn(role),
-            own: isOwnAccount(role, conn),
-            admin: role.superuser,
-          }))}
-        />
-      )}
       <Panel plain aria-label="Accounts" ref={frame}>
         <PanelHeader
           title="Accounts"

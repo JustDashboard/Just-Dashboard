@@ -198,7 +198,7 @@ test("an empty page offers the six stores, and one is added with sealed AppRole 
 test("a first read that fails settles the page on the failure, with Try again", async ({
   page,
 }) => {
-  // The list said it had failed while the picture over it kept loading, and a
+  // The list said it had failed while the section over it kept loading, and a
   // plain network failure offered no way to ask again.
   await mockProject(page)
   let refuse = true
@@ -214,9 +214,7 @@ test("a first read that fails settles the page on the failure, with Try again", 
   await failure.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(storeRow(page, "bao-prod")).toBeVisible()
   await expect(failure).toHaveCount(0)
-  const picture = page.locator("[data-slot=wire-flow]")
-  await expect(picture).toBeVisible()
-  await expect(picture).not.toHaveAttribute("data-loading")
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
 })
 
 test("Secrets Manager asks for a region and a key pair, and the endpoint is derived", async ({
@@ -353,6 +351,11 @@ test("a store whose last read failed says so in its own words, and Test reaches 
   await expect(
     page.locator("[data-slot=panel-header]").filter({ hasText: "Stores" }),
   ).toContainText("2 stores · 1 refused")
+  // Under the list, no picture over it: the project the refusing store holds back.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByTestId("stores-held-back")).toHaveText(
+    "Next run cannot read a key: api-production",
+  )
 
   await row.getByRole("button", { name: "Test", exact: true }).click()
   await expect(page.getByText("bao-prod answered")).toBeVisible()

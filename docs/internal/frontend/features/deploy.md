@@ -88,7 +88,7 @@ built-in's drawn by its public image's product, and its empty state saying the t
 with a link to Templates; a chosen one says *Added … on this dashboard* where a built-in says
 *Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) draws them as the
 picker does, a card each (the product its image is, what it runs, Compose stack or image, *Used by
-N*), and the chosen card (the first until another is pressed) as a picture over the grid: what it
+N*), and the chosen card's facts (the first until another is pressed) under the grid: what it
 was made from, by whom and when; the template under its id and version with how many deployments
 use it, or why this dashboard cannot deploy it; and each service it runs with its image, the public
 one marked. A card's own verbs are *Deploy* (into the picker with it chosen, not offered for a
@@ -154,8 +154,8 @@ Overview's sentence on the source's mark with the rate, the frequency, the usual
 as one line of facts (`deliveryFacts` in `delivery-model.ts`, each fact's basis its title), its waiting
 shape the lead's and the charts' own, and a run's row says its time once, in amber when it ran long,
 with no bar under it. A run at work that has written nothing shows the step it is at in the console,
-its name lit (`build-console.tsx`). On `/deploy/new` the GitHub App that is not connected is the
-Credentials picture, small (`new-project/app-picture.tsx`), with Connect on the section's title line,
+its name lit (`build-console.tsx`). On `/deploy/new` the GitHub App that is not connected is one
+row saying so (*Not set up on this server* or *Waiting for an account to install it*, in `new-project/source-git.tsx`), with Connect on the section's title line,
 the Git column ends on Import, and a shelf of one template stands beside its neighbours in the cards'
 columns. A subject's assistant whose settings cannot be read is the off state with *Try again*
 (`assistant/off.tsx`), a database's included. A line of facts that wraps is `components/fact-line.tsx`,
@@ -197,14 +197,14 @@ running step's newest lines and a short step's whole output, and leaves a long p
 console (`run-steps.tsx`). `/deploy/notifications`
 (`components/deploy/notifications-page.tsx`) manages Discord, Slack, Microsoft Teams, Mattermost,
 Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event selection, pause/resume, test delivery and delivery history.
-Its picture is a `WireFlow` (`marks` on a phone): projects, this server, and a node per channel with
-dashed rings for kinds not yet added; a channel's history sheet is titled `{name} · history`.
+It opens on the channels as cards, each drawn as the service it posts to with how its last message
+went and a strip of its last fourteen, beside the messages, newest first; with none, an
+administrator is offered a card per kind. A channel's history sheet is titled `{name} · history`.
 `/deploy/variables` (`components/deploy/shared-variables-page.tsx` over the list in
 `shared-variables.tsx`, Deployments → Shared variables) lists the
 server's shared variables and Settings → Variables a project's own under *Project variables*, the same
-list in both; the server's page opens on a picture of what they reach (each variable, this server, the
-projects whose variables read one, a dashed line to a project still on an earlier value;
-`shared-variables-reading.ts`) and counts them on its head (*4 variables · 2 not live yet*): each row the name, the `${{server.NAME}}` or `${{project.NAME}}` it is read as, who changed
+list in both; the server's page counts them on its head (`sharedCount` in
+`shared-variables-reading.ts`) (*4 variables · 2 not live yet*): each row the name, the `${{server.NAME}}` or `${{project.NAME}}` it is read as, who changed
 it when, how many variables read it and, under it, those readers by project and environment (each a link
 to that project's Variables page), with *Saved · not live yet* on the row and *(not live yet)* on a reader
 whose live release started before the value changed. Copy reference, Reveal value (the audited reveal),
@@ -216,33 +216,32 @@ the variable secret too; a variable reading one draws `server.NAME` or `project.
 is defined. Checked by `deploy-shared-variables.spec.ts`; the Automatic
 deployment section on General carries the GitHub commit-status switch. `/deploy/drains`
 (`components/deploy/log-drains-page.tsx`, its sentences in `log-drains.ts`, its state word, figure and
-line in `log-drain-state.ts`) reads as Notifications does: a picture of the projects, this server and
-each drain as the service it sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines; the
-formats not added as dashed rings an administrator presses), then one line per drain: the host and
+line in `log-drain-state.ts`) reads as Notifications does: one line per drain, drawn as the service it
+sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and
 what it carries, a dot and a word (*Shipping*, *Failing 3m*, *Paused*, *Nothing sent*) and one figure
-(what waits, what was dropped, else what was shipped), the count on the head (*2 drains · 1 failing*).
+(what waits, what was dropped, else what was shipped), the count on the head (*2 drains · 1 failing*),
+and under the list the projects no running drain copies (*Not copied: …*).
 The destination's own words and the totals open from the state word. A first read that fails is one
 settled failure: the list's `ErrorState` (*Could not read the log drains*, with Try again even for a
-plain network failure) and no picture waiting over it (`deploy-log-drains.spec.ts`). It adds or edits one in a side panel: format, endpoint, sealed
+plain network failure) (`deploy-log-drains.spec.ts`). It adds or edits one in a side panel: format, endpoint, sealed
 headers, streams — container output, requests and, for an OpenTelemetry drain, traces with the link
 its service opens one at — and projects. A request opened in a project's Logs names its trace and
 links to it through the first drain that exports the project's traces with a link (`traceLinkFor`). `/deploy/secret-stores` (`components/deploy/secret-stores-page.tsx`, its
 sentences and the reference grammar in `secret-stores.ts`) lists the Vault, OpenBao, Infisical, Doppler, AWS
-Secrets Manager and Azure Key Vault connections under a picture of the stores, this server and the projects
-whose variables read them (`secret-store-state.ts`; the kinds not connected as dashed rings): each store one
+Secrets Manager and Azure Key Vault connections (their state words in `secret-store-state.ts`): each store one
 line with the product's mark, the name, the endpoint (derived
 from the region or the vault name for the last two) with the mount, namespace and sign-in (or the Infisical
 environment, the region, the tenant), a dot and a word for the newest test or run's read (*Answering*,
 *Refused 2m ago*, *Not tested*) that opens on the store's own words, and *Read by N*, which opens on every
-variable that reads it by project, each project a link to its Variables; the head counts them (*3 stores · 1 refused*). The side panel takes the store, the name (shown as the reference it is read as, fixed once
+variable that reads it by project, each project a link to its Variables; the head counts them (*3 stores · 1 refused*), and
+under the list are the projects whose next run cannot read a key. The side panel takes the store, the name (shown as the reference it is read as, fixed once
 saved), the address, the kind's settings, an optional CA, the sealed credentials and whether previews may read
 it; an edit adds Test with an optional path and key, which shows the version found and never the value. An
 environment variable's editor, with *Reference* on, offers the connected stores with path, key and an
 optional version (`StoreReferencePicker`, `components/deploy/secret-store-picker.tsx`), which makes the
 variable secret; a variable reading one draws the store's mark and name, linked here, and where in it the
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
-`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure)
-and no picture waiting over it. Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
+`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
 periods — `settings/shutdown.ts`) and the health-check editor; Settings → Storage names each
 protected volume's backup standing (`settings/volume-backup.ts`). The Runtime page's service cards carry the

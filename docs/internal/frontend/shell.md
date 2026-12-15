@@ -281,13 +281,12 @@ screens, centred on plain Ground (`bg-ground`, design system §16), the one sign
    those cards carry the count. *Continue* saves the sidebar they keep (`hiddenFor`, which always
    keeps `BASE_SECTIONS`), so the defaults leave out only Network; *Show me everything* hides
    nothing and goes straight to the dashboard.
-2. **The answer**: `ServerPicture` (`components/onboarding/server-picture.tsx`) filling the screen —
-   this server's rack in the middle, named and marked with its distribution, each purpose chosen a
-   card of its products around it on an ellipse, with an `AnimatedBeam` running out to each — and one
-   centred command, *Go to dashboard*, over a line saying how many sections the sidebar keeps and
-   that Account → Workspace changes them. The picture is capped by the window's height so the command
-   is on screen at 800px; no card sits straight below the server, where its name hangs. On a phone
-   the cards sit in two columns under the server.
+2. **The answer**: `ServerReady` (`components/onboarding/server-ready.tsx`), in words on the
+   arrival screen's plain ground — this server by name, marked with its distribution, and each
+   purpose chosen with the marks of the products it means — and one centred command, *Go to
+   dashboard*, over a line saying how many sections the sidebar keeps and that Account → Workspace
+   changes them. Until 14 Dec 2026 (issue #721) it was a picture of the server's rack with a card
+   per purpose around it, each wired to it; the arrival screens keep only the sign-in card's art.
 
 Until 0.7.4 it was three steps: the purposes beside a small picture of the server, then the sections
 as fifteen tiles beside a preview of the rail, then the outcome. Choosing sections one by one is
@@ -410,10 +409,10 @@ with still loads with the shell, through the command palette's inventory
 (`command-search/inventory.ts`). It is the account card's container (the same edge and ground, tinted green or red only
 once a run has finished) with a 16px glyph in the notice's ink at its first line (the dashboard's J while an
 update is available or running, sparkles once it has succeeded, the crossed circle once it has failed),
-an eyebrow in the notice's tone, the installed version wired to the newest with a pulse running
-along the wire, the newest release's title and a band of what the releases bring by kind. An admin on
+an eyebrow in the notice's tone, the installed version and the newest in words ("0.9.21 to 0.9.22";
+no line joins them, #721), the newest release's title and a band of what the releases bring by kind. An admin on
 an install that updates in place gets *Update now*, which opens the update's own dialog
-(`update-dialog.tsx`: the two versions, *Not now* and *Update*, nothing else); everyone gets a text line to the Version page (`/dashboard`) for the notes. While an
+(`update-dialog.tsx`: the two versions in words, *Installed* and *Latest*, *Not now* and *Update*, nothing else); everyone gets a text line to the Version page (`/dashboard`) for the notes. While an
 update runs the card carries the border beam, the stage it is at and *View progress*; afterwards it
 turns green with *See what's new*, or red with the updater's error and *See what went wrong*, and only
 then can it be dismissed. In the icon rail it is one tile in the same tone that links to the Version

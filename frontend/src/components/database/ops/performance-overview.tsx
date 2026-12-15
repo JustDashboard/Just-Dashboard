@@ -7,7 +7,7 @@ import { chartEvents } from "@/components/database/home/events"
 import { gauge, type Sample } from "@/components/database/home/samples"
 import { overviewCharts, quietChart } from "@/components/database/ops/performance-figures"
 import { Notes } from "@/components/database/ops/performance-parts"
-import { NowPicture } from "@/components/database/ops/performance-picture"
+import { NowBlock } from "@/components/database/ops/performance-now"
 import type { DbActivityResponse, DbServerStats } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import type { PollState } from "@/hooks/use-poll"
@@ -77,7 +77,7 @@ export function OverviewView({
   return (
     <div className="space-y-6">
       {activity && (
-        <NowPicture
+        <NowBlock
           activity={activity}
           pool={stats?.pool ?? undefined}
           ceiling={gauge(samples, "sessionsMax")}

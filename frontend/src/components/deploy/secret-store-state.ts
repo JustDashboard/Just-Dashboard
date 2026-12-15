@@ -1,10 +1,9 @@
 import { plural } from "@/lib/format"
 import type { SecretStore, SecretStoreOutcome, SecretStoreUse } from "@/lib/types"
-import type { WireLine } from "@/components/wire/wire-flow-model"
 import { shortAge } from "@/components/deploy/short-age"
 
 /**
- * What a store's row and its line in the picture say about it, kept apart
+ * What a store's row and the section say about it, kept apart
  * from the page so it is tested in `bun test src`. The sentence a store's
  * popover reads out is `storeHealth`'s in `secret-stores.ts`; this is the one
  * word beside the dot, who reads the stores, and the count on the section's
@@ -37,22 +36,6 @@ export function storeStateWord(
   if (!latest) return { tone: "unknown", label: "Not tested" }
   if (latest.ok) return { tone: "running", label: "Answering" }
   return { tone: "warning", label: `Refused ${shortAge(latest.at, now)} ago` }
-}
-
-/**
- * A store's line into this server (design-system §2: the line is the state):
- * a pulse while it last answered, amber and still once it refused, still
- * before anything was tried.
- */
-export function storeLine(store: Tried): WireLine {
-  switch (storeState(store)) {
-    case "refused":
-      return { state: "warning" }
-    case "untested":
-      return { state: "up" }
-    default:
-      return { state: "up", moving: true, duration: 2.6 }
-  }
 }
 
 /** The section head's count: "3 stores · 1 refused". */

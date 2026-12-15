@@ -2015,6 +2015,23 @@ function containerStats(id: string, name: string, cpu: number, memUsage: number)
   }
 }
 
+/**
+ * A showcase container's stats frame at `at`, for its socket's URL. The fixture
+ * sends one; the README's Runtime frame keeps sending them, so its feed reads
+ * live rather than waiting or stale when the picture is taken.
+ */
+export function showcaseStatsFrame(url: string, at: number) {
+  const database = url.includes(DB_CONTAINER)
+  const stats = database
+    ? containerStats(DB_CONTAINER, "api-production-postgres", 3.1, 96_000_000)
+    : containerStats(API_CONTAINER, "api-production-r20", 12.4, 210_000_000)
+  return JSON.stringify({
+    type: "stats",
+    ts: at,
+    data: { ...stats, ts: new Date(at).toISOString() },
+  })
+}
+
 const showcaseVolumes: VolumeDetail[] = [
   {
     name: "api-data",

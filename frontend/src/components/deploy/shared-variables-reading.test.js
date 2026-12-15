@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { notLiveYet, sharedCount, sharedReaders } from "./shared-variables-reading"
+import { notLiveYet, sharedCount } from "./shared-variables-reading"
 
 const reads = (projectId, projectName, variable, waiting = false) => ({
   projectId,
@@ -28,27 +28,5 @@ describe("sharedCount", () => {
     expect(notLiveYet(stripe)).toBe(true)
     expect(notLiveYet(region)).toBe(false)
     expect(notLiveYet(unread)).toBe(false)
-  })
-})
-
-describe("sharedReaders", () => {
-  test("each project once, with what it reads and how much of it waits", () => {
-    expect(sharedReaders([stripe, region, sentry, unread])).toEqual([
-      {
-        projectId: 7,
-        projectName: "api",
-        variables: 2,
-        reads: ["STRIPE_SECRET_KEY", "REGION"],
-        waiting: 1,
-      },
-      {
-        projectId: 8,
-        projectName: "shop",
-        variables: 2,
-        reads: ["STRIPE_SECRET_KEY", "SENTRY_DSN"],
-        waiting: 1,
-      },
-    ])
-    expect(sharedReaders([unread])).toEqual([])
   })
 })

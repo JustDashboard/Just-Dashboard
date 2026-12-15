@@ -30,7 +30,7 @@ import type {
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
-import { WireMark, WireNode, WirePlaceholder } from "@/components/wire/wire"
+import { WireMark } from "@/components/wire/wire"
 import { IconAction } from "@/components/icon-action"
 import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
@@ -72,13 +72,10 @@ import {
   unitStateWord,
   unitTone,
 } from "@/components/procs/units"
-import { WiringPicture, type PictureNode } from "@/components/procs/wiring-picture"
+import { Neighbours, type NeighbourNode } from "@/components/neighbours"
 
-/** Units drawn on the picture's left before the rest fold into a count. */
+/** Units listed before it before the rest fold into a count. */
 const BEFORE_DRAWN = 4
-
-/** Below this a process is idle and its line is still. */
-const BUSY = 1
 
 export type ServiceOverviewProps = {
   unit: SystemdUnit
@@ -95,7 +92,7 @@ export type ServiceOverviewProps = {
  * The unit's Overview, one scroll in the order it is asked about: what is
  * wrong, what it is using now (or how its last run ended), where it sits —
  * what starts it and what it needs on the left, what it runs and listens on
- * on the right, as one wired picture — the commands it runs, how it is run,
+ * on the right, as two lists — the commands it runs, how it is run,
  * and what it has used since it started.
  */
 export function ServiceOverview(props: ServiceOverviewProps) {
@@ -110,7 +107,7 @@ export function ServiceOverview(props: ServiceOverviewProps) {
       ) : (
         <LastRun unit={unit} properties={p} />
       )}
-      <ServicePicture {...props} />
+      <ServiceWhere {...props} />
       <CommandBlock properties={p} />
       {/* A unit that is not running has its last run above, with what it used. */}
       <div className={cn("grid min-w-0 gap-8 [&>*]:min-w-0", running && "xl:grid-cols-2")}>
@@ -437,20 +434,25 @@ function programs(rows: ProcessRow[]): ProcessRow[][] {
   return [...groups.values()]
 }
 
+/** A unit's glyph at a row's size: the product it runs, or its kind's glyph. */
+function UnitGlyph({ name }: { name: string }) {
+  const product = unitKind(name) === "service" ? unitProduct(name) : undefined
+  const Glyph = KIND_ICONS[unitKind(name)] ?? Servers
+  return hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />
+}
+
 /**
- * Where the unit sits, drawn as the process page draws a process: on the
- * left what starts it — a timer, a socket, the target that wants it on boot
- * — and the units it needs; the unit in the middle as the product it runs,
- * with its state in the mark's corner; on the right its main process, the
- * rest of its processes by program, what it listens on and where it writes.
+ * Where the unit sits, in the process page's two lists: before it what starts
+ * it — a timer, a socket, the target that wants it on boot — and the units it
+ * needs; then its main process, the rest of its processes by program, what it
+ * listens on and where it writes.
  *
- * A needed unit that is down is drawn in the danger hue, because that is
- * where a unit that will not start is usually fixed. A process's line pulses
- * while it is busy, a port's while connections are open on it. Every node
- * opens what it is: a unit its page or its timer, a process its page, the
- * rest the view on this page that holds them.
+ * A needed unit that is down comes first and in the danger hue, because that
+ * is where a unit that will not start is usually fixed. Every row opens what
+ * it is: a unit its page or its timer, a process its page, the rest the view
+ * on this page that holds them.
  */
-function ServicePicture({
+function ServiceWhere({
   unit,
   properties: p,
   processes,
@@ -462,7 +464,7 @@ function ServicePicture({
   const live = unitBucket(unit) === "active" || unitBucket(unit) === "changing"
   const failed = unitBucket(unit) === "failed"
 
-  const before: PictureNode[] = []
+  const before: NeighbourNode[] = []
   const add = (name: string, eyebrow: string, needed: boolean) => {
     if (before.some((node) => node.id === name)) return
     const state = states.get(name)
@@ -470,26 +472,19 @@ function ServicePicture({
       needed && state && state.activeState !== "active" && state.activeState !== "activating"
     before.push({
       id: name,
-      mark: <UnitMark name={name} state={state} />,
+      icon: <UnitGlyph name={name} />,
+      dot: <StatusDot tone={relatedTone(state)} />,
       eyebrow,
-      title: <span className="block truncate">{name}</span>,
-      hint: (
-        <span className={cn(down && "text-destructive")}>
-          {[
-            relatedState(state, Boolean(related)),
-            state?.description !== name && state?.description,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      ),
+      title: name,
+      hint: [
+        relatedState(state, Boolean(related)),
+        state?.description !== name && state?.description,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       href: relatedHref(name),
       label: `Open ${name}`,
-      wire: {
-        tone: down ? "danger" : "default",
-        dashed: !live || Boolean(down),
-        carries: false,
-      },
+      tone: down ? "danger" : undefined,
     })
   }
   for (const name of words(p.TriggeredBy)) {
@@ -520,42 +515,26 @@ function ServicePicture({
   if (before.length > BEFORE_DRAWN) {
     left.push({
       id: "more-before",
-      mark: (
-        <WirePlaceholder size="md">
-          <Servers />
-        </WirePlaceholder>
-      ),
+      icon: <Servers aria-hidden />,
       eyebrow: "And",
       title: plural(before.length - BEFORE_DRAWN, "more unit"),
-      hint: "Listed under Dependencies",
+      hint: "listed under Dependencies",
       open: () => onTab("dependencies"),
       label: "Show every dependency",
-      wire: { tone: "default", dashed: true, carries: false },
     })
   }
 
-  const right: PictureNode[] = []
+  const right: NeighbourNode[] = []
   const rows = processes?.processes ?? []
   const mainRow = rows.find((row) => row.pid === unit.mainPid) ?? main
   if (unit.mainPid && mainRow) {
     const product = processProduct(mainRow.name)
     right.push({
       id: `pid:${mainRow.pid}`,
-      mark: (
-        <span className="relative flex">
-          <WireMark tone="logo" size="md">
-            {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu aria-hidden />}
-          </WireMark>
-          <span
-            aria-hidden
-            className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background"
-          >
-            <StatusDot state={processStateTone(mainRow.state)} />
-          </span>
-        </span>
-      ),
+      icon: hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu aria-hidden />,
+      dot: <StatusDot state={processStateTone(mainRow.state)} />,
       eyebrow: "Main process",
-      title: <span className="block truncate">{mainRow.name}</span>,
+      title: mainRow.name,
       hint: (
         <span className="numeric">
           PID {mainRow.pid} ·{" "}
@@ -567,7 +546,6 @@ function ServicePicture({
       ),
       href: `/processes/${mainRow.pid}`,
       label: `Open its main process, ${mainRow.name} (${mainRow.pid})`,
-      wire: { tone: "default", dashed: !live, carries: live && mainRow.cpuPercent >= BUSY },
     })
   }
   const rest = rows.filter((row) => row.pid !== unit.mainPid)
@@ -578,19 +556,15 @@ function ServicePicture({
     const product = processProduct(first.name)
     right.push({
       id: `group:${first.name}`,
-      mark: (
-        <WireMark tone="logo" size="md">
-          {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu aria-hidden />}
-        </WireMark>
-      ),
+      icon: hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu aria-hidden />,
       eyebrow: group.length > 1 ? "Its processes" : "Its process",
       title: (
-        <span className="block truncate">
+        <>
           {first.name}
           {group.length > 1 && (
             <span className="numeric font-normal text-muted-foreground"> × {group.length}</span>
           )}
-        </span>
+        </>
       ),
       hint: (
         <span className="numeric">
@@ -607,7 +581,6 @@ function ServicePicture({
             open: () => onTab("processes"),
             label: `Show its ${group.length} ${first.name} processes`,
           }),
-      wire: { tone: "default", dashed: !live, carries: live && cpu >= BUSY },
     })
   }
   const others = programs(rest)
@@ -616,17 +589,12 @@ function ServicePicture({
   if (others > 0) {
     right.push({
       id: "more-processes",
-      mark: (
-        <WirePlaceholder size="md">
-          <Cpu />
-        </WirePlaceholder>
-      ),
+      icon: <Cpu aria-hidden />,
       eyebrow: "And",
       title: plural(others, "more process", "more processes"),
-      hint: "Listed under Processes",
+      hint: "listed under Processes",
       open: () => onTab("processes"),
       label: "Show every process it runs",
-      wire: { tone: "default", dashed: true, carries: false },
     })
   }
   const listening = main?.listening ?? []
@@ -638,14 +606,10 @@ function ServicePicture({
     const local = listening.every((port) => reach(port.address) === "this machine only")
     right.push({
       id: "ports",
-      mark: (
-        <WireMark tone={open ? "warning" : "logo"} size="md">
-          {open ? <Warning aria-hidden /> : <Globe aria-hidden />}
-        </WireMark>
-      ),
+      icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
       eyebrow: `Listens · ${protos.join(" and ")}`,
       title: (
-        <span className="block truncate font-mono">
+        <span className="font-mono">
           {ports
             .slice(0, 4)
             .map((port) => `:${port}`)
@@ -658,77 +622,39 @@ function ServicePicture({
       hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "open connection")}`,
       href: `/processes/${main.pid}?tab=network`,
       label: `Show what it listens on and its ${plural(connections, "connection")}`,
-      wire: { tone: open ? "warning" : "default", dashed: !live, carries: live && connections > 0 },
+      tone: open ? "warning" : undefined,
     })
   }
   const output = p.StandardOutput || "journal"
   const toFile = /^(append|file|truncate):/.exec(output)
   right.push({
     id: "output",
-    mark: (
-      <WireMark tone="logo" size="md">
-        <Logs aria-hidden />
-      </WireMark>
-    ),
+    icon: <Logs aria-hidden />,
     eyebrow: "Writes to",
-    title: (
-      <span className="block truncate">
-        {toFile ? (
-          <span className="font-mono">{output.slice(toFile[0].length)}</span>
-        ) : output.startsWith("journal") || output === "inherit" ? (
-          "The journal"
-        ) : (
-          output
-        )}
-      </span>
+    title: toFile ? (
+      <span className="font-mono">{output.slice(toFile[0].length)}</span>
+    ) : output.startsWith("journal") || output === "inherit" ? (
+      "The journal"
+    ) : (
+      output
     ),
     hint: p.SyslogIdentifier
       ? `as ${p.SyslogIdentifier}`
       : "its output and systemd's lines about it",
     open: () => onTab("journal"),
     label: "Read its journal",
-    wire: { tone: failed ? "danger" : "default", dashed: !live, carries: false },
+    tone: failed ? "danger" : undefined,
   })
 
-  const cpu = unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : null
   return (
-    <WiringPicture
+    <Neighbours
       title="Where it runs"
       left={{
         title: "Before it",
         nodes: left,
-        empty: (
-          <WireNode
-            align="end"
-            mark={
-              <WirePlaceholder size="md">
-                <Servers />
-              </WirePlaceholder>
-            }
-            title={<span className="text-muted-foreground">Started by hand</span>}
-            hint="No timer, socket or target starts it"
-          />
-        ),
+        empty: "Started by hand: no timer, socket or target starts it",
       }}
-      right={{
-        title: "What it runs",
-        nodes: right,
-        empty: null,
-      }}
-      center={{
-        mark: <UnitMark name={unit.name} state={unit} size="lg" />,
-        eyebrow: `${unit.type || p.Type || "a"} service`,
-        title: <span className="block truncate">{unit.name}</span>,
-        hint: (
-          <span className="numeric">
-            {live
-              ? [cpu, (unit.memoryBytes ?? 0) > 0 ? bytes(unit.memoryBytes) : null]
-                  .filter(Boolean)
-                  .join(" · ") || unitStateWord(unit)
-              : unitStateWord(unit)}
-          </span>
-        ),
-      }}
+      right={{ title: "What it runs", nodes: right, empty: null }}
     />
   )
 }

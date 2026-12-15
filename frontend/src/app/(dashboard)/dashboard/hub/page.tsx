@@ -28,7 +28,6 @@ import { Policy } from "@/components/account-link/policy"
 import { SharedFields } from "@/components/account-link/shared-fields"
 import { Keys, ScopeSection } from "@/components/account-link/status-panel"
 import { ConnectPanel, MachineFact, WaitingPanel } from "@/components/hub-link/connect-panel"
-import { HubPicture } from "@/components/hub-link/hub-picture"
 import { SignInPanel } from "@/components/hub-link/sign-in-panel"
 import { CapabilitiesPanel } from "@/components/hub-link/capabilities-panel"
 import { HubActivity, HubLinkActions, HubNotices } from "@/components/hub-link/status-panel"
@@ -54,8 +53,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
  * flow page and the connect form is not a `FlowPanel`. Its passes are §15's with Connect as the
  * reference: an identity line whose far end is the link's state and the two things done to a link
  * that exists (laid out as a project's header: the state beside the hub's name, the facts under
- * it); the link drawn as what it is (`hub-picture.tsx`, Connect's picture with the hub at
- * its end); then one section at a time under hairlines. §15 pass 2 is dropped as Connect drops it.
+ * it); then one section at a time under hairlines. §15 pass 2 is dropped as Connect drops it.
  *
  * Nothing connects by itself. `?connect=` only fills the address in and says so, no scope is
  * chosen for the person (what each scope sees and can do is beside it), and a server
@@ -237,8 +235,6 @@ export default function HubLinkPage() {
               administrator role on this server.
             </Notice>
           )}
-          {/* Before a scope is chosen the drawing reads as the least the hub could see. */}
-          <HubPicture status={status} scope={scope ?? "observe"} address={address} />
           <div className="flex min-w-0 flex-col divide-y divide-hairline">
             {linked ? (
               <>

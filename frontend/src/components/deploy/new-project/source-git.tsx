@@ -37,7 +37,6 @@ import {
 } from "@/components/ui/select"
 import Link from "next/link"
 import { deploymentName } from "@/components/deploy/vocabulary"
-import { GitHubAppPicture } from "./app-picture"
 import { useSourceInspection } from "./use-source-inspection"
 import {
   inspectAndPrepare,
@@ -95,6 +94,24 @@ function IdentityMark({ account, kind }: { account?: string; kind: "app" | "cli"
   if (account) return <ForgeFace login={account} provider="github" />
   if (kind === "app") return <ProductLogo id="github" size="sm" />
   return <BadgedLogo id="terminal" badge="github" fallback={Terminal} />
+}
+
+/** The App before an account reads through it: not set up yet, or not installed. */
+function UnconnectedApp({ stage }: { stage: "create" | "install" }) {
+  const install = stage === "install"
+  return (
+    <Row
+      leading={<IdentityMark kind="app" />}
+      title="GitHub App"
+      subtitle={install ? "Waiting for an account to install it" : "Not set up on this server"}
+      trailing={
+        <Status
+          tone={install ? "warning" : "unknown"}
+          label={install ? "Uninstalled" : "Disconnected"}
+        />
+      }
+    />
+  )
 }
 
 /**
@@ -292,9 +309,8 @@ export function SourceGit({
   // name read as two accounts.
   const appAccount = installations.map((one) => one.account).join(", ")
   const merged = sameAccount && stage === "import" && signedIn
-  // Not connected, the App is the Credentials page's picture, small, with
-  // Connect on the section's title line; connected, it is the account's row.
-  const pictured = stage === "create" || stage === "install" ? stage : undefined
+  // Not connected, the App's row says so and Connect is on the title line.
+  const unconnected = stage === "create" || stage === "install" ? stage : undefined
 
   return (
     // The list and the ways around it, each the height of the window: the
@@ -505,7 +521,6 @@ export function SourceGit({
               <LoadingRows rows={1} className="pt-1" />
             ) : (
               <>
-                {pictured && !merged && <GitHubAppPicture stage={pictured} />}
                 <RowList aria-label="GitHub connections">
                   {merged ? (
                     <Row
@@ -523,7 +538,9 @@ export function SourceGit({
                     />
                   ) : (
                     <>
-                      {!pictured && (
+                      {unconnected ? (
+                        <UnconnectedApp stage={unconnected} />
+                      ) : (
                         <Row
                           leading={<IdentityMark account={installations[0]?.account} kind="app" />}
                           // The account, not the App's generated name: "Just

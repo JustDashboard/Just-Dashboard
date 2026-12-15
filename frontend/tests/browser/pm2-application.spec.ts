@@ -18,7 +18,7 @@ import { risen } from "./risen"
  *
  * An application was a sheet over the list until 0.8.7. What these assert is
  * what the move to a page promised and a type check cannot see: that the old
- * address still lands, that the page opens on the application and draws
+ * address still lands, that the page opens on the application and lists
  * where it runs, that its views are in the address and its list stands
  * beside it, that a verb pressed on the page reaches every worker while a
  * worker's own reaches it alone, that nothing is offered to an account that
@@ -45,7 +45,7 @@ async function choose(page: Page, name: string, item: string) {
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
 
-test("an application's page opens on what it is and draws where it runs", async ({ page }) => {
+test("an application's page opens on what it is and lists where it runs", async ({ page }) => {
   await mockPM2(page)
   await page.goto("/processes/pm2/api")
 
@@ -65,9 +65,12 @@ test("an application's page opens on what it is and draws where it runs", async 
   await expect(page.locator("[data-slot='stat-grid']")).toHaveCount(0)
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
 
-  // Where it runs: the daemon and the hook above, its workers, the port and
-  // its files below, each opening what it is.
+  // Where it runs, as two lists and no wired picture: the daemon and the
+  // hook above, its workers, the port and its files below, each opening
+  // what it is.
   const picture = page.getByRole("group", { name: "Where it runs" })
+  await expect(picture.getByRole("list", { name: "Above it" })).toBeVisible()
+  await expect(page.locator("[data-slot='wire-lane']")).toHaveCount(0)
   await expect(picture.getByRole("link", { name: "Open the PM2 daemon, PID 900" })).toHaveAttribute(
     "href",
     "/processes/900",
@@ -108,7 +111,7 @@ test("an application's page opens on what it is and draws where it runs", async 
   await expect(page.getByText("Comes back", { exact: true })).toBeVisible()
   await expect(page.getByText("/home/deploy/.pm2/logs/api-err.log")).toBeVisible()
 
-  // The picture's log opens the log.
+  // The log's row opens the log.
   await picture.getByRole("button", { name: "Read its log" }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/api\?tab=logs$/)
 })
@@ -622,7 +625,7 @@ test.describe("an application on a phone", () => {
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport()
     await expect(identity(page)).not.toBeInViewport()
-    // The picture's nodes say in words what the lines say when there is room.
+    // Each row says in words what it is to the application.
     await expect(page.getByText("Worker 1 of 2", { exact: true })).toBeVisible()
   })
 })

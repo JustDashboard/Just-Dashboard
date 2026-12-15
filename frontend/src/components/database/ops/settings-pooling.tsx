@@ -1,7 +1,7 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
-import { Check, Copy, Layers, Plus, Trash } from "@/components/icons"
+import { useId, useState } from "react"
+import { Check, Copy, Plus, Trash } from "@/components/icons"
 import { del, errorMessage, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { DbPooler, DbPoolerChange, DbPoolerStats } from "@/lib/types"
@@ -12,19 +12,17 @@ import { cn } from "@/lib/utils"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import { SettingPicture } from "@/components/settings/setting-picture"
-import { WireHost, WireLabel, WireMark, WireNode } from "@/components/wire/wire"
 import { Field, FieldRow, FormFact, FormNote, InfoTip } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { AnimatedBeam } from "@/components/ui/animated-beam"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { read, record } from "@/components/database/home/read"
-import { EngineGlyph, EngineMark } from "@/components/database/kit"
+import { EngineMark } from "@/components/database/kit"
 import { firewallOutcome } from "@/components/database/ops/settings-model"
 import {
   AUTH_MODES,
@@ -47,14 +45,14 @@ import { plural } from "@/lib/format"
 /**
  * The pooler in front of a PostgreSQL server: PgBouncer, run by the dashboard
  * beside the database. One section turns it on and says how it behaves, with
- * its figures on the picture of the way a connection goes; one lists where it
- * is reached; and one reads its pools, each on a line.
+ * its figures as a few facts; one lists where it is reached; and one reads
+ * its pools, each on a line.
  *
  * The figures are read once for the page (`SHOW POOLS` and `SHOW STATS`, while
- * it is open) and drawn where they belong: who is connected and who waits on
- * the line in, the server connections on the line out, how long a client
- * waits at the pooler itself. They were a list of six facts and two tables
- * under a heading of their own, and the second table repeated the list.
+ * it is open) and said in four rows: who is connected and who waits, the
+ * server connections, how long a client waits at the pooler itself. They were
+ * a list of six facts and two tables under a heading of their own, and the
+ * second table repeated the list.
  *
  * Anyone may read it. Turning it on, changing it and turning it off are an
  * administrator's, because each one runs or replaces a container; turning it
@@ -282,7 +280,6 @@ function PoolerSection({
           )
         }
       >
-        <PoolerPicture pooler={pooler} changing={saving} />
         <p className="text-body leading-relaxed text-muted-foreground">
           PgBouncer shares a few server connections between many clients, in a container of its own
           beside the database.
@@ -334,7 +331,7 @@ function PoolerSection({
           )
         }
       >
-        <PoolerPicture pooler={pooler} stats={stats} changing={saving} />
+        <PoolerFacts pooler={pooler} stats={stats} failed={Boolean(statsError)} />
         {statsError && (
           <ErrorState what="the pooler's statistics" error={statsError} onRetry={onStatsRetry} />
         )}
@@ -494,177 +491,84 @@ function PoolerFields({
 }
 
 /**
- * Applications, the pooler and the server, as the way a connection goes, with
- * the pooler's figures where they are true: the clients connected and the
- * ones waiting on the line in, the server connections in use and idle on the
- * line out, the wait for one at the pooler, the work on the applications and
- * what it costs on the server. On a phone the lines run down the marks and
- * have no room for words, so the two lines' figures join the captions beside
- * them. The beam stills while the pooler is not running or a change is being
- * made.
+ * The running pooler's figures as four facts: the pooler itself and where it
+ * listens, its clients and the work they send, the server connections it
+ * holds and what a query costs there, and how long a client waits for one.
+ * The rows stand from the first paint, grey until the figures land, so their
+ * landing moves nothing. Off, the sentence under the head says what it is.
  */
-function PoolerPicture({
+function PoolerFacts({
   pooler,
   stats,
-  changing,
+  failed,
 }: {
   pooler: DbPooler
   stats?: DbPoolerStats
-  changing: boolean
+  /** The figures could not be read: the error says so above, and the rows stop waiting. */
+  failed: boolean
 }) {
-  const { conn, engine, summary } = useDatabase()
-  const container = useRef<HTMLDivElement>(null)
-  const apps = useRef<HTMLDivElement>(null)
-  const pool = useRef<HTMLDivElement>(null)
-  const server = useRef<HTMLDivElement>(null)
-  const running = pooler.enabled && pooler.state === "running"
+  const running = pooler.state === "running"
   const bind = pooler.port
     ? `${pooler.exposure === "public" ? "0.0.0.0" : pooler.exposure === "private" ? "one address" : "127.0.0.1"}:${pooler.port}`
     : `:${pooler.linkedPort}`
   const says = stats ? poolerCaptions(stats) : undefined
   const unused = running && stats !== undefined && !says
+  const pending =
+    running && !stats && !failed ? (
+      <Skeleton className="inline-block h-3 w-40 align-middle" />
+    ) : (
+      <span className="text-muted-foreground">not read</span>
+    )
   return (
-    <SettingPicture
-      label="How a connection goes through the pooler"
-      containerRef={container}
-      // Room under the row for a running pooler's caption, which carries its wait as well as its
-      // binding: kept from the first paint, so the figures landing move nothing.
-      className={running ? "py-4 lg:pb-12" : "py-4"}
-      lines={
-        <>
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={apps}
-            toRef={pool}
-            still={!running || changing}
-            dashed={!pooler.enabled}
-          />
-          <AnimatedBeam
-            containerRef={container}
-            fromRef={pool}
-            toRef={server}
-            still={!running || changing}
-            dashed={!pooler.enabled}
-            delay={0.6}
-          />
-        </>
-      }
-      startLabel={
-        says ? (
-          <>
-            <WireLabel lit={running} className="bottom-1/2 mb-2">
-              {says.clients}
-            </WireLabel>
-            {says.waiting && (
-              <WireLabel lit className="top-1/2 mt-2 text-warning">
-                {says.waiting}
-              </WireLabel>
-            )}
-          </>
-        ) : (
-          unused && (
-            <WireLabel lit={false} className="bottom-1/2 mb-2">
-              no client yet
-            </WireLabel>
-          )
-        )
-      }
-      endLabel={
-        says && (
-          <>
-            <WireLabel lit={running} className="bottom-1/2 mb-2">
-              {says.active}
-            </WireLabel>
-            <WireLabel lit={false} className="top-1/2 mt-2">
-              {says.idle}
-            </WireLabel>
-          </>
-        )
-      }
-      start={[
-        <WireNode
-          key="apps"
-          nodeRef={apps}
-          align="end"
-          mark={<WireHost size="md" />}
-          eyebrow="Applications"
-          title="Programs and linked deployments"
-          hint={
-            says ? (
-              <span className="numeric" data-slot="pooler-work">
-                <span className="lg:hidden">
-                  {says.clients}
-                  {says.waiting && <span className="text-warning">, {says.waiting}</span>}
-                  {" · "}
-                </span>
-                {says.work}
-              </span>
-            ) : unused ? (
-              "nothing has gone through it yet"
-            ) : (
-              "many connections"
-            )
-          }
-        />,
-      ]}
-      middle={
-        <WireNode
-          nodeRef={pool}
-          align="center"
-          mark={
-            <WireMark size="md" tone={pooler.enabled ? "logo" : "neutral"}>
-              <Layers />
-            </WireMark>
-          }
-          eyebrow={stats?.version ? `PgBouncer ${stats.version}` : "PgBouncer"}
-          title={
-            <span className="font-mono text-xs wrap-anywhere">
-              {pooler.container ?? "not running"}
-            </span>
-          }
-          hint={
+    <DetailList aria-label="The pooler's figures" data-slot="pooler-facts" className="gap-y-2.5">
+      <Detail label="Pooler" className="wrap-anywhere">
+        <span className="font-mono">{pooler.container ?? "not running"}</span>
+        <span className="text-muted-foreground">
+          {" "}
+          · {stats?.version ? `PgBouncer ${stats.version}` : "PgBouncer"} ·{" "}
+          <span className="font-mono">{bind}</span>
+        </span>
+      </Detail>
+      <Detail label="Clients">
+        <span className="numeric" data-slot="pooler-work">
+          {says ? (
             <>
-              <span className="font-mono">{pooler.enabled ? bind : "off"}</span>
-              {says && (
-                <span
-                  className={cn("numeric block", says.waiting && "text-warning")}
-                  data-slot="pooler-wait"
-                >
-                  {says.wait}
-                  {says.longest && <span className="block">{says.longest}</span>}
-                </span>
-              )}
+              {says.clients}
+              {says.waiting && <span className="text-warning">, {says.waiting}</span>}
+              {" · "}
+              {says.work}
             </>
-          }
-        />
-      }
-      end={
-        <WireNode
-          nodeRef={server}
-          align="start"
-          mark={
-            <WireMark size="md" tone="logo">
-              <EngineGlyph engine={engine} />
-            </WireMark>
-          }
-          eyebrow={`${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`}
-          title={<span className="font-mono text-xs wrap-anywhere">{conn.name}</span>}
-          hint={
-            says ? (
-              <span className="numeric" data-slot="pooler-cost">
-                <span className="lg:hidden">
-                  {says.active}, {says.idle}
-                  {" · "}
-                </span>
-                {says.cost}
-              </span>
-            ) : (
-              "few connections"
-            )
-          }
-        />
-      }
-    />
+          ) : unused ? (
+            "nothing has gone through it yet"
+          ) : (
+            pending
+          )}
+        </span>
+      </Detail>
+      <Detail label="Server connections">
+        <span className="numeric" data-slot="pooler-cost">
+          {says
+            ? `${says.active}, ${says.idle} · ${says.cost}`
+            : unused
+              ? "no client yet"
+              : pending}
+        </span>
+      </Detail>
+      <Detail label="Wait">
+        <span className={cn("numeric", says?.waiting && "text-warning")} data-slot="pooler-wait">
+          {says ? (
+            <>
+              {says.wait}
+              {says.longest && `, ${says.longest}`}
+            </>
+          ) : unused ? (
+            "nobody has waited"
+          ) : (
+            pending
+          )}
+        </span>
+      </Detail>
+    </DetailList>
   )
 }
 
@@ -744,7 +648,7 @@ const POOL_COLUMNS = "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_5.5rem] 
  * under its name, where a table lost two of its columns off the edge.
  *
  * A server whose pooler fronts more than one database lists what each has
- * done under them. With one, those are the figures on the picture above.
+ * done under them. With one, those are the pooler section's figures above.
  */
 function PoolsSection({ stats }: { stats: DbPoolerStats }) {
   if (stats.pools.length === 0) return null

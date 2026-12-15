@@ -22,8 +22,7 @@ import { Input } from "@/components/ui/input"
 import { OneTimeCodeInput, RecoveryCodes } from "@/components/account/one-time-code"
 import { TotpSecret } from "@/components/account/totp-secret"
 import type { useSessions } from "@/components/account/sessions"
-import { sessionGuard } from "@/components/account/access"
-import { GUARD_WORDS } from "@/components/account/session-map"
+import { GUARD_WORDS, sessionGuard } from "@/components/account/access"
 
 /**
  * The password, as a section of the account's settings column.

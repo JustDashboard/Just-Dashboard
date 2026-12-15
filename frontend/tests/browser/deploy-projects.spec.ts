@@ -747,5 +747,8 @@ test("Discord channel creation, pause, test delivery, history and removal", asyn
   await row.getByRole("button", { name: "Actions for Ops room" }).click()
   await page.getByRole("menuitem", { name: "Remove channel" }).click()
   await page.getByRole("button", { name: "Remove channel", exact: true }).click()
-  await expect(page.getByText("No notification channels", { exact: true })).toBeVisible()
+  // Empty again, the page asks an administrator where the first one goes.
+  await expect(
+    page.getByRole("group", { name: "Add a channel" }).getByRole("button", { name: "Discord" }),
+  ).toBeVisible()
 })

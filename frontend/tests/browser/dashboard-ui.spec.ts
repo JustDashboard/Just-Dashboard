@@ -422,6 +422,8 @@ test("the sidebar's update notice leads to the Version page and installs through
 
   const notice = page.getByRole("region", { name: "Dashboard update" })
   await expect(notice.getByText("New version")).toBeVisible()
+  // The two versions in words, with no line joining them (#721).
+  await expect(notice.locator("[data-slot=update-versions]")).toHaveText(/^\S+ to 0\.7\.0$/)
   await expect(notice.getByText("Give the dashboard pages the design system")).toBeVisible()
   // What the releases bring, by kind, in the kinds' own words.
   await expect(notice.getByText("security", { exact: true })).toBeVisible()
@@ -442,6 +444,9 @@ test("the sidebar's update notice leads to the Version page and installs through
   await expect(dialog.locator("[data-variant=destructive]")).toHaveCount(0)
   // A yes or a no: the notes and what the updater does are on the Version page.
   await expect(dialog.getByText("Before you update")).toHaveCount(0)
+  const versions = dialog.locator("[data-slot=update-versions]")
+  await expect(versions).toContainText("Installed")
+  await expect(versions).toContainText(/Latest\s*0\.7\.0/)
 
   const install = page.waitForRequest(
     (request) =>
@@ -553,8 +558,12 @@ test("the stack is the path a request takes, and the allowlist is its networks",
   await mockApi(page)
   await page.goto("/dashboard/configuration")
 
-  // Browser → tailnet → Caddy → the two loopback services, each as its product.
-  const path = page.getByRole("list", { name: "How a request reaches the dashboard" })
+  // Browser, tailnet, Caddy and the two loopback services, one row each in
+  // the order a request passes them; no diagram draws them.
+  await expect(page.getByRole("list", { name: "How a request reaches the dashboard" })).toHaveCount(
+    0,
+  )
+  const path = page.locator("[data-slot=stack-facts]")
   await expect(path.getByText("Tailnet", { exact: true })).toBeVisible()
   await expect(path.getByText("atlas.tail1234.ts.net", { exact: true })).toBeVisible()
   await expect(path.getByText(":8443")).toBeVisible()

@@ -158,6 +158,10 @@ test("runtime services link to the exact Docker containers and stacks", async ({
     await list.screenshot({ path: testInfo.outputPath(`runtime-${width}.png`) })
   }
 
+  // No map over the lists: which container a domain's requests land on is
+  // said in words under the domains.
+  await expect(page.getByTestId("domains-reach")).toHaveText("Requests reach web-live")
+
   const containerLink = page.getByRole("link", { name: "web-live", exact: true })
   await containerLink.focus()
   await expect(containerLink).toBeFocused()

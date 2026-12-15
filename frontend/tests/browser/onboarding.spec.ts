@@ -33,7 +33,7 @@ test("a new account is asked what the server is for, and the answer shapes the s
     page.getByRole("heading", { level: 1, name: "What will you use this server for?" }),
   ).toBeVisible()
   await expect(page.getByText("Welcome, Ion", { exact: true })).toBeVisible()
-  // The question is the cards and nothing beside them: the picture is the answer.
+  // The question is the cards and nothing beside them: the list is the answer.
   await expect(page.getByRole("list", { name: "What this server is for" })).toHaveCount(0)
 
   // The five stable purposes start chosen; routing the network is the one
@@ -60,9 +60,12 @@ test("a new account is asked what the server is for, and the answer shapes the s
   await expect(purpose("Work on the server")).toHaveAttribute("aria-pressed", "false")
   await page.getByRole("button", { name: "Continue" }).click()
 
-  // Continue is the answer: saved, and drawn as the server wired to each
-  // purpose, with the one command under it. There is no sections screen.
+  // Continue is the answer: saved, and said as the server and what it is
+  // for, in words on the plain ground, with the one command under it. There
+  // is no sections screen and no picture.
   await expect(page.getByRole("heading", { level: 1, name: "Your server is ready" })).toBeVisible()
+  await expect(page.locator("[data-slot=server-picture]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=server-ready]")).toContainText("atlas")
   await expect(
     page.getByRole("list", { name: "What this server is for" }).getByRole("listitem"),
   ).toHaveText(["Ship apps", "Run databases", "Manage containers", "Secure the server"])

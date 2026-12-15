@@ -10,7 +10,7 @@ a database's Home.
 
 **Components:** `Page`, `PageContext`, `PageState` (`components/page.tsx`); `IdentityHeader`,
 `IdentityVerbs` and `Fact` ([`../components/page-header.md`](../components/page-header.md));
-`WireFlow` ([`../components/wiring.md`](../components/wiring.md)); `ReadingLine`, `RankList`, `ChartPanel`
+`ReadingLine`, `RankList`, `ChartPanel`
 ([`../components/readings.md`](../components/readings.md)); `Panel plain`
 with `PanelHeader` ([`../components/section-head.md`](../components/section-head.md)); `ChoiceList`
 and `RowList` for what the sections hold.
@@ -23,7 +23,9 @@ and `RowList` for what the sections hold.
    live facts, then one brand-faced command and a `⋯` ([`../patterns/identity-line.md`](../patterns/identity-line.md)).
 3. **What needs a look**, when something does: one-line notices under the line (`NoticeLines`), or
    a `Notice`. Nothing is drawn when all is well.
-4. **A picture of the thing** ([`../patterns/picture-first.md`](../patterns/picture-first.md)).
+4. **Its facts**, not a picture of them: what is connected to what is a sentence, a list or a
+   table where it is read ([`../patterns/facts-first.md`](../patterns/facts-first.md)). The project
+   Overview's chain is the one diagram a reading page keeps (the standard's *No illustrations*).
 5. **Readings in words**: `ReadingLines`, or a section head's count and a card's columns
    ([`../patterns/readings-in-words.md`](../patterns/readings-in-words.md)). No row of tiles, and
    no band (the standard's *BarReading is gone*).
@@ -52,7 +54,6 @@ export default function ThingPage() {
         facts={data && <ThingFacts thing={data} />}
         {...(data ? IdentityVerbs({ verbs: verbsOf(data), name: data.name }) : { command: true })}
       />
-      <WireFlow phone="marks" loading={!data} start={callers(data)} hub={hub(data)} end={served(data)} />
       <ReadingLines>
         <ReadingLine mark={<ReadingMark hue={HUE.net} glyph={Globe} />} name="Traffic" trend={trend}>
           {data ? `${rate(data)} requests a minute` : <NoReading />}
@@ -74,7 +75,7 @@ search wraps itself in a `Workspace` ([`../patterns/keyboard-and-place.md`](../p
 
 | State | What the page draws |
 | --- | --- |
-| Loading | Its final shape: the identity line as `IdentityHeader loading` with what is already known, the picture's `loading` form, each reading as `NoReading`, each list as its skeleton. Nothing moves when the reads land ([`../patterns/page-holds-still.md`](../patterns/page-holds-still.md)). |
+| Loading | Its final shape: the identity line as `IdentityHeader loading` with what is already known, each reading as `NoReading`, each list as its skeleton. Nothing moves when the reads land ([`../patterns/page-holds-still.md`](../patterns/page-holds-still.md)). |
 | Empty | Each section says so in its own body (`EmptyState` with what it would hold and the verb that fills it, or `EmptyNote` in a small block). The page's frame does not change. |
 | Unavailable | The thing the page is about is not there (Docker, a proxy engine, a module): `MissingThing size="page"` under the identity line, drawn as the thing with the next step. A page only an administrator opens is `NeedsAdmin`. |
 | Failed | A first read that fails is `PageState` with the error and Try again. A later read that fails keeps the last reading: `Stale` beside the block, or one `StaleNotice` for the page. One block's failure is its own `ErrorState`, in its place. |
@@ -82,19 +83,19 @@ search wraps itself in a `Workspace` ([`../patterns/keyboard-and-place.md`](../p
 ## The phone
 
 One column, the same order. The identity line is one row and one line of facts, its command an
-icon. The picture shrinks to its marks ([`../patterns/pictures-on-a-phone.md`](../patterns/pictures-on-a-phone.md)).
+icon.
 `ReadingLines` is one column. Cards keep one line of state, and a table drops its secondary columns.
 A log at the foot is a card per source into the Logs page. Nothing scrolls sideways.
 
 ## Checklist
 
-- [ ] The page opens on an identity line, not a text title, and the first block under it is a
-      picture or the thing itself.
+- [ ] The page opens on an identity line, not a text title, and then its facts. No diagram (the
+      project Overview's chain is the one kept).
 - [ ] The identity line follows its rules: one row and one line of facts on a phone, with danger
       and warning facts first; the command an icon on a phone; no destructive verb in the brand
       face; `?` at the line's end, or on the back line where there is a back link.
-- [ ] No row of tiles opens the page. Every figure is a fact, a node, a reading line, a band, a
-      rank or a chart.
+- [ ] No row of tiles opens the page. Every figure is a fact, a reading line, a rank or a
+      chart.
 - [ ] Latency is in words, and every value goes through its one helper.
 - [ ] Every section is a title and a hairline. A framed block says why.
 - [ ] Things you open are `ChoiceRow`s, one height in every state. Nothing expands under a row.
@@ -110,8 +111,9 @@ A browser spec against fixtures, with these checks:
 
 1. The identity line is found by its name ("About …") and says the thing's name, its state and its
    command.
-2. The picture is there (`[data-slot=wire-flow]`), and the page has no `[data-slot=stat-tile]`
-   where the standard gives it none.
+2. The page draws no picture (`[data-slot=wire-flow]` has a count of 0) and no
+   `[data-slot=stat-tile]` where the standard gives it none, and the facts a picture would have
+   drawn are read as words.
 3. A landmark below the first block sits at the same `top` before and after the reads land, at
    1440 and at 390.
 4. A failed second read leaves the first reading on screen with *Not updating*.
@@ -138,11 +140,12 @@ redesigned now starts from them:
 
 - **A page opens on an identity line in the project's layout**: `IdentityHeader` with a `state`, one
   `command` and a `menu` from `IdentityVerbs` (§14, *Any page can open as a project does*).
-- **No row of tiles opens a page.** A figure that is a reading is a fact on that line, a node of the
-  picture or a `ReadingLine` (§16, *A project's Overview reads in sentences*); pass 2 below says
+- **No row of tiles opens a page.** A figure that is a reading is a fact on that line or a
+  `ReadingLine` (§16, *A project's Overview reads in sentences*); pass 2 below says
   where a tile still stands.
-- **A picture of things wired through one hub is `WireFlow`**, and it waits at its loaded shape
-  (§2, the two paragraphs on it).
+- **No page opens on a picture** (13 Dec 2026, issue #721): it opens on its identity and its
+  facts, and what a wiring picture drew is said in words, a list or a table
+  ([`../patterns/facts-first.md`](../patterns/facts-first.md)).
 - **An item's detail is a page with a rail, not a sheet**: a route of its own on `DetailPage`, which
   is a way back, the identity line with its one command, the views as a view strip named in
   `?tab=`, and from `xl` the list it came from as a `Rail` with that list's own filter, Alt+↑ and
@@ -173,7 +176,7 @@ The passes, in order. Each one is a diff you can review on its own.
    side are both plain; the gap between them is the separation. A framed block that survives this pass
    has a sentence in a comment saying why.
 2. **Figures are readings.** A figure the reader opens the page for is said, not tiled: a fact on
-   the identity line (*9 containers running, 2 stopped*), a node of the picture, or a `ReadingLine`
+   the identity line (*9 containers running, 2 stopped*) or a `ReadingLine`
    (a glyph on its measure's hue, the reading in words, its last hour at the line's end). No row of
    tiles opens a page (D4), and a project's Overview carries none at all. Before a figure moves, name
    where it goes and what now does the job it did, and say so in the page's doc comment, the way a

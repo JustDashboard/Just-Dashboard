@@ -265,7 +265,8 @@ test.describe("database alerts", () => {
     await visit(page)
     // The rail lists the page among the database's operations.
     await expect(page.getByRole("link", { name: "Alerts", exact: true }).first()).toBeVisible()
-    await expect(page.getByRole("list", { name: "Who is told about shop" })).toBeVisible()
+    // The page opens on its rules: no picture of the path a message takes.
+    await expect(page.getByRole("list", { name: "Who is told about shop" })).toHaveCount(0)
 
     const disk = ruleRow(page, "Disk filling up")
     await expect(disk.getByText("above 90% for 5 min")).toBeVisible()
@@ -284,6 +285,8 @@ test.describe("database alerts", () => {
     await expect(rules(page).getByText("1 firing")).toBeVisible()
     // Where the messages go is its own phrase beside the count.
     await expect(rules(page).getByText("Goes to", { exact: true })).toBeVisible()
+    // When this server last read it is said on the same line.
+    await expect(rules(page).getByText(/^checked (just now|.+ ago)$/)).toBeVisible()
 
     await expect(
       ruleRow(page, "Connections near the limit").getByText(/Quiet · 32% of the limit/),
@@ -459,10 +462,8 @@ test.describe("database alerts", () => {
       ),
     ).toBeVisible()
     await expect(recent(page).getByText("Nothing has been told about shop yet.")).toBeVisible()
-    // The channels a first rule would tell are drawn as they are, not as something to add.
-    const picture = page.getByRole("list", { name: "Who is told about shop" })
-    await expect(picture.getByText("on-call · ops mail")).toBeVisible()
-    await expect(picture.getByText("once a rule is added")).toBeVisible()
+    // The channels a first rule would tell are named as they are, not as something to add.
+    await expect(rules(page)).toContainText("A first alert tells on-call · ops mail.")
     await rules(page)
       .getByRole("button", { name: /^Disk filling up/ })
       .click()

@@ -1433,8 +1433,8 @@ test("control says what a signal will do and sends it with the process's childre
 })
 
 // An upgrade that replaced OpenSSL under a running nginx is a restart the
-// operator does not know they need; the page says so, and draws the workers
-// it started in the picture.
+// operator does not know they need; the page says so, and lists the workers
+// it started under Where it runs.
 test("a process running code an upgrade replaced says a restart picks it up", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1443,9 +1443,10 @@ test("a process running code an upgrade replaced says a restart picks it up", as
   await expect(
     page.getByText(/Restarting nginx.service loads the new code, which matters/),
   ).toBeVisible()
-  // Its four workers are one node — nginx × 4 — and the list under the
-  // picture has each of them.
+  // Its four workers are one row — nginx × 4 — and the list under Where it
+  // runs has each of them. No wired picture is drawn.
   const picture = page.getByRole("group", { name: "Where it runs" })
+  await expect(page.locator("[data-slot='wire-lane']")).toHaveCount(0)
   await expect(
     picture.getByRole("button", { name: "Show the 4 nginx processes it started" }),
   ).toBeVisible()
