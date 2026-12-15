@@ -274,6 +274,31 @@ test("a channel no rule tells says so on its own row", async ({ page }) => {
   await expect(told.getByText("No rule tells it")).toHaveCount(0)
 })
 
+test("no channel is called untold while the rules are still being read", async ({ page }) => {
+  await mockHost(page)
+  let answer: () => void = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route("**/api/v1/system/alerts", async (route) => {
+    await held
+    await json(route, {
+      intervalSeconds: 60,
+      metrics: true,
+      lastPass: iso(now),
+      rules: [],
+      subjects: [],
+      history: [],
+    })
+  })
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, [slack]))
+  await page.goto("/metrics/alerts")
+  const channels = page.getByRole("list", { name: "Notification channels" })
+  await expect(channels.getByRole("listitem").filter({ hasText: "#ops" })).toBeVisible()
+  await expect(channels.getByText("No rule tells it")).toHaveCount(0)
+  // Once read, with no rule at all, the channel is told nothing and says so.
+  answer()
+  await expect(channels.getByText("No rule tells it")).toBeVisible()
+})
+
 test("the page opens on what the rules are doing, with its verbs on that line", async ({
   page,
 }) => {

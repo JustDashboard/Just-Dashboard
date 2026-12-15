@@ -258,6 +258,10 @@ export function ChannelTests({
   onTest,
 }: {
   channels: NotificationChannel[]
+  /**
+   * Left out until the rules are read: the channels can land first, and an
+   * empty list would mark every one untold.
+   */
   rules?: AlertRuleView<string>[]
   error?: Error
   onRetry: () => void

@@ -673,7 +673,7 @@ export function AlertsPage() {
                 <PanelBody>
                   <ChannelTests
                     channels={channelList}
-                    rules={rules}
+                    rules={data ? rules : undefined}
                     error={channels.error && !channels.data ? channels.error : undefined}
                     onRetry={channels.refresh}
                     admin={admin}
