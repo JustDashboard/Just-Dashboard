@@ -20,7 +20,7 @@ const formExclusionCases = "../../../frontend/src/components/backups/"
 
 // The path rows are drawn at random from a seed, so the file can be made
 // again, and a run far larger than the file can be had to compare the port
-// with Go on (round 2 of the 0.9.3 review compared 200,000):
+// with Go on (round 2 of the 0.9.22 review compared 200,000):
 //
 //	go test ./internal/backups -run PathCasesAreGoAnswers -update-exclusion-paths \
 //	  -exclusion-paths-rows 200000 -exclusion-paths-seed 2

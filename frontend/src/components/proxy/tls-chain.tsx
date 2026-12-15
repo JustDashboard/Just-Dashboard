@@ -35,7 +35,7 @@ const DOT: Record<ChainTone, DotTone> = {
  * root a verifier ended on — each step on a tile in its verdict's colour, a
  * product as itself with its verdict in the corner.
  *
- * Until 0.9.3 the steps were drawn as a wiring picture with a pulse down the
+ * Until 0.9.22 the steps were drawn as a wiring picture with a pulse down the
  * lines between them while a scan was in flight (#721). A failed scan is the
  * same run cut short: the name, the port and the handshake, the step that
  * failed in red. Before anything is asked every step stands unjudged, so the

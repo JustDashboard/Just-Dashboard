@@ -19,7 +19,7 @@ import { AnswerLine, TargetField, type RouteLookup, type RouteQuestion } from ".
  * in the order they are asked — priority first — each a line with what it
  * selects and what it does then, and for a rule that looks in a table, how
  * many routes that table holds and its default way out. A wiring picture of
- * the rules joined to their tables until 0.9.3 (#721).
+ * the rules joined to their tables until 0.9.22 (#721).
  *
  * Its head is the question: the family, and the address a packet is going
  * to. With nothing asked, the rule behind this browser's replies says so at

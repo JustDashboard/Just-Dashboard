@@ -50,7 +50,7 @@ const FIRST_SHAPE: Shape = { rules: 4, tables: 4, routes: 8, allRules: 5 }
  * any packet: the rule that leads to the kernel's table says so, the routes
  * under it narrow to those covering the address, and the history narrows to
  * the changes touching it. (The rules were wired to their tables in a
- * picture until 0.9.3, #721.)
+ * picture until 0.9.22, #721.)
  * Then every route in one table and the rules in another, the dashboard's
  * own editable from their rows.
  *

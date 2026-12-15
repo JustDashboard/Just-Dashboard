@@ -63,7 +63,7 @@ const BACK = { href: "/network/captures", label: "Packet captures" }
 /**
  * One packet capture, as a place of its own (the process page's shape):
  * a way back, the capture's line with its one command, three lines of what
- * it listened to and where the packets went (a wiring picture until 0.9.3,
+ * it listened to and where the packets went (a wiring picture until 0.9.22,
  * #721), and the seventeen facts the
  * old pane listed behind a second view. From `xl` the list stands beside it,
  * and Alt+↑ and Alt+↓ walk it with the view kept.

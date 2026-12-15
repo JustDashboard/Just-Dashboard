@@ -5,7 +5,7 @@ import { risen } from "./risen"
 
 // The VPN page as the deployment pages read: the page's own line, one kind of
 // VPN at a time as a view in the address, each on its own identity line, the
-// tunnel's peers under it (a wiring picture until 0.9.3, #721), machines as cards of one height, the tailnet's
+// tunnel's peers under it (a wiring picture until 0.9.22, #721), machines as cards of one height, the tailnet's
 // offers on one save bar, and a tunnel's record on a page of its own.
 
 /** An administrator whose session may not run destructive routes. */
@@ -236,7 +236,7 @@ test("a long column draws six peers and sends the rest to the tunnel's page, whi
   await expect(
     page.getByRole("region", { name: "Devices" }).getByRole("button", { name: /^Open Phone/ }),
   ).toHaveCount(9)
-  // Adding one is the tunnel line's command; the picture's own add node went with it in 0.9.3.
+  // Adding one is the tunnel line's command; the picture's own add node went with it in 0.9.22.
   await expect(page.getByRole("button", { name: "Add a device" })).toHaveCount(1)
 })
 

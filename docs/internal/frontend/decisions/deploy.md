@@ -115,7 +115,7 @@ from `md`, a tick for a done step and a word only for one that is not done; what
 error and its report are behind the line in a popover. A failed step's whole error still leads the
 page among the next steps, so nothing that needs a look is behind a press.
 
-## The last sheets: a page, a link or a popover (§15 pass 2, 0.9.3)
+## The last sheets: a page, a link or a popover (§15 pass 2, 0.9.22)
 
 Five smaller item details still opened in a side sheet over their list (#724). Each was held to D9
 and given the shape its reader needs:

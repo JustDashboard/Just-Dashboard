@@ -89,7 +89,7 @@ import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
  * end, a press of which narrows the list to what it counts; TCP and UDP were
  * already the chips; Open to anyone is a fact in the line and a warning
  * colour on the row. A picture of the ports wired through nginx to where they
- * go stood between the line and the rows until 0.9.3 (#721); each row says
+ * go stood between the line and the rows until 0.9.22 (#721); each row says
  * its port, who may connect and where it goes.
  */
 export function StreamsPage() {

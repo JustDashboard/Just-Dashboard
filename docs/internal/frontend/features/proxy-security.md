@@ -165,7 +165,7 @@ now. Traffic's old `?site=<name>` lands on that site's page at its Logs view; ch
 **Implementation:** `app/(dashboard)/proxy/`, `components/proxy/`; backend in
 [`../backend/proxy.md`](../../backend/proxy.md#proxy)
 
-The overview (`/proxy`, every account; 0.9.3) is the engine's identity line, then three sections:
+The overview (`/proxy`, every account; 0.9.22) is the engine's identity line, then three sections:
 the sites as cards, worst first, each saying whether it answers, how it is encrypted and what it
 carried this hour (`overview-sites.tsx` over `site-card.ts`, at most eight, the rest on Sites); the
 certificates that want a look or run out first beside the recent changes, which are an
@@ -194,9 +194,9 @@ available. SSH edits are reviewed and protected by lockout guards; intrusion con
 capabilities, confirmation and audit. Automatic posture findings and settings recommendation
 comparisons were removed in 0.7.5
 
-From 0.8.7 to 0.9.3 the overview was its identity line, a picture of the ways in and the
+From 0.8.7 to 0.9.22 the overview was its identity line, a picture of the ways in and the
 access-boundary report; what it is now is below. Logins
-(`/security/logins`, 0.9.3) opens on this server's identity line, then three views in the address:
+(`/security/logins`, 0.9.22) opens on this server's identity line, then three views in the address:
 Sessions (`?tab=` absent: the findings, then Signed in now with End behind `system.admin` and
 `destructive`), History (`?tab=history`: the login record by day, searched as `?q=`, filtered by
 `?account=` and `?internet=1`, Older for a longer page) and Failed attempts (`?tab=failed`,
@@ -205,7 +205,7 @@ by account tried, a 24 hours / 7 days / 30 days window that opens on 7 days). Ch
 `security-ui.spec.ts`; captures of every state with `JD_SECURITY_SHOTS=<folder>` and
 `security-logins-shots.spec.ts`
 
-Intrusion (0.9.3) is an identity line and a view strip: the Overview (findings, the engines as
+Intrusion (0.9.22) is an identity line and a view strip: the Overview (findings, the engines as
 cards, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata` for each installed
 engine and `?tab=log` for their logs; `?tab=blocked` lands on the Overview. A jail is a page,
 `/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
@@ -245,7 +245,7 @@ protocol row.
 The security section has four reading pages (§15–16): the overview, SSH, Intrusion and Logins.
 The firewall, connections, interfaces and tools moved to the Network section in 0.7.1 and are
 described with it below; the overview's Firewall and Connections rows open them there. The overview
-(0.9.3, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
+(0.9.22, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
 (`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
 every address, and only *you* and *this host*'s tailnet address as facts; a failed read says
 "Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
@@ -287,10 +287,10 @@ late takes them rather than pushing the cards below down; only a sparser answer,
 wraps, changes it. The **Access boundary** (`BoundaryPanel`)
 lists Caddy-only ingress, allowlist, tailnet, SSH tunnels and preview boundaries as held, broken or
 unknown, with "4 of 5 held" in its head; a broken one is also a finding. Automatic posture findings
-and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.3 findings are not
+and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.22 findings are not
 that route returning (see the decisions page).
 
-- **SSH** (0.9.3, `ssh-panel.tsx` with its `ssh-*` parts) is a `Page fill="workspace"` with views in
+- **SSH** (0.9.22, `ssh-panel.tsx` with its `ssh-*` parts) is a `Page fill="workspace"` with views in
   the address, like a container's page. It opens on sshd's line (`ssh-identity.tsx`): the port in the
   port hue, how a login gets in as its state (stopped, failed, *Root can sign in*, *Passwords
   accepted* — keyboard-interactive with PAM counts as a password — or *Keys only*), and only the
@@ -370,7 +370,7 @@ that route returning (see the decisions page).
   a fresh response. A staged change is judged against the access boundary as it is made
   (`useBoundaryCheck`); the review shows what it does to tunnels, holds its button while a change
   would cut the way in, and confirming it acknowledges it.
-- **Intrusion** (0.9.3) opens on an identity line whose state is the worst thing true of any engine
+- **Intrusion** (0.9.22) opens on an identity line whose state is the worst thing true of any engine
   and whose command bans an address through either engine (`ban-dialog.tsx`), then a view strip
   (`intrusion-panels.tsx`). The picture that stood under the line is gone (`intrusion-picture.tsx` (removed)).
   The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix (for a reader
@@ -431,7 +431,7 @@ that route returning (see the decisions page).
   stand in for the views and scroll as a view does (`ViewInstead`). The tuning form is a dialog: it shows the
   subject, groups the three policy numbers, and offers the browser's address for the allowlist; draft
   values use fail2ban's lowercase parameter names while the saved configuration uses camel case.
-  CrowdSec and Suricata (0.9.3) are each a reading view on one column: the engine's line
+  CrowdSec and Suricata (0.9.22) are each a reading view on one column: the engine's line
   (`engine-head.tsx`, facts from `crowdsec-model.ts` / `suricata-model.ts`), the findings with one
   button each, then tables. Where an engine is missing it installs from the page when the package
   manager has it and otherwise says the distribution's own step with the commands to copy
@@ -480,7 +480,7 @@ that route returning (see the decisions page).
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a
   ban, a rate-limited packet — never an accepted login, an `ignoreip` match or an allowed packet,
   which can be the operator's own; an outbound packet's address is this host's, and gets no verbs.
-- **Logins** (0.9.3) opens on this server's identity line, then three views (`logins-panels.tsx`),
+- **Logins** (0.9.22) opens on this server's identity line, then three views (`logins-panels.tsx`),
   each a `ReadingView` on the shared frame that scrolls in its own box:
   Sessions (`logins-sessions.tsx`: findings, then Signed in now as a table), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables

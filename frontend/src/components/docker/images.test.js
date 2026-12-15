@@ -363,7 +363,7 @@ test("an image's address is its id's hex, and a reference is one escaped segment
   expect(imageHref(id, "overview")).toBe(`/docker/images/${"a1".repeat(32)}`)
   expect(imageHref(id, "layers")).toBe(`/docker/images/${"a1".repeat(32)}?tab=layers`)
   expect(imageHref(id, "nonsense")).toBe(`/docker/images/${"a1".repeat(32)}`)
-  // The views 0.9.3 folded land where they went.
+  // The views 0.9.22 folded land where they went.
   expect(imageHref(id, "history")).toBe(`/docker/images/${"a1".repeat(32)}?tab=layers`)
   expect(imageHref(id, "containers")).toBe(`/docker/images/${"a1".repeat(32)}`)
   expect(imageHref("ghcr.io/acme/api:main")).toBe("/docker/images/ghcr.io%2Facme%2Fapi%3Amain")

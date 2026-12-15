@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
 
 /**
- * A container's Usage and Environment tabs after the 0.9.3 overhaul, against
+ * A container's Usage and Environment tabs after the 0.9.22 overhaul, against
  * n8n in its compose project and Uptime Kuma run on its own.
  */
 

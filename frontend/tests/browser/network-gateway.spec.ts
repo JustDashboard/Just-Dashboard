@@ -73,7 +73,7 @@ test.describe("screenshots", () => {
 
 test("the gateway reads its forwards and both lists, with no picture", async ({ page }) => {
   await open(page, "/network/gateway")
-  // Where traffic goes was a wiring picture until 0.9.3 (#721); each forward's row says it.
+  // Where traffic goes was a wiring picture until 0.9.22 (#721); each forward's row says it.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   // Each is a lit row that opens its editor, with a switch of its own.
   for (const title of [

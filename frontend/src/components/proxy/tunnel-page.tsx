@@ -435,7 +435,7 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
  * not; not connected, the same lines say what a tunnel will wire. The
  * hostnames that arrive by it are the Hostnames list under it.
  *
- * Until 0.9.3 it was a wiring picture (#721): the hostnames into the edge,
+ * Until 0.9.22 it was a wiring picture (#721): the hostnames into the edge,
  * through the connector, to this server, the lines moving where both ends
  * were up.
  */

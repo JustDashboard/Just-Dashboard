@@ -59,7 +59,7 @@ for (const width of [1280, 390]) {
       const identity = page.locator("[data-slot=host-identity]").first()
       await expect(identity).toContainText("214 sockets")
       await expect(identity).toContainText("7 remote addresses, 3 from the internet")
-      // The callers were a wiring picture until 0.9.3 (#721); they are reading lines now.
+      // The callers were a wiring picture until 0.9.22 (#721); they are reading lines now.
       await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
       await expect(page.locator("[data-slot=connections-readings]")).toBeVisible()
       // The figures the tiles carried are said once: what listens is in the callers' head.

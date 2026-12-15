@@ -378,7 +378,7 @@ function DetailView({
  * What the certificate is: what refuses it, if anything does, its facts
  * (who serves it among them; who signed it is the line's), and its identity
  * read from the file. A wiring picture of the authority, the certificate and
- * the sites serving it stood over the facts until 0.9.3 (#721).
+ * the sites serving it stood over the facts until 0.9.22 (#721).
  */
 function CertificateOverview({
   cert,

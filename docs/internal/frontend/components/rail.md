@@ -9,7 +9,7 @@ item is one press away, Alt+↑ and Alt+↓ walk it, and the view on screen goes
 ([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)).
 
 **Retired (0.9.0):** the Docker pages' `DockerRail` and `DockerRailRow`, and the network detail
-pages' old frame, are gone. No Docker item page has had a rail since 0.9.3 (a stack's,
+pages' old frame, are gone. No Docker item page has had a rail since 0.9.22 (a stack's,
 `docker/stack-rail.tsx` (removed), was the last); the network section's run and capture pages
 draw theirs with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
 
@@ -65,7 +65,7 @@ end (`end`).
 ## Use when, and when not
 
 - **Use it** for the sibling list beside any item's detail page: a process, a unit, a stack, a
-  site, an account, a device. Not a container's page, which the operator wanted alone (0.9.3).
+  site, an account, a device. Not a container's page, which the operator wanted alone (0.9.22).
 - **Not** for a workbench's own panes (the terminal's sessions, the schema rail, the logs
   sources, the map). They have heads, actions and grouped rows of their own: `WorkbenchSide` and
   the workbench rail parts.

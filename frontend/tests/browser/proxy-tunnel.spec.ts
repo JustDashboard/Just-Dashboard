@@ -291,7 +291,7 @@ for (const width of [1280, 390]) {
     await expect(identity.getByRole("button", { name: "Check now" })).toBeVisible()
     await expect(page.locator("[data-slot='stat-grid'], [data-slot='stat-tile']")).toHaveCount(0)
 
-    // The way in was a wiring picture until 0.9.3 (#721): three reading lines now, the hostnames
+    // The way in was a wiring picture until 0.9.22 (#721): three reading lines now, the hostnames
     // the list's.
     await expect(page.locator("[data-slot='wire-flow'], [data-slot='wire-marks']")).toHaveCount(0)
     const way = page.getByRole("region", { name: "The way a visitor arrives" })

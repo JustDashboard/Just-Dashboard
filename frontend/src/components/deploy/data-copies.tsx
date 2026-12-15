@@ -494,7 +494,7 @@ function CopyConnectionDialog({
  * gained or lost rows since the release went live is where to look.
  *
  * A popover at the copy's row, where it was a sheet over the page until
- * 0.9.3: a copy lives an hour or two and is not a place to send anybody, and
+ * 0.9.22: a copy lives an hour or two and is not a place to send anybody, and
  * the comparison is one table of counts read once, so it stands beside the
  * row it is about rather than over the page (detail is a page; a reading this
  * small is not one). Its name is the dialog's, so it is found as the sheet was.

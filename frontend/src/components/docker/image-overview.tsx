@@ -51,7 +51,7 @@ export const OVERVIEW_WAITING = "flex flex-col gap-3 py-6 md:py-8"
  * comes from and whether a newer copy waits there, who runs it (which is
  * what decides whether it can go), and where its size went.
  *
- * It opened on a wiring picture until 0.9.3 — the registry on the left, the
+ * It opened on a wiring picture until 0.9.22 — the registry on the left, the
  * image in the middle, its containers on the right — and the operator had
  * pictures taken off every page ("don't use them anywhere"). Each fact the
  * picture drew is said where it is read: the registry and its answer in

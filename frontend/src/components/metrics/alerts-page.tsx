@@ -98,7 +98,7 @@ import {
  * subject starts firing and once when it comes back.
  *
  * It is the proxy's Alerts page over different readings, on purpose: the same
- * lines of what the rules watch (a wiring picture until 0.9.3, #721), then
+ * lines of what the rules watch (a wiring picture until 0.9.22, #721), then
  * what is firing first because that is what a reader comes for, then the
  * rules as rows that open their form in a sheet, and beside them what was
  * told lately and a test per channel. The parts that do not know which

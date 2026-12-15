@@ -17,14 +17,14 @@ and `AnimatedBeam` (`ui/animated-beam.tsx`).
 `WireFlow` (removed), the hub-shaped picture (things on the left, one hub, things on the right),
 `WireLane` (removed) and `WireLaneTitle` (removed), a hand-laid picture's column, and
 `WireMarks` (removed) and `MoreTile` (removed), a picture's phone form and its `+N` tile, were
-deleted in 0.9.3, once the Network and Proxy pages had lost the last pictures drawn with them
+deleted in 0.9.22, once the Network and Proxy pages had lost the last pictures drawn with them
 (#721). `SettingPicture` (removed), a settings section's row of two or three marks, went on 14 Dec
 2026: a section opens on its facts line. `WireLink` (removed), a mark that was a link, and
-`WireLabel` (removed), a caption along a line, went in 0.9.3 with the last pictures that used them,
+`WireLabel` (removed), a caption along a line, went in 0.9.22 with the last pictures that used them,
 and so did the update notice's and dialog's `UpdateWire` (removed), two versions joined by a line:
 they are said in words, "0.9.21 to 0.9.22" (#746). The hand-laid pictures went with them: the procs wiring picture and a project's
 runtime lanes on 14 Dec 2026, the stack map, the routing decision's two columns and the ports
-picture in 0.9.3.
+picture in 0.9.22.
 
 ## The parts
 

@@ -26,7 +26,7 @@ export type FirewallCounts = {
  * how many addresses, and what a rate limit turned away, each a line that
  * narrows the log at the page's foot to the lines it counts.
  *
- * Until 0.9.3 these were said on the nodes of a picture of the inbound path
+ * Until 0.9.22 these were said on the nodes of a picture of the inbound path
  * (#721), whose ports and default the Rules table and the Defaults section
  * say on their own. A firewall that is not logging has no figures, and the
  * lines are not drawn rather than drawn as zeroes.

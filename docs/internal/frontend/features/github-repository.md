@@ -1,7 +1,7 @@
 # One GitHub repository's page
 
 `/github/<owner>/<name>?account=<connection>&tab=<view>`: one repository on GitHub, read and changed
-through one connected GitHub account. Since 0.9.3 it is the repository alone, held to the shape a
+through one connected GitHub account. Since 0.9.22 it is the repository alone, held to the shape a
 container's page took in #696 (the standard's *A repository is the whole page*): no rail of the other
 repositories, no walk, no picture. The API is
 `frontend/src/lib/github-types.ts`; every path is built by `githubRepoApi` and every address by
@@ -34,7 +34,7 @@ Overview's picks, in `readme-model.test.js`).
   so a reload of it stays there. An address naming a place but no view (`?pull=42`) opens the view
   the place is in, written in the same way (`repoTabShown`). A `?tab=` naming no view opens the
   Overview. `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views
-  that hold them since 0.9.3 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it
+  that hold them since 0.9.22 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it
   (`?pull=`, `?issue=`, `?branch=`, `?workflow=`, and a list's `?state=` and `?label=`,
   `REPO_VIEW_PARAMS`), which the page drops when the reader moves to another view; a press on another
   view's thing (a pull request on the Overview) goes through the context's `openView`, pushed so Back
@@ -46,7 +46,7 @@ Overview's picks, in `readme-model.test.js`).
   never on a timer. Each view reads its own lists when it opens. Refresh reads them again with what
   they show kept up until the new answer lands (`useReadAgain` in `shared.tsx`), never their ghosts
   drawn again.
-- **No rail.** Until 0.9.3 the list page's repositories stood beside the page from `xl`, with Alt+↑
+- **No rail.** Until 0.9.22 the list page's repositories stood beside the page from `xl`, with Alt+↑
   and Alt+↓ walking them. The operator took the rail away on 11 Dec 2026, as on a container's page:
   the list is one press back.
 - **Failure states** (`RepoUnavailable`): `github_not_found` or `github_connection` →

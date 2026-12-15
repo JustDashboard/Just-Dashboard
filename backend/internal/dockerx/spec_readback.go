@@ -16,7 +16,7 @@ import (
 // at creation, so inspect cannot tell "set on the container" from "came with
 // the image". Reading every check back would pin the old image's check onto
 // a replacement built from a newer tag; reading none back, as SpecOf did
-// until 0.9.3, quietly dropped a check somebody set with --health-cmd the
+// until 0.9.22, quietly dropped a check somebody set with --health-cmd the
 // first time the container was edited and replaced. So the image is asked: a
 // check that matches it is left to the image, anything else is carried. When
 // the image cannot be read (removed, or the daemon refuses) the check is

@@ -63,7 +63,7 @@ export function PublishedPathReport({
  * The path to one of a container's published ports, as a page of its own
  * (`/docker/containers/<id>/published/tcp-8080`).
  *
- * It was a sheet over the container's Ports and a stack's until 0.9.3: a
+ * It was a sheet over the container's Ports and a stack's until 0.9.22: a
  * report layer by layer, in a drawer's width, with no address to send
  * anybody who has to open the port. It is a reading page now, with the way
  * back to the container whose port it is, as the container's page is the

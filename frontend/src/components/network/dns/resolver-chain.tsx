@@ -68,7 +68,7 @@ function origin(up: Upstream) {
 
 /**
  * How a name gets resolved on this server, said as lines (#721; a wiring
- * picture of the chain until 0.9.3): what programs ask, as resolv.conf
+ * picture of the chain until 0.9.22): what programs ask, as resolv.conf
  * names it, then every upstream the stub can send a name to — each as the
  * provider it is, its scope and routing domains, which one resolved says is
  * in use, its address and whether the path to it is encrypted. A fallback

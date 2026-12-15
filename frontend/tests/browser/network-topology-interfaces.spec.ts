@@ -102,7 +102,7 @@ test("paths in use come from tracked flows, and the internet's line counts them"
     "href",
     "/network/interfaces/ens3",
   )
-  // The topology was a wiring picture that lit who a node trades with until 0.9.3 (#721);
+  // The topology was a wiring picture that lit who a node trades with until 0.9.22 (#721);
   // the paths above say it, and the internet's line counts its flows.
   // The Connections line counts callers "from the internet" too; the internet's own line is
   // the one that opens the uplink.

@@ -91,7 +91,7 @@ const FIRST_VISIT: Shape = { lists: 3, limits: 2, exceptions: 1, trusted: 4 }
  * heads, the networks blocked to the blocklists' head, and the connection
  * table to its own line, with a view of its own for why it is filling. A
  * wiring picture of who is refused and what gets through stood under the
- * line until 0.9.3 (#721); the sections under it name the same lists,
+ * line until 0.9.22 (#721); the sections under it name the same lists,
  * limits, exceptions and trusted addresses.
  *
  * Three views, in the address (`?tab=`): the lists, limits, exceptions and

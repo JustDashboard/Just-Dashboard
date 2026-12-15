@@ -77,7 +77,7 @@ const BACK = { href: "/proxy/ports", label: "Ports" }
  * owner as its product, the port and who holds it, where it answers as the
  * state, the socket's verbs at its end (`IdentityVerbs`) — and its views as
  * the view strip under it: Reach (where it answers and why; the path to it
- * was a wiring picture until 0.9.3, #721), Owner, Clients, History.
+ * was a wiring picture until 0.9.22, #721), Owner, Clients, History.
  *
  * What the sheet did well, the list beside the thing being read, is the rail
  * from `xl`: the list's own search, reach, protocol and sort, so the next

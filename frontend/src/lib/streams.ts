@@ -352,7 +352,7 @@ export function streamOutage(status: StreamStatus): "module" | "misplaced" | nul
 /**
  * What nginx does with one stream, for its Overview: whether it reads the
  * file, and if not what in nginx stops it. The wiring picture's nginx corner
- * said this with a dot and the directory until 0.9.3 (#721); the words are
+ * said this with a dot and the directory until 0.9.22 (#721); the words are
  * the reading line's now.
  */
 export function streamEngineReading(

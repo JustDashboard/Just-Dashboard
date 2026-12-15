@@ -48,7 +48,7 @@ function folderWords(node: IncludeFolder): string {
  * nginx reads a backup there.
  *
  * Pressing a folder narrows the list of files under it to that folder;
- * pressing the main file opens it. Until 0.9.3 it was a wiring picture of the
+ * pressing the main file opens it. Until 0.9.22 it was a wiring picture of the
  * same includes, lane by lane (#721).
  */
 export function ConfigReach({

@@ -71,7 +71,7 @@ family's exit; each tunnel's peers (`TunnelPeers`, devices and sites as rows) ma
 handshakes, captured transports and passed budgets on the peer they are about and wait, before
 their read, at the counts the last one had (`TunnelPeersWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
 endpoint evidence, trend and what each peer moved, lifecycle with outcomes, kept for a removed
-tunnel beside its restore), and each peer has a page of its own since 0.9.3
+tunnel beside its restore), and each peer has a page of its own since 0.9.22
 (`/network/vpn/<tunnel>/peers/<id>`, `peer-page.tsx` with the tunnel's peers as its rail in
 `peer-rail.tsx`; a peer the store has not numbered is addressed by its public key) whose
 **Overview**, **Traffic** and **History** views hold its findings, configuration, trend, endpoint
@@ -165,7 +165,7 @@ cancelled measured nothing, a UDP row has no byte counters, and an hour with no 
 tiles. The overview's line says whether the uplink is up and has *Run a check* as its command; In
 and Out are two reading lines, and the topology is a run of reading lines — the firewall, the
 connections, then each link, tunnel and Docker network, each a way to its page (`topology.tsx`;
-a wiring picture until 0.9.3, #721). Firewall has no way back, so its shortcuts' `?` closes its identity line after the `⋯`
+a wiring picture until 0.9.22, #721). Firewall has no way back, so its shortcuts' `?` closes its identity line after the `⋯`
 rather than taking a row above it, and its header starts where its siblings' do. It draws its
 backend as netfilter, the filter it drives, says what its log counted as two reading lines,
 refused and rate-limited (`firewall-log-readings.tsx`, each a press that narrows the log), keeps its defaults as one settings section under the rules saved by
@@ -279,7 +279,7 @@ Broader P17 acceptance remains open.
 **Interfaces** (`app/(dashboard)/network/interfaces/`, `components/network/interfaces/`) opens on one
 line (how many devices, which is the uplink, how many were made here, **New device**), lists the
 devices by what they are for as one-line cards, then the namespaces as cards with their device count
-(a namespace is a page since 0.9.3, `/network/interfaces/namespaces/<named|container>/<name>`,
+(a namespace is a page since 0.9.22, `/network/interfaces/namespaces/<named|container>/<name>`,
 `namespace-page.tsx`, with the namespaces as its rail: its devices, resolver and listeners on
 **Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
 clear of a device's page) and the link log. A device is a page,
@@ -354,7 +354,7 @@ service state. The pages that moved keep their behaviour:
 
 - **Firewall** (`/network/firewall`): the page opens on its identity line, then what its log counted
   as two reading lines (`firewall-log-readings.tsx`); the ports the rules admit are the rules table's
-  own rows (an inbound picture until 0.9.3, #721). The firewall turns on and off
+  own rows (an inbound picture until 0.9.22, #721). The firewall turns on and off
   from the line's `⋯` menu (Enable or Disable), and the shortcuts' `?` ends the line after the
   `⋯`. The rules are the working column, and the defaults are one settings section under them at
   the page's width, staged and saved by the page's save bar (0.8.7). Each row names its

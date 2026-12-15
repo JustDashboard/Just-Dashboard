@@ -10,7 +10,7 @@ Every request reaches the SDK's client through `Client.api(ctx)`, and on a clien
 has it before its API version is settled (`settleVersion`). The SDK would settle the version on a
 request's first versioned call, under a lock, but `Events`, a filtered container, image, volume or
 network list and a few others read the version before that call and outside the lock, so the first
-requests on a fresh client raced each other's settling (the race gate caught it in 0.9.3). Instead,
+requests on a fresh client raced each other's settling (the race gate caught it in 0.9.22). Instead,
 the first request to need the version pings the Engine, the requests that arrive meanwhile wait on
 that one ping, and the version is written once from its answer and never again. Each request waits
 only as long as its own `ctx`. A ping that cannot reach the Engine fails the requests waiting on it
@@ -48,7 +48,7 @@ request.
 be opened or times out) and answers `503 docker_unavailable`, "The Docker daemon is not reachable from this
 dashboard.": the SDK's words for a socket this process may not open say "permission denied", which the text
 cases read as Docker refusing. An object the Engine does not have answers `404 not_found`, by its text ("No
-such container") or, since 0.9.3, by the error's kind (`cerrdefs.IsNotFound`): the Engine says "network X not
+such container") or, since 0.9.22, by the error's kind (`cerrdefs.IsNotFound`): the Engine says "network X not
 found" of a network, so every network route answered a missing one with `502 docker_error` until then.
 The kind is asked after the refusals, because a registry's "pull access denied … does not exist" comes back
 as the same kind and is a refusal (`403 denied`), not a missing object.
@@ -260,7 +260,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `(set -C && docker cp NAME:PATH/. - > VOL.tar) && docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest < VOL.tar`.
   tar keeps each entry's numeric owner, the volume root's too, but leaves a symbolic link itself owned by
   root (busybox does not `lchown` one; `docker cp -a` into the volume would keep it but sets the root
-  folder to root, which is worse). `--volumes-from`, which it used before 0.9.3, shares only volumes and
+  folder to root, which is worse). `--volumes-from`, which it used before 0.9.22, shares only volumes and
   so never reached the writable layer the path lives in. The archive is the copy the plan says to keep,
   since recreating the container — which `docker compose up` does once the file changes — removes the
   writable layer and the original with it; written first, it is whole or the line stops (`tee` beside the
@@ -284,7 +284,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   refused, and so is one that is not a folder in the container (a file, a link to one, or nothing
   there — read with Docker's archive stat), since `PATH/.` copies only a folder's contents. These requested storage tools remain independent of the removed advisory scans.
 - **`exec.go` is a container's shell, and closing it ends what it started.** Docker leaves an exec'd
-  process running when its connection closes, and has no call to signal one, so before 0.9.3 a closed
+  process running when its connection closes, and has no call to signal one, so before 0.9.22 a closed
   tab left its shell, and whatever ran in it, in the container for good (Engine 29). `ExecSession.Close`
   therefore hangs up the shell's terminal session, as closing a terminal window does
   (`exec_hangup.go`): the exec runs on a TTY, so its process leads a session, and every process of that
@@ -331,10 +331,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   and only network events. `GET /docker/events` and `WS /docker/events/stream` take `container=`,
   `stack=` and `network=` (a name Docker would accept, and `stackProject`), refused with a 400 before
   the upgrade; asked nothing they are the host's feed as before.
-  **A network's joins and leaves have a ring of their own** (`events_joins.go`, 1000 events, 0.9.3).
+  **A network's joins and leaves have a ring of their own** (`events_joins.go`, 1000 events, 0.9.22).
   Docker connects a container to each of its networks every time it starts and disconnects it every
   time it stops, so in the host's 2000-event ring a restart loop's joins would evict the OOM kill the
-  ring exists to keep; they were dropped at the stream until 0.9.3. Now they are kept apart and
+  ring exists to keep; they were dropped at the stream until 0.9.22. Now they are kept apart and
   answer only a question about networks alone (`network=`, or `kinds` naming `network` and nothing
   else, which the Networks list's recent changes ask): `Find` merges the two rings by time, `Match`
   refuses a join to any other question, so the host feed, a container's, a stack's and a
@@ -366,7 +366,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   asks a real daemon: a container that exits 3 on its own has no kill in the log, one `docker stop`
   ended has one, and the log covers the window it followed.
   **Which exit was asked for** is one rule everywhere it is drawn (`events_asked.go`, the browser's
-  `settleAskedExits` in `lib/docker-events.ts`, round 3 of 0.9.3): a `kill` of the same container up
+  `settleAskedExits` in `lib/docker-events.ts`, round 3 of 0.9.22): a `kill` of the same container up
   to 30 s before the exit whose signal ends a process (`KillEndsProcess`: TERM, KILL, INT, QUIT by
   number or name, or none said), or Docker's `stop` within 2 s of it on either side, with no start
   or other exit of the container between. A HUP or USR1 asks for a reload, so the crash after one is
@@ -489,7 +489,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   stored**, because an .env file beside a compose file holds every password the stack uses.
   `PreviewDeploy` diffs the current file against that record and says which services are expected to be
   recreated, and states explicitly that no volume is removed, which is the commonest fear about the
-  button. Since 0.9.3 it follows Compose's own rule: a container is recreated when its service's
+  button. Since 0.9.22 it follows Compose's own rule: a container is recreated when its service's
   config hash (`docker compose config --hash "*"`) differs from the `com.docker.compose.config-hash`
   label, or when the image its reference names now has another ID than the `com.docker.compose.image`
   label (a pull since). The hashes are read only for an administrator on a stack the dashboard manages
@@ -515,7 +515,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   compared on its first file alone, the others taken as they are now, and a caveat says so; a
   recorded file outside `JD_FILE_ROOTS` now is left out (`readableRecordFiles`), as a withheld
   record's first file is.
-- **A stack's compose file is read as Files reads it (0.9.3).** `GET /config`, the preview's diff,
+- **A stack's compose file is read as Files reads it (0.9.22).** `GET /config`, the preview's diff,
   the file recorded with each deployment and the static service list all go through
   `files.Service.Read` (`api/stack_compose_file.go`) or `dockerx.ReadComposeFile`: the path a
   container's label names must be inside `JD_FILE_ROOTS`, a regular file and under 8 MiB, opened
@@ -525,7 +525,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `404 no_compose_file`; a deployment recorded from outside the roots answers with its file withheld
   (`withheld: true`) and the recorder stores none. The kept `<name>.bak` is written through a temp
   file and a rename, so a link planted at that name is replaced, not written through.
-- **A stack is run as it was started (0.9.3).** Every compose command a stack's own page runs (the
+- **A stack is run as it was started (0.9.22).** Every compose command a stack's own page runs (the
   POST verbs, the WebSocket runner, `DeclaredServices`, `ServiceHashes`) takes a
   `dockerx.ComposeProject` from `dockerx.StackProject(stack)` (`compose_project.go`), and builds
   `compose --project-name NAME --project-directory DIR -f FILE… --env-file ENV… ACTION` from what the
@@ -550,7 +550,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   name when exactly one stack is that folder (`findStackByFolder`), and the page moves to the name it
   answers with. Every action, log, config read and a site's restart still names a stack exactly, so a
   folder's name is never a second name to act on a stack by, nor to reach the dashboard's own.
-  **The dashboard's own stack is read, never run, from every route (0.9.3).** The POST verbs, a
+  **The dashboard's own stack is read, never run, from every route (0.9.22).** The POST verbs, a
   service's verbs (`?service=`), the WebSocket runner and `PUT /docker/stacks/{name}/config` (which
   History's Restore saves through) answer `409 own_stack` for it before anything is checked, confirmed,
   recorded or run (`refuseDashboardsOwnStack`, `stack_own.go`): the project of the container mounting
@@ -1633,7 +1633,7 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   newest line, a redeploy's replacement from the newest line its service sent, one stopped when the
   socket opened from then; the socket sends `eof` once nothing in the stack runs. History and export
   merge into one collector, so a stack's search has one limit, one histogram and one set of facets.
-  `stack:<project>/<service>` (0.9.3; the service any name compose accepts, `ValidComposeService`) is the same narrowed
+  `stack:<project>/<service>` (0.9.22; the service any name compose accepts, `ValidComposeService`) is the same narrowed
   to one service's containers — its replicas, and the one a redeploy left exited beside its
   replacement — for search, tail, export and `/logs/source` (labelled by the service, detailed as
   "<project> · n containers", its lens the one those containers share), and 404 when no container
@@ -1922,7 +1922,7 @@ labels, driver options and IPAM options as labels (`redactRawNetwork`, `dockerx.
 typed inspect does. The page's Configuration tab reads it for Settings and Inspect, and
 `/docker/stacks/{name}/config` for a compose network's block. A network's `gateway` is its first IPv4
 pool's and `gateway6` its first IPv6 pool's (`Network.readPools`, shared by the list, the inspect and
-creation); before 0.9.3 it was the first pool's of either family, and the inspect left out `bridge`.
+creation); before 0.9.22 it was the first pool's of either family, and the inspect left out `bridge`.
 
 ## Container configuration
 
@@ -1946,7 +1946,7 @@ option named for one (`sftp-pass`) is withheld whole.
 Docker cannot change a volume's driver, options or labels once it is made, so the only edit offered
 is the compose file's, on its stack's page.
 
-`SpecOf` reads a container back as the settings somebody chose. Since 0.9.3 it carries a health check
+`SpecOf` reads a container back as the settings somebody chose. Since 0.9.22 it carries a health check
 set on the container (`--health-cmd`, `--no-healthcheck`, its start interval included) and a swap limit
 somebody chose (`spec_readback.go`): the Engine copies the image's HEALTHCHECK into the container's
 config, so a check equal to the image's is left to the image (a replacement from a newer tag gets the

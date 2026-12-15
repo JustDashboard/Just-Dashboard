@@ -3,7 +3,7 @@
  *
  * Case does not matter, and every word typed has to appear somewhere in the
  * name, in any order: a repository with hundreds of `feat/0.9.x-*` branches
- * is searched as "0.9.3 stack" as often as by a name's start, and a remote
+ * is searched as "0.9.22 stack" as often as by a name's start, and a remote
  * branch is found by "origin release" as well as by `origin/release`. An
  * empty box matches everything. The words are read once per search, not
  * once per name, so a long paste over thousands of branches costs one pass.

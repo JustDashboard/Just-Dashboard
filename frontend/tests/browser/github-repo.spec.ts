@@ -14,7 +14,7 @@ import { risen, stillFrame } from "./risen"
 
 /**
  * One GitHub repository's page (`/github/[owner]/[repo]`), against the
- * shared GitHub fixture: the page alone (no rail since 0.9.3), each view, and every
+ * shared GitHub fixture: the page alone (no rail since 0.9.22), each view, and every
  * control the repository's abilities hold back saying why.
  */
 

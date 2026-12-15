@@ -215,7 +215,7 @@ test("the page says what is watched, leads with what fires and says what it cann
   const watched = page.getByRole("region", { name: "What the rules watch" })
   await expect(watched).toContainText("1 firing")
   // Containers are marked as Docker. What the rules watch was wired to the channels told until
-  // 0.9.3 (#721); it is a reading line an area now.
+  // 0.9.22 (#721); it is a reading line an area now.
   await expect(watched.locator("img[src='/logos/docker.svg']")).toHaveCount(1)
   await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   const firing = page.getByRole("region", { name: "Firing" })
@@ -268,7 +268,7 @@ test("a channel no rule tells says so on its own row", async ({ page }) => {
   const channels = page.getByRole("list", { name: "Notification channels" })
   const told = channels.getByRole("listitem").filter({ hasText: "#ops" })
   const untold = channels.getByRole("listitem").filter({ hasText: "On-call mail" })
-  // The wiring picture said this on the channel's wire until 0.9.3 (#721).
+  // The wiring picture said this on the channel's wire until 0.9.22 (#721).
   await expect(untold.getByText("No rule tells it")).toBeVisible()
   await expect(told).toBeVisible()
   await expect(told.getByText("No rule tells it")).toHaveCount(0)

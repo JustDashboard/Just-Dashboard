@@ -37,7 +37,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 
 /**
  * Every view a container's page has, in the strip's order. `inspect` is not
- * drawn: it was a tab of its own until 0.9.3 and is now a view of
+ * drawn: it was a tab of its own until 0.9.22 and is now a view of
  * Configuration, so an old link to it lands there.
  */
 const VIEWS = [

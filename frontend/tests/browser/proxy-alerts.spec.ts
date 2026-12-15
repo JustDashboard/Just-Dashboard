@@ -115,7 +115,7 @@ test("the alerts page says what is watched and leads with what fires", async ({ 
   const watched = page.getByRole("region", { name: "What the rules watch" })
   await expect(watched).toContainText("1 firing")
   // Certificates are marked as Let's Encrypt. What the rules watch was wired to the channels
-  // told until 0.9.3 (#721); it is a reading line an area now.
+  // told until 0.9.22 (#721); it is a reading line an area now.
   await expect(watched.locator("img[src='/logos/lets-encrypt.svg']")).toHaveCount(1)
   await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   const firing = page.getByRole("region", { name: "Firing" })

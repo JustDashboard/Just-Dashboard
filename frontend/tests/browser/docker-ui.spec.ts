@@ -1209,7 +1209,7 @@ test("a container's logs read as what its image writes", async ({ page }) => {
   await expect(lines.getByText("auth failed", { exact: true })).toBeVisible()
   expect(mocks.sockets.at(-1)?.get("source")).toBe(`docker:${DB}`)
   // Postgres's own questions, one press each, as the lens's chips: no readings
-  // over the pane, as tiles or as reading lines (0.9.3).
+  // over the pane, as tiles or as reading lines (0.9.22).
   await expect(page.getByRole("button", { name: /^Slow\b/ })).toBeVisible()
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.locator("[data-slot=reading-line]")).toHaveCount(0)
@@ -2002,7 +2002,7 @@ test("workspace: container name typing, the detail and Back retain list focus", 
   await expect(web).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/1111111111111111$/)
-  // The container is the whole page (0.9.3): no walk to the one beside it.
+  // The container is the whole page (0.9.22): no walk to the one beside it.
   await expect(page.locator("[data-slot=host-identity]")).toContainText("web")
   await expect(page.getByRole("button", { name: "Next container" })).toHaveCount(0)
   await page.goBack()
@@ -2253,7 +2253,7 @@ test("container identity polls external changes and retains the selected view", 
 })
 
 // The pair of bare chevrons that walked the containers went with the rail in
-// 0.9.3: at every width the way to another container is the back arrow.
+// 0.9.22: at every width the way to another container is the back arrow.
 test("a container's page draws no walk chevrons at any width", async ({ page }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))

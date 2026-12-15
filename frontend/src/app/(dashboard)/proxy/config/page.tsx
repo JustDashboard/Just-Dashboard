@@ -65,7 +65,7 @@ export default function ProxyConfigPage() {
  * with Test config as the line's command — and then on the directory as
  * nginx walks it: the main file, the folders it includes, the folders their
  * files include, and the folders it reads nothing in, each a row that says
- * where nginx reaches it from (a wiring picture until 0.9.3, #721). Under
+ * where nginx reaches it from (a wiring picture until 0.9.22, #721). Under
  * them is every file by folder.
  *
  * An administrator has four more views, each in the address as `?tab=`:

@@ -64,7 +64,7 @@ const noHash = () => ""
  * a log:
  *
  * - **Resolver**, the resolver as it is now: the chain a name goes down, as
- *   reading lines (a wiring picture until 0.9.3, #721), the upstream in use
+ *   reading lines (a wiring picture until 0.9.22, #721), the upstream in use
  *   marked on its line; what answers on port 53; each link's own scope; the
  *   certificates the upstreams present; who owns the file programs read.
  * - **Lookups**, one small workbench for the three questions asked of a name.

@@ -9,12 +9,12 @@ disagree, the standard wins.
 
 **The Security section draws what it watches.** All eight pages use the reading register, and
 from 0.7.1 the overview, Firewall and SSH each drew a wiring picture on the page's own ground
-(only Firewall's still stands: 0.9.3 took the others out, below),
+(only Firewall's still stands: 0.9.22 took the others out, below),
 in the `WireNode`/`AnimatedBeam` vocabulary the deployment and Configuration pictures
 spoke (Configuration's request path, like the deployment section pictures other than a project's
 Overview chain, went on 14 Dec 2026, issue #721), with the line as the state (dashed where a layer is missing, red where one is off, amber
 where it works but should not be relied on, moving where it carries). The overview's
-(`perimeter.tsx` (removed in 0.9.3)) was the two ways onto the machine — the internet's through the firewall, fail2ban
+(`perimeter.tsx` (removed in 0.9.22)) was the two ways onto the machine — the internet's through the firewall, fail2ban
 and sshd, and this browser's through the allowlist to the dashboard — and it described the layers
 and their states, not the reach of every port. The strip of seven posture checks above it
 (`posture-strip.tsx` (removed)) and the findings it narrowed went with the automatic posture findings in
@@ -22,21 +22,21 @@ and their states, not the reach of every port. The strip of seven posture checks
 internet, through the firewall, out to each admitted port drawn as the product that answers there,
 or into the default (`firewall-reading.ts`, unit-tested) — and its rule table names each action in
 a `--tag-*` hue (drawn down the row's edge as well until 0.9.1), ending on the default as its last
-row. SSH's doors, `ssh-picture.tsx` (removed), went in 0.9.3 at the operator's request: the same
+row. SSH's doors, `ssh-picture.tsx` (removed), went in 0.9.22 at the operator's request: the same
 facts are its Overview's findings and the table of how a login gets in, which say what is wrong and
 open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
 sets its directives in a column of `SettingSection`s behind the product's save bar (its Settings
-view since 0.9.3; centred until 13 Dec 2026, at the column's left edge beside an index of its
+view since 0.9.22; centred until 13 Dec 2026, at the column's left edge beside an index of its
 sections since, below), and
 Intrusion's jail choices carry their watched service's mark, state and comparable readings (both
 are described in the next paragraph). Firewall and
-Intrusion each end on their own log (SSH did until 0.9.3, when its auth log became the Log view, a
+Intrusion each end on their own log (SSH did until 0.9.22, when its auth log became the Log view, a
 workbench to the sheet's edges until 13 Dec 2026 and a framed pane in the views' column since, and
 its day's counts moved to its Overview as presses into it) — the auth log, the firewall's log, fail2ban's Activity — read
 through its lens in one `Pane` under a title across the page, since a log needs the width a rail or a
 half row does not have; the last day's counts are on Firewall's picture's nodes and were `ReadingLine`s
-on SSH and Intrusion (0.8.7) until 0.9.3 made them a table (`DayCounts`, below; figure tiles since
+on SSH and Intrusion (0.8.7) until 0.9.22 made them a table (`DayCounts`, below; figure tiles since
 13 Dec 2026), and an attacker's address is blocked from the line it is on. Repeat offenders
 therefore take Intrusion's row alone. Logins and Network combine related facts into fewer,
 richer columns: an account and its terminal, an
@@ -49,7 +49,7 @@ engines, fifteen tiles and four framed tables, into one column nearly six thousa
 opens on an identity line (`HostIdentity` laid out as a project's header) whose state is the worst
 thing true of any engine (`posture` in `security/intrusion-model.ts`, unit-tested) and whose one
 command bans by hand through either engine (`ban-dialog.tsx`). It had a `WireFlow` picture under
-that line (`intrusion-picture.tsx` (removed), the internet, this server and each engine on a wire); 0.9.3 took
+that line (`intrusion-picture.tsx` (removed), the internet, this server and each engine on a wire); 0.9.22 took
 it out with every picture (*No illustrations* in `standard.md`), and the page is the container page's family
 now: the line, then a view strip. **Overview** (`intrusion-overview.tsx`, the default) is findings
 (`intrusionFindings`, unit-tested: nothing installed, fail2ban stopped, a jail on a missing log,
@@ -72,12 +72,12 @@ press that narrows the log (`ReadingLine`'s own `onPress`: a button laid over th
 `label`); repeat offenders are a
 `RankList`. A blocked address is one line a row at one height
 (`line-list.tsx`: a grid every row shares where the list has 42rem of its own width, two fixed
-lines where it has not, measured on the list and not the window). CrowdSec and Suricata (0.9.3) are reading views on one
+lines where it has not, measured on the list and not the window). CrowdSec and Suricata (0.9.22) are reading views on one
 column — their line, what needs attention with one verb each, then tables whose cells cut their words to one
 line — with no reading tiles, kernel-set list or severity band: CrowdSec's decisions, alerts,
 bouncers and reads, and Suricata's signatures with the events under them, since a log where one
 signature fires hundreds of times is read by signature first. A jail's detail is a page of its
-own, `/security/intrusion/jails/[jail]`, without a rail or Alt-walk since 0.9.3 (a host has one to
+own, `/security/intrusion/jails/[jail]`, without a rail or Alt-walk since 0.9.22 (a host has one to
 three jails, and the jails table is one press back): its line (state, what it watches, banned now;
 Ban as its command, Release all and Tune behind `⋯`), its findings, who it holds as a table with
 when each ban began and ends (`GET /fail2ban/{jail}/bans`, `banip --with-time`) and how often the
@@ -105,15 +105,15 @@ for ufw, sshd or an unknown interface. Source choices in the firewall dialog use
 
 **Since 0.8.7 the overview and Logins open on a line and a picture, with no tile row.** The
 overview's five linked tiles stood between its identity line and the picture, and four of them said
-what a node already said. The picture, `perimeter.tsx` (removed), stood directly under the line from then until 0.9.3 and
+what a node already said. The picture, `perimeter.tsx` (removed), stood directly under the line from then until 0.9.22 and
 carried each reading on its node: the peers and sockets on the internet's, the policy, the rule
 count and the open ports on the firewall's, the jails and bans on fail2ban's, how a login gets in
 (`ssh-reading.ts`) on sshd's, and a fifth node for who is signed in. A node's mark is the way to its
 page (Connections, Firewall, Intrusion, SSH, Logins), so the row of links is the picture. A layer
 whose read is in flight or failed is said to be unread, never drawn as a missing layer. Logins had
-the same kind of picture until 0.9.3 (next paragraph).
+the same kind of picture until 0.9.22 (next paragraph).
 
-**Since 0.9.3 Logins is three views with no picture.** The reader came to answer who is on now, who
+**Since 0.9.22 Logins is three views with no picture.** The reader came to answer who is on now, who
 got in (and was it me), and who is trying, and the picture answered none of them better than a
 table. The identity line says this server and how many are signed in, with an amber second state
 only when somebody is in that nobody expects (root from the internet, an address the record has never
@@ -138,7 +138,7 @@ mark is "your address", not "you": the server knows only the address, which two 
 share. A login after failures is a finding only when a password could have been guessed, never after
 a key.
 
-**Since 0.9.3 the overview is findings and a table, with no picture.** The operator asked for no
+**Since 0.9.22 the overview is findings and a table, with no picture.** The operator asked for no
 illustrations anywhere, and the picture was the overview's whole reading: a layer's state was a
 line's colour and its facts were small words on a node, which a reader had to trace rather than
 read. The page is now the identity line, *Needs attention*, the **Protection** table and the access
@@ -152,7 +152,7 @@ state — because the line answers "how is this reached" and the row sits among 
 compare. A "Recent" list of the last bans and sign-ins was considered and left out: Logins and
 Intrusion each open on it, and on the overview it was a second record of the same events.
 
-**One findings block and one counts table across the section (0.9.3).** The five pages were rebuilt
+**One findings block and one counts table across the section (0.9.22).** The five pages were rebuilt
 side by side and came back saying what is wrong three ways: the overview drew its own rows, sshd
 used `FindingList` under a head called Findings, and Intrusion, a jail and Logins used it with no
 head. Each is `NeedsAttention` now (`components/security/attention.tsx`): the product's
@@ -169,7 +169,7 @@ page also decide "passwords get in" by one rule (`sshReading` and `passwordsWork
 keyboard-interactive counts when the server's own `facts.usePam` is yes), so the two never say
 different words about one server.
 
-**One left edge down each page (0.9.3).** The identity line and the view strip of sshd, Intrusion
+**One left edge down each page (0.9.22).** The identity line and the view strip of sshd, Intrusion
 and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell then,
 `view-frame.tsx` since 13 Dec 2026), as the
 overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' do, and on a 2000px
@@ -217,10 +217,10 @@ under a head with no count, each saying what it holds as one large figure
 three across once the section holds each card's name beside its state word (`@4xl`) and stand one
 above the other below that.
 
-## No wiring pictures in the proxy (0.9.3, #721)
+## No wiring pictures in the proxy (0.9.22, #721)
 
 The operator's *No illustrations* decision of 13 Dec 2026 ([`../standard.md`](../standard.md)) took
-the proxy's last pictures in 0.9.3; the stories below that describe them are history:
+the proxy's last pictures in 0.9.22; the stories below that describe them are history:
 
 - **A certificate**: `certificate-picture.tsx` (removed). Its facts list names who uses it and the
   identity line its issuer.
@@ -253,7 +253,7 @@ begins with a row of tiles since 0.8.7; each opens on its identity line. The ove
 in 0.7.1 (pass 2 has the paragraph): it opens on the engine identity, its facts ending on the sites,
 certificates, streams and internet-facing ports, each a link, the routes' verdict beside the name
 with the engine's state, and its one command at the end with the rest behind `⋯` (pass 2's fifth
-pass); then, since the 0.9.3 overhaul (*The proxy overview*, the last pass), the sites as cards,
+pass); then, since the 0.9.22 overhaul (*The proxy overview*, the last pass), the sites as cards,
 the certificates beside the recent changes, and the logs at the foot: every site's requests as one
 record, every error log grouped, and the engine's own files. The route picture, the Live traffic
 chart and the band of traffic, certificates and recent errors are gone from it; the edge's hour as
@@ -262,7 +262,7 @@ pages use `DetailPage`, `IdentityVerbs` and `useDetailTab` with `remember`; Sett
 remembered view. A site's Traffic chart has the legend table and "a point a minute, every site" in
 its head. nginx's
 own stub_status counters are a one-line strip at the foot of the Traffic page (they stood under the
-overview's chart until 0.9.3), because they count only what nginx
+overview's chart until 0.9.22), because they count only what nginx
 answers: its switch is a `Switch` beside a `Status` rather than a button, because whether nginx is
 counting is a state of the engine; a switch in flight reads "Switching on…", readings that stop lose
 their figures and say why, and nothing on it breathes as live, since it is a poll. The nginx modules
@@ -324,7 +324,7 @@ the Live tile was at its end and New stream beside it), then a wiring picture �
 the left drawn as their products, nginx in the middle, the addresses they are handed to on the
 right, a forward open to anyone in the warning colour and a database port open to anyone in the
 danger one, a line moving only while nginx holds the port and bytes crossed it in the hour (a
-`WireFlow` since 0.9.1, as the overview's route picture was until 0.9.3: rows on level lines
+`WireFlow` since 0.9.1, as the overview's route picture was until 0.9.22: rows on level lines
 across the page, five forwards 226px tall where the two columns stood 404, one forward on its own page a single
 line; a port says its number, its name and who may connect, its protocol and hour a hover away)
 — and then the forwards as one-line `ChoiceRow`s, one height in every state: the name over where it
@@ -521,7 +521,7 @@ source fails; the sites are also the picture's Domains lane and the Routes head'
 The line's right end carries a verdict beside the service commands: how many routes are down,
 or partly down, or that all of them answer, from the upstream check (`routeVerdict`), and nothing
 until that check has answered. Under it the proxy is drawn as what it does
-(`components/proxy/route-picture.tsx` (removed in 0.9.3), over the pure, unit-tested `route-map.ts` (removed: `site-backend.ts`)): the domains
+(`components/proxy/route-picture.tsx` (removed in 0.9.22), over the pure, unit-tested `route-map.ts` (removed: `site-backend.ts`)): the domains
 on the left, each a lock in green for TLS or amber for plain HTTP with its hour and 5xx share,
 wired through the engine in the middle — its front door under it — to the applications on the
 right, each the product that answers on its address (`backendOf`: a loopback port read against
@@ -541,7 +541,7 @@ way to its page. Under a mark a domain says its name and one line: its hour and 
 HTTP where it is served so, and "TLS" with its issuer only where there is no hour to read (the lock
 says it, and the rest is the line's tooltip). While the sites are read the picture waits as itself,
 the engine named and grey nodes a side; a grey block 288px tall stood in for it, and the band under
-it moved 12px when the sites landed. The band under it (`overview-band.tsx` (removed in 0.9.3)) is three bar readings
+it moved 12px when the sites landed. The band under it (`overview-band.tsx` (removed in 0.9.22)) is three bar readings
 (§10): Traffic, the
 hour's requests shared out over the busiest five, each rank a `LANES` hue, its 5xx share and its
 trail on the line; Certificates, the five that run out first as ticks in the colour of their state
@@ -558,7 +558,7 @@ route cards lead with the application's own mark and the engine in the tile's co
 (`RouteMark`), and are one line: what serves the route and the way a request goes (its names,
 only where they differ from the route's own, then the upstream or folder) under the name, and
 the hour's traffic, the ports said once each (`listenPorts`: `80` and `[::]:80` are one), TLS
-and the serving state at the far end. nginx's `_` reads "any host" (`routeNames` (removed in 0.9.3)). They were
+and the serving state at the far end. nginx's `_` reads "any host" (`routeNames` (removed in 0.9.22)). They were
 two lines with the listen addresses spelled out at the far edge, twice the height of what they
 said.
 
@@ -659,7 +659,7 @@ its own. The overview's command is the one the service calls for; its menu (`Eng
 with Test config and Alerts, then Refresh with the page's age beside it, counted only while the
 menu is open, then Service details and, last, Restart and Stop. What fires is a red link on the
 line ("1 alert firing"), since a way to the Alerts page with nothing beside it said nothing. A
-route is one line in every state: its upstream's reading is a word on the line (`UpstreamWord` (removed in 0.9.3, when the card's
+route is one line in every state: its upstream's reading is a word on the line (`UpstreamWord` (removed in 0.9.22, when the card's
 state column took its place),
 every address in its tooltip, shown at a phone's width only when something is down) where a
 list hung under the row; the rows are a plain `ChoiceRow`, the size Streams, Sites and
@@ -674,7 +674,7 @@ The Streams form's field help is behind each label (`Field`'s `info`), a line st
 field only where it says what is wrong with what was entered. `proxy-opening-lines.spec.ts`
 walks the section at 1280 and 390.
 
-A sixth pass on 2026-12-11 (0.9.3) rebuilt the page under the identity line, at the operator's
+A sixth pass on 2026-12-11 (0.9.22) rebuilt the page under the identity line, at the operator's
 request: the picture "just looks bad", the band of bars was "fancy stuff" that put nothing
 important first, the cards ended on an arrow, and the engine log was "a container showing logs that
 nobody would understand or use" (it opened on nginx's own error log, which is empty on a healthy
@@ -740,7 +740,7 @@ still. The overview's figures count up as they land (`NumberTicker`) and Intrusi
 bans per day as its `TileTrend`; over them, the posture is its seven checks as a coloured strip;
 under them, the ways onto the machine are a wiring picture. SSH took the exit for four of its
 eight tiles — the port, passwords, root login and the keyed accounts went into the picture of
-sshd's doors, which reads them as one answer — and kept the auth log's four (lines since 0.8.7; the doors went in 0.9.3). Firewall kept its
+sshd's doors, which reads them as one answer — and kept the auth log's four (lines since 0.8.7; the doors went in 0.9.22). Firewall kept its
 tiles and gained the picture of its inbound path over them. The three pictures are described
 under *The Security section draws what it watches*.
 
@@ -803,7 +803,7 @@ has not loaded), how many are on TLS and the hour's requests; at its right end t
 how many sites need attention, said by the worst thing about each (a broken link or an
 application refusing connections red, plain HTTP, a parked site or a change not live amber), a
 press of which narrows the cards to exactly them through a *Needs attention* chip — beside
-Export all, Import and New site. From 0.7.1 to 0.9.3 three bar readings (§10) stood under the
+Export all, Import and New site. From 0.7.1 to 0.9.22 three bar readings (§10) stood under the
 line in `components/proxy/site-band.tsx` (removed): **Traffic**, the hour's requests as one bar in each
 site's hue with the busiest five named; **Certificates**, the TLS sites' certificates counted
 expired, due and valid; and **Applications**, what the sites stand in front of with whether each
@@ -827,7 +827,7 @@ its notes, and Edit, Raw config and a menu at its foot — two to a line, each a
 tallest thing it held. It is one `ChoiceRow` now, one height in every state: the overview's
 `RouteMark` (what it fronts, the engine in the corner), its name over its kind and
 `names → destination` in mono, then its hour, ports, TLS, certificate and state in aligned
-columns, and every verb in its menu (since 0.9.3, with the band gone, a narrow screen says the
+columns, and every verb in its menu (since 0.9.22, with the band gone, a narrow screen says the
 hour and a certificate due for renewal on the line under the name where their columns are off the
 row). The state is one word: an upstream that refuses takes the
 place of *serving*, since that is what its visitors meet. The notes and the feature words are on

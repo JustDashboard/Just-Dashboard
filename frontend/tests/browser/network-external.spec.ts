@@ -119,7 +119,7 @@ test("each service says its last outcome and a source opens its check", async ({
   await expect(page.getByRole("region", { name: "About external checks" })).toContainText(
     "Reached from 1 of 2 sources",
   )
-  // The sources, the internet and the services were a wiring picture until 0.9.3 (#721).
+  // The sources, the internet and the services were a wiring picture until 0.9.22 (#721).
   await expect(page.locator('[data-slot="wire-flow"]')).toHaveCount(0)
   const services = page.getByRole("region", { name: "Approved services" })
   const line = (target: string) =>

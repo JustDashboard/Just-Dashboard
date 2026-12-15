@@ -188,7 +188,7 @@ test("a new VLAN sends exactly what the create route takes", async ({ page }) =>
 test("the routing page lights the rule that answers this browser", async ({ page }) => {
   await mockNetwork(page)
   await page.goto("/network/routing")
-  // The answering rule is the lit row of the rules (a wiring picture until 0.9.3, #721).
+  // The answering rule is the lit row of the rules (a wiring picture until 0.9.22, #721).
   const answering = page.locator("[data-answers]")
   await expect(answering).toHaveCount(1)
   await expect(answering).toContainText("5270")

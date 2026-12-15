@@ -20,7 +20,7 @@ import { rowHeights } from "./row-heights"
 
 /**
  * /docker/volumes/[name]: a volume as a page of its own, drawn as the
- * container's page since 0.9.3 (PR #696): no rail of the other volumes and
+ * container's page since 0.9.22 (PR #696): no rail of the other volumes and
  * no walk, no picture, the volume's identity line over three views in the
  * address — the Overview (who mounts it, what backs it up, what fills it),
  * then Files and Configuration as workbenches held to the window.

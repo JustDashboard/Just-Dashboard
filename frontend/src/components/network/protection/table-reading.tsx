@@ -12,7 +12,7 @@ import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/
  * under it with its own counts; this is the one reading of the server's own
  * that none of them says.
  *
- * Until 0.9.3 it was said on the middle node of a wiring picture of who is
+ * Until 0.9.22 it was said on the middle node of a wiring picture of who is
  * refused and what gets through (#721), whose other nodes were those sections
  * again.
  */

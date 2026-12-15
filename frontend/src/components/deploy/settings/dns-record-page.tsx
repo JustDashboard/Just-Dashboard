@@ -41,7 +41,7 @@ import {
  * what the name should hold, what its zone holds, and the press that writes
  * it with the DNS credentials saved under Certificates.
  *
- * It was a sheet over the Domains settings until 0.9.3, opened by
+ * It was a sheet over the Domains settings until 0.9.22, opened by
  * `?record=`, which now lands here. It is a page in the project's frame, with
  * the way back to Domains and from `xl` the project's other saved names beside
  * it as a rail; on a phone it is the one pane.

@@ -327,7 +327,7 @@ describe("stackOwner", () => {
     const panel = {
       stack: stack("panel", {
         services: [
-          service("backend", { image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.3" }),
+          service("backend", { image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.22" }),
           service("caddy", { image: "caddy:2" }),
         ],
       }),

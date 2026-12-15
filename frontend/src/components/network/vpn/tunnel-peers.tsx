@@ -40,7 +40,7 @@ const shapeKey = (whole: boolean) => `network.vpn.peers.${whole ? "tunnel" : "li
  * the tunnel itself are said over the lists.
  *
  * A wiring picture of the devices, the tunnel and its sites stood here until
- * 0.9.3 (#721). How many rows each list had is kept for the next visit
+ * 0.9.22 (#721). How many rows each list had is kept for the next visit
  * (`TunnelPeersWaiting`), so the lists that land are the height of the ones
  * that waited.
  */

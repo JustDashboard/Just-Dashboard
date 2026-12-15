@@ -35,7 +35,7 @@ type Node = {
  * flows connection tracking holds for it, and opens the page that has the
  * rest.
  *
- * It was a wiring picture until 0.9.3: the same facts on nodes joined by
+ * It was a wiring picture until 0.9.22: the same facts on nodes joined by
  * wires that moved with the bytes. The wires said nothing the rates do not.
  */
 export function Topology({

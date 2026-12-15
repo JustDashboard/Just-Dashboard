@@ -252,7 +252,7 @@ test.describe("under a finger at 390", () => {
     await mockImages(page)
     await page.goto("/docker/images")
     await risen(page)
-    // The band and its 16x2 marks went in 0.9.3; Reclaim, the chips and each
+    // The band and its 16x2 marks went in 0.9.22; Reclaim, the chips and each
     // row's menu are what a thumb presses on this page now.
     await expect(page.locator("[data-slot=image-reclaim]")).toBeEnabled()
     await expectTargets(page.getByRole("region", { name: "Every image" }), "image list")

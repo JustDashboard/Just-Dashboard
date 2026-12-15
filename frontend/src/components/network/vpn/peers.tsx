@@ -247,7 +247,7 @@ function network(cidr: string) {
  * What a tunnel's peers open, held once for a page that draws one tunnel or
  * several: the dialog that adds a device or a site, and the page of the peer
  * that was pressed (`peer-page`), which was a sheet over the picture until
- * 0.9.3. The networks a new peer may be offered are read here too: Docker's,
+ * 0.9.22. The networks a new peer may be offered are read here too: Docker's,
  * and the bridges made on this server.
  */
 export function usePeers(tunnels: WGInterface[], onChanged: () => void) {

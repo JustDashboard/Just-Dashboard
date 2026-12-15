@@ -195,7 +195,7 @@ export function KindCards<K extends string>({
  * while one holds, how many rules where all is quiet, and "not watched" where
  * none does, which a press answers by opening a rule for it.
  *
- * Until 0.9.3 this was a wiring picture (#721): the areas wired through this
+ * Until 0.9.22 this was a wiring picture (#721): the areas wired through this
  * server to the channels told. The server's half is the identity line's facts
  * (how often it checks, how many channels it tells) and the channels are
  * their own list on the page, so what is left to say is the areas, which on

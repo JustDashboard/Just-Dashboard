@@ -63,7 +63,7 @@ const keyOf = (ns: Pick<NetworkNamespace, "kind" | "name">) => `${ns.kind}:${ns.
  * One network namespace, read as the separate network it is, as a place of
  * its own.
  *
- * It was a sheet over the Interfaces page until 0.9.3: its devices, routes,
+ * It was a sheet over the Interfaces page until 0.9.22: its devices, routes,
  * resolver and listeners in a drawer's width, over a list nobody could read
  * behind it, and with no address to send anybody. It is a destination with a
  * way back now, on the shape a device has (`device-page`): the line it opens
