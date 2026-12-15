@@ -26,8 +26,10 @@ table where it is read:
 - **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
   address and encryption (`resolver-chain.tsx`).
 - **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.
-- **An egress group**: `egress-picture.tsx` (removed); the policy it selects is an identity
-  fact, when it was decided the Decisions view, the members' table the rest.
+- **An egress group**: `egress-picture.tsx` (removed); the policy it selects and when its route was
+  last decided (by whom on hover, off a phone's line) are identity facts, the members' table the
+  rest. The Decisions view's newest record is not that time: it can be a hold, a verify or a
+  simulation.
 - **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
   each the last check's outcome (`external-services.tsx`).
 - **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines
@@ -38,7 +40,9 @@ table where it is read:
 - **Protection**: `protection/picture.tsx` (removed); the connection table's fill is one reading line
   (`table-reading.tsx`), the lists and limits their views' rows.
 - **Routing**: `decision-map.tsx` (removed) is `decision.tsx`, the policy rules as rows in the order they are
-  asked, each naming the table it looks in and the one answering at its end; Forwarding says what
+  asked, each naming the table it looks in and the one answering at its end; a row's mark is whose
+  rule it is (the dashboard's, Tailscale's, or a route's glyph for the system's) and its priority is
+  said once, in the title, in the brand's blue for a rule made here; Forwarding says what
   needs it in a sentence and each family's reading on its switch row.
 - **VPN and a tunnel**: `tunnel-picture.tsx` (removed) is `tunnel-peers.tsx`, devices and sites as rows.
 - **A capture**: `capture-picture.tsx` (removed) is `capture-readings.tsx`, the interface, filter and file as
