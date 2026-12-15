@@ -1815,9 +1815,9 @@ the errors and the warnings among them (each narrowing to its levels on a press,
 the window — counted by level, or by the events the lens marks in that tone when the chart is split by
 event, and a flat line when there were none), the busiest minute (a strip of the chart's columns with the
 busiest lit; over lines that carry no time it says so rather than "nothing in the window"), and how many
-distinct addresses the lens's first address key saw, with the busiest of them as one strip. Every tile
-keeps one picture line so the names, figures and hints stand in rows, and none does when no tile has a
-picture to draw. The measure's p95 is not a tile: the measure's block under the chart says it. A section that draws no metric cards — a database's Logs —
+distinct addresses the lens's first address key saw, with the busiest of them as one strip. Each is a
+`ReadingLine` (a row of `StatTile`s until 14 Dec 2026, #724) with its picture at the line's end, and a
+line keeps that place whether or not its picture has arrived. The measure's p95 is not a tile: the measure's block under the chart says it. A section that draws no metric cards — a database's Logs —
 passes `insightTiles={false}` through `ServiceLogs`, and its Insights opens on the chart: the level chips,
 the chart's busiest column and the measure's figures already say what those tiles said. A
 page with a `StatGrid` of its own takes the tiles from `useLensReadings` (`only` names the ones it
