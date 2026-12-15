@@ -2,11 +2,13 @@ import type { ListeningPort, PM2Process, ProcessRow } from "@/lib/types"
 import {
   isCluster,
   memoryLimitShare,
+  pm2AppKey,
   pm2Apps,
   pm2Failing,
   pm2Select,
   type PM2App,
 } from "@/components/procs/pm2-shared"
+import { byBusy, type BusyOrder, type BusyWeight } from "@/components/procs/busy-order"
 
 /**
  * Where the PM2 list keeps its question. An application's page reads the
@@ -16,17 +18,21 @@ import {
 export const PM2_FILTER_KEYS = {
   query: "processes.pm2.query",
   state: "processes.pm2.state.v2",
+  app: "processes.pm2.app",
+  order: "processes.pm2.order",
 } as const
 
 export type PM2StateFilter = "" | "online" | "stopped" | "errored"
 
-export type PM2Filter = { query: string; state: PM2StateFilter }
+/** `app` is one application's key (`pm2AppKey`), or "" for every one. */
+export type PM2Filter = { query: string; state: PM2StateFilter; app?: string }
 
 /** Whether one PM2 process is among what the list's search and state chip ask for. */
 export function pm2Matches(process: PM2Process, filter: PM2Filter): boolean {
   if (filter.state === "online" && process.status !== "online") return false
   if (filter.state === "stopped" && process.status !== "stopped") return false
   if (filter.state === "errored" && !pm2Failing(process)) return false
+  if (filter.app && pm2AppKey(process) !== filter.app) return false
   const needle = filter.query.trim().toLowerCase()
   if (!needle) return true
   return (
@@ -34,6 +40,29 @@ export function pm2Matches(process: PM2Process, filter: PM2Filter): boolean {
     process.scriptPath.toLowerCase().includes(needle) ||
     process.daemonId.toLowerCase().includes(needle)
   )
+}
+
+/**
+ * What an application takes, for the Order menu: its instances' sum, because
+ * "api is using 0.6 cores" is the answer. One with nothing online has no
+ * reading and goes last, below one that runs and reads nothing.
+ */
+function appWeight(app: PM2App | undefined): BusyWeight {
+  return app && app.online > 0 ? { cpu: app.cpu, memory: app.memory } : {}
+}
+
+/**
+ * The list's rows in the Order menu's order: each by its application's total,
+ * a cluster's instances together where its first stood, or as listed.
+ */
+export function pm2Ordered(rows: PM2Process[], order: BusyOrder): PM2Process[] {
+  const totals = new Map(pm2Apps(rows).map((app) => [app.key, app]))
+  return byBusy(rows, order, (p) => appWeight(totals.get(pm2AppKey(p))), pm2AppKey)
+}
+
+/** The applications in the Order menu's order, as an application's rail lists them. */
+export function pm2AppsOrdered(apps: PM2App[], order: BusyOrder): PM2App[] {
+  return byBusy(apps, order, appWeight)
 }
 
 /**

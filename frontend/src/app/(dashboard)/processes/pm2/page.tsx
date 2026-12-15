@@ -44,8 +44,9 @@ import { PM2FactsLine, PM2Idle, PM2Missing, PM2Unanswered } from "@/components/p
 import { PM2ScaleDialog } from "@/components/procs/pm2-scale-dialog"
 import { PM2StartDialog } from "@/components/procs/pm2-start-dialog"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
-import { busyOrder, byBusy } from "@/components/procs/busy-order"
+import { busyOrder } from "@/components/procs/busy-order"
 import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
+import { PM2AppMenu } from "@/components/procs/pm2-app-menu"
 import {
   useDaemonVerbs,
   usePM2Control,
@@ -58,6 +59,7 @@ import {
   pm2AppHref,
   pm2LegacyHref,
   pm2Matches,
+  pm2Ordered,
   pm2Positions,
   type PM2StateFilter,
 } from "@/components/procs/pm2-facts"
@@ -163,15 +165,24 @@ function PM2Applications() {
     }),
     [processes],
   )
-  const [rememberedOrder, setOrder] = useSessionState("processes.pm2.order", "")
+  const [rememberedOrder, setOrder] = useSessionState(PM2_FILTER_KEYS.order, "")
   const order = busyOrder(rememberedOrder)
-  const matching = useMemo(() => {
-    const rows = processes.filter((p) => pm2Matches(p, { query, state }))
-    // By the application's total, so a cluster's instances stay together.
-    const totals = new Map(pm2Apps(rows).map((app) => [app.key, app]))
-    return byBusy(rows, order, (p) => totals.get(pm2AppKey(p)) ?? { cpu: 0, memory: 0 })
-  }, [processes, query, state, order])
-  const inspection = useInspectionOrder(matching, pm2Key, JSON.stringify([query, state, order]))
+  const [rememberedApp, setApp] = useSessionState(PM2_FILTER_KEYS.app, "")
+  // An application that has gone since it was chosen is no filter.
+  const app = apps.some((each) => each.key === rememberedApp) ? rememberedApp : ""
+  const matching = useMemo(
+    () =>
+      pm2Ordered(
+        processes.filter((p) => pm2Matches(p, { query, state, app })),
+        order,
+      ),
+    [processes, query, state, app, order],
+  )
+  const inspection = useInspectionOrder(
+    matching,
+    pm2Key,
+    JSON.stringify([query, state, app, order]),
+  )
   const visible = inspection.rows
 
   // `?app=` is where an application opened before it had a page of its own:
@@ -254,6 +265,10 @@ function PM2Applications() {
       escape={() => {
         if (query) {
           setQuery("")
+          return true
+        }
+        if (app) {
+          setApp("")
           return true
         }
         if (state) {
@@ -396,6 +411,15 @@ function PM2Applications() {
               placeholder="Name, script or account"
               containerClassName="sm:w-64"
             />
+            {apps.length > 1 && (
+              <PM2AppMenu
+                apps={apps}
+                app={app}
+                total={processes.length}
+                several={daemons.length > 1}
+                onApp={setApp}
+              />
+            )}
             <BusyOrderMenu order={order} onOrder={setOrder} usual="Crashing first" />
           </PanelToolbar>
           <PanelBody flush>
