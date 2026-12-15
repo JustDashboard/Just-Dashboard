@@ -154,6 +154,26 @@ test("a stream block nginx cannot read is an outage, said as one", async ({ page
 // nginx reads a file included inside http — as http — and its test refuses
 // proxy_pass there, so every reload on the host fails. Saying "nginx is not
 // reading these" beside a Reload that can only fail was the opposite of it.
+test("a stream nginx cannot read says what in nginx stops it on its Overview", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await listing(page, {
+    included: true,
+    module: moduleNotInstalled,
+    streams: [
+      {
+        ...bastion,
+        state: "not-read",
+        stateReason: "This nginx has no stream module, so it cannot read a stream.",
+      },
+    ],
+  })
+  await page.goto("/proxy/streams/bastion")
+  const engine = page.locator("[data-slot='reading-line']").filter({ hasText: /^nginx/ })
+  await expect(engine).toContainText("Has no stream module")
+  await expect(engine.getByText("Has no stream module")).toHaveClass(/text-destructive/)
+  await expect(engine).toContainText("/etc/nginx/streams/bastion.conf")
+})
+
 test("the streams tool retains native invalid-configuration feedback", async ({ page }) => {
   await mockProxy(page, { included: false })
   await listing(page, { included: false, includedIn: "http", streams: [bastion] })
@@ -2063,16 +2083,12 @@ test("the list draws the forwards: open to anyone in the warning colour, 5432 as
   await expect(identity).toContainText("2 open to anyone")
   await expect(identity).toContainText("1 paused")
   await expect(identity).toContainText("2,461 sessions in the hour")
-  const picture = page.locator("[data-slot='stream-picture']")
-  await expect(
-    picture.getByRole("region", { name: "Ports on this host" }).getByRole("listitem"),
-  ).toHaveCount(5)
-  await expect(picture.locator("img[src='/logos/postgresql.svg']").first()).toBeVisible()
-  await expect(picture.getByText("PostgreSQL to anyone")).toHaveClass(/text-destructive/)
-  await expect(picture.getByText("anyone", { exact: true })).toHaveClass(/text-warning/)
-  await expect(
-    picture.getByRole("region", { name: "Forwarded to" }).getByText("10.0.0.5:5432"),
-  ).toBeVisible()
+  // The ports wired through nginx were a picture until 0.9.3 (#721); the rows say it.
+  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
+  // The four that forward and the paused one: every stream is a row.
+  await expect(page.locator("[data-slot='choice-row']")).toHaveCount(5)
+  await expect(page.getByText("PostgreSQL to anyone").first()).toHaveClass(/text-destructive/)
+  await expect(page.getByText("anyone", { exact: true }).first()).toHaveClass(/text-warning/)
   const row = page.locator("[data-slot='choice-row']").filter({ hasText: "postgres-replica" })
   await expect(row.locator("img[src='/logos/postgresql.svg']")).toHaveCount(1)
   await expect(row.getByText("142 sessions/h")).toBeVisible()
@@ -2118,6 +2134,11 @@ test("a stream's page reads what it carried in words, with no tiles and no p-num
     .filter({ hasText: /^Session length/ })
     .getByText("9 in 10 inside 31.0 s · longest 2h 1m", { exact: true })
   await expect(length).toBeVisible()
+  // The wiring picture's nginx corner, in words (#721): whether nginx reads
+  // the stream, over the file it reads it from.
+  const engine = lines.filter({ hasText: /^nginx/ })
+  await expect(engine).toContainText("Reads it")
+  await expect(engine).toContainText("/etc/nginx/streams/postgres-replica.conf")
   // Beside the rail the readings stand in two columns, and the detail still
   // fits its line rather than being cut.
   await page.setViewportSize({ width: 1440, height: 900 })

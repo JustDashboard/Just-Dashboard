@@ -47,7 +47,7 @@ import {
   useCaptureActions,
   useCaptureLinks,
 } from "./captures"
-import { CapturePicture } from "./capture-picture"
+import { CaptureReadings } from "./capture-readings"
 import { interfaceMark, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 import { ItemRail } from "./item-rail"
@@ -62,8 +62,9 @@ const BACK = { href: "/network/captures", label: "Packet captures" }
 
 /**
  * One packet capture, as a place of its own (the process page's shape):
- * a way back, the capture's line with its one command, the picture of what
- * it listened to and where the packets went, and the seventeen facts the
+ * a way back, the capture's line with its one command, three lines of what
+ * it listened to and where the packets went (a wiring picture until 0.9.3,
+ * #721), and the seventeen facts the
  * old pane listed behind a second view. From `xl` the list stands beside it,
  * and Alt+↑ and Alt+↓ walk it with the view kept.
  */
@@ -429,7 +430,7 @@ function CaptureOverview({ run, links }: { run: CaptureRun; links?: NetworkLink[
           The record becomes cancelled after its runner returns from process-group cleanup.
         </Notice>
       )}
-      <CapturePicture run={run} links={links} />
+      <CaptureReadings run={run} links={links} />
       {run.request.incidentRunId && <RelatedRun id={run.request.incidentRunId} capture={run} />}
     </div>
   )

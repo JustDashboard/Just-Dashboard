@@ -36,11 +36,7 @@ import {
   TunnelIdentity,
   useTunnelControl,
 } from "@/components/network/vpn/tunnel-identity"
-import {
-  PEERS_DRAWN,
-  TunnelPicture,
-  TunnelPictureWaiting,
-} from "@/components/network/vpn/tunnel-picture"
+import { PEERS_DRAWN, TunnelPeers, TunnelPeersWaiting } from "@/components/network/vpn/tunnel-peers"
 import { tailnetState } from "@/components/network/vpn/tunnel-reading"
 import {
   VPN_VIEW_NAME,
@@ -55,18 +51,19 @@ import { VPNLog } from "@/components/network/vpn/vpn-log"
 /**
  * The tunnels into and out of this server, one kind of VPN at a time.
  *
- * It was every kind down one column: each WireGuard tunnel with its picture,
+ * It was every kind down one column: each WireGuard tunnel with a picture,
  * then Tailscale with what it offers and every machine, then Headscale's
  * nodes, then the log. Each is a view named in the address (`?tab=`) now, as
  * DNS, Routing and Traffic have theirs:
  *
  * - **WireGuard**, the one the dashboard runs: each tunnel's line (who is
- *   online, its network, its port, Add a device) with its picture straight
- *   under it — the devices that dial in, the tunnel, the sites it joins, every
- *   wire moving while its peer is connected — and whether its clients'
- *   internet leaves through here; then the tunnels removed from here. A
- *   tunnel's record is its own page (`/network/vpn/<name>`). A server with no
- *   tunnel opens on the one-step setup; one without the tools on their install.
+ *   online, its network, its port, Add a device) with its peers straight
+ *   under it — the devices that dial in and the sites it joins, each with
+ *   when it was last heard (a wiring picture until 0.9.3, #721) — and whether
+ *   its clients' internet leaves through here; then the tunnels removed from
+ *   here. A tunnel's record is its own page (`/network/vpn/<name>`). A server
+ *   with no tunnel opens on the one-step setup; one without the tools on their
+ *   install.
  * - **Tailscale**: this server's place on the tailnet, what it offers, and
  *   every other machine with how it is reached.
  * - **Headscale**, where this server runs one: its users and its nodes.
@@ -196,7 +193,7 @@ function NetworkVPNContent() {
                 <ErrorState error={vpn.error!} onRetry={vpn.refresh} retryable />
               </TabsPrimitive.Content>
             ) : !data ? (
-              // The view's own shape while it is read: its line and its picture
+              // The view's own shape while it is read: its line and its peers
               // stand where they will, so nothing moves when the answer lands.
               <TabsPrimitive.Content value={view} className={PANEL} aria-busy>
                 <Waiting view={view} />
@@ -328,7 +325,7 @@ function Waiting({ view }: { view: VPNViewKey }) {
     return (
       <section aria-label="WireGuard" aria-busy className="flex min-w-0 flex-col gap-6">
         <IdentitySkeleton mark="wireguard" />
-        <TunnelPictureWaiting />
+        <TunnelPeersWaiting />
       </section>
     )
   if (view === "log") return <LoadingRows rows={6} />
@@ -342,7 +339,7 @@ function Waiting({ view }: { view: VPNViewKey }) {
 
 /**
  * WireGuard on this server: its tunnels, each on its own line with its
- * picture; the setup where there is none; the install where the tools are
+ * peers; the setup where there is none; the install where the tools are
  * missing. The dialog that makes another tunnel is opened from a tunnel's
  * menu, or by a link from Address planning that carries a planned range.
  */
@@ -432,9 +429,9 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
 }
 
 /**
- * One tunnel on the VPN page: the line it opens on, its picture straight
- * under it, and its internet exit. A column of the picture draws six peers
- * and sends the rest to the tunnel's own page, which draws them all.
+ * One tunnel on the VPN page: the line it opens on, its peers straight under
+ * it, and its internet exit. Each list says six peers and sends the rest to
+ * the tunnel's own page, which says them all.
  */
 function TunnelBlock({
   tunnel,
@@ -445,7 +442,7 @@ function TunnelBlock({
   onCreate,
 }: {
   tunnel: WGInterface
-  /** The tunnel the page waits as: its picture's shape is kept for the next visit. */
+  /** The tunnel the page waits as: its lists' shape is kept for the next visit. */
   first: boolean
   onChanged: () => void
   /** Undefined for a session that may not add a peer. */
@@ -468,13 +465,7 @@ function TunnelBlock({
         onCreate={onCreate}
         linked
       />
-      <TunnelPicture
-        tunnel={tunnel}
-        onPeer={open}
-        onAdd={onAdd ? add : undefined}
-        max={PEERS_DRAWN}
-        remember={first}
-      />
+      <TunnelPeers tunnel={tunnel} onPeer={open} max={PEERS_DRAWN} remember={first} />
       <TunnelExit tunnel={tunnel} control={control} />
       {control.dialog}
     </div>

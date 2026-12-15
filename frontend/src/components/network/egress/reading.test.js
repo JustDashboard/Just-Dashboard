@@ -4,13 +4,11 @@ import {
   egressAutomationWord,
   egressCarrying,
   egressHref,
-  egressMemberLine,
   egressMemberState,
   egressPolicyShort,
   egressRowLine,
   egressSibling,
   egressSimulationFact,
-  egressTrafficLine,
   findEgressGroup,
 } from "./reading"
 import { decodeSegment } from "@/lib/route-params"
@@ -130,21 +128,6 @@ test("a member's state names its part, and nothing carries for a group that is o
   expect(egressMemberState(on, member({ state: "down" })).tone).toBe("danger")
   expect(egressMemberState(on, member({ proven: false })).tone).toBe("warning")
   expect(egressMemberState(on, member({ state: "unknown" })).label).toBe("Measuring")
-})
-
-test("only the carrying member's wire moves, and only while the group is on", () => {
-  const g = group({})
-  expect(egressMemberLine(g, g.members[1])).toEqual({ state: "up", moving: true })
-  expect(egressMemberLine(g, g.members[0])).toEqual({ state: "down" })
-  const off = group({ enabled: false })
-  expect(egressMemberLine(off, off.members[1])).toEqual({ state: "idle" })
-  const standby = group({ members: [member({ id: 1 }), member({ id: 2, active: true })] })
-  expect(egressMemberLine(standby, standby.members[0])).toEqual({ state: "idle" })
-  const failed = group({ members: [member({ id: 1, state: "down", active: true })] })
-  expect(egressMemberLine(failed, failed.members[0])).toEqual({ state: "danger" })
-  expect(egressTrafficLine(failed)).toEqual({ state: "danger" })
-  expect(egressTrafficLine(g)).toEqual({ state: "up", moving: true })
-  expect(egressTrafficLine(off)).toEqual({ state: "idle" })
 })
 
 test("advice is said only when the rules would act on a group that carries traffic", () => {

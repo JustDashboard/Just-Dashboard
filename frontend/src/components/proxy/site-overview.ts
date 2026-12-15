@@ -265,12 +265,3 @@ export function visitorShares(
 export function probeCount(summary: RequestSummary | undefined): number {
   return (summary?.probes ?? []).reduce((n, facet) => n + facet.count, 0)
 }
-
-/**
- * How long a pulse takes down the route's wires: a busy site's run quicker.
- * Three seconds for a trickle, a little over one for a thousand a minute.
- */
-export function beamDuration(perMinute: number | undefined): number {
-  const busy = Math.log10(Math.max(0, perMinute ?? 0) + 1)
-  return Math.max(1.2, Math.min(3, 3 - busy * 0.6))
-}

@@ -314,7 +314,7 @@ test("a row names a list by what it is read from", async () => {
 })
 
 test("the page's totals count what is in force and add what every entry counted", async () => {
-  const { protectionTotals, protectionCounters } = await import("./reading")
+  const { protectionTotals } = await import("./reading")
   const view = {
     blocklists: [
       blocklist({ id: 1, count: 100, packets: 7, bytes: 70, total: { packets: 50, since: "b" } }),
@@ -348,24 +348,10 @@ test("the page's totals count what is in force and add what every entry counted"
     inForce: true,
   })
   expect(protectionTotals({ blocklists: [], limits: [] }).inForce).toBe(false)
-  expect(protectionCounters(view)).toEqual({
-    "list:1": 7,
-    "list:2": 3,
-    "list:3": 0,
-    "limit:1": 4,
-    "limit:2": 0,
-    exceptions: 3,
-  })
 })
 
-test("a limit, an exception and a trusted address each have their short word", async () => {
-  const { limitShort, metersWord, exceptionState, trustedState } = await import("./reading")
-  expect(limitShort(limit({}))).toBe("10 a minute per address")
-  expect(limitShort(limit({ rate: 0, maxConnections: 200, globalConnections: 5000 }))).toBe(
-    "200 open per address",
-  )
-  expect(limitShort(limit({ rate: 0, globalConnections: 5000 }))).toBe("5,000 open for everyone")
-  expect(limitShort(limit({ rate: 0 }))).toBeUndefined()
+test("a limit's meters, an exception and a trusted address each have their short word", async () => {
+  const { metersWord, exceptionState, trustedState } = await import("./reading")
   expect(metersWord({ meters: { rateSources: 41, connSources: null, capacity: 65535 } })).toBe(
     "tracking 41 sources",
   )

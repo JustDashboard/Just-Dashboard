@@ -4,7 +4,7 @@ import {
   changeWords,
   deviceChanges,
   deviceHref,
-  devicePicture,
+  deviceEnds,
   deviceState,
   deviceViews,
   groupDevices,
@@ -119,8 +119,8 @@ test("only a bridge has ports, and only an administrator its history", () => {
   expect(deviceViews(ens3, false)).toEqual(["traffic", "addresses", "settings"])
 })
 
-test("a picture puts the far side of the wire on one side and this server on the other", () => {
-  const uplink = devicePicture(ens3, all)
+test("a device puts the far side of the wire on one side and this server on the other", () => {
+  const uplink = deviceEnds(ens3, all)
   expect(uplink.away.map((n) => n.title)).toEqual(["The internet"])
   expect(uplink.away[0].hint).toBe("1000 Mb/s link")
   expect(uplink.here.map((n) => [n.eyebrow, n.title])).toEqual([
@@ -129,11 +129,11 @@ test("a picture puts the far side of the wire on one side and this server on the
   ])
   expect(uplink.here[1]).toMatchObject({ hint: "and 1 more", tab: "addresses" })
 
-  const bridge = devicePicture(lab, all)
+  const bridge = deviceEnds(lab, all)
   expect(bridge.away).toMatchObject([{ eyebrow: "Port", title: "vlan30", device: "vlan30" }])
   expect(bridge.here.map((n) => n.title)).toEqual(["192.168.50.1/24"])
 
-  const port = devicePicture(vlan, all)
+  const port = deviceEnds(vlan, all)
   expect(port.away).toMatchObject([{ eyebrow: "Tag 30 on", title: "ens3", device: "ens3" }])
   expect(port.here).toMatchObject([{ eyebrow: "Port of", title: "jd-lab", device: "jd-lab" }])
 })
@@ -146,14 +146,14 @@ test("a veth leads into its namespace, a container's into the container's", () =
     peer: "lab-n",
     peerNamespace: "lab",
   })
-  expect(devicePicture(pair, [pair]).away).toMatchObject([
+  expect(deviceEnds(pair, [pair]).away).toMatchObject([
     { title: "lab-n", hint: "inside lab", namespace: { kind: "named", name: "lab" } },
   ])
-  expect(devicePicture(veth, all).away).toMatchObject([
+  expect(deviceEnds(veth, all).away).toMatchObject([
     { eyebrow: "Container", title: "postgres", namespace: { kind: "container", name: "postgres" } },
   ])
   // A bridge that is not on the list is named and not linked.
-  expect(devicePicture(veth, all).here[0]).toMatchObject({ title: "docker0", device: undefined })
+  expect(deviceEnds(veth, all).here[0]).toMatchObject({ title: "docker0", device: undefined })
 })
 
 test("a tunnel's far side is its remote end and every further flood end", () => {
@@ -166,16 +166,16 @@ test("a tunnel's far side is its remote end and every further flood end", () => 
     port: 4789,
     remotes: ["198.51.100.8"],
   })
-  expect(devicePicture(vx, [vx]).away.map((n) => [n.eyebrow, n.title, n.hint])).toEqual([
+  expect(deviceEnds(vx, [vx]).away.map((n) => [n.eyebrow, n.title, n.hint])).toEqual([
     ["Remote end", "198.51.100.7", "UDP 4789 · from 203.0.113.20"],
     ["Also floods to", "198.51.100.8", undefined],
   ])
   const group = link({ name: "vx9", kind: "vxlan", role: "tunnel", remote: "239.1.1.1" })
-  expect(devicePicture(group, [group]).away[0].eyebrow).toBe("Multicast group")
+  expect(deviceEnds(group, [group]).away[0].eyebrow).toBe("Multicast group")
   const wg = link({ name: "wg0", kind: "wireguard", role: "tunnel", owner: "wireguard" })
-  expect(devicePicture(wg, [wg]).away[0]).toMatchObject({ href: "/network/vpn" })
+  expect(deviceEnds(wg, [wg]).away[0]).toMatchObject({ href: "/network/vpn" })
   const dummy = link({ name: "svc0", kind: "dummy", role: "virtual" })
-  expect(devicePicture(dummy, [dummy])).toEqual({ away: [], here: [] })
+  expect(deviceEnds(dummy, [dummy])).toEqual({ away: [], here: [] })
 })
 
 test("a change reads as what was done and what it was changed to", () => {

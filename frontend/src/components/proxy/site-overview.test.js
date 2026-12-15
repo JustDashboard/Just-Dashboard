@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import {
-  beamDuration,
   controlState,
   probeCount,
   siteFeatures,
@@ -173,11 +172,8 @@ describe("visitors", () => {
     expect(visitorShares(hour({ total: 0 }))).toEqual([])
   })
 
-  test("probes are counted, and a busier site's pulse runs quicker", () => {
+  test("probes are counted", () => {
     expect(probeCount(hour({ probes: [{ count: 12 }, { count: 9 }] }))).toBe(21)
-    expect(beamDuration(0)).toBe(3)
-    expect(beamDuration(1000)).toBeLessThan(beamDuration(10))
-    expect(beamDuration(1e9)).toBe(1.2)
   })
 })
 
