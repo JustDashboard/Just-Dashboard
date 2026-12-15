@@ -1005,7 +1005,8 @@ func TestLivePendingKeepsTheLoadAcrossAWorkerKilled(t *testing.T) {
 		if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &boot); err != nil {
 			t.Fatal(err)
 		}
-		return uint64(boot.Nano())*clockTicks/uint64(time.Second) > loadTicks+togetherTicks
+		now := uint64(boot.Sec)*clockTicks + uint64(boot.Nsec)*clockTicks/uint64(time.Second)
+		return now > loadTicks+togetherTicks
 	})
 	for _, pid := range killed {
 		if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {

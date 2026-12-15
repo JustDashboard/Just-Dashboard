@@ -219,8 +219,10 @@ func TestActivityFollowsTheForegroundJob(t *testing.T) {
 		if a := sess.Activity(); a.Working {
 			t.Fatalf("sleep was marked working: %+v", a)
 		}
+		// A reading is a difference from the one before: the first after a
+		// zero is a baseline, and a zero is a look that read no CPU at all.
 		if at := sampledAt(); !at.Equal(seen) {
-			if !seen.IsZero() {
+			if !seen.IsZero() && !at.IsZero() {
 				readings++
 			}
 			seen = at
@@ -229,6 +231,11 @@ func TestActivityFollowsTheForegroundJob(t *testing.T) {
 			t.Fatalf("%d CPU readings of sleep were taken, want 2", readings)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+	// The session's own tick may have taken the last reading after the look
+	// above; this look stands on it.
+	if a := sess.Activity(); a.Working {
+		t.Fatalf("sleep was marked working: %+v", a)
 	}
 	type_("\x03")
 	idle := until("prompt back after Ctrl+C", 5*time.Second, func(a Activity) bool { return !a.Busy })
