@@ -701,7 +701,7 @@ notices for an exit or a reused PID, a zombie, a kernel thread, a paused process
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal; four live readings as reading lines over the recent windows (a row of `StatTile`s until
 14 Dec 2026, #724), and a fifth, Network (received plus sent, its trend the windows that measured
-it), once the server has measured the process (`showsNetwork`), each line one height with every
+it), once the server has measured the process (`showsNetwork`), one line to a row even beside the rail, each line one height with every
 figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
 only where it holds some) rather than a sixth line, which the five chart hues could not key apart,
 and Open files ends on a meter against its limit; *Where it runs*, a wired picture of what
