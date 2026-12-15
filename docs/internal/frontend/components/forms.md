@@ -295,7 +295,7 @@ configuration, and a draft keyed on the revision was thrown away by a save of th
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
 footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one centred
-`SettingSection` holding a `WireFlow` of what the setting carries and for whom, then a switch row a
+`SettingSection` saying in words what the setting carries and for whom, then a switch row a
 family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
 `applies="immediately"`. A switch pressed is a draft; Save turns a family on at once and asks
 before it turns one off, the bar waiting on the answer (`onSave` resolves when the confirmation
@@ -353,15 +353,14 @@ the server holds is not among them: it changes nothing about the connection, and
 this server* already lists it with Connect and New database, so the old `#databases` anchor opens Home. Every page
 is one centred column of `SettingSection`s under the page's one save bar, and the labels and the
 protection switch are one `SettingForm` over two sections, saved there rather than by a button of
-their own. Two of them open on a `SettingPicture` on the page's ground, as the section's other
-pictures stand: General draws the address as the way the dashboard reaches it
-(this server, the account it signs in as, the server as its product, the database it opens), Network
-who can reach the port (this machine's programs and *Anywhere*, through the container as Docker's
-whale, to the server; amber while it is published on every interface, dashed while nothing outside
-reaches it). Access opens on who signs in, each account
-wired to the server and pulsing while it holds sessions, and Backups on where the dumps go — the
-database and its schedule, this server's dump tool, the directory — the line in the colour of how
-recent the newest dump is. An address from the one-page Settings (`#danger`, `#reachability`, a
+their own. Two of them open on their facts: General on the address the dashboard dials (the
+account it signs in as, the server that answers and whether it does, the database it opens), with
+Test at the head's end, and Network on who can reach the port, read down the way in (this machine's
+programs, the outside in amber while it is published on every interface, what the firewall does, the
+container that publishes it, where the server listens). Access opens on the accounts' list, and
+Backups on two lines over the dumps: the schedule with the way to change it, and the directory with
+the newest dump's age in the colour of how recent it is. Each of these four was a picture until
+14 Dec 2026 (issue #721). An address from the one-page Settings (`#danger`, `#reachability`, a
 parameter search `?q=`) is sent on to the page that holds it.
 
 **A sheet is the same anatomy wherever it opens**, which is `SidePanel`'s doc comment and `Modal`'s

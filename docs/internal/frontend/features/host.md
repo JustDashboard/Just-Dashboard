@@ -173,8 +173,9 @@ copy kept here; an imported job's card and page say where it came from rather th
 runs, offer only Test destination and Remove imported job, and its runs restore through the same
 dialogs, the in-place one saying per source what it overwrites and what it makes first (a volume
 through Docker, a directory) (`tests/browser/backup-import.spec.ts`). A job opens on its own page
-(`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line, its picture narrowed to
-the one job (its middle the schedule over the next run), one reading as a sentence (what it holds
+(`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line (where it writes and
+when it runs among its facts), what it takes one line each (`job-takes.tsx`: each path as the thing
+it is, each dump as its engine, named from the resources report once it lands), one reading as a sentence (what it holds
 over how much is kept, with the archive sizes as its trend), the other jobs as a rail from `xl`
 (the shared detail frame), and its runs as a list beside the run
 they show, each run one height with its archive's size as a figure, with each run's log, archive
@@ -303,10 +304,12 @@ On a phone the column and the folder are panes with `PaneBar` at the foot. Fixtu
 Redesigned per design-system §15, last in 0.7.1 to read as the Overview does: the identity line (the
 processor drawn as its vendor's mark, cores, memory, swap, hypervisor, distribution, recording
 cadence, then the pause, export, range and shortcuts controls); a Resources section headed by the
-window the trends cover and the socket's Live state, holding five live readings — CPU with a bar per
-core, memory, load, network and disk I/O — each figure gliding to every frame, keyed by its line's
-colour, carrying the window on screen as its trend and, on a recorded range, a delta against the
-previous window; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
+window the trends cover and the socket's Live state, holding five live readings as reading lines,
+the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
+with a bar per core, memory free, load a core, network in and disk I/O with how busy the disks are
+— each figure gliding to every frame in its sentence, its glyph on its measure's hue, the window on
+screen as its trend at the line's end (a `ReadingLevel` meter where there is no trend yet) and, on a
+recorded range, a delta against the previous window at the end of its detail; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
 that arrived together into incidents — each led by its heaviest signal (an event outweighs any
 spike) with the rest as keyed signals beside it and, where the recorder kept that minute, the
 workload heaviest in the lead's resource ("api heaviest"; one `/system/metrics/workloads/at` read
@@ -322,15 +325,15 @@ nothing is recorded it stays on now, and where the record could not be read it s
 again rather than answering for now; then one section per
 resource, each reading what it is now beside what it did: Processor (utilisation, total or broken
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
-Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is
-all of it, its head saying what is available, and Swap as a second one under it, beside the memory
-chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
+Memory (four `ReadingLine`s, available against the whole first and in amber or red as it runs
+short, then what programs hold, what the cache holds and would give back, and swap, beside the
+memory chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
 utilisation, memory and temperature over the window, one line per card, each chart only where some
 card's driver measures it, beside the cards by name with their power and the processes on them by GPU
-memory as a `RankList` opening each one's page; the Resources row then gains a GPU tile and reads as
-two rows of three where a card has a busy or memory figure or a driver that gives one (`nvidia`,
-`amdgpu`; `gpuTileShown`), so an Intel card, named in the list, puts no tile reading "not measured"
-on the row, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
+memory as a `RankList` opening each one's page; the Resources run then gains a GPU line
+(`GraphicsReading`) and reads as three rows of two where a card has a busy or memory figure or a
+driver that gives one (`nvidia`, `amdgpu`; `gpuTileShown`), so an Intel card, named in the list,
+puts no line reading "not measured" in the run, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
 handles; then how connections fared as three recorded charts — resent segments, whose head carries
 the current resent share and median RTT, connection RTT and failed connections — and the interfaces
 — the host's real devices by default with Docker's veth pairs and bridges behind an Everything
@@ -481,12 +484,17 @@ strip:
   reading view of sections, read in the order it is asked about, each shown only where it has
   something to say (0.9.3; the wiring picture and the four glyph-marked reading lines went with the
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
-  and out on it now, each with its last two minutes, drawn as a container's Resources (`StatTile`s,
-  Live / Connecting… in the head), and an **Addresses** tile beside them only where the count is
-  worth reading — a /24 or smaller, or four-fifths taken; a compose default's /16 leaves it to
-  Configuration. Then the facts that are not the expected answer, one line each: **No names on the
-  default bridge** (amber, the reason behind an `Explain`), and the addresses line for a network with
-  no bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
+  and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
+  last two minutes at the end (`StatTile`s until 14 Dec 2026, #724; Live / Connecting… in the head),
+  and the subnet's addresses as a count at the head's far end beside Live (*12 of 253 addresses
+  taken*, amber with its mark once four-fifths are), only where the count is worth reading — a /24
+  or smaller, or four-fifths taken; a compose default's /16 leaves it to Configuration. It was a
+  third line under in and out until 15 Dec 2026, which the waiting Overview could not reserve (the
+  subnet is unknown until the network is read), so the page grew by a line as it landed. Then the
+  facts that are not the expected answer, one line each: **No names on the default bridge** (amber,
+  the reason behind an `Explain`; drawn as itself while the network is read, since the address
+  `bridge` names Docker's default bridge alone), and the addresses line for a network with no
+  bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
   its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
   named from the live listing or the inspect (a link to its page while it exists, its short id once
   gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
@@ -568,13 +576,12 @@ and `docker-network-maturity.spec.ts`
 ## `/packages`
 
 Reading register without summary tiles: the host identity laid out as a project's header, with the
-manager beside the distribution, what is owed as its state, the inventory count and index age as
-facts, **Refresh index** as its one command and Re-read and the upgrades behind its menu; a band of
-two bar readings (`software-band.tsx`, design system §10): the whole inventory's size (products or
-archive sections, largest five and other packages) that filters Installed, beside Updates waiting, a
-span per pending package, security first, the first five named and each opening its package's page,
-with confirmed upgrade actions at the strip's end; count-bearing views, drawn while the inventory is
-still out, and by-hand/everything/dependencies/security/behind chips; from 1024px framed tables of
+manager beside the distribution, what is owed as its state (*Could not read updates* when the update report failed, rather than the inventory's own count), the inventory count and index age as
+facts with the whole inventory's installed size when the manager reports sizes, **Refresh index**
+as its one command and Re-read and the confirmed upgrades behind its menu; no band (the On disk and
+Updates waiting band went with `BarReading` in #722); count-bearing views, drawn while the inventory is
+still out, and by-hand/everything/dependencies/security/behind chips beside the Software menu
+(`software-menu.tsx`: every software group, largest first, with its bytes and package count); from 1024px framed tables of
 one line a row (the package as the software it is and its name as the link to its page, the
 description as the row's title, version, the changed part of a pending one, the size as a figure in
 its column, security/essential at the edge), below it a card a package of one height; catalogue
@@ -601,11 +608,11 @@ one command and Remove and Remove and purge behind the menu and their confirmati
 with both `system.admin` and `destructive`, and never for a protected package). The job console
 opens under the line, a run started elsewhere for the same package is attached rather than offered
 again, and the package is read again when the run ends. Views in the address (`?tab=`), carried to
-the next package (`package-views.tsx`): **Overview**, the picture of what it needs, the package and
-what it gives the server (`WireFlow`: dependencies as links to their pages, dashed where one is not
-installed; its commands, its service or services, its configuration and its manual as ways into the
-views or the unit's page; every line pulsing while a run is in flight; held to one height for every
-package and while loading), why it cannot be removed where it cannot, and About (description,
+the next package (`package-views.tsx`): **Overview**, what it needs and what it gives the server
+as two lists side by side (`Neighbours`: dependencies as links to their pages, one not installed
+said so; its commands, its service or services, its configuration and its manual as ways into the
+views or the unit's page; at most four rows each, held to that height for every package and while
+loading), why it cannot be removed where it cannot, and About (description,
 installed by hand or as a dependency, essential, repository, section, architecture, licence,
 maintainer, homepage); **Files**, what its file list put
 on the server (commands that copy, services opening the unit with `systemctl start` to copy,
@@ -696,14 +703,14 @@ only the menu; then the
 views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
-signal; four live readings over the recent windows, and a fifth, Network (received plus sent, its
-trend the windows that measured it), once the server has measured the process (`showsNetwork`),
-each hint one figure to a line (`HintLines`: read and write, in and out, virtual and swapped) so a
-fifth of the row beside the rail holds every figure whole; memory a process holds on a GPU is the
-Memory tile's first line ("23.9 GB on the GPU", only where it holds some) rather than a sixth tile,
-which the five chart hues could not key apart; *Where it runs*, a wired picture of what
-supervises it and its parent on the left and what it started — copies of one program as one node —
-its listening sockets and its open files on the right, each node opening what it is; the command;
+signal; four live readings as reading lines over the recent windows (a row of `StatTile`s until
+14 Dec 2026, #724), and a fifth, Network (received plus sent, its trend the windows that measured
+it), once the server has measured the process (`showsNetwork`), one line to a row even beside the rail, each line one height with every
+figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
+only where it holds some) rather than a sixth line, which the five chart hues could not key apart,
+and Open files ends on a meter against its limit; *Where it runs*, two lists side by side (`Neighbours`): what
+supervises it and its parent, then what it started — copies of one program as one row —
+its listening sockets and its open files, each row opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
 **Threads**, **Files** (descriptors by kind and the libraries it loaded), **Network**,
 **Environment** (the container page's rows, `EnvironmentSection`, credentials hidden), **Limits and privileges** (its cgroup's
@@ -718,11 +725,9 @@ boot as the verdict beside its name, read against the saved list's own names so 
 started since the save turns it amber and offers **Save list**; the account, the Node every
 application runs, the boot hook, the last save and the application count as facts; **Start
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
-several accounts as rows under it), a band of what PM2
-takes of the machine (`pm2-band.tsx`, bar readings: the five heaviest applications by processor and
-by memory, a cluster summed into one, as spans of one bar the size of the host beside everything
-else in use, easing to each poll, a press narrowing the table to the application with a chip to let
-it go), state chips (online, stopped, errored) in the table's head that count and narrow, and a
+several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
+memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
+in #722; the application filter its press set is the toolbar's Application menu now (`pm2-app-menu.tsx`, every application with its instance count, drawn as the Containers Project menu, Escape lets it go), and who is busiest is the toolbar's Order menu, most processor or most memory by each application's total, a cluster's instances together even on a tie, an application with nothing online last), state chips (online, stopped, errored) in the table's head that count and narrow, and a
 table of every instance — crashing applications first, each drawn as its interpreter, its uptime
 ticking, CPU and memory as figures in aligned columns (memory over the limit PM2 restarts it at,
 where it has one; the short meter each row had is gone, since a meter a row is a bar a row and the
@@ -735,15 +740,15 @@ and a PM2 that does not answer each say so under PM2's mark with the next step
 (`pm2-missing.tsx`, a `MissingThing` with the install line to copy). **An application's page** (`/processes/pm2/[app]`, `pm2-app-page.tsx`; the
 name is the address, `?account=` only where two accounts run the same name, and the old `?app=`
 address — an exact `account:id` or a bare name — redirects there): from `xl` the list folded into
-a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip and order, a cluster one
+a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip, application and order, the Order menu's included, a cluster one
 row, held while the pointer is in it), Alt+↑/↓ and two arrows to walk it with the view carried
 along; the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
 worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
 `?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
 some workers are down and where a reboot would not bring it back; *Where it runs*, the process
-page's wired picture with the account's daemon and its boot hook on the left and each worker as a
-process, the port they answer on, the log and the working directory on the right; *What it
+page's two lists (`Neighbours`): the account's daemon and its boot hook (a missing one in amber),
+then each worker as a process, the port they answer on, the log and the working directory; *What it
 takes*, four reading lines — CPU and memory summed over its workers from the process table's read of
 each PID, memory against the limit PM2 restarts a worker at, disk rates and restarts — that hold
 their place while it is not running; the command; how PM2 runs it; and whether it comes back
@@ -761,18 +766,17 @@ stop struck, with one per core a press away, opened from a row, the Instances vi
 a start-application dialog whose interpreter and mode are
 cards with their marks and which shows the `pm2 start` command it will run, coloured. Services: the machine's identity line (systemd's version, the
 active and boot-enabled counts and when it booted as facts, the failed count as the verdict that
-narrows the table to them, Reload unit files and the shortcuts at its right end), then
-`procs/service-band.tsx`, bar readings — the five services using the most processor and memory as
-spans of Live's bar the size of the machine, read from each unit's cgroup, and the last units to
-start, stop, finish or fail since boot as ticks on the last day, the line saying when and why — over
-the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
-has the startup chips; failed units first, each drawn as what it runs with how long it has been in
+narrows the table to them, Reload unit files and the shortcuts at its right end, and how many units
+started, stopped, finished or failed in the last day since boot as a fact; the band of bar readings
+that drew who was busiest and those changes, `procs/service-band.tsx` (removed), went with `BarReading` in
+#722), then the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
+has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor, most memory, or recently changed, newest first, at every width, a unit with no reading last as the Containers table puts one; the rows hold their order under the pointer or focus, as every live list does); failed units first, each drawn as what it runs with how long it has been in
 its state (up for, failed since and why, its restarts) and its CPU and memory as a figure beside a
 bar, a unit no file defines counted in the footer rather than listed, and new units rising while
 existing units update state in place; clear-failed and enable/disable on a row, and a row opens the
 unit's own page. **A unit's page** (`/processes/services/[unit]`, `service-page.tsx`; the old
 `?unit=` address redirects there): from `xl` the table folded into a rail beside it
-(`service-rail.tsx`: the table's own filters and search, failed first, held while the pointer is in
+(`service-rail.tsx`: the table's own filters and search, in its order (failed first unless the Order menu names another), held while the pointer is in
 it, the unit on screen filled, each row its state in words — up for, why it failed, restarting — and
 while it runs its CPU and memory), Alt+↑/↓ and two arrows to walk it, the view on screen carried to
 the next unit; the identity line (the unit as what it runs with its state in the corner, its name to
@@ -784,10 +788,10 @@ main process, its unit file and copy; then the views as the view strip, `?tab=` 
 — **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
 Notices; four live readings over the unit's recent windows, or its last run's counters; *Where it
-runs*, the wired picture the process page draws (`wiring-picture.tsx`, shared): what starts it — a
-timer or socket, the units it needs with a down one in red, the targets that want it — on the left,
-and its main process, its other processes by program, what it listens on and where it writes on the
-right, every node opening what it is; every command systemd runs for it, from ExecCondition to
+runs*, the process page's two lists (`Neighbours`, `components/neighbours.tsx`): what starts it — a
+timer or socket, the units it needs with a down one first and in red, the targets that want it —
+then its main process, its other processes by program, what it listens on and where it writes,
+every row opening what it is; every command systemd runs for it, from ExecCondition to
 ExecStopPost; how it runs — runs as, startup, type, restart policy and start limit, timeouts, how it
 is stopped, watchdog, working and root directory, cgroup, unit file and overrides; and what it has
 used since it started from its cgroup's counters), **Processes** (every process in its cgroup,
@@ -804,8 +808,9 @@ schedule), **Unit file** (the file and each drop-in as systemd reads them, colou
 each opening in Files, with Reload unit files when they changed on disk), **Environment** (its
 `Environment=` in the container page's rows (`EnvironmentSection`), credentials hidden, then the files it reads, what it passes
 through or removes, and a link to its main process's live environment), **Limits and security**
-(`systemd-analyze security`'s exposure score and verdict in its tone, each setting most exposed
-first, then what its cgroup lets it use against what it uses and each process's limits) and
+(`systemd-analyze security`'s exposure score and verdict in its tone, said with how many settings
+would lower it, how many are in place and who it runs as in two sentences where four tiles stood
+until 14 Dec 2026 (#724), then each setting most exposed first, then what its cgroup lets it use against what it uses and each process's limits) and
 **Control** (every verb as a row that says what it does — now, and on boot — every signal sent
 through `systemctl kill` with what it will do to its main process from that process's signal masks
 and a switch for every process in it, and its memory, processor and task limits set through
@@ -860,9 +865,9 @@ above it are drawn as usual
 
 **Implementation:** processes layout and pages, `components/procs/` (`process-page.tsx`,
 `process-rail.tsx`, `process-overview.tsx`, `process-views.tsx`, `process-detail.tsx`,
-`process-facts.ts`, `wiring-picture.tsx`, `services.tsx`, `service-page.tsx`, `service-rail.tsx`,
-`service-overview.tsx`, `service-views.tsx`, `service-facts.ts`, `service-band.tsx`, `pm2-band.tsx`,
-`pm2-shared.ts`, `pm2-facts.ts`, `pm2-app-page.tsx`, `pm2-app-rail.tsx`, `pm2-app-overview.tsx`,
+`process-facts.ts`, `services.tsx`, `service-page.tsx`, `service-rail.tsx`,
+`service-overview.tsx`, `service-views.tsx`, `service-facts.ts`, `pm2-shared.ts`, `pm2-facts.ts`,
+`pm2-app-page.tsx`, `pm2-app-rail.tsx`, `pm2-app-overview.tsx`,
 `pm2-app-views.tsx`, `pm2-app-actions.tsx`, `pm2-scale-dialog.tsx`, `pm2-start-dialog.tsx`,
 `pm2-missing.tsx`, `unit-runs.tsx`, `units.ts`, `schedule-band.tsx`, `schedule-page.tsx`,
 `schedule-rail.tsx`, `schedule-data.ts`, `schedule-links.ts`, `schedule-sheet.tsx`,
@@ -876,24 +881,23 @@ above it are drawn as usual
 
 Host accounts, under the host's identity line (how many can sign in as its state, New account as its
 command, Groups and Account defaults in its menu) and, only when there is something to change, a list
-of findings each with where to change it. Then the ways to root as one picture (`RootPicture`, a
-`WireFlow`): the accounts that become root on the left, by sudo or by a group that is root by another
-name (`docker`, `lxd`, `libvirt`, `disk`), each line in the tone of how strong it is; root in the
-middle; and on the right whether root itself signs in by password and by key. Under it every account
-is a one-line card (`ChoiceRow`) that opens the account: who can sign in and how (password, keys, or
+of findings each with where to change it. The line counts who reaches root — by sudo or by a group
+that is root by another name (`docker`, `lxd`, `libvirt`, `disk`) — and its chip narrows the rows
+to them (a picture of the ways to root stood here until 14 Dec 2026, issue #721). Under it every
+account is a one-line card (`ChoiceRow`) that opens the account: who can sign in and how (password, keys, or
 the one thing closing them), how far each reaches root (read from the sudoers files), and when each
 last signed in, in columns from `xl` and on two lines of their own under the name below it, so no
 account is taller than another. Root is in the list however the system-accounts chip is set, and
 daemons are a shelf of their own drawn as their products. A row's checkbox selects it for lock,
 disable, enable, end sessions and delete (one request at a time); its menu goes to that account's
-terminal, files, settings and history. The page has its shape while it waits: the line, the picture
+terminal, files, settings and history. The page has its shape while it waits: the line, the findings
 and the rows are drawn at the height the last read gave them.
 
 The whole section is `system.admin`, reads included. An account without the role is shown a closed
 door on every page of it (`read-state.tsx`) rather than controls that fail.
 
 **Implementation:** `app/(dashboard)/system-users/page.tsx`, `components/system-users/access.ts`,
-`marks.tsx`, `root-picture.tsx`, `wire-marks.tsx` and `read-state.tsx`
+`marks.tsx` and `read-state.tsx`
 
 ## `/system-users/user/[name]`
 
@@ -922,11 +926,13 @@ until `Allow changes` is pressed.
 
 A flow page: what the account is for, as templates (the operator's own beside the built-in ones),
 then its name, how it signs in, its root access, groups and shell in the one focused surface, ending
-in Create with Save as template beside it. The column beside the form (`NewAccountPicture`; under it
-below `xl`) draws what the answers add up to: the way in, the account, how far it will reach. An
+in Create with Save as template beside it. The column beside the form (`NewAccountSummary`; under it
+below `xl`) says what the answers add up to as a record: the way in, the account, how far it will
+reach, so an account that could become root with nothing asked, or one nobody can sign in to, is
+seen before Create. An
 account nobody can sign in to has to be asked for by name.
 
-**Implementation:** `components/system-users/new-account.tsx`, `new-account-picture.tsx`
+**Implementation:** `components/system-users/new-account.tsx`, `new-account-summary.tsx`
 
 ## `/system-users/groups`
 
@@ -944,7 +950,8 @@ behind a chip. A row opens the group's page; `?group=<name>` lands there too.
 One group, on the same shape as an account: its identity line (what it hands over as its state, its
 number, how many are in it, whether a package made it), three views in the address and from `xl` the
 groups in a column beside it (`GroupRail`) with the list's search and switch, walked by Alt+↑ and
-Alt+↓. **Overview**: who is in it, the group, and what being in it reaches as a picture, then the
+Alt+↓. **Overview**: what the group is for, in words — what being in it reaches and by which way (sudo,
+or a group that is root without it) — and who is in it, then the
 sudo rules that say so, each with its file and line. **Members**: a switch per account (those already
 in it that the people's list does not hold as well); an account it is the main group of is said, not
 offered. **Settings**: name and number, held for a package's group until `Allow changes` and never
@@ -1167,7 +1174,7 @@ tester run on the page and draw no working bar.
   its cards and the table the verdict opens count the same containers. `overview.ts` also holds
   Activity's words: Docker's events one line per container, a stop's kill, die and stop as one stop
   and an OOM kill folded into the exit it caused. The overview drew a band of bars
-  (`container-band.tsx` (removed)) and the engine as a `WireFlow` picture
+  (`container-band.tsx` (removed)) and the engine as a `WireFlow` (removed) picture
   (`engine-picture.tsx` (removed)) until 0.9.2,
   and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
@@ -1339,7 +1346,7 @@ that does something.
   frame), since the networks are read off the socket and the routes add the Ports table's firewall
   and proxy lines under it. A stack
   with nothing created is one sentence over its services' products and Deploy; one whose file does
-  not parse says so and opens the file. The band (`StackUsageBand`, `BarReading` being retired) and
+  not parse says so and opens the file. The band (`StackUsageBand`, `BarReading`, since removed) and
   the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
   `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
@@ -1420,7 +1427,8 @@ that does something.
   project built it, since the project says so — the project and service, ticking uptime, the
   restarts when there are any, "never restarted" only when no policy brings it back, and the verdict from `container.ts`, which reads a crash loop and a failing health
   check as failing where Docker says "restarting" and "running"), and its Overview on four live
-  readings off its stats socket with their last hour (`container-readings.tsx`), its recent events
+  reading lines off its stats socket with their last hour (`container-readings.tsx`; four
+  `StatTile`s until 14 Dec 2026, #724, as the Usage tab already said them), its recent events
   with loops folded and each said in its own words ("Started", not the container's name again;
   `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
   site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to
@@ -1611,20 +1619,20 @@ an install remain separate gestures. A pending query hides the previous query's 
 searching; failed reads say so. An active install has a job-backed `Status`; failed or canceled
 attempts offer retry, and completed attempts refresh native package readings.
 The page is drawn per design-system §15 in the reading register, without summary tiles. Installed and
-by-hand/dependency counts live in the identity, view strip and scope chips. `software-band.tsx` draws the
-five largest software groups as shares of the installed size, in the disk measurement's colour, with
-other packages as one muted span. Products are grouped by `packageProduct`; unnamed packages use the
-archive's section. These sums cover the whole inventory, not the 400-row rendered table. Pressing a
-group opens Installed, clears its search and selects Everything so dependencies appear too; Escape or
-the selected chip clears the group. Beside it **Updates waiting** is one bar with a span per pending
-package, security first, the first five named with their version changes and each opening its package,
-advisory coverage in its head and confirmed security/all-upgrade actions at the strip's end. Both are
-bar readings (design-system §10), drawn before the inventory lands. Missing sizes and advisory data are stated;
-a failed update read is an error, never an empty all-clear.
+by-hand/dependency counts live in the identity, view strip and scope chips, and the installed size is
+the identity's fact (none when the manager reports no sizes, rather than 0 B). The Software menu in
+Installed's toolbar (`software-menu.tsx`) lists every software group largest first, with its bytes
+and package count. Products are grouped by `packageProduct`; unnamed packages use the archive's
+section. These sums cover the whole inventory, not the 400-row rendered table. Choosing a group
+clears the search and selects Everything so dependencies appear too; Escape or the menu's All
+software lets it go. What is waiting is the identity's verdict and the Updates view, and the
+confirmed security and all-upgrade actions are the line's menu. The On disk and Updates waiting
+band (`software-band.tsx` (removed)) went with `BarReading` in #722. Missing advisory data is stated; a failed
+update read is an error in the Updates view, never an empty all-clear.
 A package's detail is its own page, `/packages/[name]` (`package-page.tsx`), on the shape a service's
 page has: the identity line with its state, one command (Install or Update) and Remove and Remove and
-purge behind the menu and their ordinary confirmations, then views in the address. Overview is the
-picture of what it needs and what it gives (`WireFlow`) over About; Files holds the copyable commands
+purge behind the menu and their ordinary confirmations, then views in the address. Overview is what
+it needs and what it gives as two lists (`Neighbours`) over About; Files holds the copyable commands
 coloured as shell words, registered services with links to their systemd page, and configuration and
 documentation links into Files; Manual the man page in a well; Depends every dependency one line each,
 opening that package on the same view; Log the manager's logs searched for the package's name. A usage

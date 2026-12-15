@@ -211,7 +211,7 @@ export function poolerIsIdle(stats: Pick<DbPoolerStats, "pools" | "stats">): boo
 }
 
 /**
- * The pooler's figures as the picture's captions: who is connected and who
+ * The pooler's figures as words: who is connected and who
  * waits on the way in, the server connections on the way out, how long a
  * client waits for one at the pooler, and the work that goes through.
  * `undefined` where nothing has gone through it yet: there is nothing to say.

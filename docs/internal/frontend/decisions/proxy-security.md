@@ -11,7 +11,8 @@ disagree, the standard wins.
 from 0.7.1 the overview, Firewall and SSH each drew a wiring picture on the page's own ground
 (only Firewall's still stands: 0.9.3 took the others out, below),
 in the `WireNode`/`AnimatedBeam` vocabulary the deployment and Configuration pictures
-speak, with the line as the state (dashed where a layer is missing, red where one is off, amber
+spoke (Configuration's request path, like the deployment section pictures other than a project's
+Overview chain, went on 14 Dec 2026, issue #721), with the line as the state (dashed where a layer is missing, red where one is off, amber
 where it works but should not be relied on, moving where it carries). The overview's
 (`perimeter.tsx` (removed in 0.9.3)) was the two ways onto the machine — the internet's through the firewall, fail2ban
 and sshd, and this browser's through the allowlist to the dashboard — and it described the layers
@@ -68,7 +69,7 @@ sort in its `ListToolbar`, grouping by application heads a section with `GroupRu
 Firewall and Clients columns are drawn only when a socket fills them. Its tiles are
 `ReadingLine`s, a log lens's reading among them through `lens-reading-line.tsx`, which keeps the
 press that narrows the log (`ReadingLine`'s own `onPress`: a button laid over the line, named by
-`label`; `BarReading`'s line under a band has its own slot, `bar-reading-line`); repeat offenders are a
+`label`); repeat offenders are a
 `RankList`. A blocked address is one line a row at one height
 (`line-list.tsx`: a grid every row shares where the list has 42rem of its own width, two fixed
 lines where it has not, measured on the list and not the window). CrowdSec and Suricata (0.9.3) are reading views on one

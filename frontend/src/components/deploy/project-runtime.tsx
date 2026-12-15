@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -9,7 +9,6 @@ import {
   Copy,
   Database,
   External,
-  Information,
   Layers,
   LockClosed,
   LockOpen,
@@ -79,7 +78,6 @@ import {
 import type { ConfirmFn } from "@/components/docker/shared"
 import { JobCard } from "@/components/backups/job-card"
 import { useProject } from "@/components/deploy/project-context"
-import { ServiceDetails } from "@/components/deploy/runtime-details"
 import {
   isImageDigest,
   mountTargetProduct,
@@ -89,7 +87,6 @@ import {
   runtimeContainer,
   wantsFailureReading,
 } from "@/components/deploy/runtime-model"
-import { RuntimeMap, type MapService, type MapStore } from "@/components/deploy/runtime-map"
 import { RuntimePorts } from "@/components/deploy/runtime-ports"
 import { serviceProduct, volumeProduct } from "@/components/deploy/service-product"
 import { RuntimeUsage } from "@/components/deploy/runtime-usage"
@@ -231,7 +228,6 @@ export function ProjectRuntime() {
     refreshStats()
   }, [refreshProject, refreshContainers, refreshStats])
   const { pending, act } = useContainerControl(changed)
-  const [detailsId, setDetailsId] = useState<string>()
   // Where a service's release, state, CPU and memory stand beside its name and
   // leave the name some 240px: inside the project's own navigation that is
   // the extra-large width. Its ports and its id join them at the 2xl one.
@@ -296,7 +292,6 @@ export function ProjectRuntime() {
   const statFor = (id: string) =>
     (id === selected?.containerId && id === liveStat?.containerId ? liveStat.stats : undefined) ??
     polledStat(id)
-  const detailed = services.find((service) => service.containerId === detailsId)
   const productOf = (service: DeploymentRuntimeService) =>
     product(service.image ?? containerFor(service.containerId)?.image)
 
@@ -312,7 +307,7 @@ export function ProjectRuntime() {
   )
 
   // Each mount once, with the container that keeps it and the product it is
-  // drawn as — read by the storage list and the map alike.
+  // drawn as.
   const mounts = (storage?.mounts ?? []).map((mount) => {
     const volume =
       mount.kind === "volume" ? volumes.data?.find((one) => one.name === mount.source) : undefined
@@ -336,87 +331,19 @@ export function ProjectRuntime() {
     return { mount, size: volume?.size, keeper, product: keeperProduct }
   })
 
-  // The map's three lanes. The live release's services, or every service
-  // while none of them is live; the data the release declares, once the
-  // owners have answered.
+  // The services a domain's requests land on: the live release's, or every
+  // service while none of them is live.
   const mapped = services.some((service) => service.liveRelease)
     ? services.filter((service) => service.liveRelease)
     : services
-  const reached = new Set(
-    publicServices(
-      mapped.map((service) => ({ ...service, liveRelease: true })),
-      (service) => publishedPorts(containerFor(service.containerId)?.exposure).length > 0,
-      (service) => Object.hasOwn(DATABASE_ENGINE_LABELS, productOf(service)),
-    ).map((service) => service.containerId),
+  const reached = publicServices(
+    mapped.map((service) => ({ ...service, liveRelease: true })),
+    (service) => publishedPorts(containerFor(service.containerId)?.exposure).length > 0,
+    (service) => Object.hasOwn(DATABASE_ENGINE_LABELS, productOf(service)),
   )
-  const mapServices: MapService[] = mapped.map((service) => {
-    return {
-      id: service.containerId,
-      service,
-      product: productOf(service),
-      stat: statFor(service.containerId),
-      release: releaseById.get(service.releaseId)?.number,
-      reached: reached.has(service.containerId),
-    }
-  })
-  const storageRead = storage?.status === "available"
-  const dependenciesRead = dependencies?.status === "available"
-  const mapStores: MapStore[] | undefined =
-    loading || (!storageRead && !dependenciesRead)
-      ? undefined
-      : [
-          ...(storageRead ? mounts : []).map(
-            ({ mount, size, keeper, product: keeperProduct }): MapStore => ({
-              key: `${mount.source}:${mount.target}`,
-              kind: mount.kind === "bind" ? "bind" : "volume",
-              eyebrow: mount.kind === "bind" ? "Folder on this server" : "Volume",
-              title: mount.source,
-              detail: `at ${mount.target}${size ? ` · ${bytes(size)}` : ""}`,
-              product: mount.kind === "bind" ? undefined : keeperProduct,
-              ownerId: keeper?.containerId,
-              status: MOUNT_STATUS[mount.status],
-            }),
-          ),
-          ...(dependenciesRead ? databaseItems : []).map((item): MapStore => {
-            const link = links.data?.find((one) => String(one.connectionId) === item.resourceId)
-            const connection = connections.data?.find((one) => String(one.id) === item.resourceId)
-            const driver = link?.driver ?? connection?.driver
-            return {
-              key: `db:${item.resourceId}`,
-              kind: "database",
-              eyebrow: (driver && DATABASE_ENGINE_LABELS[driver]) ?? "Database",
-              title: link?.name ?? connection?.name ?? item.status ?? `Database ${item.resourceId}`,
-              detail: link?.hostname,
-              product: driver,
-              status: link
-                ? LINK_STATUS[link.status]
-                : item.available
-                  ? { label: "Available", tone: "running" }
-                  : { label: "Unavailable", tone: "warning" },
-            }
-          }),
-        ]
 
   return (
     <div className="space-y-6">
-      {available && services.length > 0 && (
-        <RuntimeMap
-          services={mapServices}
-          domains={loading || domains?.status !== "available" ? undefined : domains.domains}
-          domainsReason={
-            loading
-              ? undefined
-              : domains?.status !== "available"
-                ? (domains?.reason ?? "Proxy evidence could not be read.")
-                : undefined
-          }
-          stores={mapStores}
-          composeStack={deployment.buildMethod === "compose"}
-          storesReason={
-            loading || mapStores ? undefined : "The storage and database owners could not be read."
-          }
-        />
-      )}
       <Panel plain>
         <PanelHeader
           title="Services"
@@ -474,7 +401,6 @@ export function ProjectRuntime() {
                     act={act}
                     pending={pending[service.containerId]}
                     onChanged={changed}
-                    onDetails={() => setDetailsId(service.containerId)}
                   />
                 )
               })}
@@ -535,6 +461,26 @@ export function ProjectRuntime() {
                 />
               ))}
             </ChoiceList>
+            {/* Which container answers is not on a domain's card: every
+                domain of the release lands on the same ones. */}
+            {domains?.status === "available" &&
+              domains.domains.length > 0 &&
+              reached.length > 0 && (
+                <p
+                  data-testid="domains-reach"
+                  className="mt-3 text-hint break-words text-muted-foreground"
+                >
+                  Requests reach{" "}
+                  {reached.map((service, index) => (
+                    <Fragment key={service.containerId}>
+                      {index > 0 && ", "}
+                      <span className="font-mono text-foreground">
+                        {service.name || service.containerId.slice(0, 12)}
+                      </span>
+                    </Fragment>
+                  ))}
+                </p>
+              )}
           </EvidenceBody>
         </PanelBody>
       </Panel>
@@ -562,12 +508,13 @@ export function ProjectRuntime() {
               empty={storage?.mounts.length === 0 && "This release declares no persistent storage."}
             >
               <ChoiceList aria-label="Persistent storage">
-                {mounts.map(({ mount, size, product: keeperProduct }) => (
+                {mounts.map(({ mount, size, keeper, product: keeperProduct }) => (
                   <MountCard
                     key={`${mount.source}:${mount.target}`}
                     mount={mount}
                     product={keeperProduct}
                     size={size}
+                    keeper={keeper?.name}
                     wide={roomy}
                   />
                 ))}
@@ -655,14 +602,9 @@ export function ProjectRuntime() {
         </Panel>
       )}
 
-      {/* Drawn here and not in a card: a press inside a dialog or a sheet
+      {/* Drawn here and not in a card: a press inside a dialog
           reaches the row it was opened from, and a card is a link. */}
       {dialog}
-      <ServiceDetails
-        service={detailed}
-        product={product(detailed?.image ?? containerFor(detailed?.containerId ?? "")?.image)}
-        onClose={() => setDetailsId(undefined)}
-      />
     </div>
   )
 }
@@ -825,7 +767,7 @@ function verbOf({ key, label, icon, run, progressive, danger }: ContainerVerb): 
  * name and the readings the next, and the state stays beside the name.
  *
  * An image that is only a digest is left out of the line, since it names
- * nothing, and "no health check" is Details' to say. One or two published
+ * nothing, and "no health check" is the container page's to say. One or two published
  * ports, with who can reach each, join the line from `xl`. What it has no room
  * for goes under it: more ports than that, every port below `xl`, and — for a
  * container that is restarting or has exited — Docker's reading of why. A card
@@ -858,7 +800,6 @@ function ServiceCard({
   act,
   pending,
   onChanged,
-  onDetails,
   index,
 }: {
   service: DeploymentRuntimeService
@@ -879,7 +820,6 @@ function ServiceCard({
   /** What the operator pressed on this container that is still in flight: "Stopping". */
   pending?: string
   onChanged: () => void
-  onDetails: () => void
   index: number
 }) {
   const router = useRouter()
@@ -906,12 +846,6 @@ function ServiceCard({
     }))
   const verbs: Verb[] = [
     ...lifecycle,
-    {
-      key: "details",
-      label: "Details",
-      icon: Information,
-      run: onDetails,
-    },
     {
       key: "logs",
       label: "Logs",
@@ -949,7 +883,7 @@ function ServiceCard({
   const current = container?.state === service.state ? container : undefined
   const word = stateWord(service.state)
   // How long it has been up and what its check says; "no health check" is
-  // Details' to say, not a line on every card.
+  // the container page's to say, not a line on every card.
   // A container Docker keeps restarting, or one the kernel killed for its
   // memory, says so on its card: a "Running" that has restarted forty times
   // is not the same reading as one that never has.
@@ -1284,11 +1218,14 @@ function MountCard({
   mount,
   product,
   size,
+  keeper,
   wide,
 }: {
   mount: DeploymentStorageMount
   product?: string
   size?: number
+  /** The container that keeps its data there, where Docker says which. */
+  keeper?: string
   wide: boolean
 }) {
   const status = MOUNT_STATUS[mount.status]
@@ -1305,6 +1242,12 @@ function MountCard({
       description={
         <>
           mounted at <span className="font-mono">{mount.target}</span>
+          {keeper && (
+            <>
+              {" in "}
+              <span className="font-mono">{keeper}</span>
+            </>
+          )}
           {mount.readOnly && " · read-only"}
           {" · "}
           <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>

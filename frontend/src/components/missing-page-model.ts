@@ -42,9 +42,3 @@ export function nearestPage(
   walk([...NAV.flatMap((group) => group.items), ACCOUNT_SECTION])
   return best
 }
-
-/** The address as a picture's node says it: its last part, cut where it runs long. */
-export function addressTail(pathname: string, most = 24) {
-  const last = `/${pathname.split("/").filter(Boolean).at(-1) ?? ""}`
-  return last.length > most ? `${last.slice(0, most - 1)}…` : last
-}

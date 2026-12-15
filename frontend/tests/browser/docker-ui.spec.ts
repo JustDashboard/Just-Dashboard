@@ -2144,13 +2144,25 @@ test("an administrator traces a published port's path from outside, layer by lay
   const ports = page.getByRole("table").filter({ hasText: "Published" })
   const port = ports.getByRole("row").filter({ hasText: "443/tcp" })
   await expect(port).toHaveAttribute("title", /reaching it from outside is unproven/)
-  await port.getByRole("button", { name: "Trace the path to port 443/tcp", exact: true }).click()
-  const sheet = page.getByRole("dialog", { name: "Path to host port 443" })
-  await expect(sheet.getByRole("heading", { name: "Outside this host → web" })).toBeVisible()
-  await expect(sheet.getByText(/any outside address → 172.17.0.2/)).toBeVisible()
-  await expect(sheet.getByRole("heading", { name: "Provider policy", exact: true })).toBeVisible()
+  // The path is a page of its own, with the way back to the container.
+  await port.getByRole("link", { name: "Trace the path to port 443/tcp", exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${detail.id}/published/tcp-443$`))
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  const path = page.locator("[data-slot=page]")
+  await expect(path.getByRole("heading", { name: "Outside this host → web" })).toBeVisible()
+  await expect(path.getByText(/any outside address → 172.17.0.2/)).toBeVisible()
+  await expect(path.getByRole("heading", { name: "Provider policy", exact: true })).toBeVisible()
   expect(asked?.searchParams.get("family")).toBe("inet")
   expect(asked?.searchParams.get("protocol")).toBe("tcp")
+  // One pane on a phone: the report wraps rather than scrolling sideways.
+  const wide = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true)
+  if (wide) await page.setViewportSize(wide)
+  await page.locator("[data-slot=page-context]").getByRole("link").first().click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${detail.id}$`))
 
   await page.route("**/api/v1/auth/session", (route) =>
     json(route, {
@@ -2161,7 +2173,39 @@ test("an administrator traces a published port's path from outside, layer by lay
   )
   await page.reload()
   await expect(port).toHaveAttribute("title", /reaching it from outside is unproven/)
-  await expect(page.getByRole("button", { name: /^Trace the path/ })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /^Trace the path/ })).toHaveCount(0)
+})
+
+test("a path page for a port or a container that is not there says so, with the way back", async ({
+  page,
+}) => {
+  await mockDocker(page)
+  await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) => json(route, detail))
+  await page.route("**/api/v1/docker/containers/gone", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "no such container" } }),
+    }),
+  )
+  let traced = 0
+  await page.route("**/api/v1/docker/containers/*/published/*", (route) => {
+    traced += 1
+    return route.fulfill({ status: 500, body: "{}" })
+  })
+  // A port the container does not publish is not read.
+  await page.goto(`/docker/containers/${detail.id}/published/udp-9999`)
+  await expect(page.getByText("does not publish 9999/udp")).toBeVisible()
+  await expect(page.getByRole("link", { name: /^Back to / })).toHaveAttribute(
+    "href",
+    `/docker/containers/${detail.id}`,
+  )
+  // Nor is a port of a container that is gone.
+  await page.goto("/docker/containers/gone/published/tcp-443")
+  await expect(page.getByText("No container gone")).toBeVisible()
+  await page.getByRole("link", { name: "Back to the containers" }).click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  expect(traced).toBe(0)
 })
 
 test("unavailable and invalid container tabs fall back to a working overview", async ({ page }) => {

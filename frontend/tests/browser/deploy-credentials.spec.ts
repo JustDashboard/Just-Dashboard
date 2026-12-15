@@ -79,6 +79,10 @@ test("lists credentials as one-line cards drawn as their hosts, with no tiles ov
       .getByText("Not connected", { exact: true }),
   ).toBeVisible()
   await expect(page.getByRole("list", { name: "GitHub App setup" })).toBeVisible()
+  // What the App would carry is said in words, with no picture of it.
+  await expect(
+    page.getByText("push, pull request and clone in · commit status and preview comment out"),
+  ).toBeVisible()
 
   // Used first, under a rule saying so.
   await expect(page.getByText("In use", { exact: true }).last()).toBeVisible()

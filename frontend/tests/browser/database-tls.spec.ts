@@ -215,9 +215,8 @@ async function settled(page: Page) {
   )
 }
 
-/** The connection drawn with its lock. */
-const picture = (page: Page) =>
-  tls(page).getByRole("list", { name: "How the connection is encrypted" })
+/** The connection's facts: who checks the certificate, its life, what the port takes. */
+const facts = (page: Page) => tls(page).locator("[data-slot=tls-facts]")
 /** Whether plain text is still accepted: the section's one field. */
 const plain = (page: Page) =>
   tls(page).getByRole("radiogroup", { name: "Whether plain text is accepted" })
@@ -236,9 +235,10 @@ test("a server with TLS off says so, and turning it on says what it does before 
   await visit(page, NETWORK)
   await expect(tls(page).getByRole("heading", { name: "Encryption in transit" })).toBeVisible()
   await expect(tls(page)).toContainText("Off")
-  // The picture says it: no certificate, and a port that speaks plain text.
-  await expect(picture(page)).toContainText("Connects in plain text")
-  await expect(picture(page)).toContainText("speaks plain text")
+  // The facts say it: no certificate, and a port that speaks plain text. No diagram draws it.
+  await expect(tls(page).locator("ol[aria-label]")).toHaveCount(0)
+  await expect(facts(page)).toContainText("Connects in plain text")
+  await expect(facts(page)).toContainText("speaks plain text")
   // Nothing about a certificate before there is one.
   await expect(tls(page).getByRole("button", { name: "More for the certificate" })).toHaveCount(0)
   await expect(plain(page)).toHaveCount(0)
@@ -257,10 +257,10 @@ test("a server with TLS off says so, and turning it on says what it does before 
       require: false,
     })
   await expect(tls(page)).toContainText("TLS allowed")
-  // The certificate's life, who checks it and what the port takes are the picture's captions.
-  await expect(picture(page)).toContainText("325 days left")
-  await expect(picture(page)).toContainText("Checks the certificate")
-  await expect(picture(page)).toContainText("takes TLS or plain text")
+  // The certificate's life, who checks it and what the port takes are the facts' rows.
+  await expect(facts(page)).toContainText("325 days left")
+  await expect(facts(page)).toContainText("Checks the certificate")
+  await expect(facts(page)).toContainText("takes TLS or plain text")
   await expect(tls(page)).toContainText("db-1.jd.internal")
   await expect(tls(page)).toContainText("Just Dashboard database CA")
 })
@@ -309,7 +309,7 @@ test("requiring TLS is saved by the bar, warns the deployments that connect by n
       require: true,
     })
   await expect(tls(page)).toContainText("TLS required")
-  await expect(picture(page)).toContainText("refuses a client without TLS")
+  await expect(facts(page)).toContainText("refuses a client without TLS")
   await expect(plain(page).getByRole("radio", { name: "Refused" })).toBeChecked()
   await expect(save(page)).toHaveCount(0)
 })
@@ -329,7 +329,7 @@ test("an engine whose port speaks one protocol is not offered a choice", async (
       require: true,
     })
   await expect(tls(page)).toContainText("TLS only")
-  await expect(picture(page)).toContainText("speaks TLS and nothing else")
+  await expect(facts(page)).toContainText("speaks TLS and nothing else")
   await expect(plain(page)).toHaveCount(0)
   await expect(tls(page)).toContainText("rediss://:<password>@127.0.0.1:6379/0")
   await expect(tls(page).locator("[data-slot=tls-applications]")).toContainText(
@@ -350,7 +350,7 @@ test("renewing says that a restart can happen, and is confirmed because of it", 
   await dialog(page).getByRole("button", { name: "Renew", exact: true }).click()
   await expect.poll(() => server.sent.some((one) => one.request === "POST 1/tls/renew")).toBe(true)
   expect(server.sent.find((one) => one.request === "POST 1/tls/renew")?.body).toBeNull()
-  await expect(picture(page)).toContainText("renewed")
+  await expect(facts(page)).toContainText("renewed")
 })
 
 test("linked applications are told what they are given, and that the CA lets them check it", async ({
@@ -410,7 +410,7 @@ test("a server that is not the dashboard's to change says whose it is, and offer
     "belongs to the compose project stack",
   )
   await expect(tls(page)).toContainText("Not managed here")
-  await expect(picture(page)).toContainText("the dashboard does not hold it")
+  await expect(facts(page)).toContainText("the dashboard does not hold it")
   await expect(tls(page).getByRole("button", { name: "Turn on TLS" })).toHaveCount(0)
 })
 
@@ -441,13 +441,13 @@ test("a reader who is not an administrator is shown no certificate and asks for 
   expect(server.seen).not.toContain("GET 1/tls")
 })
 
-test("a reading that fails is the picture with its lock unknown, and can be tried again", async ({
+test("a reading that fails keeps the facts with the certificate unknown, and can be tried again", async ({
   page,
 }) => {
   await mockTLS(page, { readFails: 502 })
   await visit(page, NETWORK)
-  await expect(picture(page).getByRole("status")).toHaveText("Could not be read")
-  await expect(picture(page)).toContainText("the Docker daemon did not answer")
+  await expect(facts(page).getByRole("status")).toHaveText("Could not be read")
+  await expect(facts(page)).toContainText("the Docker daemon did not answer")
   await expect(tls(page)).toContainText("Not known")
   // Not a notice where the section should be.
   await expect(tls(page).locator("[data-slot=notice]")).toHaveCount(0)
@@ -512,13 +512,13 @@ test("the section has its shape while it is read: the read landing moves nothing
   await visit(page, NETWORK)
   await expect(tls(page)).toContainText("Reading…")
   await risen(page)
-  // The lock's own caption: under the mark, wherever the words either side of it end.
-  const lock = picture(page).getByText("Certificate", { exact: true })
-  const before = await lock.boundingBox()
+  // The certificate's row: where it stood while read, wherever its words end.
+  const row = facts(page).getByText("Certificate", { exact: true })
+  const before = await row.boundingBox()
   read.release()
-  await expect(picture(page)).toContainText("325 days left")
+  await expect(facts(page)).toContainText("325 days left")
   await risen(page)
-  const after = await lock.boundingBox()
+  const after = await row.boundingBox()
   expect(after?.x).toBe(before?.x)
   expect(after?.y).toBe(before?.y)
 })
@@ -552,7 +552,7 @@ test("every state of the section @shots", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockTLS(page)
     await visit(page, NETWORK)
-    await expect(picture(page)).toContainText("speaks plain text")
+    await expect(facts(page)).toContainText("speaks plain text")
     await shot("off", width)
 
     await tls(page).getByRole("button", { name: "Turn on TLS" }).click()
@@ -576,7 +576,7 @@ test("every state of the section @shots", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockTLS(page, { readFails: 502 })
     await visit(page, NETWORK)
-    await expect(picture(page)).toContainText("Could not be read")
+    await expect(facts(page)).toContainText("Could not be read")
     await shot("unreadable", width)
 
     await page.unrouteAll({ behavior: "ignoreErrors" })

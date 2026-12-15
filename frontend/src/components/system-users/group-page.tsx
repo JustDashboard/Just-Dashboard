@@ -3,17 +3,18 @@
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useCallback, useMemo, useState } from "react"
-import { Notes, Shield, Terminal, Trash, Users } from "@/components/icons"
+import { Trash, Users } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { SaveBarProvider, useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
-import { WireMark } from "@/components/wire/wire"
 import { Field, FieldRow, FormSections, OptionList, OptionRow } from "@/components/form"
 import { DetailPage, useDetailTab, useSiblingSteps, type Step } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Detail, DetailList } from "@/components/detail-list"
+import { Row, RowList } from "@/components/row-list"
 import { EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -31,14 +32,12 @@ import {
 } from "@/components/system-users/groups"
 import { AccountMark } from "@/components/system-users/marks"
 import { ReadFailed } from "@/components/system-users/read-state"
-import { AccountWireMark, GroupWireMark } from "@/components/system-users/wire-marks"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { WireFlow, type WireFlowNode, type WireLine } from "@/components/wire/wire-flow"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get, patch } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -537,18 +536,20 @@ const REACH_DOT = {
   muted: "unknown",
 } as const
 
-const REACH_LINE: Record<GroupReach["tone"], WireLine> = {
-  danger: { state: "danger" },
-  warning: { state: "warning" },
-  default: { state: "up" },
-  muted: { state: "idle" },
+const REACH_INK: Record<GroupReach["tone"], string | undefined> = {
+  danger: "text-destructive",
+  warning: "text-warning",
+  default: undefined,
+  muted: undefined,
 }
 
+/** Members listed on the Overview before the rest are one press to the Members tab. */
+const MEMBERS_SHOWN = 5
+
 /**
- * What the group is for, as a picture: who is in it, the group, and what being
- * in it reaches. The line to what it reaches is the tone of that reach, and a
- * group that hands nothing over ends in a dashed ring rather than in nothing.
- * Under it, the rules that say so, each with the file it is in.
+ * What the group is for, in words: what being in it reaches, and by which
+ * way — sudo, or a group that is root without it — and who is in it. Under
+ * it, the rules that say so, each with the file it is in.
  */
 function GroupOverview({
   group,
@@ -567,79 +568,67 @@ function GroupOverview({
   // An account the people's list does not hold is one a package made.
   const face = (username: string) =>
     known.get(username) ?? { username, system: Boolean(users), uid: -1 }
-  const line = REACH_LINE[reach.tone]
-  const start: WireFlowNode[] = people.map((username) => ({
-    id: `member:${username}`,
-    mark: (size) => <AccountWireMark user={face(username)} size={size === "lg" ? "md" : size} />,
-    title: <span className="font-mono">{username}</span>,
-    hint: group.primary.includes(username) ? "its main group" : undefined,
-    name: username,
-    href: accountHref(username),
-    label: `Open ${username}`,
-    line: { state: "up" },
-  }))
   const rule = group.sudoRules[0]
-  const end: WireFlowNode[] = !reach.label
-    ? []
-    : [
-        {
-          id: "reach",
-          mark: (size) => (
-            <WireMark
-              tone={
-                reach.tone === "danger" ? "danger" : reach.tone === "warning" ? "warning" : "logo"
-              }
-              size={size === "lg" ? "md" : size}
-            >
-              {rule ? (
-                rule.full ? (
-                  <Shield aria-hidden />
-                ) : (
-                  <Terminal aria-hidden />
-                )
-              ) : group.rootEquivalent ? (
-                <Shield aria-hidden />
-              ) : (
-                <Notes aria-hidden />
-              )}
-            </WireMark>
-          ),
-          eyebrow: rule ? "Through sudo" : group.rootEquivalent ? "Without sudo" : undefined,
-          title: reach.label,
-          hint: reach.detail ? <span className="break-words">{reach.detail}</span> : undefined,
-          name: reach.label,
-          line,
-        },
-      ]
+  const way = rule ? "through sudo" : group.rootEquivalent ? "without sudo" : undefined
+  const hidden = people.length - MEMBERS_SHOWN
 
   return (
     <div className="flex min-w-0 animate-rise flex-col gap-8 pb-6">
       <Panel plain aria-label="What it gives">
         <PanelHeader title="What it gives" />
-        <PanelBody flush>
-          <WireFlow
-            phone="stack"
-            start={{
-              title: "In it",
-              nodes: start,
-              count: people.length,
-              max: 5,
-              more: { onPress: onMembers, words: (hidden) => `${hidden} more accounts` },
-              empty: "Nobody is in this group.",
-            }}
-            hub={{
-              mark: <GroupWireMark name={group.name} root={reach.tone !== "muted"} size="lg" />,
-              eyebrow: "A group",
-              title: <span className="font-mono">{group.name}</span>,
-              hint: <span className="numeric">gid {group.gid}</span>,
-            }}
-            end={{
-              title: "Reaches",
-              nodes: end,
-              empty: "Nothing beyond the files it owns.",
-            }}
-          />
+        <PanelBody>
+          <DetailList size="body" labelWidth="fixed">
+            <Detail label="Reaches">
+              {reach.label ? (
+                <>
+                  <span className={REACH_INK[reach.tone]}>{reach.label}</span>
+                  {way && <span className="text-muted-foreground"> · {way}</span>}
+                  {reach.detail && (
+                    <span className="block text-hint break-words text-muted-foreground">
+                      {reach.detail}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
+              )}
+            </Detail>
+            <Detail label="In it">
+              {people.length === 0 ? (
+                <span className="text-muted-foreground">Nobody is in this group.</span>
+              ) : (
+                <span className="numeric text-muted-foreground">
+                  {plural(people.length, "account")}
+                </span>
+              )}
+            </Detail>
+          </DetailList>
         </PanelBody>
+        {people.length > 0 && (
+          <PanelBody flush>
+            <RowList aria-label="In it">
+              {people.slice(0, MEMBERS_SHOWN).map((username) => (
+                <Row
+                  key={username}
+                  href={accountHref(username)}
+                  leading={<AccountMark user={face(username)} size="sm" />}
+                  title={<span className="font-mono">{username}</span>}
+                  subtitle={group.primary.includes(username) ? "its main group" : undefined}
+                />
+              ))}
+              {hidden > 0 && (
+                <Row
+                  onClick={onMembers}
+                  title={
+                    <span className="font-normal text-muted-foreground">
+                      {plural(hidden, "more account")}
+                    </span>
+                  }
+                />
+              )}
+            </RowList>
+          </PanelBody>
+        )}
       </Panel>
 
       {group.sudoRules.length > 0 && (

@@ -48,7 +48,7 @@ says how many edits the page holds, where they are and when they take effect.
    the heads'.
 6. **A switch is one line.** `SwitchRow`: what it switches at the left, the switch at the far end,
    the reasoning behind the ⓘ beside its name. A small closed choice is `Segments`. A setting with
-   a shape gets a `SettingPicture`.
+   a shape gets one line under its section's title saying what the fields decide, never a picture.
 7. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
    hold unsaved edits.
 8. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around

@@ -19,23 +19,18 @@ import { Meter } from "@/components/meter"
  * hairline between neighbours that keeps them from running together.
  *
  * A reading is said in words first (D4): a `ReadingLine`, a fact on the
- * identity line or a node of the picture. A tile stays only in a headline set
- * that is read across as a table (§15 pass 2), and each of its tiles carries
- * a sparkline or a meter and its tone:
+ * identity line or a sentence. Since 14 Dec 2026 (#724) one headline set is
+ * left that is read across as a table, each of its tiles with a trend and its
+ * tone: the Security pages' day counts, as `StatButton`s that narrow the log
+ * (`security/day-counts.tsx`, approved by the operator on 13 Dec 2026, #717).
+ * Metrics' five readings, a container's and a network's readings, a process's,
+ * a project's Runtime, a log's Insights, a run's Railpack step, a schedule's
+ * and a service's exposure were tiles until then and are reading lines or
+ * sentences now; a project's Overview and the host's never carried any.
  *
- * - Metrics' five readings (processor, memory, load, network, disks), which a
- *   reader compares in one sweep before choosing a chart;
- * - a container's page, its readings and its usage against its quota (the
- *   Docker overview held a band of them until 0.8.7, and none since);
- * - a network's page, the traffic on its bridge, drawn as the container's
- *   readings are (0.9.3);
- * - a log lens's counts, as `StatButton`s that narrow the log: a log's
- *   Insights, a project's audience, and the last day of the auth log on the
- *   SSH page and of fail2ban's on Intrusion (`security/day-counts.tsx`).
- *
- * Every other row of tiles is a page waiting for its pass, and a project's
- * Overview and the host's carry none. A tile that is a destination is a
- * `Link` around a `StatTile`; `StatLink`, which drew that, went in 0.9.0.
+ * A new row of tiles is an exception the standard names before it is built.
+ * A tile that is a destination is a `Link` around a `StatTile`; `StatLink`,
+ * which drew that, went in 0.9.0.
  */
 export function StatTile({
   label,

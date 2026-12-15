@@ -249,14 +249,20 @@ describe("retired APIs", () => {
     expect(reported(group, "src/components/segments.tsx")).not.toContain("toggle-group")
   })
 
-  // The Docker overview is the page the operator took the tiles off: only a
-  // container's page keeps its StatGrid among the Docker components.
-  test("a row of tiles stays on a container's page, not the rest of Docker", () => {
+  // Since #724 (14 Dec 2026) the Security pages' day counts are the one row
+  // of tiles left: a container's page, Metrics and a log's Insights say their
+  // readings as lines.
+  test("a row of tiles stays only on the Security day counts", () => {
     const grid = `import { StatGrid } from "@/components/stat-tile"`
-    expect(reported(grid, "src/components/docker/container-readings.tsx")).not.toContain(
-      "stat-grid",
-    )
-    expect(reported(grid, "src/components/docker/overview-containers.tsx")).toContain("stat-grid")
+    expect(reported(grid, "src/components/security/day-counts.tsx")).not.toContain("stat-grid")
+    for (const file of [
+      "src/components/docker/container-readings.tsx",
+      "src/components/docker/overview-containers.tsx",
+      "src/app/(dashboard)/metrics/page.tsx",
+      "src/components/logs/insights.tsx",
+    ]) {
+      expect(reported(grid, file)).toContain("stat-grid")
+    }
   })
 
   // How often a fixture is refused as retired-name, so a line that should be

@@ -41,7 +41,7 @@ import { CONNECTION_NAME, suggestedName } from "@/components/database/connect/ru
 import type { DbCreateRequest, DbTestResponse } from "@/components/database/fleet/types"
 import { EngineMark } from "@/components/database/kit"
 import { useDatabases } from "@/components/database/shell/databases-context"
-import { EnginePicture } from "@/components/database/connect/picture"
+import { EngineSteps } from "@/components/database/connect/engine-steps"
 
 const DRAFT = "databases.new.connect"
 
@@ -516,7 +516,7 @@ export function ConnectExisting({
           </FlowActions>
         </FlowPanel>
       ) : (
-        <EnginePicture way="connect" engines={["postgres", "mysql", "mongodb"]} />
+        <EngineSteps way="connect" />
       )}
     </div>
   )

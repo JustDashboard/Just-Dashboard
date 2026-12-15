@@ -5,7 +5,7 @@ import Link from "next/link"
 import { PaperAirplane, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { del, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { plural } from "@/lib/format"
+import { plural, relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -30,7 +30,6 @@ import {
   isFiring,
   sentence,
 } from "@/components/database/ops/alerts-model"
-import { AlertsPicture } from "@/components/database/ops/alerts-picture"
 import {
   AlertRow,
   EventRow,
@@ -48,10 +47,9 @@ import { useDatabase } from "@/components/database/shell/database-context"
  * answering, its disk filling, its connections running out, its replication
  * falling behind, or a backup of it failing or missing its time, and tells
  * the deployments' notification channels once when it crosses its line and
- * once when it is back. The page opens on that path drawn — the database,
- * this server that reads it every thirty seconds, the channels — over the
- * rules as cards of one height with where each stands, and what was told
- * lately.
+ * once when it is back. The page opens on the rules as cards of one height
+ * with where each stands, the channels they tell and when this server last
+ * read the database on the head's line, and then what was told lately.
  *
  * Reading it is anybody's; a rule, its test and its removal are an
  * administrator's, which is when the verbs and the starter cards are drawn.
@@ -98,6 +96,10 @@ export function Alerts() {
       .join()
   const shared = rules.every((rule) => told(rule) === told(rules[0]))
   const reached = [...new Set(rules.flatMap((rule) => toldBy(rule.channels, channelList)))]
+  // With no rule yet, the channels a first one would tell: the enabled ones,
+  // or every one where all are paused.
+  const enabled = channelList.filter((channel) => channel.enabled)
+  const waiting = enabled.length > 0 ? enabled : channelList
 
   const edit = (next: { rule?: DbAlertRule; kind?: DbAlertKind }) => {
     setSession((n) => n + 1)
@@ -203,8 +205,6 @@ export function Alerts() {
 
   return (
     <SectionFrame section="alerts">
-      <AlertsPicture data={data} channels={channelList} />
-
       <Panel plain aria-label="Alert rules">
         <PanelHeader
           title="Alerts"
@@ -222,6 +222,14 @@ export function Alerts() {
               {firing > 0 && rules.length > 0 && (
                 <span aria-hidden className="hidden text-faint md:inline">
                   ·
+                </span>
+              )}
+              {data?.lastPass && (
+                <span
+                  title={`${timestamp(data.lastPass)}; read every ${data.everySeconds} s`}
+                  className="hidden text-hint text-muted-foreground md:inline"
+                >
+                  checked {relativeTime(data.lastPass)}
                 </span>
               )}
               {rules.length > 0 && (
@@ -258,6 +266,11 @@ export function Alerts() {
             <div className="animate-rise space-y-3 pt-3">
               <EmptyNote className="max-w-prose px-0 py-0 text-left">
                 Nobody is told when {conn.name} stops answering, fills its disk or misses a backup.
+                {waiting.length > 0 && (
+                  // The channels a first alert would tell, as they are, so
+                  // adding one is not read as needing a channel first.
+                  <> A first alert tells {waiting.map((channel) => channel.name).join(" · ")}.</>
+                )}
               </EmptyNote>
               <ChoiceGrid columns={3} className="lg:grid-cols-3">
                 {own.map((kind) => (

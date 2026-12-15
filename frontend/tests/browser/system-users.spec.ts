@@ -88,7 +88,7 @@ const readOnly = {
 const refused = { error: { code: "forbidden", message: "your role does not permit this" } }
 
 test.describe("the list", () => {
-  test("opens on its identity line, a picture and rows, not on tiles or a table", async ({
+  test("opens on its identity line and rows, not on tiles, a table or a picture", async ({
     page,
   }) => {
     await open(page, "/system-users")
@@ -103,7 +103,8 @@ test.describe("the list", () => {
       "href",
       "/system-users/new",
     )
-    await expect(page.getByRole("region", { name: "Who can be root" })).toBeVisible()
+    await expect(page.getByRole("region", { name: "Who can be root" })).toHaveCount(0)
+    await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   })
 
   test("groups and defaults are the line's menu", async ({ page }) => {
@@ -140,26 +141,16 @@ test.describe("the list", () => {
     )
   })
 
-  test("the picture draws every way to root, by how strong it is", async ({ page }) => {
+  test("each row says how it reaches root, and the chip narrows to them", async ({ page }) => {
     await open(page, "/system-users")
-    const picture = page.getByRole("region", { name: "Who can be root" })
-    const become = picture.getByRole("region", { name: "Become root" })
-    await expect(become.locator("[data-node]")).toHaveCount(4)
-    await expect(become.getByRole("link", { name: "Open ion" })).toHaveAttribute(
-      "href",
-      "/system-users/user/ion",
-    )
-    // `deploy` may run one command through sudo and is in docker: it is root.
-    await expect(become.locator("[data-node='account:deploy']")).toContainText(
-      "Root by another name",
-    )
-    await expect(become.locator("[data-node='account:ubuntu']")).toContainText("No password asked")
-    await expect(become.locator("[data-node='account:zoro']")).toContainText(
+    await expect(page.locator("[data-slot='host-identity']")).toContainText("5 reach root")
+    await page.getByRole("button", { name: /Reach root/ }).click()
+    await expect(cards(page)).toHaveCount(5)
+    await expect(cards(page).first()).toContainText("Is root")
+    await expect(cards(page).filter({ hasText: "uid 1000" })).toContainText("No password asked")
+    await expect(cards(page).filter({ hasText: "uid 1001" })).toContainText(
       "Needs a password it lacks",
     )
-    const direct = picture.getByRole("region", { name: "Sign in as root" })
-    await expect(direct.locator("[data-node='root:password']")).toContainText("Signs in over SSH")
-    await expect(direct.locator("[data-node='root:key']")).toContainText("It has no SSH keys.")
   })
 
   test("the two `sudo` accounts read differently, because they are", async ({ page }) => {
@@ -254,20 +245,18 @@ test.describe("the list", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    // Once through, so the page knows how tall its findings and its picture were.
+    // Once through, so the page knows how tall its findings were.
     await open(page, "/system-users")
     await expect(cards(page)).toHaveCount(7)
 
     const release = await hold(page, "/system-users/")
     await page.goto("/system-users")
     const line = page.locator("[data-slot='host-identity']")
-    const picture = page.getByRole("region", { name: "Who can be root" })
     const waiting = page.locator("[data-slot='choice-rows-waiting'] > li").first()
     await expect(waiting).toBeVisible()
     await risen(page)
     const before = {
       line: await box(line),
-      picture: await box(picture),
       row: await box(waiting),
     }
     release()
@@ -275,13 +264,10 @@ test.describe("the list", () => {
     await risen(page)
     const after = {
       line: await box(line),
-      picture: await box(picture),
       row: await box(cards(page).first()),
     }
     expect(after.line.y).toBeCloseTo(before.line.y, 0)
     expect(after.line.height).toBeCloseTo(before.line.height, 0)
-    expect(Math.abs(after.picture.y - before.picture.y)).toBeLessThan(2)
-    expect(Math.abs(after.picture.height - before.picture.height)).toBeLessThan(2)
     expect(Math.abs(after.row.y - before.row.y)).toBeLessThan(2)
     expect(Math.abs(after.row.height - before.row.height)).toBeLessThan(2)
   })
@@ -897,32 +883,34 @@ test.describe("a new account", () => {
     await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled()
   })
 
-  test("the picture beside the form says what the answers add up to", async ({ page }) => {
+  test("the record beside the form says what the answers add up to", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await open(page, "/system-users/new")
-    const picture = page.locator("[data-slot='new-account-picture']")
+    const made = page.locator("[data-slot='new-account-summary']")
     const form = page.locator("[data-slot='flow-panel']")
-    // One focused surface, and the picture in the column beside it.
+    // One focused surface, and the record in the column beside it: words,
+    // not a wired picture.
     await expect(form).toHaveCount(1)
-    const [formBox, pictureBox] = [await box(form), await box(picture)]
-    expect(pictureBox.x).toBeGreaterThan(formBox.x + formBox.width)
-    expect(Math.round(pictureBox.width)).toBe(352)
+    await expect(made.locator("svg path")).toHaveCount(0)
+    const [formBox, madeBox] = [await box(form), await box(made)]
+    expect(madeBox.x).toBeGreaterThan(formBox.x + formBox.width)
+    expect(Math.round(madeBox.width)).toBe(352)
 
-    await expect(picture).toContainText("An SSH key")
-    await expect(picture).toContainText("not named yet")
-    await expect(picture).toContainText("No root access")
+    await expect(made).toContainText("An SSH key")
+    await expect(made).toContainText("not named yet")
+    await expect(made).toContainText("No root access")
     await page.getByLabel("Username").fill("mira")
-    await expect(picture).toContainText("mira")
+    await expect(made).toContainText("mira")
     await page.getByRole("radio", { name: "No password", exact: true }).click()
-    await expect(picture).toContainText("Root, nothing asked")
+    await expect(made).toContainText("Root, nothing asked")
     await page.getByRole("radio", { name: "None", exact: true }).click()
     await page.getByRole("checkbox", { name: "docker" }).click()
-    await expect(picture).toContainText("Root by another name")
-    await expect(picture).toContainText("through docker")
+    await expect(made).toContainText("Root by another name")
+    await expect(made).toContainText("through docker")
     await page.getByRole("radio", { name: "Nobody directly" }).click()
-    await expect(picture).toContainText("Nobody directly")
+    await expect(made).toContainText("Nobody directly")
     await page.getByRole("button", { name: "Make a Service account" }).click()
-    await expect(picture).toContainText("a service's account has no login")
+    await expect(made).toContainText("a service's account has no login")
   })
 
   test("saving a template is beside the command, not instead of it", async ({ page }) => {
@@ -1041,7 +1029,7 @@ test.describe("groups", () => {
 })
 
 test.describe("a group", () => {
-  test("is a page of its own: what it gives as a picture, and the rule that says so", async ({
+  test("is a page of its own: what it gives in words, and the rule that says so", async ({
     page,
   }) => {
     await open(page, "/system-users/groups")
@@ -1054,14 +1042,15 @@ test.describe("a group", () => {
     await expect(line).toContainText("gid 27")
     await expect(line).toContainText("the system depends on it")
 
-    const picture = page.getByRole("region", { name: "What it gives" })
-    const members = picture.getByRole("region", { name: "In it" })
-    await expect(members.locator("[data-node]")).toHaveCount(3)
-    await expect(members.getByRole("link", { name: "Open zoro" })).toHaveAttribute(
+    const gives = page.getByRole("region", { name: "What it gives" })
+    await expect(gives.locator("[data-slot='wire-flow']")).toHaveCount(0)
+    const members = gives.getByRole("list", { name: "In it" })
+    await expect(members.getByRole("listitem")).toHaveCount(3)
+    await expect(members.getByRole("link", { name: "zoro" })).toHaveAttribute(
       "href",
       "/system-users/user/zoro",
     )
-    await expect(picture.getByRole("region", { name: "Reaches" })).toContainText("Through sudo")
+    await expect(gives).toContainText("through sudo")
     const rule = page.locator("[data-slot='group-rule']")
     await expect(rule).toContainText("%sudo ALL=(ALL:ALL) ALL")
     await expect(rule).toContainText("/etc/sudoers:50")
@@ -1070,7 +1059,7 @@ test.describe("a group", () => {
   test("a group that hands nothing over says so, and draws no rules", async ({ page }) => {
     await open(page, "/system-users/groups/developers")
     await expect(page.locator("[data-slot='host-identity']")).toContainText("Hands nothing over")
-    await expect(page.getByRole("region", { name: "Reaches" })).toContainText(
+    await expect(page.getByRole("region", { name: "What it gives" })).toContainText(
       "Nothing beyond the files it owns.",
     )
     await expect(page.getByRole("region", { name: "Rules" })).toHaveCount(0)
@@ -1418,12 +1407,12 @@ test.describe("on a phone", () => {
     await expect(saveBar(page)).toBeInViewport()
   })
 
-  test("a group is one pane, with its picture's words kept", async ({ page }) => {
+  test("a group is one pane, with what it gives in words", async ({ page }) => {
     await open(page, "/system-users/groups/sudo")
     await expect(page.locator("[data-slot='group-rail']")).toBeHidden()
-    const picture = page.getByRole("region", { name: "What it gives" })
-    await expect(picture.getByText("zoro")).toBeVisible()
-    await expect(picture.getByText("Root, asks for a password")).toBeVisible()
+    const gives = page.getByRole("region", { name: "What it gives" })
+    await expect(gives.getByText("zoro")).toBeVisible()
+    await expect(gives.getByText("Root, asks for a password")).toBeVisible()
   })
 
   test("a group's reach takes the line under its name", async ({ page }) => {

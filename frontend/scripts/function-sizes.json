@@ -9,7 +9,7 @@
       "LogsScreen": 613
     },
     "src/app/(dashboard)/packages/page.tsx": {
-      "PackagesPage": 651
+      "PackagesPage": 633
     },
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1153
@@ -18,7 +18,7 @@
       "LoadedBoard": 653
     },
     "src/components/database/connect/start.tsx": {
-      "DatabaseCreation": 623
+      "DatabaseCreation": 618
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 720
@@ -58,9 +58,6 @@
     },
     "src/components/deploy/project-deployments.tsx": {
       "ProjectDeployments": 591
-    },
-    "src/components/deploy/project-runtime.tsx": {
-      "ProjectRuntime": 525
     },
     "src/components/deploy/run-page.tsx": {
       "RunPage": 805

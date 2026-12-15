@@ -13,7 +13,7 @@ worst first under an attention list of the jobs that failed or went quiet.
 
 It took a second pass in 0.7.1, because the operator found it dead: three grey cards over a
 long list of grey rows, nothing on it a reader could find without reading. It opens now on a
-picture of where the data goes (`components/backups/protection-map.tsx`), the Notifications
+picture of where the data goes (`components/backups/protection-map.tsx` (removed)), the Notifications
 picture's shape: what the server has, one node per kind drawn as the products it holds, wired
 into this server and out to each directory and bucket a job writes to, drawn as its service.
 The wires are the readings the tiles were: a kind's is green when an enabled job covers all of
@@ -27,7 +27,9 @@ job's page took the same line: the products it covers as its identity line's mar
 picture (each path as the thing it is, each dump as its engine), four readings with the archive
 size over the runs as the Holding figure's trend, and its runs as a rail beside an inspector —
 the newest until one is picked, its failing log line washed red, what the archive holds by its
-manifest — where a table of runs had the chosen one's log two screens below it.
+manifest — where a table of runs had the chosen one's log two screens below it. Both pictures are
+gone: the page's in 0.9.3, and the job's (`JobMap` (removed), the last thing in `protection-map.tsx` (removed)) on
+14 Dec 2026 (issue #721), when what a job takes became one line each (`backups/job-takes.tsx`).
 
 **The picture left the list page on 11 Dec 2026**, at the operator's request ("remove the
 visualization on top of the page"). It took the top half of the page to say what the jobs and the
@@ -38,7 +40,7 @@ and it is the page's list of things to do. The one thing only the picture said, 
 leaves this server, is a fact on the identity line, said only when true. No card ends in an arrow
 (the operator again: "they have the arrow at the end of the card, remove that"): a job's card is
 its own link, and a thing nothing covers carries the face of a button, Back up. A job's own page
-keeps its picture for now.
+kept its picture until 14 Dec 2026 (issue #721).
 
 **New backup became a flow page and Edit a settings page the same day.** The dialog both opened
 held five sections and some thirty controls at once (two boxes of paths and globs, a select of
@@ -118,7 +120,8 @@ column, the process on screen filled, Alt+↑/↓ to walk it and the view carrie
 the next worker is one press rather than a trip back. The Overview keeps the sheet's four readings
 and replaces its lineage path and child rows with the container page's wiring picture: what
 supervises it and its parent on the left, the process as its product in the middle, what it started
-(copies of one program as one node), its sockets and its open files on the right. Control says what
+(copies of one program as one node), its sockets and its open files on the right. Since 14 Dec
+2026 (issue #721) that is two lists side by side (`Neighbours`), saying the same in rows. Control says what
 each signal will do to *this* process, read from the masks of the signals it handles, so a hang-up
 that reloads nginx and a hang-up that ends a script stop looking like the same button.
 
@@ -129,8 +132,9 @@ grey figures over a table, and nothing that moved. Online and Not running went t
 the table's head, Errored in its tone and drawn only while there is one; Restarts summed every
 application's counter since PM2 last reset it, so the one worker crash-looping hid inside a
 number — it is the table's first row now, its unstable restarts in red under the count, which
-rises when it moves; and Memory, one figure for all of them, is the band's
-(`components/procs/pm2-band.tsx`): the Processes band drawn for PM2 alone, each application —
+rises when it moves; and Memory, one figure for all of them, was the band's
+(`components/procs/pm2-band.tsx` (removed), taken out with `BarReading` in #722: the table's columns and its
+foot say it, the toolbar's Order menu ranks by each application's total, and its Application menu narrows to one application's instances, where the press did): the Processes band drawn for PM2 alone, each application —
 a cluster summed into one — a span of one bar the size of the host beside everything else in
 use, a press narrowing the table to it. Each row's uptime ticks between polls, from a start held
 across them so it never steps back; memory is drawn against the limit PM2 restarts the
@@ -160,6 +164,10 @@ and the most memory on Live's bar the size of the machine, and a third block of 
 the last units to start, stop, finish or fail since the boot settled, each a tick on the last day,
 with its time, a failure saying why on the line and a restart in progress shimmering. Each is a
 bar reading (§10), where they were rows under a `ShareBar` until 0.8.5. A press opens the unit.
+The band went with `BarReading` in #722 (14 Dec 2026): who is busiest is the table's columns and the
+toolbar's Order menu (`busy-order-menu.tsx`, most processor or most memory, at every width), and
+what changed is the line's *N changed in the last day*, the same menu's *Recently changed* and each row's state and how long it has
+been in it.
 The figures are systemd's own, read from each unit's cgroup by the list
 route, so a service's share is every process it started. The table took Live's fixed columns
 and its figure-beside-a-bar readings, and its state column says how long a unit has been in its
@@ -172,8 +180,8 @@ and the view carried to the next unit. Its Overview keeps the sheet's readout �
 (CPU over the unit's recent windows, memory against its limit or over its windows, tasks against
 theirs, automatic restarts with the policy), or the last run's counters when it is not running;
 a failure or a restart loop said first as a Notice with the way to its journal — and draws where
-the unit sits with the process page's wiring picture (`procs/wiring-picture.tsx`, one component
-for both): what starts it and what it needs on the left, a down requirement in the danger hue
+the unit sits with the process page's wiring picture (`procs/wiring-picture.tsx` (removed), one component
+for both, until 14 Dec 2026, issue #721; two lists since, `Neighbours`): what starts it and what it needs on the left, a down requirement in the danger hue
 because that is usually why a unit will not start, and its main process, its other processes by
 program, its sockets and where it writes on the right. What a drawer had no room for became views:
 its dependencies by the question each answers with every named unit's state, the unit file and
@@ -187,8 +195,8 @@ readings are its workers summed and whose verbs reach every worker in turn, with
 one-line card under Instances that opens its process's page and keeps its own verbs. Its
 identity line is laid out as a project's header (`HostIdentity` with a state and a command) —
 one command, Start or Reload, and the rest in the menu — and its four readings are
-`ReadingLine`s where the sheet opened on a dense `StatGrid`; its picture is the same
-`wiring-picture.tsx`, the account's daemon and its boot hook on the left and the workers, the
+`ReadingLine`s where the sheet opened on a dense `StatGrid`; its picture was the same
+`wiring-picture.tsx` (removed) until 14 Dec 2026 (two lists since, `Neighbours`), the account's daemon and its boot hook on the left and the workers, the
 port, the log and the working directory on the right.
 
 ## Docker containers (§15 pass 2)
@@ -279,7 +287,9 @@ record.
 Packages took the same exit in 0.7.1 at the operator's request. Installed is a fact in the
 identity and a count on its view; by-hand and dependencies are scope chips; Updates is its view's
 count, the security chip and the band's Updates waiting; On disk heads the software band. The band
-(`components/packages/software-band.tsx`) is two bar readings (§10). On disk is Processes' question
+(`components/packages/software-band.tsx` (removed)) was two bar readings (§10) until #722 (14 Dec 2026), when
+`BarReading` was removed: the installed size became the identity's fact, the press that narrowed to
+a software group the Software menu in Installed's toolbar, and the upgrades the line's menu. On disk is Processes' question
 applied to installed software: the five largest products, or archive sections for packages no
 product names, as spans of one bar of the installed size in the disk measurement's hue, with every
 other package in one muted span. Its figures glide on arrival and to a new inventory; a press
@@ -288,7 +298,8 @@ narrows Installed to that group, including its dependencies. Updates waiting, a 
 and each opening its package's page; the strip's end carries the security/all-upgrade decisions.
 No advisory data is said rather than counted as no security updates. A package's detail, a sheet
 until 0.8.7, is its own page (`/packages/[name]`, `components/packages/package-page.tsx`): the
-identity line with its state and one command, the picture of what it needs and what it gives, its
+identity line with its state and one command, what it needs and what it gives (a picture until
+14 Dec 2026, two lists since, `Neighbours`), its
 views in the address and the installed list as a rail. Catalogue suggestions and results, and the
 page's service/file/dependency destinations, take the lit choice edge (pass 3). Tables retain
 their frame, one line a row with the size as a figure in its column (the bar under each size went:
@@ -358,8 +369,9 @@ is to leave the product altogether, so nothing new is built on it. The compose p
 cleanup under them were kept as they were, but for the project cards' arrows (*No arrow on a
 card* in the standard). In their place are two lists in the same voice, side by side as the two
 under them are, so the page reads as things you open on the left and what happened to them on the
-right. D2 asks a reading page to open on a picture; the operator's decision is the exception for
-this page, recorded in the standard's decisions. The pairs stand side by side from `xl` rather
+right. D2 asked a reading page to open on a picture then; the operator's decision was the exception for
+this page, recorded in the standard's decisions, and since 13 Dec 2026 (issue #721) D2 asks every
+page to open on its identity and facts. The pairs stand side by side from `xl` rather
 than `lg`: in the half of a 1024px screen a card kept one letter of its name.
 
 **Containers** (`overview-containers.tsx`) names five as cards in the compose projects' shape: what
@@ -368,7 +380,7 @@ is failing first, in its tone and with the word for how it fell over (*Out of me
 it has been up, and its memory over its processor this second. Memory orders them, not the
 processor, whose reading jumps between frames, and the order holds until one clearly passes the one
 above (`settleOrder`, which moved to `lib/settle-order.ts` so the cards do not depend on the band's
-model; `bar-reading-model.ts` re-exports it until `BarReading` goes). The order drawn while the
+model). The order drawn while the
 readings are on their way is not held: the first frame sorts the cards, so the five are the busiest
 from the start (`heldOrder`). A card near its memory limit (85%) says how near in words, in amber,
 where the colour and a title alone said nothing on a phone. A stopped card says its exit in
@@ -1103,7 +1115,7 @@ already says it); what it is using (`container-readings.tsx`: the Overview's fou
 `LiveFigure` gliding to Docker's frame every second with its last hour as a `TileTrend` keyed by its
 series colour, memory as a `Meter` against a limit where it has one); what is wrong with it; a
 picture of how it is reached and what it keeps (`container-picture.tsx` (removed), the runtime map's three
-lanes: each published port as where it is reached from and each network as the
+lanes, the runtime map itself removed on 14 Dec 2026: each published port as where it is reached from and each network as the
 name it is reached by, the container as its product, each volume, folder and tmpfs it mounts — the
 line amber where a port answers around the firewall, red where Docker's socket is mounted, dashed
 where a thing does not outlive it, pulsing while it moves traffic); the containers it runs beside
@@ -1222,7 +1234,7 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   strip's end; and Recent, the stack's events as ticks on the last day, a restart loop one tick, an
   OOM kill on the exit it caused and a passing health check only after a failing one, each service
   named in its lane.
-- **A picture of how it is reached**, `docker/stack-map.tsx` (removed in 0.9.3), the deployment Runtime map's shape
+- **A picture of how it is reached**, `docker/stack-map.tsx` (removed in 0.9.3), the deployment Runtime map's shape (that map removed on 14 Dec 2026)
   under a plain head: the ports it publishes on this server, its services as their products with
   their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
   service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is

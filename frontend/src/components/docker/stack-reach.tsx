@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import Link from "next/link"
 import { Box, Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { cn } from "@/lib/utils"
@@ -21,7 +21,7 @@ import {
 import { Definition } from "@/components/docker/explain"
 import { firewallWords, MoreSites } from "@/components/docker/container-tables"
 import { reachWords } from "@/components/docker/container"
-import { PublishedPathSheet, type PublishedBinding } from "@/components/docker/published-path"
+import { publishedPathHref } from "@/components/docker/published-binding"
 import type { StackNetworkRow, StackPort } from "@/components/docker/stack-service-readings"
 
 /**
@@ -128,9 +128,6 @@ function StackPortsTable({
   onOpen: (service: string) => void
 }) {
   const { can } = useAuth()
-  const [tracing, setTracing] = useState<{ container: string; binding: PublishedBinding } | null>(
-    null,
-  )
   // The path reads the host's iptables and firewall, so it is an administrator's.
   const trace = can("system.admin")
   const routes = ports.map((port) => port.route)
@@ -228,23 +225,18 @@ function StackPortsTable({
                   {trace && (
                     <TableCell className="py-2 pr-5 text-right whitespace-nowrap">
                       {port.containerId && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          aria-label={`Trace the path to port ${port.hostPort}/${port.protocol}`}
-                          onClick={() =>
-                            setTracing({
-                              container: port.containerId!,
-                              binding: {
-                                hostPort: port.hostPort,
-                                protocol: port.protocol,
-                                family: port.route?.hostIp?.includes(":") ? "inet6" : "inet",
-                              },
-                            })
-                          }
-                        >
-                          <Route className="size-3" />
-                          <span className="sr-only @lg/ports:not-sr-only">Trace</span>
+                        <Button size="xs" variant="outline" asChild>
+                          <Link
+                            href={publishedPathHref(port.containerId, {
+                              hostPort: port.hostPort,
+                              protocol: port.protocol,
+                              family: port.route?.hostIp?.includes(":") ? "inet6" : "inet",
+                            })}
+                            aria-label={`Trace the path to port ${port.hostPort}/${port.protocol}`}
+                          >
+                            <Route className="size-3" />
+                            <span className="sr-only @lg/ports:not-sr-only">Trace</span>
+                          </Link>
                         </Button>
                       )}
                     </TableCell>
@@ -255,11 +247,6 @@ function StackPortsTable({
           </TableBody>
         </Table>
       </Panel>
-      <PublishedPathSheet
-        container={tracing?.container ?? ""}
-        binding={tracing?.binding ?? null}
-        onClose={() => setTracing(null)}
-      />
       {/* The two facts that change what an operator does, one line each with
           the reasoning on hover, as a container's Ports says them. */}
       {bypassed && (

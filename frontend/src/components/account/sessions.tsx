@@ -19,7 +19,6 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
 import { activeNow } from "@/components/account/access"
-import { SessionMap } from "@/components/account/session-map"
 
 export function useSessions() {
   return usePoll((signal) => get<SessionInfo[]>("/account/sessions", undefined, signal), 20000)
@@ -164,7 +163,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
   )
 }
 
-/** The sessions page's body: this device, the picture of every way in, then everywhere else. */
+/** The sessions page's body: this device, then everywhere else. */
 export function SessionsView({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
   const { data, error, loading, refresh } = sessions
   if (loading && !data) return <LoadingRows rows={4} />
@@ -173,7 +172,6 @@ export function SessionsView({ sessions }: { sessions: ReturnType<typeof useSess
   return (
     <>
       {current && <CurrentSession session={current} />}
-      {data && data.length > 0 && <SessionMap sessions={data} />}
       <OtherSessions sessions={sessions} />
     </>
   )

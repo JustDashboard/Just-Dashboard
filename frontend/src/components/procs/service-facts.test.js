@@ -4,6 +4,7 @@ import {
   environmentFiles,
   exposureTone,
   filterUnits,
+  orderUnits,
   parseBytes,
   relatedHref,
   relations,
@@ -117,6 +118,46 @@ describe("filterUnits", () => {
       filterUnits(units, { query: "WEB", state: "", startup: "enabled" }).map((u) => u.name),
     ).toEqual(["nginx.service"])
     expect(startupOf(units[1])).toBe("enabled")
+  })
+})
+
+describe("orderUnits", () => {
+  const units = [
+    { name: "a.service", cpuPercent: 1, memoryBytes: 10 },
+    { name: "b.service" },
+    { name: "c.service", cpuPercent: 0, memoryBytes: 30 },
+    { name: "d.service", cpuPercent: 5 },
+  ]
+  const names = (rows) => rows.map((u) => u.name)
+  test("keeps the list's order when the menu names none", () => {
+    expect(names(orderUnits(units, "", []))).toEqual([
+      "a.service",
+      "b.service",
+      "c.service",
+      "d.service",
+    ])
+  })
+  test("ranks the busiest first, a unit with no reading last", () => {
+    expect(names(orderUnits(units, "cpu", []))).toEqual([
+      "d.service",
+      "a.service",
+      "c.service",
+      "b.service",
+    ])
+    expect(names(orderUnits(units, "memory", []))).toEqual([
+      "c.service",
+      "a.service",
+      "b.service",
+      "d.service",
+    ])
+  })
+  test("puts what changed first, newest first, then the rest as listed", () => {
+    expect(names(orderUnits(units, "changed", ["d.service", "b.service"]))).toEqual([
+      "d.service",
+      "b.service",
+      "a.service",
+      "c.service",
+    ])
   })
 })
 

@@ -52,6 +52,12 @@ export type RankItem = {
    */
   tip?: string
   onClick?: () => void
+  /**
+   * The row's press is on: it says so as a toggle (`aria-pressed`) and its
+   * row keeps the accent wash, as `SplitBar`'s picked legend entry does.
+   * Only for a row whose press is a button, never one with `href`.
+   */
+  pressed?: boolean
   /** The page the name opens, for a row that is a way to one rather than a filter. */
   href?: string
   /** A verb for the row, drawn before the figures so they stay the last columns. */
@@ -89,11 +95,19 @@ export function RankList({
           <li
             key={item.key}
             data-slot="rank-row"
-            className="flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover"
+            className={cn(
+              "flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover",
+              item.pressed && "bg-accent",
+            )}
           >
             <Name
               href={overlaid ? undefined : item.href}
               type={pressable && !item.href && !overlaid ? "button" : undefined}
+              aria-pressed={
+                item.onClick && !item.href && !overlaid && item.pressed !== undefined
+                  ? item.pressed
+                  : undefined
+              }
               onClick={overlaid ? undefined : item.onClick}
               // A tip that says more than the press's name stands on the box
               // round the press, not on the press: on the press it differs from
@@ -159,6 +173,7 @@ export function RankList({
                   <button
                     data-slot="rank-press"
                     type="button"
+                    aria-pressed={item.pressed}
                     onClick={item.onClick}
                     title={item.tip === undefined ? item.title : undefined}
                     aria-label={item.title}

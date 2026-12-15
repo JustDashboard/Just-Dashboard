@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/icons"
 import type { Tone } from "@/components/tone"
 import { WireMark } from "@/components/wire/wire"
+import { Meter } from "@/components/meter"
 
 /**
  * One reading as a sentence on a mark: a tinted glyph, what the reading is,
@@ -31,9 +32,6 @@ import { WireMark } from "@/components/wire/wire"
  * that verb is the line's one press: the line is then neither a link nor a
  * button, since a control cannot sit inside either. The button is shorter
  * than the line, so a reading that gains or loses its verb keeps its height.
- *
- * `BarReading`'s line under a band is another thing with its own slot
- * (`bar-reading-line`): a spec that counts the one must not count the other.
  */
 /**
  * A reading line's height, for a cell that stands in a run of them without
@@ -254,5 +252,28 @@ export function ReadingLines({ className, ...props }: React.ComponentProps<"div"
       className={cn("-mx-2 grid min-w-0 gap-x-6 xl:grid-cols-2", className)}
       {...props}
     />
+  )
+}
+
+/**
+ * What stands at a reading line's end while it has no line across the window
+ * yet: how full the measure is, as a named meter at the trend's height, so a
+ * line that gains its trend does not move. It is what a tile's `meter` was.
+ */
+export function ReadingLevel({
+  value,
+  tone = "default",
+  label,
+}: {
+  /** 0–100. */
+  value: number
+  tone?: Tone
+  /** The meter's name: the measure, or what the bar measures if the words say a rate. */
+  label: string
+}) {
+  return (
+    <span className="flex h-9 items-center">
+      <Meter value={value} tone={tone} label={label} />
+    </span>
   )
 }

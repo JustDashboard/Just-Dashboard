@@ -879,7 +879,8 @@ test("a link before its first report says the report is due, at the hub's interv
   await expect(page.getByText(/hub unreachable|Not reaching the hub/i)).toHaveCount(0)
   // The hub has listed nothing yet, which is not "0 servers".
   await expect(identity).not.toContainText("0 servers")
-  await expect(page.getByText("First report within 1m")).toBeVisible()
+  // When it is due is the Activity row's interval; the picture that also said it is gone.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   const activity = page.locator("section", { hasText: "Activity" }).first()
   await expect(activity.getByText("Sent every 1m")).toBeVisible()
   await expect(activity.getByText("Not yet", { exact: true })).toBeVisible()
@@ -1374,7 +1375,8 @@ test("an idle link says why, offers no sync, and a disconnect tells no one", asy
   await expect(page.getByText("The last exchange with hub.tailed39ba.ts.net failed")).toHaveCount(0)
   const activity = page.locator("section", { hasText: "Activity" }).first()
   await expect(activity.getByText("Not sent", { exact: true })).toBeVisible()
-  await expect(page.getByText("Idle, nothing is sent")).toBeVisible()
+  // "Not sent" is the whole of it now: the picture that said "Idle, nothing is sent" is gone.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   // A sync would be refused (409 hub_url_refused), so none is offered.
   await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0)
   expect(await unnamedControls(page)).toEqual([])

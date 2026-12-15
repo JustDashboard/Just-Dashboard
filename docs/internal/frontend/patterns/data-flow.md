@@ -63,7 +63,7 @@ the Overview, Interfaces and the live Traffic window show a dated "live throughp
 the retained ring stays drawn; the Overview's Throughput head also counts the newest reading's age
 on the browser clock and turns stale past three sampler intervals. A later namespaces poll failure
 keeps the list with its own dated warning; a single namespace whose devices could not be read says
-so in place, and the namespace sheet, device detail, bridge and readiness reads each keep their last
+so in place, and the namespace page, device detail, bridge and readiness reads each keep their last
 answer with a dated warning. Parts of those reads that did not arrive (`Reading` state unavailable,
 not_applicable or failed) are worded as such, never as empty lists.
 Historical traffic, namespace and BGP read errors are shown explicitly. Network write controls follow
@@ -595,6 +595,7 @@ The redesigned account identity, authenticator coverage band, user cards and acc
 current `require2fa` policy. An enabled account without an authenticator is password-only under the
 optional policy and requires enrollment under the required policy; disabled accounts are excluded
 from both coverage counts and those filters. Reset-two-factor guidance follows the same distinction.
-The Profile picture labels required enrollment, and the Security sign-in picture draws a direct
-password-to-server path only when two-factor is optional. Session pictures continue to describe each
-session's recorded authentication method, independently of the current policy.
+The Profile's identity line labels required enrollment ("enrolment required" or "password only").
+Session rows continue to describe each session's recorded authentication method, independently of
+the current policy. The Profile, Security and session pictures that drew this went on 14 Dec 2026
+(issue #721).

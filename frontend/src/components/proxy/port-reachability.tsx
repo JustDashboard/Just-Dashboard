@@ -9,7 +9,8 @@ import { timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { PortsExternal } from "@/lib/types"
 import { FormNote, FormSection } from "@/components/form"
-import { PublishedPathReport, bindingFamily } from "@/components/docker/published-path"
+import { bindingFamily } from "@/components/docker/published-binding"
+import { PublishedPathReport } from "@/components/docker/published-path"
 import type { Socket } from "@/components/proxy/ports"
 import {
   externalFor,

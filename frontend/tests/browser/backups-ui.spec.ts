@@ -9,8 +9,8 @@ import { jobs, mockWorkbench, pickName, run } from "./workbench-fixture"
  * wiring picture that stood between the line and the jobs was taken out on
  * 11 Dec 2026, and making or editing a job is a page of its own
  * (`/backups/new`, `/backups/[job]/edit`; their own tests are in
- * backups-new.spec.ts). A job's own page opens on its identity line and its
- * own picture, with its runs as a rail beside the one it shows.
+ * backups-new.spec.ts). A job's own page opens on its identity line and what
+ * it takes, one line each, with its runs as a rail beside the one it shows.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -914,7 +914,7 @@ test("failed run history shows its read error and retries without claiming there
   ).toBeVisible()
 })
 
-test("a job's page opens on its identity, its picture and the run it last took", async ({
+test("a job's page opens on its identity, what it takes and the run it last took", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1100 })
@@ -924,16 +924,22 @@ test("a job's page opens on its identity, its picture and the run it last took",
   await expect(identity).toContainText("2 database dumps")
   await expect(identity).toContainText("Backblaze B2 · operator-backups")
   await expect(identity).toContainText("failed")
+  // When it runs is a fact of the line, beside where it writes.
+  await expect(identity).toContainText("Every day at")
 
-  const takes = picture(page, "What Databases nightly takes")
+  // What it takes is a list of lines; no picture wires it to where it writes.
+  const takes = page.getByRole("list", { name: "What Databases nightly takes" })
+  await expect(takes.getByRole("listitem")).toHaveCount(2)
   await expect(takes).toContainText("LOL")
   await expect(takes).toContainText("Main")
+  await expect(takes).toContainText("native dump")
   await expect(takes.locator('img[src="/logos/postgresql.svg"]')).toHaveCount(2)
-  await expect(picture(page, "Where its archives go")).toContainText("operator-backups")
+  await expect(picture(page, "What Databases nightly takes")).toHaveCount(0)
+  await expect(picture(page, "Where its archives go")).toHaveCount(0)
 
   // What it holds is one sentence with its trend, not four tiles. How the
-  // last run went is the identity line's end, and when it runs next is the
-  // picture's middle: each is said once.
+  // last run went is the identity line's end, and when it runs next is a
+  // fact of the line: each is said once.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   const holding = page.locator("[data-slot=reading-line]")
@@ -983,7 +989,7 @@ test("a job that pauses containers names them on its line and still says when it
   const identity = page.locator("[data-slot=host-identity]")
   await expect(identity).toContainText("pauses web, worker while it archives")
   await expect(identity).not.toContainText("pauses 2 containers")
-  // The picture's middle is the schedule over the next run, whatever the job pauses.
+  // The line still says when it runs and when next, whatever the job pauses.
   await expect(page.getByText(/^next \d+h/)).toBeVisible()
   await expect(page.getByText("Every day at 03:00")).toBeVisible()
 })

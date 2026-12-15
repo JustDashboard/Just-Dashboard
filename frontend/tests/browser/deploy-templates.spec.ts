@@ -276,20 +276,26 @@ test("the Templates page lists, imports and removes this dashboard's templates",
   })
   await page.goto("/deploy/templates")
 
-  // Drawn as the picker draws them: a card each, and the chosen one over them.
+  // Drawn as the picker draws them: a card each, and the chosen one's facts
+  // under them, with no picture.
   const grid = page.getByRole("group", { name: "Your templates" })
   const cards = grid.locator("[data-slot=choice-card]")
   await expect(cards).toHaveCount(2)
-  const picture = page.locator("[data-slot=wire-flow]")
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  const facts = page.getByTestId("template-facts")
   const shop = cards.filter({ hasText: "Shop front" })
   await expect(shop.getByText("nginx:1.27-alpine")).toBeVisible()
   await expect(shop.getByText("Used by 2")).toBeVisible()
-  // The first is the one drawn: its id and version, where it was saved from
+  // The first is the one said: its id and version, where it was saved from
   // and by whom, and how many deployments use it.
-  await expect(picture.getByText("user-shop-front · v1.0.0")).toBeVisible()
-  await expect(picture.getByText("Saved from", { exact: true })).toBeVisible()
-  await expect(picture.getByText(/^operator · /)).toBeVisible()
-  await expect(picture.getByText("2 deployments use it")).toBeVisible()
+  await expect(facts.getByText("user-shop-front · v1.0.0")).toBeVisible()
+  await expect(facts.getByText(/^Saved from/)).toBeVisible()
+  await expect(facts.getByRole("link", { name: "api-production" })).toHaveAttribute(
+    "href",
+    "/deploy/7",
+  )
+  await expect(facts.getByText(/^operator · /)).toBeVisible()
+  await expect(facts.getByText("2 deployments use it")).toBeVisible()
   // Deploying is one press from the card, into the picker with it chosen.
   await shop.getByRole("button", { name: "Deploy Shop front" }).click()
   await expect(page).toHaveURL(/\/deploy\/new\?source=template&template=user-shop-front/)
@@ -298,9 +304,9 @@ test("the Templates page lists, imports and removes this dashboard's templates",
   await expect(stack.getByText("2 services: cache, web")).toBeVisible()
   await expect(stack.getByText("Compose stack")).toBeVisible()
   await stack.getByRole("button", { name: "Show Cached site" }).click()
-  await expect(picture.getByText("A Compose file", { exact: true })).toBeVisible()
-  await expect(picture.getByText("redis:7.4-alpine")).toBeVisible()
-  await expect(picture.getByText("No deployment uses it")).toBeVisible()
+  await expect(facts.getByText("From a Compose file", { exact: true })).toBeVisible()
+  await expect(facts.getByText("redis:7.4-alpine")).toBeVisible()
+  await expect(facts.getByText("No deployment uses it")).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("templates-page.png") })
 
   await page.getByTestId("template-import-file").setInputFiles({

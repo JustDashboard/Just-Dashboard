@@ -91,17 +91,15 @@ test.describe("General settings", () => {
     await page.goto("/deploy/7/settings/general")
 
     const gitCard = page.getByRole("form", { name: "Automatic deployment" })
-    // The watch is drawn — the repository, the branch check, the project —
-    // and the picture says what the policy does, so the switch needs no
-    // sentence repeating it.
-    const picture = gitCard.getByRole("list", { name: "How a push reaches a deployment" })
-    await expect(picture).toBeVisible()
-    await expect(picture.getByText("Every 5 s", { exact: true })).toBeVisible()
-    await expect(picture.getByText("each matching commit", { exact: true })).toBeVisible()
+    // The watch is said in the line under the title — the branch, how often
+    // it is read, what a push does — so the switch needs no sentence
+    // repeating it, and no picture draws it.
+    const facts = gitCard.locator("[data-slot=setting]").first()
+    await expect(facts).toContainText("main · every 5 s · deploys each matching commit")
+    await expect(
+      gitCard.getByRole("list", { name: "How a push reaches a deployment" }),
+    ).toHaveCount(0)
     await expect(gitCard.getByText(/deploy automatically\./)).toHaveCount(0)
-    // Drawn on the page's own ground, as the GitHub App's picture on
-    // Credentials is, rather than in a framed box among the fields.
-    await expect(gitCard.locator(".rounded-xl.border", { has: picture })).toHaveCount(0)
 
     await gitCard.getByLabel("Include paths").fill("services/api/**")
     await gitCard.getByLabel("Exclude paths").fill("docs/**")
@@ -113,7 +111,7 @@ test.describe("General settings", () => {
     await saveSettings(page)
 
     await expectSaved(page)
-    await expect(picture.getByText("only when you press Deploy", { exact: true })).toBeVisible()
+    await expect(facts).toContainText("deploys only when you press Deploy")
     await expect(gitCard.getByText("Manual", { exact: true })).toBeVisible()
     // What was saved is what the form holds: nothing left over to save.
     await expect(gitCard.getByText("Unsaved changes", { exact: true })).toHaveCount(0)
@@ -224,7 +222,7 @@ test.describe("General settings", () => {
     await expect(reported).toContainText("with forgejo-ci")
   })
 
-  test("says what the last check decided under the picture, not in the head", async ({ page }) => {
+  test("says what the last check decided under the head, not in it", async ({ page }) => {
     await mockProject(page)
     await page.route("**/api/v1/deploy/7/environments/12/git-watch", (route) =>
       json(route, {
@@ -246,12 +244,11 @@ test.describe("General settings", () => {
     await page.goto("/deploy/7/settings/general")
 
     const gitCard = page.getByRole("form", { name: "Automatic deployment" })
-    // When the watch last looked is the Watch node's own line.
-    const picture = gitCard.getByRole("list", { name: "How a push reaches a deployment" })
-    await expect(picture.getByText(/^checked /)).toBeVisible()
+    // When the watch last looked is part of the line under the title.
+    await expect(gitCard.locator("[data-slot=setting]").first()).toContainText(/· checked /)
     // The sentence sat in the head's status slot, which sets no size, and
-    // rendered at 16px — louder than the section's own title. It is the
-    // picture's 13px now, beside the decision's status.
+    // rendered at 16px — louder than the section's own title. It is 13px
+    // now, beside the decision's status.
     const sentence = gitCard.getByText(
       "This commit already has a deployment run. Use Retry if it failed.",
     )
@@ -1454,14 +1451,22 @@ test.describe("Settings lists are one line each, and a line opens its small form
     await expect(sleep).toContainText("The next request wakes it, and waits for it")
     await expect(sleep.getByRole("button", { name: "How sleeping works" })).toBeVisible()
 
-    // What the strategy does with the two releases is a picture.
-    const picture = page.getByRole("list", {
-      name: "Which release the route sends requests to during a deployment",
-    })
-    await expect(picture).toContainText("Release #2")
-    await expect(picture).toContainText("takes every request once its checks pass")
+    // What the strategy does with the two releases is one sentence under the
+    // choice, not a picture.
+    await expect(
+      page.getByRole("list", {
+        name: "Which release the route sends requests to during a deployment",
+      }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByText(
+        "Release #2 answers until the new one is ready; the new one takes every request once its checks pass.",
+      ),
+    ).toBeVisible()
     await page.getByRole("button", { name: "Release stop first" }).click()
-    await expect(picture).toContainText("starts after it: a moment of downtime")
+    await expect(
+      page.getByText("Release #2 stops first; the new one starts after it: a moment of downtime."),
+    ).toBeVisible()
   })
 })
 

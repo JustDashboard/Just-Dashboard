@@ -1,15 +1,9 @@
-import { networkOf, type NetworkKind } from "@/lib/clients"
 import type { ApiToken, DashboardUser, Role, SessionInfo } from "@/lib/types"
 
 /**
  * The account pages' reads, kept apart from what draws them so each one is a
  * fact a test can pin: whether a session is open right now, what proved it,
- * how a key's line is drawn, which accounts a password alone opens.
- *
- * A wire in these pictures says one of four things, the same four the
- * deployment and Configuration pictures say: it is carrying something now
- * (a pulse), it exists and is quiet (still), it ought to be looked at
- * (amber), or it has never carried anything (dashed).
+ * which keys still open a door, which accounts a password alone opens.
  */
 
 export const MINUTE = 60_000
@@ -27,8 +21,6 @@ export const ACTIVE_MS = 2 * MINUTE
 /** How close an expiry has to be before a key's state says so in amber. */
 export const EXPIRING_MS = 14 * DAY
 
-export type Line = { still: boolean; dashed?: boolean; tone: "default" | "warning" }
-
 export function activeNow(session: Pick<SessionInfo, "lastSeenAt">, now: number) {
   return now - new Date(session.lastSeenAt).getTime() < ACTIVE_MS
 }
@@ -39,6 +31,17 @@ export function activeNow(session: Pick<SessionInfo, "lastSeenAt">, now: number)
  * of a root-equivalent panel wants to see first.
  */
 export type Guard = "code" | "recovery" | "password" | "passkey" | "hub" | "pending" | "unknown"
+
+/** What let a session in, as the words a row says it in. */
+export const GUARD_WORDS: Record<Guard, string> = {
+  code: "authenticator code",
+  recovery: "recovery code",
+  password: "password only",
+  passkey: "passkey",
+  hub: "through Just Hub",
+  pending: "owes a code",
+  unknown: "method not recorded",
+}
 
 export function sessionGuard(session: Pick<SessionInfo, "authMethod" | "twoFactorPassed">): Guard {
   if (!session.twoFactorPassed) return "pending"
@@ -52,49 +55,17 @@ export function sessionGuard(session: Pick<SessionInfo, "authMethod" | "twoFacto
     case "password":
       return "password"
     // A passkey verifies its user (a PIN or a fingerprint) and cannot be
-    // phished, so it is not drawn as the amber password-alone line.
+    // phished, so it is not counted with a password alone.
     case "passkey":
       return "passkey"
     // Opened by a ticket from Just Hub, whose own authenticator code stood in
-    // for this server's (hub-link-protocol §9.1). Not amber: a second factor
-    // was proved, just not here.
+    // for this server's (hub-link-protocol §9.1). Not a password alone: a
+    // second factor was proved, just not here.
     case "hub":
       return "hub"
     default:
       return "unknown"
   }
-}
-
-/** A session's wire: open now pulses; owing a code or let in on a password alone is amber. */
-export function sessionLine(
-  session: Pick<SessionInfo, "lastSeenAt" | "authMethod" | "twoFactorPassed">,
-  now: number,
-): Line {
-  const guard = sessionGuard(session)
-  const tone = guard === "pending" || guard === "password" ? "warning" : "default"
-  return { still: !activeNow(session, now), dashed: guard === "pending", tone }
-}
-
-/** Where sessions arrive from, the tailnet first, the open internet last. */
-const NETWORK_ORDER: NetworkKind[] = ["tailscale", "local", "server", "internet"]
-
-export type NetworkGroup<T> = {
-  kind: NetworkKind
-  label: string
-  product?: string
-  sessions: T[]
-}
-
-/** The sessions by the network each one came in on, in `NETWORK_ORDER`. */
-export function byNetwork<T extends Pick<SessionInfo, "ip">>(sessions: T[]): NetworkGroup<T>[] {
-  const groups = new Map<NetworkKind, NetworkGroup<T>>()
-  for (const session of sessions) {
-    const network = networkOf(session.ip)
-    const group = groups.get(network.kind) ?? { ...network, sessions: [] }
-    group.sessions.push(session)
-    groups.set(network.kind, group)
-  }
-  return NETWORK_ORDER.flatMap((kind) => groups.get(kind) ?? [])
 }
 
 export function expired(token: Pick<ApiToken, "expiresAt">, now: number) {
@@ -104,11 +75,6 @@ export function expired(token: Pick<ApiToken, "expiresAt">, now: number) {
 /** Called within the last week — the keys something is actually using. */
 export function usedThisWeek(token: Pick<ApiToken, "lastUsedAt">, now: number) {
   return Boolean(token.lastUsedAt && now - new Date(token.lastUsedAt).getTime() < 7 * DAY)
-}
-
-/** Called within the last day: a key whose wire carries something now. */
-export function usedToday(token: Pick<ApiToken, "lastUsedAt">, now: number) {
-  return Boolean(token.lastUsedAt && now - new Date(token.lastUsedAt).getTime() < DAY)
 }
 
 export function expiringSoon(token: Pick<ApiToken, "expiresAt" | "revoked">, now: number) {
@@ -122,21 +88,6 @@ export function usableKeys<T extends Pick<ApiToken, "revoked" | "expiresAt">>(
   now: number,
 ) {
   return tokens.filter((k) => !k.revoked && !expired(k, now))
-}
-
-/**
- * A key's wire: called today pulses, about to stop is amber, never called is
- * dashed — a key nobody uses is a key nobody would notice being used.
- */
-export function keyLine(
-  token: Pick<ApiToken, "lastUsedAt" | "expiresAt" | "revoked">,
-  now: number,
-): Line {
-  return {
-    still: !usedToday(token, now),
-    dashed: !token.lastUsedAt,
-    tone: expiringSoon(token, now) ? "warning" : "default",
-  }
 }
 
 /** The narrowings over the keys list, each a question asked of a list of credentials. */

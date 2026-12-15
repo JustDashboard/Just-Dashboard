@@ -38,7 +38,6 @@ import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import { ProductLogo, processProduct, unitProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
-import { StatGrid, StatTile } from "@/components/stat-tile"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -604,51 +603,40 @@ export function ServiceSecurity({
           </EmptyNote>
         ) : (
           <>
-            <StatGrid columns={4} dense data-testid="service-exposure">
-              <StatTile
-                label="Exposure"
-                tone={tone === "danger" ? "danger" : tone === "warning" ? "warning" : "default"}
-                value={
-                  <span
-                    className={cn(
-                      tone === "running" && "text-success",
-                      tone === "warning" && "text-warning",
-                      tone === "danger" && "text-destructive",
-                    )}
-                  >
-                    {score?.toFixed(1)}
-                  </span>
-                }
-                trailing={`of 10 · ${VERDICT_WORDS[security.verdict ?? ""] ?? security.verdict?.toLowerCase() ?? ""}`}
-                meter={score !== undefined ? score * 10 : undefined}
-                meterLabel="Exposure out of 10"
-                hint="lower is better"
-              />
-              <StatTile
-                label="Open"
-                tone={open.length > 0 ? "warning" : "default"}
-                value={open.length}
-                trailing="settings"
-                hint="that would lower it"
-              />
-              <StatTile
-                label="Applied"
-                value={applied.length}
-                trailing="settings"
-                hint="already in place"
-              />
-              <StatTile
-                label="Runs as"
-                value={
-                  <span className="font-mono text-lg">
-                    {p.User || (p.DynamicUser === "yes" ? "dynamic" : "root")}
-                  </span>
-                }
-                hint={
-                  p.NoNewPrivileges === "yes" ? "cannot gain privileges" : "may gain privileges"
-                }
-              />
-            </StatGrid>
+            {/* The score, what would lower it and who it runs as, said as two
+                sentences over the settings they count: they were four
+                `StatTile`s, and a service's page carries no row of tiles
+                (§15 pass 2). The list under them is the detail. */}
+            <div data-testid="service-exposure" className="flex min-w-0 flex-col gap-1">
+              <p className="text-body">
+                Exposure{" "}
+                <span
+                  className={cn(
+                    "numeric font-medium",
+                    tone === "running" && "text-success",
+                    tone === "warning" && "text-warning",
+                    tone === "danger" && "text-destructive",
+                  )}
+                >
+                  {score?.toFixed(1)} of 10
+                </span>
+                , {VERDICT_WORDS[security.verdict ?? ""] ?? security.verdict?.toLowerCase() ?? ""}
+                <span className="text-muted-foreground"> (lower is better)</span>.{" "}
+                <span className={cn("numeric", open.length > 0 && "text-warning")}>
+                  {plural(open.length, "setting")}
+                </span>{" "}
+                would lower it; <span className="numeric">{applied.length}</span>{" "}
+                {applied.length === 1 ? "is" : "are"} already in place.
+              </p>
+              <p className="text-body">
+                Runs as{" "}
+                <span className="font-mono">
+                  {p.User || (p.DynamicUser === "yes" ? "dynamic" : "root")}
+                </span>
+                , and{" "}
+                {p.NoNewPrivileges === "yes" ? "cannot gain privileges" : "may gain privileges"}.
+              </p>
+            </div>
             <ul aria-label="Security settings" className="-mx-2 flex min-w-0 flex-col">
               {shown.map((check) => (
                 <li

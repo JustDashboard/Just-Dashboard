@@ -188,15 +188,13 @@ test("with neither GitHub identity connected the panel says so and each identity
   )
   await expect(page.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0)
 
-  // The App that is not connected is the Credentials page's picture, small:
-  // what would be connected to what, and the state in a word. The CLI is a
-  // terminal with GitHub in its corner — neither is a grey glyph.
-  const app = page.getByRole("group", { name: "GitHub App", exact: true })
-  await expect(app.getByText("Disconnected", { exact: true })).toBeVisible()
-  await expect(app.getByText("This server", { exact: true })).toBeVisible()
+  // The App that is not connected is a row with its state in a word. The CLI
+  // is a terminal with GitHub in its corner — neither is a grey glyph.
   const identities = page.getByRole("list", { name: "GitHub connections" })
-  await expect(identities.getByRole("listitem")).toHaveCount(1)
-  const cli = identities.getByRole("listitem").first()
+  const app = identities.getByRole("listitem").filter({ hasText: "GitHub App" })
+  await expect(app.getByText("Disconnected", { exact: true })).toBeVisible()
+  await expect(identities.getByRole("listitem")).toHaveCount(2)
+  const cli = identities.getByRole("listitem").filter({ hasText: "GitHub CLI" })
   await expect(cli.getByText("Signed out", { exact: true })).toBeVisible()
   await expect(cli.locator("img").first()).toHaveAttribute("src", "/logos/terminal.svg")
   await expect(cli.locator("img").nth(1)).toHaveAttribute("src", "/logos/github.svg")

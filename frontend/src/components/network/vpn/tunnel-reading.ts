@@ -25,6 +25,41 @@ export function tunnelHref(name: string, tab: string = "overview") {
   return tab === "overview" ? path : `${path}?tab=${encodeURIComponent(tab)}`
 }
 
+export const PEER_TABS = ["overview", "traffic", "history"] as const
+export type PeerTab = (typeof PEER_TABS)[number]
+
+/**
+ * The segment that names a peer in its page's address: the number the
+ * dashboard gave it, or for a peer written into the tunnel's file by hand
+ * (which has none) its public key. A key is base64 and never all digits, so
+ * the two cannot be read for each other.
+ */
+export function peerSegment(peer: Pick<WGPeer, "id" | "publicKey">) {
+  return peer.id > 0 ? String(peer.id) : peer.publicKey
+}
+
+/** The peer a page's segment names, among its tunnel's peers. */
+export function findPeer<T extends Pick<WGPeer, "id" | "publicKey">>(
+  peers: T[],
+  segment: string,
+): T | undefined {
+  if (/^\d+$/.test(segment)) {
+    const id = Number(segment)
+    return id > 0 ? peers.find((p) => p.id === id) : undefined
+  }
+  return peers.find((p) => p.publicKey === segment)
+}
+
+/** A peer's own page, on the view asked for. */
+export function peerHref(
+  tunnel: string,
+  peer: Pick<WGPeer, "id" | "publicKey">,
+  tab: string = "overview",
+) {
+  const path = `${tunnelHref(tunnel)}/peers/${encodeURIComponent(peerSegment(peer))}`
+  return tab === "overview" ? path : `${path}?tab=${encodeURIComponent(tab)}`
+}
+
 type Reading = { tone: DotTone; label: string; live?: boolean }
 
 /** A tunnel's state as the dot and words beside its name. */

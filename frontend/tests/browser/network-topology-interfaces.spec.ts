@@ -370,42 +370,102 @@ test("a device's page reads its driver, offloads, error counters and address ori
   )
 })
 
-test("namespaces keep a failed item visible and open as their own network", async ({ page }) => {
-  await mockNetwork(page, [], {
-    overrides: {
-      "/network/namespaces": [
-        ...namespaces,
-        {
-          name: "gone",
-          kind: "container",
-          managed: false,
-          image: "busybox",
-          pid: 99,
-          devices: [],
-          readError: "nsenter: cannot open /proc/99/ns/net: No such file or directory",
-        },
-      ],
-    },
-  })
+const gone = {
+  name: "gone",
+  kind: "container",
+  managed: false,
+  image: "busybox",
+  pid: 99,
+  devices: [],
+  readError: "nsenter: cannot open /proc/99/ns/net: No such file or directory",
+}
+
+test("namespaces keep a failed item visible and open as their own page", async ({ page }) => {
+  await mockNetwork(page, [], { overrides: { "/network/namespaces": [...namespaces, gone] } })
   await page.goto("/network/interfaces")
   await loaded(page)
   await page.getByRole("switch", { name: "Show containers' namespaces" }).click()
-  // The card says its devices are unknown, not that it has none; why is its sheet's.
+  // The card says its devices are unknown, not that it has none; why is its page's.
   await expect(page.getByText("devices unknown")).toBeVisible()
-  await page.getByRole("button", { name: "Inspect gone" }).click()
-  await expect(page.getByRole("dialog").getByText("Its devices could not be read")).toBeVisible()
-  await expect(page.getByRole("dialog").getByText(/nsenter: cannot open/)).toBeVisible()
-  await page.keyboard.press("Escape")
+  await page.getByRole("link", { name: "Inspect gone" }).click()
+  await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/container\/gone$/)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByText("Its devices could not be read")).toBeVisible()
+  await expect(page.getByText(/nsenter: cannot open/)).toBeVisible()
+  await page.getByRole("link", { name: "Interfaces", exact: true }).first().click()
+  await expect(page).toHaveURL(/\/network\/interfaces$/)
 
-  await page.getByRole("button", { name: "Inspect lab" }).click()
-  const sheet = page.getByRole("dialog")
-  await expect(sheet.getByRole("table", { name: "Namespace routes" })).toContainText("default")
-  await expect(sheet.getByText("192.168.50.1").first()).toBeVisible()
-  await sheet.getByLabel("Route to").fill("1.1.1.1")
-  await sheet.getByRole("button", { name: "Ask" }).click()
-  await expect(sheet.getByLabel("Route answer")).toHaveText(
+  await page.getByRole("link", { name: "Inspect lab" }).click()
+  await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/named\/lab$/)
+  const about = page.getByRole("region", { name: "About lab" })
+  await expect(about).toContainText("a named namespace")
+  await expect(about).toContainText("made here")
+  await expect(page.getByText("192.168.50.20/24").first()).toBeVisible()
+  await page.getByRole("tab", { name: /^Routes/ }).click()
+  await expect(page).toHaveURL(/\/namespaces\/named\/lab\?tab=routes$/)
+  await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
+  await page.getByLabel("Route to").fill("1.1.1.1")
+  await page.getByRole("button", { name: "Ask" }).click()
+  await expect(page.getByLabel("Route answer")).toHaveText(
     "Leaves through lab-n via 192.168.50.1, from 192.168.50.20.",
   )
+})
+
+test.describe("a namespace's page", () => {
+  test("has the namespaces as its rail from xl, and walks them with the view kept", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockNetwork(page)
+    await page.goto("/network/interfaces/namespaces/named/lab?tab=routes")
+    const rail = page.getByRole("navigation", { name: "Namespaces" })
+    await expect(rail).toBeVisible()
+    await expect(rail.getByRole("link", { name: "lab", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    // Named ones first, then each container's, as the Interfaces page lists them.
+    const keys = await rail
+      .locator("[data-workspace-item]")
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-workspace-item")))
+    expect(keys).toEqual(["named:lab", "container:postgres", "container:proxy"])
+    const heights = await rail
+      .locator("[data-workspace-item]")
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))
+    expect(new Set(heights).size).toBe(1)
+
+    await page.keyboard.press("Alt+ArrowDown")
+    await expect(page).toHaveURL(/\/namespaces\/container\/postgres\?tab=routes$/)
+    await expect(page.getByRole("region", { name: "About postgres" })).toContainText(
+      "a container's namespace",
+    )
+    await page.getByRole("button", { name: "Previous namespace" }).click()
+    await expect(page).toHaveURL(/\/namespaces\/named\/lab\?tab=routes$/)
+  })
+
+  test("is one pane on a phone, with no rail and nothing scrolled sideways", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockNetwork(page)
+    await page.goto("/network/interfaces/namespaces/container/postgres")
+    await expect(page.getByRole("region", { name: "About postgres" })).toBeVisible()
+    await expect(page.getByRole("navigation", { name: "Namespaces" })).toBeHidden()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
+    await page.getByRole("button", { name: "Next namespace" }).click()
+    await expect(page).toHaveURL(/\/namespaces\/container\/proxy$/)
+  })
+
+  test("says a namespace that is not there, with the way back", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await mockNetwork(page)
+    await page.goto("/network/interfaces/namespaces/named/nowhere")
+    await expect(page.getByText("No namespace named nowhere")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Back to the interfaces" })).toHaveAttribute(
+      "href",
+      "/network/interfaces",
+    )
+  })
 })
 
 test("a later namespaces poll failure keeps the list with a dated retry", async ({ page }) => {
@@ -425,7 +485,7 @@ test("a later namespaces poll failure keeps the list with a dated retry", async 
   const warning = page.getByRole("alert").filter({ hasText: "Showing the last known namespaces" })
   await expect(warning).toBeVisible()
   await expect(warning.getByText("ip netns failed")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Inspect lab" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Inspect lab" })).toBeVisible()
 })
 
 test("a veth hands off to the namespace it leads into and a container's to the investigator", async ({
@@ -456,17 +516,20 @@ test("a veth hands off to the namespace it leads into and a container's to the i
   await expect(away).toContainText("lab-n")
   await expect(away).toContainText("inside lab")
   await away.getByRole("button", { name: "Open namespace lab" }).click()
-  await expect(
-    page.getByRole("dialog").getByRole("table", { name: "Namespace routes" }),
-  ).toBeVisible()
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Open lab-h" })).toBeVisible()
+  // The namespace is a page of its own, and the device that leads into it is a link back.
+  await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/named\/lab$/)
+  await expect(page.getByRole("link", { name: "Open lab-h" })).toHaveAttribute(
+    "href",
+    "/network/interfaces/lab-h",
+  )
 
   const container = await openDevice(page, "veth6e4f828")
   await container.getByRole("button", { name: "More for veth6e4f828" }).click()
   await expect(
     page.getByRole("menuitem", { name: "Investigate a connection from postgres" }),
   ).toHaveAttribute("href", "/network/investigate?container=postgres")
-  await expect(page.getByRole("menuitem", { name: "Open postgres’s namespace" })).toBeVisible()
+  await page.getByRole("menuitem", { name: "Open postgres’s namespace" }).click()
+  await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/container\/postgres$/)
 })
 
 test("a managed bridge reads as a switch and a port's VLAN policy is applied and confirmed", async ({

@@ -386,6 +386,9 @@ test("the rollback dialog's side copy is off by default and, ticked, waits for t
     return page.getByRole("dialog", { name: "Roll back to release #1" })
   }
   let dialog = await open()
+  // The move is said in words, the live release over the one it goes back to,
+  // with no picture of the domains wired to them.
+  await expect(dialog.getByText("Release #1", { exact: true })).toBeVisible()
   const box = dialog.getByRole("checkbox", {
     name: /Also restore the database as of this release into a side copy/,
   })

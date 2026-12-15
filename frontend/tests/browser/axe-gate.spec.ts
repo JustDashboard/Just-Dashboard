@@ -596,8 +596,8 @@ async function serious(page: Page): Promise<Violation[]> {
 }
 
 /**
- * The presses laid over their words (`ChoiceRow`, `RankList`, a wiring
- * picture's node, a `StatButton` tile, a `ReadingLine`, a backup's run) whose
+ * The presses laid over their words (`ChoiceRow`, `RankList`, a `StatButton`
+ * tile, a `ReadingLine`, a backup's run) whose
  * name leaves out the first words they lie over: the thing's own name, as
  * "ens3" is in "ens3 bridge". Axe cannot see these: an empty link has no
  * content to compare its name with, so a row named "Open Traffic" over
@@ -605,12 +605,9 @@ async function serious(page: Page): Promise<Violation[]> {
  * (WCAG 2.5.3). A press is one of these when it is empty, named, and drawn
  * out of the flow over its holder at more than a pixel, and only the words
  * it is drawn over are read, so a form's `sr-only` submit and a rail's edge
- * toggle are not. The rest
- * of the words under a press (a `Tag`, a port) may stay out of its name; the
- * first run may not, and on a wiring node neither may the title after its
- * eyebrow ("Writes to", then "The journal"), which is what tells one node
- * from the next. Words the page does not draw (a phone's half of a
- * responsive pair) are not read.
+ * toggle are not. The rest of the words under a press (a `Tag`, a port) may
+ * stay out of its name; the first run may not. Words the page does not draw
+ * (a phone's half of a responsive pair) are not read.
  */
 async function unspoken(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -629,8 +626,7 @@ async function unspoken(page: Page): Promise<string[]> {
     for (const press of presses) {
       const holder = press.parentElement
       if (!holder) continue
-      const runs: string[] = []
-      const wanted = press.getAttribute("data-slot") === "node-press" ? 2 : 1
+      let first = ""
       const box = press.getBoundingClientRect()
       // Only words the press is drawn over: a rail's edge toggle sits beside
       // the sidebar's words, not on them.
@@ -648,14 +644,11 @@ async function unspoken(page: Page): Promise<string[]> {
         if (press.contains(node) || !node.parentElement?.checkVisibility() || !under(node)) continue
         const text = node.textContent?.trim() ?? ""
         if (words(text).length === 0) continue
-        runs.push(text)
-        if (runs.length === wanted) break
+        first = text
+        break
       }
-      const name = words(press.getAttribute("aria-label") ?? "")
-      const left = runs.filter((run) => !says(name, words(run)))
-      if (left.length > 0) {
-        found.push(`"${press.getAttribute("aria-label")}" over "${left.join('", "')}"`)
-      }
+      const name = press.getAttribute("aria-label") ?? ""
+      if (!says(words(name), words(first))) found.push(`"${name}" over "${first}"`)
     }
     return found
   })

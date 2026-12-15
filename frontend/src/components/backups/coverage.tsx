@@ -269,7 +269,7 @@ function CoverageCard({
 
 /**
  * How much of the server is covered, as the head's count: a reading in words,
- * not a bar that grows (BarReading is retiring, and a reading goes in a
+ * not a bar that grows (BarReading is retired, and a reading goes in a
  * section head's count, standard.md). What only a paused job covers is said
  * after it in the warning ink, and only when there is any.
  */

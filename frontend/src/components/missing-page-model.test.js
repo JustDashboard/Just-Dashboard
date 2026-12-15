@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { addressTail, nearestPage } from "./missing-page-model"
+import { nearestPage } from "./missing-page-model"
 
 const admin = () => true
 const reader = (capability) => capability === "read"
@@ -32,10 +32,4 @@ test("a page the role does not reach is not offered", () => {
   expect(nearestPage("/metrics/alerts/nope", admin)?.href).toBe("/metrics/alerts")
   // Alerts is an administrator's: a reader is offered Metrics above it.
   expect(nearestPage("/metrics/alerts/nope", reader)?.href).toBe("/metrics")
-})
-
-test("the node names the last part of the address, cut where it runs long", () => {
-  expect(addressTail("/metrics/no-such-view")).toBe("/no-such-view")
-  expect(addressTail("/a/" + "x".repeat(40))).toBe("/" + "x".repeat(22) + "…")
-  expect(addressTail("/")).toBe("/")
 })

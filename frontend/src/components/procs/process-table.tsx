@@ -247,7 +247,7 @@ export function automaticFocus(snapshot: Snapshot | undefined): {
  * Then who, over time: `ActivityPicture`, the heaviest workloads stacked
  * against the machine's size, with the one control that picks the resource
  * and so the table's order too (it replaced the Processor / Memory band and
- * the table's ranking chips; `BarReading` is retiring). Its key narrows the
+ * the table's ranking chips; `BarReading` is retired). Its key narrows the
  * table to one workload. Pinning a moment on it puts who was heavy then in
  * the table's place (`MomentWorkloads`), under the Metrics page's moment strip
  * whose one press is back to now; the table stops polling meanwhile, so the

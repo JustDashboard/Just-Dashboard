@@ -66,7 +66,7 @@ function searchHasFocus() {
  *
  * Then the list, which is the page: no band over it and no frame round it.
  * The band of what Docker holds beside what the registries say went, as the
- * Containers page's did (`BarReading` is leaving). What it said is the list's
+ * Containers page's did (`BarReading`, since retired). What it said is the list's
  * now: the registry's answer is a column and a menu in the toolbar, with when
  * the registries were last asked and Check now at the toolbar's end; and what
  * it reclaimed is the toolbar's Reclaim, which names what it gives back and
