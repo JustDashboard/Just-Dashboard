@@ -131,7 +131,7 @@ application's counter since PM2 last reset it, so the one worker crash-looping h
 number — it is the table's first row now, its unstable restarts in red under the count, which
 rises when it moves; and Memory, one figure for all of them, was the band's
 (`components/procs/pm2-band.tsx` (removed), taken out with `BarReading` in #722: the table's columns and its
-foot say it, and the search narrows to an application): the Processes band drawn for PM2 alone, each application —
+foot say it, the toolbar's Order menu ranks by each application's total, and the search narrows to an application): the Processes band drawn for PM2 alone, each application —
 a cluster summed into one — a span of one bar the size of the host beside everything else in
 use, a press narrowing the table to it. Each row's uptime ticks between polls, from a start held
 across them so it never steps back; memory is drawn against the limit PM2 restarts the
@@ -161,7 +161,8 @@ and the most memory on Live's bar the size of the machine, and a third block of 
 the last units to start, stop, finish or fail since the boot settled, each a tick on the last day,
 with its time, a failure saying why on the line and a restart in progress shimmering. Each is a
 bar reading (§10), where they were rows under a `ShareBar` until 0.8.5. A press opens the unit.
-The band went with `BarReading` in #722 (14 Dec 2026): who is busiest is the table's columns, and
+The band went with `BarReading` in #722 (14 Dec 2026): who is busiest is the table's columns and the
+toolbar's Order menu (`busy-order-menu.tsx`, most processor or most memory, at every width), and
 what changed is the line's *N changed in the last day* and each row's state and how long it has
 been in it.
 The figures are systemd's own, read from each unit's cgroup by the list

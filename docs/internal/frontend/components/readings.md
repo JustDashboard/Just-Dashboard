@@ -223,6 +223,10 @@ keeps the signs that change
 a figure ("45%", "×3", "-12", "1.5", "/api"), so "45%" under a title saying "45 MB" stays readable;
 a node of symbols alone ("—") is never hidden. Without a `title` the press wraps them and they are its name.
 
+A row whose press toggles something under the list (Traffic's program and who it talks to) gives
+`pressed`: the press says it with `aria-pressed` and the row keeps the accent wash, as `SplitBar`'s
+picked legend entry does. A row with `href` never takes it.
+
 **Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
 
 ## Sparkline and TileTrend

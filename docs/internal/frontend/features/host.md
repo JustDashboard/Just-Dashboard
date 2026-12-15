@@ -568,7 +568,7 @@ and `docker-network-maturity.spec.ts`
 ## `/packages`
 
 Reading register without summary tiles: the host identity laid out as a project's header, with the
-manager beside the distribution, what is owed as its state, the inventory count and index age as
+manager beside the distribution, what is owed as its state (*Could not read updates* when the update report failed, rather than the inventory's own count), the inventory count and index age as
 facts with the whole inventory's installed size when the manager reports sizes, **Refresh index**
 as its one command and Re-read and the confirmed upgrades behind its menu; no band (the On disk and
 Updates waiting band went with `BarReading` in #722); count-bearing views, drawn while the inventory is
@@ -719,7 +719,7 @@ application runs, the boot hook, the last save and the application count as fact
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
 several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
 memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
-in #722, and the application filter its press set with it), state chips (online, stopped, errored) in the table's head that count and narrow, and a
+in #722, and the application filter its press set with it; who is busiest is the toolbar's Order menu, most processor or most memory by each application's total so a cluster stays together), state chips (online, stopped, errored) in the table's head that count and narrow, and a
 table of every instance — crashing applications first, each drawn as its interpreter, its uptime
 ticking, CPU and memory as figures in aligned columns (memory over the limit PM2 restarts it at,
 where it has one; the short meter each row had is gone, since a meter a row is a bar a row and the
@@ -762,7 +762,7 @@ narrows the table to them, Reload unit files and the shortcuts at its right end,
 started, stopped, finished or failed in the last day since boot as a fact; the band of bar readings
 that drew who was busiest and those changes, `procs/service-band.tsx` (removed), went with `BarReading` in
 #722), then the table, whose head counts active, failed, starting and inactive as state chips and whose toolbar
-has the startup chips; failed units first, each drawn as what it runs with how long it has been in
+has the startup chips and the Order menu (`busy-order-menu.tsx`: failed first, most processor or most memory, at every width); failed units first, each drawn as what it runs with how long it has been in
 its state (up for, failed since and why, its restarts) and its CPU and memory as a figure beside a
 bar, a unit no file defines counted in the footer rather than listed, and new units rising while
 existing units update state in place; clear-failed and enable/disable on a row, and a row opens the
