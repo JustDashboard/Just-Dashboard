@@ -6,6 +6,14 @@
   "Report on the server, not on the container it runs in".
 - Prettier for TS/TSX: no semicolons, double quotes, `printWidth: 100`, trailing commas. Go: standard
   formatting, no extra linter config.
+- **Browser specs wait on a condition, not a clock.** Wait for what a fixed pause stands in for:
+  `expect(...)` on the locator, `expect.poll` on what the mock recorded, `waitForResponse` or
+  `waitForRequest`, `risen(page)` before a box is read, and `stillFrame(page)` (both in
+  `frontend/tests/browser/risen.ts`) before a capture, once what the capture is of has been drawn
+  (`stillFrame` sees the page, not a read still out). `page.waitForTimeout` is kept only where a
+  spec proves a non-event (nothing was sent in the window, the menu stayed closed), is itself the span a
+  reading is taken over (a stillness probe, the window idle frames are counted in), or paces a
+  recording a person watches, and each one says so in a `// Fixed wait…` comment above it.
 - AGPL-3.0 with an additional grant to the owner — read CONTRIBUTING.md before touching licence headers or
   adding dependencies.
 

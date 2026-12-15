@@ -10,7 +10,7 @@ import {
   pulls,
   runs as fixtureRuns,
 } from "./github-repo-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * One GitHub repository's page (`/github/[owner]/[repo]`), against the
@@ -109,6 +109,7 @@ test.describe("the frame", () => {
 
     // Alt+↓ walked the list; nothing walks it now.
     await page.keyboard.press("Alt+ArrowDown")
+    // Fixed wait for a non-event: Alt+ArrowDown walks nowhere.
     await page.waitForTimeout(400)
     await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1$/)
 
@@ -698,8 +699,8 @@ test.describe("the views", () => {
         let seen = await headTops(page)
         for (const read of each.order) {
           await releases[read]()
-          await page.waitForTimeout(150)
-          await risen(page)
+          // What landed is drawn, and the page has come to rest.
+          await stillFrame(page)
           const now = await headTops(page)
           for (const [head, top] of Object.entries(seen)) {
             expect(now[head], `"${head}" after ${read} landed`).toBe(top)
@@ -1710,6 +1711,7 @@ test.describe("the views", () => {
     await page.getByRole("button", { name: /^Deploy/ }).click()
     await expect(list.getByRole("listitem")).toHaveCount(2)
     release()
+    // Fixed wait for a non-event: All's page 2 does not land in Deploy's list.
     await page.waitForTimeout(1_000)
     // Deploy's two runs, not "loading" for good with All's page 2 added to them.
     await expect(list.getByRole("listitem")).toHaveCount(2)
@@ -2444,6 +2446,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(facts).toContainText("still being worked out")
     await expect(facts).toContainText("merges cleanly", { timeout: 10_000 })
     // Once GitHub has said, it is not asked again.
+    // Fixed wait for a non-event: a settled answer is not asked for again.
     await page.waitForTimeout(3_500)
     expect(reads).toBe(2)
   })

@@ -70,6 +70,7 @@ async function evidence(page: Page, name: string, preservePointer = false) {
   if (!preservePointer) await page.mouse.move(0, 0)
   await page.screenshot({ path: join(directory, name), animations: "disabled" })
   // Leave each verified frame visible long enough to review in the recording.
+  // Fixed wait: paces the terminal evidence recording for whoever watches it.
   await page.waitForTimeout(650)
 }
 

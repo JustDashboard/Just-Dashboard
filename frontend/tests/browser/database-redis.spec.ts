@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { stillFrame } from "./risen"
 
 /**
  * Redis — and Valkey, KeyDB, Dragonfly: the key browser, the console and the
@@ -1553,6 +1554,7 @@ test.describe("keys", () => {
     // pick and dismiss a candidate neither apply it nor empty the box.
     await ime.send("Input.imeSetComposition", { text: "sess", selectionStart: 4, selectionEnd: 4 })
     await expect(box).toHaveValue("sess")
+    // Fixed wait for a non-event: a pause past the box's own delay scans nothing mid-word.
     await page.waitForTimeout(900)
     await page.keyboard.press("Enter")
     await page.keyboard.press("Escape")
@@ -2108,6 +2110,7 @@ test.describe("console", () => {
     await expect(page.getByText("The run reached its time")).toBeVisible()
     await expect(page.getByText("2 commands")).toBeVisible()
     // The socket hook reconnects a socket that drops; a run that ended is not one.
+    // Fixed wait for a non-event: a run that ended does not reconnect.
     await page.waitForTimeout(2500)
     expect(opened).toBe(1)
   })
@@ -2612,7 +2615,7 @@ test("the Redis workbenches, state by state @shots", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockRedis(page)
     const shot = async (name: string) => {
-      await page.waitForTimeout(500)
+      await stillFrame(page)
       await page.screenshot({ path: `${shots}/after-redis-${name}-${width}.png` })
     }
     await page.goto(KEYS)

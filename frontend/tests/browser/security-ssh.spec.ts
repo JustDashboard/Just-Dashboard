@@ -1439,6 +1439,8 @@ test("a pressed section stays marked where its scroll stops at the foot", async 
   await entry(page, "Forwarding").click()
   await expect.poll(() => atFoot(page)).toBe(true)
   expect(await fromTop(page, "ssh-section-forwarding")).toBeGreaterThan(96)
+  // Fixed wait for a non-event: the place in the outline does not move off Forwarding once the
+  // scroll has ended.
   await page.waitForTimeout(300)
   await expect(entry(page, "Forwarding")).toHaveAttribute("aria-current", "location")
   await expect(entry(page, "Connect through it")).not.toHaveAttribute("aria-current", "location")

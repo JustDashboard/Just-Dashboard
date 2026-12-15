@@ -17,7 +17,7 @@ import {
   type Mutation,
 } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 
 /**
@@ -71,7 +71,7 @@ test.describe("screenshots", () => {
 
       const shoot = async (page: import("@playwright/test").Page, name: string) => {
         await loaded(page)
-        await page.waitForTimeout(1500)
+        await stillFrame(page)
         await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
         for (let part = 1; part <= 8; part++) {
           const moved = await page.locator("[data-slot=page]").evaluate((element) => {
@@ -85,7 +85,7 @@ test.describe("screenshots", () => {
             return true
           })
           if (!moved) break
-          await page.waitForTimeout(300)
+          await stillFrame(page)
           await page.screenshot({ path: `${dir}/${name}-${width}-scroll-${part}.png` })
         }
       }
@@ -709,6 +709,7 @@ for (const width of [1280, 2000]) {
     const asked = page.waitForRequest((request) => request.url().endsWith("/fail2ban/sshd/policy"))
     statusOut()
     await asked
+    // Fixed wait for a non-event: the view keeps waiting as one block.
     await page.waitForTimeout(500)
     await expect(view(page).getByRole("status")).toContainText("Reading sshd")
     await expect(view(page).locator("[data-slot=panel-header]")).toHaveCount(0)
@@ -750,6 +751,7 @@ test("a jail's Overview lets go of a policy that does not answer", async ({ page
   const asked = page.waitForRequest((request) => request.url().endsWith("/fail2ban/sshd/policy"))
   await page.goto("/security/intrusion/jails/sshd")
   await asked
+  // Fixed wait for a non-event: the view keeps waiting as one block.
   await page.waitForTimeout(500)
   await expect(view(page).getByRole("status")).toContainText("Reading sshd")
   await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
@@ -794,6 +796,7 @@ test("a jail's Overview waits for the reader's own address", async ({ page }) =>
   )
   await page.goto("/security/intrusion/jails/sshd")
   await policy
+  // Fixed wait for a non-event: the view keeps waiting as one block.
   await page.waitForTimeout(500)
   await expect(view(page).getByRole("status")).toContainText("Reading sshd")
   await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)
@@ -1782,6 +1785,7 @@ test("a jail's page says nothing about its bans until fail2ban has answered", as
   await page.goto("/security/intrusion/jails/sshd")
   // The Overview waits as one block until what needs attention is known.
   await expect(view(page).getByRole("status")).toContainText("Reading sshd")
+  // Fixed wait for a non-event: nobody is said to be free while the status is unread.
   await page.waitForTimeout(800)
   await expect(page.getByText("Nobody is banned right now.")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Banned now" })).toHaveCount(0)

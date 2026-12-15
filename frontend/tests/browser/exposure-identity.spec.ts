@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, user } from "./host-fixture"
 import { exposure, mockOverview } from "./overview-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * How the dashboard is reached, on the two pages that say it: the Security
@@ -46,14 +46,22 @@ for (const width of [390, 1280]) {
     )
     await page.route("**/api/v1/auth/session", (route) => json(route, user))
     const release = await holdExposure(page)
+    // Every read but the held exposure, until it has been answered.
+    const open = new Set<string>()
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/v1/")) open.add(request.url())
+    })
+    const done = (request: { url(): string }) => open.delete(request.url())
+    page.on("requestfinished", done)
+    page.on("requestfailed", done)
     await page.goto("/security")
     const line = page.locator("[data-slot=page] > [data-slot=host-identity]")
     await expect(line.locator("[data-slot=skeleton]").first()).toBeVisible()
     const under = page.locator("[data-slot=page] > [data-slot=host-identity] + *")
     await expect(under).toBeVisible()
-    // The other reads have been refused, and drawn as that, by now.
-    await page.waitForTimeout(1500)
-    await risen(page)
+    // The other reads have been refused, and drawn as that.
+    await expect.poll(() => [...open].filter((url) => !url.includes("/exposure"))).toEqual([])
+    await stillFrame(page)
     const measure = async () => {
       const [a, b] = await Promise.all([line.boundingBox(), under.boundingBox()])
       return { line: Math.round(a!.height), under: Math.round(b!.y) }
