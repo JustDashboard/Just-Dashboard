@@ -796,6 +796,21 @@ test("the backup schedule keeps its state and next run beside its action", async
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 })
 
+test("a schedule that could not be read says so, not that dumps are taken by hand", async ({
+  page,
+}) => {
+  await mockOperate(page, {
+    answers: {
+      "GET /backups/": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+    },
+  })
+  await visit(page, "/databases/1/backups")
+  const lines = page.locator("[data-slot=dumps-lines]")
+  await expect(lines).toContainText("Could not be read")
+  await expect(lines).not.toContainText("Reading…")
+  await expect(lines).not.toContainText("Dumps are taken by hand")
+})
+
 test("a dump is begun with the options chosen, shown in place, and followed to its end", async ({
   page,
 }) => {

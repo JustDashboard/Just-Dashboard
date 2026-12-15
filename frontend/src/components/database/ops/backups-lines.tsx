@@ -58,7 +58,9 @@ export function DumpsLines({
       <ReadingLine
         mark={<ReadingMark glyph={Clock} />}
         name="Schedule"
-        hint={schedule ? undefined : "Dumps are taken by hand"}
+        // Only a read that found no job may say dumps are taken by hand: while
+        // the jobs are read, or when they could not be, nobody knows.
+        hint={scheduleRead && !schedule ? "Dumps are taken by hand" : undefined}
         action={
           <Link
             href={`/backups/new?database=${id}`}
