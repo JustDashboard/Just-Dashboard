@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { bindingFamily, parseBinding, publishedPathHref } from "./published-binding"
+import { bindingFamily, parseBinding, publishedPathHref, publishes } from "./published-binding"
 
 test("a binding's family is IPv6 when Docker says so or its address is one", () => {
   expect(bindingFamily("0.0.0.0")).toBe("inet")
@@ -18,4 +18,15 @@ test("a published port's path page is named by protocol, port and family, and re
   for (const bad of ["tcp-0", "tcp-70000", "icmp-1", "tcp-80-ipv4", "8080", ""]) {
     expect(parseBinding(bad), bad).toBeUndefined()
   }
+})
+
+test("a path page reads a port only while the container publishes it", () => {
+  const ports = [
+    { privatePort: 80, publicPort: 8080, type: "tcp" },
+    { privatePort: 53, type: "udp" },
+  ]
+  expect(publishes(ports, { hostPort: 8080, protocol: "tcp" })).toBe(true)
+  expect(publishes(ports, { hostPort: 8080, protocol: "udp" })).toBe(false)
+  expect(publishes(ports, { hostPort: 53, protocol: "udp" })).toBe(false)
+  expect(publishes(undefined, { hostPort: 8080, protocol: "tcp" })).toBe(false)
 })

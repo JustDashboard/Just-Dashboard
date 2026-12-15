@@ -5,7 +5,7 @@ import { useParams } from "next/navigation"
 import { Route } from "@/components/icons"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { get } from "@/lib/api"
+import { ApiError, get } from "@/lib/api"
 import { decodeSegment } from "@/lib/route-params"
 import type { ContainerDetail } from "@/lib/types"
 import type { PathResult } from "@/lib/network/investigator-types"
@@ -17,7 +17,7 @@ import { imageProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, NeedsAdmin } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { parseBinding, type PublishedBinding } from "./published-binding"
+import { parseBinding, publishes, type PublishedBinding } from "./published-binding"
 
 /**
  * The inbound path to one published port — Docker's publication and NAT,
@@ -96,25 +96,51 @@ export function PublishedPathPage() {
         />
       </Page>
     )
-  if (!binding)
+  // A container that is gone, or one that no longer publishes the port, is
+  // said as not there with the way back: a path read for it can only fail.
+  const gone = detail.error instanceof ApiError && detail.error.status === 404
+  const missing = !binding
+    ? {
+        title: `No published port named ${port || "that"}`,
+        description:
+          "A path is read for a port the container publishes, by its protocol and number.",
+      }
+    : gone
+      ? {
+          title: `No container ${id.slice(0, 12)}`,
+          description: "It was removed, or the link names one this server never had.",
+          back: { href: "/docker/containers", label: "Back to the containers" },
+        }
+      : detail.data && !publishes(detail.data.ports, binding)
+        ? {
+            title: `${name} does not publish ${port}`,
+            description:
+              "The port was unpublished when the container was made again, or it is stopped and publishes nothing now.",
+          }
+        : undefined
+  if (missing)
     return (
       <Page>
-        <PageContext back={back} title={title} />
+        <PageContext
+          back={gone ? { href: "/docker/containers", label: "Containers" } : back}
+          title={title}
+        />
         <EmptyState
           icon={Route}
-          title={`No published port named ${port || "that"}`}
-          description="A path is read for a port the container publishes, by its protocol and number."
+          title={missing.title}
+          description={missing.description}
           action={
             <Link
-              href={back.href}
+              href={missing.back?.href ?? back.href}
               className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
             >
-              Back to {name}
+              {missing.back?.label ?? `Back to ${name}`}
             </Link>
           }
         />
       </Page>
     )
+  if (!binding) return null
   return (
     <Page rise>
       <PageContext back={back} title={title} />
@@ -134,7 +160,12 @@ export function PublishedPathPage() {
         }
       />
       <div className="max-w-4xl">
-        <PublishedPathReport container={id} binding={binding} />
+        {/* Read once the container is known to publish it, or could not be read. */}
+        {detail.data || detail.error ? (
+          <PublishedPathReport container={id} binding={binding} />
+        ) : (
+          <LoadingRows rows={3} />
+        )}
       </div>
     </Page>
   )

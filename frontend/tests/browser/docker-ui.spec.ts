@@ -2176,6 +2176,38 @@ test("an administrator traces a published port's path from outside, layer by lay
   await expect(page.getByRole("link", { name: /^Trace the path/ })).toHaveCount(0)
 })
 
+test("a path page for a port or a container that is not there says so, with the way back", async ({
+  page,
+}) => {
+  await mockDocker(page)
+  await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) => json(route, detail))
+  await page.route("**/api/v1/docker/containers/gone", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "no such container" } }),
+    }),
+  )
+  let traced = 0
+  await page.route("**/api/v1/docker/containers/*/published/*", (route) => {
+    traced += 1
+    return route.fulfill({ status: 500, body: "{}" })
+  })
+  // A port the container does not publish is not read.
+  await page.goto(`/docker/containers/${detail.id}/published/udp-9999`)
+  await expect(page.getByText("does not publish 9999/udp")).toBeVisible()
+  await expect(page.getByRole("link", { name: /^Back to / })).toHaveAttribute(
+    "href",
+    `/docker/containers/${detail.id}`,
+  )
+  // Nor is a port of a container that is gone.
+  await page.goto("/docker/containers/gone/published/tcp-443")
+  await expect(page.getByText("No container gone")).toBeVisible()
+  await page.getByRole("link", { name: "Back to the containers" }).click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  expect(traced).toBe(0)
+})
+
 test("unavailable and invalid container tabs fall back to a working overview", async ({ page }) => {
   await mockDocker(page)
   await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) =>

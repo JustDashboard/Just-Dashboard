@@ -36,3 +36,17 @@ export function parseBinding(segment: string): PublishedBinding | undefined {
   if (hostPort < 1 || hostPort > 65535) return undefined
   return { protocol: match[1], hostPort, family: match[3] ? "inet6" : "inet" }
 }
+
+/**
+ * Whether a container publishes the binding a path page names. Its family is
+ * left out: Docker lists a port bound in both families once on some versions,
+ * and the path read says which family answered.
+ */
+export function publishes(
+  ports: readonly { publicPort?: number; type: string }[] | undefined,
+  binding: Pick<PublishedBinding, "hostPort" | "protocol">,
+) {
+  return (ports ?? []).some(
+    (port) => port.publicPort === binding.hostPort && port.type === binding.protocol,
+  )
+}
