@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { Eye, EyeOff } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -9,7 +10,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { CODE, ShellWords } from "@/components/code"
 import { CopyValue } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
-import { InfoTip } from "@/components/form"
+
 import { LoadingRows } from "@/components/loading"
 import { PaneHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
@@ -172,10 +173,10 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
                 label={
                   <span className="inline-flex items-center gap-1.5">
                     Volumes
-                    <InfoTip label="What happens to these paths">
+                    <Explain label="What happens to these paths">
                       Without a volume mounted there, Docker creates an unnamed one: the data
                       survives, under a name nobody will recognise later.
-                    </InfoTip>
+                    </Explain>
                   </span>
                 }
               >
@@ -305,10 +306,10 @@ function Names({ detail }: { detail: ImageDetail }) {
             label={
               <span className="inline-flex items-center gap-1.5">
                 Digests
-                <InfoTip label="What a digest is for">
+                <Explain label="What a digest is for">
                   Using one of these in place of the tag pins the reference: it then names one exact
                   image and cannot move.
-                </InfoTip>
+                </Explain>
               </span>
             }
           >
@@ -379,7 +380,7 @@ function Kinds({ detail }: { detail: ImageDetail }) {
       {kinds.map((kind) => (
         <span key={kind.key} className="inline-flex items-center gap-1.5">
           {kind.word}
-          <InfoTip label={kind.label}>{kind.why}</InfoTip>
+          <Explain label={kind.label}>{kind.why}</Explain>
         </span>
       ))}
     </span>

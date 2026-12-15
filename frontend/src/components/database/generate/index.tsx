@@ -14,7 +14,7 @@ import { Explain } from "@/components/explain"
 import { LanguageMark } from "@/components/language-icon"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { hasProductLogo, ProductLogo } from "@/components/product-logo"
-import { EmptyState, Notice } from "@/components/state"
+import { ErrorState, EmptyState, Notice } from "@/components/state"
 import { LoadingRows, Sweep } from "@/components/loading"
 import { ViewTabs } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
@@ -26,7 +26,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { CodeView, EngineMark, SectionFrame } from "@/components/database/kit"
 import { SchemaChips } from "@/components/database/kit/schema-chips"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
   countsLine,
@@ -269,7 +269,7 @@ export function Generate() {
     return (
       <SectionFrame section="generate">
         {catalogue.error ? (
-          <ReadError error={catalogue.error} onRetry={catalogue.refresh} />
+          <ErrorState retryable error={catalogue.error} onRetry={catalogue.refresh} />
         ) : (
           <GenerateSilhouette />
         )}
@@ -615,7 +615,7 @@ function Output({
   const at = Math.min(file, Math.max(0, files.length - 1))
   const current = files[at]
 
-  if (error) return <ReadError error={error} onRetry={onRetry} />
+  if (error) return <ErrorState retryable error={error} onRetry={onRetry} />
   if (!result || !current) {
     return writing ? (
       <div role="status" aria-label="Writing the files" className="space-y-3">

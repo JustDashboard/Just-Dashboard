@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { InOut } from "@/components/in-out"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -8,7 +9,7 @@ import { Cpu } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, plural, rate } from "@/lib/format"
 import type { ContainerTraffic, ProcessTraffic } from "@/lib/types"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { LiveBytes } from "@/components/live-figure"
@@ -103,13 +104,13 @@ export function TrafficWorkloads({
           range={range}
         />
       </div>
-      <NetworkReadWarning
+      <StaleNotice
         error={programs.error && programs.data ? programs.error : undefined}
         refresh={programs.refresh}
         lastSuccess={programs.lastSuccess}
         reading="program traffic"
       />
-      <NetworkReadWarning
+      <StaleNotice
         error={containers.error && containers.data ? containers.error : undefined}
         refresh={containers.refresh}
         lastSuccess={containers.lastSuccess}

@@ -1,12 +1,12 @@
 "use client"
 
-import type { Dispatch, SetStateAction } from "react"
+import { createElement, type Dispatch, type SetStateAction } from "react"
 import { notify } from "@/lib/toast"
 import { ApiError, get, post } from "@/lib/api"
 import { plural, truncateMiddle } from "@/lib/format"
 import type { FileEntry, FileListing } from "@/lib/types"
 import type { useConfirm } from "@/components/confirm-dialog"
-import type { usePrompt } from "@/components/files/prompt-dialog"
+import type { usePrompt } from "@/components/prompt-dialog"
 import type { HeldClip } from "@/components/files/os-clipboard"
 import { inspectUpload } from "@/components/files/upload-plan"
 import type { ConflictPolicy, useConflicts } from "@/components/files/conflict-dialog"
@@ -201,12 +201,15 @@ export function useFileOperations(ctx: OperationsContext) {
     }
   }
 
+  const pathHint = (value: string) =>
+    createElement("span", { className: "font-mono break-all" }, joinPath(path ?? "/", value || "…"))
+
   const rename = (entry: FileEntry) =>
     prompt({
       title: `Rename ${entry.name}`,
       label: "New name",
       initial: entry.name,
-      confirmLabel: "Rename",
+      verb: "Rename",
       selectBasename: true,
       validate: (v) =>
         v.includes("/")
@@ -214,8 +217,8 @@ export function useFileOperations(ctx: OperationsContext) {
           : v !== entry.name && names.has(v)
             ? "Something here already has that name."
             : undefined,
-      hint: (v) => joinPath(path ?? "/", v || "…"),
-      submit: async (name) => {
+      hint: pathHint,
+      onSubmit: async (name) => {
         if (name === entry.name) return
         const to = joinPath(path ?? "/", name)
         const answer = await post<ReplaceResult>("/files/move", { from: entry.path, to })
@@ -287,16 +290,17 @@ export function useFileOperations(ctx: OperationsContext) {
   const newFolder = () =>
     prompt({
       title: "New folder",
+      label: "Name",
       placeholder: "Folder name",
-      confirmLabel: "Create",
+      verb: "Create",
       validate: (v) =>
         v.includes("/")
           ? "A name cannot contain a slash."
           : names.has(v)
             ? "Something here already has that name."
             : undefined,
-      hint: (v) => joinPath(path ?? "/", v || "…"),
-      submit: async (name) => {
+      hint: pathHint,
+      onSubmit: async (name) => {
         await post("/files/mkdir", { path: joinPath(path ?? "/", name) })
         notify.success(`Created ${name}`)
         reload()
@@ -306,16 +310,17 @@ export function useFileOperations(ctx: OperationsContext) {
   const newFile = () =>
     prompt({
       title: "New file",
+      label: "Name",
       placeholder: "File name",
-      confirmLabel: "Create",
+      verb: "Create",
       validate: (v) =>
         v.includes("/")
           ? "A name cannot contain a slash."
           : names.has(v)
             ? "Something here already has that name."
             : undefined,
-      hint: (v) => joinPath(path ?? "/", v || "…"),
-      submit: async (name) => {
+      hint: pathHint,
+      onSubmit: async (name) => {
         await post("/files/touch", { path: joinPath(path ?? "/", name) })
         notify.success(`Created ${name}`)
         reload()
@@ -330,11 +335,15 @@ export function useFileOperations(ctx: OperationsContext) {
       title: "Fetch a link",
       label: "Link",
       placeholder: "https://example.com/release.tar.gz",
-      confirmLabel: "Fetch",
+      verb: "Fetch",
       validate: (v) =>
         /^https?:\/\/\S+$/i.test(v.trim()) ? undefined : "A link starts with http:// or https://.",
-      hint: () => `The server downloads it into ${path ?? "/"}`,
-      submit: async (url) => {
+      hint: createElement(
+        "span",
+        { className: "font-mono break-all" },
+        `The server downloads it into ${path ?? "/"}`,
+      ),
+      onSubmit: async (url) => {
         await uploads.fetchLink(path ?? "/", url.trim())
       },
     })

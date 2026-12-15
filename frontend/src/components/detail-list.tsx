@@ -2,48 +2,6 @@
 
 import { createContext, useContext } from "react"
 import { cn } from "@/lib/utils"
-import { FormFact, FormFacts } from "@/components/form"
-
-/**
- * One figure with its name, said inline as "label value".
- *
- * It was an eyebrow over a figure, which is a tile in all but its border: a
- * fifth way to say one fact beside `FormFact`, `Detail`, `StatTile` and
- * `HostFact`. It now draws as `FormFact`, the inline label and value, so a
- * strip of them reads as a line of words (D4).
- *
- * @deprecated use `FormFacts` and `FormFact`; WP-39 bans this.
- */
-export function Metric({
-  label,
-  value,
-  hint,
-  className,
-}: {
-  label: React.ReactNode
-  value: React.ReactNode
-  hint?: React.ReactNode
-  className?: string
-}) {
-  return (
-    <span className={cn("inline-flex min-w-0 items-baseline gap-1.5", className)}>
-      <FormFact label={label}>
-        <span className="numeric">{value}</span>
-      </FormFact>
-      {hint && <span className="truncate">{hint}</span>}
-    </span>
-  )
-}
-
-/**
- * A run of `Metric`s, as a line of facts that wraps between them.
- *
- * @deprecated use `FormFacts`; WP-39 bans this.
- */
-export function MetricStrip({ className, ...props }: React.ComponentProps<"div">) {
-  return <FormFacts className={cn("text-xs", className)} {...props} />
-}
-
 type Size = "xs" | "body"
 
 const SizeContext = createContext<Size>("xs")

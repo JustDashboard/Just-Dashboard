@@ -9,7 +9,7 @@ import type { Series } from "@/components/metrics/metric-chart"
 import { Detail, DetailList } from "@/components/detail-list"
 import { RowLink } from "@/components/row-link"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import {
   Table,
@@ -25,7 +25,6 @@ import { NameMark } from "@/components/database/kit/marks"
 import type { MongoDatabase, MongoServer } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
 import { countScale, micros, perSecond } from "@/components/database/redis/performance/samples"
-import { ReadError } from "@/components/database/kit/read-error"
 
 // Module constants: `ChartPanel` is memoised on its props, and a series or a
 // formatter made fresh each render would redraw every chart on every sample.
@@ -333,7 +332,12 @@ export function OverviewView({
         <PanelHeader title="Databases on this server" />
         <PanelBody flush className="group-data-[plain]/panel:-mx-4">
           {databases.error && !databases.data ? (
-            <ReadError error={databases.error} onRetry={databases.refresh} className="my-3" />
+            <ErrorState
+              retryable
+              error={databases.error}
+              onRetry={databases.refresh}
+              className="my-3"
+            />
           ) : !databases.data ? (
             <LoadingRows rows={4} className="py-3" />
           ) : databases.data.length === 0 ? (

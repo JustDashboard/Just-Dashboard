@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Tabs as TabsPrimitive } from "radix-ui"
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useHubSession } from "@/components/network/hub-session"
 import { DNSLog } from "@/components/network/dns/dns-log"
 import { engineHref } from "@/components/network/dns/engine-views"
@@ -259,7 +260,8 @@ export function DNSPage() {
           menu={<VerbMenu verbs={verbs} label="DNS actions" />}
         />
         {data && (
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={dns.error}
             refresh={dns.refresh}
             lastSuccess={dns.lastSuccess}

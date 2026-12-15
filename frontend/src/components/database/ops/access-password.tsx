@@ -1,16 +1,12 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useId, useState } from "react"
 import { Key } from "@/components/icons"
 import { errorMessage, put } from "@/lib/api"
 import { FormFact, FormNote } from "@/components/form"
 import { accountDsn, accountKey } from "@/components/database/ops/access-model"
-import {
-  AccountMark,
-  AccountName,
-  SecretField,
-  SecretShown,
-} from "@/components/database/ops/access-parts"
+import { AccountMark, AccountName, SecretShown } from "@/components/database/ops/access-parts"
 import type { DbRole, DbRoleAltered } from "@/components/database/ops/access-types"
 import { generatePassword } from "@/lib/password"
 import { TaskDialog } from "@/components/database/ops/settings-dialog"

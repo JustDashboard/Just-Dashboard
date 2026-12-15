@@ -1,6 +1,6 @@
 "use client"
 
-import { InfoTip } from "@/components/form"
+import { Explain } from "@/components/explain"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { EmptyNote, Notice } from "@/components/state"
@@ -66,11 +66,11 @@ export function DriftRepairs({
           <>
             {/* What the plan does is the head's tip, not a sentence under it. */}
             {plan.items.length > 0 && (
-              <InfoTip label="What this plan applies">
+              <Explain label="What this plan applies">
                 {plan.executable
                   ? "Boot files and owned admission rules can be applied one by one; the rest are proposals."
                   : "This plan applies nothing: it proposes owned resources and leaves foreign ones alone."}
-              </InfoTip>
+              </Explain>
             )}
             {plan.excluded.length > 0 && (
               <Popover>
@@ -204,7 +204,7 @@ function RepairRow({
           tone={item.executable ? "running" : "stopped"}
           label={item.executable ? "Can apply" : "Review only"}
         />
-        {item.blocker && <InfoTip label={`Why ${name} is review only`}>{item.blocker}</InfoTip>}
+        {item.blocker && <Explain label={`Why ${name} is review only`}>{item.blocker}</Explain>}
       </p>
     </li>
   )

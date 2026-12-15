@@ -1,8 +1,9 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useSyncExternalStore } from "react"
 import { cn } from "@/lib/utils"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Switch } from "@/components/ui/switch"
 
@@ -74,11 +75,11 @@ export function ReconnectGuardSwitch({ className }: { className?: string }) {
         />
         <span className="truncate">Confirm managed changes after reconnecting</span>
       </label>
-      <InfoTip label="What confirming after reconnecting does">
+      <Explain label="What confirming after reconnecting does">
         A managed network change is applied for 90 seconds first. If this session comes back through
         it and confirms, it is kept; if not, the host restores the settings it had before. Off, a
         change is saved as it is applied.
-      </InfoTip>
+      </Explain>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { TONE_DOT } from "@/components/tone"
 import { cn } from "@/lib/utils"
 import {
   egressDuration,
@@ -21,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { DOT } from "@/components/network/egress/marks"
+
 import { egressAdvice } from "@/components/network/egress/reading"
 
 /** The strip holds at most this many samples, however long the loss window. */
@@ -126,7 +127,7 @@ function MemberRow({
       {/* Takes the width the readings leave, and the reason gives way first. */}
       <TableCell className="w-full max-w-0">
         <span className="flex min-w-0 items-center gap-2" title={reason}>
-          <Status tone={DOT[state.tone]} label={state.label} />
+          <Status tone={TONE_DOT[state.tone]} label={state.label} />
           {reason && <span className="truncate text-hint text-muted-foreground">{reason}</span>}
         </span>
       </TableCell>
@@ -169,7 +170,7 @@ function MemberItem({
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate text-body font-medium">{member.name}</span>
         <CarryingTag group={group} member={member} />
-        <Status tone={DOT[state.tone]} label={state.label} />
+        <Status tone={TONE_DOT[state.tone]} label={state.label} />
         <span className="ml-auto shrink-0">
           <SampleStrip points={member.history.slice(-Math.min(samples, 16))} />
         </span>

@@ -1,5 +1,6 @@
 "use client"
 
+import { SecretField } from "@/components/secret-field"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
 import {
@@ -12,7 +13,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { SecretField } from "@/components/database/ops/access-parts"
+
 import { generatePassword } from "@/lib/password"
 import { Segments } from "@/components/segments"
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody } from "@/components/flow"

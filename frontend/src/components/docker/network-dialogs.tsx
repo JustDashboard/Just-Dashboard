@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
 import { notify } from "@/lib/toast"
 import { del, errorMessage, get, post } from "@/lib/api"
@@ -12,7 +13,7 @@ import {
   type NetworkPruneResult,
 } from "@/lib/docker-networks"
 import { usePoll } from "@/hooks/use-poll"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { FormNote } from "@/components/form"
@@ -156,7 +157,7 @@ export function AttachDialog({
     >
       <div className="space-y-3">
         {candidates.data && (
-          <NetworkReadWarning
+          <StaleNotice
             error={candidates.error}
             refresh={candidates.refresh}
             lastSuccess={candidates.lastSuccess}

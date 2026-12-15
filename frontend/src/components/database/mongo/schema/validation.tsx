@@ -9,7 +9,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { CodeEditor } from "@/components/code-editor"
 import { Segments } from "@/components/segments"
 import { Field, FieldCheck, FieldChecks, FormFact, FormFacts } from "@/components/form"
-import { EmptyState, Notice } from "@/components/state"
+import { ErrorState, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { useUnloadGuard } from "@/components/database/data/guard"
@@ -32,7 +32,7 @@ import type {
   MongoValidationLevel,
 } from "@/components/database/mongo/types"
 import type { Workbench } from "@/components/database/mongo/workbench"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 const LEVEL_HINT: Record<MongoValidationLevel, string> = {
@@ -167,7 +167,7 @@ export function ValidationView({ mongo, catalog, collection: info, confirm }: Wo
     )
   }
   if (poll.error && !stored) {
-    return <ReadError error={poll.error} onRetry={poll.refresh} className="m-4" />
+    return <ErrorState retryable error={poll.error} onRetry={poll.refresh} className="m-4" />
   }
   if (!draft || !saved) return <LoadingRows rows={8} className="p-4" />
 

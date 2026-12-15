@@ -1,5 +1,6 @@
 "use client"
 
+import { ROLE_NAME } from "@/components/account/role"
 import Link from "next/link"
 import { Key } from "@/components/icons"
 import { describeClient, keyProduct, networkOf } from "@/lib/clients"
@@ -11,7 +12,6 @@ import { Row, RowList, RowsSkeleton } from "@/components/row-list"
 import { Section } from "@/components/section"
 import { activeNow, usableKeys } from "@/components/account/access"
 import { SessionState, keyHint } from "@/components/account/marks"
-import { ROLE_NAME } from "@/components/account/capabilities"
 
 /** How many rows each list shows before it counts the rest. */
 const SHOWN = 4

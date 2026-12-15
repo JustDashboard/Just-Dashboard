@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import type { BackupJob, BackupRun } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceRow } from "@/components/choice-row"
-import { OutcomeStrip } from "@/components/outcome-strip"
+import { RunStrip } from "@/components/outcome-strip"
 import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { VerbActions, type Verb } from "@/components/verbs"
@@ -108,7 +108,15 @@ export function JobCard({
     </span>
   )
   const last = <LastRun job={job} />
-  const strip = <RunStrip runs={runs.data?.runs} />
+  const strip = (
+    <RunStrip
+      items={(runs.data?.runs ?? []).map((run) => ({
+        key: String(run.id),
+        tone: run.status === "success" ? "success" : run.status === "failed" ? "danger" : "running",
+        title: `${run.status} · ${relativeTime(run.startedAt)}${run.sizeBytes ? ` · ${bytes(run.sizeBytes)}` : ""}`,
+      }))}
+    />
+  )
 
   return (
     <ChoiceRow
@@ -243,26 +251,6 @@ export function LastRun({ job }: { job: BackupJob }) {
           ? "running now"
           : `${status === "success" ? "backed up" : "failed"} ${relativeTime(startedAt)}`
       }
-    />
-  )
-}
-
-/**
- * The job's recent runs as the shared outcome strip, oldest first. The API
- * answers newest first, which is the order a list reads; a strip reads left to
- * right into the present.
- */
-export function RunStrip({ runs }: { runs: BackupRun[] | undefined }) {
-  if (!runs) return null
-  const ordered = [...runs].reverse()
-  return (
-    <OutcomeStrip
-      label={`Last ${plural(ordered.length, "run")}: ${ordered.filter((r) => r.status === "failed").length} failed`}
-      items={ordered.map((run) => ({
-        key: String(run.id),
-        tone: run.status === "success" ? "success" : run.status === "failed" ? "danger" : "running",
-        title: `${run.status} · ${relativeTime(run.startedAt)}${run.sizeBytes ? ` · ${bytes(run.sizeBytes)}` : ""}`,
-      }))}
     />
   )
 }

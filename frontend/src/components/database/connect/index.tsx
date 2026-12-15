@@ -7,7 +7,7 @@ import { FlowHeader, FlowSteps } from "@/components/flow"
 import { Page } from "@/components/page"
 import { ProductLogos } from "@/components/product-logo"
 import { EmptyState } from "@/components/state"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { ConnectExisting } from "@/components/database/connect/connect-form"
 import { FoundHere } from "@/components/database/connect/found"
@@ -104,33 +104,32 @@ export function AddDatabase() {
           runs to the screen's edge with each way under its short name, so
           all three are in view; it still scrolls on a screen narrower than
           that. */}
-      <div
-        role="group"
-        aria-label="Where the database is"
+      <ViewTabs
+        mode="buttons"
+        size="lg"
+        label="Where the database is"
         className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline max-sm:-mx-5 max-sm:px-5 [&::-webkit-scrollbar]:hidden"
-      >
-        {MODES.map((option) => (
-          <button
-            key={option.key}
-            type="button"
-            aria-pressed={mode === option.key}
-            onClick={() => {
-              setWorking(false)
-              address.set({ mode: option.key, engine: null, key: null })
-            }}
-            className={tabClasses(mode === option.key, "h-11")}
-          >
-            <option.icon
-              aria-hidden
-              className={
-                mode === option.key ? "size-3.5 text-brand" : "size-3.5 text-muted-foreground"
-              }
-            />
-            <span className="max-sm:hidden">{option.label}</span>
-            <span className="sm:hidden">{option.short}</span>
-          </button>
-        ))}
-      </div>
+        value={mode}
+        onValueChange={(next) => {
+          setWorking(false)
+          address.set({ mode: next, engine: null, key: null })
+        }}
+        views={MODES.map((option) => ({
+          key: option.key,
+          label: (
+            <>
+              <option.icon
+                aria-hidden
+                className={
+                  mode === option.key ? "size-3.5 text-brand" : "size-3.5 text-muted-foreground"
+                }
+              />
+              <span className="max-sm:hidden">{option.label}</span>
+              <span className="sm:hidden">{option.short}</span>
+            </>
+          ),
+        }))}
+      />
       <div className="min-w-0 xl:min-h-0 xl:flex-1">
         {mode === "start" && (
           <StartNew

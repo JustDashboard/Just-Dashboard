@@ -1,11 +1,12 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import Link from "next/link"
 import { bytes, plural } from "@/lib/format"
 import type { NetworkFlowEdge, NetworkTopologyFlows } from "@/lib/types"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, Notice } from "@/components/state"
-import { InfoTip } from "@/components/form"
+
 import { Tag } from "@/components/tag"
 
 export type FlowNode = { label: string; href?: string }
@@ -44,10 +45,10 @@ export function FlowPaths({
         }
         actions={
           flows.state === "ok" && !flows.accounting && shown.length > 0 ? (
-            <InfoTip label="What the counts are">
+            <Explain label="What the counts are">
               Counts are flows open at the moment of reading; the kernel is not counting their bytes
               (net.netfilter.nf_conntrack_acct is off).
-            </InfoTip>
+            </Explain>
           ) : undefined
         }
       />

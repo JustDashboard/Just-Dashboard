@@ -6,7 +6,6 @@ import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { InitialsMark } from "@/components/user-avatar"
 import { FormNote } from "@/components/form"
-import { SecretField as SharedSecretField } from "@/components/secret-field"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { nameHue } from "@/components/database/home/kinds"
@@ -44,9 +43,6 @@ export function AccountName({
  * under the row's centre and makes the line a pixel taller than its 24.
  */
 export const ACCOUNT_TITLE = "text-title max-sm:block max-sm:truncate"
-
-/** @deprecated use `SecretField` from `@/components/secret-field`. */
-export const SecretField = SharedSecretField
 
 /**
  * How a program connects as one account: the string in the shapes the

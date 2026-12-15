@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useId, useState } from "react"
 import { Check, Copy, Plus, Trash } from "@/components/icons"
 import { del, errorMessage, put } from "@/lib/api"
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
-import { Field, FieldRow, FormFact, FormNote, InfoTip } from "@/components/form"
+import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ErrorState, Notice } from "@/components/state"
@@ -588,11 +589,11 @@ function AddressesSection({ pooler }: { pooler: DbPooler }) {
           ) : (
             "Published on this server only"
           )}
-          <InfoTip label="Why it is published there">
+          <Explain label="Why it is published there">
             {anywhere
               ? "The pooler is published on every interface because the database was opened to anywhere under Network. Restricting it there brings the pooler back to this server."
               : "Opening the database to anywhere under Network moves the pooler with it; nothing else does. A database that refuses unencrypted connections keeps its pooler on this server."}
-          </InfoTip>
+          </Explain>
         </span>
       }
     >

@@ -293,22 +293,6 @@ export function FieldCheck({ met, children }: { met: boolean; children: React.Re
   )
 }
 
-/**
- * The ⓘ a `Field` draws for its `info`, for a label a form lays out itself —
- * or a fact outside a form, which names what it explains in `label`.
- *
- * @deprecated use `Explain` from `@/components/explain`, which this now is.
- */
-export function InfoTip({
-  label = "What this setting does",
-  children,
-}: {
-  label?: string
-  children: React.ReactNode
-}) {
-  return <Explain label={label}>{children}</Explain>
-}
-
 /** Two or three fields on one line; one under another on a phone. */
 export function FieldRow({
   columns = 2,

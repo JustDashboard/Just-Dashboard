@@ -7,7 +7,7 @@ import { useMemoryState } from "@/lib/view-state"
 import { RankList, type RankItem } from "@/components/rank-list"
 import { Segments } from "@/components/segments"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyState } from "@/components/state"
+import { ErrorState, EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { EngineMark } from "@/components/database/kit"
@@ -17,7 +17,7 @@ import { TypeComposition } from "@/components/database/redis/composition"
 import { DbPicker } from "@/components/database/redis/db-picker"
 import { KindMark, kindLabel, sizeOf } from "@/components/database/redis/kinds"
 import { Fig, FigureLine } from "@/components/database/ops/performance-words"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { ttlWord } from "@/components/database/redis/ttl"
 import type { RedisAnalysis, RedisAnalysisGroup } from "@/components/database/redis/types"
 import type { Redis } from "@/components/database/redis/use-redis"
@@ -96,7 +96,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
   if (!result) {
     return (
       <div className="space-y-4">
-        {error && <ReadError error={error} onRetry={() => void analyse()} />}
+        {error && <ErrorState retryable error={error} onRetry={() => void analyse()} />}
         <EmptyState
           mark={<EngineMark engine={engine} />}
           title={running ? "Measuring the keys" : `db${db ?? ""} has not been analysed`}
@@ -241,7 +241,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
         </FigureLine>
         {controls}
       </div>
-      {error && <ReadError error={error} onRetry={() => void analyse()} />}
+      {error && <ErrorState retryable error={error} onRetry={() => void analyse()} />}
 
       <Panel plain>
         <PanelHeader title="By type" />

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useState } from "react"
 import { get } from "@/lib/api"
 import type { NetworkPath, NetworkRouting } from "@/lib/types"
@@ -7,7 +8,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Cross, SettingsSliders } from "@/components/icons"
-import { Field, InfoTip } from "@/components/form"
+import { Field } from "@/components/form"
 import { SearchInput } from "@/components/search-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -239,10 +240,10 @@ export function AnswerLine({
             )}
           </span>{" "}
           <span aria-hidden>·</span> <span>the kernel&rsquo;s answer</span>{" "}
-          <InfoTip label="What the answer proves">
+          <Explain label="What the answer proves">
             The route the kernel would pick now. Nothing was sent, so it does not prove a connection
             succeeds.
-          </InfoTip>
+          </Explain>
         </>
       )}
     </p>
@@ -290,13 +291,13 @@ function Replies({ routing, family }: { routing: NetworkRouting; family: RouteFa
                   ? "table from the kernel, rule not named"
                   : "inferred from the routes"}
             </span>{" "}
-            <InfoTip label="How the highlight was decided">
+            <Explain label="How the highlight was decided">
               {highlight.basis === "kernel"
                 ? "The lit table is the one the kernel reports answering your replies; the lit rule is the one the evaluated rules reach it by."
                 : highlight.basis === "table"
                   ? `The lit table is the kernel's answer for your replies; the rule is not named: ${highlight.reason ?? "the model could not decide it"}${highlight.candidates.length ? ` Rules looking up that table: ${highlight.candidates.join(", ")}.` : ""}`
                   : "Highlights infer which rule may answer your replies; they do not evaluate every policy selector."}
-            </InfoTip>
+            </Explain>
           </>
         )
       )}

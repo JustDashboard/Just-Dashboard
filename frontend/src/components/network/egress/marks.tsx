@@ -3,11 +3,8 @@
 import type { EgressGroup } from "@/lib/network/egress"
 import { Lifebuoy } from "@/components/icons"
 import { StateMark } from "@/components/product-logo"
-import { TEXT_TONE, TONE_DOT, type DotTone, type Tone } from "@/components/tone"
+import { TEXT_TONE, TONE_DOT, type Tone } from "@/components/tone"
 import { egressCarrying } from "@/components/network/egress/reading"
-
-/** @deprecated use `TONE_DOT` from `components/tone`. */
-export const DOT: Record<Tone, DotTone> = TONE_DOT
 
 /**
  * A carrying state's word colour: the status dot's own, so a group that is

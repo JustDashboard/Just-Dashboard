@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import {
   flowBytes,
   flowCounter,
@@ -9,7 +10,7 @@ import {
   type ObserverQuality,
 } from "@/lib/network/flows"
 import { Panel, PanelHeader, PanelBody } from "@/components/panel"
-import { Disclosure, InfoTip } from "@/components/form"
+import { Disclosure } from "@/components/form"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { UTCTime } from "@/components/network/flows/marks"
@@ -85,11 +86,11 @@ export function KernelObserverPanel({
         title="Kernel packet observer"
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <InfoTip label="What the observer does">
+            <Explain label="What the observer does">
               Explicit opt-in observes TCP and UDP transport payload at the declared cgroup hooks.
               Observed byte subtotals remain separate from sampled TCP counters. Opening this page,
               enabling ordinary history and restarting the dashboard do not attach the observer.
-            </InfoTip>
+            </Explain>
             <Status
               tone={stale ? "warning" : reading.tone}
               label={stale ? "Last known observer state" : reading.label}

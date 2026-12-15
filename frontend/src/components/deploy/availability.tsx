@@ -1,12 +1,13 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useState } from "react"
 import { get } from "@/lib/api"
 import { dayAt, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { AvailabilityDay, DeploymentAvailability } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -89,13 +90,13 @@ export function Availability({
                 record since <span className="numeric">{timestamp(data.recordSince)}</span>
               </span>
             )}
-            <InfoTip label="How availability is worked out">
+            <Explain label="How availability is worked out">
               The share of the time the live release was running and healthy, from each
               release&apos;s activation and retirement and the container events the dashboard keeps:
               an exit, an OOM kill, a pause or a failing health check counts as down until the
               container comes back, and so does a stop. Time before the record began is not counted
               either way.
-            </InfoTip>
+            </Explain>
           </>
         }
       />

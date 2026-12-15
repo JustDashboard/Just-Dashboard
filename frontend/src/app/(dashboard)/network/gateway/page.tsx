@@ -1,7 +1,9 @@
 "use client"
 
+import { Explain } from "@/components/explain"
+import { StaleNotice } from "@/components/stale"
 import { Fact, FactLine } from "@/components/fact-line"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { useAuth } from "@/hooks/use-auth"
 import { useCallback, useEffect, useState } from "react"
 import { Plus, RefreshClockwise, Router, Wrench } from "@/components/icons"
@@ -16,7 +18,7 @@ import type {
 } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Section } from "@/components/section"
@@ -199,7 +201,8 @@ export default function NetworkGatewayPage() {
         menu={<VerbMenu verbs={verbs} label="Gateway actions" />}
       />
       {view && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={gateway.error}
           refresh={gateway.refresh}
           lastSuccess={gateway.lastSuccess}
@@ -360,13 +363,13 @@ function Carried({
             {since && ` · ${compactCount(all)} since ${calendarDate(since)}`}
           </span>
           {view?.counters && view.loaded && (
-            <InfoTip label="About these counters">
+            <Explain label="About these counters">
               Live counters belong to table generation {view.counters.generation}
               {view.counters.observedAt
                 ? `, last recorded ${relativeTime(view.counters.observedAt)}`
                 : ", not yet recorded"}
               . Totals carry across reloads. {view.counters.gap}
-            </InfoTip>
+            </Explain>
           )}
         </>
       )}

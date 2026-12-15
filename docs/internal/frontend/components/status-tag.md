@@ -177,6 +177,11 @@ it ended. The caller writes the strip's `label` ("Last 14 runs: 2 failed"). Each
 was in its `title`. A running attempt is the brand blue, because it has no outcome yet. One that
 ended without an answer (cancelled, superseded) is a quiet grey.
 
+`RunStrip` takes newest-first `items` from a backup job or deployment history. Give each item
+a key, tone and title. It draws the same squares oldest first, counts danger outcomes in the
+accessible label, and draws nothing for an empty list. Other histories supply their own label
+to `OutcomeStrip` directly.
+
 ## The phone
 
 None of these change on a phone. Tag's text is 11px, on a phone as on a desk. A row's state

@@ -1,5 +1,7 @@
 "use client"
 
+import { splitImage } from "@/components/docker/container"
+import { diffCounts } from "@/lib/line-diff"
 import {
   ArrowRight,
   CheckCircle,
@@ -32,7 +34,7 @@ import {
 import { ComposeDiff, ServiceLabel } from "@/components/docker/stack-diff"
 import { DiffCount } from "@/components/diff-count"
 import { bucketTone, type ServiceReading } from "@/components/docker/stack-service-readings"
-import { composeFileLabel, diffCounts, splitImage } from "@/components/docker/stack-views"
+import { composeFileLabel } from "@/components/docker/stack-views"
 
 type Kind = ServiceChange["change"]
 
@@ -434,21 +436,21 @@ function Why({ change }: { change: ServiceChange }) {
  */
 function ImageCell({ change, reading }: { change: ServiceChange; reading?: ServiceReading }) {
   if (change.imageBefore && change.imageAfter) {
-    const before = splitImage(change.imageBefore)
-    const after = splitImage(change.imageAfter)
+    const [beforeRepo, beforeTag = "latest"] = splitImage(change.imageBefore)
+    const [afterRepo, afterTag = "latest"] = splitImage(change.imageAfter)
     const title = `${change.imageBefore} → ${change.imageAfter}`
-    if (before.repo === after.repo) {
+    if (beforeRepo === afterRepo) {
       return (
         <span
           className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
           title={title}
         >
-          <span className="min-w-0 shrink-[2] truncate">{after.repo}</span>
+          <span className="min-w-0 shrink-[2] truncate">{afterRepo}</span>
           <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 max-md:hidden">
-            {before.tag}
+            {beforeTag}
           </span>
           <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
-          <span className="shrink-0 text-success">{after.tag}</span>
+          <span className="shrink-0 text-success">{afterTag}</span>
         </span>
       )
     }

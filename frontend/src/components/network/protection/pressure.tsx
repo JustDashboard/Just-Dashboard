@@ -1,11 +1,12 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo } from "react"
 import { relativeTime } from "@/lib/format"
 import type { Conntrack, PressureCount, ProtectionPressure } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 import { Warning } from "@/components/icons"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { ErrorState, Notice } from "@/components/state"
@@ -147,7 +148,7 @@ export function ConnectionTable({
               <span>{b.unreplied.toLocaleString()} never answered</span>
               <span>{b.assured.toLocaleString()} assured</span>
               <span>read {relativeTime(pressure.checkedAt)}</span>
-              <InfoTip label="How the table is read">{pressure.basis}</InfoTip>
+              <Explain label="How the table is read">{pressure.basis}</Explain>
             </>
           ) : (
             <Skeleton className="h-3 w-72 max-w-full" />

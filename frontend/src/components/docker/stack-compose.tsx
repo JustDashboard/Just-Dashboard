@@ -1,5 +1,6 @@
 "use client"
 
+import { diffCounts } from "@/lib/line-diff"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CodeBracket, ListUnordered } from "@/components/icons"
 import { ApiError, get, post, put } from "@/lib/api"
@@ -21,7 +22,6 @@ import { ComposeDiff, ServiceLabel } from "@/components/docker/stack-diff"
 import { bucketTone, type ServiceReading } from "@/components/docker/stack-service-readings"
 import {
   composeOutline,
-  diffCounts,
   errorLine,
   lineDiff,
   outlineAt,

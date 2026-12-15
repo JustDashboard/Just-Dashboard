@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import { get, post } from "@/lib/api"
 import { useAuth } from "@/hooks/use-auth"
@@ -25,7 +26,7 @@ import { Page, PageContext } from "@/components/page"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Button } from "@/components/ui/button"
 import { RefreshClockwise } from "@/components/icons"
@@ -229,7 +230,7 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
           </>
         }
       />
-      <NetworkReadWarning
+      <StaleNotice
         error={read.error}
         refresh={read.refresh}
         lastSuccess={read.lastSuccess}

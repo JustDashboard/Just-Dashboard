@@ -1,10 +1,11 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import Link from "next/link"
 import { Fact } from "@/components/fact-line"
 import { Key, Play, SecureConnection, Warning } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
-import { InfoTip } from "@/components/form"
+
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -81,11 +82,11 @@ export function SSHIdentity({
             <Fact>
               <span className="inline-flex items-center gap-1 align-top">
                 read from the file
-                <InfoTip label="Why the file was read">
+                <Explain label="Why the file was read">
                   sshd would not print its configuration, so these are the values in{" "}
                   <span className="font-mono">{config.configFile ?? "sshd_config"}</span>, with
                   sshd&rsquo;s defaults for what it leaves out.
-                </InfoTip>
+                </Explain>
               </span>
             </Fact>
           )}

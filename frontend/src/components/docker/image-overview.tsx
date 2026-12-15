@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import Link from "next/link"
 import { Globe } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
@@ -23,7 +24,7 @@ import {
   sourceReading,
   verbHue,
 } from "@/components/docker/image-page-model"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelHeader } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, hostProduct } from "@/components/product-logo"
 import { RankList } from "@/components/rank-list"
@@ -202,10 +203,10 @@ function Origin({
     return (
       <span className="inline-flex items-center gap-1.5 text-muted-foreground">
         None: a rebuild or a pull took its name
-        <InfoTip label="What an untagged image is">
+        <Explain label="What an untagged image is">
           Every tag this image had moved to a newer one, so nothing refers to it by name. It is
           reached only by its id, and a cleanup removes it first.
-        </InfoTip>
+        </Explain>
       </span>
     )
   }
@@ -213,10 +214,10 @@ function Origin({
     return (
       <span className="inline-flex items-center gap-1.5">
         None: built on this server
-        <InfoTip label="What built here means">
+        <Explain label="What built here means">
           No registry holds a copy to pull back, so removing it means building it again from its
           source.
-        </InfoTip>
+        </Explain>
       </span>
     )
   }

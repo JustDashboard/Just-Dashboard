@@ -1,7 +1,8 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { Bridge, Globe, Hash, Layers, Plus, Trash, type Icon } from "@/components/icons"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { EmptyState } from "@/components/state"
@@ -68,11 +69,11 @@ export function IPAMPools({
         }
         actions={
           <span className="flex items-center gap-3">
-            <InfoTip label="How the blocks are counted">
+            <Explain label="How the blocks are counted">
               Counts are exact. A block both planned and observed is counted once as unavailable.
               Free blocks are free within readable evidence; coverage gaps can hide additional
               allocations.
-            </InfoTip>
+            </Explain>
             {canCreate && (loading || pools.length > 0) && (
               <Button size="sm" variant="outline" onClick={onCreate}>
                 <Plus className="size-3.5" />

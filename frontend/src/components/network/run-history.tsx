@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -21,7 +22,6 @@ import {
   readDiagnosticHistory,
   type DiagnosticRun,
 } from "@/lib/network/diagnostics"
-import { NetworkReadWarning } from "./read-warning"
 
 /**
  * Every retained run of exactly this request, oldest first, with its outcome
@@ -44,7 +44,7 @@ export function RunHistory({ run }: { run: DiagnosticRun }) {
   const keys = history.data ? historyKeys(history.data) : []
   return (
     <section aria-label="Run history" className="min-w-0 space-y-3">
-      <NetworkReadWarning
+      <StaleNotice
         error={history.data ? history.error : undefined}
         refresh={history.refresh}
         lastSuccess={history.lastSuccess}

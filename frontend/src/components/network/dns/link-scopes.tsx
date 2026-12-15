@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useLayoutEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -19,7 +20,7 @@ import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { encryptionOf } from "@/components/network/dns/resolvers"
 import {
   splitDNSDraft,
@@ -205,7 +206,7 @@ function SplitDNSEditor({ device, onApplied }: { device: string; onApplied: () =
   }
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <NetworkReadWarning
+      <StaleNotice
         error={profile.error}
         refresh={profile.refresh}
         lastSuccess={profile.lastSuccess}

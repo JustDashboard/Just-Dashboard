@@ -810,7 +810,7 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   focus to the terminal instead of its trigger; the new pane takes focus when its socket attaches.
 - The control-key row under the emulator is a run of monospace words on the footer strip, not framed
   keycaps.
-- `workspace-tools.tsx` is the Files/Git companion. Its header is two section tabs (`tabClasses`, the
+- `workspace-tools.tsx` is the Files/Git companion. Its header is two section tabs (`ViewControl`, the
   brand underline, no glyphs) that **split the strip between them** — each `flex-1`, label centred —
   with the changed-file count beside "Git". Two small words at the left edge of a 336px column read as
   a label rather than as the panel's switch. Under that, the Files half is a

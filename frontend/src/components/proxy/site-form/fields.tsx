@@ -1,8 +1,9 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { createContext, useContext } from "react"
 import type { Container, Listener } from "@/lib/types"
-import { Field as FormField, FormSection, InfoTip } from "@/components/form"
+import { Field as FormField, FormSection } from "@/components/form"
 import { ListField as SharedListField } from "@/components/list-field"
 import {
   Select,
@@ -59,7 +60,7 @@ export function Part({
   const named = hint ? (
     <span className="inline-flex items-center gap-1.5">
       {title}
-      <InfoTip label={`About ${title.toLowerCase()}`}>{hint}</InfoTip>
+      <Explain label={`About ${title.toLowerCase()}`}>{hint}</Explain>
     </span>
   ) : (
     title
@@ -72,10 +73,8 @@ export function Part({
  * Single values, added one at a time: the shared `ListField`, with the
  * form's rule for the sentence that says what it is for (`Field`'s `tip`):
  * under it in the sheet, behind the ⓘ in Settings.
- *
- * @deprecated outside this form, import `ListField` from `@/components/list-field`.
  */
-export function ListField({ hint, ...props }: React.ComponentProps<typeof SharedListField>) {
+export function SiteListField({ hint, ...props }: React.ComponentProps<typeof SharedListField>) {
   const page = useContext(PageLayout)
   if (page) return <SharedListField {...props} info={props.info ?? hint} />
   return <SharedListField {...props} hint={hint} />

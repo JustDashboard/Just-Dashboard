@@ -1,7 +1,8 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { ArrowRight, Download } from "@/components/icons"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyNote } from "@/components/state"
@@ -98,10 +99,10 @@ export function FlowsTable({
               </span>
             )}
             {truncated && (
-              <InfoTip label="About the cap">
+              <Explain label="About the cap">
                 The period has more matching rows. These figures cover only the rows below; narrow
                 the peer or container filter. Exports have separate row and byte caps.
-              </InfoTip>
+              </Explain>
             )}
             <Button
               size="sm"
@@ -324,11 +325,11 @@ export function FlowsTable({
                 } received`}
                 basis={`Rows without gap counts: sent ${observed.txGaps.unknown}, received ${observed.rxGaps.unknown}`}
               />
-              <InfoTip label="What the kernel subtotals leave out">
+              <Explain label="What the kernel subtotals leave out">
                 Subtotals include only retained events with known transport payload lengths; they
                 are not complete host bandwidth or billing. The two channels are never added
                 together.
-              </InfoTip>
+              </Explain>
             </span>
           )}
         </PanelFooter>

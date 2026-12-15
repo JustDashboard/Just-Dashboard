@@ -1,5 +1,6 @@
 "use client"
 
+import { InOut } from "@/components/in-out"
 import Link from "next/link"
 import { Box } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -15,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { RatePair } from "@/components/network/rate-pair"
+
 import { cores } from "@/components/procs/shared"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
@@ -968,7 +969,7 @@ function NetworkCell({
     return <p className="text-right text-hint text-muted-foreground">host network</p>
   }
   if (!net) return <Dash />
-  return <RatePair rx={net.rx} tx={net.tx} className="justify-end" />
+  return <InOut unit="rate" layout="stacked" rx={net.rx} tx={net.tx} className="justify-end" />
 }
 
 function Dash({ title }: { title?: string }) {

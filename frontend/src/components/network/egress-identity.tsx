@@ -1,7 +1,8 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import type { NetworkEgressIdentity } from "@/lib/types"
-import { InfoTip } from "@/components/form"
+
 import { Globe } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -55,7 +56,7 @@ function WayOut({ id }: { id: NetworkEgressIdentity }) {
       <div className="min-w-0 flex-1">
         <p className="eyebrow flex items-center gap-1.5">
           {family}
-          {about && <InfoTip label={`About the ${family} way out`}>{about}</InfoTip>}
+          {about && <Explain label={`About the ${family} way out`}>{about}</Explain>}
         </p>
         <p className="text-body leading-snug font-medium [overflow-wrap:anywhere]">
           {id.device ? (

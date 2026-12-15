@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -33,7 +34,7 @@ import { useViewState } from "@/lib/view-state"
 import { toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 import { ItemRail } from "./item-rail"
-import { NetworkReadWarning } from "./read-warning"
+
 import { useRunActions } from "./run-actions"
 import { RunComparison } from "./run-comparison"
 import { RunHistory } from "./run-history"
@@ -269,7 +270,7 @@ function RunMain({
       setTab={setTab}
       header={header}
       warning={
-        <NetworkReadWarning
+        <StaleNotice
           error={poll.error}
           refresh={poll.refresh}
           lastSuccess={poll.lastSuccess}

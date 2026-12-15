@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -36,14 +37,14 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { ExcalidrawGlyph } from "@/components/boards/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { Page, PageContext } from "@/components/page"
-import { tabClasses } from "@/components/tabs"
+import { ViewControl } from "@/components/tabs"
 import { ProductLogo } from "@/components/product-logo"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { FormSections, InfoTip } from "@/components/form"
+import { FormSections } from "@/components/form"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Button } from "@/components/ui/button"
 import { SpotlightBorder } from "@/components/ui/spotlight-border"
@@ -244,24 +245,22 @@ export function AssistantPage() {
         )}
       >
         {can("service.control") && (
-          <Link
-            href="/assistant"
-            replace
-            aria-current={chatting ? "page" : undefined}
-            className={tabClasses(chatting, "h-10")}
-          >
-            <Sparkles className="size-3.5" />
-            Chat
-          </Link>
+          <ViewControl selected={chatting} size="md">
+            <Link href="/assistant" replace aria-current={chatting ? "page" : undefined}>
+              <Sparkles className="size-3.5" />
+              Chat
+            </Link>
+          </ViewControl>
         )}
-        <Link
-          href="/assistant?view=settings"
-          replace
-          aria-current={!chatting ? "page" : undefined}
-          className={tabClasses(!chatting, "h-10")}
-        >
-          Settings
-        </Link>
+        <ViewControl selected={!chatting} size="md">
+          <Link
+            href="/assistant?view=settings"
+            replace
+            aria-current={!chatting ? "page" : undefined}
+          >
+            Settings
+          </Link>
+        </ViewControl>
       </nav>
       {chatting ? (
         <ServerChat settings={settings} />
@@ -504,7 +503,7 @@ function AssistantSettingsView({
           <SettingSection
             title="Default mode"
             state={`Conversations start on ${MODE_LABEL[mode]}`}
-            status={<InfoTip label="What holds in every mode">{MODES_NOTE}</InfoTip>}
+            status={<Explain label="What holds in every mode">{MODES_NOTE}</Explain>}
           >
             <ChoiceGrid role="group" aria-label="Default mode">
               {MODES.map(({ mode: option, icon }, index) => (

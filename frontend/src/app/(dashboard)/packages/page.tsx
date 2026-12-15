@@ -39,7 +39,7 @@ import { platformProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -458,36 +458,36 @@ function PackagesPage({ asked }: { asked: string | null }) {
               the brand underline says where you are, and the label stays
               ink. It is drawn while the inventory is still out, so the views
               land under a strip that is already there. */}
-            <nav
-              aria-label="Package views"
+            <ViewTabs
+              mode="navigation"
+              size="md"
+              label="Package views"
               className="flex gap-1 overflow-x-auto border-b border-hairline"
-            >
-              {VIEWS.map((entry) => (
-                <button
-                  key={entry.key}
-                  type="button"
-                  aria-pressed={view === entry.key}
-                  onClick={() => choose(entry.key)}
-                  className={tabClasses(view === entry.key, "h-10")}
-                >
-                  {entry.label}
-                  {data && (entry.key === "updates" || entry.key === "installed") && (
-                    <span
-                      className={cn(
-                        "numeric text-hint font-medium",
-                        entry.key === "updates" && securityCount > 0
-                          ? "text-warning"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {entry.key === "installed"
-                        ? data.packages.length.toLocaleString()
-                        : upgradeCount}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
+              value={view}
+              onValueChange={choose}
+              views={VIEWS.map((entry) => ({
+                key: entry.key,
+                label: (
+                  <>
+                    {entry.label}
+                    {data && (entry.key === "updates" || entry.key === "installed") && (
+                      <span
+                        className={cn(
+                          "numeric text-hint font-medium",
+                          entry.key === "updates" && securityCount > 0
+                            ? "text-warning"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {entry.key === "installed"
+                          ? data.packages.length.toLocaleString()
+                          : upgradeCount}
+                      </span>
+                    )}
+                  </>
+                ),
+              }))}
+            />
 
             {!data && <LoadingPanel />}
 

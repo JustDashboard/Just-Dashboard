@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Tabs as TabsPrimitive } from "radix-ui"
@@ -25,7 +26,7 @@ import { Tabs } from "@/components/ui/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
 import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { ArchivedTunnels } from "@/components/network/vpn/archive"
 import { usePeers } from "@/components/network/vpn/peers"
 import { WireGuardSetup } from "@/components/network/vpn/setup"
@@ -166,7 +167,8 @@ function NetworkVPNContent() {
         <div className="flex min-w-0 flex-col gap-5">
           <Identity vpn={data} failed={failed} headscale={headscale} onRefresh={vpn.refresh} />
           {data && (
-            <NetworkReadWarning
+            <StaleNotice
+              reading="network state"
               error={vpn.error}
               refresh={vpn.refresh}
               lastSuccess={vpn.lastSuccess}

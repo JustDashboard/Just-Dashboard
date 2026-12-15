@@ -19,7 +19,7 @@ import { Globe } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import type { LogWindow } from "@/components/logs/service-logs"
 import { Pane } from "@/components/panel"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import type { ChartMarker } from "@/components/deploy/request-chart"
 import { RequestLines } from "@/components/deploy/request-lines"
@@ -131,19 +131,18 @@ export function RecordColumn({
     >
       <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
         <div className="flex shrink-0 items-center pr-1">{leading}</div>
-        <nav aria-label="Log mode" className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
-          {(["requests", "insights"] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={view === id}
-              className={tabClasses(view === id, "h-10")}
-              onClick={() => onViewChange(id)}
-            >
-              {VIEW_LABEL[id]}
-            </button>
-          ))}
-        </nav>
+        <ViewTabs
+          mode="navigation"
+          size="md"
+          label="Log mode"
+          className="flex min-w-0 flex-1 items-stretch overflow-x-auto"
+          value={view}
+          onValueChange={onViewChange}
+          views={(["requests", "insights"] as const).map((id) => ({
+            key: id,
+            label: VIEW_LABEL[id],
+          }))}
+        />
       </div>
       <RecordRequests
         record={record}

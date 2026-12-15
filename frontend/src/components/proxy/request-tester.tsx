@@ -19,7 +19,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { ErrorState, Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Status, type Verdict } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewControl } from "@/components/tabs"
 import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
 import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
@@ -80,27 +80,21 @@ export function TLSTools({ current }: { current: "report" | "fleet" | "request" 
   const href = (query: URLSearchParams) => (query.size ? `/proxy/tls?${query}` : "/proxy/tls")
   return (
     <nav aria-label="TLS tools" className="flex min-w-0 gap-1 border-b border-hairline">
-      <Link
-        href={href(report)}
-        aria-current={current === "report" ? "page" : undefined}
-        className={tabClasses(current === "report", "h-10")}
-      >
-        Live report
-      </Link>
-      <Link
-        href="/proxy/tls?view=fleet"
-        aria-current={current === "fleet" ? "page" : undefined}
-        className={tabClasses(current === "fleet", "h-10")}
-      >
-        Every site
-      </Link>
-      <Link
-        href={href(request)}
-        aria-current={current === "request" ? "page" : undefined}
-        className={tabClasses(current === "request", "h-10")}
-      >
-        Request tester
-      </Link>
+      <ViewControl selected={current === "report"} size="md">
+        <Link href={href(report)} aria-current={current === "report" ? "page" : undefined}>
+          Live report
+        </Link>
+      </ViewControl>
+      <ViewControl selected={current === "fleet"} size="md">
+        <Link href="/proxy/tls?view=fleet" aria-current={current === "fleet" ? "page" : undefined}>
+          Every site
+        </Link>
+      </ViewControl>
+      <ViewControl selected={current === "request"} size="md">
+        <Link href={href(request)} aria-current={current === "request" ? "page" : undefined}>
+          Request tester
+        </Link>
+      </ViewControl>
     </nav>
   )
 }

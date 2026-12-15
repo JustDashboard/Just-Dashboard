@@ -13,7 +13,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Field, Part, ListField } from "@/components/proxy/site-form/fields"
+import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 /** GET /proxy/access-lists/, as far as the form reads it. */
 type AccessListNames = { lists: { name: string }[] }
@@ -44,7 +44,7 @@ export function AccessSection({
     <Part title="Who may reach it">
       {spec.kind !== "redirect" && <SingleSignOn spec={spec} set={set} />}
       {spec.forwardAuth && spec.kind !== "redirect" ? (
-        <ListField
+        <SiteListField
           id="site-allow"
           label="Allow only these"
           placeholder="10.0.0.0/8"
@@ -297,7 +297,7 @@ function AddressesAndPassword({
         </FormNote>
       ) : (
         <>
-          <ListField
+          <SiteListField
             id="site-allow"
             label="Allow only these"
             placeholder="10.0.0.0/8"
@@ -305,7 +305,7 @@ function AddressesAndPassword({
             onChange={(v) => set("allowFrom", v)}
             hint="Filling this in refuses everything else. Include however you reach the site yourself."
           />
-          <ListField
+          <SiteListField
             id="site-deny"
             label="Deny"
             placeholder="203.0.113.0/24"

@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useRef, useState, useSyncExternalStore } from "react"
 import {
   Check,
@@ -23,7 +24,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useCopy } from "@/hooks/use-copy"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, FormNote, InfoTip } from "@/components/form"
+import { Field, FormNote } from "@/components/form"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
@@ -270,10 +271,10 @@ function CallExample() {
         title="Call the API"
         actions={
           <span className="flex items-center gap-2">
-            <InfoTip label="How a key is sent">
+            <Explain label="How a key is sent">
               Send the key as a bearer token on any request; this one answers what the Overview
               shows.
-            </InfoTip>
+            </Explain>
             <Button size="xs" variant="outline" onClick={() => void copy(curlExample(origin))}>
               {copied ? <Check /> : <Copy />}
               {copied ? "Copied" : "Copy"}
@@ -668,12 +669,12 @@ export function ApiKeysView({
                   title="Revoked or expired"
                   actions={
                     <span className="flex items-center gap-3">
-                      <InfoTip label="What these keys are">
+                      <Explain label="What these keys are">
                         These keys cannot authenticate.{" "}
                         {can("system.admin")
                           ? "Delete record removes an entry here; its audit trail is kept."
                           : "An administrator can delete inactive records; their audit trail is kept."}
-                      </InfoTip>
+                      </Explain>
                       <span className="numeric text-hint text-muted-foreground">
                         {query.trim() || mine
                           ? `${inactive.length} of ${plural(spent.length, "key")}`

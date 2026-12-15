@@ -16,7 +16,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { EmptyState, Notice } from "@/components/state"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -680,19 +680,18 @@ function Result({
     <>
       <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline">
         <h3 className="text-body font-medium">Result</h3>
-        <div role="group" aria-label="Result views" className="flex gap-1 self-stretch">
-          {(["list", "json", "table"] as const).map((entry) => (
-            <button
-              key={entry}
-              type="button"
-              aria-pressed={view === entry}
-              onClick={() => onView(entry)}
-              className={tabClasses(view === entry, "h-9")}
-            >
-              {entry === "list" ? "List" : entry === "json" ? "JSON" : "Table"}
-            </button>
-          ))}
-        </div>
+        <ViewTabs
+          mode="buttons"
+          size="sm"
+          label="Result views"
+          className="flex gap-1 self-stretch"
+          value={view}
+          onValueChange={onView}
+          views={(["list", "json", "table"] as const).map((entry) => ({
+            key: entry,
+            label: entry === "list" ? "List" : entry === "json" ? "JSON" : "Table",
+          }))}
+        />
         <span className="numeric min-w-0 flex-1 truncate text-hint text-muted-foreground">
           {plural(result.returned, "document")}
           {result.hasMore ? ", and more past the limit" : ""}

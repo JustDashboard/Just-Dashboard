@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Tabs as TabsPrimitive } from "radix-ui"
@@ -23,7 +24,7 @@ import { Tabs } from "@/components/ui/tabs"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { KernelObserverPanel } from "@/components/network/kernel-observer"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -339,7 +340,7 @@ export function SocketHistoryPage() {
         <ErrorState error={read.error} onRetry={read.refresh} retryable />
       ) : (
         <>
-          <NetworkReadWarning
+          <StaleNotice
             error={read.error}
             refresh={read.refresh}
             lastSuccess={read.lastSuccess}

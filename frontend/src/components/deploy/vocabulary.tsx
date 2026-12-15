@@ -14,7 +14,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { duration, shortDigest } from "@/lib/format"
+import { shortDigest } from "@/lib/format"
 import type { GitTone } from "@/lib/git-status"
 import { Status, StatusDot, type DotTone, type Verdict } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -415,18 +415,6 @@ export function runDurationSeconds(
   const end = run.endedAt ? new Date(run.endedAt).getTime() : now
   if (Number.isNaN(start) || Number.isNaN(end)) return undefined
   return Math.max(0, (end - start) / 1000)
-}
-
-/** "42s", "1m 12s", "1h 03m" — the shape a build time is read in. */
-/**
- * A run's time, on the one duration ladder the product reads ages and
- * uptimes on: "45s", "1m 35s", "1m", "1h 3m", "2d 4h".
- *
- * @deprecated use `duration` from `@/lib/format`.
- */
-export function formatDuration(seconds: number | undefined) {
-  if (seconds === undefined) return "—"
-  return duration(Math.max(0, Math.round(seconds)))
 }
 
 // ---------------------------------------------------------------------------
@@ -1075,25 +1063,15 @@ export function terminalLabel(code: string) {
   return sentence(code.replace(/_failed$/, ""))
 }
 
-/**
- * An image id, a digest or a revision at the width the run header gives it.
- *
- * @deprecated use `shortDigest` from lib/format: twelve hex characters, no
- * "sha256:" and no ellipsis, the one way a digest is shortened.
- */
-export function shortIdentity(value: string) {
-  return shortDigest(value)
-}
-
 export function shortRevision(value: string | undefined) {
   if (!value) return undefined
-  return /^[0-9a-f]{12,64}$/i.test(value) ? value.slice(0, 7) : shortIdentity(value)
+  return /^[0-9a-f]{12,64}$/i.test(value) ? value.slice(0, 7) : shortDigest(value)
 }
 
 export function releaseLabel(deployment: DeploymentSummary) {
   if (!deployment.liveReleaseId) return "No live release"
   const source = deployment.sourceRevision || deployment.sourceRef
-  return source ? shortIdentity(source) : `Release ${deployment.liveReleaseId}`
+  return source ? shortDigest(source) : `Release ${deployment.liveReleaseId}`
 }
 
 export function reachableAt(deployment: DeploymentSummary) {
@@ -1162,7 +1140,7 @@ export function sourceLine(
         primary:
           deployment.sourceRepository ||
           deployment.sourceRef ||
-          shortIdentity(deployment.sourceRevision ?? "image"),
+          shortDigest(deployment.sourceRevision ?? "image"),
         mono: true,
       }
     case "compose":

@@ -1,5 +1,7 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -26,7 +28,7 @@ import { lensFor, type LensReading } from "@/lib/log/lenses"
 import type { FirewallRule, FirewallStatus, LogLine } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { ConfirmDialog, useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
-import { InfoTip } from "@/components/form"
+
 import { Address } from "@/components/security/marks"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { PageContext } from "@/components/page"
@@ -36,7 +38,7 @@ import { Fact } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { AddRuleDialog, EditRuleDialog, type RuleHandoff } from "@/components/security/rule-form"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import {
   FirewallLogReadings,
   type FirewallCounts,
@@ -258,7 +260,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
     return (
       <>
         {header}
-        <NetworkReadWarning
+        <StaleNotice
           error={error}
           refresh={refresh}
           lastSuccess={lastSuccess}
@@ -360,7 +362,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
       }}
     >
       {header}
-      <NetworkReadWarning
+      <StaleNotice
         error={error}
         refresh={refresh}
         lastSuccess={lastSuccess}
@@ -476,10 +478,10 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
                   changes and it is never the reason somebody opened this
                   page, so it is the note on the list it protects. */}
               {writable && (
-                <InfoTip label="About the lock-out guard">
+                <Explain label="About the lock-out guard">
                   Your current address is protected from lockout. Address-specific deny rules take
                   priority over allow rules.
-                </InfoTip>
+                </Explain>
               )}
             </span>
           }
@@ -1103,9 +1105,9 @@ function FirewallDefaults({
                   >
                     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       {row.label}
-                      <InfoTip label={`About the ${row.label.toLowerCase()} default`}>
+                      <Explain label={`About the ${row.label.toLowerCase()} default`}>
                         {row.why}
-                      </InfoTip>
+                      </Explain>
                     </span>
                     {row.editable ? (
                       <Segments

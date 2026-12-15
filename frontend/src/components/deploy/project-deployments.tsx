@@ -77,7 +77,7 @@ import { watchOpen } from "@/components/deploy/rollback-watch-model"
 import { PromoteDialog } from "@/components/deploy/promote-dialog"
 import { ReleaseComparisonSheet } from "@/components/deploy/release-comparison-sheet"
 import { RunRow } from "@/components/deploy/run-row"
-import { RunStrip } from "@/components/deploy/run-marks"
+import { DeploymentRuns } from "@/components/deploy/run-marks"
 import { releaseVerbs, runVerbs, type RunVerbKey } from "@/components/deploy/run-verbs"
 import { DataCopiesPanel, RestoreDataDialog, useDataCopies } from "@/components/deploy/data-copies"
 import { dataPointTag } from "@/components/deploy/data-rollback-model"
@@ -554,7 +554,7 @@ export function ProjectDeployments() {
             actions={
               <>
                 <span className="max-sm:hidden">
-                  <RunStrip runs={environmentRuns.slice(0, 20)} />
+                  <DeploymentRuns runs={environmentRuns.slice(0, 20)} />
                 </span>
                 {environments.length > 1 && (
                   <Select

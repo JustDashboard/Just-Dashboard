@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import Link from "next/link"
 import { useState } from "react"
 import { Route as RouteGlyph } from "@/components/icons"
@@ -8,7 +9,7 @@ import { duration } from "@/lib/format"
 import type { BGPPolicy, BGPRoutesView, BGPView } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 import { useMediaQuery } from "@/hooks/use-mobile"
-import { InfoTip } from "@/components/form"
+
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { MissingThing } from "@/components/missing-thing"
@@ -96,7 +97,7 @@ export function BGPPanel({ read }: { read: PollState<BGPView> }) {
                       : "FRR running"
                 }
               />
-              {bgp.readOnly && <InfoTip label="Where BGP is configured">{bgp.readOnly}</InfoTip>}
+              {bgp.readOnly && <Explain label="Where BGP is configured">{bgp.readOnly}</Explain>}
             </>
           }
         />

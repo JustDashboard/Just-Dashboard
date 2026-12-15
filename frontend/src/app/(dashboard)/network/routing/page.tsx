@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
@@ -13,7 +14,7 @@ import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SaveBarProvider } from "@/components/settings/save-bar"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { RoutingIdentity } from "@/components/network/routing/identity"
 import { DecisionMap, DecisionMapWaiting } from "@/components/network/routing/decision"
 import { RoutesTable, RulesTable, TableWaiting } from "@/components/network/routing/route-tables"
@@ -198,7 +199,8 @@ function Routing() {
           onRefresh={routing.refresh}
         />
         {data && (
-          <NetworkReadWarning
+          <StaleNotice
+            reading="network state"
             error={routing.error}
             refresh={routing.refresh}
             lastSuccess={routing.lastSuccess}

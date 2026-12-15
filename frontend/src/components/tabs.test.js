@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { tabClasses, ViewTabs } from "./tabs"
+import { ViewControl, ViewTabs } from "./tabs"
 import { Segments } from "./segments"
 import { FilterChip } from "./chips"
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
@@ -17,23 +17,43 @@ const VIEWS = [
   { key: "addresses", label: "Addresses", count: 3 },
 ]
 
+const control = (selected) =>
+  renderToStaticMarkup(h(ViewControl, { selected }, h("button", null, "View"))).match(
+    /class="([^"]+)"/,
+  )[1]
+test("modes are pressed buttons without orphan tab panels", () => {
+  const html = renderToStaticMarkup(
+    h(ViewTabs, {
+      mode: "buttons",
+      label: "Display",
+      views: VIEWS,
+      value: "traffic",
+      onValueChange: () => {},
+    }),
+  )
+  expect(html).toContain('role="group"')
+  expect(html).toContain('aria-pressed="true"')
+  expect(html).toContain('aria-pressed="false"')
+  expect(html).not.toContain('role="tab"')
+})
+
 describe("a quiet tab", () => {
   test("the chosen one is a control face, with no underline", () => {
-    const chosen = tabClasses(true, "h-10")
+    const chosen = control(true)
     expect(chosen).toContain("bg-control")
     expect(chosen).toContain("text-foreground")
     expect(chosen).not.toMatch(/border-b-2|border-brand|after:/)
   })
 
   test("at rest it is the muted ink, and the pointer gives it a face", () => {
-    const rest = tabClasses(false, "h-10")
+    const rest = control(false)
     expect(rest).toContain("text-muted-foreground")
     expect(rest).toContain("hover:bg-accent")
     expect(rest).not.toContain("bg-control")
   })
 
   test("the face sits 4px inside the tab, which keeps its strip's height and an inset ring", () => {
-    const tab = tabClasses(true, "h-10")
+    const tab = control(true)
     expect(tab).toContain("h-10")
     expect(tab).toContain("border-4 border-transparent bg-clip-padding")
     expect(tab).toContain("rounded-[calc(var(--radius-md)+4px)]")
@@ -47,12 +67,12 @@ describe("a quiet tab", () => {
       "forced-colors:forced-color-adjust-none",
       "forced-colors:[--ring:Highlight]",
     ]
-    const chosen = tabClasses(true, "h-10").split(" ")
+    const chosen = control(true).split(" ")
     for (const one of marker) expect(chosen).toContain(one)
     // The gap the ring lands in is the page's colour there, not a painted border.
     expect(chosen).toContain("forced-colors:border-[Canvas]")
     expect(chosen).not.toContain("forced-colors:border-0")
-    const rest = tabClasses(false, "h-10")
+    const rest = control(false)
     expect(rest).not.toContain("Highlight")
     // Normal colours keep the face with no outline.
     expect(

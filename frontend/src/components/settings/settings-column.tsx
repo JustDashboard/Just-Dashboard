@@ -1,8 +1,9 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useId } from "react"
 import { cn } from "@/lib/utils"
-import { FormSections, InfoTip } from "@/components/form"
+import { FormSections } from "@/components/form"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Switch } from "@/components/ui/switch"
@@ -126,7 +127,7 @@ export function SwitchRow({
           {leading}
           <span className="min-w-0 truncate">{title}</span>
         </label>
-        {info && <InfoTip>{info}</InfoTip>}
+        {info && <Explain label="What this setting does">{info}</Explain>}
         <span className="min-w-2 flex-1" />
         {trailing && <span className="shrink-0 text-hint text-muted-foreground">{trailing}</span>}
         <Switch

@@ -17,7 +17,7 @@ import { Spinner } from "@/components/loading"
 import { FileIcon } from "@/components/file-icon"
 import { PaletteModal } from "@/components/modal"
 import { PaneFooter } from "@/components/panel"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import {
   hitLocation,
   localFileMatches,
@@ -256,23 +256,22 @@ function SearchBody({
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3">
-        <div role="group" aria-label="Search mode" className="flex gap-3">
-          {(["names", "content"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              className={tabClasses(mode === value, "h-9")}
-              onClick={() => {
-                setMode(value)
-                setRun(0)
-                input.current?.focus()
-              }}
-            >
-              {value === "names" ? "Names" : "Contents"}
-            </button>
-          ))}
-        </div>
+        <ViewTabs
+          mode="buttons"
+          size="sm"
+          label="Search mode"
+          className="flex gap-3"
+          value={mode}
+          onValueChange={(next) => {
+            setMode(next)
+            setRun(0)
+            input.current?.focus()
+          }}
+          views={(["names", "content"] as const).map((value) => ({
+            key: value,
+            label: value === "names" ? "Names" : "Contents",
+          }))}
+        />
         {mode === "content" && (
           <div className="flex items-center gap-1">
             <IconAction

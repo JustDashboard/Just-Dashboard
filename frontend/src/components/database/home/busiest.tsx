@@ -1,12 +1,13 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { post, put } from "@/lib/api"
 import { bytes, compactCount, percent, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { InfoTip } from "@/components/form"
+
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { Button } from "@/components/ui/button"
 import { Block, FactsSkeleton } from "@/components/database/home/blocks"
@@ -196,13 +197,13 @@ export function BusiestCommands() {
       actions={
         items.length > 0 &&
         ranked && (
-          <InfoTip label="What the shares are of">
+          <Explain label="What the shares are of">
             Share of the time spent in {plural(ranked.count, "command")} on keys since the server
             started.
             {ranked.apart > 0 && stats.data && stats.data.totalUsec > 0
               ? ` INFO, COMMAND and the other commands that ask about the server — this dashboard's own among them — took another ${percent((ranked.apart / stats.data.totalUsec) * 100, 0)} of the server's time and are left out.`
               : ""}
-          </InfoTip>
+          </Explain>
         )
       }
     >

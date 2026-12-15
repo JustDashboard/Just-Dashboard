@@ -8,7 +8,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { PaneHeader } from "@/components/panel"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, Notice } from "@/components/state"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import type { Verb } from "@/components/verbs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
@@ -125,19 +125,15 @@ export function RedisConsole() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <PaneHeader className="gap-1 py-0 pl-0">
             {/* Pressed buttons, not a landmark: three readings of one page. */}
-            <div role="group" aria-label="Console views" className="flex min-w-0 self-stretch">
-              {views.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  aria-pressed={view === entry.id}
-                  onClick={() => select({ view: entry.id === "console" ? null : entry.id })}
-                  className={tabClasses(view === entry.id, "h-10")}
-                >
-                  {entry.label}
-                </button>
-              ))}
-            </div>
+            <ViewTabs
+              mode="buttons"
+              size="md"
+              label="Console views"
+              className="flex min-w-0 self-stretch"
+              value={view}
+              onValueChange={(next) => select({ view: next === "console" ? null : next })}
+              views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
+            />
             <span className="min-w-0 flex-1" />
             {view === "console" && (
               <>

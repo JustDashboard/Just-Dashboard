@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -22,7 +23,6 @@ import { Section } from "@/components/section"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
-import { InfoTip } from "@/components/form"
 
 /**
  * The Metrics page's Capacity forecast: when each filesystem fills at the
@@ -42,7 +42,7 @@ export function CapacityForecastSection() {
   return (
     <Section
       title="Capacity forecast"
-      actions={<InfoTip label="How the forecast is worked out">{FORECAST_RULE}</InfoTip>}
+      actions={<Explain label="How the forecast is worked out">{FORECAST_RULE}</Explain>}
     >
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
         <Panel plain>

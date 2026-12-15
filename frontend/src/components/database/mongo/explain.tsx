@@ -1,5 +1,6 @@
 "use client"
 
+import { ErrorState } from "@/components/state"
 import { CodeView } from "@/components/database/kit"
 import { explain, type MongoTarget } from "@/components/database/mongo/api"
 import { parseJson, printJson } from "@/components/database/mongo/bson"
@@ -10,14 +11,14 @@ import type {
   MongoPlanNode,
 } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import { Segments } from "@/components/segments"
 import { FormNote } from "@/components/form"
 import { Meter } from "@/components/meter"
 import { Modal } from "@/components/modal"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { cn } from "@/lib/utils"
 import { useEffect, useMemo, useState } from "react"
@@ -133,7 +134,7 @@ function Explain({
       <p className="font-mono text-xs break-all text-muted-foreground">{subject.statement}</p>
 
       {answer?.error && !loading ? (
-        <ReadError error={answer.error} onRetry={() => setAttempt((n) => n + 1)} />
+        <ErrorState retryable error={answer.error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !data || loading ? (
         <LoadingRows rows={6} />
       ) : (
@@ -182,23 +183,18 @@ function Explain({
             </div>
           )}
 
-          <div
-            role="group"
-            aria-label="Explain views"
+          <ViewTabs
+            mode="buttons"
+            size="sm"
+            label="Explain views"
             className="flex gap-1 border-b border-hairline"
-          >
-            {(["tree", "raw"] as const).map((entry) => (
-              <button
-                key={entry}
-                type="button"
-                aria-pressed={view === entry}
-                onClick={() => setView(entry)}
-                className={tabClasses(view === entry, "h-9")}
-              >
-                {entry === "tree" ? "Plan" : "Raw output"}
-              </button>
-            ))}
-          </div>
+            value={view}
+            onValueChange={setView}
+            views={(["tree", "raw"] as const).map((entry) => ({
+              key: entry,
+              label: entry === "tree" ? "Plan" : "Raw output",
+            }))}
+          />
 
           {view === "raw" ? (
             <CodeView code={raw} language="json" label="The server's reply" className="h-96" />

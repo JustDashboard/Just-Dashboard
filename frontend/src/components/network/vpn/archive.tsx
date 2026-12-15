@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { get, post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -11,7 +12,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { useHubSession } from "@/components/network/hub-session"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { tunnelHref } from "./tunnel-reading"
 
 /** The tunnels removed from here, read once a minute: the VPN page's list and a tunnel page's rail. */
@@ -89,13 +90,7 @@ export function ArchivedTunnels({ onRestored }: { onRestored: () => void }) {
   })
   const list = archive.data ?? []
   if (archive.error && list.length === 0)
-    return (
-      <NetworkReadWarning
-        error={archive.error}
-        refresh={archive.refresh}
-        reading="tunnel archive"
-      />
-    )
+    return <StaleNotice error={archive.error} refresh={archive.refresh} reading="tunnel archive" />
   if (list.length === 0) return null
   return (
     <Panel plain>
@@ -104,7 +99,7 @@ export function ArchivedTunnels({ onRestored }: { onRestored: () => void }) {
         actions={<span className="numeric text-hint text-muted-foreground">{list.length}</span>}
       />
       <PanelBody>
-        <NetworkReadWarning
+        <StaleNotice
           error={archive.error}
           refresh={archive.refresh}
           lastSuccess={archive.lastSuccess}

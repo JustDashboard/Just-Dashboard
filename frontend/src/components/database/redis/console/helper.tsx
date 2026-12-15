@@ -7,13 +7,13 @@ import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
 import { Pane, PaneHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { ClassTag } from "@/components/database/redis/console/console-view"
 import { groupCommands } from "@/components/database/redis/console/complete"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisCommandRef, RedisCommandReference } from "@/components/database/redis/types"
 
 /**
@@ -73,7 +73,7 @@ export function CommandHelper({
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">
         {error && !reference ? (
-          <ReadError error={error} onRetry={onRetry} className="m-2" />
+          <ErrorState retryable error={error} onRetry={onRetry} className="m-2" />
         ) : !reference ? (
           <LoadingRows rows={8} className="p-2" />
         ) : groups.length === 0 ? (

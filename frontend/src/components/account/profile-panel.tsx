@@ -1,12 +1,13 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useRef, useState } from "react"
 import { del, patch, postForm } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { DashboardUser } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { Fact, FactLine } from "@/components/fact-line"
-import { Field, FieldRow, InfoTip } from "@/components/form"
+import { Field, FieldRow } from "@/components/form"
 import { useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
 import { EditedTag } from "@/components/settings/settings-column"
@@ -204,10 +205,10 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
               Remove
             </Button>
           )}
-          <InfoTip label="What happens to the picture">
+          <Explain label="What happens to the picture">
             Any image. It is cropped to a square and shrunk to {AVATAR_EDGE} px before it leaves the
             browser.
-          </InfoTip>
+          </Explain>
           <input
             ref={fileInput}
             type="file"

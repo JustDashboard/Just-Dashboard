@@ -9,7 +9,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useMemoryState } from "@/lib/view-state"
 import { Field, FormNote } from "@/components/form"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -20,7 +20,7 @@ import { redisPubSub, redisPublish } from "@/components/database/redis/api"
 import { bytesId, bytesLabel } from "@/components/database/redis/bytes"
 import { FeedList } from "@/components/database/redis/console/feed-list"
 import { listenTargets } from "@/components/database/redis/console/targets"
-import { ReadError } from "@/components/database/kit/read-error"
+
 import type { RedisFeedEnd, RedisMessage } from "@/components/database/redis/types"
 import type { Redis } from "@/components/database/redis/use-redis"
 
@@ -93,7 +93,12 @@ export function PubSubView({ redis }: { redis: Redis }) {
         </div>
         <div className="min-h-24 overflow-auto lg:min-h-0 lg:flex-1">
           {channels.error && !channels.data ? (
-            <ReadError error={channels.error} onRetry={channels.refresh} className="m-2" />
+            <ErrorState
+              retryable
+              error={channels.error}
+              onRetry={channels.refresh}
+              className="m-2"
+            />
           ) : !channels.data ? (
             <LoadingRows rows={3} className="p-2" />
           ) : channels.data.channels.length === 0 ? (

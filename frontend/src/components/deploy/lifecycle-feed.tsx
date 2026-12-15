@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -28,7 +29,7 @@ import { PaneFooter } from "@/components/panel"
 import { ErrorState, Notice } from "@/components/state"
 import { ProjectEmpty } from "@/components/deploy/project-empty"
 import { LoadingRows } from "@/components/loading"
-import { InfoTip } from "@/components/form"
+
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
@@ -366,12 +367,12 @@ export function LifecycleFeed({
               <WrapDot />
               <span className="flex items-center gap-1 whitespace-nowrap">
                 kept {plural(data.retentionDays, "day")}
-                <InfoTip label="How long this record is kept">
+                <Explain label="How long this record is kept">
                   A deployment&apos;s container events are written to the dashboard&apos;s database
                   as they arrive and kept for {plural(data.retentionDays, "day")}, so the record
                   survives a restart of the dashboard. Everything the dashboard itself did is in the
                   audit log.
-                </InfoTip>
+                </Explain>
               </span>
             </>
           )}

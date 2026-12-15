@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -92,7 +93,7 @@ import { RequestTester, TLSTools } from "@/components/proxy/request-tester"
 import { TLSResponseHeaders } from "@/components/proxy/tls-http-audit"
 import { Button } from "@/components/ui/button"
 import { IconAction } from "@/components/icon-action"
-import { Disclosure, Field, FieldRow, InfoTip } from "@/components/form"
+import { Disclosure, Field, FieldRow } from "@/components/form"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
@@ -591,11 +592,11 @@ function TLSReport() {
                   title={
                     <>
                       Protocol versions{" "}
-                      <InfoTip label="How each version is asked">
+                      <Explain label="How each version is asked">
                         Each version is asked for on a connection of its own, so the answer is the
                         server&rsquo;s. &ldquo;refused&rdquo; is the server saying no;
                         &ldquo;unknown&rdquo; is no answer to stand behind, and the row says why.
-                      </InfoTip>
+                      </Explain>
                     </>
                   }
                 />
@@ -1177,10 +1178,10 @@ function GradeChecks({ checks }: { checks: GradeCheck[] }) {
         title={
           <>
             How this grade was reached{" "}
-            <InfoTip label="How the grade is worked out">
+            <Explain label="How the grade is worked out">
               The grade is the lowest cap among the rules that failed, and A+ when none did. A rule
               the scan could not judge caps nothing; a missing header never lowers the letter.
-            </InfoTip>
+            </Explain>
           </>
         }
       />
@@ -1869,10 +1870,10 @@ function PreloadPanel({
         title={
           <>
             HSTS preload{" "}
-            <InfoTip label="What preloading does">
+            <Explain label="What preloading does">
               Browsers use HTTPS for a preloaded domain and every name under it before the first
               visit. Coming off the list takes months.
-            </InfoTip>
+            </Explain>
           </>
         }
         actions={

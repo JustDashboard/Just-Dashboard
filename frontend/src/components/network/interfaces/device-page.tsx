@@ -1,5 +1,6 @@
 "use client"
 
+import { StaleNotice } from "@/components/stale"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -11,7 +12,7 @@ import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { NetworkReadWarning } from "@/components/network/read-warning"
+
 import { DeviceAddresses } from "./device-addresses"
 import {
   DEVICE_TABS,
@@ -123,7 +124,8 @@ export function DevicePage() {
       }
     >
       {devices && (
-        <NetworkReadWarning
+        <StaleNotice
+          reading="network state"
           error={links.error}
           refresh={links.refresh}
           lastSuccess={links.lastSuccess}

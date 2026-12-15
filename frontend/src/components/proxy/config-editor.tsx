@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Tabs as TabsPrimitive } from "radix-ui"
+
 import { CheckCircle, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post, put } from "@/lib/api"
@@ -18,7 +18,7 @@ import { Pane, Well } from "@/components/panel"
 import { SidePanel } from "@/components/side-panel"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { tabClasses } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -534,20 +534,16 @@ function ConfigEditorBody({
             onValueChange={(next) => setView(next as EditorView)}
             className="flex min-h-0 flex-1 flex-col gap-3"
           >
-            <TabsPrimitive.List
-              aria-label={`Views of ${name}`}
-              className="-mt-1 flex shrink-0 gap-1 border-b border-hairline"
-            >
-              <TabsPrimitive.Trigger value="file" className={tabClasses(view === "file", "h-9")}>
-                File
-              </TabsPrimitive.Trigger>
-              <TabsPrimitive.Trigger
-                value="history"
-                className={tabClasses(view === "history", "h-9")}
-              >
-                History
-              </TabsPrimitive.Trigger>
-            </TabsPrimitive.List>
+            <ViewTabs
+              size="sm"
+              className="-mt-1"
+              label={`Views of ${name}`}
+              views={[
+                { key: "file", label: "File" },
+                { key: "history", label: "History" },
+              ]}
+              value={view}
+            />
             {/* Kept mounted while History is on screen, so the editor comes
                 back with its buffer, undo history and scroll as they were. */}
             <TabsContent

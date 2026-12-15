@@ -5,7 +5,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Meter } from "@/components/meter"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -22,7 +22,6 @@ import { uptimeWords } from "@/components/database/mongo/performance/samples"
 import type { MongoMember } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
 import { Fig, FigureLine } from "@/components/database/ops/performance-words"
-import { ReadError } from "@/components/database/kit/read-error"
 
 /** How far behind the primary a member is before the figure is a reading worth a hue. */
 const LAG_SECONDS = 10
@@ -67,7 +66,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
   if (replication.error && !data) {
     return (
       <div ref={frame}>
-        <ReadError error={replication.error} onRetry={replication.refresh} />
+        <ErrorState retryable error={replication.error} onRetry={replication.refresh} />
       </div>
     )
   }

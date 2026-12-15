@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useMemo, useRef, useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { Check, Copy, Plus } from "@/components/icons"
@@ -7,7 +8,7 @@ import { get } from "@/lib/api"
 import { useCopy } from "@/hooks/use-copy"
 import { usePoll } from "@/hooks/use-poll"
 import type { NetworkOverview, VPNView } from "@/lib/types"
-import { Field, FieldRow, InfoTip } from "@/components/form"
+import { Field, FieldRow } from "@/components/form"
 import { SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Well } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -125,11 +126,11 @@ export function JumpHostSection({
       actions={
         <>
           {count}
-          <InfoTip label="What the profile sets">
+          <Explain label="What the profile sets">
             Allows TCP forwarding, which is what <span className="font-mono">ssh -J</span> rides on,
             and refuses agent forwarding, gateway ports and tunnel devices, none of which a machine
             that only relays connections needs. Staged here; nothing changes until it is applied.
-          </InfoTip>
+          </Explain>
           <Button type="button" size="xs" variant="outline" onClick={onPreset} disabled={profiled}>
             Use it as a jump host
           </Button>

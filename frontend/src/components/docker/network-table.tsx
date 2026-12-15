@@ -1,5 +1,6 @@
 "use client"
 
+import { RX, InOut, TX } from "@/components/in-out"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Linked, Trash } from "@/components/icons"
@@ -19,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Cidr } from "@/components/address"
-import { RX, RatePair, TX } from "@/components/network/rate-pair"
+
 import { membersKnown } from "@/lib/docker-networks"
 import { plural, rate as formatRate } from "@/lib/format"
 import type { Container, DockerNetwork, NetworkLivePoint } from "@/lib/types"
@@ -379,7 +380,16 @@ function TrafficReading({ network, rate }: { network: DockerNetwork; rate?: Netw
       </p>
     )
   }
-  return <RatePair rx={rate.rx} tx={rate.tx} points={rate.points} className="justify-end" />
+  return (
+    <InOut
+      unit="rate"
+      layout="stacked"
+      rx={rate.rx}
+      tx={rate.tx}
+      trend={rate.points}
+      className="justify-end"
+    />
+  )
 }
 
 /**

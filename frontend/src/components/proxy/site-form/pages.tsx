@@ -17,7 +17,7 @@ import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PAGE_LABEL, PageEditor } from "@/components/proxy/page-editor"
-import { Field, Part, ListField } from "@/components/proxy/site-form/fields"
+import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const ERROR_CODES: ErrorPageCode[] = [404, 502, 503, 504]
 
@@ -61,7 +61,7 @@ export function CrawlerSection({
           onCheckedChange={(v) => setBots({ scanners: v || undefined })}
         />
       </OptionList>
-      <ListField
+      <SiteListField
         id="site-bots"
         label="Also block these user agents"
         placeholder="SemrushBot"
@@ -80,7 +80,7 @@ export function CrawlerSection({
             />
           </OptionList>
           {hotlink && (
-            <ListField
+            <SiteListField
               id="site-hotlink"
               label="Other sites that may embed them"
               placeholder="*.example.org"
@@ -214,7 +214,7 @@ export function PagesSection({
               className="font-mono text-xs"
             />
           </Field>
-          <ListField
+          <SiteListField
             id="site-bypass"
             label="Let these addresses past"
             placeholder="203.0.113.7"

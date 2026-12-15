@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
 import {
@@ -36,7 +37,7 @@ import { LogRow, eventColumnFor } from "@/components/logs/log-console"
 import { laneStyle } from "@/components/logs/log-text"
 import { EventMark, EventWho } from "@/components/docker/event-marks"
 import { GroupRule } from "@/components/choice-row"
-import { InfoTip } from "@/components/form"
+
 import { PaneFooter } from "@/components/panel"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -256,11 +257,11 @@ export function ContainerEvents({
               <span title={timestamp(data.since)}>
                 since <span className="numeric">{sinceWords(data.since)}</span>
               </span>
-              <InfoTip label="How long this record is kept">
+              <Explain label="How long this record is kept">
                 Docker keeps no record of what it did. The dashboard listens and keeps the recent
                 past in its own memory, bounded, so a restart of the dashboard starts the record
                 again.
-              </InfoTip>
+              </Explain>
             </span>
           </>
         )}

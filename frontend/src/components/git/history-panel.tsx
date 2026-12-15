@@ -1,5 +1,6 @@
 "use client"
 
+import { PromptDialog } from "@/components/prompt-dialog"
 import { useEffect, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
 import {
@@ -23,7 +24,7 @@ import { AuthorMark } from "@/components/git/marks"
 import type { GitCommit, GitResult } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
-import { NameDialog } from "@/components/git/name-dialog"
+
 import type { GitPreview } from "@/components/git/preview-panel"
 import { RefTags } from "@/components/git/ref-tags"
 import type { GitRun } from "@/components/git/run"
@@ -391,7 +392,9 @@ export function HistoryPanel({
         )}
       </div>
 
-      <NameDialog
+      <PromptDialog
+        refusal="git refused"
+        mono
         open={naming?.kind === "branch"}
         onOpenChange={(o) => !o && setNaming(null)}
         title="Branch from this commit"
@@ -399,7 +402,7 @@ export function HistoryPanel({
         hint="Letters, digits, dots, dashes and slashes. You switch to it straight away."
         placeholder="fix/the-thing"
         facts={naming ? [{ label: "from", value: naming.commit.short, mono: true }] : undefined}
-        confirmLabel="Create and switch"
+        verb="Create and switch"
         onSubmit={async (name) => {
           if (!naming) return
           await run(`Created ${name}`, () =>
@@ -407,7 +410,9 @@ export function HistoryPanel({
           )
         }}
       />
-      <NameDialog
+      <PromptDialog
+        refusal="git refused"
+        mono
         open={naming?.kind === "tag"}
         onOpenChange={(o) => !o && setNaming(null)}
         title="Tag this commit"
@@ -420,7 +425,7 @@ export function HistoryPanel({
           hint: "With a message the tag records who made it and when — what a release wants. Leave it empty for a plain marker.",
           placeholder: "Release notes, or what this point is",
         }}
-        confirmLabel="Create tag"
+        verb="Create tag"
         onSubmit={async (name, message) => {
           if (!naming) return
           await run(`Tagged ${name}`, () =>

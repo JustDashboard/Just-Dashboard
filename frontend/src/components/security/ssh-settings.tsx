@@ -1,5 +1,6 @@
 "use client"
 
+import { Explain } from "@/components/explain"
 import { useEffect } from "react"
 import Link from "next/link"
 import { plural } from "@/lib/format"
@@ -7,7 +8,7 @@ import { useSessionState } from "@/lib/view-state"
 import type { SSHDConfig, SSHSetting } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ChipCount, FilterChip } from "@/components/chips"
-import { FormSections, InfoTip } from "@/components/form"
+import { FormSections } from "@/components/form"
 import { Key } from "@/components/icons"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
@@ -318,7 +319,7 @@ function SettingRow({
             {risk.word}
           </span>
         )}
-        <InfoTip label={`About ${setting.label}`}>
+        <Explain label={`About ${setting.label}`}>
           {setting.detail}
           {setting.risk && <span className="mt-1 block">{setting.risk}</span>}
           {(origin || note) && (
@@ -326,7 +327,7 @@ function SettingRow({
               {[origin, note].filter(Boolean).join(" ")}
             </span>
           )}
-        </InfoTip>
+        </Explain>
       </div>
 
       <div className={cn("flex h-8 items-center justify-end", CONTROL)}>
