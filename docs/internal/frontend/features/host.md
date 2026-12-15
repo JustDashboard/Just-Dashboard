@@ -303,10 +303,12 @@ On a phone the column and the folder are panes with `PaneBar` at the foot. Fixtu
 Redesigned per design-system §15, last in 0.7.1 to read as the Overview does: the identity line (the
 processor drawn as its vendor's mark, cores, memory, swap, hypervisor, distribution, recording
 cadence, then the pause, export, range and shortcuts controls); a Resources section headed by the
-window the trends cover and the socket's Live state, holding five live readings — CPU with a bar per
-core, memory, load, network and disk I/O — each figure gliding to every frame, keyed by its line's
-colour, carrying the window on screen as its trend and, on a recorded range, a delta against the
-previous window; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
+window the trends cover and the socket's Live state, holding five live readings as reading lines,
+the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
+with a bar per core, memory free, load a core, network in and disk I/O with how busy the disks are
+— each figure gliding to every frame in its sentence, its glyph on its measure's hue, the window on
+screen as its trend at the line's end (a `ReadingLevel` meter where there is no trend yet) and, on a
+recorded range, a delta against the previous window at the end of its detail; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
 that arrived together into incidents — each led by its heaviest signal (an event outweighs any
 spike) with the rest as keyed signals beside it and, where the recorder kept that minute, the
 workload heaviest in the lead's resource ("api heaviest"; one `/system/metrics/workloads/at` read
@@ -327,10 +329,10 @@ short, then what programs hold, what the cache holds and would give back, and sw
 memory chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
 utilisation, memory and temperature over the window, one line per card, each chart only where some
 card's driver measures it, beside the cards by name with their power and the processes on them by GPU
-memory as a `RankList` opening each one's page; the Resources row then gains a GPU tile and reads as
-two rows of three where a card has a busy or memory figure or a driver that gives one (`nvidia`,
-`amdgpu`; `gpuTileShown`), so an Intel card, named in the list, puts no tile reading "not measured"
-on the row, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
+memory as a `RankList` opening each one's page; the Resources run then gains a GPU line
+(`GraphicsReading`) and reads as three rows of two where a card has a busy or memory figure or a
+driver that gives one (`nvidia`, `amdgpu`; `gpuTileShown`), so an Intel card, named in the list,
+puts no line reading "not measured" in the run, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
 handles; then how connections fared as three recorded charts — resent segments, whose head carries
 the current resent share and median RTT, connection RTT and failed connections — and the interfaces
 — the host's real devices by default with Docker's veth pairs and bridges behind an Everything
@@ -481,12 +483,17 @@ strip:
   reading view of sections, read in the order it is asked about, each shown only where it has
   something to say (0.9.3; the wiring picture and the four glyph-marked reading lines went with the
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
-  and out on it now, each with its last two minutes, drawn as a container's Resources (`StatTile`s,
-  Live / Connecting… in the head), and an **Addresses** tile beside them only where the count is
-  worth reading — a /24 or smaller, or four-fifths taken; a compose default's /16 leaves it to
-  Configuration. Then the facts that are not the expected answer, one line each: **No names on the
-  default bridge** (amber, the reason behind an `Explain`), and the addresses line for a network with
-  no bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
+  and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
+  last two minutes at the end (`StatTile`s until 14 Dec 2026, #724; Live / Connecting… in the head),
+  and the subnet's addresses as a count at the head's far end beside Live (*12 of 253 addresses
+  taken*, amber with its mark once four-fifths are), only where the count is worth reading — a /24
+  or smaller, or four-fifths taken; a compose default's /16 leaves it to Configuration. It was a
+  third line under in and out until 15 Dec 2026, which the waiting Overview could not reserve (the
+  subnet is unknown until the network is read), so the page grew by a line as it landed. Then the
+  facts that are not the expected answer, one line each: **No names on the default bridge** (amber,
+  the reason behind an `Explain`; drawn as itself while the network is read, since the address
+  `bridge` names Docker's default bridge alone), and the addresses line for a network with no
+  bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
   its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
   named from the live listing or the inspect (a link to its page while it exists, its short id once
   gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
@@ -695,12 +702,12 @@ only the menu; then the
 views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
-signal; four live readings over the recent windows, and a fifth, Network (received plus sent, its
-trend the windows that measured it), once the server has measured the process (`showsNetwork`),
-each hint one figure to a line (`HintLines`: read and write, in and out, virtual and swapped) so a
-fifth of the row beside the rail holds every figure whole; memory a process holds on a GPU is the
-Memory tile's first line ("23.9 GB on the GPU", only where it holds some) rather than a sixth tile,
-which the five chart hues could not key apart; *Where it runs*, a wired picture of what
+signal; four live readings as reading lines over the recent windows (a row of `StatTile`s until
+14 Dec 2026, #724), and a fifth, Network (received plus sent, its trend the windows that measured
+it), once the server has measured the process (`showsNetwork`), one line to a row even beside the rail, each line one height with every
+figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
+only where it holds some) rather than a sixth line, which the five chart hues could not key apart,
+and Open files ends on a meter against its limit; *Where it runs*, a wired picture of what
 supervises it and its parent on the left and what it started — copies of one program as one node —
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
@@ -800,8 +807,9 @@ schedule), **Unit file** (the file and each drop-in as systemd reads them, colou
 each opening in Files, with Reload unit files when they changed on disk), **Environment** (its
 `Environment=` in the container page's rows (`EnvironmentSection`), credentials hidden, then the files it reads, what it passes
 through or removes, and a link to its main process's live environment), **Limits and security**
-(`systemd-analyze security`'s exposure score and verdict in its tone, each setting most exposed
-first, then what its cgroup lets it use against what it uses and each process's limits) and
+(`systemd-analyze security`'s exposure score and verdict in its tone, said with how many settings
+would lower it, how many are in place and who it runs as in two sentences where four tiles stood
+until 14 Dec 2026 (#724), then each setting most exposed first, then what its cgroup lets it use against what it uses and each process's limits) and
 **Control** (every verb as a row that says what it does — now, and on boot — every signal sent
 through `systemctl kill` with what it will do to its main process from that process's signal masks
 and a switch for every process in it, and its memory, processor and task limits set through
@@ -1415,7 +1423,8 @@ that does something.
   project built it, since the project says so — the project and service, ticking uptime, the
   restarts when there are any, "never restarted" only when no policy brings it back, and the verdict from `container.ts`, which reads a crash loop and a failing health
   check as failing where Docker says "restarting" and "running"), and its Overview on four live
-  readings off its stats socket with their last hour (`container-readings.tsx`), its recent events
+  reading lines off its stats socket with their last hour (`container-readings.tsx`; four
+  `StatTile`s until 14 Dec 2026, #724, as the Usage tab already said them), its recent events
   with loops folded and each said in its own words ("Started", not the container's name again;
   `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
   site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to

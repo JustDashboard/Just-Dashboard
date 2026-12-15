@@ -33,9 +33,11 @@ test("a container opens on its identity, its live readings and the project it ru
   await expect(identity.getByText("Running", { exact: true })).toBeVisible()
   await expect(identity.getByText("healthy", { exact: true })).toBeVisible()
 
-  // Four readings off the container's own socket, the socket said to be live.
+  // Four reading lines off the container's own socket, the socket said to be
+  // live: no row of tiles (§15 pass 2).
   const readings = page.getByTestId("container-readings")
-  await expect(readings.locator("[data-slot=stat-tile]")).toHaveCount(4)
+  await expect(readings.locator("[data-slot=reading-line]")).toHaveCount(4)
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.getByText("Live", { exact: true })).toBeVisible()
   await expect(readings.getByText("of 2.0 GB")).toBeVisible()
   await expect(readings.getByText("of 2 cores")).toBeVisible()
@@ -121,8 +123,12 @@ test("a crash loop remains visible in native state and events", async ({ page })
   await expect(recent.getByText(/^Restarted ×\d+ in/)).toBeVisible()
   await expect(recent.getByRole("listitem")).toHaveCount(4)
 
-  // Not running, so the readings say so rather than show a stale frame.
+  // Not running, so the readings say so rather than show a stale frame: the
+  // head says it once, and each line says only what it lacks.
   await expect(page.getByText("Not running", { exact: true }).first()).toBeVisible()
+  const readings = page.getByTestId("container-readings")
+  await expect(readings.getByText("Nothing now")).toHaveCount(4)
+  await expect(readings.getByText(/Not running/)).toHaveCount(0)
 })
 
 test("Recent's way to every event opens the logs on Events", async ({ page }) => {

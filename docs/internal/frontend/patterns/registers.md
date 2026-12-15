@@ -198,8 +198,8 @@ reading page is revamped:
   and since 0.9.2 the overview names five containers as cards you open (`ChoiceRow`, with the lit
   edge): five are entered rather than read down columns, and the table of every container is
   `/docker/containers`'s;
-- a **figure** is still a `StatTile` (§15 pass 2) in either register, with two pages excepted: a
-  project's Overview, below, and since 0.8.7 the host's (§15).
+- a **figure** is a `ReadingLine` or a sentence (§15 pass 2) in either register; since 14 Dec 2026
+  (#724) the one row of `StatTile`s left is the Security pages' day counts.
 
 A page that is mostly readings with one run of choices in it takes the edge on that one run. That is
 the honest answer to "use it everywhere": everywhere something is picked.
@@ -252,8 +252,9 @@ a new block on this page takes it too:
   lines and the sleeping block's strip keep one height and one place whether there is a reading or not
   (`deploy-rollback-watch.spec.ts` and `deploy-sleep.spec.ts` measure both at 1280 and 390).
 
-The Deployments tab's history and every other page but the host Overview keep `StatTile`: this is
-the two Overviews' register of speech, not a retirement of the figure.
+The Overviews' register of speech became every reading page's on 14 Dec 2026 (#724): the last rows
+of `StatTile`s (Metrics, a container's, a network's, a process's, Runtime, a log's Insights) are
+reading lines too, and only the Security pages' day counts keep tiles.
 
 ### What register B does not get
 
