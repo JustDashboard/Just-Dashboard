@@ -24,6 +24,16 @@
           "detail": "The original administrator can review, save and approve a script installed locally by root. With Maintain access, Hub can request that revision and see the job outcome. The script runs as a restricted systemd user. Editing the file requires fresh approval."
         },
         {
+          "kind": "added",
+          "text": "Match completed backups to Hub requests",
+          "detail": "The linked Hub can tell which backup run finished for its request. Backups started elsewhere keep their own status. A restore test is still needed to check that the backup can be recovered."
+        },
+        {
+          "kind": "changed",
+          "text": "Show up to 1,000 servers in the Hub switcher",
+          "detail": "The switcher and command palette can now list twice as many servers when the Hub shares its directory."
+        },
+        {
           "kind": "changed",
           "text": "Update the release images and dependencies",
           "detail": "The backend image uses Go 1.26.12 with updated networking and cryptography libraries. The frontend includes updated dependencies for diagrams, formulas and build tools."

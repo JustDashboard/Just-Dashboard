@@ -18,9 +18,13 @@ Choose what a linked Just Hub can ask of this server. Each of the three new swit
   - Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch prevents further changes. Disconnecting removes the managed drain and leaves your own drains alone.
 - Approve an exact script revision for Just Hub
   - The original administrator can review, save and approve a script installed locally by root. With Maintain access, Hub can request that revision and see the job outcome. The script runs as a restricted systemd user. Editing the file requires fresh approval.
+- Match completed backups to Hub requests
+  - The linked Hub can tell which backup run finished for its request. Backups started elsewhere keep their own status. A restore test is still needed to check that the backup can be recovered.
 
 ### Changed
 
+- Show up to 1,000 servers in the Hub switcher
+  - The switcher and command palette can now list twice as many servers when the Hub shares its directory.
 - Update the release images and dependencies
   - The backend image uses Go 1.26.12 with updated networking and cryptography libraries. The frontend includes updated dependencies for diagrams, formulas and build tools.
 
