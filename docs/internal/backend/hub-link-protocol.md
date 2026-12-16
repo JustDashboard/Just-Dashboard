@@ -2110,8 +2110,10 @@ and nothing runs:
 #### 7.10.1 `project.export`
 
 When both peers advertise exact recovery (7.10.7), the signed move or drill
-request adds `exactRecovery: true` and requires `keepDomain: true` at maintain
-scope. The source decodes the final exported bytes and applies the keeper's
+request at maintain scope is exactly
+`{project, environment, keepDomain: true, exactRecovery: true, jobId, keeper}`.
+The source checks the selected partner job and keeper before downtime.
+It decodes the final exported bytes and applies the keeper's
 exact template rules. On success it returns `secrets: 0` and adds
 `exactTemplateSha256` matching the template's `sha256`. Hub checks both
 before exchanging keys or stopping production. An unsupported definition
@@ -2507,9 +2509,17 @@ retain their existing arguments and scopes.
 
 In that test profile the Hub can request `backup.run` with exactly `{jobId, project}` after
 both peers advertise support. The link's own command ID and sender identify the reservation.
-A fresh run of an encrypted, unfiltered partner job must cover the production volume set.
+The encrypted, unfiltered partner job must include each writable production volume
+exactly once, without other sources or native dumps. It must have a recovery plan
+with the same image. Recheck the job, production release and actual archive at capture
+and publication. Empty data, unsupported file types and incomplete manifests fail.
 The sender signs the identity, the digest of the authenticated manifest, a keeper-clock
-capture bound and the source volumes with their mount targets. The keeper checks the
+capture bound and the source volumes with their mount targets. Its signed partner
+marker also binds `templateDigest`, the prefix `sha256:` and lowercase hex digest
+of the decoded blueprint marshalled as Go JSON after clearing only
+`provenance.maintainer` and `provenance.reviewedAt`. Keep domains in this comparison.
+Missing digests fail closed. The eight-field Hub selector stays unchanged.
+The keeper checks the
 current pair, signature, metadata and ciphertext before acknowledging. A successful
 sender job in `backupJobs` and the corresponding sender in the keeper's `backupPeers`
 carry the same optional `archive` described below. Wait for matching evidence on both
@@ -2539,6 +2549,9 @@ no published ports, routes, deployment credentials or production mounts. The che
 read-only restored copy. The application gets the private volume copies at its own paths.
 The Docker health check must pass while the application is running. The keeper removes both
 containers, confirms their absence, deletes the workspace and checks the receipt again.
+Both extraction paths preserve and verify root ownership and mode on their new volumes.
+If Docker creation has an unknown outcome, retain the cleanup record across restart.
+An empty container listing alone cannot settle a pending create.
 
 A successful job returns `project`, `state` and `recovery`. The recovery object repeats the complete
 `archive` and has `isolated`, `outboundDisabled`, `contentsVerified`, `healthy` and `cleanedUp` all true.
@@ -2546,7 +2559,10 @@ A successful job returns `project`, `state` and `recovery`. The recovery object 
 the health check. An unknown clock basis or a restore over three hours fails. A drill creates no project,
 draft or permanent volume. Its `verified` result and the marker in `hub.apps.after-restore` commit
 together after a fresh inventory has confirmed absence. Earlier background reads are discarded.
-A restart collects again before sending the marker. Another restore or unlink clears it. The imported
+If the app list changes during collection, sample again. Defer reporting a verified
+drill job until the same signed body contains the matching complete inventory.
+Timestamp the report after collection. A restart collects again before sending the
+marker. Another restore or unlink clears it. The imported
 archive and sender key remain under the usual backup retention and key management rules.
 
 After accepting a drill result, Hub signs `project.inventory` on the source with
@@ -2557,11 +2573,17 @@ The next signed heartbeat must sample the app list again and include
 `apps.afterInventory` equal to this **inventory command ID** on the complete
 reading. Retain that ID on subsequent complete readings until another request
 or unlink. Supersede in-flight older reads and sample again on restart.
+Confirm the current production release in the engine before acknowledging,
+including on cached readings. A stopped, restarting, unhealthy, replaced or
+paused container cannot confirm the source writer.
 Hub requires both acknowledgements, verifies the original production writer
 and checks the keeper's isolation again before reporting a successful drill.
 
 For a move, only after successful cleanup can the keeper open a new draft or project and restore the
 same pinned bytes again to its new volumes. It checks their contents before the first deployment.
+The project is reserved until the restore queues its own deployment of the committed plan
+revision. No other deployment can satisfy the result. A separate checkpoint envelope
+prevents old supervised readers from promoting an interrupted drill.
 A restart before promotion repeats verification with the original selector. Once promotion may
 have started, an interruption requires manual reconciliation. Never retry over a live writer.
 A `deployed` job still needs a subsequent live report.

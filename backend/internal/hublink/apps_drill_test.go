@@ -61,7 +61,6 @@ func TestExactRestoreSignedArguments(t *testing.T) {
 type drillApps struct{ *fakeApps }
 
 func (*drillApps) ExactRecoverySupported(context.Context, string) bool          { return true }
-func (*drillApps) CheckExactTemplate(string, string) error                      { return nil }
 func (*drillApps) ConfirmInventoryWriter(context.Context, string, string) error { return nil }
 
 func TestExactRestoreSignedFreshInventory(t *testing.T) {

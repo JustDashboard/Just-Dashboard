@@ -131,11 +131,6 @@ type ExactProjectExport struct {
 	JobID                        int64
 }
 
-type exactProjectExporter interface {
-	exactAppsHost
-	ExportExactProject(context.Context, accountlink.CommandContext, ExactProjectExport) (ProjectTemplate, error)
-}
-
 // AppOutcome is where an import or a deployment from the catalogue ended:
 // committed and deploying, or a draft a person finishes on this server.
 type AppOutcome struct {
@@ -229,7 +224,7 @@ func (s *Service) appsKinds(h AppsHost) []Kind {
 				var t ProjectTemplate
 				var err error
 				if a.Exact {
-					host, supports := h.(exactProjectExporter)
+					host, supports := h.(exactAppsHost)
 					if !supports || !c.Scope.Includes(accountlink.ScopeMaintain) || !host.ExactRecoverySupported(ctx, c.ServerID) {
 						return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery is unavailable on this link")
 					}

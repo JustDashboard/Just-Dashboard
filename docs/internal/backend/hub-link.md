@@ -767,10 +767,25 @@ by the next restore or unlink.
 
 For exact moves and drills, `project.export` checks the exported bytes with the
 keeper's decoder and exact template rules before attesting their digest.
+Pass the selected `jobId` and `keeper` for the partner checks. The signed transfer
+also binds the captured production definition. A changed image or command
+invalidates selection, even when mount targets still match.
 After a successful drill the source receives a signed `project.inventory`
 request tied to the keeper's restore ID. Only a complete reading taken after
 that request can carry its ID in `apps.afterInventory`. The request survives
-restart in `hub.apps.after-inventory`. Unlink clears both inventory markers.
+restart in `hub.apps.after-inventory`. The marker needs a fresh engine inspection
+of the same healthy, running release. Unlink clears both inventory markers.
+
+The restore commits a `deploy_restore_holds` reservation with the project. Database
+triggers block competing Dashboard deployments even across downgrade. They cannot
+control an administrator using Docker directly. Leave both hosts supervised.
+If promotion is interrupted, inspect the keeper, volumes and writer state before
+disposing of the held project. Do not bypass the hold to start an application.
+
+The recovery workspace stores a durable `.creating-*` directory outside the
+mounts before each Docker create. An ambiguous create can remain in
+`cleanup_failed` until reconciliation confirms disposal. Check the daemon,
+container ownership and pending operations before any manual cleanup.
 
 A focused Docker check uses a temporary scratch image on a disposable Linux engine.
 From `backend/` with access to the local Docker socket, run

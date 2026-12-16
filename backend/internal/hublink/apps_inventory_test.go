@@ -89,9 +89,7 @@ func TestExactSourceInventoryBarrier(t *testing.T) {
 	}
 }
 
-type exactExporter struct{ *drillApps }
-
-func (f *exactExporter) ExportExactProject(_ context.Context, c accountlink.CommandContext, a ExactProjectExport) (ProjectTemplate, error) {
+func (f *drillApps) ExportExactProject(_ context.Context, c accountlink.CommandContext, a ExactProjectExport) (ProjectTemplate, error) {
 	if c.ServerID != vectorServerID || a != (ExactProjectExport{Project: "shop", Environment: "Production", Keeper: sealPeer, JobID: 3}) || f.template.Template != `{"id":"shop"}` {
 		return ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "ineligible template or partner job")
 	}
@@ -100,7 +98,7 @@ func (f *exactExporter) ExportExactProject(_ context.Context, c accountlink.Comm
 
 func TestExactExportNegotiation(t *testing.T) {
 	template := `{"id":"shop"}`
-	f := &exactExporter{&drillApps{&fakeApps{template: ProjectTemplate{Template: template}}}}
+	f := &drillApps{&fakeApps{template: ProjectTemplate{Template: template}}}
 	e := newInventoryEnv(t, f)
 	e.svc.Start(t.Context())
 	ordinary := `{"project":"shop","environment":"Production","keepDomain":true}`

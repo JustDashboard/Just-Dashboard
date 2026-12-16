@@ -17,7 +17,7 @@ const afterInventoryKey = "hub.apps.after-inventory"
 // Builds lacking either half of verified recovery never opt in.
 type exactAppsHost interface {
 	ExactRecoverySupported(context.Context, string) bool
-	CheckExactTemplate(project, template string) error
+	ExportExactProject(context.Context, accountlink.CommandContext, ExactProjectExport) (ProjectTemplate, error)
 	ConfirmInventoryWriter(ctx context.Context, project, environment string) error
 }
 
