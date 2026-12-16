@@ -26,7 +26,7 @@ const keyView = "hub.link.view"
 
 // The limits of protocol section 6.
 const (
-	maxFleet       = 500
+	maxFleet       = 1000
 	maxNotices     = 20
 	maxSignInUsers = 50
 )

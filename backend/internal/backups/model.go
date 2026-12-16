@@ -162,6 +162,10 @@ const (
 )
 
 type Run struct {
+	// Receipts belong only to the issuing Hub link. Exclude them from backup
+	// exports, ordinary API responses and the site account link.
+	HubCommandID        string               `json:"-"`
+	HubServerID         string               `json:"-"`
 	ID                  int64                `json:"id"`
 	JobID               int64                `json:"jobId"`
 	StartedAt           time.Time            `json:"startedAt"`

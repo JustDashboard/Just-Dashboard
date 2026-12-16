@@ -48,7 +48,8 @@ const (
 // execute is the closed switch over command kinds. It is only reached with
 // arguments that verify and parseArgs have accepted, and every case calls one
 // service that already exists; there is no kind that runs a string.
-func (s *Service) execute(ctx context.Context, cmd Command, a Args, actor string) (string, error) {
+func (s *Service) execute(ctx context.Context, cmd Command, a Args, st State) (string, error) {
+	actor := s.p.ActorPrefix + st.Owner
 	switch cmd.Kind {
 	case KindSnapshotNow:
 		s.kickHeartbeat()
@@ -62,6 +63,12 @@ func (s *Service) execute(ctx context.Context, cmd Command, a Args, actor string
 	case KindStackRestart:
 		return s.host.RestartStack(ctx, actor, a.Name)
 	case KindBackupRun:
+		// Only the Hub connector may attach its verified command ID.
+		if h, ok := s.host.(interface {
+			RunHubBackup(context.Context, string, int64, string, string) (string, error)
+		}); ok && s.p.ActorPrefix == "hub:" {
+			return h.RunHubBackup(ctx, actor, a.JobID, st.ServerID, cmd.ID)
+		}
 		return s.host.RunBackup(ctx, actor, a.JobID)
 	case KindUpdateInstall:
 		return s.host.InstallUpdate(ctx, actor, a.Version)

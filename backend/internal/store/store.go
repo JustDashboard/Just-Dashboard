@@ -660,6 +660,8 @@ CREATE TABLE IF NOT EXISTS backup_runs (
   size_bytes INTEGER NOT NULL DEFAULT 0,
   log        TEXT NOT NULL DEFAULT '',
   trigger    TEXT NOT NULL DEFAULT 'manual',
+  hub_command_id TEXT NOT NULL DEFAULT '',
+  hub_server_id TEXT NOT NULL DEFAULT '',
   manifest_json TEXT NOT NULL DEFAULT '{}',
   imported   INTEGER NOT NULL DEFAULT 0,
   local_copy TEXT NOT NULL DEFAULT ''
@@ -1861,6 +1863,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	// An imported run may keep a copy of its archive on this server; the
 	// destination's object stays where it was either way.
 	{"backup_runs", "local_copy", "TEXT NOT NULL DEFAULT ''"},
+	// Older runs were never correlated with a specific Hub command.
+	{"backup_runs", "hub_command_id", "TEXT NOT NULL DEFAULT ''"},
+	{"backup_runs", "hub_server_id", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_preview_approvals", "generation", "INTEGER NOT NULL DEFAULT 1"},
 	// A preview started from the dashboard's "Test this pull request" rather
 	// than from a webhook remembers where it came from, the pull request's
