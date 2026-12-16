@@ -207,6 +207,16 @@ func sendHostHeartbeat(ctx context.Context, raw string) string {
 	return pingHostMonitor(ctx, raw, tr)
 }
 
+// One unreachable address, for example an IPv6 route that drops packets,
+// must leave time for another checked answer within the ping's deadline.
+type heartbeatNetwork struct{ hublink.SiteCheckHost }
+
+func (h heartbeatNetwork) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	attempt, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return h.SiteCheckHost.DialContext(attempt, network, address)
+}
+
 func heartbeatTransportFor(ctx context.Context, host hublink.SiteCheckHost) *http.Transport {
 	// Capture the deadline explicitly. Transport may otherwise detach
 	// the dial from the request and continue after a pause or deletion.
@@ -216,7 +226,7 @@ func heartbeatTransportFor(ctx context.Context, host hublink.SiteCheckHost) *htt
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: 32 << 10,
 		DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
-			return hublink.DialPublicSite(ctx, host, addr)
+			return hublink.DialPublicSite(ctx, heartbeatNetwork{host}, addr)
 		},
 	}
 }

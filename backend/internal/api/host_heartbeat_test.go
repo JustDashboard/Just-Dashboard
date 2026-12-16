@@ -145,6 +145,10 @@ func (n *heartbeatTestNetwork) LookupNetIP(_ context.Context, network, name stri
 
 func (n *heartbeatTestNetwork) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	n.dials.Add(1)
+	if addr == "[2606:4700::1111]:443" {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if network != "tcp" || addr != "1.1.1.1:443" {
 		return nil, errors.New("did not pin address")
 	}
@@ -184,5 +188,20 @@ func TestHostHeartbeatChecksEveryAddressAndVerifiesTLS(t *testing.T) {
 	network.answers = append(network.answers, netip.MustParseAddr("127.0.0.1"))
 	if err := pingHostMonitor(ctx, raw, trusted); err == "" || receipts.Load() != 1 || network.dials.Load() != 2 {
 		t.Fatal("dialed a mixed DNS answer")
+	}
+
+	// The first address accepts no traffic. The second must still receive
+	// exactly one ping, with the original hostname and certificate checks.
+	dual := &heartbeatTestNetwork{
+		endpoint: server.Listener.Addr().String(),
+		answers:  []netip.Addr{netip.MustParseAddr("2606:4700::1111"), netip.MustParseAddr("1.1.1.1")},
+	}
+	signal, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+	fallback := heartbeatTransportFor(signal, dual)
+	fallback.TLSClientConfig = &tls.Config{RootCAs: roots}
+	defer fallback.CloseIdleConnections()
+	if err := pingHostMonitor(signal, raw, fallback); err != "" || receipts.Load() != 2 || dual.dials.Load() != 2 {
+		t.Fatalf("unreachable IPv6 address kept the ping from the IPv4 address: %s", err)
 	}
 }

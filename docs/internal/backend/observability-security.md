@@ -435,7 +435,8 @@ The dashboard has no heartbeat destination by default. This signal is independen
   enabled URL wakes it immediately. It reads the sealed JSON setting `host_alerts.heartbeat` on each
   attempt. A missing, invalid, unreadable or paused setting sends nothing. A change cancels the
   previous request and discards any late result. The worker serializes sends and stops at shutdown.
-- The monitor receives an empty HTTPS GET on port 443 with a ten-second deadline. The public-site
+- The monitor receives an empty HTTPS GET on port 443 with a ten-second deadline. Each TCP attempt
+  has at most three seconds so a stalled first address leaves time for a fallback. The public-site
   parser and numeric dialer used by Hub site checks reject special-use addresses, including mixed
   DNS answers. TLS verification is mandatory. No environment proxy, redirects, cookies or response
   content are used. Only a fixed error or numeric status can reach the UI.
