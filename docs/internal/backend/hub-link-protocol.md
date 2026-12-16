@@ -11,13 +11,13 @@ in the site's repository, implemented in `backend/internal/accountlink`, describ
 [account-link.md](account-link.md)) pointed at a different peer. The signed strings, the canonical JSON, the
 fingerprint and the command checks are the same bytes. Section 3.5 lists every difference.
 
-**Protocol 2** (sections 7.3 to 7.10, from JD 0.9.2 and hub 0.6) widens what a hub may ask of a server, on
+**Protocol 2** (sections 7.3 onward, from JD 0.9.2 and hub 0.6) widens what a hub may ask of a server, on
 purpose and with the owner's approval (the hub's Decision D10 of 4 December 2026): kinds of its own that the
 account link never runs, each behind a capability that is off on every dashboard until a person turns it on
 there; results that carry `data`; a result outbox; jobs for work that outlives its command; and new heartbeat
 keys. It changes no endpoint, no signed string and no reply: the body's `protocol` and the `X-JD-Link-Protocol`
 header stay `1`, and a dashboard says it speaks 2 with `protocolVersions` in its heartbeat (7.4). Everything this
-file says of version 1 holds for version 2 unless a section of 7.3 to 7.10 says otherwise.
+file says of version 1 holds for version 2 unless the protocol 2 rules in section 7 say otherwise.
 
 The test vectors are [`hub-link-vectors.json`](hub-link-vectors.json), next to this file. Section 12 says how to
 use them.
@@ -638,7 +638,7 @@ A command:
 | `args` | An object in the value set of 3.3 |
 | `issuedBy` | The hub user who asked, or `rollout` for a step of an update rollout. At most 254 characters. Informational: it is not signed, and the dashboard records it but trusts only the hub key |
 | `issuedAt` | Unix seconds |
-| `expiresAt` | Unix seconds. Just Hub sets 10 minutes after `issuedAt`. The dashboard refuses one more than an hour away |
+| `expiresAt` | Unix seconds. Just Hub sets 10 minutes after `issuedAt`, or two minutes for `site.check` (7.11). The dashboard refuses one more than an hour away |
 | `kid` | The id of the hub key that signed it |
 | `signature` | Section 3.2 |
 
@@ -1073,15 +1073,17 @@ dashboard's own containers; restart the dashboard itself with dashboard.restart,
 scope". The snapshot leaves those rows out of its lists, so the hub is not shown a row it would be refused on.
 
 **Protocol 2's kinds.** Each is defined, with its arguments, its `data` and its job, by the pull request that
-adds it, in a section of its own: those of hub 0.6 in 7.9, those of hub 0.8 in 7.10. Until a build registers
+adds it. The table links each kind to its own section. Until a build registers
 a kind it is refused at step 10 like any unknown kind, and its capability is not offered (7.5).
 
 | Kind | Capability | Scope | Long | Defined in |
 | --- | --- | --- | --- | --- |
+| `script.run` | `script.run` | maintain | yes | 7.13 |
 | `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
 | `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9.3 |
 | `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
+| `site.check` | `site.check` | operate | no | 7.11 |
 | `project.export`, `project.import`, `project.stop`, `project.start`, `backup.key.recipient` | `apps.transfer` | operate (`project.export`) or maintain | no | 7.10.1 to 7.10.3, 7.10.6 |
 | `backup.key.seal`, `project.restore` | `apps.transfer` | maintain | `project.restore` | 7.10.6, 7.10.7 |
 | `blueprint.list`, `blueprint.get`, `deploy.blueprint` | `apps.deploy` | operate (list, get) or maintain | no | 7.10.4, 7.10.5 |
@@ -1230,9 +1232,11 @@ assistant. Each switch carries an honest sentence: what someone who took over th
 
 | Capability | The switch says | Someone who took over the hub could |
 | --- | --- | --- |
+| `script.run` | Run scripts approved on this server | Repeat any locally approved script revision at maintain scope |
 | `packages` | Install system updates on this server | Upgrade the server at a time the owner did not choose |
 | `reboot` | Reboot this server | Reboot it at any moment |
 | `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
+| `site.check` | Check public sites for the hub | Open public pages from this network and learn their status, response time, certificate expiry and whether they contain a word (7.11) |
 | `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
 | `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
 | `apps.transfer` | Copy or move apps between this server and others | Stop and start an app. Import an app's definition here, which runs the images the definition names, chosen by the hub. Have this server's archive key handed, encrypted, to a server it already sends its backups to, over their own link: with `backups.partner` also on and a machine of its own on the tailnet, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it. Which app's data a restore takes is the hub's word (the template names it) and the app it runs in is the hub's choice of image, so with the switch on at both ends, any volume that one server backs up to the other can be restored on the other into a container of the hub's choosing |
@@ -1302,6 +1306,7 @@ not be read is absent ("not known"); an empty list says "none".
 | --- | --- | --- | --- |
 | `protocolVersions` | every | Always | 7.4 |
 | `capabilities` | every | Always | 7.5 |
+| `approvedScripts` | maintain | While `script.run` is on | 7.13 |
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
 | `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
@@ -2714,6 +2719,157 @@ take a restore that commits and never deploys, which the hub's move is not built
 - The hub's text refuses any project named `name`. Here a project this sender's restore made, which the record
   still holds, is not refused, so an ask after a failure can go on.
 
+### 7.11 Public site checks (`site.check`, hub 1.4)
+
+Just Hub can ask up to three other servers to check a public page after two consecutive failures
+from its own network. Each signed command asks for one observation from the receiving server. The
+dashboard never schedules a repeat. A new command with a new id makes a new observation.
+
+| Kind | Exact keys of `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `site.check` | `{"url": url, "expect": expect, "word": word, "timeout": int, "certValid": bool}` | operate | `site.check` | no | no |
+
+Only the hub link runs this kind. The switch **Check public sites for the hub** is off by default.
+Its hint reads “This server opens the addresses the hub names, from its own network, and says what
+it saw. It never opens a private, loopback or tailnet address.” The audit action is
+`hub.command.site.check`. The target of a parsed command is the URL's host, including any port.
+
+#### 7.11.1 Arguments
+
+All five keys are required. At step 12 a missing, extra or invalid argument gives `refused` with
+`data.reason` of `invalid`. No DNS lookup occurs during argument validation.
+
+- `url` is text (5.3) of at most 2048 bytes with no spaces. It must specify `http` or `https` and
+  a host, with no user information or fragment. An explicit port is from 1 to 65535. IP literals
+  must be public under 7.11.3. A DNS name has up to 253 characters excluding an optional final dot.
+  Each label has 1 to 63 ASCII letters, digits or inner hyphens. Send internationalised names in
+  their `xn--` form. The final label cannot be `localhost`, all digits, or `0x` followed only by
+  hex digits, ignoring case. This excludes alternate IPv4 spellings such as `127.1` and `0x7f000001`.
+- `expect` is a string. A class from `"1xx"` to `"5xx"` matches the first digit. A single status
+  from `"100"` to `"599"` matches exactly.
+- `word` is `""` to skip the body, or 1 to 128 characters under the text rule of 5.3. Match its
+  UTF-8 bytes literally, with case significant, in the first MiB of the final response body.
+- `timeout` is an integer from 1 to 30 seconds for the whole run, including name resolution,
+  connections, TLS, redirects and reading the body.
+- `certValid` is a boolean. With `true`, every HTTPS hop requires a certificate valid now for that
+  host and trusted by the system. With `false`, skip certificate verification and still report the
+  final HTTPS certificate's expiry.
+
+#### 7.11.2 Request
+
+Send one GET without a body with `Accept: */*` and `User-Agent: just-dashboard/<version> site-check`.
+Use TLS 1.2 or newer for HTTPS. Never use credentials, Authorization, cookies, the environment's
+proxy, a cache or a kept connection. Read at most 64 KiB of response headers. Close each response
+without reading its body unless it is the final response, the status matches and `word` is set.
+Then read up to 1 MiB and close the connection. A 101 has no HTTP body. Never search an upgraded
+connection for the word.
+
+Follow at most five redirects. Only 301, 302, 303, 307 and 308 with a nonempty `Location` count.
+Resolve relative references against the current URL and discard the fragment. Count each hop up to
+five, including a refused target. Apply the URL and address rules again before each new GET, even
+when the name stays the same. A non-public IP or `localhost` (including a subdomain) gives `blocked`
+even when that target also has credentials, a disallowed scheme or an out-of-range port.
+A sixth redirect or any other invalid destination, including credentials or another scheme, gives
+`redirects`. Never report an intermediate response as the final one.
+
+#### 7.11.3 Public addresses
+
+Before connecting on **every hop**, resolve the host for both IP families. Check **every** address
+returned before attempting any connection. One non-public answer blocks the entire hop. If they
+all pass, connect only to numeric addresses from that answer, without another lookup. Keep the
+original host for HTTP and TLS. Apply the same checks directly to a literal.
+
+Reject a zone, including on a mapped address. Unmap IPv4-mapped IPv6 (`::ffff:0:0/96`) and judge
+the IPv4 address inside. Require global unicast and exclude all of these ranges.
+
+- IPv4 excludes `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`,
+  `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`,
+  `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` and `240.0.0.0/4`.
+- IPv6 excludes `2001::/23`, `2001:db8::/32`, `2002::/16` and **everything outside** `2000::/3`.
+  That includes `::/96`, `::ffff:0:0:0/96`, `64:ff9b::/96`, `64:ff9b:1::/48`, `100::/64`,
+  `fc00::/7` (including the tailnet's `fd7a:115c:a1e0::/48`), `fe80::/10`, `fec0::/10` and `ff00::/8`.
+
+#### 7.11.4 Answer
+
+A completed observation is `succeeded`, including a blocked hop, a network failure or a page that
+failed the check. The ordinary scope and argument refusals apply. The switch being off gives
+`refused` with `capability_off`, and a host unable to make the request at all gives `refused` with
+`not_supported`. Reserve `failed` for a dashboard error. The result's `data` stays within 8 KiB (7.3.1).
+The hub drops unknown or invalid fields individually.
+
+| Field | Value |
+| --- | --- |
+| `ok` | Required boolean. True when the status matched and any requested word was found |
+| `redirects` | Required integer from 0 to 5 |
+| `status` | Final HTTP status from 100 to 599, absent without a final response |
+| `ms` | Integer from 0 to 30000, from the start to the final response headers, absent without a final response |
+| `word` | Boolean only when a word was requested and the body read |
+| `certExpiresAt` | Expiry of the final HTTPS response's leaf certificate in Unix seconds |
+| `failure` | One of the following strings when `ok` is false, absent on success |
+
+| Failure | Meaning |
+| --- | --- |
+| `dns` | No address resolved |
+| `connect` | No connection succeeded or the connection failed while reading the response |
+| `timeout` | The run exceeded its time limit |
+| `tls` | The TLS handshake failed |
+| `certificate` | Certificate verification failed with `certValid` on |
+| `blocked` | An address failed 7.11.3 or a redirect named localhost |
+| `redirects` | More than five redirects or an invalid redirect target |
+| `status` | The final status did not match, whatever the body holds |
+| `word` | The requested word was missing from the first MiB |
+
+#### 7.11.5 How the hub uses the result
+
+The hub gives the command a two-minute lifetime. A result with `ok: true` says up. With `ok: false`
+it says down, except that `blocked` gives no verdict. A missing `ok`, a refusal, a failed command or
+no reply within 150 seconds of sending also gives no verdict. The hub calls the site down if at
+least one server reports down or none can answer. Otherwise it marks the check disputed and asks
+again at most once per ten minutes while its own checks keep failing. Its next successful check
+clears the dispute. It sends no further commands while the site is up or down.
+
+The first Just Dashboard release for this kind is **0.9.23**. Apply 7.4 with one refinement. A
+protocol 2 server missing the capability needs Just Dashboard 0.9.23 or newer if its version is
+older, comparing version components numerically. From 0.9.23 on, the missing capability means
+“Turned off on this server”. A server advertising the capability qualifies regardless of version,
+subject to scope. Skip an ineligible server and count it as unable to answer.
+
+### 7.13 Approved scripts
+
+The original Dashboard administrator (user 1, enabled and still an administrator) turns on
+`script.run` in a local session and separately saves and approves each definition for this link.
+The root heartbeat key `approvedScripts` is a sorted list of at most 32 unique IDs at `maintain`,
+outside the shared budget. An empty list withdraws all approvals. Missing or unreadable means no
+authority. Each entry is exactly the signed command's `args`. The shared example from Just Hub's
+`docs/approved-scripts.md` is
+
+```json
+{"id":"check-storage","revision":"7ca203167ca203167ca203167ca203167ca203167ca203167ca203167ca20316"}
+```
+
+The ID matches `^[a-z][a-z0-9._-]{0,63}$` and names one locally installed `.sh` file. The revision
+is lowercase hex SHA-256 of the NUL-separated sequence `jd-script-v1`, ID, `25m0s`, every element
+of `api.scriptPolicy` in order, and the exact UTF-8 file contents, with no added terminator. That
+policy includes the interpreter, environment, execution identity and systemd limits. A random unit
+name identifies an invocation. The local pin also checks device, inode and change time. Edits,
+replacement or policy changes invalidate the approval. Disabling or unlinking deletes the pins.
+
+Only files in `/etc/just-dashboard/hub-scripts` are considered. The host checks each directory and
+file for root ownership, no group or other writes and no symbolic links. It accepts regular files
+with one link, 1 to 65536 bytes, no control or formatting characters except LF and tab, at most
+128 directory entries in total. The dashboard rechecks link, switch, scope, account, pin and file
+after claiming the job and launches from the checked bytes. There are no parameter overrides.
+The transient systemd service runs `/bin/sh -s` as a dynamic user with a fixed PATH, private network
+and temporary storage, protected system and home paths, at most 32 tasks, 256 MiB and 50% of a CPU.
+
+`script.run` spends the destructive budget, allows one running job, and uses the standard command
+replay record. A disabled switch gives `capability_off`. A missing, changed or revoked definition gives
+`not_found`. Acceptance returns `succeeded` with `data: {"job":true}`. The `jobs` entry for that command
+uses `running` as its phase. Success has no payload. Failure reports only `data.reason`, including
+`budget` at the local deadline of 25 minutes (Hub waits 30), `invalid` on unsuccessful exit and
+`unsafe` on interruption. A restart stops the recorded unit and fails the job without replay. Output is discarded. The audit
+records `hub.command.script.run` and `hub.script.finish` by command and revision.
+
 ## 8. The dashboard side
 
 ### 8.1 `GET /api/v1/hub/hello`
@@ -2764,6 +2920,9 @@ else).
 | `DELETE /dashboard/hub` | `system.admin`, session only, `s.destructive` | Disconnect. `200 {"hubNotified": bool}`: whether the hub was told, since the link is cleared either way and a hub that was not still lists the server until it is removed there. Audited `hub.unlink` with `hubNotified` |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status |
 | `DELETE /dashboard/hub/signin/{userId}` | `system.admin`, session only | Remove one account's sign-in grant (`204`). Audited `hub.signin.revoke` (section 9) |
+| `GET /dashboard/hub/scripts?serverId=…` | Local owner session, `maintain`, `script.run` on | Uncached `{serverId, identity, limits, scripts}`. Each script has `id`, `revision`, `source`, `saved` and `approved`. Audited `hub.script.review` |
+| `PUT /dashboard/hub/scripts/{id}` | Same | `{serverId, revision, approved}`. Save with false, approve a saved revision with true. `204`, or `409` on a stale review. Audited `hub.script.save` or `hub.script.approve` |
+| `DELETE /dashboard/hub/scripts/{id}?serverId=…&revision=…` | Same | Forget the matching pin, leaving the file alone. `204`. Audited `hub.script.revoke` |
 | `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link, `403 hub_link_disabled` with `JD_HUB_LINK=false`. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
 
 "Session only" means an API key is refused with `403 session_required` (`httpx.RequireSession`): an API key
@@ -2899,6 +3058,7 @@ only the ones its state allows, as the table after it says.
 | `admin.fingerprint` | | The hub link identity's fingerprint, once it exists |
 | `admin.testOrigin` | | Only when `JD_HUB_LINK_TEST_ORIGIN` is set |
 | `admin.request` | | When pending. `hubMachine` is the hub node 2.2 step 8 found, left out when it was not checked |
+| `admin.link.canManageScripts` | | True only for the original administrator in a local session when this build offers `script.run`. Only this session may also change its switch |
 | `admin.link.capabilities` | | Protocol 2 (7.5): every capability this build offers, in the table's order, as `{"name", "words", "honest", "on", "by"?, "since"?}`, with who turned it on and when while it is on. Absent when the build offers none |
 | `admin.link` | | When linked. `lastSnapshot` is the exact body of the last heartbeat sent, so the page shows what is shared and not a description of it. `linkedBy` is the account that connected, or `cli`. `hubMachine` is the pinned hub node (2.4), left out until one is recorded. The page shows each `hubKeys[].fingerprint` with "compare with the key fingerprint on the hub's Settings page". `lastError` is the last heartbeat's failure, else the last command poll's; a poll's failure is cleared once a poll has been held 2 seconds, since the hub answers a failure at once and holds only a poll it took (4.4) |
 | `admin.lastOutcome` | | When unlinked and the last request ended without a link: `denied`, `expired` or `failed`; or the last link was removed in the hub (8.9): `removed`, with the message "the server was removed in the hub" |
@@ -2983,7 +3143,7 @@ All link state is in the `settings` table, under `hub.link.*`. Only the identity
 | `hub.link.sequence` | The request counter. One for the life of the identity, never reset, raised to `max(stored + 1, unix milliseconds)` (3.1) |
 | `hub.link.update-policy`, `hub.link.update-attempt` | The update policy the hub set, and the last version it was tried for |
 | `hub.link.outcome`, `hub.link.status` | Why the last request ended; the last heartbeat time and the last heartbeat and poll errors |
-| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5). Deleted in the transaction that ends the link, and ignored for any other link |
+| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5), and for `script.run` the local revision pins (7.13). Deleted in the transaction that ends the link, and ignored for any other link |
 | `hub.link.view` | The last heartbeat reply's `fleet`, `notices` and `signIn`, with the time received. Not secret, cleared with the link. Written only inside the transaction that checks the link is still the one the heartbeat was sent for (8.9) |
 
 Three keys of protocol 2 are the server's rather than the link's. They are kept outside `hub.link.*` on purpose, so
@@ -3502,7 +3662,7 @@ route that carries it and fails when one in the table does not.
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
-| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}` |
+| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}`, `GET /dashboard/hub/scripts`, `PUT /dashboard/hub/scripts/{id}`, `DELETE /dashboard/hub/scripts/{id}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
 
@@ -3611,8 +3771,8 @@ This list is for the hub implementation. Each item is stated above; this is the 
 - Create the server row, end an older row with the same key, and mark the request consumed only when the
   approval is collected (4.2). Repeat the approved answer until 10 minutes after `expiresAt`; then expire an
   uncollected approval and release what it held.
-- Sign every command with the pinned key over the receiving server's `serverId`. Use ULIDs and a 10-minute
-  expiry. Never send a command outside the scope the server last reported.
+- Sign every command with the pinned key over the receiving server's `serverId`. Use ULIDs and the expiry
+  for the kind (4.4). Never send a command outside the scope the server last reported.
 - Deliver commands only through the long poll, one verified poll per server, and keep results.
 - Decode heartbeats field by field (5.3), keep only what passes, and build everything shown or relayed from those
   values. Accept 15 a minute per server, counted after verification.
@@ -3668,6 +3828,7 @@ exact. Both implementations must carry these in their unit tests.
 | `signInTicketContext`, `signInTickets` | Redeem `ticket` against the context (pinned kid and key, hub origin, `serverId`) at `now`, from the case's `client` or else the context's `client` (an address and tailscaled's WhoIs answer for it), through steps 3 to 11 of 9.7; the result must be `expect`, and an accepted ticket's step 10 must record `deviceCheck`. Where a case has `secondRedeem`, redeeming the same ticket again from the context's client must give it (`ticket_used` after a success; `ok` after a `wrong_device`, which spends nothing). `payload` is `null` where the JSON text has a repeated key. A case with `altered` had its ticket changed after signing (a swapped payload, a fifth part, a padded segment, a signature in the standard alphabet), so the identities `ticket = v1.<kid>.<payloadSegment>.<signature>` and `payloadSegment = base64url(payloadJson)` hold only where `altered` is absent. The hub's signer must reproduce `ticket` for every `ok` case with `hubEncoded: true` (compact JSON, keys in the order of the 9.4 table). Steps 1, 2 and 12 to 14 need a real dashboard and are not in the file |
 | `helloBodies` | The three exact hello bodies |
 | `protocol2` | Protocol 2's vectors, under one key so every key above stays byte for byte. Its lists `heartbeatBodies`, `results` and `jobs` hold entries `{name, scope, body, stored, note}`: `body` is the exact bytes sent (only protocol 2's keys, for a heartbeat), `stored` what the hub keeps after dropping what fails a rule of 7.3.1, 7.4, 7.5 or 7.8. Where `body` equals `stored` the dashboard writes exactly those bytes, and its tests check it. `commandSignatures` has the shape of the top-level list: a kind of protocol 2 is signed as every kind is, and a build that does not run it refuses it at step 10. The pull requests that add kinds and keys add their own entries to these lists |
+| `protocol2.siteCheck` | The argument, address, status and result vectors of 7.11, including invalid fields the hub drops and the verdict it reads. The signed command is in `protocol2.commandSignatures`. |
 
 The keys and their fingerprints:
 
@@ -3719,7 +3880,7 @@ of 5.3: the dashboard's test, which holds the rules of the four fields as this t
   page, and here in 5.1. A field only the hub should see goes into the hub link's own keys (5.4), never the
   snapshot, which the account link sends to just-dashboard.com.
 - A new command kind is a new protocol version on both sides. Protocol 2 is the exception it set up: within it, a
-  kind of 7.9 or 7.10 is added by registering it in `hublink/kinds.go` behind one of 7.5's capabilities, with its
+  new kind is added by registering it in `hublink/kinds.go` behind one of 7.5's capabilities, with its
   section here and its vectors under `protocol2`, and the hub sends it only to a dashboard whose heartbeat lists
   the capability. A new capability changes 7.5's closed table, here and in `hublink/capabilities.go`.
 - A key added to protocol 2's heartbeat goes in 7.8's table and `hublink/keys.go`'s registry; one that can grow

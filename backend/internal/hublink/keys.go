@@ -71,6 +71,7 @@ func (s *Service) keyRegistry(o Options) []HeartbeatKey {
 		backupPeersKey(o.BackupPeers),
 		// apps (#668) has a bound of its own and is never in the budget.
 		s.appsKey(),
+		s.scriptsKey(),
 	}
 }
 

@@ -453,6 +453,9 @@ test("linked: the link's state, what is shared as it was sent, the policy and th
 })
 
 test("linked: a failed exchange is a warning on the link, not a dead page", async ({ page }) => {
+  // The mocked heartbeat is ten minutes before the fixture clock. Earlier tests
+  // in this worker can take a minute or more on a busy machine.
+  await page.clock.setFixedTime(now)
   await mock(
     page,
     linked("observe", {

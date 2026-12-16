@@ -19,14 +19,23 @@ import { Section } from "@/components/section"
  */
 export function CapabilitiesPanel({
   capabilities,
+  canManageScripts,
+  canRunScripts,
   onChange,
   className,
 }: {
   capabilities: HubLinkCapability[]
+  canManageScripts: boolean
+  canRunScripts: boolean
   onChange: (name: string, on: boolean) => Promise<unknown>
   className?: string
 }) {
   const [busy, setBusy] = useState<string>()
+  const scriptNote = !canManageScripts
+    ? "Only the owner signed in on this server can change this."
+    : !canRunScripts
+      ? "Scripts need an active link with Maintain scope."
+      : ""
   const change = async (c: HubLinkCapability, on: boolean) => {
     setBusy(c.name)
     try {
@@ -45,17 +54,22 @@ export function CapabilitiesPanel({
           stops the next request; it never undoes what was already done.
         </p>
         <div className="flex min-w-0 flex-col">
-          {capabilities.map((c) => (
-            <OptionRow
-              key={c.name}
-              title={c.words}
-              hint={c.honest}
-              tone={c.name === "ssh.keys" ? "warning" : "default"}
-              checked={c.on}
-              disabled={busy !== undefined}
-              onCheckedChange={(on) => void change(c, on)}
-            />
-          ))}
+          {capabilities.map((c) => {
+            const scripts = c.name === "script.run"
+            // The owner can still revoke everything after a downgrade.
+            const locked = scripts && (!canManageScripts || (!c.on && !canRunScripts))
+            return (
+              <OptionRow
+                key={c.name}
+                title={c.words}
+                hint={scripts && scriptNote ? `${c.honest} ${scriptNote}` : c.honest}
+                tone={c.name === "ssh.keys" || scripts ? "warning" : "default"}
+                checked={c.on}
+                disabled={busy !== undefined || locked}
+                onCheckedChange={(on) => void change(c, on)}
+              />
+            )
+          })}
         </div>
       </div>
     </Section>

@@ -153,7 +153,7 @@ that has never been connected looks exactly as it always did.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
-testing that backups restore, or copying, moving and deploying apps. Each is a switch under **What the hub may
+testing that backups restore, checking public sites, or copying, moving and deploying apps. Each is a switch under **What the hub may
 do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
@@ -169,6 +169,16 @@ writes, whether it is encrypted, how big its newest backup is and how its last r
 the hub asks for is the one **Verify restore** runs on the job's newest successful backup, and the run shows it
 as *Started by Just Hub*. It needs a recovery check on the job, and while another restore test runs here the hub
 is told the server is busy.
+
+**Check public sites for the hub** is off by default. Turn it on at `operate` or `maintain` to let
+Just Hub 1.4 check a site from this server after two failed checks from the hub. The hub can name
+any public HTTP or HTTPS address. The server makes one GET and follows up to five redirects. It
+sends no cookies or credentials and stops before connecting if any address is private, loopback,
+on the tailnet or otherwise outside the public ranges. The hub sees the outcome, status, time,
+redirect count, certificate expiry and whether a requested word appeared in the first MiB. It
+can ask to ignore certificate errors. The page itself stays here. Use a public address and word
+without secrets, since the audit log records command arguments under `hub.command.site.check`.
+A blocked address gives the hub no verdict about the site.
 
 With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
@@ -260,6 +270,37 @@ key, so connecting again shows the same fingerprint. A server removed in the hub
 **Settings → Hub** says *Removed in Just Hub* once (as does `hub status`), with the form to connect again.
 `JD_HUB_LINK=false` switches the feature off entirely: no discovery answer, no page controls, no command, and a
 connection that exists goes quiet.
+
+### Approving a local script for Just Hub
+
+Use this for checks that can report their result with an exit code. Hub can repeat an approved check,
+including on a schedule. Keep credentials out of the script and review every program and file it uses.
+Approval covers the script and the execution settings. It cannot freeze the contents of other files.
+
+1. On a systemd host, install a plain UTF-8 shell file as root under `/etc/just-dashboard/hub-scripts/`.
+   For example, `weekly-check.sh` could contain `test -r /etc/os-release`. The name before `.sh` starts
+   with a lowercase letter and uses up to 64 lowercase letters, digits, dots, underscores or dashes.
+   Use Unix line endings. Root must own the file and directories and only root may write them.
+   Links, empty scripts and files over 64 KiB are refused. Keep at most 32 scripts in the directory.
+2. Sign in directly as the original Dashboard administrator. In **Settings → Hub**, check the Hub
+   address, select **Maintain** and turn on **Run scripts approved on this server**.
+3. Open the file under **Local scripts**. Review the source, execution account, limits and full SHA-256
+   digest. Choose **Save**, reopen it, then **Approve**. Repeat on each server. Hub receives only
+   the ID and digest. A saved script needs that separate approval before it can run.
+4. Select the approved revision in Just Hub. A zero exit code means success. Check the Dashboard
+   audit log for the request and result. Output is discarded.
+
+Dashboard runs one script at a time with `/bin/sh` as a temporary unprivileged systemd user. It sets
+`PATH=/usr/bin:/bin`, uses a private network and temporary space, hides home directories and makes
+the system read-only. A run gets at most 25 minutes, 32 tasks, 256 MiB and half a CPU. If the host
+has no systemd manager, Dashboard refuses to launch the script. If Dashboard loses contact with
+the manager during a run, it waits for confirmation that the unit has stopped before allowing
+another run. It checks again after a restart.
+
+**Revoke** prevents future runs, including queued requests, and leaves the file on disk. Editing or
+replacing the file requires another review. Turning off the switch or disconnecting clears all saved
+approvals. Dropping below Maintain suspends runs. These changes do not stop a run already started.
+Removing the original account leaves no other account able to approve scripts.
 
 ### Signing in from Just Hub
 

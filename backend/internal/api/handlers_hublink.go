@@ -51,12 +51,14 @@ func (s *Server) initHubLink() {
 		// line per feature (hub_kinds.go).
 		BackupJobs: s.hubBackupJobs(),
 		SSH:        s.hubSSH(),
+		SiteCheck:  newHubSiteCheckHost(),
 		Patch:      s.hubPatchHost(),
 
 		BackupVerify: s.hubBackupVerifyHost(),
 		// Backup partners (7.9.3, hub_backup_peers.go).
 		BackupPeers: s.hubBackupPeers(),
 		Apps:        s.hubAppsHost(),
+		Scripts:     s.hubScripts(),
 	})
 	// A change to an account that ends its hub sign-in grant is made inside
 	// auth's own transaction; the audit entry is written here once it has
@@ -127,6 +129,11 @@ func (s *Server) mountHubLinkRoutes(r chi.Router) {
 			// What a hub may ask for beyond protocol 1 is turned on here by a
 			// person, never by a hub (protocol 7.5).
 			r.Method(http.MethodPut, "/hub/capabilities/{name}", s.handle(s.handleHubCapability))
+			r.Method(http.MethodGet, "/hub/scripts", s.handle(s.handleHubScripts))
+			s.destructive(r, func(r chi.Router) {
+				r.Method(http.MethodPut, "/hub/scripts/{id}", s.handle(s.handleHubScriptChange))
+				r.Method(http.MethodDelete, "/hub/scripts/{id}", s.handle(s.handleHubScriptChange))
+			})
 		})
 		// Removing an account's sign-in grant only takes power away from the
 		// hub, so a hub session may do it, as it may disconnect.
@@ -148,6 +155,13 @@ func (s *Server) writeHubLinkStatus(w http.ResponseWriter, r *http.Request) erro
 	st, err := s.modules.hubLink.StatusFor(r.Context(), p.Can(auth.CapSystemAdmin), p.UserID())
 	if err != nil {
 		return httpx.Internal(err)
+	}
+	if st.Admin != nil && st.Admin.Link != nil && localScriptOwner(p) {
+		for _, c := range st.Admin.Link.Capabilities {
+			if c.Name == hublink.KindScriptRun {
+				st.Admin.Link.CanManageScripts = true
+			}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, st)
 	return nil
@@ -292,6 +306,9 @@ func (s *Server) handleHubCapability(w http.ResponseWriter, r *http.Request) err
 		return httpx.BadRequest("on must be true or false")
 	}
 	name := chi.URLParam(r, "name")
+	if name == hublink.KindScriptRun && !localScriptOwner(httpx.MustPrincipal(r)) {
+		return scriptOwnerRequired()
+	}
 	action := "hub.capability.off"
 	if *body.On {
 		action = "hub.capability.on"
