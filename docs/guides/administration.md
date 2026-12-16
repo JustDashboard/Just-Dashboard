@@ -189,6 +189,29 @@ sudo docker logs just-dashboard-updater                # the same, from the cont
 sudo ./scripts/manage.sh logs backend                  # why the backend is not answering
 ```
 
+**Rolling back to a version before 0.9.24.** These versions send no server heartbeat. If you set
+one up, pause the check on the independent monitor before a planned rollback.
+Resume it once a version that supports the heartbeat is checking in again.
+
+If you use **Sleep when idle** with host nginx, older versions listen only on the socket under the
+nginx configuration directory. Rolling back the dashboard leaves nginx pointing at the new socket.
+Docker Caddy keeps the same socket across versions and needs no preparation.
+
+- **Before a planned rollback**, while 0.9.24 or later is still running, temporarily move the wake
+  socket back. From the installation directory, run the command below. If you changed `JD_NGINX_DIR`,
+  replace `/etc/nginx` with that directory.
+
+  ```bash
+  sudo env JD_WAKE_SOCKET_DIR=/etc/nginx/jd-wake docker compose up -d --no-build --no-deps backend
+  ```
+
+  Wait for a successful `deploy.environment.migrate-wake` entry in the audit log for each route
+  that needed to move. Check that the destination is `jd-wake/wake.sock` under the nginx directory.
+  If a move fails, resolve it before rolling back. The override applies to this command only.
+- **If the old version is already running**, including after an automatic rollback, use **Wake now**
+  on the project's Overview for any sleeping app. Redeploy each affected environment on the restored
+  version to regenerate its nginx route before relying on a visitor to wake it.
+
 If the old version did not come back by itself, `rollback` finishes the job. It says what it is about
 to do and asks first:
 
