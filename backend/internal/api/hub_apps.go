@@ -174,15 +174,20 @@ func (h *hubApps) exportRelease(ctx context.Context, p *deploy.Project, env hubA
 	if err != nil {
 		return nil, nil, err
 	}
-	if release != 0 && (live.Release.ID != release || !exactRuntimeMatches(plan, definition)) {
-		return nil, nil, accountlink.RefuseWith(accountlink.ReasonNotSupported, "the exported definition differs from the production runtime")
-	}
 	if keepDomain {
 		if definition, raw, err = keepTheDomain(plan, definition, raw); err != nil {
 			return nil, nil, err
 		}
 	}
-	return namedForRestore(plan, definition, raw)
+	// namedForRestore fills From using the frozen managed volume names.
+	definition, raw, err = namedForRestore(plan, definition, raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	if release != 0 && (live.Release.ID != release || !exactRuntimeMatches(plan, definition)) {
+		return nil, nil, accountlink.RefuseWith(accountlink.ReasonNotSupported, "the exported definition differs from the production runtime")
+	}
+	return definition, raw, nil
 }
 
 // keepTheDomain gives the template's domain inputs, as their default, the
