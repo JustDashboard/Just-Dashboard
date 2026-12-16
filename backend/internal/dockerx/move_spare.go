@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/mount"
 )
@@ -15,6 +16,14 @@ import (
 // actual unstarted container too: an image can add labels and volumes even
 // when neither was requested. Cleanup belongs to the persisted test owner.
 func (c *Client) StartMoveSpare(ctx context.Context, spec ContainerSpec, checker bool) (string, error) {
+	return c.StartTrackedMoveSpare(ctx, spec, checker, func(bool) error { return nil })
+}
+
+// StartTrackedMoveSpare records a pending create just before the Engine can
+// receive it. Only a definite refusal clears that intent here. For a successful
+// or ambiguous POST, cleanup must observe the owned container before forgetting
+// it, including when a restart interrupts this call.
+func (c *Client) StartTrackedMoveSpare(ctx context.Context, spec ContainerSpec, checker bool, markPending func(bool) error) (string, error) {
 	cli, err := c.api(ctx)
 	if err != nil {
 		return "", err
@@ -42,8 +51,28 @@ func (c *Client) StartMoveSpare(ctx context.Context, spec ContainerSpec, checker
 		}
 		host.Mounts[i].BindOptions = &mount.BindOptions{NonRecursive: true}
 	}
-	created, err := cli.ContainerCreate(ctx, cfg, host, net, nil, spec.Name)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := markPending(true); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", errors.Join(err, markPending(false))
+	}
+	// Once dispatched, give the daemon a bounded chance to acknowledge the
+	// create even if the caller goes away. Never start it after cancellation.
+	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	created, err := cli.ContainerCreate(createCtx, cfg, host, net, nil, spec.Name)
+	cancel()
 	if err != nil {
+		if cerrdefs.IsInvalidArgument(err) || cerrdefs.IsNotFound(err) || cerrdefs.IsConflict(err) ||
+			cerrdefs.IsUnauthorized(err) || cerrdefs.IsPermissionDenied(err) {
+			err = errors.Join(err, markPending(false))
+		}
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	if len(created.Warnings) != 0 {
