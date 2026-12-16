@@ -2764,7 +2764,8 @@ connection for the word.
 Follow at most five redirects. Only 301, 302, 303, 307 and 308 with a nonempty `Location` count.
 Resolve relative references against the current URL and discard the fragment. Count each hop up to
 five, including a refused target. Apply the URL and address rules again before each new GET, even
-when the name stays the same. A non-public IP or `localhost` (including a subdomain) gives `blocked`.
+when the name stays the same. A non-public IP or `localhost` (including a subdomain) gives `blocked`
+even when that target also has credentials, a disallowed scheme or an out-of-range port.
 A sixth redirect or any other invalid destination, including credentials or another scheme, gives
 `redirects`. Never report an intermediate response as the final one.
 

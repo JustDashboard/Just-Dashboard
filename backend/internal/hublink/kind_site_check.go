@@ -83,6 +83,15 @@ func parseSiteCheck(args map[string]any) (any, error) {
 // The initial URL is refused at step 12. For a redirect the hub distinguishes
 // a non-public destination (no verdict) from a malformed redirect (down).
 func siteURLFailure(u *url.URL, raw string) string {
+	// Match Hub's verdict even when the same destination also fails
+	// another URL rule. A blocked hop cannot vote a site down.
+	host := u.Hostname()
+	ip, ipErr := netip.ParseAddr(host)
+	name := strings.TrimSuffix(host, ".")
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	if (ipErr == nil && !publicSiteAddress(ip)) || strings.EqualFold(last, "localhost") {
+		return "blocked"
+	}
 	if len(raw) > 2048 || !textRule(raw, 1, 2048) || strings.Contains(raw, " ") ||
 		(u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Host == "" || u.Opaque != "" {
 		return "redirects"
@@ -92,29 +101,19 @@ func siteURLFailure(u *url.URL, raw string) string {
 			return "redirects"
 		}
 	}
-	host := u.Hostname()
-	if ip, err := netip.ParseAddr(host); err == nil {
-		if !publicSiteAddress(ip) {
-			return "blocked"
-		}
+	if ipErr == nil {
 		if ip.Is6() != strings.HasPrefix(u.Host, "[") {
 			return "redirects"
 		}
 		return ""
 	}
-	name := strings.TrimSuffix(host, ".")
 	if len(name) > 253 || strings.HasPrefix(u.Host, "[") {
 		return "redirects"
 	}
-	var last string
 	for label := range strings.SplitSeq(name, ".") {
 		if !dnsLabelRule.MatchString(label) {
 			return "redirects"
 		}
-		last = label
-	}
-	if strings.EqualFold(last, "localhost") {
-		return "blocked"
 	}
 	// Resolvers may treat short, octal or hexadecimal numbers as IPv4.
 	if numericSiteLabel.MatchString(last) {
