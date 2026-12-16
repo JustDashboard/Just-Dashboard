@@ -4,6 +4,26 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.23 — 16 December 2026
+
+**Website checks, deployment logs and approved scripts for Just Hub**
+
+Choose what a linked Just Hub can ask of this server. Each of the three new switches starts off under Settings → Hub.
+
+### Added
+
+- Check public websites from another server
+  - With Operate or Maintain access, Just Hub can ask this server to confirm whether a public website responds. Dashboard checks every address before connecting and repeats that check for each redirect.
+- Set up a deployment log drain from Just Hub
+  - Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch prevents further changes. Disconnecting removes the managed drain and leaves your own drains alone.
+- Approve an exact script revision for Just Hub
+  - The original administrator can review, save and approve a script installed locally by root. With Maintain access, Hub can request that revision and see the job outcome. The script runs as a restricted systemd user. Editing the file requires fresh approval.
+
+### Changed
+
+- Update the release images and dependencies
+  - The backend image uses Go 1.26.12 with updated networking and cryptography libraries. The frontend includes updated dependencies for diagrams, formulas and build tools.
+
 ## 0.9.22 — 15 December 2026
 
 **Docker details, backup checks and security history**
