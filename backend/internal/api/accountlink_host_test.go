@@ -515,7 +515,7 @@ func TestBackupAndDeploymentSummaries(t *testing.T) {
 		{ID: 1, Name: "db", LastRun: &backups.Run{Status: backups.StatusSuccess, StartedAt: t0, EndedAt: &t1}},
 		{ID: 2, Name: "files", LastRun: &backups.Run{Status: backups.StatusFailed, StartedAt: t2}},
 		{ID: 3, Name: "new"},
-	})
+	}, "")
 	if b.Jobs != 3 || b.Failed != 1 || b.LastRun == nil || b.LastRun.Status != "failed" || b.LastRun.At != t2.Unix() ||
 		len(b.List) != 3 || b.List[0].LastAt != t1.Unix() || b.List[2].LastStatus != "" {
 		t.Fatalf("backups = %+v", b)
@@ -838,5 +838,54 @@ func TestWithNoOwnContainerFoundNothingIsHeldBack(t *testing.T) {
 	}
 	if _, err := newAccountHost(s).Container(t.Context(), siteActor, "shop-web-1", "stop"); err != nil {
 		t.Fatalf("stop = %v", err)
+	}
+}
+
+func TestHubBackupReceiptBelongsToTheExactRun(t *testing.T) {
+	s := testServer(t)
+	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "receipts", auth.RoleAdmin)}
+	job, _ := fileBackupJob(t, s, admin, "nightly", nil)
+	const id = "01J0ZZZZZZZZZZZZZZZZZZZZZZ"
+	h := newHubAccountHost(s)
+	if _, err := h.RunHubBackup(t.Context(), "hub:ops", job.ID, "original-link", id); err != nil {
+		t.Fatal(err)
+	}
+	r := settledBackupRuns(t, s, job.ID, 1)[0]
+	if r.Status != backups.StatusSuccess || r.HubCommandID != id || r.HubServerID != "original-link" || r.Trigger != "hub_link" {
+		t.Fatalf("unexpected result %v %q %q", r.Status, r.Trigger, r.HubCommandID)
+	}
+	data, err := json.Marshal(r)
+	if err != nil || strings.Contains(string(data), id) || strings.Contains(string(data), "original-link") {
+		t.Fatal("private correlation value in ordinary API run")
+	}
+	jobs, err := s.modules.backupStore.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := backupsInfo(jobs, "original-link")
+	if !b.RunReceipt || len(b.List) != 1 || b.List[0].LastCommandID != id {
+		t.Fatalf("missing Hub receipt %+v", b)
+	}
+	if v := (accountlink.Snapshot{Backups: b}).Redact(accountlink.ScopeObserve); v.Backups.RunReceipt || v.Backups.List != nil {
+		t.Fatal("observe exposed Hub job details")
+	}
+	relinked := backupsInfo(jobs, "new-link")
+	if !relinked.RunReceipt || relinked.List[0].LastCommandID != "" {
+		t.Fatal("relinking exposed the former Hub's receipt")
+	}
+	site := backupsInfo(jobs, "")
+	if site.RunReceipt || site.List[0].LastCommandID != "" {
+		t.Fatal("receipt on account link")
+	}
+	if _, err := newAccountHost(s).RunBackup(t.Context(), siteActor, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	settledBackupRuns(t, s, job.ID, 2)
+	jobs, err = s.modules.backupStore.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := backupsInfo(jobs, "original-link"); b.List[0].LastCommandID != "" {
+		t.Fatal("a subsequent run inherited a stale receipt")
 	}
 }

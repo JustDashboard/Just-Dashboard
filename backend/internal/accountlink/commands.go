@@ -313,7 +313,7 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 		if args.kind != nil {
 			output, data, err = s.runKind(execCtx, st, cmd, args, started)
 		} else {
-			output, err = s.execute(execCtx, cmd, args, s.p.ActorPrefix+st.Owner)
+			output, err = s.execute(execCtx, cmd, args, st)
 		}
 		cancel()
 	}

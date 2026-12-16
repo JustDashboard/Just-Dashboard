@@ -30,7 +30,8 @@ import (
 // audit it. What is added here is the budget the browser's destructive routes
 // are under, which a site is under too.
 type accountHost struct {
-	s *Server
+	hubReceipts bool
+	s           *Server
 
 	// The snapshot's rates (network, CPU) are differences between two reads,
 	// and the shared collector's reads belong to whoever has a page open, so
@@ -42,6 +43,12 @@ type accountHost struct {
 	// answerWithin bounds how long a Docker command waits for the daemon to
 	// say anything at all before it fails.
 	answerWithin time.Duration
+}
+
+func newHubAccountHost(s *Server) *accountHost {
+	h := newAccountHost(s)
+	h.hubReceipts = true
+	return h
 }
 
 func newAccountHost(s *Server) *accountHost {
@@ -154,7 +161,14 @@ func (h *accountHost) RestartStack(ctx context.Context, actor, name string) (str
 }
 
 func (h *accountHost) RunBackup(ctx context.Context, actor string, jobID int64) (string, error) {
-	job, err := h.s.startBackupRun(ctx, actor, jobID)
+	return h.RunHubBackup(ctx, actor, jobID, "", "")
+}
+
+func (h *accountHost) RunHubBackup(ctx context.Context, actor string, jobID int64, serverID, commandID string) (string, error) {
+	if !h.hubReceipts {
+		commandID = ""
+	}
+	job, err := h.s.startBackupRunForCommand(ctx, actor, jobID, serverID, commandID)
 	if err != nil {
 		return "", err
 	}
@@ -228,6 +242,13 @@ func (h *accountHost) UpdateStatus(ctx context.Context) (accountlink.UpdateStatu
 // its CPU. Names are included here and removed by the connector for a scope
 // that does not share them.
 func (h *accountHost) Collect(ctx context.Context) (accountlink.Snapshot, error) {
+	return h.CollectForHub(ctx, "")
+}
+
+func (h *accountHost) CollectForHub(ctx context.Context, serverID string) (accountlink.Snapshot, error) {
+	if !h.hubReceipts {
+		serverID = ""
+	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	s := h.s
@@ -274,7 +295,7 @@ func (h *accountHost) Collect(ctx context.Context) (accountlink.Snapshot, error)
 		snap.Alerts = alertsInfo(subjects)
 	}
 	if jobs, err := s.modules.backupStore.List(ctx); err == nil {
-		snap.Backups = backupsInfo(jobs)
+		snap.Backups = backupsInfo(jobs, serverID)
 	}
 	if projects, err := s.modules.deployStore.List(ctx); err == nil {
 		snap.Deployments = deploymentsInfo(projects)
@@ -410,7 +431,7 @@ func alertsInfo(subjects []hostAlertSubject) []accountlink.AlertInfo {
 	return out
 }
 
-func backupsInfo(all []*backups.Job) *accountlink.BackupsInfo {
+func backupsInfo(all []*backups.Job, serverID string) *accountlink.BackupsInfo {
 	// An imported job is the record of another server's archives: it never
 	// runs here, so it is not one of this server's backups to report.
 	jobs := make([]*backups.Job, 0, len(all))
@@ -419,7 +440,7 @@ func backupsInfo(all []*backups.Job) *accountlink.BackupsInfo {
 			jobs = append(jobs, j)
 		}
 	}
-	info := &accountlink.BackupsInfo{Jobs: len(jobs), List: make([]accountlink.BackupInfo, 0, len(jobs))}
+	info := &accountlink.BackupsInfo{RunReceipt: serverID != "", Jobs: len(jobs), List: make([]accountlink.BackupInfo, 0, len(jobs))}
 	var newest int64
 	for _, j := range jobs {
 		item := accountlink.BackupInfo{ID: j.ID, Name: j.Name}
@@ -429,6 +450,9 @@ func backupsInfo(all []*backups.Job) *accountlink.BackupsInfo {
 				at = *run.EndedAt
 			}
 			item.LastStatus, item.LastAt = string(run.Status), at.Unix()
+			if serverID != "" && run.HubServerID == serverID && run.Trigger == "hub_link" {
+				item.LastCommandID = run.HubCommandID
+			}
 			if run.Status == backups.StatusFailed {
 				info.Failed++
 			}

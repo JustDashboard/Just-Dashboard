@@ -122,6 +122,15 @@ func (r *Runner) RecoverInterruptedRuns(ctx context.Context) error {
 // Execute performs one backup end to end: archive, transfer, prune. It returns
 // once the run is recorded, so a manual trigger can report the outcome.
 func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run, error) {
+	return r.execute(ctx, jobID, trigger, "", "")
+}
+
+// ExecuteForHub records the link and command only on the run it starts.
+func (r *Runner) ExecuteForHub(ctx context.Context, jobID int64, serverID, commandID string) (*Run, error) {
+	return r.execute(ctx, jobID, "hub_link", serverID, commandID)
+}
+
+func (r *Runner) execute(ctx context.Context, jobID int64, trigger, serverID, commandID string) (*Run, error) {
 	r.mu.Lock()
 	if r.running[jobID] {
 		r.mu.Unlock()
@@ -197,6 +206,15 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 	}
 	readCtx, readCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer readCancel()
+	// A successful archive is already visible to the Backups page. Publish
+	// its receipt only after automatic verification and pruning have returned.
+	// On interruption an unconfirmed archive cannot release Hub maintenance.
+	if serverID != "" && commandID != "" {
+		if _, err := r.store.st.DB.ExecContext(readCtx, `UPDATE backup_runs SET hub_server_id=?,hub_command_id=?
+			WHERE id=? AND job_id=? AND trigger='hub_link' AND status IN ('success','failed')`, serverID, commandID, runID, jobID); err != nil {
+			return nil, err
+		}
+	}
 	return r.store.Run(readCtx, runID)
 }
 
