@@ -124,8 +124,10 @@ type appsReport struct {
 	last *appsReading
 	// marker identifies the barrier crossed before this or a later reading.
 	marker appsMarkers
-	at     time.Time
-	failed bool
+	// Every change counts, even those coalesced into a pending reading.
+	generation uint64
+	at         time.Time
+	failed     bool
 	// reading is true while a reading runs; again asks for one more after
 	// it, and kickAfter for a heartbeat once that one lands. kicking is
 	// whether the reading under way owes a heartbeat itself.
@@ -184,38 +186,24 @@ func (s *Service) appsKey() HeartbeatKey {
 			}
 			host, supports := s.apps.host.(exactAppsHost)
 			exact := transfer && st.Scope.Includes(accountlink.ScopeMaintain) && supports && host.ExactRecoverySupported(ctx, st.ServerID)
-			var marker appsMarkers
 			if exact {
-				if marker.restore, err = s.appsMarker(ctx, st.ServerID, afterRestoreKey); err != nil {
-					return nil, false, err
-				}
-				if marker.inventory, err = s.appsMarker(ctx, st.ServerID, afterInventoryKey); err != nil {
+				marker, err := s.appsMarkers(ctx, st.ServerID)
+				if err != nil {
 					return nil, false, err
 				}
 				if marker != (appsMarkers{}) {
-					// A pending request or a restart needs a new sample before
-					// its marker may be returned on a signed heartbeat.
-					if err := s.apps.ensureReading(ctx, marker); err != nil {
+					r, err := s.apps.readMarked(ctx, marker, false)
+					if err != nil {
 						return nil, false, err
 					}
+					return r.report(true, deploys), true, nil
 				}
 			}
 			r, ok := s.apps.get()
 			if !ok {
 				return nil, false, nil
 			}
-			v := r.value
-			v.ExactRecovery = exact
-			if !exact {
-				v.Incomplete = false
-			}
-			if v.AfterRestore != marker.restore || v.AfterInventory != marker.inventory || v.More != 0 || v.Incomplete {
-				v.AfterRestore, v.AfterInventory = "", ""
-			}
-			if deploys {
-				v.Catalogue = r.catalogue
-			}
-			return v, true, nil
+			return r.report(exact, deploys), true, nil
 		},
 	}
 }
@@ -255,6 +243,8 @@ func (a *appsReport) refreshAfter(run func(context.Context, accountlink.CommandC
 // under way began before the change, so exactly one more follows it.
 func (a *appsReport) changed() {
 	a.mu.Lock()
+	a.generation++
+	a.marker = appsMarkers{}
 	turn, _, start := a.begin(a.now(), true)
 	if !start {
 		a.again, a.kickAfter = true, true
@@ -308,7 +298,6 @@ func (a *appsReport) store(at time.Time, r *appsReading, err error) {
 		a.last = nil
 		return
 	}
-	r.value.AfterRestore, r.value.AfterInventory = a.marker.restore, a.marker.inventory
 	a.last = r
 }
 
@@ -363,9 +352,8 @@ func (a *appsReport) read(ctx context.Context) (*appsReading, error) {
 // A DNS name, as the hub reads apps.list[].domains.
 var appDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
-// keepApps is the key's value from the facts: each list held to its rules
-// and count, an app that would fail a rule left out and counted, and the
-// list cut from the end until the whole key fits in 8 KiB.
+// keepApps applies the list rules and counts each omitted project. The
+// byte limit depends on which fields the link can send at heartbeat time.
 func keepApps(facts []AppFact) appsValue {
 	out := appsValue{List: []appEntry{}}
 	for _, f := range facts {
@@ -379,11 +367,24 @@ func keepApps(facts []AppFact) appsValue {
 		}
 		out.List = append(out.List, e)
 	}
-	// Allow for the optional fields added when a heartbeat is signed.
-	room := maxAppsBytes - len(`,"catalogue":"0123456789abcdef","exactRecovery":true,"afterRestore":"01JBNP65KQMEA7NCZBKGXQXS33","afterInventory":"01JBNP65KQMEA7NCZBKGXQXS34"`)
-	for len(out.List) > 0 {
+	return out
+}
+
+// report budgets the fields actually sent. Only complete inventories
+// can carry acknowledgements, including after trimming to 8 KiB.
+func (r appsReading) report(exact, deploys bool) appsValue {
+	out := r.value
+	out.ExactRecovery = exact
+	out.Incomplete = exact && out.Incomplete
+	if deploys {
+		out.Catalogue = r.catalogue
+	}
+	for {
+		if !exact || out.More != 0 || out.Incomplete {
+			out.AfterRestore, out.AfterInventory = "", ""
+		}
 		raw, _ := json.Marshal(out)
-		if len(raw) <= room {
+		if len(raw) <= maxAppsBytes || len(out.List) == 0 {
 			break
 		}
 		cut := max(1, len(out.List)/8)

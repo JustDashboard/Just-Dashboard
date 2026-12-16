@@ -3,7 +3,9 @@ package hublink
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
@@ -16,28 +18,52 @@ const afterInventoryKey = "hub.apps.after-inventory"
 type exactAppsHost interface {
 	ExactRecoverySupported(context.Context, string) bool
 	CheckExactTemplate(project, template string) error
+	ConfirmInventoryWriter(ctx context.Context, project, environment string) error
 }
 
 // A server can be a source for one project and a keeper for another.
 // Never transfer one role's acknowledgement to the other role's cache.
-type appsMarkers struct{ restore, inventory string }
+type appsMarkers struct {
+	restore, inventory   string
+	project, environment string
+}
 
-func (s *Service) appsMarker(ctx context.Context, serverID, key string) (string, error) {
-	saved, _, err := s.st.Setting(ctx, key)
-	if id, ok := strings.CutPrefix(saved, serverID+"/"); ok && moveULID.MatchString(id) {
-		return id, err
+func (s *Service) appsMarkers(ctx context.Context, serverID string) (appsMarkers, error) {
+	var m appsMarkers
+	saved, _, err := s.st.Setting(ctx, afterRestoreKey)
+	if err != nil {
+		return m, err
 	}
-	return "", err
+	if id, ok := strings.CutPrefix(saved, serverID+"/"); ok && moveULID.MatchString(id) {
+		m.restore = id
+	}
+	saved, _, err = s.st.Setting(ctx, afterInventoryKey)
+	if err != nil {
+		return m, err
+	}
+	// Project names cannot contain slashes. The environment can, so
+	// leave the entire final field intact. An old ID alone cannot
+	// identify the production writer to check after a restart.
+	if request, ok := strings.CutPrefix(saved, serverID+"/"); ok {
+		id, target, _ := strings.Cut(request, "/")
+		project, env, _ := strings.Cut(target, "/")
+		if moveULID.MatchString(id) && projectArgPattern.MatchString(project) && textRule(env, 1, maxEnvironmentArg) {
+			m.inventory, m.project, m.environment = id, project, env
+		}
+	}
+	return m, nil
 }
 
 // The signed command binds its unique ID to the keeper's completed restore,
-// project and production environment. Save only the request here. The signed
-// apps heartbeat acknowledges it only after ensureReading crosses the barrier.
-func (s *Service) requestInventory(ctx context.Context, c accountlink.CommandContext, _ any) (accountlink.Answer, error) {
+// project and production environment. Keep the target to confirm the writer
+// on subsequent signed readings, including the first after a restart.
+func (s *Service) requestInventory(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 	host, ok := s.apps.host.(exactAppsHost)
 	if !ok || !host.ExactRecoverySupported(ctx, c.ServerID) || !moveULID.MatchString(c.ID) {
 		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery is unavailable on this link")
 	}
+	args := v.(projectExportArgs)
+	request := c.ServerID + "/" + c.ID + "/" + args.Project + "/" + args.Environment
 	err := s.writeTx(ctx, func(tx *sql.Tx) error {
 		st, linked, err := stateInTx(ctx, tx)
 		if err != nil {
@@ -55,7 +81,7 @@ func (s *Service) requestInventory(ctx context.Context, c accountlink.CommandCon
 				return accountlink.RefuseWith(accountlink.ReasonCapabilityOff, "verified recovery was disabled")
 			}
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, afterInventoryKey, c.ServerID+"/"+c.ID)
+		_, err = tx.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, afterInventoryKey, request)
 		return err
 	})
 	if err != nil {
@@ -65,38 +91,70 @@ func (s *Service) requestInventory(ctx context.Context, c accountlink.CommandCon
 	return accountlink.Answer{Output: "Requested a fresh source inventory after recovery"}, nil
 }
 
-// A drill is a barrier for the asynchronous inventory reader. A reading
-// which began before cleanup can still be in flight when this one lands.
-// Supersede its turn under the same lock the reader checks before publishing.
-func (a *appsReport) publishFresh(marker appsMarkers, r *appsReading) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.turn++
-	a.reading, a.again, a.kickAfter, a.kicking = false, false, false, false
-	a.marker = marker
-	a.store(a.now(), r, nil)
-}
-
-// A restart retains only the marker, never a saved inventory. Read the
-// inventory from scratch before reporting a completed drill again.
-func (a *appsReport) ensureReading(ctx context.Context, marker appsMarkers) error {
-	a.mu.Lock()
-	ready := a.marker == marker && a.last != nil
-	a.mu.Unlock()
-	if ready {
-		return nil
-	}
+// readMarked crosses a new barrier on request, after restart or on a
+// change. A drill always samples after cleanup. Never bless a reading
+// invalidated during Apps, Blueprints or the source runtime check.
+func (a *appsReport) readMarked(ctx context.Context, marker appsMarkers, force bool) (appsReading, error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	r, err := a.read(ctx)
-	if err != nil {
-		return err
+	for {
+		a.mu.Lock()
+		generation := a.generation
+		at := a.now()
+		r := a.last
+		cached := !force && r != nil && a.marker == marker && !at.Before(a.at) && at.Sub(a.at) < appsEvery
+		a.mu.Unlock()
+		if !cached {
+			var err error
+			r, err = a.read(ctx)
+			if err != nil {
+				return appsReading{}, err
+			}
+		}
+		out := *r
+		out.value.AfterRestore = marker.restore
+		if marker.inventory != "" && r.value.More == 0 && !r.value.Incomplete {
+			host, ok := a.host.(exactAppsHost)
+			if ok && host.ConfirmInventoryWriter(ctx, marker.project, marker.environment) == nil {
+				out.value.AfterInventory = marker.inventory
+			}
+		}
+		a.mu.Lock()
+		if err := ctx.Err(); err != nil {
+			a.mu.Unlock()
+			return appsReading{}, err
+		}
+		if a.generation != generation {
+			a.mu.Unlock()
+			continue
+		}
+		if !cached {
+			// Older background readings cannot replace this sample. A
+			// concurrent barrier also has to sample again before publishing.
+			a.turn++
+			a.generation++
+			a.reading, a.again, a.kickAfter, a.kicking = false, false, false, false
+			a.marker = marker
+			a.store(at, r, nil)
+		}
+		a.mu.Unlock()
+		return out, nil
 	}
-	if err := ctx.Err(); err != nil {
-		return err
+}
+
+// The Hub commits the first terminal restore result, even when its
+// evidence is missing. Defer only a verified success. Failures and the
+// inventory itself (including an unexpected keeper project) still go out.
+func (v appsValue) deferDrill(j wireJob) bool {
+	if j.Kind != KindProjectRestore || j.State != JobSucceeded {
+		return false
 	}
-	a.publishFresh(marker, r)
-	return nil
+	var data struct{ State, Project string }
+	if json.Unmarshal(j.Data, &data) != nil || data.State != "verified" {
+		return false
+	}
+	return !v.ExactRecovery || v.More != 0 || v.Incomplete || v.AfterRestore != j.CommandID ||
+		slices.ContainsFunc(v.List, func(app appEntry) bool { return app.Name == data.Project })
 }
 
 // SucceedDrill runs only after the disposable checker and app have gone.
@@ -111,18 +169,25 @@ func (j *Job) SucceedDrill(ctx context.Context, keeper, project string, data map
 	if err != nil {
 		return err
 	}
-	readCtx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-	r, err := s.apps.read(readCtx)
-	if err != nil || readCtx.Err() != nil || r.value.More != 0 || r.value.Incomplete {
+	deploys, err := s.On(ctx, CapabilityAppsDeploy)
+	if err != nil {
+		return err
+	}
+	marker, err := s.appsMarkers(ctx, keeper)
+	if err != nil {
+		return err
+	}
+	marker.restore = j.ID
+	r, err := s.apps.readMarked(ctx, marker, true)
+	inventory := r.report(true, deploys)
+	if err != nil || inventory.More != 0 || inventory.Incomplete {
 		return errors.New("a complete post-cleanup app inventory could not be collected")
 	}
-	for _, app := range r.value.List {
+	for _, app := range inventory.List {
 		if app.Name == project {
 			return errors.New("the project is present on the keeper after the drill")
 		}
 	}
-	s.apps.publishFresh(appsMarkers{restore: j.ID}, r)
 	err = s.writeTx(ctx, func(tx *sql.Tx) error {
 		now := s.now()
 		updated, err := tx.ExecContext(ctx, `UPDATE hub_link_jobs SET state = ?, finished_at = ?, error = '', data = ?, phase = ''
