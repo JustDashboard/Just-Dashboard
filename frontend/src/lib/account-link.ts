@@ -80,6 +80,9 @@ export function sharedItems(scope: AccountLinkScope, peer: "site" | "hub" = "sit
     scope === "observe"
       ? [...OBSERVED, ...(hub ? HUB_OBSERVED : [])]
       : [...OBSERVED, ...(hub ? HUB_OBSERVED : []), NAMED, ...(hub ? HUB_NAMED : [])]
+  if (hub && scope === "maintain") {
+    items.push({ key: "approvedScripts", label: "approved script IDs and revisions when enabled" })
+  }
   return items.map(capital)
 }
 
@@ -102,6 +105,7 @@ const COMMAND_WORDS: Record<string, string> = {
   "container.restart": "Restart a container",
   "stack.restart": "Restart a stack",
   "backup.run": "Run a backup job",
+  "script.run": "Run an approved script",
   "dashboard.update.install": "Install a dashboard update",
   "dashboard.update.policy": "Set the automatic-update policy",
   "dashboard.restart": "Restart the dashboard",
@@ -258,6 +262,14 @@ function scalar(key: string, value: unknown): { value: string; time?: string } {
  */
 function summary(record: unknown): SharedRecord {
   if (!isRecord(record)) return { title: scalar("", record).value, detail: "" }
+  // An approved script's ID is its name. Leading with the digest would hide it on a phone.
+  if (
+    typeof record.id === "string" &&
+    typeof record.revision === "string" &&
+    Object.keys(record).length === 2
+  ) {
+    return { title: record.id, detail: record.revision }
+  }
   const fields = Object.entries(record).filter(
     ([, value]) => !isRecord(value) && !Array.isArray(value),
   )

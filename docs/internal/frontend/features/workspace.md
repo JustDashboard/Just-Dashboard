@@ -359,6 +359,12 @@ also needs the `operate` or `maintain` scope ([protocol](../../backend/hub-link-
 The same route and scopes apply to `logs.drain`. Its explanation says that turning the switch off
 leaves [the managed drain](../../deployments/log-drains.md#the-linked-hubs-drain) running.
 
+Only `admin.link.canManageScripts` lets the original administrator control `script.run`. On a live
+Maintain link with that switch on, `components/hub-link/scripts-panel.tsx` fetches the local definitions
+separately. Review shows the source, full digest, Hub, identity and limits. Save and Approve require
+separate visits. A write or refusal refreshes the list. The link ID and revision travel with each change.
+Revoke removes the pin and keeps the file. The source stays out of shared status and heartbeat data.
+
 **Implementation:** `app/(dashboard)/dashboard/hub/page.tsx`, `components/hub-link/`
 (`connect-panel.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
 `scope-cards.tsx`, `shared-fields.tsx`, `policy.tsx` and `Keys`, `hooks/use-hub-link.tsx`

@@ -30,6 +30,10 @@ type Capability struct {
 // shows them. A capability is offered only when a registered kind names it.
 var capabilityTable = []Capability{
 	{
+		Name: KindScriptRun, Words: "Run scripts approved on this server",
+		Honest: "With maintain scope, someone who takes over the hub can repeat any script you approve here. Turning this off clears every saved script approval.",
+	},
+	{
 		Name: "packages", Words: "Install system updates on this server",
 		Honest: "The hub may install every pending package update here, as the Packages page's Upgrade does. " +
 			"Someone who took over the hub could upgrade this server at a time you did not choose.",
@@ -95,8 +99,9 @@ const (
 
 // capabilityGrant is who turned one on, and when.
 type capabilityGrant struct {
-	By string    `json:"by"`
-	At time.Time `json:"at,omitzero"`
+	Scripts map[string]scriptPin `json:"scripts,omitempty"`
+	By      string               `json:"by"`
+	At      time.Time            `json:"at,omitzero"`
 }
 
 // capabilityState is what keyCapabilities holds: the switches that are on,
@@ -275,15 +280,8 @@ func (s *Service) SetCapability(ctx context.Context, name string, on bool, by st
 		} else {
 			delete(grants, name)
 		}
-		out, err := json.Marshal(capabilityState{ServerID: serverID, On: grants})
-		if err != nil {
-			return err
-		}
 		changed = true
-		_, err = tx.ExecContext(ctx,
-			`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-			keyCapabilities, string(out))
-		return err
+		return storeCapabilityGrants(ctx, tx, serverID, grants)
 	})
 	if err != nil {
 		return false, err
@@ -330,5 +328,16 @@ func (s *Service) capabilityStatus(ctx context.Context) ([]CapabilityStatus, err
 // that ends a link.
 func clearCapabilitiesTx(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, keyCapabilities)
+	return err
+}
+
+func storeCapabilityGrants(ctx context.Context, tx *sql.Tx, serverID string, grants map[string]capabilityGrant) error {
+	out, err := json.Marshal(capabilityState{ServerID: serverID, On: grants})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		keyCapabilities, string(out))
 	return err
 }

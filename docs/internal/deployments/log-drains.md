@@ -106,7 +106,7 @@ followed. Endpoints may not carry user info or a fragment.
 ## The linked hub's drain
 
 `deploy_log_drains.hub_server_id` defaults to the empty string for all manual and pre-existing drains.
-Only [the hub commands](../backend/hub-link-protocol.md#deployment-log-drain) can set it. Setup
+Only [the hub commands](../backend/hub-link-protocol.md#712-deployment-log-drain) can set it. Setup
 creates or replaces one enabled HTTP drain named *Just Hub* with every project's output and requests.
 A manual namesake is left alone. The API exposes only `hubManaged: true` for this ownership and
 rejects ordinary edits, so a local edit cannot forward the sealed bearer token somewhere else.

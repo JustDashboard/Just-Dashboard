@@ -295,9 +295,9 @@ func (s *Service) jobsFor(ctx context.Context, serverID string) ([]wireJob, erro
 		`SELECT command_id, kind, state, started_at, finished_at, phase, error, data FROM (
 		   SELECT command_id, kind, state, started_at, COALESCE(finished_at, 0) AS finished_at, phase, error, data
 		   FROM hub_link_jobs
-		   WHERE server_id = ? AND (state = 'running' OR finished_at >= ?)
+		   WHERE server_id = ? AND NOT (kind = ? AND phase = ?) AND (state = 'running' OR finished_at >= ?)
 		   ORDER BY state = 'running' DESC, started_at DESC, command_id DESC LIMIT ?)
-		 ORDER BY started_at DESC, command_id DESC`, serverID, s.now().Add(-jobKept).Unix(), maxJobsListed)
+		 ORDER BY started_at DESC, command_id DESC`, serverID, KindScriptRun, scriptReserved, s.now().Add(-jobKept).Unix(), maxJobsListed)
 	if err != nil {
 		return nil, err
 	}

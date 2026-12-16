@@ -30,6 +30,7 @@ import { Keys, ScopeSection } from "@/components/account-link/status-panel"
 import { ConnectPanel, MachineFact, WaitingPanel } from "@/components/hub-link/connect-panel"
 import { SignInPanel } from "@/components/hub-link/sign-in-panel"
 import { CapabilitiesPanel } from "@/components/hub-link/capabilities-panel"
+import { ScriptsPanel } from "@/components/hub-link/scripts-panel"
 import { HubActivity, HubLinkActions, HubNotices } from "@/components/hub-link/status-panel"
 import { LogoGlyph } from "@/components/logo"
 import { IdentityHeader } from "@/components/identity-header"
@@ -139,6 +140,8 @@ export default function HubLinkPage() {
   const hubLink = openable(url)
   // Every reader learns the link is idle; only an administrator why.
   const stopped = isIdle(status)
+  const canManageScripts = Boolean(link?.canManageScripts && can("system.admin"))
+  const canRunScripts = !stopped && status.scope === "maintain"
   const idle = idleReason(status)
   const testOrigin = atTestOrigin(url, admin?.testOrigin)
 
@@ -261,10 +264,22 @@ export default function HubLinkPage() {
                 {link?.capabilities && (
                   <CapabilitiesPanel
                     capabilities={link.capabilities}
+                    canManageScripts={canManageScripts}
+                    canRunScripts={canRunScripts}
                     onChange={hub.setCapability}
                     className={BLOCK}
                   />
                 )}
+                {canManageScripts &&
+                  canRunScripts &&
+                  link?.capabilities?.some((c) => c.name === "script.run" && c.on) && (
+                    <ScriptsPanel
+                      key={link.serverId}
+                      serverId={link.serverId}
+                      host={host}
+                      className={BLOCK}
+                    />
+                  )}
                 <SignInPanel
                   status={status}
                   hubName={status.hubName ? hubLabel(status.hubName) : host}

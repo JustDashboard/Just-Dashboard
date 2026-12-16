@@ -181,6 +181,13 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   tailnet addresses. The hub can request a check without certificate verification. It gets the outcome,
   status, timing, redirect count, certificate expiry and optional word match, never the page or headers.
   Keep secrets out of the URL and word, which can appear in the local audit log.
+- [Approved scripts](docs/guides/linking-and-usage.md#approving-a-local-script-for-just-hub) require
+  a separate switch, Maintain scope and the original administrator's local approval for this link.
+  A compromised Hub can repeat an approved revision within the server's limits. It cannot supply
+  source, arguments, a path, an account or environment variables. Dashboard checks the root-owned
+  file and execution policy again before starting a restricted systemd service. Editing the file
+  invalidates approval. Turning off the switch or unlinking clears approvals. Only the ID, digest
+  and job status go to Hub. Review dependencies too, since local programs and data can change.
 - *Send this server's deployment logs to the hub* lets a linked hub at `operate` or higher set up
   delivery of every project's output and HTTP request records. These can contain sensitive information,
   including secrets an app prints. The dashboard seals the hub's token and sends it only to the linked

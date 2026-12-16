@@ -228,7 +228,9 @@ type HubLinkCapability = {
   since?: string
 }
 
-type WithLink = { admin: { link: { capabilities?: HubLinkCapability[] } } }
+type WithLink = {
+  admin: { link: { capabilities?: HubLinkCapability[]; canManageScripts?: boolean } }
+}
 
 function withCapabilities(status: Status, capabilities: HubLinkCapability[]): Status {
   const admin = (status as unknown as WithLink).admin
@@ -253,6 +255,13 @@ const CAPABILITIES: HubLinkCapability[] = [
     on: true,
     by: "operator",
     since: ago(3_600_000),
+  },
+  {
+    name: "logs.drain",
+    words: "Send this server's deployment logs to the hub",
+    honest:
+      "The hub can collect every project's output and HTTP requests, including any secrets in them. Turning this off leaves the drain running. Pause or remove it in Deployments, Log drains, or disconnect the hub.",
+    on: false,
   },
   {
     name: "site.check",
@@ -1549,6 +1558,9 @@ test("linked: each capability the build offers is a switch, said in its own word
   const reboot = panel.getByRole("switch", { name: "Reboot this server" })
   const keys = panel.getByRole("switch", { name: "Add and remove SSH keys of this server's users" })
   const sites = panel.getByRole("switch", { name: "Check public sites for the hub" })
+  const logs = panel.getByRole("switch", { name: "Send this server's deployment logs to the hub" })
+  await expect(logs).not.toBeChecked()
+  await expect(panel).toContainText("Turning this off leaves the drain running.")
   await expect(sites).not.toBeChecked()
   await expect(panel).toContainText("It never opens a private, loopback or tailnet address.")
   await expect(reboot).not.toBeChecked()
@@ -1567,6 +1579,8 @@ test("linked: each capability the build offers is a switch, said in its own word
   await expect(keys).not.toBeChecked()
   await sites.click()
   await expect(sites).toBeChecked()
+  await logs.click()
+  await expect(logs).toBeChecked()
   expect(await height()).toBe(before)
   expect(
     world.calls.map((call) => `${call.method} ${call.path} ${JSON.stringify(call.body)}`),
@@ -1574,6 +1588,7 @@ test("linked: each capability the build offers is a switch, said in its own word
     'PUT /dashboard/hub/capabilities/reboot {"on":true}',
     'PUT /dashboard/hub/capabilities/ssh.keys {"on":false}',
     'PUT /dashboard/hub/capabilities/site.check {"on":true}',
+    'PUT /dashboard/hub/capabilities/logs.drain {"on":true}',
   ])
   expect(await unnamedControls(page)).toEqual([])
   expect(await scrollsSideways(page)).toBe(false)
@@ -1591,6 +1606,175 @@ test("a build that offers no capability draws no switches, and a reader sees non
   await page.reload()
   await expect(page.getByText("Maintain scope")).toBeVisible()
   await expect(page.locator("[data-slot=hub-capabilities]")).toHaveCount(0)
+})
+
+const scriptSwitch = "Run scripts approved on this server"
+const scriptLink = (scope: Scope, owner: boolean, on: boolean) => {
+  const status = withCapabilities(linked(scope), [
+    {
+      name: "script.run",
+      words: scriptSwitch,
+      honest: "Turning this off clears every saved script approval.",
+      on,
+    },
+  ])
+  if (owner) (status as unknown as WithLink).admin.link.canManageScripts = true
+  return status
+}
+
+const serverId = "7a0d3c1e-0000-4000-8000-000000000002"
+const scriptContext = {
+  identity: "A temporary, unprivileged systemd account running /bin/sh with PATH=/usr/bin:/bin.",
+  limits:
+    "One run at a time, up to 25 minutes, 32 tasks, 256 MiB and half a CPU. Private network and temporary files, read-only system files, no home directories. Output is discarded.",
+}
+const revision = "7ca20316".repeat(8)
+const weekly = {
+  id: "weekly-check",
+  source: "#!/bin/sh\n  echo '<b>local only</b>'\n",
+  revision,
+  saved: false,
+  approved: false,
+}
+
+test("script approval pins the reviewed revision in a separate step and can be revoked", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const world = await mock(page, scriptLink("maintain", true, false))
+  const script = { ...weekly }
+  let installed = false
+  const writes: unknown[] = []
+  await page.route("**/api/v1/dashboard/hub/scripts**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() === "GET") {
+      expect(url.searchParams.get("serverId")).toBe(serverId)
+      return route.fulfill({
+        json: {
+          serverId,
+          ...scriptContext,
+          scripts: installed ? [script] : [],
+        },
+      })
+    }
+    expect(url.pathname).toBe("/api/v1/dashboard/hub/scripts/weekly-check")
+    expect(request.headers()["x-jd-csrf"]).toBe("1")
+    if (request.method() === "PUT") {
+      writes.push(request.postDataJSON())
+      script.saved = true
+      script.approved = request.postDataJSON().approved
+    } else {
+      expect(request.method()).toBe("DELETE")
+      writes.push(Object.fromEntries(url.searchParams))
+      script.saved = script.approved = false
+    }
+    return route.fulfill({ status: 204 })
+  })
+
+  await page.goto("/dashboard/hub")
+  const toggle = page.getByRole("switch", { name: scriptSwitch })
+  await expect(toggle).not.toBeChecked()
+  const title = page.getByRole("heading", { name: "Local scripts" })
+  await expect(title).toHaveCount(0)
+  await toggle.click()
+  await expect(title).toBeVisible()
+  await expect(page.getByText("/etc/just-dashboard/hub-scripts/weekly-check.sh")).toBeVisible()
+  installed = true
+  await page.getByRole("button", { name: "Refresh", exact: true }).click()
+  const review = page.getByRole("button", { name: "Review weekly-check" })
+  const modal = page.getByRole("dialog", { name: "Review script" })
+  await review.click()
+  await expect(modal).toContainText("hub.tailed39ba.ts.net")
+  await expect(modal).toContainText(scriptContext.identity)
+  await expect(modal).toContainText(scriptContext.limits)
+  await expect(modal).toContainText(revision)
+  expect(await modal.locator("pre").textContent()).toEqual(script.source)
+  await expect(modal.locator("b")).toHaveCount(0)
+  expect(await modal.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false)
+  await expect(modal.getByRole("button", { name: "Approve" })).toHaveCount(0)
+  await modal.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+  expect(writes).toEqual([{ serverId, revision, approved: false }])
+  await review.click()
+  await modal.getByRole("button", { name: "Approve" }).click()
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible()
+  expect(writes[1]).toEqual({ serverId, revision, approved: true })
+  await review.click()
+  await modal.getByRole("button", { name: "Revoke" }).click()
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible()
+  expect(writes[2]).toEqual({ serverId, revision })
+  await toggle.click()
+  await expect(title).toHaveCount(0)
+  expect(world.calls.map((call) => call.body)).toEqual([{ on: true }, { on: false }])
+  expect(await scrollsSideways(page)).toBe(false)
+})
+
+test("a different administrator or a hub sign-in cannot see script source or change the switch", async ({
+  page,
+}) => {
+  // The backend omits canManageScripts even for the owner's account when signed in by the hub.
+  const world = await mock(page, scriptLink("maintain", false, true))
+  await page.goto("/dashboard/hub")
+  await expect(page.getByRole("switch", { name: scriptSwitch })).toBeDisabled()
+  await expect(page.getByText(/Only the owner signed in on this server/)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Local scripts" })).toHaveCount(0)
+  expect(world.reads).not.toContain("/dashboard/hub/scripts")
+})
+
+test("downgrading still lets the owner revoke script access without loading any definitions", async ({
+  page,
+}) => {
+  const world = await mock(page, scriptLink("operate", true, true))
+  await page.goto("/dashboard/hub")
+  const toggle = page.getByRole("switch", { name: scriptSwitch })
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(toggle).toBeDisabled()
+  expect(world.reads).not.toContain("/dashboard/hub/scripts")
+})
+
+test("a changed script must be reviewed again, and a different hub never receives approval", async ({
+  page,
+}) => {
+  await mock(page, scriptLink("maintain", true, true))
+  let current = { ...weekly, saved: true }
+  let approvals = 0
+  let currentServer = serverId
+  await page.route("**/api/v1/dashboard/hub/scripts**", async (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        json: {
+          serverId: currentServer,
+          ...scriptContext,
+          scripts: [current],
+        },
+      })
+    }
+    expect(route.request().postDataJSON()).toEqual({ serverId, revision, approved: true })
+    approvals++
+    current = { ...weekly, revision: "c".repeat(64), source: "echo changed" }
+    currentServer = "another-hub"
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "script_changed", message: "Review the script again" } },
+    })
+  })
+  await page.goto("/dashboard/hub")
+  const review = page.getByRole("button", { name: "Review weekly-check" })
+  await review.click()
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click()
+  await expect(page.getByText(/The hub link changed/)).toBeVisible()
+  await expect(review).toHaveCount(0)
+  await expect(page.getByText("echo changed")).toHaveCount(0)
+  currentServer = serverId
+  await page.getByRole("button", { name: "Try again" }).click()
+  await review.click()
+  await expect(page.getByRole("dialog")).toContainText("echo changed")
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Approve" })).toHaveCount(0)
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Save" })).toBeVisible()
+  expect(approvals).toBe(1)
 })
 
 test("a reader sees which hub and what it says, and none of the controls", async ({ page }) => {
