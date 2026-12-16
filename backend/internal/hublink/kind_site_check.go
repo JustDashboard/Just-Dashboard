@@ -88,8 +88,10 @@ func siteURLFailure(u *url.URL, raw string) string {
 	host := u.Hostname()
 	ip, ipErr := netip.ParseAddr(host)
 	name := strings.TrimSuffix(host, ".")
-	last := name[strings.LastIndexByte(name, '.')+1:]
-	if (ipErr == nil && !publicSiteAddress(ip)) || strings.EqualFold(last, "localhost") {
+	// Hub lowercases the name. Full Unicode case folding would also
+	// treat the invalid DNS label with a long s as localhost.
+	lower := strings.ToLower(name)
+	if (ipErr == nil && !publicSiteAddress(ip)) || lower == "localhost" || strings.HasSuffix(lower, ".localhost") {
 		return "blocked"
 	}
 	if len(raw) > 2048 || !textRule(raw, 1, 2048) || strings.Contains(raw, " ") ||
@@ -116,7 +118,7 @@ func siteURLFailure(u *url.URL, raw string) string {
 		}
 	}
 	// Resolvers may treat short, octal or hexadecimal numbers as IPv4.
-	if numericSiteLabel.MatchString(last) {
+	if numericSiteLabel.MatchString(name[strings.LastIndexByte(name, '.')+1:]) {
 		return "redirects"
 	}
 	return ""

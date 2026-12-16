@@ -178,6 +178,7 @@ func TestSiteCheckRedirectsDoNotCarryCredentialsOrReuseConnections(t *testing.T)
 	for to, why := range map[string]string{
 		"//10.0.0.1/": "blocked", "http://[::ffff:169.254.169.254]/": "blocked",
 		"https://LOCALHOST./": "blocked", "https://app.localhost/": "blocked",
+		"https://localho\u017ft/":  "redirects",
 		"https://guest@localhost/": "blocked", "ftp://app.LOCALHOST./": "blocked",
 		"http://127.0.0.1:0/": "blocked", "ftp://[::1]/": "blocked",
 		"http://[fd7a:115c:a1e0::1]/": "blocked", "http://[2606:4700::1%25eth0]/": "blocked",
