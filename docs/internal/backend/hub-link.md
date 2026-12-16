@@ -87,6 +87,7 @@ The hooks the hub link uses:
 | `kind_site_check.go`, `site_check.go` | Public site checks (7.11), argument and address rules, the per-run HTTP transport and result. `api/hub_site_check.go` supplies the resolver and TCP dialer through `Options.SiteCheck` |
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
+| `scripts.go`, `kind_script.go` | Owner approvals for `script.run`, the `approvedScripts` key and the job (7.13). `api/handlers_hub_scripts.go` gates local review and `api/hub_scripts.go` opens and runs the definition |
 | `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
 | `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
 | `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
@@ -247,6 +248,7 @@ with kinds only tests register (`Options.TestKinds`), and each kind arrives in t
 (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
 `backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
 built (below, protocol 7.10, `kind_apps.go`). Hub 1.4 adds `site.check` (7.11).
+Approved scripts use `kind_script.go` and `scripts.go` (7.13).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
@@ -321,6 +323,20 @@ that names no boot: the boot time moves when the clock is set. A job failed as s
 state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
 since the job began by the same rule and within `rebootCredit` (an hour) of `askedAt`, gives the job its real end,
 succeeded with `bootedAt`.
+
+**`script.run`** (7.13) stores only a revision, inode/change stamp and approval flag under the link's
+capability grant. `scriptGrants` reads the live link, original administrator and scope. `runScript`
+reserves the durable slot and checks them again in a write transaction shared with revocation.
+The reservation stays out of heartbeats until launch. A refusal drops it. The job keeps the random
+unit ID, actor, script ID and revision for recovery and the completion audit. It never stores source.
+Losing the launcher can leave the service running. After an abnormal exit or restart the connector
+asks systemd to stop that unit and holds the slot until the manager confirms the unit has stopped
+or disappeared. A clock change cannot release the slot. Shutdown keeps an unconfirmed job for startup
+recovery. Recovery audits an interrupted reservation without publishing it. An interrupted command
+is never replayed. Hosts without a systemd manager refuse launch.
+`TestScriptContractMatchesHubFixture` uses the pair in Just Hub's `docs/approved-scripts.md`.
+`TestLiveHubScriptIsolation` exercises the real launcher on a systemd test host as root when
+`JD_LIVE_HUB_SCRIPT=1`. The regular tests use local files and a stand-in launcher.
 
 **`backup.verify`** (`kind_backup_verify.go`, host `api/hub_backup_verify.go`, protocol 7.9.4) is the Backups
 page's restore test of a job's newest successful run (`backups.Store.NewestSuccessfulRun`). The host refuses a

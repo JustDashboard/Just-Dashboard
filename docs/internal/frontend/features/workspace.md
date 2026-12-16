@@ -357,6 +357,12 @@ anywhere reads *Sign in on this server itself to do this* (`HUB_SESSION_REFUSED`
 uses `PUT /dashboard/hub/capabilities/{name}` with `site.check`. It starts off and the command
 also needs the `operate` or `maintain` scope ([protocol](../../backend/hub-link-protocol.md) §7.11).
 
+Only `admin.link.canManageScripts` lets the original administrator control `script.run`. On a live
+Maintain link with that switch on, `components/hub-link/scripts-panel.tsx` fetches the local definitions
+separately. Review shows the source, full digest, Hub, identity and limits. Save and Approve require
+separate visits. A write or refusal refreshes the list. The link ID and revision travel with each change.
+Revoke removes the pin and keeps the file. The source stays out of shared status and heartbeat data.
+
 **Implementation:** `app/(dashboard)/dashboard/hub/page.tsx`, `components/hub-link/`
 (`connect-panel.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
 `scope-cards.tsx`, `shared-fields.tsx`, `policy.tsx` and `Keys`, `hooks/use-hub-link.tsx`

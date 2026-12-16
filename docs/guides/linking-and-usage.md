@@ -271,6 +271,37 @@ key, so connecting again shows the same fingerprint. A server removed in the hub
 `JD_HUB_LINK=false` switches the feature off entirely: no discovery answer, no page controls, no command, and a
 connection that exists goes quiet.
 
+### Approving a local script for Just Hub
+
+Use this for checks that can report their result with an exit code. Hub can repeat an approved check,
+including on a schedule. Keep credentials out of the script and review every program and file it uses.
+Approval covers the script and the execution settings. It cannot freeze the contents of other files.
+
+1. On a systemd host, install a plain UTF-8 shell file as root under `/etc/just-dashboard/hub-scripts/`.
+   For example, `weekly-check.sh` could contain `test -r /etc/os-release`. The name before `.sh` starts
+   with a lowercase letter and uses up to 64 lowercase letters, digits, dots, underscores or dashes.
+   Use Unix line endings. Root must own the file and directories and only root may write them.
+   Links, empty scripts and files over 64 KiB are refused. Keep at most 32 scripts in the directory.
+2. Sign in directly as the original Dashboard administrator. In **Settings → Hub**, check the Hub
+   address, select **Maintain** and turn on **Run scripts approved on this server**.
+3. Open the file under **Local scripts**. Review the source, execution account, limits and full SHA-256
+   digest. Choose **Save**, reopen it, then **Approve**. Repeat on each server. Hub receives only
+   the ID and digest. A saved script needs that separate approval before it can run.
+4. Select the approved revision in Just Hub. A zero exit code means success. Check the Dashboard
+   audit log for the request and result. Output is discarded.
+
+Dashboard runs one script at a time with `/bin/sh` as a temporary unprivileged systemd user. It sets
+`PATH=/usr/bin:/bin`, uses a private network and temporary space, hides home directories and makes
+the system read-only. A run gets at most 25 minutes, 32 tasks, 256 MiB and half a CPU. If the host
+has no systemd manager, Dashboard refuses to launch the script. If Dashboard loses contact with
+the manager during a run, it waits for confirmation that the unit has stopped before allowing
+another run. It checks again after a restart.
+
+**Revoke** prevents future runs, including queued requests, and leaves the file on disk. Editing or
+replacing the file requires another review. Turning off the switch or disconnecting clears all saved
+approvals. Dropping below Maintain suspends runs. These changes do not stop a run already started.
+Removing the original account leaves no other account able to approve scripts.
+
 ### Signing in from Just Hub
 
 Off by default. With `JD_HUB_SIGNIN=true` in this server's `.env`, and sign-in turned on in the hub, opening

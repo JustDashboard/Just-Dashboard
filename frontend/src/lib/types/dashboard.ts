@@ -460,6 +460,22 @@ export type HubLinkCapability = {
   since?: string
 }
 
+/** Local review only. The heartbeat carries just the approved IDs and SHA-256 revisions. */
+export type HubScript = {
+  id: string
+  revision: string
+  source: string
+  saved: boolean
+  approved: boolean
+}
+
+export type HubScripts = {
+  serverId: string
+  identity: string
+  limits: string
+  scripts: HubScript[]
+}
+
 /**
  * This server's link to a Just Hub. Mirrors `GET /dashboard/hub` and the 200 answers of the
  * routes beside it (hub-link-protocol §8.2). Optional fields are left out, never `null`; `admin`
@@ -531,6 +547,8 @@ export type HubLinkStatus = {
       lastSnapshot?: Record<string, unknown>
       /** Absent when this build offers none. */
       capabilities?: HubLinkCapability[]
+      /** Only the owner signed in on this server can review and approve scripts. */
+      canManageScripts?: boolean
     }
     /** Why this server is not linked: the last request's end, or `removed` in the hub (§8.9). */
     lastOutcome?: {
