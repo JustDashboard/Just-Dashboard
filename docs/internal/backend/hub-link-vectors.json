@@ -1798,6 +1798,183 @@
       "heartbeatBodies hold only protocol 2's top-level keys; the hub reads them beside the rest of the body.",
       "The kinds named here (backup.verify, packages.upgrade, host.reboot) are defined by later pull requests; these vectors pin only the shapes this one builds."
     ],
+    "siteCheck": {
+      "about": "Vectors of site.check (hub-link-protocol.md section 7.11), from Just Hub's protocol-2.md section 14.8. \"since\" names the first Just Dashboard release with the kind.",
+      "kind": "site.check",
+      "scope": "operate",
+      "capability": "site.check",
+      "since": "0.9.23",
+      "args": {
+        "valid": [
+          {
+            "name": "the hub's defaults, with a word",
+            "args": { "url": "https://shop.example.com/health", "expect": "2xx", "word": "ok", "timeout": 10, "certValid": true },
+            "canonical": "{\"certValid\":true,\"expect\":\"2xx\",\"timeout\":10,\"url\":\"https://shop.example.com/health\",\"word\":\"ok\"}"
+          },
+          {
+            "name": "one status, no word, any certificate, a port and a query",
+            "args": { "url": "http://203.0.114.7:8080/status?full=1&x=%20y", "expect": "204", "word": "", "timeout": 1, "certValid": false },
+            "canonical": "{\"certValid\":false,\"expect\":\"204\",\"timeout\":1,\"url\":\"http://203.0.114.7:8080/status?full=1&x=%20y\",\"word\":\"\"}"
+          },
+          {
+            "name": "a public IPv6 literal and the longest timeout",
+            "args": { "url": "https://[2606:4700::1111]/", "expect": "3xx", "word": "", "timeout": 30, "certValid": true },
+            "canonical": "{\"certValid\":true,\"expect\":\"3xx\",\"timeout\":30,\"url\":\"https://[2606:4700::1111]/\",\"word\":\"\"}"
+          },
+          {
+            "name": "a word with quotes, a backslash and characters outside ASCII, on a punycode name",
+            "args": { "url": "https://xn--caf-dma.example/menu", "expect": "200", "word": "Ouvert \"aujourd'hui\" \\ café — 7j/7", "timeout": 15, "certValid": true },
+            "canonical": "{\"certValid\":true,\"expect\":\"200\",\"timeout\":15,\"url\":\"https://xn--caf-dma.example/menu\",\"word\":\"Ouvert \\\"aujourd'hui\\\" \\\\ café — 7j/7\"}"
+          }
+        ],
+        "invalid": [
+          { "name": "not http or https", "field": "url", "args": { "url": "ftp://example.com/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a user name and password", "field": "url", "args": { "url": "https://user:pw@example.com/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a fragment", "field": "url", "args": { "url": "https://example.com/#top", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "no scheme", "field": "url", "args": { "url": "example.com", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a private address", "field": "url", "args": { "url": "https://10.0.0.8/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a tailnet address", "field": "url", "args": { "url": "https://100.101.102.103/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a tailnet IPv6 address", "field": "url", "args": { "url": "https://[fd7a:115c:a1e0::1]/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "loopback", "field": "url", "args": { "url": "http://127.0.0.1:9443/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "loopback mapped into IPv6", "field": "url", "args": { "url": "http://[::ffff:127.0.0.1]/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "the cloud metadata address", "field": "url", "args": { "url": "http://169.254.169.254/latest/meta-data/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "localhost", "field": "url", "args": { "url": "https://localhost/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a last label of digits only", "field": "url", "args": { "url": "https://1.2.3/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "loopback as one decimal number", "field": "url", "args": { "url": "http://2130706433/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "loopback as a hex number", "field": "url", "args": { "url": "http://0x7f000001/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a last label in hex", "field": "url", "args": { "url": "http://127.0.0.0x1/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "site-local IPv6, outside 2000::/3", "field": "url", "args": { "url": "http://[fec0::1]/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "port 0", "field": "url", "args": { "url": "https://example.com:0/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "an upper-case class", "field": "expect", "args": { "url": "https://example.com/", "expect": "2XX", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a status past 599", "field": "expect", "args": { "url": "https://example.com/", "expect": "600", "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a number, not a string", "field": "expect", "args": { "url": "https://example.com/", "expect": 200, "word": "", "timeout": 10, "certValid": true } },
+          { "name": "a word with a line break", "field": "word", "args": { "url": "https://example.com/", "expect": "2xx", "word": "a\nb", "timeout": 10, "certValid": true } },
+          { "name": "no time at all", "field": "timeout", "args": { "url": "https://example.com/", "expect": "2xx", "word": "", "timeout": 0, "certValid": true } },
+          { "name": "more than 30 seconds", "field": "timeout", "args": { "url": "https://example.com/", "expect": "2xx", "word": "", "timeout": 31, "certValid": true } },
+          { "name": "a timeout as text", "field": "timeout", "args": { "url": "https://example.com/", "expect": "2xx", "word": "", "timeout": "10", "certValid": true } },
+          { "name": "certValid as text", "field": "certValid", "args": { "url": "https://example.com/", "expect": "2xx", "word": "", "timeout": 10, "certValid": "true" } },
+          { "name": "a key too many", "field": "", "args": { "url": "https://example.com/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true, "method": "POST" } },
+          { "name": "a key missing", "field": "", "args": { "url": "https://example.com/", "expect": "2xx", "timeout": 10, "certValid": true } }
+        ]
+      },
+      "addresses": [
+        { "address": "1.1.1.1", "public": true },
+        { "address": "203.0.114.7", "public": true },
+        { "address": "2606:4700::1111", "public": true },
+        { "address": "::ffff:1.1.1.1", "public": true },
+        { "address": "0.0.0.0", "public": false },
+        { "address": "10.1.2.3", "public": false },
+        { "address": "100.64.0.1", "public": false },
+        { "address": "100.127.255.254", "public": false },
+        { "address": "127.0.0.1", "public": false },
+        { "address": "169.254.169.254", "public": false },
+        { "address": "172.16.0.1", "public": false },
+        { "address": "192.0.2.10", "public": false },
+        { "address": "192.168.1.1", "public": false },
+        { "address": "198.18.0.1", "public": false },
+        { "address": "203.0.113.9", "public": false },
+        { "address": "224.0.0.1", "public": false },
+        { "address": "255.255.255.255", "public": false },
+        { "address": "::", "public": false },
+        { "address": "::1", "public": false },
+        { "address": "::ffff:10.0.0.1", "public": false },
+        { "address": "64:ff9b::a00:1", "public": false },
+        { "address": "2001:db8::1", "public": false },
+        { "address": "2002:a00:1::1", "public": false },
+        { "address": "fd7a:115c:a1e0::1", "public": false },
+        { "address": "fe80::1", "public": false },
+        { "address": "ff02::1", "public": false },
+        { "address": "2001:0:4136:e378:8000:63bf:3fff:fdd2", "public": false },
+        { "address": "2002:a9fe:a9fe::1", "public": false },
+        { "address": "fec0::1", "public": false },
+        { "address": "::ffff:0:a00:1", "public": false },
+        { "address": "4000::1", "public": false }
+      ],
+      "expect": [
+        { "expect": "2xx", "status": 200, "matches": true },
+        { "expect": "2xx", "status": 299, "matches": true },
+        { "expect": "2xx", "status": 301, "matches": false },
+        { "expect": "3xx", "status": 308, "matches": true },
+        { "expect": "204", "status": 204, "matches": true },
+        { "expect": "204", "status": 200, "matches": false },
+        { "expect": "4xx", "status": 404, "matches": true },
+        { "expect": "5xx", "status": 503, "matches": true }
+      ],
+      "results": [
+        {
+          "name": "up, the word found, a certificate",
+          "status": "succeeded",
+          "data": { "ok": true, "status": 200, "ms": 84, "word": true, "certExpiresAt": 1893456000, "redirects": 1 },
+          "stored": "{\"certExpiresAt\":1893456000,\"ms\":84,\"ok\":true,\"redirects\":1,\"status\":200,\"word\":true}",
+          "reason": "",
+          "hubReads": "up"
+        },
+        {
+          "name": "the wrong status",
+          "status": "succeeded",
+          "data": { "ok": false, "status": 503, "ms": 120, "redirects": 0, "failure": "status" },
+          "stored": "{\"failure\":\"status\",\"ms\":120,\"ok\":false,\"redirects\":0,\"status\":503}",
+          "reason": "",
+          "hubReads": "down"
+        },
+        {
+          "name": "the word missing",
+          "status": "succeeded",
+          "data": { "ok": false, "status": 200, "ms": 95, "word": false, "redirects": 0, "failure": "word" },
+          "stored": "{\"failure\":\"word\",\"ms\":95,\"ok\":false,\"redirects\":0,\"status\":200,\"word\":false}",
+          "reason": "",
+          "hubReads": "down"
+        },
+        {
+          "name": "no answer in time",
+          "status": "succeeded",
+          "data": { "ok": false, "redirects": 0, "failure": "timeout" },
+          "stored": "{\"failure\":\"timeout\",\"ok\":false,\"redirects\":0}",
+          "reason": "",
+          "hubReads": "down"
+        },
+        {
+          "name": "an address that is not public from there: no word on the site",
+          "status": "succeeded",
+          "data": { "ok": false, "redirects": 1, "failure": "blocked" },
+          "stored": "{\"failure\":\"blocked\",\"ok\":false,\"redirects\":1}",
+          "reason": "",
+          "hubReads": "none"
+        },
+        {
+          "name": "fields out of their rules are dropped one by one",
+          "status": "succeeded",
+          "data": { "ok": true, "status": 200, "ms": 30001, "word": "yes", "certExpiresAt": -5, "redirects": 6, "failure": "teapot", "extra": 1 },
+          "stored": "{\"ok\":true,\"status\":200}",
+          "reason": "",
+          "hubReads": "up"
+        },
+        {
+          "name": "no ok: the server could not say",
+          "status": "succeeded",
+          "data": { "status": 200, "ms": 5 },
+          "stored": "{\"ms\":5,\"status\":200}",
+          "reason": "",
+          "hubReads": "none"
+        },
+        {
+          "name": "the switch is off",
+          "status": "refused",
+          "data": { "reason": "capability_off" },
+          "stored": "{}",
+          "reason": "capability_off",
+          "hubReads": "none"
+        },
+        {
+          "name": "a host that cannot make the request",
+          "status": "refused",
+          "data": { "reason": "not_supported" },
+          "stored": "{}",
+          "reason": "not_supported",
+          "hubReads": "none"
+        }
+      ]
+    },
     "heartbeatBodies": [
       {
         "name": "every key of protocol 2, as this dashboard sends it",
@@ -2335,6 +2512,26 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "Section 7.2 is unchanged: kind, arguments and expiry are signed the same way. A dashboard with no kind of this name refuses it at step 10, as any unknown kind; the account link always does."
+      },
+      {
+        "name": "site.check with a literal word, signed at operate",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000S14",
+        "kind": "site.check",
+        "scope": "operate",
+        "args": "{\"url\":\"https://xn--caf-dma.example/menu\",\"expect\":\"200\",\"word\":\"Ouvert \\\"aujourd'hui\\\" \\\\ café — 7j/7\",\"timeout\":15,\"certValid\":true}",
+        "canonicalArgs": "{\"certValid\":true,\"expect\":\"200\",\"timeout\":15,\"url\":\"https://xn--caf-dma.example/menu\",\"word\":\"Ouvert \\\"aujourd'hui\\\" \\\\ café — 7j/7\"}",
+        "argsSha256": "90b211fffe34f86ee8f881a434eed431c9e6a2cf0386426be0e09cefbb3f67b4",
+        "expiresAt": 1761350520,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000S14\nsite.check\n90b211fffe34f86ee8f881a434eed431c9e6a2cf0386426be0e09cefbb3f67b4\n1761350520",
+        "signature": "U8RhriBWPDpvbnV4oBv1YLaawenaJA8BGS2Xj9fZdbpqbZmcq1cZEcUjABqFQmYLvJj0u0vZy1zTb3l72TvWDA==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "A two-minute check. The capability has to be on, and even a signed command can reach only public addresses."
       },
       {
         "name": "the args of logs.drain.set",

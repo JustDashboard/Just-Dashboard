@@ -138,6 +138,8 @@ type Options struct {
 	// (kinds.go).
 	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
 	SSH *SSHKeys
+	// SiteCheck provides DNS and outbound TCP for site.check.
+	SiteCheck SiteCheckHost
 	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
 	Patch        PatchHost
 	LogDrain     *LogDrainHost    // logs.drain.set and logs.drain.remove

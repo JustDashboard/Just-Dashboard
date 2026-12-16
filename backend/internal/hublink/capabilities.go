@@ -46,6 +46,11 @@ var capabilityTable = []Capability{
 			"its own and sign in as that account, root included. This is the strongest of these switches.",
 	},
 	{
+		Name: KindSiteCheck, Words: "Check public sites for the hub",
+		Honest: "This server opens the addresses the hub names, from its own network, and says what it saw. " +
+			"It never opens a private, loopback or tailnet address.",
+	},
+	{
 		Name: "backups.partner", Words: "Keep this server's backups on another server, and keep another server's here",
 		Honest: "The hub may point a copy of a backup job at another server on your tailnet, and make an " +
 			"account here that can only write another server's backups into its own folder. Copies are " +

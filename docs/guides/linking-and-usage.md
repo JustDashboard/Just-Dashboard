@@ -153,7 +153,8 @@ that has never been connected looks exactly as it always did.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
-testing that backups restore, collecting deployment logs, or copying, moving and deploying apps. Each is a switch under **What the hub may
+testing that backups restore, checking public sites, collecting deployment logs, or copying, moving and deploying apps.
+Each is a switch under **What the hub may
 do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
@@ -169,6 +170,16 @@ writes, whether it is encrypted, how big its newest backup is and how its last r
 the hub asks for is the one **Verify restore** runs on the job's newest successful backup, and the run shows it
 as *Started by Just Hub*. It needs a recovery check on the job, and while another restore test runs here the hub
 is told the server is busy.
+
+**Check public sites for the hub** is off by default. Turn it on at `operate` or `maintain` to let
+Just Hub 1.4 check a site from this server after two failed checks from the hub. The hub can name
+any public HTTP or HTTPS address. The server makes one GET and follows up to five redirects. It
+sends no cookies or credentials and stops before connecting if any address is private, loopback,
+on the tailnet or otherwise outside the public ranges. The hub sees the outcome, status, time,
+redirect count, certificate expiry and whether a requested word appeared in the first MiB. It
+can ask to ignore certificate errors. The page itself stays here. Use a public address and word
+without secrets, since the audit log records command arguments under `hub.command.site.check`.
+A blocked address gives the hub no verdict about the site.
 
 **Sending deployment logs.** With a link at `operate` or higher, turn on *Send this server's deployment
 logs to the hub* in **Settings → Hub**. In the hub's Logs setup for this server, choose **Set it up for me**

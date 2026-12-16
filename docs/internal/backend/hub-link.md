@@ -84,6 +84,7 @@ The hooks the hub link uses:
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
 | `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
+| `kind_site_check.go`, `site_check.go` | Public site checks (7.11), argument and address rules, the per-run HTTP transport and result. `api/hub_site_check.go` supplies the resolver and TCP dialer through `Options.SiteCheck` |
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
 | `kind_log_drain.go` | The two `logs.drain.*` commands, `logDrain` status and the delivery checks shared with `logdrain/hub.go` via `api/hub_log_drain.go` |
@@ -241,13 +242,13 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 
 ## Protocol 2: what a hub may ask of this server
 
-Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is proven
+Protocol 2 (protocol 7.3 onward) adds capabilities and hub-only kinds. The machinery is proven
 with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines it:
 `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and `host.reboot`
 (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
-`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`), the `logs.drain.*`
-kinds with `logDrain` (`kind_log_drain.go`), and the kinds of hub 0.8 that are
-built (below, protocol 7.10, `kind_apps.go`).
+`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
+built (below, protocol 7.10, `kind_apps.go`). Hub 1.4 adds `site.check` (7.11).
+The `logs.drain.*` kinds add the `logDrain` key (`kind_log_drain.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
@@ -281,6 +282,19 @@ undoes what was done. The route is in `agentExcludedRoutes`, so the assistant ne
 engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran". Then
 each kind's `Reconsider`, if it has one, looks at its jobs that ended `failed` and are still listed, and may give one
 its real end with `Job.SucceedAfterFailing` (`KeepAfterEnd` lets it mark a job as looked at).
+
+**Public site checks** (7.11, Just Dashboard 0.9.23) require `operate` or `maintain` and the
+`site.check` switch. The link's own dialer still reaches only its pinned hub. For the GET,
+`dialPublicSite` asks the system resolver for both IP families, applies `publicSiteAddress` to the
+whole answer and passes only checked numeric addresses to the host. A literal needs no lookup.
+A run owns a fresh `http.Transport`, without a proxy or kept connections. Each redirect is handled
+by hand, including a fresh lookup even for a relative redirect. The run's deadline also applies
+to dialing, the TLS handshake and reading the final body. The URL's hostname remains the HTTP
+host and TLS name. Only a matching status and a nonempty word cause a body read, capped at 1 MiB.
+A blocked address, a network error and a failed expectation are observations in `data`. No response
+body, headers, resolved addresses or raw network error travel back. The audit action is
+`hub.command.site.check`. For verified checks the local audit includes the arguments,
+so use public URLs without secrets.
 
 **Deployment logs.** The [wire contract](hub-link-protocol.md#deployment-log-drain) allows only
 the linked hub's HTTPS log ingest address and its fixed pair of streams. The command transaction
@@ -452,7 +466,7 @@ which calls what the deployment and backup pages call.
 
 ### Adding a kind
 
-A protocol 2 feature adds its own files and one line in each shared one.
+A protocol 2 feature adds its own files and one line in each shared one:
 
 1. `backend/internal/hublink/kind_<feature>.go`: a host interface, and a function returning its `[]Kind` from it
    (nil when the host is nil).
@@ -464,8 +478,8 @@ A protocol 2 feature adds its own files and one line in each shared one.
    grow, which puts it in the shared budget, and a `Bound` if its list has a bound of its own, so what is past it
    is counted in `More` too. A hub reads an entry missing from a cut list as unknown, not as gone, so cut last
    what a hub would act on (`backupJobs` keeps its partner jobs).
-5. Its section under protocol 7, its vectors under `protocol2` in the vectors file and, for a new switch,
-   its words and honest sentence in `capabilityTable`. Settings draws the switches from that table.
+5. Its subsection of protocol 7, its vectors under `protocol2` in the vectors file, and the words and
+   honest sentence in `capabilityTable` for a new capability. The page renders the table.
 
 The Go shapes a kind uses:
 
@@ -720,6 +734,11 @@ carrying `data`, the heartbeat's new keys and their budget, a job through its st
 a result that outlives a process which ended before the hub took it), `accountlink/commands_test.go` (a correctly
 signed kind of protocol 2 refused on the account link), `api/hub_kinds_test.go` (the capability route's roles, codes,
 audit and the status) and the `protocol2` part of the vectors test. `hub-link.spec.ts` draws the switches.
+`hublink/kind_site_check_test.go` checks the shared vectors, including a signed command through the
+connector, the capability and scope gates and the audit. `hublink/site_check_test.go` uses controlled
+DNS answers and local HTTP and TLS fixtures to check address pinning, redirects, request privacy,
+deadlines and size limits. `api/hub_site_check_test.go` checks the switch in the production registry
+and the browser spec checks the switch and its request.
 SSH keys are in `hublink/kind_ssh_test.go` (a key added, added again, removed and removed again with the `ssh` key in
 the heartbeat after each, step 12's refusals, every reason word, the scope and capability, the reading off the
 heartbeat's path, the limits and the halving, and the ssh vectors run through the connector) and

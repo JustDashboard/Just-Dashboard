@@ -155,8 +155,8 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   connected. `JD_HUB_LINK=false` switches all of it off.
 - What a hub may ask beyond its scope is off until you turn it on. Newer hubs can ask a server to install
   system updates, reboot, add or remove SSH keys of its users, keep backups on another of your servers, test
-  that backups restore, receive deployment logs, or copy, move and deploy apps. Each has a separate switch
-  on **Settings → Hub**, off until an administrator turns it on in a dashboard session (never an
+  that backups restore, check public sites, receive deployment logs, or copy, move and deploy apps. Each has its own
+  switch on **Settings → Hub**, off until an administrator turns it on in a dashboard session (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
   do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
   accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
@@ -173,6 +173,14 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
   GPUs), nor this dashboard's own address or a domain another project here uses, without a person. With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
   encrypted, the size of its newest backup and its last restore test.
+- **Check public sites for the hub** lets a hub at `operate` or above request a GET from this server's
+  network. A compromised hub could direct requests to public addresses and test for words on pages
+  available from this server's IP. The dashboard sends no cookies or credentials and ignores proxy
+  settings. It checks all addresses before every connection, including on redirects, and dials only a
+  checked IP. A single non-public address blocks the hop, including private, loopback, metadata and
+  tailnet addresses. The hub can request a check without certificate verification. It gets the outcome,
+  status, timing, redirect count, certificate expiry and optional word match, never the page or headers.
+  Keep secrets out of the URL and word, which can appear in the local audit log.
 - *Send this server's deployment logs to the hub* lets a linked hub at `operate` or higher set up
   delivery of every project's output and HTTP request records. These can contain sensitive information,
   including secrets an app prints. The dashboard seals the hub's token and sends it only to the linked

@@ -211,6 +211,7 @@ type p2Entry struct {
 
 type p2Vectors struct {
 	Protocol2 struct {
+		SiteCheck       siteCheckVectors
 		HeartbeatBodies []p2Entry `json:"heartbeatBodies"`
 		Results         []p2Entry
 		Jobs            []p2Entry

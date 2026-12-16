@@ -51,6 +51,7 @@ func (s *Server) initHubLink() {
 		// line per feature (hub_kinds.go).
 		BackupJobs: s.hubBackupJobs(),
 		SSH:        s.hubSSH(),
+		SiteCheck:  newHubSiteCheckHost(),
 		Patch:      s.hubPatchHost(),
 
 		BackupVerify: s.hubBackupVerifyHost(),
