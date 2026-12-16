@@ -104,8 +104,10 @@ archives cannot acquire verified coverage.
 
 Cleanup matches the recorded restore-test ID and random ownership label, removes only those containers
 and their anonymous volumes, then deletes the owned workspace. A cleanup failure is never accepted as
-a passed check. Startup, or a later retry, cleans interrupted checks and records them as failed rather
-than resuming them as successes. Evidence survives request cancellation. Jobs and retention cannot
+a passed check. Passing requires the image and canary checks to finish successfully. If the checker
+panics, successful cleanup still leaves a failed check. The finished archive keeps its own status
+and an interrupted Hub worker issues no receipt. Startup or a later retry cleans interrupted checks
+and records them as failed. Evidence survives request cancellation. Jobs and retention cannot
 discard an active or cleanup-pending check's ownership records. A fresh server marks unfinished archive
 runs failed before scheduling new work; it cannot resume a partial archive as successful.
 
