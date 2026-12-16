@@ -2,7 +2,8 @@
 
 The Go half of Just Dashboard: one module (`go.mod`, Go 1.26.11) that builds the API server and four
 small programs beside it. In an install it is the `backend` service of the Compose stack, bound to
-loopback behind Caddy.
+loopback behind Caddy. Use Go 1.26.12 or newer for local builds to include the standard library
+security fixes in the shipped image.
 
 ## Layout
 
