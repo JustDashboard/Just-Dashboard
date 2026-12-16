@@ -405,6 +405,12 @@ func (s *Store) RestoreTestAfter(ctx context.Context, runID, after int64, trigge
 	return nil, rows.Err()
 }
 
+// Version only the persisted move owner. Older releases use the stored key
+// verbatim to filter Docker and reject dots in workspace owners. They can
+// neither remove a move container nor discard the pending-create markers
+// after an empty listing. Aware cleanup uses the original nonce for both.
+const moveOwnerPrefix = "move.v1:"
+
 func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string, phase func(string), move *moveCheck) (record *RestoreVerification, returnedErr error) {
 	say := func(word string) {
 		if phase != nil {
@@ -471,11 +477,15 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		return nil, err
 	}
 	ownerKey := rand.Text()
+	storedOwner := ownerKey
+	if move != nil {
+		storedOwner = moveOwnerPrefix + ownerKey
+	}
 	workspace := filepath.Join(r.stage, "restore-check-"+ownerKey)
 	record = &RestoreVerification{RunID: runID, State: "running", StartedAt: time.Now().UTC(), Trigger: trigger,
 		ArtifactDigest: run.Manifest.ArtifactDigest, ManifestDigest: recoveryDigest(run.Manifest),
 		PlanDigest: job.Recovery.Digest(), SchemaVersion: job.Recovery.SchemaVersion}
-	result, err := r.store.st.DB.ExecContext(ctx, `INSERT INTO backup_restore_tests(run_id,state,owner_key,workspace,record_json) VALUES(?,'running',?,?,?)`, runID, ownerKey, workspace, encodeJSON(record))
+	result, err := r.store.st.DB.ExecContext(ctx, `INSERT INTO backup_restore_tests(run_id,state,owner_key,workspace,record_json) VALUES(?,'running',?,?,?)`, runID, storedOwner, workspace, encodeJSON(record))
 	if err != nil {
 		return nil, err
 	}
@@ -752,9 +762,10 @@ func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
 			continue
 		}
 		record.ID = item.id
-		cleanupErr := r.recovery.CleanupRecovery(ctx, item.id, item.key)
+		ownerKey := strings.TrimPrefix(item.key, moveOwnerPrefix)
+		cleanupErr := r.recovery.CleanupRecovery(ctx, item.id, ownerKey)
 		if cleanupErr == nil {
-			cleanupErr = removeRecoveryWorkspace(r.stage, item.workspace, item.key)
+			cleanupErr = removeRecoveryWorkspace(r.stage, item.workspace, ownerKey)
 		}
 		record.CleanupComplete = cleanupErr == nil
 		if item.state == "running" {
