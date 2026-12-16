@@ -101,7 +101,7 @@ type Write struct {
 	Headers  *[]Header `json:"headers,omitempty"`
 }
 
-// sealedConfig is what config_enc holds.
+// sealedConfig is what config_enc holds for a manual drain.
 type sealedConfig struct {
 	Headers []Header `json:"headers"`
 }
@@ -313,7 +313,13 @@ func (s *Store) scan(row interface{ Scan(...any) error }) (*drainRow, error) {
 		at := time.Unix(0, lastErrorAt).UTC()
 		out.Status.LastErrorAt = &at
 	}
-	headers, err := s.open(out.sealed)
+	var headers []Header
+	var err error
+	if out.HubManaged {
+		headers, err = s.openHub(&out)
+	} else {
+		headers, err = s.open(out.sealed)
+	}
 	if err != nil {
 		// A drain whose key changed is still listed, so it can be fixed or
 		// removed; it ships nothing until its headers are entered again.
