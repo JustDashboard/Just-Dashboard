@@ -700,7 +700,9 @@ undo/redo, zoom and export remain local canvas operations. No editor loads a run
 
 Monaco 0.56.0, the current stable release at review time, includes DOMPurify 3.4.8 inside its prebuilt
 AMD bundle. Updating only the transitive package does not change the JavaScript served to browsers.
-Four advisories remain in `bun audit`; an exploitable path was not established in this integration:
+The September review found four advisories and did not establish an exploitable path in this integration.
+The lockfile now resolves the separate DOMPurify dependency to 3.5.1 and Mermaid’s KaTeX to 0.18.2.
+A clean `bun audit` of these dependencies leaves the bundled copy in Monaco unchanged.
 
 - [Persistent configuration pollution](https://github.com/cure53/DOMPurify/security/advisories/GHSA-cmwh-pvxp-8882)
   requires `setConfig()` and a hook mutating its allowed-attribute map. Monaco uses per-call configuration

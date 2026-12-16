@@ -134,17 +134,21 @@ func TestCanonicalJSONIsTheSameBytesEveryImplementationWrites(t *testing.T) {
 func TestArgumentsOutsideTheRestrictedValueSetAreRejected(t *testing.T) {
 	t.Parallel()
 	for name, in := range map[string]string{
-		"array":         `{"a":[1]}`,
-		"null":          `{"a":null}`,
-		"fraction":      `{"a":1.5}`,
-		"exponent":      `{"a":1e3}`,
-		"trailing zero": `{"a":1.0}`,
-		"too large":     `{"a":9007199254740993}`,
-		"not an object": `"x"`,
-		"top-level num": `1`,
-		"trailing":      `{"a":1} {"b":2}`,
-		"empty":         ``,
-		"too deep":      `{"a":{"b":{"c":{"d":{"e":{"f":1}}}}}}`,
+		"array":            `{"a":[1]}`,
+		"reversed streams": `{"streams":["requests","output"],"token":"x","endpoint":"y"}`,
+		"repeated stream":  `{"streams":["output","output"],"token":"x","endpoint":"y"}`,
+		"nested streams":   `{"outer":{"streams":["output","requests"],"token":"x","endpoint":"y"}}`,
+		"extra field":      `{"streams":["output","requests"],"token":"x","endpoint":"y","extra":true}`,
+		"null":             `{"a":null}`,
+		"fraction":         `{"a":1.5}`,
+		"exponent":         `{"a":1e3}`,
+		"trailing zero":    `{"a":1.0}`,
+		"too large":        `{"a":9007199254740993}`,
+		"not an object":    `"x"`,
+		"top-level num":    `1`,
+		"trailing":         `{"a":1} {"b":2}`,
+		"empty":            ``,
+		"too deep":         `{"a":{"b":{"c":{"d":{"e":{"f":1}}}}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := decodeArgs(json.RawMessage(in)); err == nil {

@@ -2012,6 +2012,8 @@ only renderer/executor/validation authority for their feature.
   An OTLP drain's `traces` stream sends each request again as a span to `/v1/traces`, under the W3C
   trace the ingress now sends the application (`DeploymentRoute.Trace`: Caddy's `request_header` and
   `log_append`, nginx's `proxy_set_header` and log fields), so the application's own spans join it.
+  The linked hub can manage its own HTTP drain with the `logs.drain` switch at `operate`.
+  Its batches use the hub link's pinned transport, and unlinking deletes that drain.
   See [log drains](log-drains.md) and [trace context](request-observability.md#trace-context).
 - Each release's image, and the base images its recipe pinned, is read for known vulnerabilities by
   Trivy in a container with no network, no capabilities and nobody's account

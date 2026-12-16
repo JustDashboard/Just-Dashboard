@@ -45,7 +45,8 @@ stored paths under current roots as well. Git's parallel resolver remains a desi
 
 ## Verified inventory drift corrected in this documentation change
 
-- The audit remediation raises `backend/go.mod` and the backend Docker build to Go 1.26.8 for standard-library security fixes; both name 1.26.11 now.
+- The audit raised `backend/go.mod` and the backend Docker build to Go 1.26.8 for standard-library security fixes.
+  The module now requires Go 1.26.11 and the Docker build uses Go 1.26.12.
 - 33 `backend/internal` packages contained tests at that audit. 68 of the 69 do now, every one but
   `sessioncookie`.
 - `frontend/src/app` contained 48 page entry files at that audit, not 18; three deployment wrappers

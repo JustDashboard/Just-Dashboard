@@ -155,16 +155,16 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   connected. `JD_HUB_LINK=false` switches all of it off.
 - What a hub may ask beyond its scope is off until you turn it on. Newer hubs can ask a server to install
   system updates, reboot, add or remove SSH keys of its users, keep backups on another of your servers, test
-  that backups restore, or copy, move and deploy apps. Each of these is a separate switch on **Settings → Hub**,
-  off on every server until an administrator turns it on there in a session of the dashboard's own (never an
+  that backups restore, check public sites, receive deployment logs, or copy, move and deploy apps. Each has its own
+  switch on **Settings → Hub**, off until an administrator turns it on in a dashboard session (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
   do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
   accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
   off a key that is an account's last way in over SSH. Turning one off stops the
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
-  for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and
-  counts, never a secret value. An upgrade the hub asks for is the Packages page's own Upgrade and is listed
+  for any of it. The dashboard leaves credentials out of command results and heartbeat reports.
+  An upgrade the hub asks for is the Packages page's own Upgrade and is listed
   there as the hub's; a reboot is asked of the host's systemd only after the hub has the answer, never while
   packages are being upgraded, installed or removed, and not at all if its switch was turned off in the seconds before; it is
   refused on a host where the dashboard cannot ask systemd for one. An app copied through it travels with
@@ -173,6 +173,31 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
   GPUs), nor this dashboard's own address or a domain another project here uses, without a person. With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
   encrypted, the size of its newest backup and its last restore test.
+- **Check public sites for the hub** lets a hub at `operate` or above request a GET from this server's
+  network. A compromised hub could direct requests to public addresses and test for words on pages
+  available from this server's IP. The dashboard sends no cookies or credentials and ignores proxy
+  settings. It checks all addresses before every connection, including on redirects, and dials only a
+  checked IP. A single non-public address blocks the hop, including private, loopback, metadata and
+  tailnet addresses. The hub can request a check without certificate verification. It gets the outcome,
+  status, timing, redirect count, certificate expiry and optional word match, never the page or headers.
+  Keep secrets out of the URL and word, which can appear in the local audit log.
+- [Approved scripts](docs/guides/linking-and-usage.md#approving-a-local-script-for-just-hub) require
+  a separate switch, Maintain scope and the original administrator's local approval for this link.
+  A compromised Hub can repeat an approved revision within the server's limits. It cannot supply
+  source, arguments, a path, an account or environment variables. Dashboard checks the root-owned
+  file and execution policy again before starting a restricted systemd service. Editing the file
+  invalidates approval. Turning off the switch or unlinking clears approvals. Only the ID, digest
+  and job status go to Hub. Review dependencies too, since local programs and data can change.
+- *Send this server's deployment logs to the hub* lets a linked hub at `operate` or higher set up
+  delivery of every project's output and HTTP request records. These can contain sensitive information,
+  including secrets an app prints. The dashboard seals the hub's token and sends it only to the linked
+  hub's HTTPS ingest address over the pinned connection. It ignores response text and keeps the token
+  out of the audit log. Turning the switch off leaves delivery running. To stop delivery, pause or remove
+  the managed drain under **Deployments → Log drains**, or disconnect the hub. Disconnecting deletes
+  the managed drain and leaves manual drains alone. Starting or resuming a managed drain sends
+  only records dated after that activation. A rollback to 0.9.22 leaves the managed row without a
+  usable destination, streams or credentials in that version. Before a planned downgrade, disconnect
+  the drain in Hub to revoke the token and remove any remaining managed row in the dashboard.
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
   exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,

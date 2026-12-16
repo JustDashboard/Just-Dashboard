@@ -754,7 +754,16 @@ func (s *Service) sendHeartbeat(ctx context.Context, st State, patient bool) err
 		s.setHeartbeatError(ctx, st.ServerID, s.describeError(err))
 		return err
 	}
-	snap, err := s.host.Collect(ctx)
+	var snap Snapshot
+	// Capture the same link identity used for command verification. The
+	// currentLink check below rejects relinking while collection was running.
+	if h, ok := s.host.(interface {
+		CollectForHub(context.Context, string) (Snapshot, error)
+	}); ok && s.p.ActorPrefix == "hub:" {
+		snap, err = h.CollectForHub(ctx, st.ServerID)
+	} else {
+		snap, err = s.host.Collect(ctx)
+	}
 	if err != nil {
 		s.log.Debug("snapshot is incomplete", "err", err)
 	}

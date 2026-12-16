@@ -1257,6 +1257,8 @@ export type LogDrain = {
   kind: LogDrainKind
   endpoint: string
   enabled: boolean
+  /** Just Hub controls the destination and its sealed credential. */
+  hubManaged?: boolean
   streams: LogDrainStream[]
   /** Empty sends every project, including ones created later. */
   projects: number[]

@@ -138,14 +138,18 @@ type Options struct {
 	// (kinds.go).
 	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
 	SSH *SSHKeys
+	// SiteCheck provides DNS and outbound TCP for site.check.
+	SiteCheck SiteCheckHost
 	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
 	Patch        PatchHost
+	LogDrain     *LogDrainHost    // logs.drain.set and logs.drain.remove
 	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
 	// BackupPeers runs backup.peer.* and reads backupPeers
 	// (kind_backup_peers.go, protocol 7.9.3).
 	BackupPeers BackupPeersHost
 	// Apps runs the kinds of hub 0.8 (kind_apps.go, protocol 7.10).
-	Apps AppsHost
+	Apps    AppsHost
+	Scripts *ScriptHost
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.
@@ -167,6 +171,8 @@ type Service struct {
 	tailnet    Tailnet
 	whois      tailnetgate.WhoIs
 	dial       *dialer
+	transport  http.RoundTripper
+	logDrain   *LogDrainHost
 	endpoint   func(context.Context) string
 	now        func() time.Time
 	audit      *audit.Logger
@@ -188,8 +194,10 @@ type Service struct {
 	fleet *fleet
 	// kinds are the kinds of protocol 2 this build runs (kinds.go), and keys
 	// the heartbeat keys of protocol 2 it sends (keys.go).
-	kinds []Kind
-	keys  []HeartbeatKey
+	kinds      []Kind
+	keys       []HeartbeatKey
+	scripts    *ScriptHost
+	scriptRuns scriptLifetime
 	// apps is the apps key's reading (apps_key.go), made with the kinds of
 	// hub 0.8; nil without them.
 	apps *appsReport
@@ -205,7 +213,7 @@ type Service struct {
 
 func New(o Options) *Service {
 	s := &Service{
-		st: o.Store, log: o.Log, enabled: o.Enabled, testOrigin: o.TestOrigin,
+		st: o.Store, log: o.Log, scripts: o.Scripts, enabled: o.Enabled, testOrigin: o.TestOrigin,
 		tailnet: o.Tailnet, whois: o.WhoIs, endpoint: o.Endpoint, now: o.Now,
 		signIn: o.SignIn, auth: o.Auth, audit: o.Audit, sessionsEnded: o.SessionsEnded,
 		admitted: map[string]error{},
@@ -231,6 +239,8 @@ func New(o Options) *Service {
 	if client == nil {
 		client = newHTTPClient(s.dial)
 	}
+	s.transport = client.Transport
+	s.logDrain = o.LogDrain
 	p := profile
 	s.engine = accountlink.New(accountlink.Options{
 		Store: o.Store, Sealer: o.Sealer, Audit: o.Audit, Log: s.log, Enabled: o.Enabled,
@@ -276,6 +286,7 @@ func (s *Service) Start(ctx context.Context) {
 	s.gate.forget()
 	// A job left running by the last process is settled before the first
 	// heartbeat lists it (protocol 7.7).
+	s.scriptRuns.begin(ctx)
 	s.settled.Do(func() { s.settleJobs(ctx) })
 	s.engine.Start(ctx)
 }
@@ -286,6 +297,7 @@ func (s *Service) Stop() {
 		return
 	}
 	s.engine.Stop()
+	s.scriptRuns.stop()
 }
 
 // admit is the engine's hook before anything is sent on a stored link: an idle

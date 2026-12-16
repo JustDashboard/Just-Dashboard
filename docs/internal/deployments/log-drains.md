@@ -86,7 +86,7 @@ request's level is its status class: 5xx `error`, 4xx `warn`, else `info`. OTLP 
 
 ## Settings
 
-`deploy_log_drains` holds each drain: name (unique), kind, endpoint, enabled, `streams_json`
+`deploy_log_drains` holds each manual drain: name (unique), kind, endpoint, enabled, `streams_json`
 (`output`, `requests`, `traces`, at least one; `traces` only on an `otlp` drain), `projects_json`
 (empty sends every project, including ones created later), `trace_url` and `config_enc`, the sealed
 headers. `trace_url` is where the drain's service opens a trace, with `{traceId}` where the id goes —
@@ -103,6 +103,38 @@ header may use plain http anywhere, because a collector on the local network sel
 credential; the page says that its records then cross the network unencrypted. Redirects are never
 followed. Endpoints may not carry user info or a fragment.
 
+## The linked hub's drain
+
+`deploy_log_drains.hub_server_id` defaults to the empty string for all manual and pre-existing drains.
+Only [the hub commands](../backend/hub-link-protocol.md#712-deployment-log-drain) can set it. Setup
+creates or replaces one enabled HTTP drain named *Just Hub* with every project's output and requests.
+A manual namesake is left alone. The API exposes only `hubManaged: true` for this ownership and
+rejects ordinary edits, so a local edit cannot forward the sealed bearer token somewhere else.
+An administrator can still send a test, pause, resume or remove the drain.
+
+Rollback keeps the database. For a managed row, `endpoint` is empty and `streams_json` is `[]`.
+The sealed `config_enc` holds the Hub server ID, endpoint and authorization value in a separate
+format with no manual `headers` field. Only the managed reader restores the endpoint and the two
+fixed streams, and it checks the sealed server ID against the row. On 0.9.22 the ordinary reader
+sees no destination, streams or saved headers, including on **Send test** and edits. A manual
+configuration written by an older release cannot supply a managed credential after an upgrade.
+
+`deploy_log_drains.hub_since_ns` records when this managed drain last started or resumed, in Unix
+nanoseconds. Manual drains keep zero. Each managed shipper ignores output and requests without a
+timestamp after activation, even when another drain started the reader earlier. Rotating credentials
+on an enabled drain preserves this boundary and its queue. Resuming sets a new boundary and drops
+the old queue, even when the manager missed the pause.
+
+`Manager.SetHubSender` supplies the link's transport at startup. Without it a managed drain never
+ships. Both batches and tests check that the same row and sealed credential still exist, then check the
+link, exact HTTPS ingest address, idle state and pinned tailnet machine. They ignore response bodies,
+headers and transport diagnostics, so the destination cannot echo a token into status. The switch
+controls both commands and the optional status report. Turning it off leaves delivery alone.
+Unlinking in either process deletes the managed row with the link. The dashboard reloads after a
+local commit. Each tick compares the active row, sealed credential and activation with the shipper
+to recover a missed reload or terminal disconnect. Each automatic send checks the same values and
+the enabled flag in the database. **Send test** uses the current row even when paused.
+
 ## Delivery
 
 `logdrain.Manager` is started with the server and runs one shipper per enabled drain, and one
@@ -115,7 +147,8 @@ reader per thing a drain asks for:
   dashboard started — so a new release's first lines are not lost to the ten-second pass — and
   otherwise from when the dashboard started: a drain carries what happens while it exists, not a
   container's history. Docker's timestamp is each record's instant and where a follow resumes when
-  Docker ends the stream.
+  Docker ends the stream. A line without a valid timestamp never advances the cursor. A manual
+  drain uses the time it received that line. A managed Hub drain skips it.
 - **Requests.** Each environment that has a domain — only those have a request record — and whose
   requests or traces a drain wants is read every five seconds through `accesslog.Store.After`
   (`deploy.RouteNameFor`), from now on; each request is offered as a `requests` record and as a
@@ -144,10 +177,13 @@ sent one span (`GET /just-dashboard/test`) to `/v1/traces`; neither is counted a
 - `POST /deploy/log-drains`, `PUT /deploy/log-drains/{drain}`, `PUT …/{drain}/enabled`,
   `POST …/{drain}/test`, `DELETE …/{drain}` — `system.admin` with a session, audited as
   `deploy.log_drain.create`, `.update`, `.pause`/`.resume`, `.test` and `.delete`; no header value is
-  ever audited. A test the destination refused answers 502 `drain_unreachable` with its words.
+  ever audited. A refused test answers 502 `drain_unreachable` with the destination's words for a
+  manual drain or the HTTP status alone for the hub's.
 
 ## Verification
 
+- `hub_test.go` and `api/hub_log_drain_test.go` cover ownership, sealed header rotation, stale
+  batches, the shared transport, the admin controls and refusal to edit the hub's destination.
 - `logdrain_test.go`: validation and sealing (no value read back or stored in the clear, an edit
   keeping headers, an empty list clearing them, the plain-http rule), severity from JSON, pino,
   logfmt and leading words, each format's shape, the endpoint paths, and the manager end to end with

@@ -200,6 +200,11 @@ sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21
 It refuses, changing nothing, in the same cases as `rollback`, and says why; start the backend again
 with `sudo docker compose start backend` and settle what it names before going back.
 
+**Before going back from 0.9.23 to an earlier version**, use **Disconnect drain** in Just Hub to
+revoke its token. Check **Deployments → Log drains** and remove the managed *Just Hub* row if it is
+still there. Earlier versions may list that row with an empty destination and no streams. They
+cannot use it to send logs. If you leave it in place, delivery can resume when you upgrade again.
+
 A rollback leaves the database alone, because the previous version can read it. If the data itself is
 wrong afterwards, put back the copy from before the update as [Updating](#updating) describes.
 

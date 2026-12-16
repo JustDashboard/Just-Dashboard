@@ -47,13 +47,16 @@ type Kind struct {
 // kind starts its job on s (StartJob).
 func (s *Service) registry(o Options) []Kind {
 	var out []Kind
-	// Kinds of hub 0.6 (protocol 7.9) and hub 0.8 (7.10) are added here,
-	// one line each, as their pull requests bring them.
+	// Register each protocol 2 feature here. A missing host leaves its
+	// kinds and their capability out of this build.
 	out = append(out, sshKinds(o.SSH)...)
+	out = append(out, siteCheckKinds(o.SiteCheck, o.Version)...)
 	out = append(out, s.patchKinds(o.Patch)...)
 	out = append(out, backupVerifyKinds(o.BackupVerify)...)
+	out = append(out, s.logDrainKinds(o.LogDrain)...)
 	out = append(out, backupPeerKinds(o.BackupPeers)...)
 	out = append(out, s.appsKinds(o.Apps)...)
+	out = append(out, s.scriptKinds()...)
 	out = append(out, o.TestKinds...)
 	return out
 }

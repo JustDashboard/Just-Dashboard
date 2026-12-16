@@ -660,6 +660,8 @@ CREATE TABLE IF NOT EXISTS backup_runs (
   size_bytes INTEGER NOT NULL DEFAULT 0,
   log        TEXT NOT NULL DEFAULT '',
   trigger    TEXT NOT NULL DEFAULT 'manual',
+  hub_command_id TEXT NOT NULL DEFAULT '',
+  hub_server_id TEXT NOT NULL DEFAULT '',
   manifest_json TEXT NOT NULL DEFAULT '{}',
   imported   INTEGER NOT NULL DEFAULT 0,
   local_copy TEXT NOT NULL DEFAULT ''
@@ -1861,6 +1863,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	// An imported run may keep a copy of its archive on this server; the
 	// destination's object stays where it was either way.
 	{"backup_runs", "local_copy", "TEXT NOT NULL DEFAULT ''"},
+	// Older runs were never correlated with a specific Hub command.
+	{"backup_runs", "hub_command_id", "TEXT NOT NULL DEFAULT ''"},
+	{"backup_runs", "hub_server_id", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_preview_approvals", "generation", "INTEGER NOT NULL DEFAULT 1"},
 	// A preview started from the dashboard's "Test this pull request" rather
 	// than from a webhook remembers where it came from, the pull request's
@@ -2090,6 +2095,12 @@ var addedColumns = []struct{ table, column, spec string }{
 	// link the request console draws beside a request's trace id. Drains
 	// made before had no traces to link to.
 	{"deploy_log_drains", "trace_url", "TEXT NOT NULL DEFAULT ''"},
+	// Only a signed setup command owns a drain. A matching name or
+	// endpoint on a drain a person made never grants the hub control.
+	{"deploy_log_drains", "hub_server_id", "TEXT NOT NULL DEFAULT ''"},
+	// A paused drain can resume before the manager has seen the pause.
+	// A distinct activation also invalidates its previous in-memory queue.
+	{"deploy_log_drains", "hub_since_ns", "INTEGER NOT NULL DEFAULT 0"},
 	// A chat may be about a database connection, and one about the whole server
 	// may say which page it was opened from (sealed, as its title is). Chats
 	// saved before were neither.

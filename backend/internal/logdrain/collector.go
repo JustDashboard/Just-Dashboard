@@ -80,6 +80,8 @@ type Manager struct {
 	requests   RequestSource
 	log        *slog.Logger
 	client     *http.Client
+	sendHub    HubSender
+	reloadMu   sync.Mutex
 	host       string
 	started    time.Time
 
@@ -131,6 +133,7 @@ func (m *Manager) Start(ctx context.Context) error {
 				m.shutdown()
 				return
 			case <-ticker.C:
+				m.checkHubDrain(ctx)
 			case <-m.reconcile:
 			}
 			m.reconcileSources(ctx)
@@ -143,6 +146,9 @@ func (m *Manager) Start(ctx context.Context) error {
 // edited, paused or removed. A drain whose settings changed keeps what it had
 // queued; a removed or paused one drops it.
 func (m *Manager) Reload(ctx context.Context) error {
+	// Keep the read and swap in order across a local edit and a hub command.
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
 	rows, err := m.store.all(ctx)
 	if err != nil {
 		return err
@@ -154,7 +160,7 @@ func (m *Manager) Reload(ctx context.Context) error {
 	}
 	next := map[int64]*shipper{}
 	for _, row := range rows {
-		if !row.Enabled {
+		if !row.Enabled || (row.HubManaged && (m.sendHub == nil || len(row.headers) != 1)) {
 			continue
 		}
 		current := m.shippers[row.ID]
@@ -163,9 +169,14 @@ func (m *Manager) Reload(ctx context.Context) error {
 			delete(m.shippers, row.ID)
 			continue
 		}
-		fresh := newShipper(row, m.store, m.client, m.host, m.log)
+		fresh := newShipper(row, m.store, m.clientFor(row), m.host, m.log)
 		if current != nil {
-			fresh.queue, fresh.dropped = current.detach()
+			queued, dropped := current.detach()
+			// A credential rotation keeps the queue. A new activation
+			// discards it even if both pause and resume missed a reload.
+			if current.hubSinceNS == row.hubSinceNS {
+				fresh.queue, fresh.dropped = queued, dropped
+			}
 			delete(m.shippers, row.ID)
 		}
 		fresh.start(parent)
@@ -186,12 +197,9 @@ func (m *Manager) Reload(ctx context.Context) error {
 
 func sameDrain(current *shipper, row *drainRow) bool {
 	a, b := current.drain, row.Drain
-	if a.Kind != b.Kind || a.Endpoint != b.Endpoint || a.Enabled != b.Enabled || mustJSON(a.Streams) != mustJSON(b.Streams) ||
-		mustJSON(a.Projects) != mustJSON(b.Projects) || mustJSON(current.headers) != mustJSON(row.headers) {
-		return false
-	}
-	current.drain.Name = b.Name
-	return true
+	return a.Name == b.Name && a.Kind == b.Kind && a.Endpoint == b.Endpoint && a.Enabled == b.Enabled &&
+		a.HubManaged == b.HubManaged && current.sealed == row.sealed && current.hubSinceNS == row.hubSinceNS &&
+		slices.Equal(a.Streams, b.Streams) && slices.Equal(a.Projects, b.Projects)
 }
 
 // Queued is how many records wait in memory for each drain.
@@ -220,7 +228,7 @@ func (m *Manager) Test(ctx context.Context, id int64) error {
 			At: now, Project: "just-dashboard", Environment: "test", Stream: StreamOutput, IOStream: "stdout",
 			Message: "Test record from Just Dashboard: the drain " + row.Name + " delivers here.",
 		}
-		if err := deliverBatch(ctx, m.client, row.Kind, row.Endpoint, row.headers, []Record{record}, m.host); err != nil {
+		if err := deliverBatch(ctx, m.clientFor(row), row.Kind, row.Endpoint, row.headers, []Record{record}, m.host); err != nil {
 			return err
 		}
 	}
@@ -230,7 +238,7 @@ func (m *Manager) Test(ctx context.Context, id int64) error {
 			Request: &Request{Method: "GET", Path: "/just-dashboard/test", Status: 200, DurationMs: 1, Timed: true,
 				TraceID: NewTraceID(), SpanID: NewSpanID(), ClientClass: "client"},
 		}
-		return deliverSpans(ctx, m.client, row.Endpoint, row.headers, []Record{span}, m.host)
+		return deliverSpans(ctx, m.clientFor(row), row.Endpoint, row.headers, []Record{span}, m.host)
 	}
 	return nil
 }

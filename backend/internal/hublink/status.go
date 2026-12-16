@@ -78,9 +78,10 @@ type RequestStatus struct {
 }
 
 type LinkStatus struct {
-	ServerID string    `json:"serverId"`
-	LinkedAt time.Time `json:"linkedAt"`
-	LinkedBy string    `json:"linkedBy"`
+	CanManageScripts bool      `json:"canManageScripts,omitempty"`
+	ServerID         string    `json:"serverId"`
+	LinkedAt         time.Time `json:"linkedAt"`
+	LinkedBy         string    `json:"linkedBy"`
 	// HubMachine is the pinned hub node (protocol 2.4), left out until one is
 	// recorded.
 	HubMachine   *Machine                   `json:"hubMachine,omitempty"`

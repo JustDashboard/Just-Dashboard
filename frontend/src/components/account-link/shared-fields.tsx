@@ -6,6 +6,7 @@ import {
   Bell,
   Bug,
   Clock,
+  FileText,
   Fingerprint,
   Gauge,
   Heart,
@@ -45,6 +46,8 @@ const ITEM_MARK: Record<string, Mark> = {
   scans: { glyph: Bug, hue: "var(--tag-amber)" },
   jobs: { glyph: Clock, hue: "var(--tag-violet)" },
   backupJobs: { glyph: Archive, hue: "var(--tag-violet)" },
+  approvedScripts: { glyph: Terminal, hue: "var(--tag-violet)" },
+  logDrain: { glyph: FileText, hue: "var(--tag-blue)" },
 }
 
 function groupMark(key: string, snapshot?: Record<string, unknown>): Mark {
@@ -84,6 +87,10 @@ function groupMark(key: string, snapshot?: Record<string, unknown>): Mark {
       return ITEM_MARK.jobs
     case "backupJobs":
       return ITEM_MARK.backupJobs
+    case "logDrain":
+      return ITEM_MARK.logDrain
+    case "approvedScripts":
+      return ITEM_MARK.approvedScripts
     default:
       return { glyph: Heart, hue: "var(--tag-green)" }
   }
@@ -129,7 +136,7 @@ export function SharedFields({
             </li>
           ))}
         </ul>
-        <Withheld />
+        <Withheld peer={peer} />
       </Section>
     )
   }
@@ -150,18 +157,18 @@ export function SharedFields({
           <Group key={group.key} group={group} mark={groupMark(group.key, snapshot)} />
         ))}
       </div>
-      <Withheld />
+      <Withheld peer={peer} />
     </Section>
   )
 }
 
-/** What never leaves, as a list rather than a sentence, so each thing can be found by eye. */
-function Withheld() {
+/** A hub can receive deployment logs separately through a log drain. */
+function Withheld({ peer }: { peer: "site" | "hub" }) {
   const heading = useId()
   return (
     <div className="min-w-0 space-y-3 border-t border-hairline pt-5">
       <p id={heading} className="eyebrow">
-        Never sent
+        {peer === "hub" ? "Never sent in the heartbeat" : "Never sent"}
       </p>
       <ul
         aria-labelledby={heading}

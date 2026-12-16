@@ -1,6 +1,45 @@
 {
-  "latest": "0.9.22",
+  "latest": "0.9.23",
   "releases": [
+    {
+      "version": "0.9.23",
+      "date": "2026-12-16",
+      "title": "Website checks, deployment logs and approved scripts for Just Hub",
+      "summary": "Choose what a linked Just Hub can ask of this server. Each of the three new switches starts off under Settings → Hub.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "added",
+          "text": "Check public websites from another server",
+          "detail": "With Operate or Maintain access, Just Hub can ask this server to confirm whether a public website responds. Dashboard checks every address before connecting and repeats that check for each redirect."
+        },
+        {
+          "kind": "added",
+          "text": "Set up a deployment log drain from Just Hub",
+          "detail": "Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch blocks further Hub changes and leaves delivery running. Pause or remove the drain to stop delivery. Disconnecting the Hub leaves your own drains alone. Before downgrading, use Disconnect drain in Hub to revoke its token and remove any remaining managed drain in Dashboard."
+        },
+        {
+          "kind": "added",
+          "text": "Approve an exact script revision for Just Hub",
+          "detail": "The original administrator can review, save and approve a script installed locally by root. With Maintain access, Hub can request that revision and see the job outcome. The script runs as a restricted systemd user. Editing the file requires fresh approval."
+        },
+        {
+          "kind": "added",
+          "text": "Match completed backups to Hub requests",
+          "detail": "The linked Hub can tell which backup run finished for its request. Backups started elsewhere keep their own status. A restore test is still needed to check that the backup can be recovered."
+        },
+        {
+          "kind": "changed",
+          "text": "Show up to 1,000 servers in the Hub switcher",
+          "detail": "The switcher and command palette can now list twice as many servers when the Hub shares its directory."
+        },
+        {
+          "kind": "changed",
+          "text": "Update the release images and dependencies",
+          "detail": "The backend image uses Go 1.26.12 with updated networking and cryptography libraries. The frontend includes updated dependencies for diagrams, formulas and build tools."
+        }
+      ]
+    },
     {
       "version": "0.9.22",
       "date": "2026-12-15",

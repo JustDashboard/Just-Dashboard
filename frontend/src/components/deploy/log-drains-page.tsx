@@ -265,7 +265,9 @@ export function LogDrainsPage() {
         progressive: "Sending…",
         run: () => void test(drain),
       },
-      { key: "edit", label: "Edit drain", icon: Pencil, run: () => open(draftOf(drain)) },
+      ...(drain.hubManaged
+        ? []
+        : [{ key: "edit", label: "Edit drain", icon: Pencil, run: () => open(draftOf(drain)) }]),
       drain.enabled
         ? { key: "pause", label: "Pause", icon: Pause, run: () => void setEnabled(drain, false) }
         : { key: "resume", label: "Resume", icon: Play, run: () => void setEnabled(drain, true) },
@@ -332,7 +334,7 @@ export function LogDrainsPage() {
                     projects={projects}
                     wide={wide}
                     verbs={verbsFor(drain)}
-                    onEdit={admin ? () => open(draftOf(drain)) : undefined}
+                    onEdit={admin && !drain.hubManaged ? () => open(draftOf(drain)) : undefined}
                   />
                 ))}
               </ChoiceList>
@@ -451,6 +453,7 @@ function DrainRow({
       disabled={!onEdit}
       description={
         <>
+          {drain.hubManaged && "Managed by Hub · "}
           <span className="font-mono">{host}</span>
           {wide && ` · ${reach}`}
         </>

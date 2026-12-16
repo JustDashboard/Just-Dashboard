@@ -27,6 +27,8 @@ backup_jobs retention_days
 backup_jobs revision
 backup_jobs source_job_id
 backup_jobs sqlite_paths
+backup_runs hub_command_id
+backup_runs hub_server_id
 backup_runs imported
 backup_runs local_copy
 backup_runs manifest_json
@@ -49,6 +51,8 @@ deploy_git_watches baseline_revision
 deploy_git_watches policy_key
 deploy_git_watches reason
 deploy_image_scans reading
+deploy_log_drains hub_server_id
+deploy_log_drains hub_since_ns
 deploy_log_drains trace_url
 deploy_notification_channels config_enc
 deploy_notification_channels kind
