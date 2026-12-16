@@ -1250,17 +1250,19 @@ func (s *Service) restoreDeploymentRouteLocked(ctx context.Context, snapshot Dep
 		return err
 	}
 	if link != "" {
-		if info, statErr := os.Lstat(link); statErr == nil {
-			if info.Mode()&os.ModeSymlink == 0 {
-				return errors.New("deployment route enable path became a regular file")
-			}
+		// A failed save may already have restored the link. Leave it in
+		// place when it has the exact spelling from the snapshot.
+		target, readErr := os.Readlink(link)
+		unchanged := snapshot.LinkExisted && readErr == nil && target == snapshot.LinkTarget
+		if readErr != nil && !os.IsNotExist(readErr) {
+			return fmt.Errorf("cannot read deployment route enable link: %w", readErr)
+		}
+		if readErr == nil && !unchanged {
 			if err := os.Remove(link); err != nil {
 				return err
 			}
-		} else if !os.IsNotExist(statErr) {
-			return statErr
 		}
-		if snapshot.LinkExisted {
+		if snapshot.LinkExisted && !unchanged {
 			if err := os.Symlink(snapshot.LinkTarget, link); err != nil {
 				return err
 			}

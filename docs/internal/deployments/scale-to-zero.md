@@ -176,6 +176,7 @@ asleep by design, the same action a visitor triggers through its domain.
 
 **Upgrades and path changes.** The pass reads each affected live deployment's managed nginx
 configuration. Relative and differently named enable links must resolve to the managed file.
+Migration and recovery leave an existing link to the correct file in place.
 The sleeper listens on the previous path as well as the new one before moving a route. An
 ambiguous wake location keeps the previous listener and blocks new sleeps until resolved.
 The old `<JD_NGINX_DIR>/jd-wake/wake.sock` and paths recorded by the sleeper are eligible to bind.

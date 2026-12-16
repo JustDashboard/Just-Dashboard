@@ -374,7 +374,18 @@ func TestMigrateNginxWakeFindsTheExactSiteUnderDifferentLinks(t *testing.T) {
 		if alternate {
 			link = filepath.Join(root, "sites-enabled", "010-app")
 		}
-		if err := os.Symlink(filepath.Join("..", "sites-available", route.Name), link); err != nil {
+		target := filepath.Join("..", "sites-available", route.Name)
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		// Keep a reference to the original symlink so the filesystem cannot
+		// reuse its inode if a save or rollback removes it.
+		original := filepath.Join(root, "original-link")
+		if err := os.Link(link, original); err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := service.SnapshotDeploymentRoute(t.Context(), route.Name)
+		if err != nil {
 			t.Fatal(err)
 		}
 		service.WithWakeSocketDir("")
@@ -393,6 +404,24 @@ func TestMigrateNginxWakeFindsTheExactSiteUnderDifferentLinks(t *testing.T) {
 		if len(links) != 1 || links[0] != filepath.Base(link) {
 			t.Fatalf("changed how the site is enabled: %v", links)
 		}
+		checkLink := func() {
+			t.Helper()
+			if got, err := os.Readlink(link); err != nil || got != target {
+				t.Fatalf("changed relative link to %q: %v", got, err)
+			}
+			old, err := os.Lstat(original)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if current, err := os.Lstat(link); err != nil || !os.SameFile(old, current) {
+				t.Fatal("replaced the original enable link")
+			}
+		}
+		checkLink()
+		if err := service.RestoreDeploymentRoute(t.Context(), snapshot); err != nil {
+			t.Fatal(err)
+		}
+		checkLink()
 	}
 }
 
