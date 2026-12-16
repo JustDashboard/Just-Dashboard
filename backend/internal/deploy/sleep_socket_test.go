@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
 func requireNoWakeFile(t *testing.T, path string) {
@@ -306,4 +308,71 @@ func (p *movingWakeProxy) MigrateNginxWake(_ context.Context, name string) error
 		return errors.New("reload interrupted")
 	}
 	return nil
+}
+
+func TestWakeReclaimsLegacySocketWhenOverrideKeepsItsPath(t *testing.T) {
+	f := newSleepFixture(t, nil)
+	legacy := f.sleepProxy.legacy
+	old, err := listenWake(legacy, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	f.sleepProxy.sockets[0].Path = legacy
+	f.sleeper.plans[f.release.Release.ID] = &SleepPlan{Enabled: true}
+	f.sleeper.Listen(t.Context())
+	requireWakeListener(t, legacy)
+	if !f.sleeper.sockets.serving() {
+		t.Fatal("could not resume listening in the original directory")
+	}
+}
+
+type uncertainWakeProxy struct{ *movingWakeProxy }
+
+func (p uncertainWakeProxy) NginxRouteWake(string) (string, error) {
+	return "", errors.New("ambiguous wake location")
+}
+
+func TestWakeKeepsTheLegacyListenerWhenTheFirstReadIsAmbiguous(t *testing.T) {
+	f := newSleepFixture(t, nil)
+	p := &movingWakeProxy{sleepingProxy: f.sleepProxy}
+	f.executor.proxy = uncertainWakeProxy{p}
+	f.sleeper.plans[f.release.Release.ID] = &SleepPlan{Enabled: true}
+	for range 2 {
+		f.sleeper.Listen(t.Context())
+		requireWakeListener(t, p.legacy)
+		if f.sleeper.sockets.serving() || len(p.calls) > 0 {
+			t.Fatal("an ambiguous route must block new sleep and migration")
+		}
+	}
+}
+
+type permissionWakeProxy struct{ *movingWakeProxy }
+
+func (p permissionWakeProxy) WakeSocketReached(ctx context.Context, socket proxysvc.WakeSocket) bool {
+	if socket.Path == p.legacy {
+		return true
+	}
+	return proxysvc.New(filepath.Dir(p.legacy), "").WakeSocketReached(ctx, socket)
+}
+
+func TestWakeLeavesTheOldSocketWhenWorkersCannotTraverseTheNewDirectory(t *testing.T) {
+	f := newSleepFixture(t, nil)
+	name := deploymentRouteName(f.envID)
+	p := &movingWakeProxy{sleepingProxy: f.sleepProxy, paths: map[string]string{name: f.sleepProxy.legacy}}
+	f.executor.proxy = permissionWakeProxy{p}
+	next := p.sockets[0].Path
+	if err := os.MkdirAll(filepath.Dir(next), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.sleeper.plans[f.release.Release.ID] = &SleepPlan{Enabled: true}
+	f.sleeper.Listen(t.Context())
+	requireWakeListener(t, p.legacy)
+	requireNoWakeFile(t, next)
+	if f.sleeper.sockets.serving() || len(p.calls) > 0 {
+		t.Fatal("moved to a directory inaccessible to nginx")
+	}
+	if info, err := os.Stat(filepath.Dir(next)); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatal("changed the operator's directory")
+	}
 }

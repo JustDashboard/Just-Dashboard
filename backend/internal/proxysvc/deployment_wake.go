@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -30,14 +31,15 @@ const wakeLocation = "    location = " + wakeURI + " {\n        internal;\n     
 // nginxRouteWake recognises only the generated location for this deployment.
 // There can be several copies, one for each group of domains on the route.
 func nginxRouteWake(name, content string) (string, error) {
-	if !strings.HasPrefix(content, managedMarker+"\n# Site: "+name+"\n") ||
-		!strings.Contains(content, "auth_request "+wakeURI+";") {
+	if !strings.Contains("\n"+content, "\n"+managedMarker+"\n# Site: "+name+"\n") ||
+		!strings.Contains(content, wakeURI) {
 		return "", nil
 	}
 	_, rest, ok := strings.Cut(content, wakeLocation)
 	path, _, found := strings.Cut(rest, ":/wake/"+name+";\n")
-	if !ok || !found || ValidateNginxWakeSocket(path) != nil ||
-		strings.Count(content, wakeLocation+path+":/wake/"+name+";\n") != strings.Count(content, "auth_request "+wakeURI+";") {
+	count := strings.Count(content, wakeLocation+path+":/wake/"+name+";\n")
+	if !ok || !found || ValidateNginxWakeSocket(path) != nil || count == 0 ||
+		count != strings.Count(content, ":/wake/"+name+";") || count != strings.Count(content, "auth_request "+wakeURI+";") {
 		return "", fmt.Errorf("cannot identify the wake socket in %s", name)
 	}
 	return path, nil
@@ -69,14 +71,48 @@ func (s *Service) wakeRouteLocked(name string) (DeploymentRouteSnapshot, string,
 		return DeploymentRouteSnapshot{}, "", ErrUnsafePath
 	}
 	snapshot, err := s.snapshotDeploymentRouteLocked(name)
-	if err != nil || link != "" && !snapshot.LinkExisted {
+	if err != nil {
 		return snapshot, "", err
 	}
-	if link != "" && snapshot.LinkTarget != path {
-		return snapshot, "", ErrUnsafePath
+	if link != "" {
+		if snapshot.LinkExisted {
+			if resolved, err := filepath.EvalSymlinks(link); err != nil || resolved != path {
+				return snapshot, "", ErrUnsafePath
+			}
+		} else if enablingLink(link, path) == "" {
+			return snapshot, "", nil
+		}
 	}
 	socket, err := nginxRouteWake(name, snapshot.Content)
+	if err == nil && socket == "" && strings.Contains(snapshot.Content, ":/wake/"+name+";") {
+		err = fmt.Errorf("cannot identify the managed wake location in %s", name)
+	}
 	return snapshot, socket, err
+}
+
+// A successful stat as root says nothing about an nginx worker's ability
+// to traverse the host path. Never change modes on an operator's directory.
+func (s *Service) nginxCanReachWake(hostPath string) bool {
+	if !filepath.IsAbs(hostPath) {
+		return false
+	}
+	gid, known := s.nginxWorkerGID()
+	for dir := filepath.Dir(hostPath); ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return false
+		}
+		search := os.FileMode(0o001)
+		if known && int(info.Sys().(*syscall.Stat_t).Gid) == gid {
+			search = 0o010
+		}
+		if info.Mode()&search == 0 {
+			return false
+		}
+		if dir == "/" {
+			return true
+		}
+	}
 }
 
 // NginxRouteWake reports the wake address of an enabled deployment route.

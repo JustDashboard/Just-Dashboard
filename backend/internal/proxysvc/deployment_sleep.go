@@ -632,8 +632,9 @@ func (s *Service) WakeSocketReached(ctx context.Context, socket WakeSocket) bool
 			hostPath = socket.Path
 		}
 		local, err := os.Lstat(socket.Path)
-		host, hostErr := os.Lstat(PreviousNginxWakeSocket(hostPath).Path)
-		return err == nil && hostErr == nil && os.SameFile(local, host)
+		visible := PreviousNginxWakeSocket(hostPath).Path
+		host, hostErr := os.Lstat(visible)
+		return err == nil && hostErr == nil && os.SameFile(local, host) && s.nginxCanReachWake(visible)
 	}
 	edge, err := s.dockerCaddy(ctx)
 	if err != nil || edge == nil {

@@ -181,7 +181,7 @@ func (w *wakeSockets) ensure(ctx context.Context, routes []SleepEnvironment, com
 func (w *wakeSockets) listen(ctx context.Context, proxy SleepProxy, socket proxysvc.WakeSocket, previous *wakeIdentity) bool {
 	if current := w.open[socket.Path]; current != nil {
 		if current.current(socket.Path) {
-			return true
+			return socket.Proxy != "nginx" || proxy.WakeSocketReached(ctx, socket)
 		}
 		current.retire(socket.Path)
 		delete(w.open, socket.Path)
@@ -257,6 +257,11 @@ func (w *wakeSockets) ensureNginx(ctx context.Context, proxy SleepProxy, routes 
 		path, err := proxy.NginxRouteWake(name)
 		if err != nil {
 			log.Warn("the route's wake could not be read", "route", name, "error", err)
+			// On the first upgrade the old worker may still need the
+			// dedicated legacy path. Never infer a path from ambiguous text.
+			if len(before.Paths) == 0 && legacy != "" {
+				next.Paths[legacy] = wakeIdentity{}
+			}
 			complete = false
 			continue
 		}
@@ -298,8 +303,13 @@ func (w *wakeSockets) ensureNginx(ctx context.Context, proxy SleepProxy, routes 
 		save(before)
 		return false
 	}
-	id := before.Paths[socket.Path]
-	if !w.listen(ctx, proxy, socket, &id) {
+	id, recorded := before.Paths[socket.Path]
+	previous := &id
+	if socket.Path == legacy && !recorded {
+		// The operator can keep the old directory as the new override.
+		previous = nil
+	}
+	if !w.listen(ctx, proxy, socket, previous) {
 		save(before)
 		return false
 	}

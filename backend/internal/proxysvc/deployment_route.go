@@ -696,7 +696,14 @@ func (s *Service) applyNginxRouteLocked(ctx context.Context, snapshot Deployment
 		return result, err
 	}
 	result.Applied = true
-	result.Verified = s.routeMatchesLocked(snapshot.Name, content, true)
+	if confirmLoad {
+		// A relative or differently named enable link can reach the same
+		// managed site. Verify it through the same lookup used before the move.
+		current, socket, readErr := s.wakeRouteLocked(snapshot.Name)
+		result.Verified = readErr == nil && current.Content == content && socket == s.nginxWakeSocket()
+	} else {
+		result.Verified = s.routeMatchesLocked(snapshot.Name, content, true)
+	}
 	if !result.Verified {
 		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		restoreErr := s.restoreDeploymentRouteLocked(recoveryCtx, snapshot)
@@ -1320,7 +1327,16 @@ func (s *Service) routeMatchesLocked(name, content string, enabled bool) bool {
 	if !enabled {
 		return os.IsNotExist(err)
 	}
-	return err == nil && target == path
+	if err != nil {
+		return false
+	}
+	if target == path {
+		return true
+	}
+	// Recovery restores the exact original spelling, including a relative
+	// target. Verify it still reaches this file before declaring success.
+	resolved, err := filepath.EvalSymlinks(link)
+	return err == nil && resolved == path
 }
 
 func routeDigest(content string) string {

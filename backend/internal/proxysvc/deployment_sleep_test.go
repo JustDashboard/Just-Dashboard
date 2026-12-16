@@ -359,3 +359,93 @@ func TestNginxWakeRequiresASafeSocketAndAnOwnedRoute(t *testing.T) {
 		t.Fatalf("claimed a foreign route: %q, %v", socket, err)
 	}
 }
+
+func TestMigrateNginxWakeFindsTheExactSiteUnderDifferentLinks(t *testing.T) {
+	for _, alternate := range []bool{false, true} {
+		service, root := provenSites(t)
+		route := sleepingRoute()
+		service.WithWakeSocketDir(filepath.Join(root, "jd-wake"))
+		before := "# Operator note\n" + mustRender(t, service.deploymentSpec(route))
+		path := filepath.Join(root, "sites-available", route.Name)
+		if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(root, "sites-enabled", route.Name)
+		if alternate {
+			link = filepath.Join(root, "sites-enabled", "010-app")
+		}
+		if err := os.Symlink(filepath.Join("..", "sites-available", route.Name), link); err != nil {
+			t.Fatal(err)
+		}
+		service.WithWakeSocketDir("")
+		if got, err := service.NginxRouteWake(route.Name); err != nil || got != service.LegacyWakeSocket() {
+			t.Fatalf("socket through %s = %s, %v", link, got, err)
+		}
+		onReload(t, root, "touch '"+root+"/reloaded'")
+		loadingNginx(t, root, []int32{12, 13}, listens(80), 5, 6)
+		if err := service.MigrateNginxWake(t.Context(), route.Name); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustRead(t, path); got != strings.ReplaceAll(before, service.LegacyWakeSocket(), service.nginxWakeSocket()) {
+			t.Fatalf("did not preserve site at %s", link)
+		}
+		links := linksTo(filepath.Dir(link), path)
+		if len(links) != 1 || links[0] != filepath.Base(link) {
+			t.Fatalf("changed how the site is enabled: %v", links)
+		}
+	}
+}
+
+func TestNginxWakeDoesNotGuessAtAnEditedRoute(t *testing.T) {
+	s, root := provenSites(t)
+	route := sleepingRoute()
+	original := mustRender(t, s.deploymentSpec(route))
+	path := filepath.Join(root, "sites-available", route.Name)
+	link := filepath.Join(root, "sites-enabled", route.Name)
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, edited := range []string{
+		strings.Replace(original, wakeLocation, "  "+strings.TrimLeft(wakeLocation, " "), 1),
+		strings.Replace(original, "auth_request "+wakeURI, "auth_request  "+wakeURI, 1),
+		strings.Replace(original, managedMarker, "# custom", 1),
+	} {
+		if err := os.WriteFile(path, []byte(edited), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.NginxRouteWake(route.Name); err == nil {
+			t.Fatal("ambiguous wake treated as absent")
+		}
+		if err := s.MigrateNginxWake(t.Context(), route.Name); err == nil || mustRead(t, path) != edited {
+			t.Fatal("rewrote an unrecognised site")
+		}
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "other.conf"), link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.NginxRouteWake(route.Name); err == nil {
+		t.Fatal("accepted another site's enable link")
+	}
+}
+
+func TestNginxWakeChecksAllParentDirectories(t *testing.T) {
+	s, root := provenSites(t)
+	// A new temporary directory is private. Make the last directory
+	// accessible and leave the parent private to exercise the full walk.
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "run")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if s.nginxCanReachWake(filepath.Join(dir, "wake.sock")) {
+		t.Fatal("worker cannot traverse a private ancestor")
+	}
+	if !s.nginxCanReachWake("/tmp/wake.sock") {
+		t.Fatal("worker can traverse a public directory")
+	}
+}

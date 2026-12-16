@@ -158,7 +158,9 @@ The proxy asks over a Unix socket. The wake binds no network address
   independently of `JD_NGINX_DIR`. For example, `JD_WAKE_SOCKET_DIR=/run/jd-apps` puts the socket at
   `/run/jd-apps/wake.sock`. Compose mounts that directory at its own path and may create the empty
   mount point before sleep is enabled. The backend checks the socket against the host view under
-  `/host`. An operator using a custom Compose file must share the directory too. Check local nginx
+  `/host`. The nginx worker needs search permission on each directory in the path. The sleeper
+  checks the worker group's or other users' search bit and leaves existing permissions alone.
+  An operator using a custom Compose file must share the directory too. Check local nginx
   confinement policy on a host running SELinux or AppArmor.
 - Docker Caddy still reaches `/config/just-dashboard/wake/wake.sock` in its own volume. The
   dashboard locates the volume by its host path or under `/host` and checks the socket from inside
@@ -173,7 +175,9 @@ accounts can connect too. Before answering, the dashboard reads `SO_PEERCRED` an
 asleep by design, the same action a visitor triggers through its domain.
 
 **Upgrades and path changes.** The pass reads each affected live deployment's managed nginx
-configuration. It listens on the previous path as well as the new one before moving a route.
+configuration. Relative and differently named enable links must resolve to the managed file.
+The sleeper listens on the previous path as well as the new one before moving a route. An
+ambiguous wake location keeps the previous listener and blocks new sleeps until resolved.
 The old `<JD_NGINX_DIR>/jd-wake/wake.sock` and paths recorded by the sleeper are eligible to bind.
 An editable nginx file alone cannot direct the backend to open or unlink an arbitrary socket.
 `MigrateNginxWake` changes only the generated wake location in each server block under the proxy
