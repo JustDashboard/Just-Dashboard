@@ -542,6 +542,7 @@ func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
 		{"ssh.key.add", map[string]any{"user": "root", "key": "ssh-ed25519 AAAA"}},
 		{"ssh.key.remove", map[string]any{"user": "root", "fingerprint": "SHA256:" + strings.Repeat("A", 43)}},
 		{"backup.verify", map[string]any{"jobId": 3}},
+		{"site.check", map[string]any{"url": "https://shop.example.com/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true}},
 		{"app.deploy", map[string]any{"template": "uptime-kuma"}},
 		{"backup.peer.offer", map[string]any{}},
 		{"backup.peer.accept", map[string]any{"sender": "7a0d3c1e-0000-4000-8000-000000000003", "publicKey": "ssh-ed25519 AAAA"}},
