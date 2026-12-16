@@ -16,7 +16,7 @@
         {
           "kind": "added",
           "text": "Set up a deployment log drain from Just Hub",
-          "detail": "Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch prevents further changes. Disconnecting removes the managed drain and leaves your own drains alone."
+          "detail": "Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch blocks further Hub changes and leaves delivery running. Pause or remove the drain to stop delivery. Disconnecting the Hub removes its drain and leaves your own drains alone."
         },
         {
           "kind": "added",

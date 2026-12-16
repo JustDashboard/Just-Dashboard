@@ -15,7 +15,7 @@ Choose what a linked Just Hub can ask of this server. Each of the three new swit
 - Check public websites from another server
   - With Operate or Maintain access, Just Hub can ask this server to confirm whether a public website responds. Dashboard checks every address before connecting and repeats that check for each redirect.
 - Set up a deployment log drain from Just Hub
-  - Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch prevents further changes. Disconnecting removes the managed drain and leaves your own drains alone.
+  - Let the linked Hub configure a drain for deployment output and request logs. Turning off the switch blocks further Hub changes and leaves delivery running. Pause or remove the drain to stop delivery. Disconnecting the Hub removes its drain and leaves your own drains alone.
 - Approve an exact script revision for Just Hub
   - The original administrator can review, save and approve a script installed locally by root. With Maintain access, Hub can request that revision and see the job outcome. The script runs as a restricted systemd user. Editing the file requires fresh approval.
 - Match completed backups to Hub requests
