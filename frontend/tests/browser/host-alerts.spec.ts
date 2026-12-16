@@ -473,3 +473,118 @@ test("an account that is not an administrator is told so, and the server is not 
   expect(asked).not.toContain("/api/v1/system/alerts")
   expect(asked).not.toContain("/api/v1/deploy/notifications")
 })
+
+test("an external heartbeat works without host rules or channels and keeps its ping URL private", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await mockHost(page)
+  const off = { configured: false, enabled: false, intervalSeconds: 60 }
+  let heartbeat: typeof off & { lastAttempt?: string; lastSuccess?: string; error?: string } = off
+  const changes: unknown[] = []
+  const secret = "https://monitor.example/check/fake-secret?token=private"
+  await page.route("**/api/v1/account/sessions", (route) =>
+    json(route, [{ current: true, authMethod: "password" }]),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, []))
+  await page.route("**/api/v1/system/alerts", (route) => json(route, { ...nothing, heartbeat }))
+  await page.route("**/api/v1/system/alerts/heartbeat", (route) => {
+    const request = route.request()
+    if (request.method() === "DELETE") {
+      changes.push("remove")
+      heartbeat = off
+    } else {
+      const body = request.postDataJSON()
+      changes.push(body)
+      heartbeat = { ...off, configured: true, enabled: body.enabled }
+      if (body.enabled) heartbeat.lastAttempt = heartbeat.lastSuccess = iso(now - 120_000)
+    }
+    return json(route, heartbeat)
+  })
+  await page.route("**/api/v1/system/alerts/heartbeat/test", (route) => {
+    changes.push(route.request().postDataJSON())
+    heartbeat = { ...heartbeat, lastAttempt: iso(now), error: "The monitor returned HTTP 503." }
+    return json(route, heartbeat)
+  })
+
+  await page.goto("/metrics/alerts")
+  const panel = page.getByRole("region", { name: "Server heartbeat" })
+  const actions = panel.getByRole("button", { name: "Heartbeat actions" })
+  const setup = panel.getByRole("button", { name: "Set up heartbeat" })
+  await setup.click()
+  const form = page.getByRole("dialog", { name: "Set up server heartbeat" })
+  await expect(form).toContainText("every minute")
+  await expect(form).toContainText("Telegram or Slack")
+  const input = form.getByLabel("Ping URL")
+  await expect(input).toHaveAttribute("type", "password")
+  const enable = form.getByRole("button", { name: "Enable heartbeat" })
+  await expect(enable).toBeDisabled()
+  await input.fill(secret)
+  await enable.click()
+  await expect(panel).toContainText("Last ping accepted")
+  await expect(page.getByLabel("Ping URL")).toHaveCount(0)
+  await expect(page.locator("body")).not.toContainText("fake-secret")
+  await panel.getByRole("button", { name: "Ping now" }).click()
+  await expect(panel).toContainText("Ping failed")
+  await expect(panel).toContainText("HTTP 503")
+  await expect(panel).toContainText("Last success")
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    ),
+  ).toBe(false)
+
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Pause" }).click()
+  const pause = page.getByRole("dialog", { name: "Pause server heartbeat" })
+  await expect(pause).toContainText("monitor may alert")
+  await pause.getByRole("button", { name: "Pause heartbeat" }).click()
+  await expect(panel).toContainText("Paused")
+  await expect(panel.getByRole("button", { name: "Ping now" })).toHaveCount(0)
+
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Replace URL" }).click()
+  const replace = page.getByRole("dialog", { name: "Replace ping URL" })
+  await expect(replace.getByLabel("Ping URL")).toHaveValue("")
+  await expect(replace).toContainText("stay paused")
+  const next = "https://monitor.example/new"
+  await replace.getByLabel("Ping URL").fill(next)
+  await replace.getByRole("button", { name: "Replace URL" }).click()
+  await expect(replace).toHaveCount(0)
+  await panel.getByRole("button", { name: "Resume" }).click()
+  await expect(panel).toContainText("Last ping accepted")
+
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Remove" }).click()
+  const remove = page.getByRole("dialog", { name: "Remove server heartbeat" })
+  await expect(remove).toContainText("monitor may alert")
+  await remove.getByRole("button", { name: "Remove heartbeat" }).click()
+  await expect(setup).toBeVisible()
+  expect(changes).toEqual([
+    { enabled: true, url: secret },
+    {},
+    { enabled: false },
+    { enabled: false, url: next },
+    { enabled: true },
+    "remove",
+  ])
+})
+
+test("a Just Hub session can read the heartbeat but cannot change or test it", async ({ page }) => {
+  await mockHost(page)
+  await page.route("**/api/v1/account/sessions", (route) =>
+    json(route, [{ current: true, authMethod: "hub" }]),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, []))
+  await page.route("**/api/v1/system/alerts", (route) =>
+    json(route, {
+      ...nothing,
+      heartbeat: { configured: true, enabled: true, intervalSeconds: 60, lastSuccess: iso(now) },
+    }),
+  )
+  await page.goto("/metrics/alerts")
+  const panel = page.getByRole("region", { name: "Server heartbeat" })
+  await expect(panel).toContainText("Sign in directly")
+  await expect(panel).toContainText("Last ping accepted")
+  await expect(panel.getByRole("button")).toHaveCount(0)
+})

@@ -188,12 +188,13 @@ type moduleSet struct {
 	releaseImages *deploy.ReleaseImageSweeper
 	// sleeper stops environments that sleep once nobody visits and wakes
 	// them on the next request (deploy/sleep.go).
-	sleeper    *deploy.Sleeper
-	dbAlerts   *dbAlerts
-	hostAlerts *hostAlerts
-	dbs        *dbx.Manager
-	linuxUsers *linuxusers.Service
-	netsec     *netsec.Service
+	sleeper       *deploy.Sleeper
+	dbAlerts      *dbAlerts
+	hostAlerts    *hostAlerts
+	hostHeartbeat *hostHeartbeat
+	dbs           *dbx.Manager
+	linuxUsers    *linuxusers.Service
+	netsec        *netsec.Service
 	// blocks records the remote addresses blocked from the connection table
 	// with why and until when, and lifts the ones that end.
 	blocks *netsec.Blocks
@@ -667,6 +668,7 @@ func (s *Server) initModules() {
 	s.modules.sleeper = deploy.NewSleeper(normalizedExecutor, s.modules.requests, s.auditSleep, s.Log)
 	s.modules.dbAlerts = s.newDBAlerts()
 	s.modules.hostAlerts = s.newHostAlerts()
+	s.modules.hostHeartbeat = s.newHostHeartbeat()
 	s.modules.deployGit = deploy.NewGitWatcher(s.modules.deployRuns, s.modules.deploySources, s.dispatchGitDeployment)
 	s.modules.pullRequests = newPullRequests(s.modules.github, s.modules.githubApp, s.modules.git)
 	s.modules.previewReconciler = deploy.NewPreviewReconciler(s.modules.deployAutomation, s.modules.pullRequests, s.closePreviewTarget, s.Log)

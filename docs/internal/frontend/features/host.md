@@ -369,10 +369,15 @@ that cannot be judged saying why on its own line, and beside them what was told 
 per channel (a channel no enabled rule tells says *No rule tells it*); a rule's menu also sends its own test. With no rule the kinds are offered as cards, a
 name and one fact each; with no channel the section shows the services a channel can be and the way
 to add one. The page has its shape while the rules are read. An account that is not an administrator
-is told the page is one's, and the server is not asked
+is told the page is one's, and the server is not asked.
 
-**Implementation:** `app/(dashboard)/metrics/alerts/`, `components/metrics/alerts-page.tsx` and
-`alerts-link.tsx`, the alerts kit, `components/alerts/` (`kit.tsx` and `kinds.ts` over this page's
+The Server heartbeat panel shows the independent monitor's last ping attempt, last successful response
+and any error. A direct administrator can set up or replace the write-only URL in a side panel, send
+a real ping, pause, resume or forget it. A hub session sees status only. An older backend that omits
+this field leaves the panel out. See [outage alerts](../../../guides/administration.md#hear-when-the-server-goes-offline).
+
+**Implementation:** `app/(dashboard)/metrics/alerts/`, `components/metrics/alerts-page.tsx`,
+`heartbeat-panel.tsx` and `alerts-link.tsx`, the alerts kit, `components/alerts/` (`kit.tsx` and `kinds.ts` over this page's
 `AlertKinds`; `alert-parts.tsx`), shared with `/proxy/alerts`,
 `lib/host-alerts.ts`; backend in
 [`../backend/observability-security.md`](../../backend/observability-security.md#host-alerts-told-when-the-machine-itself-goes-wrong)

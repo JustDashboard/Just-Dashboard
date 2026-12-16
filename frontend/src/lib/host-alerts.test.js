@@ -4,6 +4,7 @@ import {
   HOST_ALERT_KINDS,
   cadenceWords,
   describeHostAlert,
+  heartbeatStatus,
   hostAlertCounts,
   hostAlertDraft,
   hostAlertFact,
@@ -63,6 +64,19 @@ describe("host alerts", () => {
     expect(hostAlertFields("backup_failed")).toEqual({ threshold: false, minutes: false })
     expect(readsMetrics("container_down")).toBe(false)
     expect(readsMetrics("disk_filling")).toBe(true)
+  })
+
+  test("a failed ping takes precedence over an earlier success and a broken setting over a pause", () => {
+    const off = { configured: false, enabled: false, intervalSeconds: 60 }
+    const paused = { ...off, configured: true }
+    const enabled = { ...paused, enabled: true }
+    const accepted = { ...enabled, lastSuccess: "2026-12-16T01:00:00Z" }
+    expect(heartbeatStatus(off).label).toBe("Off")
+    expect(heartbeatStatus(paused).label).toBe("Paused")
+    expect(heartbeatStatus({ ...paused, error: "Unreadable" }).label).toBe("Needs attention")
+    expect(heartbeatStatus(enabled).label).toBe("Waiting for first ping")
+    expect(heartbeatStatus(accepted).label).toBe("Last ping accepted")
+    expect(heartbeatStatus({ ...accepted, error: "Timed out" }).label).toBe("Ping failed")
   })
 
   test("durations and cadence read as words", () => {

@@ -127,6 +127,13 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   running, so its address never reaches a container that took the port after it. A deployment that asks
   for a password or admits only named people on its tailnet address is never shared, since a share
   reaches the container past that check.
+- The optional [server heartbeat](docs/guides/administration.md#hear-when-the-server-goes-offline)
+  sends an empty GET to the public HTTPS ping URL an administrator supplies. The monitor sees the
+  server's outgoing address and when each ping arrives. The dashboard seals the URL with the master
+  key and omits it from responses and the audit trail. Keep it secret because another sender could
+  mask an outage. Replace it at the monitor as well as in the dashboard if it leaks. Each connection
+  checks all resolved addresses before dialing, verifies TLS and follows no redirect. A hub session
+  cannot set, test or remove this heartbeat.
 - Linking to a just-dashboard.com account is optional and outbound only. A command from the site runs
   only if its signature verifies against the key pinned at link time and its kind is within the scope
   you chose; linking is a browser-session action for an administrator, or root at the terminal.

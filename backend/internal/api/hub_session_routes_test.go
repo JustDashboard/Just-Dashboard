@@ -66,6 +66,10 @@ var hubSessionRefused = []string{
 	"PUT /api/v1/databases/{id}/redis/acl/{name}",
 	// Proxy basic-auth users.
 	"POST /api/v1/proxy/auth-files/",
+	// The secret ping URL and the real signal it sends to an outside monitor.
+	"PUT /api/v1/system/alerts/heartbeat",
+	"POST /api/v1/system/alerts/heartbeat/test",
+	"DELETE /api/v1/system/alerts/heartbeat",
 	// Deployment secrets and saved credentials.
 	"POST /api/v1/deploy/{id}/environments/{env}/triggers",
 	"PUT /api/v1/deploy/{id}/environments/{env}/triggers/{trigger}",
