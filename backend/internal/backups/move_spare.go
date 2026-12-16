@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -74,6 +75,31 @@ func (s MoveSpare) matches(run *Run, file ArchiveFile) bool {
 	return true
 }
 
+// Only a directory can receive archived root metadata. Never follow a
+// substituted link or grant set-user-ID permissions from an archive.
+func restoreMovedRoot(base string, h *tar.Header) error {
+	if h.Uid < 0 || h.Gid < 0 || uint64(h.Uid) >= 1<<32-1 || uint64(h.Gid) >= 1<<32-1 ||
+		h.FileInfo().Mode()&os.ModeSetuid != 0 {
+		return errors.New("unsupported move volume root metadata")
+	}
+	f, err := os.OpenFile(base, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if os.Geteuid() == 0 {
+		if err := f.Chown(h.Uid, h.Gid); err != nil {
+			return err
+		}
+	}
+	return f.Chmod(h.FileInfo().Mode() & (os.ModePerm | os.ModeSetgid | os.ModeSticky))
+}
+
+func movedRootMatches(info os.FileInfo, h *tar.Header) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode() == h.FileInfo().Mode() && int(stat.Uid) == h.Uid && int(stat.Gid) == h.Gid
+}
+
 // Compare every restored file with a second read of the pinned archive.
 // No link, alias, implicit extra root, duplicate or skipped entry can stand
 // in for a complete volume. A passing canary alone would miss a lost file.
@@ -118,7 +144,7 @@ func verifyMovedFiles(ctx context.Context, archive ArchiveFile, roots map[string
 			return invalid
 		}
 		if h.Typeflag == tar.TypeDir {
-			if !info.IsDir() {
+			if !info.IsDir() || (rel == "" && !movedRootMatches(info, h)) {
 				return invalid
 			}
 			continue

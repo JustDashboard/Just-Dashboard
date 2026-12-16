@@ -72,7 +72,7 @@ func (r *Runner) restoreSourcesInto(ctx context.Context, runID int64, roots map[
 			return nil, fmt.Errorf("run %d has no copy of its archive on this server that still proves its digest", runID)
 		}
 	}
-	plan := restorePlan{roots: map[string]string{}, owners: true, dirsOnly: true}
+	plan := restorePlan{roots: map[string]string{}, owners: true, dirsOnly: true, moveRoots: spare != nil}
 	var targets []string
 	for root, dir := range roots {
 		resolved, err := r.store.paths.Resolve(dir)

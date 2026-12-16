@@ -556,9 +556,17 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		return record, err
 	}
-	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, restorePlan{
+	plan := restorePlan{
 		keepFree: func(next int64) error { return keepStagingRoom(directory, next, "unpacking the next file") },
-	})
+	}
+	if move != nil {
+		plan.moveRoots, plan.dirsOnly = true, true
+		plan.roots = make(map[string]string, len(move.spare.Targets))
+		for root := range move.spare.Targets {
+			plan.roots[root] = filepath.Join(directory, root)
+		}
+	}
+	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, plan)
 	if errors.Is(err, ErrNoSpace) {
 		record.NoSpace = true
 		record.Detail = "the restore test stopped: free space in the dashboard's staging folder ran low while unpacking"
@@ -574,11 +582,7 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		return record, errors.New(record.Detail)
 	}
 	if move != nil {
-		roots := make(map[string]string, len(move.spare.Targets))
-		for root := range move.spare.Targets {
-			roots[root] = filepath.Join(directory, root)
-		}
-		if err := verifyMovedFiles(ctx, archive, roots, restored); err != nil {
+		if err := verifyMovedFiles(ctx, archive, plan.roots, restored); err != nil {
 			return record, err
 		}
 	}
