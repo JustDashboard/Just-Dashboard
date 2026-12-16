@@ -24,7 +24,7 @@
 <td width="50%" valign="top">
 <a href="docs/features/monitoring.md"><img src="docs/readme/overview.png" alt="The server overview"></a>
 <h3><a href="docs/features/monitoring.md">Overview & monitoring</a></h3>
-Live readings, a map of the whole server, seven days of history, alerts and capacity forecasts.
+Live readings, a map of the whole server, seven days of history, alerts, an optional heartbeat for outages and capacity forecasts.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/deployments.md"><img src="docs/readme/deployments.png" alt="Deployment projects"></a>

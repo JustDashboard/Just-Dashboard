@@ -137,6 +137,11 @@ func (e *exportRefusal) Unwrap() error { return e.err }
 // carrying the apps key's word and project.export's refusal; anything else
 // is a failure.
 func (h *hubApps) exportTemplate(ctx context.Context, p *deploy.Project, env hubAppEnvironment, keepDomain bool, actor string) (*blueprint.Blueprint, []byte, error) {
+	return h.exportRelease(ctx, p, env, keepDomain, actor, 0)
+}
+
+// A nonzero release pins the production plan being checked for exact recovery.
+func (h *hubApps) exportRelease(ctx context.Context, p *deploy.Project, env hubAppEnvironment, keepDomain bool, actor string, release int64) (*blueprint.Blueprint, []byte, error) {
 	runs := h.s.modules.deployRuns
 	live, err := runs.LiveRelease(ctx, env.ID)
 	if errors.Is(err, deploy.ErrArtifactMissing) || errors.Is(err, deploy.ErrEnvironmentNotFound) {
@@ -174,7 +179,15 @@ func (h *hubApps) exportTemplate(ctx context.Context, p *deploy.Project, env hub
 			return nil, nil, err
 		}
 	}
-	return namedForRestore(plan, definition, raw)
+	// namedForRestore fills From using the frozen managed volume names.
+	definition, raw, err = namedForRestore(plan, definition, raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	if release != 0 && (live.Release.ID != release || !exactRuntimeMatches(plan, definition)) {
+		return nil, nil, accountlink.RefuseWith(accountlink.ReasonNotSupported, "the exported definition differs from the production runtime")
+	}
+	return definition, raw, nil
 }
 
 // keepTheDomain gives the template's domain inputs, as their default, the
@@ -421,6 +434,7 @@ type appRequest struct {
 	// when set, hears the project it made or found: project.restore writes
 	// the new project's volumes before anything starts on them.
 	NoDeploy bool
+	Fresh    bool // exact recovery never takes over a matching project or draft
 	Opened   *openedApp
 	// Naming, when set, is taken just before the commit, or before a project
 	// of the name found already opened is answered, and the caller lets it
@@ -432,6 +446,7 @@ type appRequest struct {
 // openedApp is the committed project an appRequest made or found.
 type openedApp struct {
 	ProjectID, EnvironmentID int64
+	PlanRevision             int
 }
 
 // draftOwner is the account a draft the hub leaves belongs to: the oldest
@@ -459,6 +474,9 @@ func projectPath(id int64) string { return "/deploy/" + strconv.FormatInt(id, 10
 // same name and template, it answers what it answered before.
 func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req appRequest) (hublink.AppOutcome, error) {
 	if out, done, err := h.alreadyOpened(ctx, c, req); done || err != nil {
+		if done && req.Fresh {
+			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "this project or draft already exists")
+		}
 		return out, err
 	}
 	planning := h.s.modules.deployPlanning
@@ -557,7 +575,16 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 			return hublink.AppOutcome{}, err
 		}
 	}
-	result, err := planning.Commit(ctx, draft.ID, owner, true,
+	commitCtx := ctx
+	if req.Fresh {
+		// The local template may have been edited or replaced since import.
+		// Compare the actual frozen source that the commit will persist.
+		if !verifiedRestoreSource(draft.Data.Source, req) {
+			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "the verified template changed before commit")
+		}
+		commitCtx = deploy.WithHubRestore(ctx, c.ID, req.Name)
+	}
+	result, err := planning.Commit(commitCtx, draft.ID, owner, true,
 		deploy.DraftCommitRequest{Revision: draft.Revision, AcknowledgedWarnings: acknowledged})
 	if errors.Is(err, deploy.ErrPreflightBlocked) {
 		return left(hublink.DraftBlocked)
@@ -573,7 +600,7 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 	})
 	out := hublink.AppOutcome{Deployed: true, Project: req.Name, Path: projectPath(result.ProjectID)}
 	if req.Opened != nil {
-		*req.Opened = openedApp{ProjectID: result.ProjectID, EnvironmentID: result.EnvironmentID}
+		*req.Opened = openedApp{ProjectID: result.ProjectID, EnvironmentID: result.EnvironmentID, PlanRevision: result.PlanRevision}
 	}
 	if req.NoDeploy {
 		return out, nil
@@ -947,6 +974,9 @@ func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandCont
 	// Asked again, it answers what it made and spends nothing more: it
 	// starts nothing new.
 	if out, done, err := h.alreadyOpened(ctx, c, req); done || err != nil {
+		if done && req.Fresh {
+			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "this project or draft already exists")
+		}
 		return out, err
 	}
 	if err := h.s.hubSpend(c); err != nil {

@@ -262,7 +262,7 @@ function DefaultsForm({
               onValueChange={(shell) => set({ shell })}
               disabled={waiting}
             >
-              <SelectTrigger id="defaults-shell" className="w-full font-mono">
+              <SelectTrigger id="defaults-shell" aria-label="Shell" className="w-full font-mono">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

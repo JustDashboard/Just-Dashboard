@@ -44,8 +44,8 @@
   apply through the configuration PUT), and the capacity forecast: days until each disk is full and the
   fastest-growing deployment volumes.
 - [`scale-to-zero.md`](scale-to-zero.md) — sleep when idle: the terms and what refuses them, the idle
-  decision, stopping without removing, the route's wake on nginx and Caddy, the wake socket only the proxy
-  reaches, waking on the first request, runs and repair, and what reads asleep as not down.
+  decision, stopping without removing, the route's wake on nginx and Caddy, the on-demand wake
+  socket and its migration, waking on the first request, runs and repair, and what reads asleep as not down.
 - [`operator.md`](operator.md) — the dashboard's assistant: asked anything about a deployment or the whole server,
   acting as the person with their whole role through the dashboard's own API as far as their mode lets it, what it
   cannot reach and what it masks, saved chats and taking one over, shortcuts to what it changed, a new deployment

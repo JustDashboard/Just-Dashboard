@@ -776,7 +776,6 @@ func (s *Service) sendHeartbeat(ctx context.Context, st State, patient bool) err
 	}
 	st = cur
 	snap.Protocol = ProtocolVersion
-	snap.SentAt = s.now().Unix()
 	snap.Server.Scope = st.Scope
 	if p, ok := s.policy(ctx); ok && p.Auto != AutoOff {
 		snap.Server.UpdatePolicy = &p
@@ -788,6 +787,9 @@ func (s *Service) sendHeartbeat(ctx context.Context, st State, patient bool) err
 			return err
 		}
 	}
+	// A long job can finish while the heartbeat keys are being collected.
+	// Its completion must not appear to be later than this report.
+	snap.SentAt = s.now().Unix()
 	body, err := snap.Redact(st.Scope).encodeWith(extra)
 	if err != nil {
 		return err

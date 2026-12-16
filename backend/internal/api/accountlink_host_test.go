@@ -312,8 +312,12 @@ func settledBackupRuns(t *testing.T, s *Server, jobID int64, want int) []*backup
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
+		// A finished archive is visible before pruning and the final receipt.
+		// Observe release before reading, too, so a worker finishing between
+		// the query and the second check cannot leave us with a stale row.
+		busy := s.modules.backupRunner.IsRunning(jobID)
 		runs, err := s.modules.backupStore.Runs(t.Context(), jobID, 5)
-		if err == nil && len(runs) == want && runs[0].Status != backups.StatusRunning &&
+		if err == nil && !busy && len(runs) == want && runs[0].Status != backups.StatusRunning &&
 			!s.modules.backupRunner.IsRunning(jobID) {
 			return runs
 		}

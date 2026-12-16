@@ -44,6 +44,8 @@ type RestoreArgs struct {
 	NotBefore int64
 	Template  string
 	Name      string
+	Archive   *MoveArchive
+	Drill     bool
 }
 
 // SealArgs is backup.key.seal's arguments: the keeper the key goes to.
@@ -107,7 +109,7 @@ func restoreKinds(h RestoreHost) []Kind {
 		{
 			Kind: accountlink.Kind{
 				Name: KindProjectRestore, Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
-				Parse: parseProjectRestore, Target: func(v any) string { return v.(RestoreArgs).Name },
+				Parse: argsWithin(maxTemplateArgs, parseProjectRestore), Target: func(v any) string { return v.(RestoreArgs).Name },
 				Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 					a := v.(RestoreArgs)
 					if err := h.StartRestore(ctx, c, a); err != nil {
@@ -140,7 +142,12 @@ func parseKeySeal(a map[string]any) (any, error) {
 }
 
 func parseProjectRestore(a map[string]any) (any, error) {
-	if err := onlyArgs(a, "sender", "jobId", "notBefore", "template", "name"); err != nil {
+	_, exact := a["archive"]
+	if exact {
+		if err := exactKeys(a, "sender", "jobId", "archive", "drill", "template", "name"); err != nil {
+			return nil, err
+		}
+	} else if err := onlyArgs(a, "sender", "jobId", "notBefore", "template", "name"); err != nil {
 		return nil, err
 	}
 	var r RestoreArgs
@@ -151,8 +158,10 @@ func parseProjectRestore(a map[string]any) (any, error) {
 	if r.JobID, err = intArg(a, "jobId", 1, 1<<53-1); err != nil {
 		return nil, err
 	}
-	if r.NotBefore, err = intArg(a, "notBefore", 1, maxUnixSeconds); err != nil {
-		return nil, err
+	if !exact {
+		if r.NotBefore, err = intArg(a, "notBefore", 1, maxUnixSeconds); err != nil {
+			return nil, err
+		}
 	}
 	t, err := parseProjectImport(map[string]any{"template": a["template"], "name": a["name"]})
 	if err != nil {
@@ -160,5 +169,14 @@ func parseProjectRestore(a map[string]any) (any, error) {
 	}
 	imported := t.(projectImportArgs)
 	r.Template, r.Name = imported.Template, imported.Name
+	if exact {
+		var ok bool
+		r.Drill, ok = a["drill"].(bool)
+		pin, err := parseMoveArchive(a["archive"])
+		if err != nil || !ok || pin.JobID != r.JobID || pin.Sender != r.Sender || pin.Project != r.Name {
+			return nil, fmt.Errorf("the pinned archive and drill mode must match this restore")
+		}
+		r.Archive = &pin
+	}
 	return r, nil
 }

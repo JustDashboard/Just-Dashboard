@@ -320,7 +320,7 @@ func TestSiteCheckUnsupportedFamilyDoesNotHideAConnectionFailure(t *testing.T) {
 	if got := runSiteCheck(t, h, "http://shop.example/", "", true); got["failure"] != "connect" {
 		t.Errorf("got %+v", got)
 	}
-	if _, err := dialPublicSite(t.Context(), h, "[2606:4700::1111]:80"); !errors.Is(err, errSiteUnsupported) {
+	if _, err := DialPublicSite(t.Context(), h, "[2606:4700::1111]:80"); !errors.Is(err, errSiteUnsupported) {
 		t.Errorf("IPv6 only: %v", err)
 	}
 }

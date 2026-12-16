@@ -73,6 +73,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | `JD_GIT_ROOTS` | `/opt,/srv,/home,/root` | Where the Git page looks for repositories. |
 | `JD_DEPLOY_ROOTS` | `/opt,/srv,/home,/root` | Where a deploy project's repository may live. A project outside these is refused. |
 | `JD_NGINX_DIR` | `/etc/nginx` | nginx configuration root. |
+| `JD_WAKE_SOCKET_DIR` | `/run/just-dashboard` | Host nginx uses `wake.sock` here while a live release has **Sleep when idle** enabled or an app is still asleep. Use a dedicated absolute directory without symlinks, owned by root, writable only by root. The nginx worker must be able to traverse it and every parent directory. For example, `/run/jd-apps` gives `/run/jd-apps/wake.sock`. Compose shares the directory at the same path. Docker Caddy uses its own volume. |
 | `JD_CADDYFILE` | `/etc/caddy/Caddyfile` | Caddy configuration file. |
 | `JD_INGRESS_CONTAINER` | — | Name of the Caddy container deployment domains are served through, when it is not one publishing 80 and 443 on every address (discovered otherwise). |
 | `JD_BACKUP_DIR` | `/var/backups/just-dashboard` | Local backup destination and staging. A backup job may also write to any folder `docker-compose.yml` shares with the server at its own path (`/srv`, `/opt`, `/home`, `/root`); a folder that exists only inside the dashboard's container is refused when the job is saved, since it is lost when the dashboard updates. |

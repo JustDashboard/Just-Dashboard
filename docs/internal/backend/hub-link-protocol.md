@@ -1096,6 +1096,7 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 | `site.check` | `site.check` | operate | no | 7.11 |
 | `project.export`, `project.import`, `project.stop`, `project.start`, `backup.key.recipient` | `apps.transfer` | operate (`project.export`) or maintain | no | 7.10.1 to 7.10.3, 7.10.6 |
 | `backup.key.seal`, `project.restore` | `apps.transfer` | maintain | `project.restore` | 7.10.6, 7.10.7 |
+| `project.inventory` | `apps.transfer` | maintain | no | 7.10.7, verified recovery only |
 | `blueprint.list`, `blueprint.get`, `deploy.blueprint` | `apps.deploy` | operate (list, get) or maintain | no | 7.10.4, 7.10.5 |
 
 ### 7.2 What the dashboard checks, in order
@@ -1485,6 +1486,10 @@ at operate while `apps.transfer` or `apps.deploy` is on; `catalogue` only while 
 | `list[].data` | `none`, `volumes` or `linked` | What production keeps, as the deploy backup gate reads its plan. `linked`: it writes to a database connection that is not one of its own containers. `volumes`: volumes or host folders of its own, and also a Compose release whose containers are not there to read, or a plan the gate could not read (never called covered). `none`: nothing |
 | `list[].jobs` | Optional. At most 8 integers, 1 to 2^53 − 1 | The backup jobs that each cover every persistent source and every linked database production writes to, by the gate's own test of "covered", among the jobs `backupJobs` lists and `backup.run` takes: an imported job (another server's record) is never one. Absent with `data` `none`, when no job does, and when the volumes are not known. A partner job (7.9.3) is listed when it covers, beside the job it copies |
 | `list[].domains` | Optional. At most 4 DNS names in lower case, each at most 253 characters | The hostnames production's release plan answers on, redirects left out, in the plan's order |
+| `exactRecovery` | Optional true | Both partner receipt and isolated restore are available on this maintain link (7.10.7) |
+| `afterRestore` | Optional ULID | The drill command whose cleanup preceded this complete inventory |
+| `afterInventory` | Optional ULID | The source inventory request that preceded this complete reading |
+| `incomplete` | Optional true | At least one environment could not be represented in the exact inventory |
 | `more` | Integer, 0 to 2^53 − 1. Always present | Projects left out: past 100, cut to fit, one whose facts would fail a rule above, or one that could not be read |
 | `catalogue` | Optional. 16 lower-case hex characters | The first 16 hex characters of the SHA-256 of the canonical JSON (3.3: keys sorted, arrays in their order) of the `data` `blueprint.list` would answer now (7.10.4) |
 
@@ -2049,6 +2054,7 @@ partner link they already back up over (7.10.6).
 | Kind | Capability | Scope | Budget | Long | Data | Built |
 | --- | --- | --- | --- | --- | --- | --- |
 | `project.export` | `apps.transfer` | operate | no | no | 48 KiB | yes |
+| `project.inventory` | `apps.transfer` | maintain | no | no | none | verified recovery only |
 | `project.import` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
 | `project.stop` | `apps.transfer` | maintain | when it stops one | no | 8 KiB | yes |
 | `project.start` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
@@ -2102,6 +2108,20 @@ and nothing runs:
   project named … on this server".
 
 #### 7.10.1 `project.export`
+
+When both peers advertise exact recovery (7.10.7), the signed move or drill
+request at maintain scope is exactly
+`{project, environment, keepDomain: true, exactRecovery: true, jobId, keeper}`.
+The source checks the selected partner job and keeper before downtime.
+It refuses an existing competing backup to the same keeper. A new backup can
+still win the race before capture, so the runner reserves the keeper atomically.
+The exported image, command and managed writable mounts must match the frozen
+production runtime, including deployments originally made from a blueprint.
+It decodes the final exported bytes and applies the keeper's
+exact template rules. On success it returns `secrets: 0` and adds
+`exactTemplateSha256` matching the template's `sha256`. Hub checks both
+before exchanging keys or stopping production. An unsupported definition
+refuses this request without disabling ordinary exports.
 
 `{"project": name, "environment": name, "keepDomain": bool}`. This is "Save as template" for the release now live
 in that environment, without keeping the template here. The template holds the plan the release was deployed
@@ -2484,6 +2504,100 @@ server makes it in the restore, right before it imports the sender's (7.10.7), w
 the imported key never becomes this server's own.
 
 #### 7.10.7 `project.restore` (long)
+
+**Availability.** This extension is under test. Release binaries omit `apps.exactRecovery`
+and reject both project-bound backups and exact restore selectors. A local test build
+(`hublinktest`) must be linked to its configured loopback test origin with maintain scope.
+Both peers need the two local grants below. Normal `backup.run` and supervised restores
+retain their existing arguments and scopes.
+
+In that test profile the Hub can request `backup.run` with exactly `{jobId, project}` after
+both peers advertise support. The link's own command ID and sender identify the reservation.
+The encrypted, unfiltered partner job must include each writable production volume
+exactly once, without other sources or native dumps. It must have a recovery plan
+with the same image. Recheck the job, production release and actual archive at capture
+and publication. Empty data, unsupported file types and incomplete manifests fail.
+Every volume must have content. Docker can seed an empty named volume from
+image files on deployment, unlike a private staging bind mount.
+The sender signs the identity, the digest of the authenticated manifest, a keeper-clock
+capture bound and the source volumes with their mount targets. Its signed partner
+marker also binds `templateDigest`, the prefix `sha256:` and lowercase hex digest
+of the decoded blueprint marshalled as Go JSON after clearing only
+`provenance.maintainer` and `provenance.reviewedAt`. Keep domains in this comparison.
+Missing digests fail closed. The eight-field Hub selector stays unchanged.
+The keeper checks the
+current pair, signature, metadata and ciphertext before acknowledging. A successful
+sender job in `backupJobs` and the corresponding sender in the keeper's `backupPeers`
+carry the same optional `archive` described below. Wait for matching evidence on both
+links. Relinking, a replaced archive, stale proof or a differing identity blocks selection.
+
+**Verified recovery extension.** With `apps.exactRecovery` on both servers, a maintain link and both
+`apps.transfer` and `backups.partner` enabled, the alternative arguments are exactly
+`{sender, jobId, template, name, archive, drill}`. The Boolean `drill` is mandatory. The archive holds
+`commandId` of the backup, `sender`, `keeper`, `project`, `jobId`, `runId`, `archiveId` and the lower-case
+`sha256` of all ciphertext bytes. The top-level fields must agree. A build without an authenticated
+receipt reader or a Linux Docker runtime with resource limits leaves the flag out and refuses this form.
+The supervised cutoff never participates in this selection.
+
+The exact path needs a self-contained single-image template pinned by digest and retained locally.
+Only its own writable named volumes may appear in the complete and unfiltered archive. Supply the
+same image's read-only canary command through the sender's backup recovery plan. The image must
+declare a Docker health check, have no anonymous volumes, and use only OCI image metadata labels.
+Compose, secrets, startup operations, external services, linked databases, and applications needing
+deployment variables are outside this profile. The operator must ensure that the canary checks the
+application data and the image's health check exercises the application.
+
+The keeper rechecks its current authenticated receipt, capture clock and volume mapping, opens the
+sealed manifest and verifies the adopted copy against the pinned digest. The restore test owns
+both containers and a private staging directory. Every regular file is compared to a second archive
+read. Links, skipped entries and ambiguous roots fail. Both containers have network mode `none`,
+no published ports, routes, deployment credentials or production mounts. The checker gets only the
+read-only restored copy. The application gets the private volume copies at its own paths.
+The Docker health check must pass while the application is running. The keeper removes both
+containers, confirms their absence, deletes the workspace and checks the receipt again.
+Both extraction paths preserve and verify root ownership and mode on their new volumes.
+If Docker creation has an unknown outcome, retain the cleanup record across restart.
+An empty container listing alone cannot settle a pending create.
+
+A successful job returns `project`, `state` and `recovery`. The recovery object repeats the complete
+`archive` and has `isolated`, `outboundDisabled`, `contentsVerified`, `healthy` and `cleanedUp` all true.
+`ageSeconds` and `healthSeconds` count whole seconds from capture and from the start of the job to
+the health check. An unknown clock basis or a restore over three hours fails. A drill creates no project,
+draft or permanent volume. Its `verified` result and the marker in `hub.apps.after-restore` commit
+together after a fresh inventory has confirmed absence. Earlier background reads are discarded.
+Sample the keeper again for each marked heartbeat, even if no change was reported.
+If the app list changes during collection, sample again. Defer reporting a verified
+drill job until the same signed body contains the matching complete inventory.
+Timestamp the report after collection. A restart collects again before sending the
+marker. Another restore or unlink clears it. The imported
+archive and sender key remain under the usual backup retention and key management rules.
+
+After accepting a drill result, Hub signs `project.inventory` on the source with
+exactly `{project, environment, afterRestore}`. The last field names the keeper's
+restore command ULID. The source records the new inventory command ID for the
+current link. Its signed result only confirms that it accepted the request.
+The next signed heartbeat must sample the app list again and include
+`apps.afterInventory` equal to this **inventory command ID** on the complete
+reading. Retain that ID on subsequent complete readings until another request
+or unlink. Supersede in-flight older reads and sample again on restart.
+Confirm the current production release in the engine before acknowledging,
+including on cached readings. A stopped, restarting, unhealthy, replaced or
+paused container cannot confirm the source writer.
+Hub requires both acknowledgements, verifies the original production writer
+and checks the keeper's isolation again before reporting a successful drill.
+
+For a move, only after successful cleanup can the keeper open a new draft or project and restore the
+same pinned bytes again to its new volumes. It checks their contents before the first deployment.
+A held promotion blocks supervised rewrites as well as competing deployments.
+Its volumes carry a separate owner label that precludes reuse by older readers.
+The project is reserved until the restore queues its own deployment of the committed plan
+revision. No other deployment can satisfy the result. A separate checkpoint envelope
+prevents old supervised readers from promoting an interrupted drill.
+A restart before promotion repeats verification with the original selector. Once promotion may
+have started, an interruption requires manual reconciliation. Never retry over a live writer.
+A `deployed` job still needs a subsequent live report.
+
+**Supervised recovery.** The following rules describe the original argument set.
 
 On the target: `{"sender": id, "jobId": int, "notBefore": int, "template": "<JSON>", "name": name}`.
 
@@ -3187,6 +3301,7 @@ an unlink and a new link keep them:
 | --- | --- |
 | `hub.apps.stopped` | What `project.stop` asked to stop, by project id: each environment and its stop run, so `project.start` undoes only that (7.10.3). Not secret |
 | `hub.apps.restores` | Which sender's `project.restore` owns each project name, by name: the sender, the command, the ask's `jobId` and `notBefore`, the project's id or the draft's, the archive, whether its volumes were written and how many bytes, and its answer once it ended (7.10.7). Not secret |
+| `hub.apps.after-inventory` | Server and command IDs of the latest signed source inventory request. Cleared on unlink. No inventory is persisted |
 | `hub.apps.transfer-key` | The key `backup.key.recipient` answers the public half of (7.10.6): the age identity sealed with `auth.Sealer`, its recipient, when it was made |
 
 The commands table, added by the normal additive migration (`store/hub_link_schema.go`, invariant 8 in
@@ -3688,6 +3803,7 @@ route that carries it and fails when one in the table does not.
 | Database users and roles | `POST /databases/{id}/server/roles`, `PUT /databases/{id}/server/roles/{name}`, `POST /databases/{id}/server/roles/{name}/grant`, `POST /databases/{id}/server/roles/{name}/privileges`, `POST /databases/{id}/mongo/users`, `PUT /databases/{id}/mongo/users`, `POST /databases/{id}/mongo/users/grant`, `PUT /databases/{id}/redis/acl/{name}`, `PUT /databases/{id}/redis/config`, `POST /databases/host/grant` |
 | Database passwords and data copies | `GET /databases/{id}/url`, `POST /deploy/{id}/environments/{env}/releases/{release}/data-copies`, `GET /deploy/{id}/environments/{env}/data-copies/{copy}/url` |
 | Proxy basic-auth users | `POST /proxy/auth-files/`, `POST /proxy/import/npm`, `POST /proxy/import/npm/apply` |
+| External host heartbeat | `PUT /system/alerts/heartbeat`, `POST /system/alerts/heartbeat/test`, `DELETE /system/alerts/heartbeat` |
 | Deployment secrets and saved credentials | `POST /deploy/`, `POST /deploy/{id}/environments/{env}/triggers`, `PUT /deploy/{id}/environments/{env}/triggers/{trigger}`, `POST /deploy/{id}/environments/{env}/triggers/{trigger}/rotate-secret`, `POST /deploy/{id}/rotate-secret`, `POST /deploy/credentials`, `PUT /deploy/credentials/{id}`, `POST /deploy/secret-stores`, `PUT /deploy/secret-stores/{store}`, `POST /deploy/notifications`, `PUT /deploy/notifications/{channel}`, `POST /deploy/log-drains`, `PUT /deploy/log-drains/{drain}` |
 | Deployment secret variables | `GET /deploy/{id}/env/reveal`, `GET /deploy/{id}/environments/{env}/variables/{name}/reveal`, `POST /deploy/{id}/environments/{env}/variables/{name}/generate`, `POST /deploy/{id}/environments/{env}/variables/{name}/rotate`, `GET /deploy/shared-variables/{name}/reveal`, `GET /deploy/{id}/shared-variables/{name}/reveal` |
 | A smart stack's one login, read and changed | `GET /deploy/{id}/stack/credentials/{name}/reveal`, `PUT /deploy/{id}/stack/login` |

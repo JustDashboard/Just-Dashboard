@@ -658,3 +658,23 @@ func describeError(err error) string { return describeErrorFor(AccountProfile, e
 func mergeSiteKeys(pinned []SiteKey, announced []wireSiteKey, now time.Time) ([]SiteKey, bool) {
 	return mergeSiteKeysMatching(pinned, announced, now, nil)
 }
+
+func TestHeartbeatTimestampIncludesExtraCollection(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	st := e.link(ScopeMaintain)
+	e.svc.hooks.HeartbeatExtra = func(context.Context, State) (map[string]json.RawMessage, error) {
+		e.advance(time.Second)
+		return nil, nil
+	}
+	if err := e.svc.sendHeartbeat(t.Context(), st, true); err != nil {
+		t.Fatal(err)
+	}
+	var sent Snapshot
+	if err := json.Unmarshal(e.site.heartbeatBodies()[0], &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent.SentAt != e.clock().Unix() {
+		t.Fatalf("heartbeat timestamp %d predates the collected keys at %d", sent.SentAt, e.clock().Unix())
+	}
+}

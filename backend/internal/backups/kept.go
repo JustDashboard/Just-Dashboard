@@ -50,6 +50,16 @@ func (r *Runner) KeptArchives(ctx context.Context, dest Destination) ([]Catalogu
 // this host holds. An imported run is read only from the copy its import kept
 // on this server, never from the folder it was imported from.
 func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[string]string) (*RestoreResult, error) {
+	return r.restoreSourcesInto(ctx, runID, roots, nil)
+}
+
+// RestoreMovedSourcesInto requires the private copy and compares the bytes
+// written to the permanent volumes before a deployment can be queued.
+func (r *Runner) RestoreMovedSourcesInto(ctx context.Context, runID int64, roots map[string]string, spare MoveSpare) (*RestoreResult, error) {
+	return r.restoreSourcesInto(ctx, runID, roots, &spare)
+}
+
+func (r *Runner) restoreSourcesInto(ctx context.Context, runID int64, roots map[string]string, spare *MoveSpare) (*RestoreResult, error) {
 	if len(roots) == 0 {
 		return nil, errors.New("name at least one source to restore")
 	}
@@ -62,7 +72,7 @@ func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[
 			return nil, fmt.Errorf("run %d has no copy of its archive on this server that still proves its digest", runID)
 		}
 	}
-	plan := restorePlan{roots: map[string]string{}, owners: true, dirsOnly: true}
+	plan := restorePlan{roots: map[string]string{}, owners: true, dirsOnly: true, moveRoots: spare != nil}
 	var targets []string
 	for root, dir := range roots {
 		resolved, err := r.store.paths.Resolve(dir)
@@ -113,12 +123,21 @@ func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[
 		return nil, fmt.Errorf("there are not inodes free to restore into %s and leave a twentieth of them", strings.Join(targets, ", "))
 	}
 	plan.maxEntries = int(min(entries, int64(math.MaxInt32)))
-	_, archive, cleanup, err := r.localArtifact(ctx, runID)
+	run, archive, cleanup, err := r.localArtifact(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
+	if spare != nil && !spare.matches(run, archive) {
+		return nil, errors.New("the verified archive is no longer available")
+	}
 	res, err := extractArchiveBounded(ctx, archive, "", runID, room, plan)
+	if err == nil && spare != nil {
+		err = verifyMovedFiles(ctx, archive, plan.roots, res)
+		if err == nil {
+			err = verifyArtifact(ctx, archive.Path, run)
+		}
+	}
 	if res != nil {
 		res.Destination, res.Targets = "", targets
 	}

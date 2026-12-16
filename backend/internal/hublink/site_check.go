@@ -32,9 +32,9 @@ func siteUnsupported(err error) bool {
 		errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES)
 }
 
-// Check the entire answer before trying even its first address. A second
+// DialPublicSite checks the entire answer before trying its first address. A second
 // lookup, including one by a dialer handed a hostname, could change it.
-func dialPublicSite(ctx context.Context, h SiteCheckHost, address string) (net.Conn, error) {
+func DialPublicSite(ctx context.Context, h SiteCheckHost, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, errSiteBlocked
@@ -82,10 +82,10 @@ func (c siteCheck) transport(ctx context.Context, h SiteCheckHost) *http.Transpo
 		DisableKeepAlives:      true,
 		MaxResponseHeaderBytes: 64 << 10,
 		DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
-			return dialPublicSite(ctx, h, addr)
+			return DialPublicSite(ctx, h, addr)
 		},
 		DialTLSContext: func(_ context.Context, _, addr string) (net.Conn, error) {
-			conn, err := dialPublicSite(ctx, h, addr)
+			conn, err := DialPublicSite(ctx, h, addr)
 			if err != nil {
 				return nil, err
 			}

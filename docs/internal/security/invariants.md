@@ -389,10 +389,12 @@ A change that weakens any of these has to say so explicitly.
    a host firewall rule that a published port's traffic does not meet
    ([databases](../backend/databases.md)).
    Scale to zero's wake ([sleep when idle](../deployments/scale-to-zero.md#the-wake-socket)) binds no
-   address at all: the proxy asks over a Unix socket beside host nginx's sites or inside the Docker Caddy
-   ingress's own `/config` volume, and the dashboard answers only a peer whose process is nginx or Caddy
-   (`SO_PEERCRED`). What it does — start an application asleep by design — is what any visitor's request
-   to the domain does.
+   network address. Only a sleep-enabled live release or an open sleep stretch needs the socket.
+   Host nginx reaches it under `JD_WAKE_SOCKET_DIR` (default `/run/just-dashboard`) and Docker Caddy
+   in its own `/config` volume. Until nginx has loaded a path change, the previous socket also serves
+   wakes. Local accounts can connect to the socket. The dashboard checks the peer process name
+   (`SO_PEERCRED` and `/proc`) for nginx or Caddy before answering. What it does — start an application
+   asleep by design — is what any visitor's request to the domain does.
    A Cloudflare Tunnel's connector binds nothing at all: cloudflared runs as the managed container
    `just-dashboard-cloudflared` (never a process on the host) with no published port, dials out to
    Cloudflare's edge, and reaches the proxy over a Docker network only it and the ingress share; its
@@ -615,8 +617,13 @@ A change that weakens any of these has to say so explicitly.
     sender's account cannot change it, and the sealed file it receives in `/transfer` is read once without
     following a link, only as a regular file of at most 8 KiB. The receiving `project.restore` opens it in memory,
     imports it only after making its own key so it can never become this server's own, restores only an
-    encrypted archive of the job the hub names whose run began after the time the hub says the sender stopped the
-    app, and only the
+    encrypted archive of the job the hub names. A supervised restore holds the run to the source stop cutoff.
+    The optional exact form requires the authenticated partner receipt, matching ciphertext, manifest
+    and captured production definition digests, and an isolated, content-checked spare with outbound networking disabled and verified cleanup.
+    An uncertain Docker create retains cleanup responsibility. Its drill cannot publish a project, even
+    on downgrade. A signed source observation requires the same healthy, running release. Promotion
+    may write only fresh volumes reserved for the verified revision. An interruption after promotion
+    starts requires reconciliation. Both forms take only the
     roots whose volume the template names (or, for an older template, whose name has its shape), each held to the
     moved project's own slug, reads the kept folder's files only as regular files with one name, from a copy
     proven against its manifest, and writes only into volumes it made with its `io.just-dashboard.hub-restore.*`
@@ -776,6 +783,7 @@ either names a route the router does not refuse, or leaves one out:
 | Database users and roles | `POST /databases/{id}/server/roles`, `PUT /databases/{id}/server/roles/{name}`, `POST /databases/{id}/server/roles/{name}/grant`, `POST /databases/{id}/server/roles/{name}/privileges`, `POST /databases/{id}/mongo/users`, `PUT /databases/{id}/mongo/users`, `POST /databases/{id}/mongo/users/grant`, `PUT /databases/{id}/redis/acl/{name}`, `PUT /databases/{id}/redis/config`, `POST /databases/host/grant` |
 | Database passwords and data copies | `GET /databases/{id}/url`, `POST /deploy/{id}/environments/{env}/releases/{release}/data-copies`, `GET /deploy/{id}/environments/{env}/data-copies/{copy}/url` |
 | Proxy basic-auth users | `POST /proxy/auth-files/`, `POST /proxy/import/npm`, `POST /proxy/import/npm/apply` |
+| External host heartbeat | `PUT /system/alerts/heartbeat`, `POST /system/alerts/heartbeat/test`, `DELETE /system/alerts/heartbeat` |
 | Deployment secrets and saved credentials | `POST /deploy/`, `POST /deploy/{id}/environments/{env}/triggers`, `PUT /deploy/{id}/environments/{env}/triggers/{trigger}`, `POST /deploy/{id}/environments/{env}/triggers/{trigger}/rotate-secret`, `POST /deploy/{id}/rotate-secret`, `POST /deploy/credentials`, `PUT /deploy/credentials/{id}`, `POST /deploy/secret-stores`, `PUT /deploy/secret-stores/{store}`, `POST /deploy/notifications`, `PUT /deploy/notifications/{channel}`, `POST /deploy/log-drains`, `PUT /deploy/log-drains/{drain}` |
 | Deployment secret variables | `GET /deploy/{id}/env/reveal`, `GET /deploy/{id}/environments/{env}/variables/{name}/reveal`, `POST /deploy/{id}/environments/{env}/variables/{name}/generate`, `POST /deploy/{id}/environments/{env}/variables/{name}/rotate`, `GET /deploy/shared-variables/{name}/reveal`, `GET /deploy/{id}/shared-variables/{name}/reveal` |
 | A smart stack's one login, read and changed | `GET /deploy/{id}/stack/credentials/{name}/reveal`, `PUT /deploy/{id}/stack/login` |

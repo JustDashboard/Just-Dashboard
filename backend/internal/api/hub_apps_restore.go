@@ -73,7 +73,7 @@ const (
 	restoreLabelFor     = "io.just-dashboard.hub-restore.for"
 )
 
-// restoreOwner is restoreLabelFor's value: "project:<id>" for the project a
+// restoreOwner is the supervised owner: "project:<id>" for the project a
 // restore committed, "draft:<id>" for the draft it left, "" for neither.
 func restoreOwner(projectID int64, draftID string) string {
 	switch {
@@ -129,6 +129,13 @@ type hubRestoreVolume struct {
 // hubRestoreResume is what a restore job keeps to go on after a restart. The
 // template is public; no key, opened or sealed, is ever in it.
 type hubRestoreResume struct {
+	Exact *hublink.MoveArchive `json:"exact,omitempty"`
+	Drill bool                 `json:"drill,omitempty"`
+	// Once the job can touch production a restart requires reconciliation.
+	// No persisted result or phase substitutes for a fresh successful test.
+	Promoting    bool `json:"promoting,omitempty"`
+	spare        backups.MoveSpare
+	planRevision int // verified promotions never resume past the commit
 	// Actor is the hub the command came on, "hub:<name>": who the work is
 	// recorded as after a restart too.
 	Actor     string `json:"actor"`
@@ -151,6 +158,52 @@ type hubRestoreResume struct {
 	Restored      bool                `json:"restored,omitempty"`
 	Bytes         int64               `json:"bytes,omitempty"`
 	RunID         int64               `json:"runId,omitempty"`
+}
+
+// A 0.9.23 reader ignores unknown fields and would otherwise resume an
+// imported drill as a supervised production restore. Keep *every* legacy
+// field inside the versioned envelope for verified jobs, from StartJob
+// through the last checkpoint. Supervised jobs keep their original format.
+type restoreCheckpoint hubRestoreResume
+
+type verifiedCheckpoint struct {
+	State *restoreCheckpoint `json:"verifiedRestoreV1"`
+}
+
+func (st hubRestoreResume) MarshalJSON() ([]byte, error) {
+	state := restoreCheckpoint(st)
+	if st.Exact == nil {
+		if st.Drill || st.Promoting {
+			return nil, errors.New("verified restore checkpoint lacks its archive")
+		}
+		return json.Marshal(state)
+	}
+	return json.Marshal(verifiedCheckpoint{State: &state})
+}
+
+func (st *hubRestoreResume) UnmarshalJSON(data []byte) error {
+	var envelope struct {
+		State json.RawMessage `json:"verifiedRestoreV1"`
+	}
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return err
+	}
+	var state restoreCheckpoint
+	if envelope.State != nil {
+		if err := json.Unmarshal(envelope.State, &state); err != nil || state.Exact == nil || state.NotBefore != 0 {
+			return errors.New("invalid verified restore checkpoint")
+		}
+		*st = hubRestoreResume(state)
+		return nil
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return err
+	}
+	if state.Exact != nil || state.Drill || state.Promoting {
+		return errors.New("unversioned verified restore checkpoint")
+	}
+	*st = hubRestoreResume(state)
+	return nil
 }
 
 // restoreKeys is what the kinds need of the backup key and the partner jobs
@@ -184,6 +237,7 @@ type restoreKeeper interface {
 
 // restoreVolume is a Docker volume as the restore reads it.
 type restoreVolume struct {
+	Options    bool
 	Mountpoint string
 	Labels     map[string]string
 	// Users counts the containers that mount it, running or stopped.
@@ -205,11 +259,13 @@ type restoreJobs interface {
 // hubRestoreDeps is what the kinds run on beside the deployment code; nil
 // fields on a build without backups or Docker, where the kinds are refused.
 type hubRestoreDeps struct {
-	keys     restoreKeys
-	archives restoreArchives
-	volumes  restoreVolumes
-	keeper   restoreKeeper
-	jobs     func() restoreJobs
+	receipts  moveReceipts
+	runtimeOK func(context.Context, string) bool
+	keys      restoreKeys
+	archives  restoreArchives
+	volumes   restoreVolumes
+	keeper    restoreKeeper
+	jobs      func() restoreJobs
 	// copies is where an adopted archive's copy is kept, one folder per
 	// sender, owned by the dashboard.
 	copies string
@@ -241,6 +297,8 @@ func (s *Server) restoreDeps() hubRestoreDeps {
 		copies:  filepath.Join(s.Cfg.DataDir, "hub-restores"),
 		waitRun: s.waitDeployRun,
 	}
+	d.receipts, _ = any(s).(moveReceipts)
+	d.runtimeOK = s.recoveryRuntime
 	if s.modules.backupStore != nil && s.modules.backupRunner != nil {
 		d.keys, d.archives = s.modules.backupStore, s.modules.backupRunner
 	}
@@ -271,7 +329,7 @@ func (v dockerRestoreVolumes) Volume(ctx context.Context, name string) (restoreV
 	if vol.Driver != "local" || !filepath.IsAbs(vol.Mountpoint) {
 		return restoreVolume{}, false, fmt.Errorf("volume %s is not a local one, so its data is not a directory here", name)
 	}
-	out := restoreVolume{Mountpoint: vol.Mountpoint, Labels: vol.Labels}
+	out := restoreVolume{Mountpoint: vol.Mountpoint, Labels: vol.Labels, Options: len(vol.Options) != 0}
 	containers, err := v.docker.ListContainers(ctx, true)
 	if err != nil {
 		return restoreVolume{}, false, err
@@ -445,6 +503,26 @@ func (h *hubApps) draftPending(ctx context.Context, id string) (bool, error) {
 	err := h.s.Store.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM deploy_drafts
 		WHERE id = ? AND committed_project_id = 0 AND expires_at > ?`, id, time.Now().Unix()).Scan(&n)
 	return n > 0, err
+}
+
+// A failed verified promotion can leave complete or partial volumes but
+// no deployment run. The durable reservation then takes precedence over
+// the supervised retry record, including after the original job is pruned.
+// A checkpoint before definition has only the name. A later checkpoint
+// can still name the held project by id even if it has since been archived.
+func (h *hubApps) checkSupervisedTarget(ctx context.Context, id int64, name string) error {
+	var held bool
+	err := h.s.Store.DB.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM deploy_restore_holds h JOIN deploy_projects p ON p.id=h.project_id
+		WHERE h.project_id=? OR (p.name=? AND p.archived_at=0))`, id, name).Scan(&held)
+	if err != nil {
+		return err
+	}
+	if held {
+		return accountlink.RefuseWith(accountlink.ReasonUnsafe,
+			"a verified recovery still holds this project. Check the keeper before retrying")
+	}
+	return nil
 }
 
 // everRan says whether a project has had a deployment run of any kind: once
@@ -746,6 +824,17 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	if d.keys == nil || d.archives == nil || d.volumes == nil || d.keeper == nil || d.resolve == nil || d.jobs == nil || d.jobs() == nil {
 		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "this server cannot restore a project: it has no backups or no Docker")
 	}
+	if a.Archive != nil {
+		pin := a.Archive
+		if !pin.Valid() || pin.Sender != a.Sender || pin.JobID != a.JobID || pin.Project != a.Name || pin.Keeper != c.ServerID || a.NotBefore != 0 {
+			return accountlink.RefuseWith(accountlink.ReasonInvalid, "the archive does not belong to this restore")
+		}
+		if !h.ExactRecoverySupported(ctx, c.ServerID) {
+			return accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery is not available on this link")
+		}
+	} else if a.NotBefore <= 0 || a.Drill {
+		return accountlink.RefuseWith(accountlink.ReasonInvalid, "a supervised restore needs its cutoff")
+	}
 	if a.Sender == c.ServerID {
 		return accountlink.RefuseWith(accountlink.ReasonUnsafe, "%s is this server; a project is restored from another server's backups", a.Sender)
 	}
@@ -774,7 +863,15 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 		}
 		return err
 	}
+	if a.Archive == nil && projectID != 0 {
+		if err := h.checkSupervisedTarget(ctx, projectID, a.Name); err != nil {
+			return err
+		}
+	}
 	holds := recorded && record.Sender == a.Sender && record.holdsLive(projectID)
+	if a.Archive != nil && (projectID != 0 || (holds && record.DraftID != "" && h.doneStillHolds(ctx, record))) {
+		return accountlink.RefuseWith(accountlink.ReasonUnsafe, "the keeper already has this project or draft")
+	}
 	if projectID != 0 && !holds && recorded && record.holdsLive(projectID) {
 		// Another sender's restore made it: no earlier restore of this
 		// sender's left it, so there is nothing of this one's to delete.
@@ -794,6 +891,11 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 		return err
 	}
 
+	if a.Archive != nil {
+		if err := exactTemplate(definition, a.Name); err != nil {
+			return err
+		}
+	}
 	jobs := d.jobs()
 	// settled is busy while a restore runs, and errRestoreEnded once the one
 	// that ran as this was read has ended: what was read is not what it left.
@@ -808,7 +910,7 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 		}
 		return nil
 	}
-	sameAsk := holds && record.JobID == a.JobID && record.NotBefore == a.NotBefore
+	sameAsk := a.Archive == nil && holds && record.JobID == a.JobID && record.NotBefore == a.NotBefore
 	// Asked again once it finished: the same answer, and nothing done twice.
 	if sameAsk && record.Done && h.doneStillHolds(ctx, record) {
 		if err := settled(); err != nil {
@@ -848,7 +950,13 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	if err != nil {
 		return err
 	}
-	final, ok := finalArchive(archives, a.JobID, a.NotBefore)
+	var final backups.CatalogueArchive
+	var ok bool
+	if a.Archive != nil {
+		final, ok = pinnedCandidate(archives, *a.Archive)
+	} else {
+		final, ok = finalArchive(archives, a.JobID, a.NotBefore)
+	}
 	switch {
 	case sealed == nil && (!ok || !final.Openable):
 		return accountlink.RefuseWith(accountlink.ReasonNotFound,
@@ -873,7 +981,7 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	}
 
 	state := &hubRestoreResume{Actor: c.Actor, Sender: a.Sender, Project: a.Name, Template: a.Template,
-		JobID: a.JobID, NotBefore: a.NotBefore, Archive: final.Key}
+		JobID: a.JobID, NotBefore: a.NotBefore, Archive: final.Key, Exact: a.Archive, Drill: a.Drill}
 	if holds && record.Restored && record.ProjectID != 0 {
 		ran, err := h.everRan(ctx, record.ProjectID)
 		if err != nil {
@@ -1002,8 +1110,9 @@ func (h *hubApps) doneStillHolds(ctx context.Context, r hubRestoreRecord) bool {
 
 // ResumeRestore goes on with a restore a restart cut short. One cut before
 // the key was imported fails, and asking again starts it over (the sealed
-// file is still in the sender's /transfer); anything after goes on from its
-// phase, since each phase can be done again.
+// file is still in the sender's /transfer). A supervised restore continues
+// from its phase. An exact restore repeats the proof before promotion and
+// refuses an uncertain production write afterwards.
 func (h *hubApps) ResumeRestore(ctx context.Context, j *hublink.Job) error {
 	var state hubRestoreResume
 	if ok, err := j.ResumeState(&state); err != nil || !ok || state.Project == "" {
@@ -1012,8 +1121,18 @@ func (h *hubApps) ResumeRestore(ctx context.Context, j *hublink.Job) error {
 	if !state.KeyImported {
 		return errors.New("the sender's archive key was not imported yet; ask for the restore again")
 	}
+	if state.Promoting || (state.Exact == nil && (state.Drill || state.NotBefore <= 0)) ||
+		(state.Exact != nil && (state.ProjectID != 0 || state.EnvironmentID != 0 || state.RunID != 0 ||
+			state.Defined || state.Restored || state.Draft != nil || state.DraftID != "")) {
+		return errors.New("the pinned restore was interrupted and needs reconciliation on the keeper")
+	}
+	if state.Exact == nil {
+		if err := h.checkSupervisedTarget(ctx, state.ProjectID, state.Project); err != nil {
+			return err
+		}
+	}
 	var naming func()
-	if state.Imported && !state.Defined {
+	if state.Exact == nil && state.Imported && !state.Defined {
 		// The restart may have cut restoreDefine short between the commit
 		// of its project and its record naming it. The name is held from
 		// here, before the link takes a command, until restoreDefine has
@@ -1075,6 +1194,11 @@ func (h *hubApps) runRestore(j *hublink.Job, state *hubRestoreResume, sealed []b
 		naming()
 	}
 	h.endRestore(j, func() error {
+		if err == nil && state.Drill {
+			if err = j.SucceedDrill(ctx, state.Exact.Keeper, state.Project, data); err == nil {
+				return nil
+			}
+		}
 		if err == nil {
 			return j.Succeed(ctx, data)
 		}
@@ -1082,6 +1206,10 @@ func (h *hubApps) runRestore(j *hublink.Job, state *hubRestoreResume, sealed []b
 		reason := accountlink.ReasonOf(err)
 		if errors.As(err, &f) {
 			reason = f.reason
+		}
+		if state.Exact != nil {
+			// Storage and runtime errors may contain paths or application output.
+			return j.Fail(ctx, reason, "%s: verified recovery could not be proved. Check the keeper before retrying", phase)
 		}
 		return j.Fail(ctx, reason, "%s: %v%s", phase, err, leftBehind(state))
 	})
@@ -1122,6 +1250,18 @@ func (h *hubApps) restorePhases(ctx context.Context, j *hublink.Job, c accountli
 	if err != nil {
 		return nil, err
 	}
+	var receipt moveReceipt
+	var proof map[string]any
+	if st.Exact != nil {
+		receipt, err = h.checkMove(ctx, st, definition)
+		if err != nil {
+			return nil, err
+		}
+		// On a restart re-open the exact kept manifest and re-adopt only
+		// its still valid private copy, never trust saved volume mappings.
+		st.Imported = false
+		st.spare.ManifestDigest = receipt.ManifestDigest
+	}
 	if !st.KeyImported || !st.Imported {
 		enter(hublink.RestoreImporting)
 	}
@@ -1145,6 +1285,19 @@ func (h *hubApps) restorePhases(ctx context.Context, j *hublink.Job, c accountli
 	}
 	if !st.Defined || !st.Restored {
 		enter(hublink.RestoreRestoring)
+	}
+	if st.Exact != nil {
+		proof, err = h.verifyMove(ctx, j, st, definition, receipt)
+		if err != nil {
+			return nil, err
+		}
+		if st.Drill {
+			return map[string]any{"project": st.Project, "state": "verified", "recovery": proof}, nil
+		}
+		st.Promoting = true
+		if err := keep(); err != nil {
+			return nil, err
+		}
 	}
 	if !st.Defined {
 		if err := h.restoreDefine(ctx, c, st, definition, j.StartedAt, naming); err != nil {
@@ -1172,10 +1325,16 @@ func (h *hubApps) restorePhases(ctx context.Context, j *hublink.Job, c accountli
 		}
 	}
 	data := map[string]any{"volumes": len(st.Volumes), "bytes": st.Bytes}
+	if proof != nil {
+		data["project"], data["recovery"] = st.Project, proof
+	}
 	if st.Draft != nil {
 		data["state"], data["path"] = "draft", st.Draft.Path
 	} else {
 		enter(hublink.RestoreDeploying)
+		if st.Exact != nil && !h.ExactRecoverySupported(ctx, st.Exact.Keeper) {
+			return nil, failRestore(accountlink.ReasonUnsafe, "verified recovery has been disabled")
+		}
 		if err := h.restoreDeploy(ctx, c, st, keep); err != nil {
 			return nil, err
 		}
@@ -1253,6 +1412,9 @@ func (h *hubApps) restoreArchives(ctx context.Context, c accountlink.CommandCont
 		return failRestore(accountlink.ReasonNotFound, "the final backup %s is no longer in the folder kept for %s", st.Archive, st.Sender)
 	}
 	archive := archives[i]
+	if st.Exact != nil && !archive.MatchesMove(st.Exact.JobID, st.Exact.RunID, "sha256:"+st.Exact.SHA256, st.spare.ManifestDigest) {
+		return failRestore(accountlink.ReasonUnsafe, "the sealed manifest does not match the pinned archive")
+	}
 	if archive.Recipient == "" {
 		return failRestore(accountlink.ReasonInvalid, "the final backup is not encrypted, and a partner job's backups always are; it is not restored")
 	}
@@ -1355,6 +1517,15 @@ func holdingIn(archive backups.CatalogueArchive, v blueprint.Volume, definition 
 		"the sender's final backup holds more than one volume that could be %s; restore it from the Backups page", v.Name)
 }
 
+func verifiedRestoreSource(source *deploy.DraftSourceConfig, req appRequest) bool {
+	if source == nil || req.Definition == nil || !sameAsk(*source, req) || source.Kind != req.Source.Kind {
+		return false
+	}
+	expected, err := json.Marshal(req.Definition)
+	var frozen bytes.Buffer
+	return err == nil && json.Compact(&frozen, source.BlueprintDefinition) == nil && bytes.Equal(expected, frozen.Bytes())
+}
+
 // restoreDefine keeps the template and opens the project from it, committed
 // without its first deployment, or a draft left for a person. Either way the
 // volumes it will mount are named. A project of the name the record did not
@@ -1378,7 +1549,7 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
 		// The project an earlier ask of this sender made stays named until
 		// this one says which it opened.
-		if named == 0 && r.Sender == st.Sender {
+		if st.Exact == nil && named == 0 && r.Sender == st.Sender {
 			named = r.ProjectID
 		}
 		*r = hubRestoreRecord{Sender: st.Sender, Command: c.ID, JobID: st.JobID, NotBefore: st.NotBefore,
@@ -1395,6 +1566,9 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	live, err := h.liveProject(ctx, st.Project)
 	if err != nil {
 		return err
+	}
+	if st.Exact != nil && live != 0 {
+		return failRestore(accountlink.ReasonUnsafe, "this project has appeared during verification")
 	}
 	if live == 0 {
 		// Nothing of this name is open to be read as nobody's: the name is
@@ -1436,7 +1610,7 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 		definition.ID = id
 		var opened openedApp
 		out, err := h.openApp(ctx, c, appRequest{
-			Name: st.Project, Definition: definition, Why: needsPerson(definition, nil), NoDeploy: true, Opened: &opened,
+			Name: st.Project, Definition: definition, Why: needsPerson(definition, nil), NoDeploy: true, Opened: &opened, Fresh: st.Exact != nil,
 			Naming: func(ctx context.Context) error {
 				if naming != nil {
 					return nil
@@ -1463,11 +1637,15 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 				"a project named %s was made on this server while the restore ran, and no restore made it; nothing was written to it", st.Project)
 		}
 		st.Draft, st.DraftID = nil, ""
+		if st.Exact != nil && (!out.Deployed || opened.PlanRevision <= 0) {
+			return failRestore(accountlink.ReasonUnsafe, "verified recovery requires a new committed project")
+		}
 		if !out.Deployed {
 			st.Draft = &hublink.AppOutcome{Path: out.Path, Why: out.Why}
 			st.DraftID = strings.TrimPrefix(out.Path, draftPath(""))
 		} else {
 			st.ProjectID, st.EnvironmentID = opened.ProjectID, opened.EnvironmentID
+			st.planRevision = opened.PlanRevision
 		}
 	}
 	if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
@@ -1480,11 +1658,14 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	if err != nil {
 		return err
 	}
+	if st.Exact != nil && len(mounts) != len(st.Volumes) {
+		return failRestore(accountlink.ReasonUnsafe, "the committed volume list differs from the verified template")
+	}
 	for i := range st.Volumes {
 		v := &st.Volumes[i]
 		v.Volume = deploy.BlueprintVolumeName(st.Project, id, v.Name)
 		source, mounted := mounts[v.Target]
-		if taken && !st.Restored && !mounted {
+		if (taken || (st.Exact != nil && st.Draft == nil)) && !st.Restored && !mounted {
 			// The project was taken as it is now, and it mounts nothing
 			// where this volume belongs: written anywhere else, the data
 			// would sit beside the app and the answer would still say
@@ -1492,6 +1673,9 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 			return failRestore(accountlink.ReasonInvalid,
 				"%s no longer mounts a volume at %s, where the moved app keeps %s; nothing was written. Delete %s on this server to restore it again, or choose another name",
 				st.Project, v.Target, v.Name, st.Project)
+		}
+		if st.Exact != nil && source != v.Volume {
+			return failRestore(accountlink.ReasonUnsafe, "the committed volume identity differs from the verified template")
 		}
 		if mounted && source != v.Volume {
 			// The committed plan is what the deployment mounts.
@@ -1544,6 +1728,11 @@ func (h *hubApps) madeByHub(ctx context.Context, projectID int64, actor string, 
 // written to its volumes; a draft a person committed is a project the record
 // does not hold.
 func (h *hubApps) mayRewrite(ctx context.Context, st *hubRestoreResume) (bool, error) {
+	if st.Exact == nil {
+		if err := h.checkSupervisedTarget(ctx, st.ProjectID, st.Project); err != nil {
+			return false, err
+		}
+	}
 	records, err := h.restoreRecords(ctx)
 	if err != nil {
 		return false, err
@@ -1572,6 +1761,11 @@ func (h *hubApps) mayRewrite(ctx context.Context, st *hubRestoreResume) (bool, e
 func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume) error {
 	d := h.restore
 	owner := restoreOwner(st.ProjectID, st.DraftID)
+	if st.Exact != nil {
+		// A 0.9.23 reader ignores the reservation and command label but
+		// refuses to empty a volume with a different owner on downgrade.
+		owner = "verified:" + owner
+	}
 	labels := map[string]string{restoreLabelSender: st.Sender, restoreLabelProject: st.Project, restoreLabelFor: owner}
 	rewritable, err := h.mayRewrite(ctx, st)
 	if err != nil {
@@ -1583,6 +1777,9 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 		vol, ok, err := d.volumes.Volume(ctx, v.Volume)
 		if err != nil {
 			return fmt.Errorf("volume %s could not be read: %w", v.Volume, err)
+		}
+		if st.Exact != nil && ok {
+			return failRestore(accountlink.ReasonUnsafe, "an existing volume cannot be replaced by a verified restore")
 		}
 		found[i], exists[i] = vol, ok
 		switch {
@@ -1611,6 +1808,18 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 				"%s is no longer what this restore made, so its volume %s is not made; nothing was written", st.Project, v.Volume)
 		}
 	}
+	if st.Exact != nil {
+		labels["io.just-dashboard.hub-restore.command"] = c.ID
+	}
+	verifyOwner := func(name, mountpoint string) error {
+		vol, ok, err := d.volumes.Volume(ctx, name)
+		if err != nil || !ok || vol.Mountpoint != mountpoint || vol.Users != 0 || vol.Options ||
+			vol.Labels["io.just-dashboard.hub-restore.command"] != c.ID || vol.Labels[restoreLabelFor] != owner ||
+			vol.Labels[restoreLabelSender] != st.Sender || vol.Labels[restoreLabelProject] != st.Project {
+			return failRestore(accountlink.ReasonUnsafe, "the new volume does not belong to this restore")
+		}
+		return nil
+	}
 	roots := map[string]string{}
 	run := int64(0)
 	var names []string
@@ -1620,6 +1829,13 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 			if mountpoint, err = d.volumes.CreateVolume(ctx, v.Volume, labels); err != nil {
 				return fmt.Errorf("volume %s could not be made: %w", v.Volume, err)
 			}
+		}
+		if st.Exact != nil {
+			// Docker may hand back an existing volume on a concurrent create.
+			if err := verifyOwner(v.Volume, mountpoint); err != nil {
+				return err
+			}
+			found[i].Mountpoint = mountpoint
 		}
 		// Held to the file roots before anything in it is removed.
 		resolved, err := d.resolve(mountpoint)
@@ -1644,9 +1860,22 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 	if len(roots) == 0 {
 		return nil
 	}
-	res, err := d.archives.RestoreSourcesInto(ctx, run, roots)
+	var res *backups.RestoreResult
+	if st.Exact != nil {
+		res, err = h.s.modules.backupRunner.RestoreMovedSourcesInto(ctx, run, roots, st.spare)
+	} else {
+		res, err = d.archives.RestoreSourcesInto(ctx, run, roots)
+	}
 	if err != nil {
 		return fmt.Errorf("%s could not be restored into %s: %w", st.Project, strings.Join(names, ", "), err)
+	}
+	if st.Exact != nil {
+		// A host-side volume change during the write invalidates promotion.
+		for i, v := range st.Volumes {
+			if err := verifyOwner(v.Volume, found[i].Mountpoint); err != nil {
+				return err
+			}
+		}
 	}
 	st.Bytes = res.Bytes
 	h.record(ctx, c, "backup.restore", fmt.Sprint(run), map[string]any{"volumes": names, "bytes": res.Bytes, "entries": res.Entries})
@@ -1672,8 +1901,19 @@ func emptyDir(dir string) error {
 // is live already, and waits for it.
 func (h *hubApps) restoreDeploy(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume, keep func() error) error {
 	runs := h.s.modules.deployRuns
+	revision := 0
+	if st.Exact != nil {
+		if !st.Promoting || !st.Restored || st.Drill || st.RunID != 0 || st.planRevision <= 0 {
+			return failRestore(accountlink.ReasonUnsafe, "verified deployment lacks a fresh commit")
+		}
+		revision = st.planRevision
+		ctx = deploy.WithHubRestore(ctx, c.ID, st.Project)
+	}
 	if st.RunID == 0 {
 		if _, err := runs.LiveRelease(ctx, st.EnvironmentID); err == nil {
+			if st.Exact != nil {
+				return failRestore(accountlink.ReasonUnsafe, "a release is already live")
+			}
 			return nil
 		} else if !errors.Is(err, deploy.ErrArtifactMissing) {
 			return err
@@ -1683,9 +1923,13 @@ func (h *hubApps) restoreDeploy(ctx context.Context, c accountlink.CommandContex
 			return err
 		}
 		run, err := h.s.enqueueNormalizedDeploymentAtSource(ctx, project, st.EnvironmentID, deploy.OperationDeploy, 0,
-			deploy.TriggerManual, c.Actor, "hub-"+c.ID, nil, "", "", 0)
+			deploy.TriggerManual, c.Actor, "hub-"+c.ID, nil, "", "", revision)
 		if err != nil {
 			return fmt.Errorf("%s is restored, but its first deployment could not be queued: %s; deploy it from its page", st.Project, deployRefusal(err))
+		}
+		if st.Exact != nil && (run.EnvironmentID != st.EnvironmentID || run.ProjectID != st.ProjectID || run.PlanRevision != revision ||
+			run.Operation != deploy.OperationDeploy || run.Actor != c.Actor || run.IdempotencyKey != "hub-"+c.ID) {
+			return failRestore(accountlink.ReasonUnsafe, "the deployment does not belong to the verified restore")
 		}
 		st.RunID = run.ID
 		if err := keep(); err != nil {
@@ -1703,6 +1947,13 @@ func (h *hubApps) restoreDeploy(ctx context.Context, c accountlink.CommandContex
 	}
 	if state != deploy.RunSucceeded {
 		return fmt.Errorf("%s is restored, but its first deployment ended %s; see its page", st.Project, state)
+	}
+	if st.Exact != nil {
+		live, err := runs.LiveRelease(ctx, st.EnvironmentID)
+		if err != nil || live.Release.RunID != st.RunID || live.Release.ProjectID != st.ProjectID || live.Release.EnvironmentID != st.EnvironmentID ||
+			live.Release.PlanRevision != revision || live.Release.State != "live" {
+			return failRestore(accountlink.ReasonUnsafe, "the live release does not match the verified restore")
+		}
 	}
 	return nil
 }

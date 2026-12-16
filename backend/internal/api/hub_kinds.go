@@ -35,6 +35,7 @@ func (s *Server) hubBackupJobs() func(context.Context) ([]hublink.BackupJobFact,
 		if err != nil {
 			return nil, err
 		}
+		own := s.archiveLink(ctx)
 		out := make([]hublink.BackupJobFact, 0, len(jobs))
 		for _, j := range jobs {
 			// An imported job is another server's record, never one of this
@@ -45,6 +46,11 @@ func (s *Server) hubBackupJobs() func(context.Context) ([]hublink.BackupJobFact,
 			f := hublink.BackupJobFact{
 				ID: j.ID, Target: string(j.TargetKind), Encrypted: j.Encrypt, Recovery: j.Recovery != nil,
 				Peer: j.Peer, SourceJobID: j.SourceJobID,
+			}
+			if own != "" {
+				if a := store.SentArchive(ctx, j); a != nil && a.Sender == own {
+					f.Archive = wireArchive(*a)
+				}
 			}
 			if n, ok, err := newestSuccessBytes(ctx, s.Store.DB, j.ID); err != nil {
 				return nil, err

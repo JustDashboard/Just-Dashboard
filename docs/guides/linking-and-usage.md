@@ -260,6 +260,12 @@ The hub leaves app secrets on their server.
 Everything the hub makes is in the audit log as `hub:<hub name>`: the template it kept, the draft, the project
 and its runs.
 
+**Checking recovery.** A Hub backup receipt identifies a finished job. It does not
+prove that a second server restored the data or that the app passed its health check.
+This release supports supervised moves. Verify the backup, check which server can still
+write and test the restored app before redirecting traffic. If a move is interrupted,
+check both servers before retrying or starting either copy.
+
 **Moving an app with its data.** When this server already keeps another's backups (backup partners, above), the
 hub can move one of that server's apps here with its data. This server puts a public key of its own in the
 folder it keeps for the other server; the other server encrypts its backup key to it and leaves the result in that

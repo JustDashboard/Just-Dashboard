@@ -134,6 +134,9 @@ type restorePlan struct {
 	// dirsOnly says every root's target is a directory, so a root entry
 	// that is anything else ends the restore.
 	dirsOnly bool
+	// Exact moves alone own both the staged and newly created volume roots.
+	// An ordinary restore must leave its chosen destination's metadata alone.
+	moveRoots bool
 	// maxEntries is the most entries a bounded restore writes; 0 is
 	// maxRestoreEntries.
 	maxEntries int
@@ -224,12 +227,26 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 	// Only what the plan writes counts against the bounds: an archive root
 	// it leaves in the archive takes no room and no entry.
 	placed := 0
+	var roots map[string]*tar.Header
+	if plan.moveRoots {
+		roots = make(map[string]*tar.Header)
+	}
 	for {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
 		hdr, err := tr.Next()
 		if err == io.EOF {
+			// Finish writing children before applying restrictive permissions
+			// or handing the directory over to the application's user.
+			for base, header := range roots {
+				if err := ctx.Err(); err != nil {
+					return res, err
+				}
+				if err := restoreMovedRoot(base, header); err != nil {
+					return res, err
+				}
+			}
 			return res, nil
 		}
 		if err != nil {
@@ -249,9 +266,15 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			}
 		}
 		if name == "." && hdr.Typeflag == tar.TypeDir {
-			// Keep the chosen directory's mode, but create a missing source
-			// root only when the archive actually restores it as a directory.
-			if err := safepath.Mkdir(base, 0o755); err != nil {
+			if plan.moveRoots {
+				if plan.roots[strings.TrimSuffix(hdr.Name, "/")] != base || roots[base] != nil {
+					return res, errors.New("invalid or repeated move volume root")
+				}
+				if err := os.Mkdir(base, 0o700); err != nil && !os.IsExist(err) {
+					return res, err
+				}
+				roots[base] = hdr
+			} else if err := safepath.Mkdir(base, 0o755); err != nil {
 				return res, err
 			}
 			res.Entries++

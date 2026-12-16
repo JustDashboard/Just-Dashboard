@@ -38,6 +38,9 @@ A verdict on how exposed the host is, and a list of everything that is not backe
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again
 - Backup partners through a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub): two of your servers keep each other's backups over the tailnet, each in an SFTP-only account the other cannot leave, always encrypted so the keeper cannot read them; with app moves also on, the hub can move an app to the server keeping its backups, data and all: the backup key goes encrypted over the partner link itself, so the hub never holds it
 
+A completed backup and an isolated application recovery test are different results.
+Moves remain supervised. See [recovery checks](../guides/linking-and-usage.md#connecting-to-just-hub).
+
 <a href="../readme/backups.png"><img src="../readme/backups.png" alt="Backups: how the jobs stand, every job, and what on the server no job covers"></a>
 
 <p align="center"><sub><b>Backups</b> — what is covered, and what is not</sub></p>

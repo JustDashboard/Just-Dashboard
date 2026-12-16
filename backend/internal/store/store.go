@@ -668,6 +668,21 @@ CREATE TABLE IF NOT EXISTS backup_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_backup_runs_job ON backup_runs(job_id, started_at DESC);
 
+-- Survives run retention and partner removal. An interrupted reservation
+-- cannot be reused for different bytes, even after command outbox expiry.
+CREATE TABLE IF NOT EXISTS backup_move_archives (
+  command_id TEXT PRIMARY KEY,
+  archive_id TEXT NOT NULL UNIQUE,
+  sender TEXT NOT NULL,
+  keeper TEXT NOT NULL,
+  job_id INTEGER NOT NULL,
+  run_id INTEGER NOT NULL,
+  project TEXT NOT NULL,
+  sha256 TEXT NOT NULL DEFAULT '',
+  binding TEXT NOT NULL DEFAULT '',
+  UNIQUE(sender, run_id)
+);
+
 CREATE TABLE IF NOT EXISTS backup_restore_tests (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id INTEGER NOT NULL REFERENCES backup_runs(id) ON DELETE CASCADE,
@@ -1734,7 +1749,7 @@ CREATE INDEX IF NOT EXISTS idx_stack_deployments_project
 // them in schema makes an upgrade fail before the ALTERs can add those columns
 // to a 0.6.6 deploy_runs table; a fresh database reaches the same final shape
 // through this second block.
-const postColumnSchema = `
+const postColumnSchema = hubRestoreSchema + `
 CREATE TRIGGER IF NOT EXISTS deploy_run_source_revision_immutable
 BEFORE UPDATE OF source_revision ON deploy_runs
 BEGIN

@@ -179,6 +179,14 @@ func TestLiveDeploymentRouteWakesOnNginx(t *testing.T) {
 		t.Skip("set JD_DEPLOY_LIVE=1 on a Docker host, as root")
 	}
 	root := liveNginx(t)
+	// The package's unit tests hide host nginx. Here the old listener can
+	// retire only once the private master's replacement workers are serving.
+	withListeners(t, ListListeners)
+	previous := readNginx
+	readNginx = func(ctx context.Context, s *Service, files []ConfigFile, master int32) *socketView {
+		return s.readNginxSockets(ctx, files, master)
+	}
+	t.Cleanup(func() { readNginx = previous })
 	// nginx's workers run as nobody under a root master, and read the pages,
 	// the password file and the socket from the test's own folder.
 	for dir := root; dir != "/tmp" && dir != "/"; dir = filepath.Dir(dir) {
@@ -191,7 +199,7 @@ func TestLiveDeploymentRouteWakesOnNginx(t *testing.T) {
 	defer hostexec.Command(context.Background(), "docker", "rm", "-f", app).Run()
 	waitPort(t, fmt.Sprintf("127.0.0.1:%d", appPort))
 
-	service := New(root, filepath.Join(root, "Caddyfile"))
+	service := New(root, filepath.Join(root, "Caddyfile")).WithWakeSocketDir(filepath.Join(root, "run"))
 	hash := fixtureBcrypt(t, "s3cret")
 	route := DeploymentRoute{
 		Name: "just-dashboard-env-71.conf", Domains: []string{"sleepy.example.test"},
@@ -215,6 +223,9 @@ func TestLiveDeploymentRouteWakesOnNginx(t *testing.T) {
 	_ = os.Chmod(service.authDir(), 0o755)
 	_ = os.Chmod(filepath.Join(service.authDir(), deploymentAuthFileName(route.Name)), 0o644)
 	spec := service.deploymentSpec(route)
+	// Start with the route as an older dashboard left it. The first wake
+	// after the move has only the new listener to ask.
+	spec.sleep.Socket = service.LegacyWakeSocket()
 	spec.AccessLog = false
 	if err := service.writeMissingPages(spec); err != nil {
 		t.Fatal(err)
@@ -241,6 +252,9 @@ func TestLiveDeploymentRouteWakesOnNginx(t *testing.T) {
 
 	// Stopped, no switch: the application not answering is woken.
 	sleepDocker(t, ctx, "stop", "-t", "1", app)
+	if err := service.MigrateNginxWake(ctx, route.Name); err != nil {
+		t.Fatal(err)
+	}
 	if a := sleepRequest(t, endpoint, "sleepy.example.test", http.MethodGet, "/first-after-sleep?x=1", "", signedIn...); a.status != 200 || !strings.Contains(a.body, "GET /first-after-sleep?x=1") {
 		t.Fatalf("the first request after sleep = %d %q", a.status, a.body)
 	}

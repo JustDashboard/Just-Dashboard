@@ -66,6 +66,7 @@ type Service struct {
 	// empty discovers the host's public one.
 	ingressContainer string
 	nginxDir         string
+	wakeSocketDir    string
 	caddyFile        string
 	// tailnetGateName and tailnetGateSource name the gate Caddy and its
 	// Caddyfile when they are not the dashboard's (tailnet_gate.go), which

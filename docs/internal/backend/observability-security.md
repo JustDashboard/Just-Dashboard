@@ -425,6 +425,31 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   live daemon end to end and a real channel's delivery (the readings and the delivery path are the ones
   the tests drive).
 
+### Server heartbeat
+
+An offline host cannot evaluate a rule or deliver a message. A separate monitor keeps the deadline and
+the Telegram or Slack connection. See the [operator steps](../../guides/administration.md#hear-when-the-server-goes-offline).
+The dashboard has no heartbeat destination by default. This signal is independent of account and Hub links.
+
+- `api/host_heartbeat.go` runs under `Server.keep` at startup and every minute. Enabling or replacing an
+  enabled URL wakes it immediately. It reads the sealed JSON setting `host_alerts.heartbeat` on each
+  attempt. A missing, invalid, unreadable or paused setting sends nothing. A change cancels the
+  previous request and discards any late result. The worker serializes sends and stops at shutdown.
+- The monitor receives an empty HTTPS GET on port 443 with a ten-second deadline. Each TCP attempt
+  has at most three seconds so a stalled first address leaves time for a fallback. The public-site
+  parser and numeric dialer used by Hub site checks reject special-use addresses, including mixed
+  DNS answers. TLS verification is mandatory. No environment proxy, redirects, cookies or response
+  content are used. Only a fixed error or numeric status can reach the UI.
+- `GET /system/alerts` includes `heartbeat` with configured and enabled flags, interval in seconds and
+  optional last attempt, success and error since restart or edit. No part of the URL is returned.
+  The three writes in `handlers_host_heartbeat.go` require `system.admin` and refuse Hub sessions.
+  Behind `destructive`, `PUT /system/alerts/heartbeat` takes `enabled` and a new `url` (omit to retain)
+  and `DELETE /system/alerts/heartbeat` clears it. `POST /system/alerts/heartbeat/test` sends a real
+  ping to an enabled check. A failed delivery sets the returned status's error and marks the audit
+  entry failed. Audit actions are `host.alerts.heartbeat.save`, `.delete` and `.test`.
+- `host_heartbeat_test.go` covers URL rules, the wire request, cancellation and replacement.
+  `handlers_host_heartbeat_test.go` checks authorization, sealed persistence and redaction.
+
 ## netsec: exposure and login history
 
 The Security overview's SSH reading says the riskiest fact about how a login reaches a shell, from the

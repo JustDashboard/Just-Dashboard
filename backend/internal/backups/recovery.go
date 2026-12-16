@@ -222,6 +222,7 @@ type RecoveryCheckRequest struct {
 	OwnerKey       string
 	Directory      string
 	Plan           RecoveryPlan
+	Move           bool
 }
 
 type RecoveryCheckResult struct {
@@ -374,7 +375,7 @@ func (t *RestoreTest) Release() { t.once.Do(t.r.restoreMu.Unlock) }
 // not start.
 func (t *RestoreTest) Run(ctx context.Context, phase func(string)) (*RestoreVerification, error) {
 	defer t.Release()
-	return t.r.verifyRestore(ctx, t.runID, t.trigger, phase)
+	return t.r.verifyRestore(ctx, t.runID, t.trigger, phase, nil)
 }
 
 // RestoreTestAfter is the first restore test of runID started by trigger whose
@@ -404,7 +405,13 @@ func (s *Store) RestoreTestAfter(ctx context.Context, runID, after int64, trigge
 	return nil, rows.Err()
 }
 
-func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string, phase func(string)) (record *RestoreVerification, returnedErr error) {
+// Version only the persisted move owner. Older releases use the stored key
+// verbatim to filter Docker and reject dots in workspace owners. They can
+// neither remove a move container nor discard the pending-create markers
+// after an empty listing. Aware cleanup uses the original nonce for both.
+const moveOwnerPrefix = "move.v1:"
+
+func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string, phase func(string), move *moveCheck) (record *RestoreVerification, returnedErr error) {
 	say := func(word string) {
 		if phase != nil {
 			phase(word)
@@ -441,6 +448,15 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if err != nil {
 		return nil, err
 	}
+	if move != nil {
+		if !move.spare.matches(run, file) {
+			return nil, errors.New("the adopted archive no longer matches the authenticated recovery manifest")
+		}
+		// An imported job can group several runs with different plans.
+		// Only the immutable plan bound to this run may be executed.
+		plan := *run.Manifest.Origin.Recovery
+		job.Recovery = &plan
+	}
 	if job.Recovery == nil {
 		return nil, errors.New("configure an application recovery check on this backup job first")
 	}
@@ -461,11 +477,15 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		return nil, err
 	}
 	ownerKey := rand.Text()
+	storedOwner := ownerKey
+	if move != nil {
+		storedOwner = moveOwnerPrefix + ownerKey
+	}
 	workspace := filepath.Join(r.stage, "restore-check-"+ownerKey)
 	record = &RestoreVerification{RunID: runID, State: "running", StartedAt: time.Now().UTC(), Trigger: trigger,
 		ArtifactDigest: run.Manifest.ArtifactDigest, ManifestDigest: recoveryDigest(run.Manifest),
 		PlanDigest: job.Recovery.Digest(), SchemaVersion: job.Recovery.SchemaVersion}
-	result, err := r.store.st.DB.ExecContext(ctx, `INSERT INTO backup_restore_tests(run_id,state,owner_key,workspace,record_json) VALUES(?,'running',?,?,?)`, runID, ownerKey, workspace, encodeJSON(record))
+	result, err := r.store.st.DB.ExecContext(ctx, `INSERT INTO backup_restore_tests(run_id,state,owner_key,workspace,record_json) VALUES(?,'running',?,?,?)`, runID, storedOwner, workspace, encodeJSON(record))
 	if err != nil {
 		return nil, err
 	}
@@ -546,9 +566,17 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		return record, err
 	}
-	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, restorePlan{
+	plan := restorePlan{
 		keepFree: func(next int64) error { return keepStagingRoom(directory, next, "unpacking the next file") },
-	})
+	}
+	if move != nil {
+		plan.moveRoots, plan.dirsOnly = true, true
+		plan.roots = make(map[string]string, len(move.spare.Targets))
+		for root := range move.spare.Targets {
+			plan.roots[root] = filepath.Join(directory, root)
+		}
+	}
+	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, plan)
 	if errors.Is(err, ErrNoSpace) {
 		record.NoSpace = true
 		record.Detail = "the restore test stopped: free space in the dashboard's staging folder ran low while unpacking"
@@ -563,10 +591,16 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		record.Detail = "the archive contains entries that could not be restored safely"
 		return record, errors.New(record.Detail)
 	}
+	if move != nil {
+		if err := verifyMovedFiles(ctx, archive, plan.roots, restored); err != nil {
+			return record, err
+		}
+	}
 	say("checking")
 	checkCtx, cancel := context.WithTimeout(ctx, time.Duration(job.Recovery.TimeoutSeconds)*time.Second)
 	defer cancel()
-	checked, err := r.recovery.CheckRecovery(checkCtx, RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery})
+	request := RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery, Move: move != nil}
+	checked, err := r.recovery.CheckRecovery(checkCtx, request)
 	record.ApplicationImage, record.OutputDigest = checked.ImageDigest, checked.OutputDigest
 	if err != nil {
 		// The check failing because Docker went away is not the backup
@@ -582,6 +616,13 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if !validSHA256(checked.ImageDigest) || checked.OutputDigest != job.Recovery.ExpectedOutputDigest {
 		record.Detail = "the restored application did not return the expected canary"
 		return record, errors.New(record.Detail)
+	}
+	if move != nil {
+		move.healthy, err = r.recovery.(SpareChecker).CheckSpare(checkCtx, request, move.spare, checked.ImageDigest)
+		if err != nil || move.healthy.IsZero() || checkCtx.Err() != nil {
+			record.Detail = "the isolated application did not pass its health check"
+			return record, errors.New(record.Detail)
+		}
 	}
 	verified = true
 	return record, nil
@@ -721,9 +762,10 @@ func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
 			continue
 		}
 		record.ID = item.id
-		cleanupErr := r.recovery.CleanupRecovery(ctx, item.id, item.key)
+		ownerKey := strings.TrimPrefix(item.key, moveOwnerPrefix)
+		cleanupErr := r.recovery.CleanupRecovery(ctx, item.id, ownerKey)
 		if cleanupErr == nil {
-			cleanupErr = removeRecoveryWorkspace(r.stage, item.workspace, item.key)
+			cleanupErr = removeRecoveryWorkspace(r.stage, item.workspace, ownerKey)
 		}
 		record.CleanupComplete = cleanupErr == nil
 		if item.state == "running" {

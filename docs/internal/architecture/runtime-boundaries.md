@@ -14,7 +14,7 @@ monitoring and managed database networks. Beside them: `storeHealth`, `selfConfi
 `certKeeper`, `accountLink`, `hubLink`, `usagePing`, `hostFiles`, `diagnostics` (`netdiag`), `blocks`,
 `tunnel` (`cftunnel`), `requests` (`accesslog`) with `requestHistory` (`requesthistory`, its 30 days
 in `requests.db`), `logDrains`, `secretStores`, the alert evaluators
-(`trafficAlerts`, `dbAlerts`, `hostAlerts`), `imageScans`, `githubApp` and `gameVersions`. The backup runner delegates native SQLite snapshots to
+(`trafficAlerts`, `dbAlerts`, `hostAlerts`), `hostHeartbeat`, `imageScans`, `githubApp` and `gameVersions`. The backup runner delegates native SQLite snapshots to
 Databases and disposable application checks to a Docker adapter; Backups owns their evidence and cleanup.
 
 **Every module is optional.** A host with no Docker socket, no systemd or no fail2ban serves everything
@@ -53,7 +53,7 @@ runs, so a program on `PATH` says nothing about the daemon or the manager behind
 `Server.Start(ctx)` is separate from `New` so failing to schedule background work is reported by `main`
 rather than swallowed in construction. It starts the metrics recorder (here, not lazily — its whole
 purpose is to have been running while nobody was looking), the database activity recorder, the repair
-of connections sealed under another master key (`database_stranded.go`), the Docker event log, the host alerts' pass once a minute (`hostAlerts.Start`, after both of those it reads), the network module's interface sampler and its daily blocklist refresh, the self-update
+of connections sealed under another master key (`database_stranded.go`), the Docker event log, the host alerts' pass once a minute (`hostAlerts.Start`, after both of those it reads), the independent off-host ping loop (`hostHeartbeat.run`, idle until enabled), the network module's interface sampler and its daily blocklist refresh, the self-update
 check, the backup scheduler, `selfupdate.Installer.Reconcile`,
 `selfcfg.Applier.Reconcile`, Remote Desktop's `Reconcile` (closing the history of sessions a restart cut
 off) and the Tailscale certificate keeper. It also starts the route history, database TLS renewal,

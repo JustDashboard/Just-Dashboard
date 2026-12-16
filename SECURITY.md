@@ -121,12 +121,24 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   publishes on its own tailnet name, or a deployment on the dashboard's own domain, are never sent it: browsers send
   a cookie to every port of its name, so the dashboard's proxy takes it out before the app sees the
   request. Upgrading signs nobody out.
+- **Sleep when idle** opens a Unix socket only while a live release can sleep or an app is asleep.
+  Host nginx uses `/run/just-dashboard/wake.sock` by default. Docker Caddy uses its own volume.
+  The socket allows local connections so an unprivileged worker can use it. The dashboard checks
+  the peer process name for nginx or Caddy. A wake can only start an app asleep by design, the
+  same action a visit to its domain triggers.
 - A container port bound to `127.0.0.1` stays on this server unless an administrator shares it on the
   tailnet from the Docker pages. A share is served by Tailscale on this server's tailnet name alone,
   never funnelled to the internet, is audited, and is withdrawn while the container it follows is not
   running, so its address never reaches a container that took the port after it. A deployment that asks
   for a password or admits only named people on its tailnet address is never shared, since a share
   reaches the container past that check.
+- The optional [server heartbeat](docs/guides/administration.md#hear-when-the-server-goes-offline)
+  sends an empty GET to the public HTTPS ping URL an administrator supplies. The monitor sees the
+  server's outgoing address and when each ping arrives. The dashboard seals the URL with the master
+  key and omits it from responses and the audit trail. Keep it secret because another sender could
+  mask an outage. Replace it at the monitor as well as in the dashboard if it leaks. Each connection
+  checks all resolved addresses before dialing, verifies TLS and follows no redirect. A hub session
+  cannot set, test or remove this heartbeat.
 - Linking to a just-dashboard.com account is optional and outbound only. A command from the site runs
   only if its signature verifies against the key pinned at link time and its kind is within the scope
   you chose; linking is a browser-session action for an administrator, or root at the terminal.
@@ -198,6 +210,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   only records dated after that activation. A rollback to 0.9.22 leaves the managed row without a
   usable destination, streams or credentials in that version. Before a planned downgrade, disconnect
   the drain in Hub to revoke the token and remove any remaining managed row in the dashboard.
+- Release builds refuse the experimental exact-archive recovery commands. A finished
+  backup receipt alone cannot attest to isolated restoration. Never install a
+  `hublinktest` build on a production server. That test profile can use a loopback
+  Hub to start a disposable application from a local image and restored volume copies.
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
   exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,

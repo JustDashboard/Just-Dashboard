@@ -86,6 +86,8 @@ func (s *Service) protocol2Extra(ctx context.Context, st accountlink.State, out 
 		size int
 	}
 	var pool []*shared
+	var jobs *shared
+	var apps appsValue
 	for _, k := range s.keys {
 		if !st.Scope.Includes(k.Scope) {
 			continue
@@ -109,6 +111,9 @@ func (s *Service) protocol2Extra(ctx context.Context, st accountlink.State, out 
 				p.v, p.cut = k.Bound(v)
 			}
 			pool = append(pool, p)
+			if k.Name == "jobs" {
+				jobs = p
+			}
 			continue
 		}
 		raw, err := json.Marshal(v)
@@ -116,6 +121,15 @@ func (s *Service) protocol2Extra(ctx context.Context, st accountlink.State, out 
 			return err
 		}
 		out[k.Name] = raw
+		if k.Name == "apps" {
+			apps = v.(appsValue)
+		}
+	}
+	// Count deferred results as omitted so Hub cannot infer a lost job.
+	if jobs != nil {
+		all := jobs.v.([]wireJob)
+		kept := slices.DeleteFunc(all, apps.deferDrill)
+		jobs.v, jobs.cut = kept, jobs.cut+len(all)-len(kept)
 	}
 	measure := func() int {
 		total := 0

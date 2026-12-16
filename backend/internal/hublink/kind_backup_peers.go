@@ -301,11 +301,12 @@ func hasDotDot(path string) bool {
 // BackupPeerFact is one entry of backupPeers: a sender this server keeps
 // backups for.
 type BackupPeerFact struct {
-	Sender      string `json:"sender"`
-	User        string `json:"user"`
-	Bytes       int64  `json:"bytes"`
-	Files       int64  `json:"files"`
-	LastWriteAt int64  `json:"lastWriteAt,omitempty"`
+	Archive     *MoveArchive `json:"archive,omitempty"`
+	Sender      string       `json:"sender"`
+	User        string       `json:"user"`
+	Bytes       int64        `json:"bytes"`
+	Files       int64        `json:"files"`
+	LastWriteAt int64        `json:"lastWriteAt,omitempty"`
 	// Partial says the folder's walk stopped at its bound: bytes and files
 	// are at least these.
 	Partial bool `json:"partial,omitempty"`
@@ -325,7 +326,7 @@ func backupPeersKey(h BackupPeersHost) HeartbeatKey {
 	return HeartbeatKey{
 		Name: "backupPeers", Scope: accountlink.ScopeOperate, Capability: capBackupsPartner,
 		More: "backupPeersMore", Halve: halveList[BackupPeerFact], Bound: boundBackupPeers,
-		Read: func(ctx context.Context, _ accountlink.State) (any, bool, error) {
+		Read: func(ctx context.Context, st accountlink.State) (any, bool, error) {
 			if h == nil {
 				return nil, false, nil
 			}
@@ -333,7 +334,13 @@ func backupPeersKey(h BackupPeersHost) HeartbeatKey {
 			if err != nil || !ok {
 				return nil, false, err
 			}
-			return keepBackupPeers(facts), true, nil
+			out := keepBackupPeers(facts)
+			for i, f := range out {
+				if a := f.Archive; a != nil && (a.Keeper != st.ServerID || a.Sender != f.Sender || !a.Valid()) {
+					out[i].Archive = nil
+				}
+			}
+			return out, true, nil
 		},
 	}
 }

@@ -116,6 +116,7 @@ services:
       JD_FILE_VERSIONS: ${JD_FILE_VERSIONS:-50}
       JD_FILE_VERSIONS_MB: ${JD_FILE_VERSIONS_MB:-512}
       JD_NGINX_DIR: ${JD_NGINX_DIR:-/etc/nginx}
+      JD_WAKE_SOCKET_DIR: ${JD_WAKE_SOCKET_DIR:-/run/just-dashboard}
       JD_CADDYFILE: ${JD_CADDYFILE:-/etc/caddy/Caddyfile}
       JD_INGRESS_CONTAINER: ${JD_INGRESS_CONTAINER:-}
       # Another ACME directory for deployment certificates, and the PEM bundle
@@ -186,6 +187,8 @@ services:
       - /var/lib/just-dashboard:/var/lib/just-dashboard
       - /var/backups/just-dashboard:/var/backups/just-dashboard
       - /run/systemd:/run/systemd
+      # Host nginx dials the literal path written into a sleeping route.
+      - "${JD_WAKE_SOCKET_DIR:-/run/just-dashboard}:${JD_WAKE_SOCKET_DIR:-/run/just-dashboard}"
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
 
   frontend:

@@ -181,9 +181,9 @@ func TestTheAppsKeyKeepsItsRulesAndItsSize(t *testing.T) {
 		})
 	}
 	facts = append(facts, AppFact{Name: "-bad", Copy: CopyOK, Data: DataNone})
-	v := keepApps(facts)
+	v := appsReading{value: keepApps(facts), catalogue: "0123456789abcdef"}.report(false, true)
 	raw, _ := json.Marshal(v)
-	if len(raw)+len(`,"catalogue":"0123456789abcdef"`) > 8<<10 {
+	if len(raw) > 8<<10 {
 		t.Fatalf("the key is %d bytes", len(raw))
 	}
 	if len(v.List)+v.More != len(facts) || v.List[0].Name != "app-000" {
@@ -620,5 +620,24 @@ func TestTheReadingAfterAChangeGivenUpStillGetsItsHeartbeat(t *testing.T) {
 	<-done
 	if got := kicks.Load(); got != 1 {
 		t.Fatalf("%d heartbeats were asked for after the reading that took its place", got)
+	}
+}
+
+func TestAppsBudgetOnlyCountsFieldsSent(t *testing.T) {
+	// With the catalogue, all 98 entries fit with eight bytes to spare.
+	// Even one unused drill field would push the release key over budget.
+	var facts []AppFact
+	for i := range 98 {
+		facts = append(facts, AppFact{Name: fmt.Sprintf("%027d", i), Copy: CopyOK, Data: DataNone})
+	}
+	r := appsReading{value: keepApps(facts), catalogue: "0123456789abcdef"}
+	r.value.AfterRestore, r.value.AfterInventory = ulid(1), ulid(2)
+	for _, exact := range []bool{false, true} {
+		v := r.report(exact, true)
+		raw, err := json.Marshal(v)
+		if err != nil || len(raw) > maxAppsBytes || len(v.List)+v.More != len(facts) || v.Catalogue != r.catalogue ||
+			v.AfterRestore != "" || v.AfterInventory != "" || (v.More > 0) != exact {
+			t.Fatalf("exact %v: %d bytes, %d listed, %d more, markers %q and %q, %v", exact, len(raw), len(v.List), v.More, v.AfterRestore, v.AfterInventory, err)
+		}
 	}
 }

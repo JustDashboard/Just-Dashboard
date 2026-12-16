@@ -59,7 +59,9 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 
 - Right-sizing from what each app actually used: the memory and CPU limits it should have, applied in one click
 - The container flags `docker run` has, per deployment: the user it runs as, a read-only root with writable paths in memory, ulimits, the container's own sysctls and NVIDIA GPUs
-- Sleep when idle: an app nobody visits is stopped, and the next visitor's request starts it and gets the page after a pause
+- Sleep when idle: an app nobody visits is stopped, and the next visitor's request starts it and gets the page after a pause.
+  The dashboard opens the wake socket only while a live release can sleep or an app is asleep.
+  On upgrade, host nginx routes move automatically to [the configured wake directory](../guides/configuration.md)
 - A maintenance page switched on at once, without a deploy, and the app's own error pages
 
 ## Domains and the edge

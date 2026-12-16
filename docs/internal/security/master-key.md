@@ -21,7 +21,8 @@ There is no list, and a list kept by hand would be wrong. What is known:
 - Most are a column of the store whose name ends in `_enc` or `_sealed` (about twenty distinct names
   over more tables).
 - Some are in a column named for something else, whole or as a field of a JSON document: the account
-  link's identity is the `value` of a `settings` row, and the backup archive key is `Identity` inside
+  link's identity and the host heartbeat configuration each fill the `value` of a `settings` row.
+  The backup archive key is `Identity` inside
   the JSON of another.
 - Some never rest: a passkey challenge is sealed and opened again within minutes.
 - Copies of the store hold them too: `JD_DATA_DIR/pre-update/vpsd-*.db` from each update, a store

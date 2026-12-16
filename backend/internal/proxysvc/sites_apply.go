@@ -933,6 +933,11 @@ func linkEnabled(link, target string) (func(), error) {
 		if existing == target {
 			return func() {}, nil
 		}
+		// Keep a relative link to the same file. Removing it even briefly
+		// could leave a serving site disabled after an interrupted save.
+		if resolved, err := filepath.EvalSymlinks(link); err == nil && resolved == target {
+			return func() {}, nil
+		}
 		previous = existing
 		if err := os.Remove(link); err != nil {
 			return nil, err
