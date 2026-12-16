@@ -33,6 +33,7 @@ type hubPeers struct {
 	keys   *backuppeers.SenderKeys
 	// connectMu keeps two connects for the same job from making two jobs.
 	connectMu sync.Mutex
+	archives  sync.Map // sender ID to *archiveSlot
 }
 
 // backupPeers is the host, made once; nil without backups (an agent).
@@ -291,13 +292,15 @@ func (h *hubPeers) PeersKept(ctx context.Context) ([]hublink.BackupPeerFact, boo
 	if err != nil {
 		return nil, false, err
 	}
+	own := h.s.archiveLink(ctx)
 	out := make([]hublink.BackupPeerFact, 0, len(list))
 	for _, k := range list {
 		if !k.Known {
 			return nil, false, nil
 		}
 		out = append(out, hublink.BackupPeerFact{
-			Sender: k.Sender, User: k.User, Bytes: k.Bytes, Files: k.Files, LastWriteAt: hublink.PeerTime(k.LastWriteAt),
+			Archive: h.keptArchive(ctx, own, k.Sender),
+			Sender:  k.Sender, User: k.User, Bytes: k.Bytes, Files: k.Files, LastWriteAt: hublink.PeerTime(k.LastWriteAt),
 			Partial: k.Partial, Paused: k.Paused,
 		})
 	}

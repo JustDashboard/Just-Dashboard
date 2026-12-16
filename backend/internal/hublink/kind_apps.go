@@ -213,9 +213,18 @@ func (s *Service) appsKinds(h AppsHost) []Kind {
 			Parse: argsWithin(maxArgs, parseProjectExport), LargeData: true, Target: exportTarget,
 			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 				a := v.(projectExportArgs)
+				host, supports := h.(exactAppsHost)
+				if a.Exact && (!supports || !c.Scope.Includes(accountlink.ScopeMaintain) || !host.ExactRecoverySupported(ctx, c.ServerID)) {
+					return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery is unavailable on this link")
+				}
 				t, err := h.ExportProject(ctx, c, a.Project, a.Environment, a.KeepDomain)
 				if err != nil {
 					return accountlink.Answer{}, err
+				}
+				if a.Exact {
+					if err := host.CheckExactTemplate(a.Project, t.Template); err != nil {
+						return accountlink.Answer{}, err
+					}
 				}
 				return exportAnswer(a, t)
 			},
@@ -297,6 +306,12 @@ func (s *Service) appsKinds(h AppsHost) []Kind {
 		}},
 	}
 	kinds = append(kinds, restoreKinds(h)...)
+	if _, ok := h.(exactAppsHost); ok {
+		kinds = append(kinds, Kind{Kind: accountlink.Kind{
+			Name: "project.inventory", Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
+			Parse: argsWithin(maxArgs, parseProjectInventory), Target: exportTarget, Run: s.requestInventory,
+		}})
+	}
 	for i := range kinds {
 		if readsAgain[kinds[i].Name] {
 			kinds[i].Run = s.apps.refreshAfter(kinds[i].Run)
@@ -317,6 +332,7 @@ func environments(n int) string {
 type projectExportArgs struct {
 	Project, Environment string
 	KeepDomain           bool
+	Exact                bool
 }
 
 type projectImportArgs struct{ Template, Name string }
@@ -382,9 +398,35 @@ func parseProjectOnly(a map[string]any) (any, error) {
 }
 
 func parseProjectExport(a map[string]any) (any, error) {
-	if err := onlyArgs(a, "project", "environment", "keepDomain"); err != nil {
+	keys := []string{"project", "environment", "keepDomain"}
+	exact, present := a["exactRecovery"]
+	if present {
+		if exact != true || a["keepDomain"] != true {
+			return nil, errors.New("exact recovery requires keepDomain and exactRecovery true")
+		}
+		keys = append(keys, "exactRecovery")
+	}
+	if err := onlyArgs(a, keys...); err != nil {
 		return nil, err
 	}
+	keep, ok := a["keepDomain"].(bool)
+	if !ok {
+		return nil, errors.New("keepDomain must be true or false")
+	}
+	return projectEnvironment(a, keep, present)
+}
+
+func parseProjectInventory(a map[string]any) (any, error) {
+	if err := onlyArgs(a, "project", "environment", "afterRestore"); err != nil {
+		return nil, err
+	}
+	if _, err := stringArg(a, "afterRestore", moveULID); err != nil {
+		return nil, err
+	}
+	return projectEnvironment(a, false, false)
+}
+
+func projectEnvironment(a map[string]any, keep, exact bool) (any, error) {
 	project, err := stringArg(a, "project", projectArgPattern)
 	if err != nil {
 		return nil, err
@@ -393,11 +435,7 @@ func parseProjectExport(a map[string]any) (any, error) {
 	if !ok || !textRule(env, 1, maxEnvironmentArg) {
 		return nil, fmt.Errorf("environment must be an environment's name, 1 to %d characters of plain text", maxEnvironmentArg)
 	}
-	keep, ok := a["keepDomain"].(bool)
-	if !ok {
-		return nil, errors.New("keepDomain must be true or false")
-	}
-	return projectExportArgs{Project: project, Environment: env, KeepDomain: keep}, nil
+	return projectExportArgs{Project: project, Environment: env, KeepDomain: keep, Exact: exact}, nil
 }
 
 func parseProjectImport(a map[string]any) (any, error) {
@@ -475,7 +513,13 @@ func exportAnswer(a projectExportArgs, t ProjectTemplate) (accountlink.Answer, e
 			a.Project, t.Secrets, MaxExportSecrets)
 	}
 	data := exportData(t.Template, t.Secrets)
-	if n := encodedSize(data); !TemplateFits(t.Template, t.Secrets) {
+	if a.Exact {
+		if t.Secrets != 0 {
+			return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonInvalid, "verified recovery cannot require secrets")
+		}
+		data["exactTemplateSha256"] = data["sha256"]
+	}
+	if n := encodedSize(data); len(t.Template) > maxTemplateArg || n > appsDataRoom {
 		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonTooLarge,
 			"the template of %s is %d KiB once encoded, and at most %d KiB travels through the hub; copy it with the Templates pages of the two dashboards",
 			a.Project, (n+1023)>>10, appsDataRoom>>10)

@@ -198,6 +198,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   only records dated after that activation. A rollback to 0.9.22 leaves the managed row without a
   usable destination, streams or credentials in that version. Before a planned downgrade, disconnect
   the drain in Hub to revoke the token and remove any remaining managed row in the dashboard.
+- Release builds refuse the experimental exact-archive recovery commands. A finished
+  backup receipt alone cannot attest to isolated restoration. Never install a
+  `hublinktest` build on a production server. That test profile can use a loopback
+  Hub to start a disposable application from a local image and restored volume copies.
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
   exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,

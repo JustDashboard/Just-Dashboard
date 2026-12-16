@@ -747,6 +747,38 @@ sends the person there, never the API's lower-case clause or its "sign in here";
 message made a sentence) and a link to `/login`, and the ticket is never sent twice. The page
 loads nothing: its style and mark are inline.
 
+## Testing exact archive recovery
+
+Production builds keep the normal supervised path. Only a `hublinktest` build on a
+maintain link to its exact `JD_HUB_LINK_TEST_ORIGIN` can enable the extension in
+[7.10.7](hub-link-protocol.md#7107-projectrestore-long). Use disposable data. Verify
+`apps.transfer`, `backups.partner`, the keeper clock, runtime limits, local pinned image
+and fresh post-drill inventory. Stop on failed cleanup or an uncertain writer.
+
+`hub_move_archive.go` joins sender and keeper evidence. `hub_apps_exact.go` reopens
+the receipt and matches the complete volume set before each restore. In the backup
+runner, `move_archive.go` reserves the pair and command, `move_send.go` signs the
+capture, and `move_receive.go` authenticates and rehashes the kept bytes. The
+`backup_move_archives` ledger remains after run pruning or pair removal, preventing
+a command from being rebound. A crash can leave unacknowledged files for inspection.
+The keeper may use its cached verification for the heartbeat only. Restore always
+rechecks the current files. The drill marker in `hub.apps.after-restore` is invalidated
+by the next restore or unlink.
+
+For exact moves and drills, `project.export` checks the exported bytes with the
+keeper's decoder and exact template rules before attesting their digest.
+After a successful drill the source receives a signed `project.inventory`
+request tied to the keeper's restore ID. Only a complete reading taken after
+that request can carry its ID in `apps.afterInventory`. The request survives
+restart in `hub.apps.after-inventory`. Unlink clears both inventory markers.
+
+A focused Docker check uses a temporary scratch image on a disposable Linux engine.
+From `backend/` with access to the local Docker socket, run
+`JD_MOVE_SPARE_DOCKER_LIVE=1 go test -count=1 -run '^TestLiveMoveSpare$' ./internal/dockerx`.
+It checks a read-only canary and both health outcomes without publishing a port.
+This check covers only the local Docker boundary. The two-server qualification also
+needs a real partner transfer, fault cases, a fresh source-writer report and cleanup.
+
 ## Verification
 
 Protocol 2's machinery is in `hublink/protocol2_test.go` (test kinds that answer with data, refuse or fail with each

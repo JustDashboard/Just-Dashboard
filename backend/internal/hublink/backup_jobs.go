@@ -14,7 +14,8 @@ import (
 
 // BackupJobFact is one entry of backupJobs.
 type BackupJobFact struct {
-	ID int64 `json:"id"`
+	Archive *MoveArchive `json:"archive,omitempty"`
+	ID      int64        `json:"id"`
 	// Target is local, s3, b2, sftp or rclone.
 	Target string `json:"target"`
 	// Encrypted: its archives are sealed with this server's archive key.
@@ -47,7 +48,7 @@ func backupJobsKey(src func(context.Context) ([]BackupJobFact, error)) Heartbeat
 	return HeartbeatKey{
 		Name: "backupJobs", Scope: accountlink.ScopeOperate, More: "backupJobsMore",
 		Halve: halveBackupJobs, Bound: boundBackupJobs,
-		Read: func(ctx context.Context, _ accountlink.State) (any, bool, error) {
+		Read: func(ctx context.Context, st accountlink.State) (any, bool, error) {
 			if src == nil {
 				return nil, false, nil
 			}
@@ -55,7 +56,14 @@ func backupJobsKey(src func(context.Context) ([]BackupJobFact, error)) Heartbeat
 			if err != nil {
 				return nil, false, err
 			}
-			return keepBackupJobs(facts), true, nil
+			out := keepBackupJobs(facts)
+			for i, f := range out {
+				if a := f.Archive; a != nil && (a.Sender != st.ServerID || a.JobID != f.ID || a.Keeper != f.Peer ||
+					!f.Encrypted || f.Target != "sftp" || !a.Valid()) {
+					out[i].Archive = nil
+				}
+			}
+			return out, true, nil
 		},
 	}
 }

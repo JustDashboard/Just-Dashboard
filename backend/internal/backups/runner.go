@@ -30,7 +30,8 @@ type Runner struct {
 	stage   string
 	log     *slog.Logger
 	mu      sync.Mutex
-	running map[int64]bool
+	running map[int64]string // job to keeper, empty for an ordinary destination
+	moving  map[string]bool
 	// Retention must reserve deletion atomically against new readers. A
 	// check-then-delete of a reference count still lets a restore race pruning.
 	artifactMu     sync.RWMutex
@@ -58,7 +59,7 @@ type Runner struct {
 func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {
 	return &Runner{
 		store: store, stage: stageDir, log: log,
-		running: map[int64]bool{}, made: time.Now(),
+		running: map[int64]string{}, moving: map[string]bool{}, made: time.Now(),
 	}
 }
 
@@ -102,7 +103,8 @@ func (r *Runner) beginRead() (func(), error) {
 func (r *Runner) IsRunning(jobID int64) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.running[jobID]
+	_, ok := r.running[jobID]
+	return ok
 }
 
 var ErrAlreadyRunning = fmt.Errorf("a run for this job is already in progress")
@@ -140,19 +142,6 @@ func (r *Runner) ExecuteForHub(ctx context.Context, jobID int64, serverID, comma
 }
 
 func (r *Runner) execute(ctx context.Context, jobID int64, trigger, serverID, commandID string) (*Run, error) {
-	r.mu.Lock()
-	if r.running[jobID] {
-		r.mu.Unlock()
-		return nil, ErrAlreadyRunning
-	}
-	r.running[jobID] = true
-	r.mu.Unlock()
-	defer func() {
-		r.mu.Lock()
-		delete(r.running, jobID)
-		r.mu.Unlock()
-	}()
-
 	job, err := r.store.Get(ctx, jobID)
 	if err != nil {
 		return nil, err
@@ -163,10 +152,20 @@ func (r *Runner) execute(ctx context.Context, jobID int64, trigger, serverID, co
 	if job.Peer != "" && !job.Encrypt {
 		return nil, ErrPartnerEncryption
 	}
+	release, err := r.reserveJob(job, false)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	runID, err := r.store.StartRun(ctx, jobID, trigger)
 	if err != nil {
 		return nil, err
 	}
+	return r.finishBackup(ctx, job, runID, serverID, commandID, nil)
+}
+
+func (r *Runner) finishBackup(ctx context.Context, job *Job, runID int64, serverID, commandID string, move *moveRun) (*Run, error) {
+	jobID := job.ID
 
 	// The supervisor keeps the server alive, so there may be no restart
 	// to settle this row. Let it report the fault after the row is safe.
@@ -182,7 +181,7 @@ func (r *Runner) execute(ctx context.Context, jobID int64, trigger, serverID, co
 	}()
 
 	var logBuf bytes.Buffer
-	artifact, size, manifest, err := r.performWithManifest(ctx, job, runID, &logBuf)
+	artifact, size, manifest, err := r.capture(ctx, job, runID, &logBuf, move)
 	status := StatusSuccess
 	if err != nil {
 		status = StatusFailed
@@ -267,6 +266,10 @@ func (r *Runner) appendRunLog(ctx context.Context, runID int64, note string) {
 }
 
 func (r *Runner) performWithManifest(ctx context.Context, job *Job, runID int64, logBuf *bytes.Buffer) (string, int64, *Manifest, error) {
+	return r.capture(ctx, job, runID, logBuf, nil)
+}
+
+func (r *Runner) capture(ctx context.Context, job *Job, runID int64, logBuf *bytes.Buffer, move *moveRun) (string, int64, *Manifest, error) {
 	if err := r.store.ValidatePaths(job); err != nil {
 		return "", 0, nil, err
 	}
@@ -295,6 +298,11 @@ func (r *Runner) performWithManifest(ctx context.Context, job *Job, runID int64,
 		return "", 0, nil, err
 	}
 	defer os.RemoveAll(stage)
+	if move != nil {
+		if err := move.beforeCapture(ctx, job, manifest); err != nil {
+			return "", 0, manifest, err
+		}
+	}
 	snapshots, snapshotEvidence, err := r.prepareSQLiteSnapshots(ctx, job, stage)
 	if err != nil {
 		return "", 0, manifest, err
@@ -314,6 +322,9 @@ func (r *Runner) performWithManifest(ctx context.Context, job *Job, runID int64,
 		seal = newArchiveSeal(identity)
 	}
 	name := artifactName(job, runID, time.Now())
+	if move != nil {
+		name = move.Archive.filename()
+	}
 	local := filepath.Join(stage, name)
 
 	// Dumps come first, while the engines can still answer; the pause covers
@@ -342,6 +353,13 @@ func (r *Runner) performWithManifest(ctx context.Context, job *Job, runID int64,
 	fmt.Fprintf(logBuf, "archived %d file(s), %d bytes\n", count, size)
 	if seal != nil {
 		fmt.Fprintf(logBuf, "encrypted with this server's backup key before leaving the server\n")
+	}
+
+	if move != nil {
+		if err := r.sendMove(ctx, job, move, manifest, seal, local); err != nil {
+			return "", 0, manifest, err
+		}
+		return remoteKey(job, name), size, manifest, nil
 	}
 
 	switch job.TargetKind {

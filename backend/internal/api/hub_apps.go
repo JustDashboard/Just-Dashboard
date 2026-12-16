@@ -421,6 +421,7 @@ type appRequest struct {
 	// when set, hears the project it made or found: project.restore writes
 	// the new project's volumes before anything starts on them.
 	NoDeploy bool
+	Fresh    bool // exact recovery never takes over a matching project or draft
 	Opened   *openedApp
 	// Naming, when set, is taken just before the commit, or before a project
 	// of the name found already opened is answered, and the caller lets it
@@ -459,6 +460,9 @@ func projectPath(id int64) string { return "/deploy/" + strconv.FormatInt(id, 10
 // same name and template, it answers what it answered before.
 func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req appRequest) (hublink.AppOutcome, error) {
 	if out, done, err := h.alreadyOpened(ctx, c, req); done || err != nil {
+		if done && req.Fresh {
+			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "this project or draft already exists")
+		}
 		return out, err
 	}
 	planning := h.s.modules.deployPlanning
@@ -947,6 +951,9 @@ func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandCont
 	// Asked again, it answers what it made and spends nothing more: it
 	// starts nothing new.
 	if out, done, err := h.alreadyOpened(ctx, c, req); done || err != nil {
+		if done && req.Fresh {
+			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "this project or draft already exists")
+		}
 		return out, err
 	}
 	if err := h.s.hubSpend(c); err != nil {

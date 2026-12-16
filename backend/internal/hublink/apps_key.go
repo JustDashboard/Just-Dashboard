@@ -87,9 +87,13 @@ type AppEnvironment struct {
 
 // appsValue is the key as it is sent.
 type appsValue struct {
-	List      []appEntry `json:"list"`
-	More      int        `json:"more"`
-	Catalogue string     `json:"catalogue,omitempty"`
+	List           []appEntry `json:"list"`
+	More           int        `json:"more"`
+	Catalogue      string     `json:"catalogue,omitempty"`
+	ExactRecovery  bool       `json:"exactRecovery,omitempty"`
+	AfterRestore   string     `json:"afterRestore,omitempty"`
+	AfterInventory string     `json:"afterInventory,omitempty"`
+	Incomplete     bool       `json:"incomplete,omitempty"`
 }
 
 type appEntry struct {
@@ -116,8 +120,10 @@ type appsReport struct {
 	// kick asks the link for a heartbeat now.
 	kick func()
 
-	mu     sync.Mutex
-	last   *appsReading
+	mu   sync.Mutex
+	last *appsReading
+	// marker identifies the barrier crossed before this or a later reading.
+	marker appsMarkers
 	at     time.Time
 	failed bool
 	// reading is true while a reading runs; again asks for one more after
@@ -161,7 +167,7 @@ func newAppsReport(h AppsHost, kick func()) *appsReport {
 func (s *Service) appsKey() HeartbeatKey {
 	return HeartbeatKey{
 		Name: "apps", Scope: accountlink.ScopeOperate,
-		Read: func(ctx context.Context, _ accountlink.State) (any, bool, error) {
+		Read: func(ctx context.Context, st accountlink.State) (any, bool, error) {
 			if s.apps == nil {
 				return nil, false, nil
 			}
@@ -176,11 +182,36 @@ func (s *Service) appsKey() HeartbeatKey {
 			if !transfer && !deploys {
 				return nil, false, nil
 			}
+			host, supports := s.apps.host.(exactAppsHost)
+			exact := transfer && st.Scope.Includes(accountlink.ScopeMaintain) && supports && host.ExactRecoverySupported(ctx, st.ServerID)
+			var marker appsMarkers
+			if exact {
+				if marker.restore, err = s.appsMarker(ctx, st.ServerID, afterRestoreKey); err != nil {
+					return nil, false, err
+				}
+				if marker.inventory, err = s.appsMarker(ctx, st.ServerID, afterInventoryKey); err != nil {
+					return nil, false, err
+				}
+				if marker != (appsMarkers{}) {
+					// A pending request or a restart needs a new sample before
+					// its marker may be returned on a signed heartbeat.
+					if err := s.apps.ensureReading(ctx, marker); err != nil {
+						return nil, false, err
+					}
+				}
+			}
 			r, ok := s.apps.get()
 			if !ok {
 				return nil, false, nil
 			}
 			v := r.value
+			v.ExactRecovery = exact
+			if !exact {
+				v.Incomplete = false
+			}
+			if v.AfterRestore != marker.restore || v.AfterInventory != marker.inventory || v.More != 0 || v.Incomplete {
+				v.AfterRestore, v.AfterInventory = "", ""
+			}
 			if deploys {
 				v.Catalogue = r.catalogue
 			}
@@ -277,6 +308,7 @@ func (a *appsReport) store(at time.Time, r *appsReading, err error) {
 		a.last = nil
 		return
 	}
+	r.value.AfterRestore, r.value.AfterInventory = a.marker.restore, a.marker.inventory
 	a.last = r
 }
 
@@ -342,11 +374,13 @@ func keepApps(facts []AppFact) appsValue {
 			out.More++
 			continue
 		}
+		if len(f.Environments) != len(e.Environments) {
+			out.Incomplete = true
+		}
 		out.List = append(out.List, e)
 	}
-	// The catalogue's hash is 16 characters and goes in after this: leave
-	// room for it whether or not it is sent.
-	room := maxAppsBytes - len(`,"catalogue":"0123456789abcdef"`)
+	// Allow for the optional fields added when a heartbeat is signed.
+	room := maxAppsBytes - len(`,"catalogue":"0123456789abcdef","exactRecovery":true,"afterRestore":"01JBNP65KQMEA7NCZBKGXQXS33","afterInventory":"01JBNP65KQMEA7NCZBKGXQXS34"`)
 	for len(out.List) > 0 {
 		raw, _ := json.Marshal(out)
 		if len(raw) <= room {

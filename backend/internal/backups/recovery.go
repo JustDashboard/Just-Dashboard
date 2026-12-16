@@ -222,6 +222,7 @@ type RecoveryCheckRequest struct {
 	OwnerKey       string
 	Directory      string
 	Plan           RecoveryPlan
+	Move           bool
 }
 
 type RecoveryCheckResult struct {
@@ -374,7 +375,7 @@ func (t *RestoreTest) Release() { t.once.Do(t.r.restoreMu.Unlock) }
 // not start.
 func (t *RestoreTest) Run(ctx context.Context, phase func(string)) (*RestoreVerification, error) {
 	defer t.Release()
-	return t.r.verifyRestore(ctx, t.runID, t.trigger, phase)
+	return t.r.verifyRestore(ctx, t.runID, t.trigger, phase, nil)
 }
 
 // RestoreTestAfter is the first restore test of runID started by trigger whose
@@ -404,7 +405,7 @@ func (s *Store) RestoreTestAfter(ctx context.Context, runID, after int64, trigge
 	return nil, rows.Err()
 }
 
-func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string, phase func(string)) (record *RestoreVerification, returnedErr error) {
+func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string, phase func(string), move *moveCheck) (record *RestoreVerification, returnedErr error) {
 	say := func(word string) {
 		if phase != nil {
 			phase(word)
@@ -440,6 +441,15 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	job, err := r.store.Get(ctx, run.JobID)
 	if err != nil {
 		return nil, err
+	}
+	if move != nil {
+		if !move.spare.matches(run, file) {
+			return nil, errors.New("the adopted archive no longer matches the authenticated recovery manifest")
+		}
+		// An imported job can group several runs with different plans.
+		// Only the immutable plan bound to this run may be executed.
+		plan := *run.Manifest.Origin.Recovery
+		job.Recovery = &plan
 	}
 	if job.Recovery == nil {
 		return nil, errors.New("configure an application recovery check on this backup job first")
@@ -563,10 +573,20 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		record.Detail = "the archive contains entries that could not be restored safely"
 		return record, errors.New(record.Detail)
 	}
+	if move != nil {
+		roots := make(map[string]string, len(move.spare.Targets))
+		for root := range move.spare.Targets {
+			roots[root] = filepath.Join(directory, root)
+		}
+		if err := verifyMovedFiles(ctx, archive, roots, restored); err != nil {
+			return record, err
+		}
+	}
 	say("checking")
 	checkCtx, cancel := context.WithTimeout(ctx, time.Duration(job.Recovery.TimeoutSeconds)*time.Second)
 	defer cancel()
-	checked, err := r.recovery.CheckRecovery(checkCtx, RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery})
+	request := RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery, Move: move != nil}
+	checked, err := r.recovery.CheckRecovery(checkCtx, request)
 	record.ApplicationImage, record.OutputDigest = checked.ImageDigest, checked.OutputDigest
 	if err != nil {
 		// The check failing because Docker went away is not the backup
@@ -582,6 +602,13 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if !validSHA256(checked.ImageDigest) || checked.OutputDigest != job.Recovery.ExpectedOutputDigest {
 		record.Detail = "the restored application did not return the expected canary"
 		return record, errors.New(record.Detail)
+	}
+	if move != nil {
+		move.healthy, err = r.recovery.(SpareChecker).CheckSpare(checkCtx, request, move.spare, checked.ImageDigest)
+		if err != nil || move.healthy.IsZero() || checkCtx.Err() != nil {
+			record.Detail = "the isolated application did not pass its health check"
+			return record, errors.New(record.Detail)
+		}
 	}
 	verified = true
 	return record, nil

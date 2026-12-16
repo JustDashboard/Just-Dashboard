@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
@@ -88,7 +90,7 @@ func (o *backupRecoveryChecker) CheckRecovery(ctx context.Context, request backu
 		{Name: "io.just-dashboard.restore-check", Value: strconv.FormatInt(request.VerificationID, 10)},
 		{Name: "io.just-dashboard.restore-owner", Value: request.OwnerKey},
 	}
-	created, err := o.server.modules.docker.Create(ctx, dockerx.ContainerSpec{
+	spec := dockerx.ContainerSpec{
 		Name:  fmt.Sprintf("jd-restore-%d-%s", request.VerificationID, strings.ToLower(request.OwnerKey[:12])),
 		Image: image.ID, Entrypoint: []string{request.Plan.Command[0]}, Command: request.Plan.Command[1:],
 		NetworkMode: "none", Mounts: []dockerx.MountSpec{{Type: "bind", Source: directory, Target: "/restore"}},
@@ -96,12 +98,25 @@ func (o *backupRecoveryChecker) CheckRecovery(ctx context.Context, request backu
 		Labels: labels, RestartPolicy: "no", Logging: dockerx.CappedLogging(),
 		Limits: dockerx.ResourceLimits{MemoryMB: 512, MemorySwapMB: 512, CPUs: 1, PidsLimit: 128},
 		Start:  true,
-	}, nil)
+	}
+	var id string
+	if request.Move {
+		spec.Mounts[0].ReadOnly = true
+		spec.Health = &dockerx.HealthSpec{Disable: true}
+		spec.NoNewPrivileges, spec.ReadOnly, spec.CapDrop = true, true, []string{"ALL"}
+		id, err = o.server.modules.docker.StartMoveSpare(ctx, spec, true)
+	} else {
+		var created *dockerx.CreateResult
+		created, err = o.server.modules.docker.Create(ctx, spec, nil)
+		if err == nil {
+			id = created.ID
+		}
+	}
 	o.record(ctx, "backup.restore.check.start", request.VerificationID, err)
 	if err != nil {
 		return result, errors.New("the isolated recovery application could not start")
 	}
-	output, err := o.server.modules.docker.CompletedCommandOutput(ctx, created.ID)
+	output, err := o.server.modules.docker.CompletedCommandOutput(ctx, id)
 	if err != nil {
 		return result, err
 	}
@@ -145,10 +160,53 @@ func (o *backupRecoveryChecker) CleanupRecovery(ctx context.Context, id int64, o
 			return err
 		}
 	}
+	remaining, err := o.server.modules.docker.ListContainersWithLabels(ctx, labels)
+	if err != nil || len(remaining) != 0 {
+		return errors.New("unable to prove recovery container cleanup")
+	}
 	return nil
 }
 
 func (o *backupRecoveryChecker) record(ctx context.Context, action string, id int64, err error) {
 	detail, _ := json.Marshal(map[string]any{"verificationId": id})
 	o.server.Audit.Record(ctx, audit.Entry{Actor: "system", Action: action, Target: strconv.FormatInt(id, 10), Success: err == nil, Detail: string(detail)})
+}
+
+// CheckSpare starts the actual application, after its read-only checker.
+// No deployment engine, proxy, public addresses, or production mounts are
+// involved. Only the private copies under this test's workspace are writable.
+func (o *backupRecoveryChecker) CheckSpare(ctx context.Context, r backups.RecoveryCheckRequest, spare backups.MoveSpare, imageID string) (time.Time, error) {
+	docker := o.server.modules.docker
+	root := filepath.Join(o.server.Cfg.DataDir, "staging", "restore-check-"+r.OwnerKey, "data")
+	if docker == nil || !r.Move || len(r.OwnerKey) < 12 || strings.ContainsAny(r.OwnerKey, "/\\.\x00") ||
+		r.Directory != root || spare.Image != r.Plan.Image || len(spare.Targets) == 0 {
+		return time.Time{}, backups.ErrRecoveryUnavailable
+	}
+	spec := dockerx.ContainerSpec{
+		Name:  fmt.Sprintf("jd-spare-%d-%s", r.VerificationID, strings.ToLower(r.OwnerKey[:12])),
+		Image: imageID, Command: spare.Command, NetworkMode: "none", NoNewPrivileges: true, CapDrop: []string{"ALL"},
+		Labels: []dockerx.LabelSpec{{Name: "io.just-dashboard.restore-check", Value: strconv.FormatInt(r.VerificationID, 10)},
+			{Name: "io.just-dashboard.restore-owner", Value: r.OwnerKey}},
+		RestartPolicy: "no", Logging: dockerx.LogConfig{Driver: "none"},
+		Limits: dockerx.ResourceLimits{MemoryMB: 512, MemorySwapMB: 512, CPUs: 1, PidsLimit: 128},
+	}
+	resolver := files.New([]string{root})
+	for key, target := range spare.Targets {
+		want := filepath.Join(root, key)
+		dir, err := resolver.Resolve(want)
+		if err != nil || dir != want || filepath.Dir(dir) != root {
+			return time.Time{}, errors.New("invalid recovery volume")
+		}
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return time.Time{}, errors.New("missing recovery volume")
+		}
+		spec.Mounts = append(spec.Mounts, dockerx.MountSpec{Type: "bind", Source: dir, Target: target})
+	}
+	id, err := docker.StartMoveSpare(ctx, spec, false)
+	o.record(ctx, "backup.restore.spare.start", r.VerificationID, err)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return docker.WaitMoveHealth(ctx, id)
 }
