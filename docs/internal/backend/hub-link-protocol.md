@@ -317,7 +317,9 @@ JSON string literals with only `"`, `\` and control characters escaped (`\b \f \
 in lowercase hex), no HTML escaping, integers in plain decimal, `true` and `false`, nested objects canonical
 too. An empty object is `{}`.
 
-The arguments may only hold objects, strings, integers and booleans. An array, `null`, a fraction, an exponent,
+Arguments hold objects, strings, integers and booleans. There is one ordered array in the signed format,
+`"streams":["output","requests"]` beside `endpoint` and `token` in the three-field top-level object of
+[`logs.drain.set`](#deployment-log-drain). Any other array, `null`, a fraction, an exponent,
 `1.0`, an integer outside ±(2^53 − 1), a non-object at the top, trailing content and nesting deeper than five
 objects are refused before canonicalisation (`accountlink.decodeArgs`). This keeps every implementation's
 bytes identical.
@@ -816,9 +818,10 @@ out.
 kind added later, is sent with `kind` and `since` only. At every scope a `reading` that is not
 `^(exit )?[0-9]{1,3}(\.[0-9]{1,2})?%?$` is dropped.
 
-**Never sent, at any scope:** `.env` contents, `JD_ALLOWED_CIDRS`, dashboard accounts (except the opt-in grants
+**The heartbeat excludes these at every scope** — `.env` contents, `JD_ALLOWED_CIDRS`, dashboard accounts (except the opt-in grants
 in `signIn`, section 9.3; `signins` is counts only, with no account, address or device), API keys, file paths beyond mount points, logs, alert messages, connection strings,
-deployment variables, backup credentials.
+deployment variables, backup credentials. An opt-in [deployment log drain](#deployment-log-drain)
+sends records separately from the heartbeat.
 
 ### 5.2 Size
 
@@ -1081,6 +1084,7 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 | `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
 | `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9.3 |
+| `logs.drain.set`, `logs.drain.remove` | `logs.drain` | operate | no | [Deployment log drain](#deployment-log-drain) |
 | `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
 | `project.export`, `project.import`, `project.stop`, `project.start`, `backup.key.recipient` | `apps.transfer` | operate (`project.export`) or maintain | no | 7.10.1 to 7.10.3, 7.10.6 |
 | `backup.key.seal`, `project.restore` | `apps.transfer` | maintain | `project.restore` | 7.10.6, 7.10.7 |
@@ -1236,6 +1240,7 @@ assistant. Each switch carries an honest sentence: what someone who took over th
 | `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
 | `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
 | `apps.transfer` | Copy or move apps between this server and others | Stop and start an app. Import an app's definition here, which runs the images the definition names, chosen by the hub. Have this server's archive key handed, encrypted, to a server it already sends its backups to, over their own link: with `backups.partner` also on and a machine of its own on the tailnet, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it. Which app's data a restore takes is the hub's word (the template names it) and the app it runs in is the hub's choice of image, so with the switch on at both ends, any volume that one server backs up to the other can be restored on the other into a container of the hub's choosing |
+| `logs.drain` | Send this server's deployment logs to the hub | Collect output and HTTP request records for every deployment, including any secrets applications log |
 | `apps.deploy` | Deploy apps from the catalogue | Start any app of the catalogue this dashboard carries |
 
 The table is closed and its words are the code's (`hublink/capabilities.go`); the switch's words are what a
@@ -1265,8 +1270,8 @@ The kinds of 7.1 are the engine's and run on both links. A kind of protocol 2 is
 link's build assembles them from its features (`hublink/kinds.go`, `registry`) and hands them to the engine in its
 options; the account link is given none, so a command of protocol 2 that just-dashboard.com signs, however
 correctly, is refused at step 10 with "the kind "…" is not one this dashboard runs" and audited
-`account.command.invalid`. A kind of protocol 2 is audited `hub.command.<kind>`, its target whatever the kind
-names. It runs under the 10-minute limit of 7.2, as `hub:<hub name>`, and spends the destructive budget under
+`account.command.invalid`. The default audit action is `hub.command.<kind>`, with the kind's own target
+and the exceptions in 8.7. Each kind runs under the 10-minute limit of 7.2, as `hub:<hub name>`, and spends the destructive budget under
 that key where its section says so; a spent budget is `failed` with `budget`.
 
 ### 7.7 Jobs
@@ -1305,6 +1310,7 @@ not be read is absent ("not known"); an empty list says "none".
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
 | `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
+| `logDrain` | operate | While `logs.drain` is on | [Deployment log drain](#deployment-log-drain) |
 | `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
 | `apps` | operate | While `apps.transfer` or `apps.deploy` is on | 7.8.6 |
 
@@ -1507,6 +1513,28 @@ The move of such an app stops at its first step instead: `project.export` with `
 restore would refuse of its template (7.10.1), before anything is stopped. A wire change would be needed to say it
 in the key. An app listed with `data` `none` is not held to the restore's rule: the hub ends its move in
 `project.import`, which takes a Compose template as a copy does.
+
+### Deployment log drain
+
+Both commands require `operate` and `logs.drain`, spend the hub's destructive budget and finish inline.
+The server checks the link, scope and grant again in the transaction that changes the drain.
+
+- `logs.drain.set` takes exactly `{"endpoint":"https://<hub>/api/ingest/v1/logs","token":"jhl_…","streams":["output","requests"]}`.
+  The endpoint must equal the stored HTTPS origin followed by that literal path. A mismatch is
+  `refused` with `bad_args` in the error and `{"reason":"invalid"}` in data (7.3.2's closed vocabulary).
+  The token is `jhl_` followed by 32 bytes encoded as unpadded base64url. The dashboard seals
+  `Authorization: Bearer <token>` as the only header of an enabled HTTP drain named *Just Hub* for
+  every project. Repeating setup replaces that link's settings and re-enables the same drain.
+  A manual drain of the same name causes an `unsafe` refusal. Success returns `{"drain":<id>}`.
+- `logs.drain.remove` takes `{}` and returns `{"removed":true}` or `{"removed":false}` if absent.
+  It can only remove the linked hub's drain.
+- The optional heartbeat key `logDrain` carries `{"set":true,"lastSuccessAt":<Unix seconds>,"lastError":<string>}`.
+  Missing status values are `null`. A paused drain still counts as set. With no managed drain the
+  server reports `false` and two nulls. No header or destination response text is reported.
+
+Turning the switch off stops both commands and omits the heartbeat key. A configured drain keeps
+sending over the link's pinned transport until paused, removed or disconnected. See
+[delivery and unlink](../deployments/log-drains.md#the-linked-hubs-drain).
 
 ### 7.9 The kinds of hub 0.6
 
@@ -2024,7 +2052,7 @@ run, one a restart cut short).
 
 Copying, moving and deploying apps: issue #668, built in `hublink/kind_apps.go` (the wire) and
 `api/hub_apps.go`, `api/hub_apps_stop.go` (the work, on the deployment code the pages use). What may travel is
-fixed: **no secret passes through the hub**. A template leaves with its secret values left out, each one a secret
+fixed. **App secrets stay off the hub.** A template leaves with its secret values left out, each one a secret
 input that a person types on the receiving server's own dashboard. The only keys that pass through the hub are
 public halves. An archive key never does, not even sealed: a move hands it from one server to the other over the
 partner link they already back up over (7.10.6).
@@ -3055,11 +3083,12 @@ boolean spellings as `JD_ACCOUNT_LINK`. The test origin deliberately appears onl
 
 ### 8.7 Audit
 
-Every command, run or refused, writes `hub.command.<kind>`, or `hub.command.invalid` for a kind that is not one
-of section 7.1's, so a hub cannot choose the action name. Username and actor are `hub:<hub name>`, method
+Every command, run or refused, writes the action the build defines for its kind (normally
+`hub.command.<kind>`), or `hub.command.invalid` for an unknown kind. Username and actor are `hub:<hub name>`, method
 `LINK`, path `/api/hub/v1/commands`. The target is the container, the stack, `job:<id>`, the version or the
-policy. The detail holds the command id, kind, status, error, the `args` as sent (cut at 300 characters) and the
-`issuedBy` the hub states.
+policy. The detail holds the command id, kind, status, error and the `issuedBy` the hub states.
+It includes up to 300 characters of verified arguments. Unverified arguments are withheld.
+Both log drain commands omit arguments entirely, including on a refusal before signature verification.
 
 | Action | Written when | Actor |
 | --- | --- | --- |
@@ -3068,7 +3097,8 @@ policy. The detail holds the command id, kind, status, error, the `args` as sent
 | `hub.unlink` | A person disconnects (detail `hubNotified`), or the hub removed the server (`system`, with the reason) | The account, `root` / `cli`, or `system` |
 | `hub.link.node_recorded`, `hub.link.node_changed` | The hub node was recorded after connect, or a different machine answered at the hub's name and the link went idle (2.4). Detail: the old and new node id and name | `system` |
 | `hub.link.idle` | The connector set the link idle under the URL rule (2.2). Detail: the reason, and how many hub sessions were revoked | `system` |
-| `hub.command.<kind>`, `hub.command.invalid` | Every command, of 7.1 or of this link's protocol 2 kinds (7.6) | `hub:<hub name>` |
+| `hub.logdrain.set`, `hub.logdrain.remove` | Setting or removing the hub's drain, including refusals | `hub:<hub name>` |
+| `hub.command.<kind>`, `hub.command.invalid` | Other commands of 7.1 or of this link's protocol 2 kinds (7.6) | `hub:<hub name>` |
 | `deploy.template.import`, `deploy.draft.create`, `deploy.create`, `deploy.run.request` | A kind of 7.10 keeps a template, opens a draft, commits a project, or asks for a deploy, stop or start run: what the page writes for a person, with the command id in the detail | `hub:<hub name>` |
 | `hub.capability.on`, `hub.capability.off` | An administrator turns a capability of protocol 2 on or off (7.5). Target: its name. Detail: `changed` | The account |
 | `hub.update.auto` | The update policy installs a version | `system`, username `hub:<hub name>` |
@@ -3113,7 +3143,8 @@ The account link's loops, run as a second instance with the hub's prefix, table,
   link it describes is gone. A reply that arrives after a disconnect therefore cannot bring back the old hub's
   users, notices or fleet.
 - **Disconnect** (Settings or terminal): in one transaction, the link state, request, status, policy, policy
-  attempt, outcome and `hub.link.view` are deleted, and so are every sign-in grant and ticket record (section 9),
+  attempt, outcome, `hub.link.view`, capability grants and the hub's own log drain are deleted,
+  along with every sign-in grant and ticket record (section 9),
   and every hub session is revoked. Then, when the link may still send (switched on, not idle, the hub's machine
   checked), `POST /unlink`, signed, one attempt. The link is gone before the hub hears: the hub answers `410` to
   every request still in flight on it, the running dashboard's included when the terminal disconnects, and one
@@ -3719,7 +3750,7 @@ of 5.3: the dashboard's test, which holds the rules of the four fields as this t
   page, and here in 5.1. A field only the hub should see goes into the hub link's own keys (5.4), never the
   snapshot, which the account link sends to just-dashboard.com.
 - A new command kind is a new protocol version on both sides. Protocol 2 is the exception it set up: within it, a
-  kind of 7.9 or 7.10 is added by registering it in `hublink/kinds.go` behind one of 7.5's capabilities, with its
+  kind is added by registering it in `hublink/kinds.go` behind one of 7.5's capabilities, with its
   section here and its vectors under `protocol2`, and the hub sends it only to a dashboard whose heartbeat lists
   the capability. A new capability changes 7.5's closed table, here and in `hublink/capabilities.go`.
 - A key added to protocol 2's heartbeat goes in 7.8's table and `hublink/keys.go`'s registry; one that can grow

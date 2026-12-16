@@ -103,6 +103,24 @@ header may use plain http anywhere, because a collector on the local network sel
 credential; the page says that its records then cross the network unencrypted. Redirects are never
 followed. Endpoints may not carry user info or a fragment.
 
+## The linked hub's drain
+
+`deploy_log_drains.hub_server_id` defaults to the empty string for all manual and pre-existing drains.
+Only [the hub commands](../backend/hub-link-protocol.md#deployment-log-drain) can set it. Setup
+creates or replaces one enabled HTTP drain named *Just Hub* with every project's output and requests.
+A manual namesake is left alone. The API exposes only `hubManaged: true` for this ownership and
+rejects ordinary edits, so a local edit cannot forward the sealed bearer token somewhere else.
+An administrator can still send a test, pause, resume or remove the drain.
+
+`Manager.SetHubSender` supplies the link's transport at startup. Without it a managed drain never
+ships. Both batches and tests check that the same row and sealed credential still exist, then check the
+link, exact HTTPS ingest address, idle state and pinned tailnet machine. They ignore response bodies,
+headers and transport diagnostics, so the destination cannot echo a token into status. The switch
+controls both commands and the optional status report. Turning it off leaves delivery alone.
+Unlinking in either process deletes the managed row with the link. The dashboard reloads after a
+local commit and reconciles a terminal disconnect on its next tick. Queued deliveries check the
+database independently of that tick.
+
 ## Delivery
 
 `logdrain.Manager` is started with the server and runs one shipper per enabled drain, and one
@@ -144,10 +162,13 @@ sent one span (`GET /just-dashboard/test`) to `/v1/traces`; neither is counted a
 - `POST /deploy/log-drains`, `PUT /deploy/log-drains/{drain}`, `PUT …/{drain}/enabled`,
   `POST …/{drain}/test`, `DELETE …/{drain}` — `system.admin` with a session, audited as
   `deploy.log_drain.create`, `.update`, `.pause`/`.resume`, `.test` and `.delete`; no header value is
-  ever audited. A test the destination refused answers 502 `drain_unreachable` with its words.
+  ever audited. A refused test answers 502 `drain_unreachable` with the destination's words for a
+  manual drain or the HTTP status alone for the hub's.
 
 ## Verification
 
+- `hub_test.go` and `api/hub_log_drain_test.go` cover ownership, sealed header rotation, stale
+  batches, the shared transport, the admin controls and refusal to edit the hub's destination.
 - `logdrain_test.go`: validation and sealing (no value read back or stored in the clear, an edit
   keeping headers, an empty list clearing them, the plain-http rule), severity from JSON, pino,
   logfmt and leading words, each format's shape, the endpoint paths, and the manager end to end with

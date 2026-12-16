@@ -2777,7 +2777,8 @@ func (c *Client) LogDrainTest(ctx context.Context, drain int64, opts ...RequestO
 	return &out, nil
 }
 
-// LogDrainUpdate is PUT /deploy/log-drains/{drain}: update a log drain; headers left out are kept.
+// LogDrainUpdate is PUT /deploy/log-drains/{drain}: update a manual log drain. Headers left out
+// are kept. Just Hub manages its own drain.
 //
 // Only an interactive session may call it; no key reaches it.
 func (c *Client) LogDrainUpdate(ctx context.Context, drain int64, body LogdrainWrite, opts ...RequestOption) (*Drain, error) {

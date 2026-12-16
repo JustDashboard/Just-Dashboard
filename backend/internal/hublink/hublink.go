@@ -140,6 +140,7 @@ type Options struct {
 	SSH *SSHKeys
 	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
 	Patch        PatchHost
+	LogDrain     *LogDrainHost    // logs.drain.set and logs.drain.remove
 	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
 	// BackupPeers runs backup.peer.* and reads backupPeers
 	// (kind_backup_peers.go, protocol 7.9.3).
@@ -167,6 +168,8 @@ type Service struct {
 	tailnet    Tailnet
 	whois      tailnetgate.WhoIs
 	dial       *dialer
+	transport  http.RoundTripper
+	logDrain   *LogDrainHost
 	endpoint   func(context.Context) string
 	now        func() time.Time
 	audit      *audit.Logger
@@ -231,6 +234,8 @@ func New(o Options) *Service {
 	if client == nil {
 		client = newHTTPClient(s.dial)
 	}
+	s.transport = client.Transport
+	s.logDrain = o.LogDrain
 	p := profile
 	s.engine = accountlink.New(accountlink.Options{
 		Store: o.Store, Sealer: o.Sealer, Audit: o.Audit, Log: s.log, Enabled: o.Enabled,

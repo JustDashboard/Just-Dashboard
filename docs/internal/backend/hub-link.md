@@ -61,8 +61,8 @@ The hooks the hub link uses:
 | `Admit` | Before anything is sent on a stored link: an idle link sends nothing, the URL rule as it applies to a stored link, and the hub node check (both below). It replaces the account link's "still `JD_ACCOUNT_URL`" check everywhere that check ran (the top loop, the heartbeat, a manual sync, whether an unlink tells anyone) and also runs before every command poll and every result. Its refusals (an idle link) wrap `accountlink.ErrIdle` as well as `hublink.ErrURLRefused`; any other error is a check that failed this time, which the engine counts as a failed exchange. A manual sync (`SyncNow`) answers with a refusal and puts any other error on the status as a failed heartbeat. Hub sign-in asks `admitRule`, the same without the node check, on every use of a hub session |
 | `BeforePoll` | The hub node check before every poll of a pending request, in whichever process polls it. A `*RequestEndedError` ends the request as failed and nothing is sent |
 | `OnReply` | Decodes and checks `fleet`, `notices` and `signIn`, and returns the write the engine runs inside the heartbeat's own transaction, only while the link is still the one it was sent for: it caches them in `hub.link.view` and ends every sign-in grant whose hub user the reply no longer offers, and audits those ends once that transaction commits. A reply that does not decode strictly fails the heartbeat and nothing in it is used |
-| `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, `hub.link.capabilities` (every capability off), every sign-in grant and ticket record, and every hub session. What it returns runs after the commit (the audit entries) |
-| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs` and, while `backups.partner` is on, `backupPeers`, and at `maintain` while `ssh.keys` is on `ssh`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
+| `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, `hub.link.capabilities` (every capability off), the hub's log drain, every sign-in grant and ticket record, and every hub session. After commit the dashboard reloads the drains if needed and writes the audit entries |
+| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs` and the enabled features' `backupPeers`, `apps` and `logDrain`, and at `maintain` while `ssh.keys` is on `ssh`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
 
 ## Files
 
@@ -79,13 +79,14 @@ The hooks the hub link uses:
 | `redeem.go` | `Redeem`: section 9.7 from the switches to the session, and its `hub.signin` audit entry |
 | `signin.go` | Grants (`Allow`, `Revoke`, `Grants`), the heartbeat's `signIn`, the hub-session check auth asks on every use, and every link and switch event that ends grants or hub sessions |
 | `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature; a method, so a long kind can start its job on the `Service`), `BudgetSpent`, `ResultSent` |
-| `capabilities.go` | The closed table of seven capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
+| `capabilities.go` | The closed table of capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
 | `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, `SucceedAfterFailing`/`KeepAfterEnd`, settling and reconsidering at start, the heartbeat's `jobs` |
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
 | `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
+| `kind_log_drain.go` | The two `logs.drain.*` commands, `logDrain` status and the delivery checks shared with `logdrain/hub.go` via `api/hub_log_drain.go` |
 | `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
 | `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
 | `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
@@ -244,7 +245,8 @@ Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8
 with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines it:
 `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and `host.reboot`
 (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
-`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
+`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`), the `logs.drain.*`
+kinds with `logDrain` (`kind_log_drain.go`), and the kinds of hub 0.8 that are
 built (below, protocol 7.10, `kind_apps.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
@@ -279,6 +281,15 @@ undoes what was done. The route is in `agentExcludedRoutes`, so the assistant ne
 engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran". Then
 each kind's `Reconsider`, if it has one, looks at its jobs that ended `failed` and are still listed, and may give one
 its real end with `Job.SucceedAfterFailing` (`KeepAfterEnd` lets it mark a job as looked at).
+
+**Deployment logs.** The [wire contract](hub-link-protocol.md#deployment-log-drain) allows only
+the linked hub's HTTPS log ingest address and its fixed pair of streams. The command transaction
+checks the link id, link time, scope and switch again. The manager reloads after commit.
+`SendLogs` applies the link's admission checks even to a reused connection. A test or batch gets
+only an HTTP status back so a peer cannot echo a header into the page, heartbeat or audit.
+The switch controls setup, removal and status reporting. It can be turned off while the
+[drain](../deployments/log-drains.md#the-linked-hubs-drain) keeps delivering.
+`kind_log_drain_test.go` covers signed commands, status, refusals, the node pin and all unlink paths.
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
 the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
@@ -441,7 +452,7 @@ which calls what the deployment and backup pages call.
 
 ### Adding a kind
 
-A feature of hub 0.6 or 0.8 adds its own files and one line in each shared one:
+A protocol 2 feature adds its own files and one line in each shared one.
 
 1. `backend/internal/hublink/kind_<feature>.go`: a host interface, and a function returning its `[]Kind` from it
    (nil when the host is nil).
@@ -453,8 +464,8 @@ A feature of hub 0.6 or 0.8 adds its own files and one line in each shared one:
    grow, which puts it in the shared budget, and a `Bound` if its list has a bound of its own, so what is past it
    is counted in `More` too. A hub reads an entry missing from a cut list as unknown, not as gone, so cut last
    what a hub would act on (`backupJobs` keeps its partner jobs).
-5. Its section under protocol 7.9 or 7.10, its vectors under `protocol2` in the vectors file, and nothing on the
-   page: its capability's words and honest sentence are already in `capabilityTable`.
+5. Its section under protocol 7, its vectors under `protocol2` in the vectors file and, for a new switch,
+   its words and honest sentence in `capabilityTable`. Settings draws the switches from that table.
 
 The Go shapes a kind uses:
 
@@ -467,6 +478,8 @@ type Kind struct {
 	Parse      func(args map[string]any) (any, error)
 	Run        func(ctx context.Context, c CommandContext, args any) (Answer, error)
 	Target     func(args any) string // the audit target; nil leaves it empty
+	AuditAction string // optional build-defined action name
+	SensitiveArgs bool // omit arguments on every outcome
 	LargeData  bool                  // data may be 48 KiB
 }
 type Answer struct{ Output string; Data map[string]any }

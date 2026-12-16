@@ -156,7 +156,8 @@ const maxSafeInt = 1<<53 - 1
 var integerLiteral = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
 
 // decodeArgs reads a command's arguments into the small value set the protocol
-// allows: objects, strings, integers and booleans. Anything else — an array, a
+// allows: objects, strings, integers, booleans and the hub's fixed drain
+// stream pair. Anything else — an arbitrary array, a
 // null, a fraction, a number JavaScript could not hold — is an error, because
 // no implementation could be trusted to canonicalise it the same way.
 func decodeArgs(raw json.RawMessage) (map[string]any, error) {
@@ -191,6 +192,14 @@ func checkArgValue(v any, depth int) error {
 		for k, child := range t {
 			if !utf8.ValidString(k) {
 				return errors.New("an argument name is not valid UTF-8")
+			}
+			// Hub protocol 3.3 adds exactly this pair in this order, in
+			// the three-field drain object. No kind on the account link
+			// takes this shape.
+			if depth == 0 && k == "streams" && len(t) == 3 && t["endpoint"] != nil && t["token"] != nil {
+				if pair, ok := child.([]any); ok && len(pair) == 2 && pair[0] == "output" && pair[1] == "requests" {
+					continue
+				}
 			}
 			if err := checkArgValue(child, depth+1); err != nil {
 				return err
@@ -270,7 +279,7 @@ func writeCanonical(b *bytes.Buffer, v any) error {
 		}
 		b.WriteByte('}')
 	case []any:
-		// Arguments never hold an array (decodeArgs refuses one); data does.
+		// Result arrays and the hub drain's stream pair retain their order.
 		b.WriteByte('[')
 		for i, e := range t {
 			if i > 0 {

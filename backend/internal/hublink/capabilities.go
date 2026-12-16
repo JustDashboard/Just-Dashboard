@@ -70,6 +70,11 @@ var capabilityTable = []Capability{
 			"then read this server's backups.",
 	},
 	{
+		Name: "logs.drain", Words: "Send this server's deployment logs to the hub",
+		Honest: "The hub can collect every project's output and HTTP requests, including any secrets in them. " +
+			"Turning this off leaves the drain running. Pause or remove it in Deployments, Log drains, or disconnect the hub.",
+	},
+	{
 		Name: "apps.deploy", Words: "Deploy apps from the catalogue",
 		Honest: "The hub may start any app of the catalogue this dashboard carries, or of a template saved on " +
 			"this server. A secret it asks for is still typed only here.",

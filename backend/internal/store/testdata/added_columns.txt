@@ -49,6 +49,7 @@ deploy_git_watches baseline_revision
 deploy_git_watches policy_key
 deploy_git_watches reason
 deploy_image_scans reading
+deploy_log_drains hub_server_id
 deploy_log_drains trace_url
 deploy_notification_channels config_enc
 deploy_notification_channels kind

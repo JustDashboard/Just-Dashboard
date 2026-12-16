@@ -105,7 +105,9 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 - A request opened whole: who sent it, its address and query, the connection's TLS, every header the proxy logged with credentials withheld, and the log entry itself
 - Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks
 - Commit statuses and preview comments on GitHub, GitLab, Gitea and Forgejo
-- Log drains: container output and requests to OpenTelemetry, Grafana Loki or any JSON-lines endpoint, and every request as an OpenTelemetry span under the `traceparent` the ingress sends your app
+- Log drains send container output and requests to OpenTelemetry, Grafana Loki or a JSON-lines endpoint.
+  A [linked Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub) can set up its own drain with
+  your permission. OpenTelemetry can also receive every request as a span under the `traceparent` the ingress sends your app
 
 ## Automate it
 

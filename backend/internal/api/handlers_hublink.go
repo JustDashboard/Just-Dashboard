@@ -54,6 +54,7 @@ func (s *Server) initHubLink() {
 		Patch:      s.hubPatchHost(),
 
 		BackupVerify: s.hubBackupVerifyHost(),
+		LogDrain:     s.hubLogDrain(),
 		// Backup partners (7.9.3, hub_backup_peers.go).
 		BackupPeers: s.hubBackupPeers(),
 		Apps:        s.hubAppsHost(),

@@ -165,6 +165,40 @@ test("a failing drain says what the destination answered, and its verbs reach th
   expect(writes[1].body).toEqual({ enabled: false })
 })
 
+test("a managed drain keeps its controls except Edit, while a namesake stays editable", async ({
+  page,
+}) => {
+  const drains = [
+    {
+      ...healthy,
+      name: "Just Hub",
+      kind: "http",
+      endpoint: "https://hub.example/api/ingest/v1/logs",
+      streams: ["output", "requests"],
+      projects: [],
+      headerNames: ["Authorization"],
+      hubManaged: true,
+    },
+  ]
+  const writes = await withDrains(page, drains)
+  await page.goto("/deploy/drains")
+  const row = page.locator("[data-slot=choice-row]", { hasText: "Managed by Hub" })
+  await expect(row.getByRole("button", { name: "Edit Just Hub" })).toHaveCount(0)
+  await row.getByRole("button", { name: "Send test" }).click()
+  await expect(page.getByText("Just Hub took the test record")).toBeVisible()
+  await row.getByRole("button", { name: "Actions for Just Hub" }).click()
+  await expect(page.getByRole("menuitem", { name: "Pause" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Remove drain" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Edit drain" })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Pause" }).click()
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes[1].body).toEqual({ enabled: false })
+
+  drains[0].hubManaged = false
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Edit Just Hub" })).toBeVisible()
+})
+
 test("an edit keeps the sealed headers unless they are replaced, and a header never goes over plain http", async ({
   page,
 }) => {

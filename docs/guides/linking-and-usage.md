@@ -153,7 +153,7 @@ that has never been connected looks exactly as it always did.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
-testing that backups restore, or copying, moving and deploying apps. Each is a switch under **What the hub may
+testing that backups restore, collecting deployment logs, or copying, moving and deploying apps. Each is a switch under **What the hub may
 do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
@@ -169,6 +169,19 @@ writes, whether it is encrypted, how big its newest backup is and how its last r
 the hub asks for is the one **Verify restore** runs on the job's newest successful backup, and the run shows it
 as *Started by Just Hub*. It needs a recovery check on the job, and while another restore test runs here the hub
 is told the server is busy.
+
+**Sending deployment logs.** With a link at `operate` or higher, turn on *Send this server's deployment
+logs to the hub* in **Settings → Hub**. In the hub's Logs setup for this server, choose **Set it up for me**
+when offered. This creates the *Just Hub* drain for every project, including future ones. The hub receives
+application output and HTTP request records, which can include secrets an app prints. If a manual drain
+already uses that name, rename it before setup and check whether it is already sending the same logs.
+
+**Turning the switch off leaves the drain running.** It stops the hub from setting up or removing
+the drain and stops the status report. To stop delivery, open **Deployments → Log drains** and pause
+or remove the row marked *Managed by Hub*. New setup replaces that drain's token and resumes delivery.
+**Disconnect drain** in the hub revokes the token and asks this server to remove the drain while the
+switch is on. Disconnecting the hub itself removes its managed drain, even with the switch off.
+A drain you added by hand stays until you remove it.
 
 With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
@@ -219,9 +232,9 @@ While either switch is on, each report to the hub lists this server's projects: 
 domains, whether each could be copied, what data it keeps and which backup jobs cover it. Never a variable or a
 secret.
 
-Secrets never travel through the hub:
+The hub leaves app secrets on their server.
 
-- A copied definition leaves its secret values behind, and the hub can never send a secret value.
+- A copied definition leaves its secret values behind, and the hub cannot fill in an app's secrets.
 - When something only a person can give is missing (a secret, a required value, or a check that needs your
   decision), the project is not deployed. It waits as an unfinished setup on this server's **New project**
   page, under its oldest administrator, and the hub links to it. You finish it here.
