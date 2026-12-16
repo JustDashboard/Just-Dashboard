@@ -389,10 +389,12 @@ A change that weakens any of these has to say so explicitly.
    a host firewall rule that a published port's traffic does not meet
    ([databases](../backend/databases.md)).
    Scale to zero's wake ([sleep when idle](../deployments/scale-to-zero.md#the-wake-socket)) binds no
-   address at all: the proxy asks over a Unix socket beside host nginx's sites or inside the Docker Caddy
-   ingress's own `/config` volume, and the dashboard answers only a peer whose process is nginx or Caddy
-   (`SO_PEERCRED`). What it does — start an application asleep by design — is what any visitor's request
-   to the domain does.
+   network address. Only a sleep-enabled live release or an open sleep stretch needs the socket.
+   Host nginx reaches it under `JD_WAKE_SOCKET_DIR` (default `/run/just-dashboard`) and Docker Caddy
+   in its own `/config` volume. Until nginx has loaded a path change, the previous socket also serves
+   wakes. Local accounts can connect to the socket. The dashboard checks the peer process name
+   (`SO_PEERCRED` and `/proc`) for nginx or Caddy before answering. What it does — start an application
+   asleep by design — is what any visitor's request to the domain does.
    A Cloudflare Tunnel's connector binds nothing at all: cloudflared runs as the managed container
    `just-dashboard-cloudflared` (never a process on the host) with no published port, dials out to
    Cloudflare's edge, and reaches the proxy over a Docker network only it and the ingress share; its

@@ -40,7 +40,7 @@ func TestSleepingRouteOnNginx(t *testing.T) {
 		"        error_page 401 502 504 =503 /__jd/waking.html;\n",
 		"        error_page 403 500 = @jd_down;\n",
 		"    location @jd_down {\n        return 502;\n    }\n",
-		"        proxy_pass http://unix:/etc/nginx/jd-wake/wake.sock:/wake/just-dashboard-env-9.conf;\n",
+		"        proxy_pass http://unix:/run/just-dashboard/wake.sock:/wake/just-dashboard-env-9.conf;\n",
 		"        proxy_pass_request_headers off;\n",
 		"        proxy_read_timeout 40s;\n",
 		"        alias " + pages + "/waking.html;\n        add_header Retry-After 5 always;\n",
@@ -189,7 +189,7 @@ func TestSleepingSwitchOnNginx(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := New(root, filepath.Join(root, "Caddyfile"))
+	service := New(root, filepath.Join(root, "Caddyfile")).WithWakeSocketDir(filepath.Join(root, "run"))
 	ctx := context.Background()
 	route := sleepingRoute()
 	if _, err := service.SetDeploymentSleeping(ctx, route.Name, true); err != ErrSleepUnready {
@@ -203,7 +203,7 @@ func TestSleepingSwitchOnNginx(t *testing.T) {
 		t.Fatalf("switching on a route without the wake = %v", err)
 	}
 	content := mustRender(t, service.deploymentSpec(route))
-	if !strings.Contains(content, "proxy_pass http://unix:"+filepath.Join(root, "jd-wake", "wake.sock")+":/wake/") {
+	if !strings.Contains(content, "proxy_pass http://unix:"+filepath.Join(root, "run", "wake.sock")+":/wake/") {
 		t.Fatalf("the route does not ask this host's socket:\n%s", content)
 	}
 	if err := os.WriteFile(filepath.Join(root, "sites-available", route.Name), []byte(content), 0o644); err != nil {
@@ -228,7 +228,7 @@ func TestSleepingSwitchOnNginx(t *testing.T) {
 		t.Fatalf("the switch file is still there: %v", err)
 	}
 	sockets, err := service.WakeSockets(ctx)
-	if err != nil || len(sockets) != 1 || sockets[0].Proxy != "nginx" || sockets[0].Path != filepath.Join(root, "jd-wake", "wake.sock") {
+	if err != nil || len(sockets) != 1 || sockets[0].Proxy != "nginx" || sockets[0].Path != filepath.Join(root, "run", "wake.sock") {
 		t.Fatalf("wake sockets = %+v, %v", sockets, err)
 	}
 }
@@ -280,5 +280,82 @@ func TestSleepingRouteKeepsItsTrace(t *testing.T) {
 	wake = wake[:strings.Index(wake, "\n    }\n")]
 	if !strings.Contains(wake, "proxy_set_header traceparent") {
 		t.Fatalf("nginx's retry drops the trace:\n%s", nginx)
+	}
+}
+
+func TestMigrateNginxWakeKeepsTheLiveRoute(t *testing.T) {
+	service, root := provenSites(t)
+	route := sleepingRoute()
+	service.WithWakeSocketDir(filepath.Join(root, "jd-wake"))
+	before := mustRender(t, service.deploymentSpec(route)) + "# Keep this operator edit.\n"
+	path := filepath.Join(root, "sites-available", route.Name)
+	if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(path, filepath.Join(root, "sites-enabled", route.Name)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetDeploymentSleeping(t.Context(), route.Name, true); err != nil {
+		t.Fatal(err)
+	}
+	service.WithWakeSocketDir("")
+	if got, err := service.NginxRouteWake(route.Name); err != nil || got != service.LegacyWakeSocket() {
+		t.Fatalf("prior socket = %q, %v", got, err)
+	}
+	onReload(t, root, "touch '"+root+"/reloaded'")
+	loadingNginx(t, root, []int32{12, 13}, listens(80), 5, 6)
+	if err := service.MigrateNginxWake(t.Context(), route.Name); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.ReplaceAll(before, service.LegacyWakeSocket(), "/run/just-dashboard/wake.sock")
+	if got := mustRead(t, path); got != want {
+		t.Fatalf("the migration changed more than the socket:\n%s", got)
+	}
+	if state, err := service.DeploymentSleeping(t.Context(), route.Name); err != nil || !state.Ready || !state.On {
+		t.Fatalf("lost the switch: %+v, %v", state, err)
+	}
+}
+
+func TestNginxWakeMigrationRequiresReload(t *testing.T) {
+	service, root := provenSites(t)
+	route := sleepingRoute()
+	service.WithWakeSocketDir(filepath.Join(root, "jd-wake"))
+	before := mustRender(t, service.deploymentSpec(route))
+	path := filepath.Join(root, "sites-available", route.Name)
+	if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(path, filepath.Join(root, "sites-enabled", route.Name)); err != nil {
+		t.Fatal(err)
+	}
+	service.WithWakeSocketDir("")
+	shortLoadWait(t)
+	loadingNginx(t, root, []int32{10, 11}, listens(80), 5, 6)
+	if err := service.MigrateNginxWake(t.Context(), route.Name); err == nil {
+		t.Fatal("retired the old listener before nginx replaced its workers")
+	}
+}
+
+func TestNginxWakeRequiresASafeSocketAndAnOwnedRoute(t *testing.T) {
+	for _, path := range []string{"relative/wake.sock", "/run/../wake.sock", "/tmp/socket", "/run/$name/wake.sock", "/run/x;include/wake.sock", "/run/a b/wake.sock", "/run/" + strings.Repeat("x", 100) + "/wake.sock"} {
+		if err := ValidateNginxWakeSocket(path); err == nil {
+			t.Errorf("accepted unsafe nginx socket %q", path)
+		}
+	}
+	service, root := provenSites(t)
+	route := sleepingRoute()
+	path := filepath.Join(root, "sites-available", route.Name)
+	foreign := filepath.Join(root, "other")
+	if err := os.WriteFile(foreign, []byte(mustRender(t, service.deploymentSpec(route))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(foreign, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.NginxRouteWake(route.Name); err == nil {
+		t.Fatal("accepted a substituted route")
+	}
+	if socket, err := nginxRouteWake(route.Name, "auth_request /__jd/wake;\n"+wakeLocation+"/tmp/x/wake.sock:/wake/"+route.Name+";\n"); err != nil || socket != "" {
+		t.Fatalf("claimed a foreign route: %q, %v", socket, err)
 	}
 }

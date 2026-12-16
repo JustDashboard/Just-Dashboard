@@ -644,10 +644,10 @@ func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRout
 	if edge != nil {
 		return s.applyDockerCaddyRoute(ctx, edge, route)
 	}
-	if route.Sleep != nil && len(s.nginxWakeSocket()) > maxSocketPath {
-		// nginx refuses the whole configuration over a socket path longer
-		// than an address can carry.
-		return DeploymentRouteResult{}, fmt.Errorf("the wake socket %s is too long a path for nginx", s.nginxWakeSocket())
+	if route.Sleep != nil {
+		if err := ValidateNginxWakeSocket(s.nginxWakeSocket()); err != nil {
+			return DeploymentRouteResult{}, err
+		}
 	}
 	spec := s.deploymentSpec(route)
 	content, err := RenderNginx(spec)
@@ -674,7 +674,13 @@ func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRout
 	if err := s.writeMissingPages(spec); err != nil {
 		return result, fmt.Errorf("the route's pages could not be written: %w", err)
 	}
-	if saved, err := s.applySiteLocked(ctx, spec, content, true, true, true); err != nil {
+	return s.applyNginxRouteLocked(ctx, snapshot, spec, content, false)
+}
+
+func (s *Service) applyNginxRouteLocked(ctx context.Context, snapshot DeploymentRouteSnapshot, spec *SiteSpec, content string, confirmLoad bool) (DeploymentRouteResult, error) {
+	result := DeploymentRouteResult{Snapshot: snapshot}
+	saved, err := s.applySiteLocked(ctx, spec, content, true, true, true)
+	if err != nil {
 		// nginx's own reason travels with the refusal: "failed validation"
 		// alone left a first deployment failing with nothing to go on.
 		if errors.Is(err, ErrInvalidConf) && saved != nil && saved.Validation != nil {
@@ -690,7 +696,7 @@ func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRout
 		return result, err
 	}
 	result.Applied = true
-	result.Verified = s.routeMatchesLocked(route.Name, content, true)
+	result.Verified = s.routeMatchesLocked(snapshot.Name, content, true)
 	if !result.Verified {
 		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		restoreErr := s.restoreDeploymentRouteLocked(recoveryCtx, snapshot)
@@ -700,6 +706,16 @@ func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRout
 			return result, fmt.Errorf("%w: applied route did not verify and prior route could not be restored: %v", ErrRouteRecovery, restoreErr)
 		}
 		return result, errors.New("applied deployment route did not match its rendered specification")
+	}
+	// The wake has to keep both sockets across an unconfirmed reload. A
+	// successful signal alone can still leave the previous worker serving.
+	if confirmLoad {
+		if saved.LoadProof == nil {
+			return result, errors.New("nginx did not confirm the wake route reload")
+		}
+		if saved.LoadProof.State != LoadLoaded {
+			return result, fmt.Errorf("nginx load %s: %s", saved.LoadProof.State, saved.LoadProof.Note)
+		}
 	}
 	return result, nil
 }
@@ -1113,7 +1129,7 @@ func deploymentSiteSpec(route DeploymentRoute, authFile string) *SiteSpec {
 	if route.Sleep != nil {
 		if host, port, err := sleepUpstream(route.Upstream); err == nil {
 			spec.sleep = &siteSleep{
-				Route: route.Name, Socket: "/etc/nginx/jd-wake/wake.sock",
+				Route: route.Name, Socket: defaultWakeSocketDir + "/wake.sock",
 				Upstream: net.JoinHostPort(host, port), Hold: route.Sleep.HoldSeconds,
 			}
 		}

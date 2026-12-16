@@ -125,6 +125,8 @@ type sleepingProxy struct {
 	on      bool
 	ready   bool
 	sockets []proxysvc.WakeSocket
+	legacy  string
+	lookups int
 }
 
 func (p *sleepingProxy) DeploymentSleeping(context.Context, string) (proxysvc.SleepSwitch, error) {
@@ -148,7 +150,14 @@ func (p *sleepingProxy) RefreshDeploymentRoute(context.Context, string) (string,
 }
 
 func (p *sleepingProxy) WakeSockets(context.Context) ([]proxysvc.WakeSocket, error) {
+	p.lookups++
 	return p.sockets, nil
+}
+
+func (p *sleepingProxy) LegacyWakeSocket() string              { return p.legacy }
+func (p *sleepingProxy) NginxRouteWake(string) (string, error) { return "", nil }
+func (p *sleepingProxy) MigrateNginxWake(context.Context, string) error {
+	return errors.New("unexpected nginx wake migration")
 }
 
 func (p *sleepingProxy) WakeSocketReached(context.Context, proxysvc.WakeSocket) bool { return true }
@@ -194,7 +203,10 @@ func newSleepFixture(t *testing.T, plan *SleepPlan) *sleepFixture {
 	}()
 	warm := newWarmFixture(t)
 	owner := &listeningOwner{warmRuntimeOwner: warm.owner, port: listener.Addr().(*net.TCPAddr).Port}
-	proxy := &sleepingProxy{routingProxy: warm.proxy, ready: true, sockets: []proxysvc.WakeSocket{{Path: filepath.Join(t.TempDir(), "wake.sock"), Proxy: "nginx"}}}
+	root := t.TempDir()
+	proxy := &sleepingProxy{routingProxy: warm.proxy, ready: true,
+		sockets: []proxysvc.WakeSocket{{Path: filepath.Join(root, "run", "wake.sock"), Proxy: "nginx"}},
+		legacy:  filepath.Join(root, "nginx", "jd-wake", "wake.sock")}
 	warm.executor.runtime = owner
 	warm.executor.proxy = proxy
 	f := &sleepFixture{warmFixture: warm, sleepProxy: proxy, record: &sleepRecord{}, clock: warm.now}
@@ -216,7 +228,7 @@ func newSleepFixture(t *testing.T, plan *SleepPlan) *sleepFixture {
 	f.finishActivatedRun(t, run.ID, release.Release.ID, lease.Token)
 	f.release = release
 	// The socket is served, as a running dashboard serves it.
-	f.sleeper.sockets.ensure(context.Background())
+	f.sleeper.Listen(context.Background())
 	t.Cleanup(f.sleeper.sockets.close)
 	return f
 }
@@ -353,12 +365,14 @@ func TestSleepWaitsForRunsAndRunsWakeIt(t *testing.T) {
 	}
 	f.sleepProxy.ready = true
 
-	f.sleeper.sockets.close()
+	sockets := f.sleepProxy.sockets
+	f.sleepProxy.sockets = nil
 	f.sleeper.Tick(ctx)
 	if decision, _ := f.sleeper.Decision(f.envID); f.owner.state(id) != "running" || !strings.Contains(decision.Reason, "not listening") {
 		t.Fatalf("no wake listening: %s %+v", f.owner.state(id), decision)
 	}
-	f.sleeper.sockets.ensure(ctx)
+	f.sleepProxy.sockets = sockets
+	f.sleeper.Listen(ctx)
 
 	run, _, err := f.runs.Enqueue(ctx, RunRequest{ProjectID: f.projectID, EnvironmentID: f.envID, Operation: OperationRestart,
 		Trigger: TriggerManual, Actor: "admin", RequestDigest: "queued-restart", PlanRevision: 1, SlotClass: SlotLight})

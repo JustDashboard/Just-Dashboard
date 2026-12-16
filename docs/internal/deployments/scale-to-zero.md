@@ -13,9 +13,10 @@ that reads a stopped container — the overview, the host alerts, the availabili
 container asleep by design from one that is down.
 
 Code: `deploy/sleep.go` (terms, the idle decision, sleeping and waking), `deploy/sleep_wake.go` (the
-wake socket and its handler), `proxysvc/deployment_sleep.go` (both proxies' wake, the switch and the
-socket's place), `api/handlers_deploy_sleep.go` (the routes, the audit and the lifecycle feed's
-attribution), `store/schema_sleep.go`.
+listener lifecycle and handler), `deploy/sleep_socket.go` (binding and cleanup),
+`proxysvc/deployment_sleep.go` (the proxies' wake, switch and socket locations),
+`proxysvc/deployment_wake.go` (nginx route migration), `api/handlers_deploy_sleep.go` (the routes,
+the audit and the lifecycle feed's attribution), `store/schema_sleep.go`.
 
 ## The terms
 
@@ -143,19 +144,53 @@ does the same. A 401 is the waking page with a 503; anything else is the route's
 
 ## The wake socket
 
-The proxy asks over a Unix socket rather than the dashboard's API, whose routes sit behind the network
-allowlist and a session. No address is bound at all, routable or not (security invariant 7): host nginx
-reaches `<JD_NGINX_DIR>/jd-wake/wake.sock`; the Docker Caddy ingress reaches
-`/config/just-dashboard/wake/wake.sock`, which the dashboard creates at the host path of the ingress's
-own `/config` mount (its Docker volume, which the dashboard's container has mounted at its real name, or
-under `/host`), so only that ingress reaches it. A volume's path is longer than a socket address carries,
-so it is bound through the directory's file descriptor (`/proc/self/fd/<n>/wake.sock`). The socket is
-`0666` in a root-owned `0755` directory, because nginx's workers are not root; what it does is what any
-visitor's request to the domain does. Every connection is checked again: `SO_PEERCRED` gives the peer's
-process, and only one whose `/proc/<pid>/comm` is nginx or caddy is answered — the dashboard runs in the
-host's process namespace, so the ingress container's Caddy is a process it sees. The sleeper re-opens a
-socket whose file went (a recreated ingress has an empty volume) on every pass, and listens only where
-the current proxy expects it (`proxysvc.WakeSockets`).
+At startup and once a minute the sleeper checks live release snapshots and open rows of
+`deploy_sleep_spans` before it considers stopping a container. It listens only while a live release
+enables sleep or a stretch remains open, even if sleep was turned off or the project archived.
+Archived projects never begin a new stretch. A failed read keeps existing listeners. With nothing
+to wake the pass skips ingress discovery. On shutdown and when demand ends the sleeper unlinks its
+own sockets, checking device and inode first.
+
+The proxy asks over a Unix socket. The wake binds no network address
+([security invariant 7](../security/invariants.md)).
+
+- Host nginx reaches `/run/just-dashboard/wake.sock`. `JD_WAKE_SOCKET_DIR` names the directory
+  independently of `JD_NGINX_DIR`. For example, `JD_WAKE_SOCKET_DIR=/run/jd-apps` puts the socket at
+  `/run/jd-apps/wake.sock`. Compose mounts that directory at its own path and may create the empty
+  mount point before sleep is enabled. The backend checks the socket against the host view under
+  `/host`. An operator using a custom Compose file must share the directory too. Check local nginx
+  confinement policy on a host running SELinux or AppArmor.
+- Docker Caddy still reaches `/config/just-dashboard/wake/wake.sock` in its own volume. The
+  dashboard locates the volume by its host path or under `/host` and checks the socket from inside
+  the container. The sleeper replaces a missing socket on its next pass, including when the
+  ingress has been recreated.
+
+The listener walks the directory without following links and binds through a directory descriptor
+(`/proc/self/fd/<n>/wake.sock`), which also handles long Docker volume paths. A new directory is
+created with mode `0755`. The socket is `0666` so unprivileged nginx workers can connect. Other local
+accounts can connect too. Before answering, the dashboard reads `SO_PEERCRED` and checks the peer's
+`/proc/<pid>/comm` for nginx or Caddy in the shared PID namespace. A wake starts an application
+asleep by design, the same action a visitor triggers through its domain.
+
+**Upgrades and path changes.** The pass reads each affected live deployment's managed nginx
+configuration. It listens on the previous path as well as the new one before moving a route.
+The old `<JD_NGINX_DIR>/jd-wake/wake.sock` and paths recorded by the sleeper are eligible to bind.
+An editable nginx file alone cannot direct the backend to open or unlink an arbitrary socket.
+`MigrateNginxWake` changes only the generated wake location in each server block under the proxy
+lock. It shares `ApplyDeploymentRoute`'s nginx validation, reload, verification and recovery, preserving
+live certificates, access rules, operator edits and the sleeping switch. Each attempt records
+`deploy.environment.migrate-wake` in the audit with its route, destination and outcome.
+
+The `deploy.wake.nginx` setting records the socket identities and routes still awaiting a confirmed
+reload before the first file changes. A refused or unconfirmed reload keeps both listeners and
+prevents new sleeps. The next pass retries outstanding routes, including after a restart between
+the write and reload when the file already names the new socket. Once nginx's new workers serve
+all those routes the old listener retires. A request already accepted can finish.
+
+The startup sweep recognises pre-upgrade leftovers even on installs that never enabled sleep.
+It checks the socket type, owner, single link, mode and a refused connection before unlinking,
+and the saved identity for a configured runtime path. It removes the old `jd-wake` directory
+only when empty. A live listener, symlink or unrelated file is left in place.
 
 It answers one thing, `GET /wake/just-dashboard-env-<id>.conf`: **200** once the application answers,
 with `X-Jd-Upstream: <ip:port>` for Caddy; **401** while it is still starting after the hold; **403**
@@ -241,17 +276,22 @@ and — before a save the server would refuse — why this plan could not sleep 
 
 - `proxysvc`: `TestSleepingRouteOnNginx`, `TestSleepingRouteKeepsTheSignIn`, `TestSleepingRouteOnCaddy`
   (the order of the checks, the wake and the `jd_app` mark), `TestSleepingRouteValidation`,
-  `TestSleepingSwitchOnNginx`.
+  `TestSleepingSwitchOnNginx`, `TestMigrateNginxWakeKeepsTheLiveRoute`,
+  `TestNginxWakeMigrationRequiresReload`, `TestNginxWakeRequiresASafeSocketAndAnOwnedRoute`.
 - `deploy`: `TestSleepPlanValidation`, `TestIdleEnvironmentSleepsAndARequestWakesIt`,
   `TestSleepWaitsForRunsAndRunsWakeIt`, `TestSleepIsRepairedWhenTheContainerRunsAgain`,
-  `TestWakeSocketAnswersOnlyTheProxy` (a peer that is not the proxy is refused),
+  `TestWakeSocketOnDemand`, `TestWakeSurvivesDisablingSleep`, `TestSleepingRouteMovesOnRestart`,
+  `TestWakeRetriesPartialMigration`, `TestWakeLeavesOtherFilesAndListenersAlone`,
+  `TestWakeRetiresOnlyItsOwnSocket`, `TestWakeReclaimsRecordedSocket`,
+  `TestWakeSocketAnswersOnlyTheProxy` (peer refusal),
   `TestAvailabilityLeavesSleepOut`; `api`: `TestASleepsStopAndStartAreItsIdleDecisionAndItsWake`;
   `store`: `TestSleepSpansAreOneOpenPerEnvironment`.
 - Live, as root on a Docker host:
   `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run 'TestLiveDeploymentRouteWakesOnNginx|TestLiveDockerCaddyRouteWakes' -count=1 -v`
   puts a real `traefik/whoami` container behind the host's real nginx (a private prefix) and behind a
   real `caddy:2-alpine`, with a wake socket of the test's that starts it with `docker start`: stopped with
-  no switch, the first request is answered by the application; with the switch on, a POST reaches it with
+  no switch, the first request is answered by the application (on nginx immediately after moving
+  the route from its legacy socket). With the switch on, a POST reaches it with
   its body (on Caddy after another container was given the old address); a visitor without the route's
   password gets 401 and wakes nothing; a wake still starting is the waking page; nothing to wake is the
   route's 502.

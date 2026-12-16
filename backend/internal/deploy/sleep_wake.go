@@ -2,17 +2,17 @@ package deploy
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
@@ -21,10 +21,8 @@ import (
 
 // The wake's own listener. The proxy asks the dashboard to wake an
 // application over a Unix socket rather than the dashboard's API: the API's
-// routes all sit behind the network allowlist and a session, and a socket in
-// a directory only the proxy reads is reachable by the proxy and nothing
-// else — no address is bound at all, routable or not. The socket is where
-// the proxy can reach it (proxysvc.WakeSockets): beside host nginx's sites,
+// routes all sit behind the network allowlist and a session, and the wake
+// binds no network address. It listens in a runtime directory shared with nginx,
 // or inside the volume the Docker Caddy ingress keeps its configuration in.
 //
 // The socket answers one thing, GET /wake/<route>, and only to a peer whose
@@ -117,12 +115,8 @@ type wakeSockets struct {
 	sleeper *Sleeper
 	mu      sync.Mutex
 	open    map[string]*wakeListener
-}
-
-type wakeListener struct {
-	server *http.Server
-	inode  uint64
-	proxy  string
+	ready   bool
+	swept   bool
 }
 
 func newWakeSockets(s *Sleeper) *wakeSockets {
@@ -133,59 +127,224 @@ func newWakeSockets(s *Sleeper) *wakeSockets {
 func (w *wakeSockets) serving() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return len(w.open) > 0
+	return w.ready
 }
 
-// ensure listens where the proxy expects the wake, and stops listening where
-// it no longer does.
-func (w *wakeSockets) ensure(ctx context.Context) {
+// ensure is called before the idle decision. A listener retained for an old
+// nginx worker must never by itself authorise putting another app to sleep.
+func (w *wakeSockets) ensure(ctx context.Context, routes []SleepEnvironment, complete bool) {
 	proxy := w.sleeper.proxy()
 	if proxy == nil {
 		return
 	}
-	wanted, err := proxy.WakeSockets(ctx)
-	if err != nil {
-		w.sleeper.log.Warn("the wake socket's place could not be found", "error", err)
-		return
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.ready = false
 	keep := map[string]bool{}
-	for _, socket := range wanted {
-		keep[socket.Path] = true
-		if current, ok := w.open[socket.Path]; ok && current.inode != 0 && socketInode(socket.Path) == current.inode {
-			continue
-		}
-		if current, ok := w.open[socket.Path]; ok {
-			current.server.Close()
-			delete(w.open, socket.Path)
-		}
-		listener, err := listenWake(socket.Path)
+	if len(routes) > 0 {
+		wanted, err := proxy.WakeSockets(ctx)
 		if err != nil {
-			w.sleeper.log.Warn("the wake socket could not be opened", "path", socket.Path, "error", err)
-			continue
+			w.sleeper.log.Warn("the wake socket's place could not be found", "error", err)
+			return
 		}
-		server := &http.Server{
-			Handler:           w.sleeper,
-			ReadHeaderTimeout: 10 * time.Second,
-			ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
-				return context.WithValue(ctx, peerKey{}, peerProcess(conn))
-			},
+		for _, socket := range wanted {
+			keep[socket.Path] = true
+			if socket.Proxy == "nginx" {
+				if !w.ensureNginx(ctx, proxy, routes, socket, complete) {
+					return
+				}
+			} else if !w.listen(ctx, proxy, socket, nil) {
+				return
+			}
 		}
-		go func() { _ = server.Serve(listener) }()
-		if !proxy.WakeSocketReached(ctx, socket) {
-			// Opened somewhere the proxy does not look: listening there
-			// would let an application sleep that nothing can wake.
-			server.Close()
-			w.sleeper.log.Warn("the wake socket is not where the proxy reaches it", "path", socket.Path, "proxy", socket.Proxy)
-			continue
-		}
-		w.open[socket.Path] = &wakeListener{server: server, inode: socketInode(socket.Path), proxy: socket.Proxy}
+		w.ready = len(wanted) > 0 && complete
 	}
+	if complete && ctx.Err() == nil {
+		legacy := proxy.LegacyWakeSocket()
+		if !w.swept && len(routes) == 0 {
+			before, _, err := w.previousNginx(ctx)
+			if err != nil {
+				w.sleeper.log.Warn("the previous wake socket locations could not be read", "error", err)
+				return
+			}
+			for path, id := range before.Paths {
+				if path != legacy && proxysvc.ValidateNginxWakeSocket(path) == nil {
+					cleanWake(proxysvc.PreviousNginxWakeSocket(path).Path, &id, false)
+				}
+			}
+		}
+		w.retireExcept(keep, legacy)
+		w.swept = true
+	}
+}
+
+func (w *wakeSockets) listen(ctx context.Context, proxy SleepProxy, socket proxysvc.WakeSocket, previous *wakeIdentity) bool {
+	if current := w.open[socket.Path]; current != nil {
+		if current.current(socket.Path) {
+			return true
+		}
+		current.retire(socket.Path)
+		delete(w.open, socket.Path)
+	}
+	listener, err := listenWake(socket.Path, previous)
+	if err != nil {
+		w.sleeper.log.Warn("the wake socket could not be opened", "path", socket.Path, "error", err)
+		return false
+	}
+	if !proxy.WakeSocketReached(ctx, socket) {
+		listener.retire(socket.Path)
+		w.sleeper.log.Warn("the wake socket is not where the proxy reaches it", "path", socket.Path, "proxy", socket.Proxy)
+		return false
+	}
+	server := &http.Server{
+		Handler:           w.sleeper,
+		ReadHeaderTimeout: 10 * time.Second,
+		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
+			return context.WithValue(ctx, peerKey{}, peerProcess(conn))
+		},
+	}
+	server.SetKeepAlivesEnabled(false)
+	go func() { _ = server.Serve(listener) }()
+	w.open[socket.Path] = listener
+	return true
+}
+
+// Persist the configured paths and the routes whose reload has not been
+// acknowledged. A restart between the atomic write and the reload otherwise
+// sees a new file and leaves an old nginx worker without its listener.
+const wakeSetting = "deploy.wake.nginx"
+
+type nginxWakes struct {
+	Paths   map[string]wakeIdentity `json:"paths"`
+	Pending []string                `json:"pending,omitempty"`
+}
+
+func (w *wakeSockets) previousNginx(ctx context.Context) (nginxWakes, string, error) {
+	raw, exists, err := w.sleeper.executor.store.st.Setting(ctx, wakeSetting)
+	var before nginxWakes
+	if err == nil && exists {
+		err = json.Unmarshal([]byte(raw), &before)
+	}
+	return before, raw, err
+}
+
+func (w *wakeSockets) ensureNginx(ctx context.Context, proxy SleepProxy, routes []SleepEnvironment, socket proxysvc.WakeSocket, complete bool) bool {
+	log := w.sleeper.log
+	before, raw, err := w.previousNginx(ctx)
+	if err != nil {
+		log.Warn("the previous wake socket locations could not be read", "error", err)
+		return false
+	}
+	save := func(state nginxWakes) bool {
+		data, _ := json.Marshal(state)
+		if string(data) != raw {
+			if err := w.sleeper.executor.store.st.SetSetting(ctx, wakeSetting, string(data)); err != nil {
+				log.Warn("the wake migration could not be recorded", "error", err)
+				return false
+			}
+			raw = string(data)
+		}
+		return true
+	}
+	if before.Paths == nil {
+		before.Paths = map[string]wakeIdentity{}
+	}
+	next := nginxWakes{Paths: map[string]wakeIdentity{}}
+	legacy := proxy.LegacyWakeSocket()
+	var moves []SleepEnvironment
+	for _, route := range routes {
+		name := deploymentRouteName(route.EnvironmentID)
+		path, err := proxy.NginxRouteWake(name)
+		if err != nil {
+			log.Warn("the route's wake could not be read", "route", name, "error", err)
+			complete = false
+			continue
+		}
+		if path == "" || path == socket.Path && !slices.Contains(before.Pending, name) {
+			continue
+		}
+		next.Pending = append(next.Pending, name)
+		moves = append(moves, route)
+		// A site is editable. Never open or remove a path merely because
+		// someone wrote it into a proxy_pass directive.
+		if id, known := before.Paths[path]; path == legacy || known {
+			next.Paths[path] = id
+		}
+	}
+	if len(before.Pending) > 0 || !complete {
+		for path, id := range before.Paths {
+			next.Paths[path] = id
+		}
+	}
+	for path, id := range next.Paths {
+		if path == socket.Path || proxysvc.ValidateNginxWakeSocket(path) != nil {
+			continue
+		}
+		previous := &id
+		prior := proxysvc.PreviousNginxWakeSocket(path)
+		if path == legacy {
+			previous = nil // Older releases recorded no inode.
+			prior = proxysvc.WakeSocket{Path: path, Proxy: "nginx"}
+		}
+		if w.listen(ctx, proxy, prior, previous) {
+			next.Paths[path] = wakeID(w.open[prior.Path].inode)
+			before.Paths[path] = next.Paths[path]
+		}
+	}
+	// Record any replacement inodes even on a failed pass, so a crash
+	// during a mount or configuration problem cannot strand the old route.
+	if err := proxysvc.ValidateNginxWakeSocket(socket.Path); err != nil {
+		log.Warn("the configured wake socket cannot be used", "error", err)
+		save(before)
+		return false
+	}
+	id := before.Paths[socket.Path]
+	if !w.listen(ctx, proxy, socket, &id) {
+		save(before)
+		return false
+	}
+	next.Paths[socket.Path] = wakeID(w.open[socket.Path].inode)
+	if !complete {
+		before.Paths[socket.Path] = next.Paths[socket.Path]
+		save(before)
+		return false
+	}
+	if !save(next) {
+		return false
+	}
+	var failed []string
+	for _, route := range moves {
+		name := deploymentRouteName(route.EnvironmentID)
+		err := proxy.MigrateNginxWake(ctx, name)
+		w.sleeper.audited(ctx, "deploy.environment.migrate-wake", route, "system",
+			map[string]any{"route": name, "socket": socket.Path}, err == nil)
+		if err != nil {
+			log.Warn("the route's wake could not be moved", "route", name, "error", err)
+			failed = append(failed, name)
+		}
+	}
+	next.Pending = failed
+	if len(failed) == 0 {
+		next.Paths = map[string]wakeIdentity{socket.Path: next.Paths[socket.Path]}
+	}
+	return save(next) && len(failed) == 0
+}
+
+func (w *wakeSockets) retireExcept(keep map[string]bool, legacy string) {
+	wasListening := w.open[legacy] != nil
 	for path, current := range w.open {
 		if !keep[path] {
-			current.server.Close()
+			current.retire(path)
 			delete(w.open, path)
+		}
+	}
+	if legacy != "" && !keep[legacy] {
+		if wasListening {
+			// The listener has already removed its entry. A replacement
+			// must be left alone, even if it too has since stopped.
+			cleanWake(legacy, &wakeIdentity{}, true)
+		} else if !w.swept {
+			cleanWake(legacy, nil, true)
 		}
 	}
 }
@@ -193,75 +352,17 @@ func (w *wakeSockets) ensure(ctx context.Context) {
 func (w *wakeSockets) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for path, current := range w.open {
-		current.server.Close()
-		delete(w.open, path)
+	w.ready = false
+	legacy := ""
+	if proxy := w.sleeper.proxy(); proxy != nil {
+		legacy = proxy.LegacyWakeSocket()
 	}
+	w.retireExcept(nil, legacy)
 }
 
-// listenWake opens the socket at path, replacing a stale socket a previous
-// process left there and nothing else. A path longer than a socket address
-// carries — a Docker volume's is — is bound through the directory's file
-// descriptor, which names it in a few bytes.
-func listenWake(path string) (*net.UnixListener, error) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(dir, 0o755); err != nil {
-		return nil, err
-	}
-	if info, err := os.Lstat(path); err == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return nil, fmt.Errorf("%s is not a socket", path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	address := path
-	var dirFile *os.File
-	if len(path) > 100 {
-		var err error
-		if dirFile, err = os.Open(dir); err != nil {
-			return nil, err
-		}
-		defer dirFile.Close()
-		address = fmt.Sprintf("/proc/self/fd/%d/%s", dirFile.Fd(), filepath.Base(path))
-	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: address, Net: "unix"})
-	if err != nil {
-		return nil, err
-	}
-	// The listener removes the file it bound when it closes; through a
-	// descriptor's path it would try the wrong one.
-	listener.SetUnlinkOnClose(false)
-	// Connecting takes write permission on the socket, and nginx's workers
-	// are not root. The directory is root's, and what the socket answers is
-	// what the domain answers anyone.
-	if err := os.Chmod(path, 0o666); err != nil {
-		listener.Close()
-		return nil, err
-	}
-	return listener, nil
-}
-
-func socketInode(path string) uint64 {
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSocket == 0 {
-		return 0
-	}
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return stat.Ino
-	}
-	return 0
-}
-
-// Listen opens the wake sockets now, rather than at the next pass: for a
-// test, and for whoever started the dashboard and is waiting on a wake.
-func (s *Sleeper) Listen(ctx context.Context) { s.sockets.ensure(ctx) }
+// Listen makes the same demand check as the background pass without making
+// any idle decisions.
+func (s *Sleeper) Listen(ctx context.Context) { s.listen(ctx) }
 
 // Close stops listening.
 func (s *Sleeper) Close() { s.sockets.close() }

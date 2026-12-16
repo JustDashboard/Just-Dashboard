@@ -127,6 +127,11 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   running, so its address never reaches a container that took the port after it. A deployment that asks
   for a password or admits only named people on its tailnet address is never shared, since a share
   reaches the container past that check.
+- **Sleep when idle** opens a Unix socket only while a live release can sleep or an app is asleep.
+  Host nginx uses `/run/just-dashboard/wake.sock` by default. Docker Caddy uses its own volume.
+  The socket allows local connections so an unprivileged worker can use it. The dashboard checks
+  the peer process name for nginx or Caddy. A wake can only start an app asleep by design, the
+  same action a visit to its domain triggers.
 - Linking to a just-dashboard.com account is optional and outbound only. A command from the site runs
   only if its signature verifies against the key pinned at link time and its kind is within the scope
   you chose; linking is a browser-session action for an administrator, or root at the terminal.

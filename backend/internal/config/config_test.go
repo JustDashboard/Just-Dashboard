@@ -36,6 +36,18 @@ func TestEnvIgnoresLegacyForNonPrefixedKeys(t *testing.T) {
 	}
 }
 
+func TestWakeSocketDirectoryIsIndependentOfNginx(t *testing.T) {
+	t.Setenv("JD_NGINX_DIR", "/opt/nginx")
+	t.Setenv("VPSD_WAKE_SOCKET_DIR", "")
+	for value, want := range map[string]string{"": "/run/just-dashboard", "/run/jd-custom": "/run/jd-custom"} {
+		t.Setenv("JD_WAKE_SOCKET_DIR", value)
+		cfg, err := loadBind(t, "127.0.0.1:8080", "")
+		if err != nil || cfg.WakeSocketDir != want {
+			t.Fatalf("JD_WAKE_SOCKET_DIR=%q: want %q, error %v", value, want, err)
+		}
+	}
+}
+
 func TestAdoptLegacyDataPrefersTheDirectoryHoldingTheDatabase(t *testing.T) {
 	root := t.TempDir()
 	current := filepath.Join(root, "just-dashboard")

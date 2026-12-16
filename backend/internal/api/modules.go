@@ -409,6 +409,7 @@ func (s *Server) initModules() {
 	if s.Cfg.IngressContainer != "" {
 		s.modules.proxy = proxysvc.NewWithIngressContainer(s.Cfg.NginxDir, s.Cfg.CaddyFile, s.Cfg.IngressContainer)
 	}
+	s.modules.proxy.WithWakeSocketDir(s.Cfg.WakeSocketDir)
 	// The ingress lookup asks Docker through the client the Docker pages
 	// use. It ran the docker CLI twice each time instead, every thirty
 	// seconds and on most reads of the proxy pages.

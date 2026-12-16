@@ -287,8 +287,26 @@ func renderWakingPageExtra(l *lines, spec *SiteSpec) {
 	}
 }
 
-// nginxWakeSocket is where the dashboard listens for this host's nginx.
+const defaultWakeSocketDir = "/run/just-dashboard"
+
+// WithWakeSocketDir sets the runtime directory shared with host nginx before
+// the service is used. The Docker ingress always uses its own /config.
+func (s *Service) WithWakeSocketDir(dir string) *Service {
+	s.wakeSocketDir = dir
+	return s
+}
+
 func (s *Service) nginxWakeSocket() string {
+	dir := s.wakeSocketDir
+	if dir == "" {
+		dir = defaultWakeSocketDir
+	}
+	return strings.TrimRight(dir, "/") + "/wake.sock"
+}
+
+// LegacyWakeSocket is the only nginx configuration directory the sleeper
+// may clean up, including on an install that has never used sleep.
+func (s *Service) LegacyWakeSocket() string {
 	return filepath.Join(s.nginxDir, "jd-wake", "wake.sock")
 }
 
@@ -441,7 +459,8 @@ func (s *Service) nginxSleepingLocked(name string) (SleepSwitch, error) {
 		return out, err
 	}
 	if content, exists := readIfPresent(path); exists {
-		out.Ready = strings.Contains(content, "auth_request "+wakeURI+";")
+		socket, err := nginxRouteWake(name, content)
+		out.Ready = err == nil && socket == s.nginxWakeSocket()
 	}
 	switchPath := filepath.Join(s.SitePagesDir(name), sleepingSwitchFile)
 	if info, err := os.Stat(switchPath); err == nil {
@@ -567,11 +586,21 @@ type WakeSocket struct {
 	Path string `json:"path"`
 	// Proxy is the program that dials it: "nginx" or "caddy".
 	Proxy string `json:"proxy"`
+	// HostPath differs from Path only for a previous runtime directory
+	// reached through the host root after its Compose mount changed.
+	HostPath string `json:"-"`
+}
+
+func PreviousNginxWakeSocket(path string) WakeSocket {
+	if info, err := os.Stat("/host"); err == nil && info.IsDir() {
+		return WakeSocket{Path: filepath.Join("/host", path), HostPath: path, Proxy: "nginx"}
+	}
+	return WakeSocket{Path: path, Proxy: "nginx"}
 }
 
 // WakeSockets are where the dashboard has to listen for this host's proxy to
 // reach its wake: the Docker Caddy ingress's, inside the volume it keeps its
-// configuration in, or host nginx's beside its sites.
+// configuration in, or host nginx's in its shared runtime directory.
 func (s *Service) WakeSockets(ctx context.Context) ([]WakeSocket, error) {
 	edge, err := s.dockerCaddy(ctx)
 	if err != nil {
@@ -596,7 +625,15 @@ func (s *Service) WakeSockets(ctx context.Context) ([]WakeSocket, error) {
 // would never wake.
 func (s *Service) WakeSocketReached(ctx context.Context, socket WakeSocket) bool {
 	if socket.Proxy != "caddy" {
-		return true
+		// A manually upgraded container may still lack the runtime mount.
+		// Never send host nginx to a socket visible only inside the image.
+		hostPath := socket.HostPath
+		if hostPath == "" {
+			hostPath = socket.Path
+		}
+		local, err := os.Lstat(socket.Path)
+		host, hostErr := os.Lstat(PreviousNginxWakeSocket(hostPath).Path)
+		return err == nil && hostErr == nil && os.SameFile(local, host)
 	}
 	edge, err := s.dockerCaddy(ctx)
 	if err != nil || edge == nil {
