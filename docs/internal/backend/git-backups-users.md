@@ -186,6 +186,13 @@ per checkout, with Git's native locks still protecting against terminal clients.
 
 ## Backups
 
+A Hub-requested backup stores the verified command ID in `backup_runs.hub_command_id` when creating the run.
+Existing rows and other triggers default to an empty value. A start acknowledgment only means the worker
+was requested. For a protected update Hub must see a successful outcome on the matching command and
+job in a later heartbeat. A competing request does not inherit this linkage. Only the Hub connector
+reports receipts, at operate or maintain scope. The account link and the regular backup API omit them.
+This identifies the run. A restore test remains necessary to check recoverability.
+
 The job frontend selects runs through `?run=` and remembers archive selection per run. Shift ranges
 and keyboard selection operate on the rendered entries; review and restore still use the route
 contracts below. See [workspace interactions](../frontend/patterns/keyboard-and-place.md).

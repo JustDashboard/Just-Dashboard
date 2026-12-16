@@ -40,7 +40,7 @@ func (s *Server) initHubLink() {
 		Enabled: s.Cfg.HubLink, TestOrigin: s.Cfg.HubLinkTestOrigin,
 		// Its own Host: the snapshot's rates are differences between two
 		// reads, and each link reads on its own schedule.
-		Host: newAccountHost(s), Version: version.Version,
+		Host: newHubAccountHost(s), Version: version.Version,
 		Endpoint: s.hubLinkEndpoint,
 		SignIn:   s.Cfg.HubSignIn, Auth: s.Auth,
 		// The sockets of the hub sessions a revocation ended close at once.

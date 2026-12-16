@@ -108,10 +108,11 @@ type AlertInfo struct {
 }
 
 type BackupsInfo struct {
-	Jobs    int          `json:"jobs"`
-	LastRun *RunInfo     `json:"lastRun,omitempty"`
-	Failed  int          `json:"failed"`
-	List    []BackupInfo `json:"list,omitzero"`
+	RunReceipt bool         `json:"runReceipt,omitempty"`
+	Jobs       int          `json:"jobs"`
+	LastRun    *RunInfo     `json:"lastRun,omitempty"`
+	Failed     int          `json:"failed"`
+	List       []BackupInfo `json:"list,omitzero"`
 }
 
 type RunInfo struct {
@@ -120,10 +121,11 @@ type RunInfo struct {
 }
 
 type BackupInfo struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	LastStatus string `json:"lastStatus,omitempty"`
-	LastAt     int64  `json:"lastAt,omitempty"`
+	LastCommandID string `json:"lastCommandId,omitempty"`
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	LastStatus    string `json:"lastStatus,omitempty"`
+	LastAt        int64  `json:"lastAt,omitempty"`
 }
 
 type DeploymentsInfo struct {
@@ -178,6 +180,7 @@ func (s Snapshot) Redact(scope Scope) Snapshot {
 	if s.Backups != nil {
 		b := *s.Backups
 		b.List = nil
+		b.RunReceipt = false
 		s.Backups = &b
 	}
 	if s.Deployments != nil {

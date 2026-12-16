@@ -44,6 +44,7 @@ two run side by side in one process and share nothing:
 | Command kinds | The nine of protocol 7.1 (`Options.Kinds` empty) | The nine, and protocol 2's kinds (`Options.Kinds` from `hublink/kinds.go`), each behind a capability (`Options.Capabilities`) |
 | Results | Stored with the row and sent from the outbox (`accountlink/outbox.go`) | The same, and a kind of protocol 2 may add `data` |
 | A `backup.run`'s trigger | `account_link` | `hub_link` |
+| Receipt for a Hub backup | Omitted | With operate or maintain scope the latest run can carry its exact Hub command ID |
 | Messages | "the site", "on the site" | "the hub", "in the hub" |
 | Switch | `JD_ACCOUNT_LINK` | `JD_HUB_LINK` |
 
@@ -190,10 +191,15 @@ dashboard: at the test origin it used to keep any `https` endpoint as well.
 
 ## What the dashboard keeps from each reply
 
+The switcher and command palette use all valid cached entries, up to 1,000. A new Hub sends
+a notice linking to its Servers page if the shared list is too large for one heartbeat reply.
+Earlier Hubs can return only 500 entries or fewer without that notice. Open Just Hub for the
+complete list available to your account. With sharing off only this Dashboard appears.
+
 The reply is decoded strictly at the top level: an unknown field, a missing `ok`, `heartbeatSeconds`,
 `pendingCommands`, `fleet` or `notices`, `ok` not `true`, a `fleet` or `notices` that is not a list, or a `signIn`
 that is not an object holding exactly a list `users`, fails the heartbeat and nothing in it is used. Each element
-of `fleet` (at most 500 kept), `notices` (at most 20) and `signIn.users` (at most 50) is then decoded on its own
+of `fleet` (at most 1,000 kept), `notices` (at most 20) and `signIn.users` (at most 50) is then decoded on its own
 (`[]json.RawMessage`, then each element strictly into its type) and checked against protocol section 6, because the
 lists are for display and one server's bad value must not stop every other server's heartbeat: an element with an
 unknown field, a wrong type or a missing required field is dropped, as is a `serverId` of the wrong shape, a name

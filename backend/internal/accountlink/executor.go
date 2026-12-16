@@ -62,6 +62,12 @@ func (s *Service) execute(ctx context.Context, cmd Command, a Args, actor string
 	case KindStackRestart:
 		return s.host.RestartStack(ctx, actor, a.Name)
 	case KindBackupRun:
+		// Only the Hub connector may attach its verified command ID.
+		if h, ok := s.host.(interface {
+			RunHubBackup(context.Context, string, int64, string) (string, error)
+		}); ok && s.p.ActorPrefix == "hub:" {
+			return h.RunHubBackup(ctx, actor, a.JobID, cmd.ID)
+		}
 		return s.host.RunBackup(ctx, actor, a.JobID)
 	case KindUpdateInstall:
 		return s.host.InstallUpdate(ctx, actor, a.Version)

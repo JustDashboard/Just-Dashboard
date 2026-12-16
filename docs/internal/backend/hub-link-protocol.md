@@ -790,6 +790,8 @@ out.
 | `backups.list[].id` | int | operate | Job id, the `jobId` of `backup.run` |
 | `backups.list[].name` | string | operate | Job name |
 | `backups.list[].lastStatus`, `.lastAt` | string, int, optional | operate | Its last run |
+| `backups.runReceipt` | boolean, optional | operate | True when this Dashboard correlates a Hub-triggered run with its signed command |
+| `backups.list[].lastCommandId` | command ULID, optional | operate | ID of the verified `backup.run` command that started this exact latest run. Absent on all other runs |
 | `deployments.projects` | int | observe | Projects that are not archived |
 | `deployments.lastRun.status`, `.at` | string, int | observe | The newest run |
 | `deployments.lastRun.project` | string | operate | Its project's name |
@@ -965,7 +967,7 @@ attributed to the hub (8.10), never as its own prompt.
 
 ### 6.1 `fleet`
 
-At most 500 entries. Every server linked to the hub and not removed, including the one receiving the reply. A
+At most 1,000 entries. Every server linked to the hub and not removed, including the one receiving the reply. A
 server the hub has paused for its plan is listed like any other.
 
 | Field | Type | Rule |
@@ -1003,8 +1005,12 @@ another server.
 
 **Size.** The hub keeps the encoded reply at most 240 KiB. It orders `fleet` with `self` first and the rest by
 name, and while the reply is too large it removes `fleet` entries from the end, never `self`. Only if `fleet`
-then holds `self` alone and the reply is still too large does it remove notices from the end. With the field
-limits above an entry is under 1 KiB, so only a large fleet with long names is ever cut.
+then holds `self` alone and the reply is still too large does it remove notices from the end.
+
+Just Dashboard through 0.9.22 keeps at most 500 entries. Hubs supporting 1,000 entries include a
+`fleet-directory` notice if the shared list exceeds the receiving Dashboard's limit or the reply has to
+drop servers to fit. The notice counts towards the 20-notice limit and points to the Hub's `/servers/`
+page when the Hub's URL is available. The usual access checks and same-origin rule apply.
 
 ### 6.2 `notices`
 

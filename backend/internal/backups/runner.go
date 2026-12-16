@@ -122,6 +122,16 @@ func (r *Runner) RecoverInterruptedRuns(ctx context.Context) error {
 // Execute performs one backup end to end: archive, transfer, prune. It returns
 // once the run is recorded, so a manual trigger can report the outcome.
 func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run, error) {
+	return r.execute(ctx, jobID, trigger, "")
+}
+
+// ExecuteForHub records the verified command on the exact run it starts.
+// A refused or competing invocation never changes another run's receipt.
+func (r *Runner) ExecuteForHub(ctx context.Context, jobID int64, commandID string) (*Run, error) {
+	return r.execute(ctx, jobID, "hub_link", commandID)
+}
+
+func (r *Runner) execute(ctx context.Context, jobID int64, trigger, commandID string) (*Run, error) {
 	r.mu.Lock()
 	if r.running[jobID] {
 		r.mu.Unlock()
@@ -145,7 +155,7 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 	if job.Peer != "" && !job.Encrypt {
 		return nil, ErrPartnerEncryption
 	}
-	runID, err := r.store.StartRun(ctx, jobID, trigger)
+	runID, err := r.store.startRun(ctx, jobID, trigger, commandID)
 	if err != nil {
 		return nil, err
 	}
