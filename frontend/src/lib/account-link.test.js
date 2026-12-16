@@ -93,7 +93,7 @@ test("a hub is also sent the fleet fields, and the site never is", () => {
     "jobs",
   ])
   const operate = sharedItems("operate", "hub").map((item) => item.key)
-  expect(operate.slice(-4)).toEqual(["names", "certificates", "scans", "backupJobs"])
+  expect(operate.slice(-5)).toEqual(["names", "certificates", "scans", "backupJobs", "logDrain"])
   expect(sharedItems("maintain", "hub").map((item) => item.key)).toEqual([
     ...operate,
     "approvedScripts",
@@ -102,6 +102,18 @@ test("a hub is also sent the fleet fields, and the site never is", () => {
   expect(sharedItems("observe", "hub").at(-2)?.label).toBe(
     "Sign-in counts for the last day, never who",
   )
+})
+
+test("the hub drain reports status separately from its log records", () => {
+  const [group] = sharedGroups({
+    logDrain: { set: true, lastSuccessAt: 1761350400, lastError: null },
+  })
+  expect(group.label).toBe("Log drain")
+  expect(group.rows.find((row) => row.label === "Last success at").time).toBe(
+    new Date(1761350400000).toISOString(),
+  )
+  expect(commandWords("logs.drain.set")).toBe("Set up the hub's log drain")
+  expect(commandWords("logs.drain.remove")).toBe("Remove the hub's log drain")
 })
 
 test("script approvals are listed by their local name, with the exact revision", () => {
