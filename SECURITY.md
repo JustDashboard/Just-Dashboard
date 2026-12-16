@@ -155,7 +155,7 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   connected. `JD_HUB_LINK=false` switches all of it off.
 - What a hub may ask beyond its scope is off until you turn it on. Newer hubs can ask a server to install
   system updates, reboot, add or remove SSH keys of its users, keep backups on another of your servers, test
-  that backups restore, or copy, move and deploy apps. Each of these is a separate switch on **Settings → Hub**,
+  that backups restore, check public sites, or copy, move and deploy apps. Each of these is a separate switch on **Settings → Hub**,
   off on every server until an administrator turns it on there in a session of the dashboard's own (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
   do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
@@ -173,6 +173,14 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
   GPUs), nor this dashboard's own address or a domain another project here uses, without a person. With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
   encrypted, the size of its newest backup and its last restore test.
+- **Check public sites for the hub** lets a hub at `operate` or above request a GET from this server's
+  network. A compromised hub could direct requests to public addresses and test for words on pages
+  available from this server's IP. The dashboard sends no cookies or credentials and ignores proxy
+  settings. It checks all addresses before every connection, including on redirects, and dials only a
+  checked IP. A single non-public address blocks the hop, including private, loopback, metadata and
+  tailnet addresses. The hub can request a check without certificate verification. It gets the outcome,
+  status, timing, redirect count, certificate expiry and optional word match, never the page or headers.
+  Keep secrets out of the URL and word, which can appear in the local audit log.
 - [Approved scripts](docs/guides/linking-and-usage.md#approving-a-local-script-for-just-hub) require
   a separate switch, Maintain scope and the original administrator's local approval for this link.
   A compromised Hub can repeat an approved revision within the server's limits. It cannot supply
