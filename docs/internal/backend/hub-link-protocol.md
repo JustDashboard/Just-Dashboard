@@ -791,7 +791,7 @@ out.
 | `backups.list[].name` | string | operate | Job name |
 | `backups.list[].lastStatus`, `.lastAt` | string, int, optional | operate | Its last run |
 | `backups.runReceipt` | boolean, optional | operate | True when this Dashboard correlates a Hub-triggered run with its signed command |
-| `backups.list[].lastCommandId` | command ULID, optional | operate | ID of the verified `backup.run` command that started this exact latest run. Absent on all other runs |
+| `backups.list[].lastCommandId` | command ULID, optional | operate | ID of the verified `backup.run` command that started this exact latest run on this link. Only after the worker finishes. Absent on other runs and after relinking |
 | `deployments.projects` | int | observe | Projects that are not archived |
 | `deployments.lastRun.status`, `.at` | string, int | observe | The newest run |
 | `deployments.lastRun.project` | string | operate | Its project's name |

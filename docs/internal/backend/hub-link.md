@@ -44,7 +44,7 @@ two run side by side in one process and share nothing:
 | Command kinds | The nine of protocol 7.1 (`Options.Kinds` empty) | The nine, and protocol 2's kinds (`Options.Kinds` from `hublink/kinds.go`), each behind a capability (`Options.Capabilities`) |
 | Results | Stored with the row and sent from the outbox (`accountlink/outbox.go`) | The same, and a kind of protocol 2 may add `data` |
 | A `backup.run`'s trigger | `account_link` | `hub_link` |
-| Receipt for a Hub backup | Omitted | With operate or maintain scope the latest run can carry its exact Hub command ID |
+| Receipt for a Hub backup | Omitted | With operate or maintain scope the latest run can carry its exact command ID to the Hub link that requested it, once the worker finishes |
 | Messages | "the site", "on the site" | "the hub", "in the hub" |
 | Switch | `JD_ACCOUNT_LINK` | `JD_HUB_LINK` |
 

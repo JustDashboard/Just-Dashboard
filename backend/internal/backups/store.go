@@ -510,13 +510,9 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 }
 
 func (s *Store) StartRun(ctx context.Context, jobID int64, trigger string) (int64, error) {
-	return s.startRun(ctx, jobID, trigger, "")
-}
-
-func (s *Store) startRun(ctx context.Context, jobID int64, trigger, commandID string) (int64, error) {
 	res, err := s.st.DB.ExecContext(ctx,
-		`INSERT INTO backup_runs(job_id, started_at, status, trigger, hub_command_id) VALUES(?,?,?,?,?)`,
-		jobID, time.Now().Unix(), string(StatusRunning), trigger, commandID)
+		`INSERT INTO backup_runs(job_id, started_at, status, trigger) VALUES(?,?,?,?)`,
+		jobID, time.Now().Unix(), string(StatusRunning), trigger)
 	if err != nil {
 		return 0, err
 	}
@@ -543,7 +539,7 @@ func truncate(s string, n int) string {
 
 const runCols = `id, job_id, started_at, ended_at, status, artifact, size_bytes, log, trigger, manifest_json,
  COALESCE((SELECT record_json FROM backup_restore_tests WHERE run_id=backup_runs.id ORDER BY id DESC LIMIT 1),'null'),
- imported, local_copy, hub_command_id`
+ imported, local_copy, hub_command_id, hub_server_id`
 
 func scanRun(row interface{ Scan(...any) error }) (*Run, error) {
 	var (
@@ -554,7 +550,7 @@ func scanRun(row interface{ Scan(...any) error }) (*Run, error) {
 		verification  string
 		imported      int
 	)
-	if err := row.Scan(&r.ID, &r.JobID, &started, &ends, &status, &r.Artifact, &r.SizeBytes, &r.Log, &r.Trigger, &manifest, &verification, &imported, &r.LocalCopy, &r.HubCommandID); err != nil {
+	if err := row.Scan(&r.ID, &r.JobID, &started, &ends, &status, &r.Artifact, &r.SizeBytes, &r.Log, &r.Trigger, &manifest, &verification, &imported, &r.LocalCopy, &r.HubCommandID, &r.HubServerID); err != nil {
 		return nil, err
 	}
 	r.Imported = imported == 1

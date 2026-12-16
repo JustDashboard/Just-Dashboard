@@ -597,10 +597,10 @@ func (s *Server) handleBackupRunNow(w http.ResponseWriter, r *http.Request) erro
 // The run is recorded as manual, or as coming from the linked account when the
 // actor is one, so the job's history says which.
 func (s *Server) startBackupRun(ctx context.Context, actor string, id int64) (*backups.Job, error) {
-	return s.startBackupRunForCommand(ctx, actor, id, "")
+	return s.startBackupRunForCommand(ctx, actor, id, "", "")
 }
 
-func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id int64, commandID string) (*backups.Job, error) {
+func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id int64, serverID, commandID string) (*backups.Job, error) {
 	job, err := s.modules.backupStore.Get(ctx, id)
 	if err != nil {
 		return nil, mapBackupError(err)
@@ -626,7 +626,7 @@ func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id 
 		defer cancel()
 		var runErr error
 		if commandID != "" {
-			_, runErr = s.modules.backupRunner.ExecuteForHub(ctx, id, commandID)
+			_, runErr = s.modules.backupRunner.ExecuteForHub(ctx, id, serverID, commandID)
 		} else {
 			_, runErr = s.modules.backupRunner.Execute(ctx, id, trigger)
 		}

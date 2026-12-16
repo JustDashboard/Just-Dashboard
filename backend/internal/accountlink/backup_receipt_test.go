@@ -7,11 +7,11 @@ import (
 
 type receiptHost struct {
 	*fakeHost
-	id string
+	id, server string
 }
 
-func (h *receiptHost) RunHubBackup(_ context.Context, _ string, _ int64, id string) (string, error) {
-	h.id = id
+func (h *receiptHost) RunHubBackup(_ context.Context, _ string, _ int64, server, id string) (string, error) {
+	h.id, h.server = id, server
 	return "started", nil
 }
 
@@ -19,12 +19,12 @@ func TestHubBackupReceiptUsesVerifiedCommand(t *testing.T) {
 	h := &receiptHost{fakeHost: &fakeHost{}}
 	s := &Service{host: h, p: Profile{ActorPrefix: "hub:"}}
 	c := Command{Kind: KindBackupRun, ID: "01J0ZZZZZZZZZZZZZZZZZZZZZZ"}
-	if _, err := s.execute(t.Context(), c, Args{JobID: 1}, "hub:ops"); err != nil || h.id != c.ID {
+	if _, err := s.execute(t.Context(), c, Args{JobID: 1}, State{Owner: "ops", ServerID: "old-link"}); err != nil || h.id != c.ID || h.server != "old-link" {
 		t.Fatalf("id=%q err=%v", h.id, err)
 	}
 	h.id = ""
 	s.p.ActorPrefix = "account:"
-	if _, err := s.execute(t.Context(), c, Args{JobID: 1}, "account:op@example.test"); err != nil || h.id != "" {
+	if _, err := s.execute(t.Context(), c, Args{JobID: 1}, State{Owner: "op@example.test", ServerID: "site-link"}); err != nil || h.id != "" {
 		t.Fatalf("account id=%q err=%v", h.id, err)
 	}
 }
