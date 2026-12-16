@@ -113,7 +113,9 @@ func splitDockerTimestamp(text string) (time.Time, string) {
 	}
 	at, err := time.Parse(time.RFC3339Nano, stamp)
 	if err != nil {
-		return time.Now().UTC(), text
+		// An undated line cannot advance the follow cursor or establish
+		// that it came after a managed drain was enabled.
+		return time.Time{}, text
 	}
 	return at.UTC(), rest
 }

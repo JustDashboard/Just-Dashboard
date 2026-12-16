@@ -140,7 +140,8 @@ reader per thing a drain asks for:
   dashboard started — so a new release's first lines are not lost to the ten-second pass — and
   otherwise from when the dashboard started: a drain carries what happens while it exists, not a
   container's history. Docker's timestamp is each record's instant and where a follow resumes when
-  Docker ends the stream.
+  Docker ends the stream. A line without a valid timestamp never advances the cursor. A manual
+  drain uses the time it received that line. A managed Hub drain skips it.
 - **Requests.** Each environment that has a domain — only those have a request record — and whose
   requests or traces a drain wants is read every five seconds through `accesslog.Store.After`
   (`deploy.RouteNameFor`), from now on; each request is offered as a `requests` record and as a

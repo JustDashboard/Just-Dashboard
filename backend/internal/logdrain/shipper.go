@@ -82,8 +82,13 @@ func (s *shipper) wants(stream string, projectID int64) bool {
 func (s *shipper) offer(record Record) {
 	// A shared reader can replay older Docker output or deliver a delayed
 	// request batch. Never send them to a later Hub or across a pause.
-	if s.drain.HubManaged && (s.hubSinceNS <= 0 || !record.At.After(time.Unix(0, s.hubSinceNS))) {
-		return
+	if s.drain.HubManaged {
+		if s.hubSinceNS <= 0 || !record.At.After(time.Unix(0, s.hubSinceNS)) {
+			return
+		}
+	} else if record.Stream == StreamOutput && record.At.IsZero() {
+		// Manual drains have always used the receipt time in this case.
+		record.At = time.Now().UTC()
 	}
 	s.mu.Lock()
 	if len(s.queue) >= queueLimit {

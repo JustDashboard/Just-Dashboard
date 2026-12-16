@@ -263,3 +263,16 @@ func TestHubDrainReconcilesMissedReloadsAndBlocksPausedBatches(t *testing.T) {
 		t.Fatal("missed rotation")
 	}
 }
+
+func TestUndatedOutputCanOnlyUseTheManualDrainFallback(t *testing.T) {
+	output := Drain{Enabled: true, Streams: []string{StreamOutput}}
+	manual := &shipper{drain: output}
+	output.HubManaged = true
+	hub := &shipper{drain: output, hubSinceNS: time.Now().Add(-time.Minute).UnixNano()}
+	m := &Manager{shippers: map[int64]*shipper{1: manual, 2: hub}}
+	before := time.Now()
+	m.route(Record{Stream: StreamOutput, Message: "no timestamp"})
+	if hub.queued() != 0 || manual.queued() != 1 || manual.queue[0].At.Before(before) || manual.queue[0].Message != "no timestamp" {
+		t.Fatal("undated output was replayed to the Hub or lost by a manual drain")
+	}
+}
